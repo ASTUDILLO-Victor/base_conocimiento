@@ -132,12 +132,18 @@ Debe mostrar `kb_...  (46 caracteres)`.
 
 ## Parte 5. Conectar Claude Code
 
-1. En la **ventana 2**, registrar el servidor para todos los proyectos. **Copiar el comando tal
-   cual, con comillas simples** (así Claude Code guarda `${KB_TOKEN}` y lee el token de Windows al
-   conectarse, sin que quede escrito en su configuración):
-   ```powershell
-   claude mcp add --transport http --scope user --header 'Authorization: Bearer ${KB_TOKEN}' kb http://127.0.0.1:8787/mcp
-   ```
+1. En la **ventana 2**, registrar el servidor para todos los proyectos. Claude Code guarda el texto
+   `${KB_TOKEN}` y lee el token de Windows al conectarse, sin que quede escrito en su configuración.
+   **`--header` va siempre al final**: acepta varios valores y, si va antes, se lleva el nombre y la
+   URL (`error: missing required argument 'name'`).
+   - En **PowerShell** (comillas simples):
+     ```powershell
+     claude mcp add --transport http --scope user kb http://127.0.0.1:8787/mcp --header 'Authorization: Bearer ${KB_TOKEN}'
+     ```
+   - En **Símbolo del sistema (cmd)** (comillas dobles; cmd no reemplaza `${...}`):
+     ```cmd
+     claude mcp add --transport http --scope user kb http://127.0.0.1:8787/mcp --header "Authorization: Bearer ${KB_TOKEN}"
+     ```
 2. Verificar cómo quedó guardado:
    ```powershell
    claude mcp get kb
@@ -191,6 +197,7 @@ Debe mostrar `kb_...  (46 caracteres)`.
 |---|---|---|
 | `claude mcp list` muestra `✘ Failed to connect` | El servidor está apagado | Levantarlo (Parte 3) |
 | Error 401 o `Needs authentication` | Claude Code no ve `KB_TOKEN`, o el token fue revocado o venció | Cerrar y abrir PowerShell y Claude Code; comprobar el token (Parte 2.3); si se perdió, crear otro (Parte 2) |
+| `claude mcp add` responde `error: missing required argument 'name'` | `--header` quedó antes del nombre y la URL | Poner `--header` al final (Parte 5) |
 | `EADDRINUSE` al levantar el servidor | Ya hay un servidor corriendo en otra ventana | Usar esa ventana o cerrarla con `Ctrl + C` |
 | `el usuario vastudillo ya existe y está activo` | El usuario ya fue creado | Revocarlo (Parte 2.1) y crearlo de nuevo |
 | Claude guarda en Engram en vez de en la kb | Engram sigue activo y Claude no usa la kb por su cuenta | Pedirlo de forma explícita: "registrá en la kb…" |
