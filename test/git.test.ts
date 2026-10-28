@@ -17,11 +17,11 @@ test('un commit con cientos de rutas no depende del límite de la línea de coma
     for (const file of paths) await writeFile(path.join(root, ...file.split('/')), `# ${file}\n`, 'utf8');
     await writeFile(path.join(root, 'fuera-del-commit.md'), 'pendiente\n', 'utf8');
 
-    const sha = await git.commitPaths(paths, 'kb(importar): prueba', { name: 'Admin', email: 'admin@test.local' }, { 'KB-Operation': 'importar-codigo' });
+    const sha = await git.commitPaths(paths, 'kb(migrar): prueba', { name: 'Admin', email: 'admin@test.local' }, { 'KB-Operation': 'migrar-engram' });
     assert.match(sha, /^[0-9a-f]{40}$/);
     assert.deepEqual(await git.changedPaths(), ['fuera-del-commit.md']);
     const [last] = await git.log({ limit: 1 });
-    assert.equal(last?.operation, 'importar-codigo');
+    assert.equal(last?.operation, 'migrar-engram');
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }

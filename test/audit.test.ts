@@ -14,7 +14,7 @@ test('el servidor y la CLI escriben la misma auditoría sin romper la cadena', a
     await cli.load();
     const event = (tool: string) => ({ user: 'admin', role: 'admin', authenticated: true, tool, ids: [], result: 'ok' as const });
     await server.record(event('search_knowledge'));
-    await cli.record(event('importar_codigo'));
+    await cli.record(event('crear_proyecto'));
     await server.record(event('create_entry'));
     assert.deepEqual(await new AuditLog(root).verify(), { ok: true, records: 3 });
   } finally {

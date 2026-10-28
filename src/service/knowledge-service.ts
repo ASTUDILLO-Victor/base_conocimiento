@@ -14,7 +14,6 @@ import {
   wikilink,
   type ParsedNote,
 } from '../knowledge/note.ts';
-import { GENERATED_SECTION, mergeGenerated, repositorySourcePrefix, type GeneratedEntry } from '../knowledge/generated.ts';
 import { scanSecrets } from '../knowledge/secrets.ts';
 import { classifyChange, isProtectedField } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
@@ -85,27 +84,6 @@ export interface ProjectInput {
   repositorios: string[];
   familia?: string;
   secciones?: Record<string, string>;
-}
-
-export interface ImportInput {
-  project: string;
-  repository: { url?: string; name: string; commit: string };
-  entries: GeneratedEntry[];
-  apply: boolean;
-  /** Returns the rendered notes, so a simulation can be reviewed outside the vault. */
-  includeContent?: boolean;
-}
-
-export interface ImportReport {
-  creadas: string[];
-  actualizadas: string[];
-  sin_cambios: string[];
-  problemas: Array<{ id: string; problemas: string[] }>;
-  /** Options generated earlier from this repository, in an imported module, that the code no longer has. */
-  sin_codigo: string[];
-  aplicado: boolean;
-  commit?: string;
-  archivos?: Array<{ ruta: string; contenido: string }>;
 }
 
 export interface SimilarEntry {
@@ -1012,128 +990,6 @@ export class KnowledgeService {
     });
   }
 
-  /**
-   * Creates or refreshes module and option notes generated from a code repository. Without `apply` it
-   * only reports what would change; with `apply` it is all-or-nothing, in a single commit.
-   */
-  importGenerated(actor: Actor, input: ImportInput) {
-    return this.track(actor, 'importar_codigo', input.apply ? 'write' : 'read', () => {
-      const plan = () => this.planImport(actor, input);
-      return input.apply ? this.mutex.run(plan) : plan();
-    });
-  }
-
-  private async planImport(actor: Actor, input: ImportInput): Promise<Tracked<ImportReport>> {
-    this.requireRole(actor, 'admin');
-    const project = this.projectOrThrow(actor, input.project);
-    const code = project.projectCode!;
-    const declared = (project.frontmatter['repositorios'] as string[] | undefined) ?? [];
-    const url = input.repository.url;
-    if (!url || !declared.some((repo) => normalizeRepoUrl(repo) === normalizeRepoUrl(url))) {
-      throw new KbError('INVALID_ARGUMENT', `El repositorio ${url ?? '(sin remoto origin)'} no está declarado en ${project.id}`);
-    }
-    const projectSlug = projectSlugOf(project);
-    const batch = new Map(input.entries.map((entry) => [entry.id, entry]));
-    const titleOf = (id: string) => this.deps.index.get(id)?.title ?? batch.get(id)?.title ?? id;
-    const report: ImportReport = { creadas: [], actualizadas: [], sin_cambios: [], problemas: [], sin_codigo: [], aplicado: false };
-    const files: Array<{ path: string; raw: string; before?: string }> = [];
-    const projectModules = this.deps.index.list({ project: code, types: ['modulo'] });
-    const moduleFolders = new Map(projectModules.map((entry) => [entry.id, moduleFolderOf(entry)]));
-    const modulesFirst = [...input.entries].sort((a, b) => Number(a.type === 'opcion') - Number(b.type === 'opcion'));
-
-    for (const entry of modulesFirst) {
-      const existing = this.deps.index.get(entry.id);
-      if (existing && (existing.type !== entry.type || existing.projectCode !== code)) {
-        report.problemas.push({ id: entry.id, problemas: [`el ID ya existe como ${existing.type} en ${existing.path}`] });
-        continue;
-      }
-      const problems: string[] = [];
-      const fields: Frontmatter = { ...entry.fields };
-      if (entry.dependencies?.length) {
-        fields['dependencias'] = entry.dependencies.map((dependency) =>
-          this.deps.index.get(dependency.id) || batch.has(dependency.id) ? wikilink(dependency.id, titleOf(dependency.id)) : dependency.fallback,
-        );
-      }
-
-      let folder: string | undefined;
-      if (entry.type === 'modulo') {
-        folder = existing ? moduleFolderOf(existing) : (entry.moduleFolder ?? slugify(entry.title));
-        const sameFolder = [...moduleFolders.entries()].find(([id, other]) => other === folder && id !== entry.id);
-        if (sameFolder) problems.push(`la carpeta Modulos/${folder} ya es del módulo ${sameFolder[0]}`);
-        moduleFolders.set(entry.id, folder);
-        // A module documented from the same code folder under another ID means its code changed in the table.
-        const codePath = (entry.fields['rutas_codigo'] as string[] | undefined)?.[0];
-        const twin = codePath && projectModules.find((other) => other.id !== entry.id && (other.frontmatter['rutas_codigo'] as unknown[] | undefined)?.includes(codePath));
-        if (twin) problems.push(`la carpeta ${codePath} ya está documentada en ${twin.id}; un código de módulo no se cambia después de importarlo`);
-        folder = folderFor({ type: 'modulo', projectSlug, moduleFolder: folder });
-      } else {
-        const moduleFolder = entry.moduleId ? moduleFolders.get(entry.moduleId) : undefined;
-        if (!moduleFolder) problems.push(`el módulo ${entry.moduleId ?? '(sin módulo)'} no existe ni se importa en esta corrida`);
-        else folder = folderFor({ type: 'opcion', projectSlug, moduleFolder });
-        if (entry.moduleId) fields['modulo'] = wikilink(entry.moduleId, titleOf(entry.moduleId));
-      }
-      if (problems.length || !folder) {
-        report.problemas.push({ id: entry.id, problemas: problems });
-        continue;
-      }
-
-      let note: ParsedNote;
-      let before: string | undefined;
-      const path = existing?.path ?? `${folder}/${fileNameFor(entry.type, entry.id, entry.title)}`;
-      if (existing) {
-        note = mergeGenerated({ frontmatter: existing.frontmatter, body: existing.body }, entry, fields, input.repository.name);
-        if (serializeNote(note.frontmatter, note.body) === serializeNote(existing.frontmatter, existing.body)) {
-          report.sin_cambios.push(entry.id);
-          continue;
-        }
-        note.frontmatter['actualizado'] = this.today();
-        note.frontmatter['actualizado_por'] = userLink(actor);
-        before = await this.deps.repo.read(path);
-      } else {
-        if ((await this.deps.repo.read(path)) !== undefined) problems.push(`ya existe el archivo ${path}`);
-        const frontmatter: Frontmatter = {
-          ...this.baseFrontmatter(actor, entry.type, entry.id, entry.title, code, 'codigo'),
-          ...fields,
-          fuentes: entry.sources,
-        };
-        frontmatter['aliases'] = [...new Set([entry.title, ...entry.aliases])];
-        const views = entry.type === 'modulo' ? moduleViews(projectSlug, moduleFolders.get(entry.id)!, entry.id) : {};
-        note = { frontmatter, body: buildBody(entry.type, entry.title, { ...views, ...entry.initialSections, [GENERATED_SECTION]: entry.generatedSection }) };
-      }
-      problems.push(...this.issuesFor(path, note).map((issue) => `${issue.field}: ${issue.message}`));
-      if (problems.length) {
-        report.problemas.push({ id: entry.id, problemas: problems });
-        continue;
-      }
-      files.push({ path, raw: serializeNote(note.frontmatter, note.body), ...(before !== undefined ? { before } : {}) });
-      (existing ? report.actualizadas : report.creadas).push(entry.id);
-    }
-
-    const importedModules = new Set(input.entries.filter((entry) => entry.type === 'modulo').map((entry) => entry.id));
-    const prefix = repositorySourcePrefix(input.repository.name);
-    report.sin_codigo = this.deps.index
-      .list({ project: code, types: ['opcion'] })
-      .filter((entry) => !batch.has(entry.id) && entry.moduleId !== undefined && importedModules.has(entry.moduleId))
-      .filter((entry) => (entry.frontmatter['fuentes'] as unknown[] | undefined)?.some((source) => typeof source === 'string' && source.startsWith(prefix)))
-      .map((entry) => entry.id);
-    if (input.includeContent) report.archivos = files.map((file) => ({ ruta: file.path, contenido: file.raw }));
-
-    if (!input.apply) return { value: report };
-    if (report.problemas.length) {
-      throw new KbError('VALIDATION_FAILED', 'La importación tiene problemas; no se escribió ninguna ficha', { problemas: report.problemas });
-    }
-    if (!files.length) return { value: { ...report, aplicado: true } };
-    const source = `${input.repository.name}@${input.repository.commit}`;
-    const commit = await this.writeAndCommit(
-      actor,
-      files,
-      `kb(importar): ${files.length} fichas desde ${input.repository.name}@${input.repository.commit.slice(0, 8)}`,
-      'importar-codigo',
-      { 'KB-Source': source },
-    );
-    return { value: { ...report, aplicado: true, commit }, ids: [...report.creadas, ...report.actualizadas], commit };
-  }
-
   /** Commits edits made directly on the server (Obsidian) and refreshes the index for those files. */
   syncManualChanges(): Promise<string[]> {
     return this.mutex.run(async () => {
@@ -1162,20 +1018,6 @@ export class KnowledgeService {
       return changed;
     });
   }
-}
-
-/** Bases views of a module note: its options and the changes that link it. */
-function moduleViews(projectSlug: string, moduleFolder: string, moduleId: string): Record<string, string> {
-  const table = (name: string, filters: string[], columns: string[]) =>
-    ['```base', 'filters:', '  and:', ...filters.map((filter) => `    - ${filter}`), 'views:', '  - type: table', `    name: ${name}`, '    order:', ...columns.map((column) => `      - ${column}`), '```'].join('\n');
-  return {
-    Opciones: table('Opciones', [`file.inFolder("Proyectos/${projectSlug}/Modulos/${moduleFolder}/Opciones")`], ['file.name', 'titulo', 'verificacion']),
-    'Cambios que lo afectan': table(
-      'Cambios',
-      [`file.inFolder("Proyectos/${projectSlug}/Cambios")`, `file.hasLink("${moduleId}")`],
-      ['file.name', 'tipo', 'titulo', 'estado_cambio', 'actualizado'],
-    ),
-  };
 }
 
 function contributionsBody(actor: Actor): string {
