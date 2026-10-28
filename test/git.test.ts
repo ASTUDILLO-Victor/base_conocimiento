@@ -5,6 +5,21 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { LocalGit } from '../src/vault/git.ts';
 
+test('un commit con rutas de más de 260 caracteres funciona aunque el vault esté en una carpeta profunda', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-git-largo-'));
+  try {
+    const git = new LocalGit(root);
+    await git.init();
+    const file = `Proyectos/${'p'.repeat(100)}/Modulos/${'m'.repeat(100)}/doc/DOC-ERP-20261028-ABCD casos-de-prueba.md`;
+    assert.ok(path.join(root, file).length > 260);
+    await mkdir(path.dirname(path.join(root, ...file.split('/'))), { recursive: true });
+    await writeFile(path.join(root, ...file.split('/')), '# caso\n', 'utf8');
+    assert.match(await git.commitPaths([file], 'kb(documento): prueba', { name: 'Admin', email: 'admin@test.local' }), /^[0-9a-f]{40}$/);
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
 test('un commit con cientos de rutas no depende del límite de la línea de comandos', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kb-git-'));
   try {

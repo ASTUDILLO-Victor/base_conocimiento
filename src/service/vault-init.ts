@@ -12,8 +12,9 @@ Conocimiento técnico y funcional de los proyectos, organizado por proyecto.
 - **Desarrolladores**: se conectan desde Claude Code al servidor MCP \`kb\`. Consultan lo que
   documentaron otros (\`search_knowledge\`, \`get_project\`) y registran lo que resuelven
   (\`create_entry\`, \`update_entry\`). Lo sensible queda como propuesta en \`_Propuestas/\`.
-- **Administrador**: trabaja en este vault con Obsidian en el servidor; carga los documentos en
-  \`Proyectos/<proyecto>/doc/\` y revisa la cola de verificación y las propuestas.
+- **Administrador**: trabaja en este vault con Obsidian en el servidor; carga los documentos con
+  \`kb doc registrar\` (quedan en \`Proyectos/<proyecto>/doc/\` o, si son de un módulo, en
+  \`Proyectos/<proyecto>/Modulos/<modulo>/doc/\`) y revisa la cola de verificación y las propuestas.
 - **Historial**: cada cambio queda registrado en el git local del vault, con su autor.
 
 ## Reglas
@@ -77,7 +78,14 @@ views:
 \`\`\`
 `;
 
-const GITATTRIBUTES = ['* text=auto eol=lf', ...['pdf', 'docx', 'xlsx', 'pptx', 'png', 'jpg', 'jpeg', 'gif', 'zip', 'vsdx'].map((ext) => `*.${ext} binary`)].join('\n') + '\n';
+// Attachments in doc/ are stored byte for byte (their sha256 is recorded); only the DOC notes are normalized.
+export const GITATTRIBUTES =
+  [
+    '* text=auto eol=lf',
+    ...['pdf', 'docx', 'xlsx', 'pptx', 'png', 'jpg', 'jpeg', 'gif', 'zip', 'vsdx'].map((ext) => `*.${ext} binary`),
+    '**/doc/** -text',
+    '**/doc/*.md text eol=lf',
+  ].join('\n') + '\n';
 
 const GITIGNORE = [
   '.obsidian/*',

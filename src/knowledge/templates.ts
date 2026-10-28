@@ -4,7 +4,7 @@ import type { EntryType } from './types.ts';
 export const SECTIONS: Record<EntryType, readonly string[]> = {
   proyecto: ['Objetivo', 'Arquitectura general', 'Módulos', 'Documentación', 'Cambios recientes'],
   indice: [],
-  modulo: ['Descripción', 'Opciones', 'Cambios que lo afectan'],
+  modulo: ['Descripción', 'Opciones', 'Cambios que lo afectan', 'Documentos'],
   opcion: [
     'Descripción funcional',
     'Objetivo',

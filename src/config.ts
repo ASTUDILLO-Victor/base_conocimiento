@@ -17,6 +17,8 @@ export interface KbConfig {
     maxOperations: number;
     requestsPerMinute: number;
     maxDiffBytes: number;
+    /** Largest attachment accepted in `doc/`. */
+    maxDocumentBytes: number;
   };
   watchIntervalSeconds: number;
 }
@@ -26,7 +28,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
   port: 8787,
   allowedHosts: ['localhost', '127.0.0.1'],
   manualAuthor: { name: 'Administrador KB', email: 'admin-kb@localhost' },
-  limits: { maxBodyBytes: 200 * 1024, maxOperations: 50, requestsPerMinute: 120, maxDiffBytes: 50 * 1024 },
+  limits: { maxBodyBytes: 200 * 1024, maxOperations: 50, requestsPerMinute: 120, maxDiffBytes: 50 * 1024, maxDocumentBytes: 50 * 1024 * 1024 },
   watchIntervalSeconds: 30,
 };
 

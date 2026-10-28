@@ -41,7 +41,8 @@ export function folderFor({ type, projectSlug, moduleFolder, user }: FolderInput
     case 'opcion-nueva':
       return `${project}/Cambios/OpcionesNuevas`;
     case 'documento':
-      return `${project}/doc`;
+      // A module's documents live with the module; the rest, with the project.
+      return moduleFolder ? `${project}/Modulos/${moduleFolder}/doc` : `${project}/doc`;
   }
 }
 

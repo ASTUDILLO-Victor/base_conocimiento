@@ -29,6 +29,16 @@ administrador** carga documentos (aclaración del usuario).
 - Los agentes **leen** los metadatos de los documentos vía MCP (`get_entry` / `list_entries` del
   tipo `documento`); no reciben binarios.
 
+### Ajuste del 2026-10-28 (implementado)
+- Los documentos **también se dividen por módulo** (pedido del usuario): con `--modulo` el original y
+  su `DOC-…` van a `Proyectos/<p>/Modulos/<m>/doc/`, la ficha lleva `modulo: [[MOD-…]]` y la ficha del
+  módulo los lista con una vista Bases. `archivo` es relativo a la carpeta dueña de `doc/`.
+- Se valida con una **lista de formatos permitidos**, firma del contenido (un `.exe` renombrado a
+  `.pdf` se rechaza), detección de macros (proyecto VBA o Basic) y secretos en archivos de texto.
+- Versiones: `kb doc actualizar` reemplaza el archivo y agrega la versión a «Notas de versión».
+- `**/doc/** -text` en `.gitattributes`: los adjuntos se guardan byte a byte, así el sha256 se mantiene.
+- `kb validar` reporta adjuntos sin ficha, fichas sin archivo y archivos alterados (sha256 distinto).
+
 ## Consecuencias
 - (+) Sin pérdida de formato ni duplicados; versiones trazables.
 - (−) El historial local crece con cada versión de un binario: se controla con el límite de tamaño y los respaldos.

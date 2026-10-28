@@ -14,6 +14,7 @@ import {
   wikilink,
   type ParsedNote,
 } from '../knowledge/note.ts';
+import { attachmentFileName, inspectDocument, titleFromFileName } from '../knowledge/documents.ts';
 import { scanSecrets } from '../knowledge/secrets.ts';
 import { classifyChange, isProtectedField } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
@@ -21,7 +22,7 @@ import { CHANGE_TYPES, type AgentCreatableType, type Entry, type EntryType, type
 import { validateNote, type ValidationIssue } from '../knowledge/validation.ts';
 import type { LocalGit } from '../vault/git.ts';
 import { fileNameFor, folderFor } from '../vault/paths.ts';
-import { contentVersion, toEntry, type LoadProblem, type VaultRepository } from '../vault/repository.ts';
+import { contentVersion, isEntryPath, toEntry, type LoadProblem, type VaultRepository } from '../vault/repository.ts';
 import type { EntryFilter, KnowledgeIndex } from '../vault/search-index.ts';
 import { KbError } from './errors.ts';
 
@@ -86,6 +87,28 @@ export interface ProjectInput {
   secciones?: Record<string, string>;
 }
 
+export interface DocumentInput {
+  project: string;
+  /** MOD-… when the document belongs to a module. */
+  modulo?: string;
+  /** Original file name; the attachment keeps it as far as Windows allows. */
+  fileName: string;
+  bytes: Uint8Array;
+  titulo?: string;
+  resumen?: string;
+  version?: string;
+  fecha_documento?: string;
+}
+
+export interface DocumentVersionInput {
+  id: string;
+  fileName: string;
+  bytes: Uint8Array;
+  /** Required when the current version is not a plain number. */
+  version?: string;
+  notas?: string;
+}
+
 export interface SimilarEntry {
   id: string;
   titulo: string;
@@ -139,6 +162,33 @@ function projectSlugOf(projectEntry: Entry): string {
 
 function moduleFolderOf(moduleEntry: Entry): string {
   return moduleEntry.path.split('/')[3]!;
+}
+
+/** Vault path of a document's attachment: `archivo` is relative to the folder that owns `doc/`. */
+function documentFilePath(document: Entry): string {
+  const noteFolder = document.path.slice(0, document.path.lastIndexOf('/'));
+  return `${noteFolder}/${String(document.frontmatter['archivo'] ?? '').replace(/^doc\//, '')}`;
+}
+
+function versionNote(version: string, date: string, text: string): string {
+  return `- **v${version}** (${date}): ${text}`;
+}
+
+function baseView(name: string, filters: string[], columns: string[]): string {
+  return ['```base', 'filters:', '  and:', ...filters.map((filter) => `    - ${filter}`), 'views:', '  - type: table', `    name: ${name}`, '    order:', ...columns.map((column) => `      - ${column}`), '```'].join('\n');
+}
+
+/** Bases views of a new module note: its options, the changes that link it and its documents. */
+function moduleViews(projectSlug: string, moduleFolder: string, moduleId: string): Record<string, string> {
+  return {
+    Opciones: baseView('Opciones', [`file.inFolder("${moduleFolder}/Opciones")`], ['file.name', 'titulo', 'verificacion']),
+    'Cambios que lo afectan': baseView(
+      'Cambios',
+      [`file.inFolder("Proyectos/${projectSlug}/Cambios")`, `file.hasLink("${moduleId}")`],
+      ['file.name', 'tipo', 'titulo', 'estado_cambio', 'actualizado'],
+    ),
+    Documentos: baseView('Documentos', [`file.inFolder("${moduleFolder}/doc")`, `'tipo == "documento"'`], ['file.name', 'titulo', 'formato', 'version', 'actualizado']),
+  };
 }
 
 function userLink(actor: Actor): string {
@@ -356,10 +406,13 @@ export class KnowledgeService {
     return files;
   }
 
-  /** Writes the given files plus the author's profile when missing, commits them together and refreshes the index. */
+  /**
+   * Writes the given files (notes as text, attachments as bytes; no content removes the file) plus the
+   * author's profile when missing, commits them together and refreshes the index.
+   */
   private async writeAndCommit(
     actor: Actor,
-    files: Array<{ path: string; raw?: string; before?: string }>,
+    files: Array<{ path: string; raw?: string | Uint8Array; before?: string | Uint8Array }>,
     message: string,
     operation: string,
     extra: Record<string, string> = {},
@@ -374,7 +427,7 @@ export class KnowledgeService {
       const sha = await this.commit(paths, message, actor, operation, extra);
       for (const file of [...files, ...profile]) {
         if (file.raw === undefined) this.deps.index.removePath(file.path);
-        else if (file.raw.startsWith('---')) this.deps.index.upsert(toEntry(file.path, file.raw));
+        else if (typeof file.raw === 'string' && file.raw.startsWith('---')) this.deps.index.upsert(toEntry(file.path, file.raw));
       }
       return sha;
     } catch (error) {
@@ -411,7 +464,9 @@ export class KnowledgeService {
       this.head = await this.deps.git.commitPaths(paths, message, { name: actor.name, email: actor.email }, trailers);
       return this.head;
     } catch (error) {
-      throw new KbError('WRITE_FAILED', 'No se pudo registrar el cambio en el historial', { causa: (error as Error).message.split('\n')[0] });
+      // git explains the failure on stderr; the message alone only repeats the command line.
+      const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
+      throw new KbError('WRITE_FAILED', 'No se pudo registrar el cambio en el historial', { causa: (stderr || (error as Error).message).split('\n').slice(0, 3).join(' | ') });
     }
   }
 
@@ -671,7 +726,8 @@ export class KnowledgeService {
       if (input.tipo === 'decision') frontmatter['estado_decision'] ??= 'aceptada';
       if (input.tipo === 'conocimiento') frontmatter['subtipo'] ??= 'hallazgo';
 
-      const note: ParsedNote = { frontmatter, body: buildBody(input.tipo, title, input.secciones) };
+      const sections = input.tipo === 'modulo' ? { ...moduleViews(projectSlug, folder, id), ...input.secciones } : input.secciones;
+      const note: ParsedNote = { frontmatter, body: buildBody(input.tipo, title, sections) };
       const path = `${folder}/${fileNameFor(input.tipo, id, title)}`;
       this.assertValid(path, note);
       this.assertNotSensitive(undefined, note);
@@ -936,6 +992,17 @@ export class KnowledgeService {
       const metadata = entries
         .map((entry) => ({ id: entry.id, problemas: this.issuesFor(entry.path, entry) }))
         .filter((item) => item.problemas.length);
+
+      // Each attachment must have its DOC note and still match the hash recorded when it was registered.
+      const documents = entries.filter((entry) => entry.type === 'documento');
+      const registered = new Set(documents.map(documentFilePath));
+      const missing: string[] = [];
+      const modified: string[] = [];
+      for (const document of documents) {
+        const bytes = await this.deps.repo.readBytes(documentFilePath(document));
+        if (!bytes) missing.push(document.id);
+        else if (createHash('sha256').update(bytes).digest('hex') !== document.frontmatter['sha256']) modified.push(document.id);
+      }
       return {
         value: {
           entradas: entries.length,
@@ -943,6 +1010,9 @@ export class KnowledgeService {
           ids_duplicados: this.deps.index.duplicates(),
           contenido_duplicado: [...byContent.values()].filter((ids) => ids.length > 1),
           metadatos: metadata,
+          adjuntos_sin_ficha: (await this.deps.repo.attachmentFiles()).filter((file) => !registered.has(file)),
+          documentos_sin_archivo: missing,
+          documentos_modificados: modified,
           problemas_de_carga: this.problems,
           pendientes_de_verificacion: entries.filter((entry) => entry.frontmatter['verificacion'] === 'pendiente').length,
           propuestas_pendientes: entries.filter((entry) => entry.type === 'propuesta' && entry.frontmatter['estado_propuesta'] === 'pendiente').map((entry) => entry.id),
@@ -990,6 +1060,131 @@ export class KnowledgeService {
     });
   }
 
+  private moduleOf(actor: Actor, id: string, projectCode: string): Entry {
+    const entry = this.entryOrThrow(actor, id);
+    if (entry.type !== 'modulo' || entry.projectCode !== projectCode) throw new KbError('INVALID_ARGUMENT', `${id} no es un módulo del proyecto ${projectCode}`);
+    return entry;
+  }
+
+  private assertNewDocument(projectCode: string, sha256: string, except?: string): void {
+    const same = this.deps.index
+      .list({ project: projectCode, types: ['documento'] })
+      .find((entry) => entry.id !== except && entry.frontmatter['sha256'] === sha256);
+    if (same) {
+      throw new KbError('POSSIBLE_DUPLICATE', `Ese archivo ya está registrado como ${same.id}`, { similar: [{ id: same.id, titulo: same.title, similitud: 1 }] });
+    }
+  }
+
+  private inspectOrThrow(fileName: string, bytes: Uint8Array) {
+    const inspection = inspectDocument(fileName, bytes, this.deps.config.limits.maxDocumentBytes);
+    if (inspection.problems.length) throw new KbError('INVALID_ARGUMENT', `No se acepta ${fileName}`, { problemas: inspection.problems });
+    return inspection;
+  }
+
+  /**
+   * Stores an attachment untouched next to its DOC note: in the module's `doc/` folder when it belongs
+   * to a module, otherwise in the project's. Administrator only.
+   */
+  registerDocument(actor: Actor, input: DocumentInput) {
+    return this.track(actor, 'registrar_documento', 'write', () =>
+      this.mutex.run(async () => {
+        this.requireRole(actor, 'admin');
+        const project = this.projectOrThrow(actor, input.project);
+        const code = project.projectCode!;
+        const moduleEntry = input.modulo ? this.moduleOf(actor, input.modulo, code) : undefined;
+        const inspection = this.inspectOrThrow(input.fileName, input.bytes);
+        this.assertNewDocument(code, inspection.sha256);
+
+        const folder = folderFor({ type: 'documento', projectSlug: projectSlugOf(project), moduleFolder: moduleEntry ? moduleFolderOf(moduleEntry) : undefined });
+        const fileName = attachmentFileName(input.fileName);
+        const filePath = `${folder}/${fileName}`;
+        if (await this.deps.repo.readBytes(filePath)) {
+          throw new KbError('POSSIBLE_DUPLICATE', `Ya hay un archivo ${fileName} en ${folder}; para una versión nueva usar "kb doc actualizar"`);
+        }
+        const title = (input.titulo ?? titleFromFileName(input.fileName)).trim();
+        const id = recordId('documento', code, this.now());
+        const version = input.version?.trim() || '1';
+        const frontmatter: Frontmatter = {
+          ...this.baseFrontmatter(actor, 'documento', id, title, code, 'humano'),
+          ...(moduleEntry ? { modulo: this.linkTo(actor, moduleEntry.id, ['modulo']) } : {}),
+          archivo: `doc/${fileName}`,
+          formato: inspection.formato,
+          version,
+          sha256: inspection.sha256,
+          tamano_bytes: inspection.tamano_bytes,
+          ...(input.fecha_documento ? { fecha_documento: input.fecha_documento } : {}),
+        };
+        const note: ParsedNote = {
+          frontmatter,
+          body: buildBody('documento', title, { Resumen: input.resumen ?? '', 'Notas de versión': versionNote(version, this.today(), 'versión inicial') }),
+        };
+        const notePath = `${folder}/${fileNameFor('documento', id, title)}`;
+        this.assertValid(notePath, note);
+        const commit = await this.writeAndCommit(
+          actor,
+          [
+            { path: filePath, raw: input.bytes },
+            { path: notePath, raw: serializeNote(note.frontmatter, note.body) },
+          ],
+          `kb(documento): ${id} ${title}`,
+          'registrar-documento',
+        );
+        return { value: { id, ruta: notePath, archivo: filePath, sha256: inspection.sha256, commit }, ids: [id], commit };
+      }),
+    );
+  }
+
+  /** Replaces an attachment with a new version; the previous one stays in the history. Administrator only. */
+  updateDocument(actor: Actor, input: DocumentVersionInput) {
+    return this.track(actor, 'actualizar_documento', 'write', () =>
+      this.mutex.run(async () => {
+        this.requireRole(actor, 'admin');
+        const entry = this.entryOrThrow(actor, input.id);
+        if (entry.type !== 'documento') throw new KbError('INVALID_ARGUMENT', `${input.id} no es un documento`);
+        const inspection = this.inspectOrThrow(input.fileName, input.bytes);
+        if (inspection.sha256 === entry.frontmatter['sha256']) throw new KbError('INVALID_ARGUMENT', 'Es el mismo archivo de la versión actual');
+        this.assertNewDocument(entry.projectCode!, inspection.sha256, entry.id);
+
+        const previous = String(entry.frontmatter['version'] ?? '');
+        const version = input.version?.trim() || (/^\d+$/.test(previous) ? String(Number(previous) + 1) : '');
+        if (!version) throw new KbError('INVALID_ARGUMENT', `La versión actual es "${previous}"; indicar la nueva con --version`);
+        if (version === previous) throw new KbError('INVALID_ARGUMENT', `La versión ${version} ya es la actual`);
+
+        const currentPath = documentFilePath(entry);
+        const folder = currentPath.slice(0, currentPath.lastIndexOf('/'));
+        const fileName = attachmentFileName(input.fileName);
+        const newPath = `${folder}/${fileName}`;
+        if (newPath !== currentPath && (await this.deps.repo.readBytes(newPath))) {
+          throw new KbError('POSSIBLE_DUPLICATE', `Ya hay otro archivo ${fileName} en ${folder}`);
+        }
+        const frontmatter: Frontmatter = {
+          ...structuredClone(entry.frontmatter),
+          archivo: `doc/${fileName}`,
+          formato: inspection.formato,
+          version,
+          sha256: inspection.sha256,
+          tamano_bytes: inspection.tamano_bytes,
+          actualizado: this.today(),
+          actualizado_por: userLink(actor),
+        };
+        const note: ParsedNote = {
+          frontmatter,
+          body: appendToSection(entry.body, 'Notas de versión', versionNote(version, this.today(), input.notas?.trim() || 'nueva versión')),
+        };
+        this.assertValid(entry.path, note);
+        const previousBytes = await this.deps.repo.readBytes(currentPath);
+        const previousNote = await this.deps.repo.read(entry.path);
+        const files: Array<{ path: string; raw?: string | Uint8Array; before?: string | Uint8Array }> = [
+          { path: newPath, raw: input.bytes, ...(newPath === currentPath && previousBytes ? { before: previousBytes } : {}) },
+          ...(newPath !== currentPath ? [{ path: currentPath, ...(previousBytes ? { before: previousBytes } : {}) }] : []),
+          { path: entry.path, raw: serializeNote(note.frontmatter, note.body), ...(previousNote !== undefined ? { before: previousNote } : {}) },
+        ];
+        const commit = await this.writeAndCommit(actor, files, `kb(documento): ${entry.id} v${version}`, 'actualizar-documento');
+        return { value: { id: entry.id, version, archivo: newPath, sha256: inspection.sha256, commit }, ids: [entry.id], commit };
+      }),
+    );
+  }
+
   /** Commits edits made directly on the server (Obsidian) and refreshes the index for those files. */
   syncManualChanges(): Promise<string[]> {
     return this.mutex.run(async () => {
@@ -1000,7 +1195,7 @@ export class KnowledgeService {
       const author = this.deps.config.manualAuthor;
       this.head = await this.deps.git.commitPaths(changed, `kb(manual): ${changed.length} archivo(s) editados en el servidor`, author, { 'KB-Operation': 'manual' });
       const ids: string[] = [];
-      for (const path of changed.filter((candidate) => candidate.endsWith('.md'))) {
+      for (const path of changed.filter(isEntryPath)) {
         const raw = await this.deps.repo.read(path).catch(() => undefined);
         if (raw === undefined || !raw.startsWith('---')) {
           this.deps.index.removePath(path);
@@ -1067,6 +1262,7 @@ function projectIndexBody(name: string, slug: string): string {
     view('Opciones', '/Modulos', 'tipo == "opcion"', ['file.name', 'titulo', 'modulo', 'verificacion']),
     view('Cambios', '/Cambios', 'tipo != "indice"', ['file.name', 'tipo', 'titulo', 'estado_cambio', 'actualizado']),
     view('Decisiones', '/Arquitectura', 'tipo == "decision"', ['file.name', 'titulo', 'estado_decision', 'actualizado']),
+    view('Documentos', '', 'tipo == "documento"', ['file.name', 'titulo', 'modulo', 'formato', 'version', 'actualizado']),
     view('Pendientes de verificación', '', 'verificacion == "pendiente"', ['file.name', 'tipo', 'titulo', 'creado_por']),
   ].join('\n\n') + '\n';
 }

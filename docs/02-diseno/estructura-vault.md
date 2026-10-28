@@ -46,7 +46,8 @@ BaseConocimiento/
         ├── Modulos/
         │   └── <modulo-slug>/
         │       ├── MOD-<COD>-<MOD>.md
-        │       └── Opciones/      ← OPC-<COD>-<MOD>-<SLUG>.md
+        │       ├── Opciones/      ← OPC-<COD>-<MOD>-<SLUG>.md
+        │       └── doc/           ← documentos del módulo + DOC-… (ver ADR-010)
         ├── Cambios/
         │   ├── Fixes/             ← FIX-…
         │   ├── FuncionalidadesNuevas/ ← FUN-…

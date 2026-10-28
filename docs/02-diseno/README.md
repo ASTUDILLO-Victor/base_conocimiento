@@ -61,8 +61,12 @@ fecha: 2026-10-28
   configuración del servidor en `kb-servidor/`.
 - Prueba de humo del servidor real: `/healthz` OK, sin token → 401, un lector ve solo las herramientas de lectura.
 
+- Documentos: `kb doc registrar` / `kb doc actualizar`, por proyecto o por módulo (ADR-010).
+
+**Decisión del usuario (2026-10-28)**: las fichas de módulos y opciones **no se generan desde el
+código**; las crean los desarrolladores por MCP a medida que trabajan (base orgánica).
+
 **Pendiente**:
-- Fichas de módulos y opciones del piloto, generadas desde el código.
-- `kb migrate engram`: migración de prueba con conciliación.
-- `kb doc registrar`: alta de documentos en `doc/`.
+- Prueba real del flujo orgánico: Claude Code de desarrolladores conectado al servidor.
+- `kb migrate engram`: migración de prueba con conciliación (Engram y `docs-knowledge` locales).
 - Despliegue en el servidor real (Fase 5).

@@ -8,6 +8,11 @@ import { resolveInsideVault, toPosix } from './paths.ts';
 
 const SKIPPED_FOLDERS = new Set(['.git', '.obsidian', '.trash', 'node_modules', '_Sistema']);
 
+/** Notes that become entries: Markdown outside system folders (templates in `_Sistema/` are not entries). */
+export function isEntryPath(relative: string): boolean {
+  return relative.endsWith('.md') && !relative.split('/').some((segment) => SKIPPED_FOLDERS.has(segment));
+}
+
 export interface LoadProblem {
   path: string;
   message: string;
@@ -67,6 +72,15 @@ export class VaultRepository {
   }
 
   async markdownFiles(): Promise<string[]> {
+    return this.files((relative) => relative.endsWith('.md'));
+  }
+
+  /** Attachments: every non-Markdown file inside a `doc/` folder of a project or module. */
+  async attachmentFiles(): Promise<string[]> {
+    return this.files((relative) => relative.startsWith('Proyectos/') && !relative.endsWith('.md') && relative.split('/').slice(0, -1).includes('doc'));
+  }
+
+  private async files(wanted: (relative: string) => boolean): Promise<string[]> {
     const files: string[] = [];
     const walk = async (folder: string): Promise<void> => {
       for (const item of await readdir(folder, { withFileTypes: true })) {
@@ -74,13 +88,23 @@ export class VaultRepository {
         const full = path.join(folder, item.name);
         if (item.isDirectory()) {
           if (!SKIPPED_FOLDERS.has(item.name)) await walk(full);
-        } else if (item.isFile() && item.name.endsWith('.md')) {
-          files.push(toPosix(path.relative(this.root, full)));
+        } else if (item.isFile()) {
+          const relative = toPosix(path.relative(this.root, full));
+          if (wanted(relative) && !relative.endsWith('.tmp')) files.push(relative);
         }
       }
     };
     await walk(this.root);
     return files.sort();
+  }
+
+  async readBytes(relative: string): Promise<Buffer | undefined> {
+    try {
+      return await readFile(await resolveInsideVault(this.root, relative));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw error;
+    }
   }
 
   async read(relative: string): Promise<string | undefined> {
@@ -93,11 +117,11 @@ export class VaultRepository {
   }
 
   /** Writes through a temporary file in the same folder and renames it over the target. */
-  async writeAtomic(relative: string, content: string): Promise<void> {
+  async writeAtomic(relative: string, content: string | Uint8Array): Promise<void> {
     const target = await resolveInsideVault(this.root, relative);
     await mkdir(path.dirname(target), { recursive: true });
     const temporary = `${target}.${randomBytes(6).toString('hex')}.tmp`;
-    await writeFile(temporary, content, 'utf8');
+    await writeFile(temporary, content, typeof content === 'string' ? 'utf8' : undefined);
     try {
       await rename(temporary, target);
     } catch (error) {

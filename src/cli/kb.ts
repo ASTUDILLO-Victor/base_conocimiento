@@ -24,6 +24,12 @@ Uso:
   kb usuarios crear <usuario> --nombre <n> --email <e> --rol <lector|contribuidor|revisor|admin>
                     [--proyectos ERP,ASM|*] [--dias 180]
   kb usuarios listar | kb usuarios revocar <usuario>
+  kb modulo crear --proyecto ERP --codigo AFI --titulo <título> [--descripcion <texto>]
+  kb doc registrar <archivo> --proyecto ERP [--modulo AFI|MOD-ERP-AFI] [--titulo <t>]
+                   [--resumen <texto>] [--version 1] [--fecha AAAA-MM-DD]
+                                                     agrega un documento (Word, Excel, PowerPoint, PDF…)
+  kb doc actualizar <DOC-id> <archivo> [--version <v>] [--notas <texto>]
+                                                     reemplaza un documento por una versión nueva
   kb validar                                         audita el vault (código 1 si hay problemas)
   kb serve                                           servidor MCP por HTTP(S)
   kb stdio --usuario <usuario>                       servidor MCP por stdio (desarrollo)
@@ -89,10 +95,17 @@ async function main(): Promise<number> {
       proyectos: { type: 'string' },
       dias: { type: 'string' },
       usuario: { type: 'string' },
+      proyecto: { type: 'string' },
+      modulo: { type: 'string' },
+      titulo: { type: 'string' },
+      resumen: { type: 'string' },
+      version: { type: 'string' },
+      fecha: { type: 'string' },
+      notas: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
-  const [command, subcommand, argument] = positionals;
+  const [command, subcommand, argument, secondArgument] = positionals;
   const configDir = path.resolve(values.config ?? defaultConfigDir());
 
   if (!command || values.help) {
@@ -136,6 +149,52 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  if (command === 'modulo' && subcommand === 'crear') {
+    if (!values.proyecto || !values.codigo || !values.titulo) throw new Error('Faltan --proyecto, --codigo y --titulo');
+    const service = await openService(config);
+    const result = await service.create(adminActor(config), {
+      project: values.proyecto,
+      tipo: 'modulo',
+      titulo: values.titulo,
+      campos: { codigo_modulo: values.codigo },
+      ...(values.descripcion ? { secciones: { Descripción: values.descripcion } } : {}),
+      origen: 'humano',
+    });
+    console.log(`Módulo ${result.id} creado en ${result.ruta}`);
+    return 0;
+  }
+
+  if (command === 'doc' && (subcommand === 'registrar' || subcommand === 'actualizar')) {
+    const service = await openService(config);
+    if (subcommand === 'registrar') {
+      if (!argument || !values.proyecto) throw new Error('Uso: kb doc registrar <archivo> --proyecto <código> [--modulo <código o MOD-…>]');
+      const project = values.proyecto.toUpperCase();
+      const module = values.modulo && !values.modulo.toUpperCase().startsWith('MOD-') ? `MOD-${project}-${values.modulo.toUpperCase()}` : values.modulo;
+      const result = await service.registerDocument(adminActor(config), {
+        project,
+        ...(module ? { modulo: module } : {}),
+        fileName: path.basename(argument),
+        bytes: await readFile(path.resolve(argument)),
+        ...(values.titulo ? { titulo: values.titulo } : {}),
+        ...(values.resumen ? { resumen: values.resumen } : {}),
+        ...(values.version ? { version: values.version } : {}),
+        ...(values.fecha ? { fecha_documento: values.fecha } : {}),
+      });
+      console.log(`Documento ${result.id} registrado: ${result.archivo} (commit ${result.commit.slice(0, 8)})`);
+      return 0;
+    }
+    if (!argument || !secondArgument) throw new Error('Uso: kb doc actualizar <DOC-id> <archivo> [--version <v>] [--notas <texto>]');
+    const result = await service.updateDocument(adminActor(config), {
+      id: argument,
+      fileName: path.basename(secondArgument),
+      bytes: await readFile(path.resolve(secondArgument)),
+      ...(values.version ? { version: values.version } : {}),
+      ...(values.notas ? { notas: values.notas } : {}),
+    });
+    console.log(`Documento ${result.id} actualizado a la versión ${result.version}: ${result.archivo} (commit ${result.commit.slice(0, 8)})`);
+    return 0;
+  }
+
   if (command === 'usuarios') {
     const users = await openUsers(config);
     if (subcommand === 'crear') {
@@ -167,7 +226,14 @@ async function main(): Promise<number> {
     const service = await openService(config);
     const report = await service.auditVault(adminActor(config));
     console.log(JSON.stringify(report, null, 2));
-    const problems = report.enlaces_rotos.length + report.ids_duplicados.length + report.metadatos.length + report.problemas_de_carga.length;
+    const problems =
+      report.enlaces_rotos.length +
+      report.ids_duplicados.length +
+      report.metadatos.length +
+      report.adjuntos_sin_ficha.length +
+      report.documentos_sin_archivo.length +
+      report.documentos_modificados.length +
+      report.problemas_de_carga.length;
     return problems ? 1 : 0;
   }
 

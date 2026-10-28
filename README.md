@@ -121,11 +121,31 @@ Regla sugerida para el `CLAUDE.md` de cada repo (reemplaza las reglas de Engram)
 | Verificar la auditoría | `node src/cli/kb.ts auditoria verificar --config C:\kb\config` |
 | Probar un despliegue | `$env:KB_URL="https://kb.interno:8787/mcp"; $env:KB_TOKEN="kb_..."; node scripts/prueba-humo.ts ERP` |
 | Respaldo | `git -C C:\kb\BaseConocimiento bundle create D:\respaldos\kb-AAAAMMDD.bundle --all` + copia de `C:\kb\config` |
+| Crear un módulo | `node src/cli/kb.ts modulo crear --config C:\kb\config --proyecto ERP --codigo AFI --titulo "Activos Fijos"` |
+| Agregar un documento | `node src/cli/kb.ts doc registrar "C:\docs\Plan de pruebas.xlsx" --config C:\kb\config --proyecto ERP --modulo AFI` |
+| Versión nueva de un documento | `node src/cli/kb.ts doc actualizar DOC-ERP-20261028-7K3Q "C:\docs\Plan de pruebas v2.xlsx" --config C:\kb\config --notas "Agrega casos de baja"` |
+
+## Documentos (`doc/`)
+
+Los documentos de apoyo (Word, Excel, PowerPoint, PDF, imágenes, CSV…) los carga solo el administrador
+con `kb doc registrar`. Se guardan **intactos**, con una ficha `DOC-…` al lado (título, resumen,
+formato, versión, sha256, tamaño), en un solo commit:
+
+- Con `--modulo` van a `Proyectos/<proyecto>/Modulos/<modulo>/doc/` y la ficha del módulo los lista
+  (vista Bases); sin `--modulo`, a `Proyectos/<proyecto>/doc/`. El índice del proyecto los lista todos.
+- Los desarrolladores ven las fichas por MCP: `list_entries` con `tipo: ["documento"]` y `modulo`.
+- Formatos aceptados: pdf, docx, xlsx, pptx, vsdx, odt, ods, odp, doc, xls, ppt, rtf, txt, csv,
+  drawio, png, jpg, gif, webp. Se rechazan ejecutables, formatos con macros (`.docm`, `.xlsm`…),
+  documentos con macros embebidas, archivos cuyo contenido no corresponde a la extensión, duplicados
+  (mismo sha256) y archivos de texto con secretos. Límite: `limits.maxDocumentBytes` (50 MB).
+- `kb doc actualizar` reemplaza el archivo y suma la versión a «Notas de versión»; la anterior queda
+  en el historial.
+- `kb validar` avisa si hay archivos en `doc/` sin ficha, fichas sin archivo o archivos alterados.
 
 ## Desarrollo
 
 ```bash
-npm test            # 25 pruebas: dominio, rutas, git, auditoría, servicio con git real y HTTP de punta a punta
+npm test            # 32 pruebas: dominio, rutas, git, auditoría, documentos, servicio con git real y HTTP
 npm run typecheck
 ```
 

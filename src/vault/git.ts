@@ -33,7 +33,8 @@ export class LocalGit {
   }
 
   private async git(args: string[], maxBuffer = 20 * 1024 * 1024): Promise<string> {
-    const { stdout } = await run('git', ['-c', 'core.quotepath=off', ...args], {
+    // core.longpaths: on Windows, git refuses paths over 260 characters (deep vault folder + module doc/).
+    const { stdout } = await run('git', ['-c', 'core.quotepath=off', '-c', 'core.longpaths=true', ...args], {
       cwd: this.dir,
       maxBuffer,
       windowsHide: true,

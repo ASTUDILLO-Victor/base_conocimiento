@@ -165,6 +165,11 @@ test('las ediciones manuales del administrador quedan en el historial y en el í
   assert.equal(history.commits[0]?.author, 'Administrador KB');
   const found = await fx.service.search(ADMIN, { query: 'agregada a mano', limit: 3 });
   assert.equal(found.results[0]?.id, 'PRY-ERP');
+
+  // A template edited in Obsidian is committed but never becomes an entry.
+  await appendFile(path.join(fx.config.vaultDir, '_Sistema', 'Plantillas', 'modulo.md'), '\nAjuste de plantilla.\n', 'utf8');
+  assert.deepEqual(await fx.service.syncManualChanges(), ['_Sistema/Plantillas/modulo.md']);
+  await assert.rejects(fx.service.get(ADMIN, { id: 'MOD-COD' }), { code: 'NOT_FOUND' });
 });
 
 test('restaurar una versión anterior crea un commit nuevo con el contenido viejo', async () => {
