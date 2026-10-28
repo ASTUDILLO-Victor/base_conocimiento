@@ -6,6 +6,7 @@ import { AuditLog } from '../access/audit.ts';
 import { isRole, type Actor } from '../access/roles.ts';
 import { UserStore } from '../access/users.ts';
 import { defaultConfigDir, loadConfig, type KbConfig } from '../config.ts';
+import { importZf1Code, type CodeImportResult } from '../importers/zf1/import-code.ts';
 import { createHttpApp, listen } from '../mcp/http.ts';
 import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
@@ -24,6 +25,10 @@ Uso:
   kb usuarios crear <usuario> --nombre <n> --email <e> --rol <lector|contribuidor|revisor|admin>
                     [--proyectos ERP,ASM|*] [--dias 180]
   kb usuarios listar | kb usuarios revocar <usuario>
+  kb importar codigo --proyecto ERP --repo <carpeta> [--modulos a,b] [--tabla <archivo>]
+                     [--raiz <carpeta de módulos>] [--salida <carpeta>] [--aplicar]
+                                                     genera fichas de módulos y opciones desde un repo
+                                                     Zend Framework 1 (sin --aplicar solo simula)
   kb validar                                         audita el vault (código 1 si hay problemas)
   kb serve                                           servidor MCP por HTTP(S)
   kb stdio --usuario <usuario>                       servidor MCP por stdio (desarrollo)
@@ -65,6 +70,27 @@ async function openService(config: KbConfig): Promise<KnowledgeService> {
   return service;
 }
 
+function printImportSummary(result: CodeImportResult, reportFile: string, output: string | undefined): void {
+  const { repositorio, tabla, plan } = result;
+  const modified = repositorio.modificados_sin_commit.length;
+  console.log(`Repositorio: ${repositorio.nombre} @ ${repositorio.commit.slice(0, 8)}${modified ? ` (${modified} archivo(s) modificados sin commit; se leyó el commit)` : ''}`);
+  console.log(`Tabla de módulos: ${tabla.archivo}${tabla.creada ? ' (creada: revisar códigos y títulos)' : ''}`);
+  if (tabla.filas_nuevas.length && !tabla.creada) console.log(`  Filas nuevas para revisar: ${tabla.filas_nuevas.join(', ')}`);
+  for (const problem of tabla.problemas) console.log(`  Problema: ${problem}`);
+  console.log(`Módulos: ${result.modulos.join(', ') || '(ninguno)'}`);
+  console.log(
+    `Fichas: ${plan.creadas.length} nuevas, ${plan.actualizadas.length} actualizadas, ${plan.sin_cambios.length} sin cambios, ${plan.problemas.length} con problemas`,
+  );
+  console.log(`Excluidos: ${Object.keys(result.excluidos.modulos).length} módulo(s), ${result.excluidos.controladores.length} controlador(es) de los módulos elegidos`);
+  for (const problem of result.problemas_de_generacion) console.log(`  Problema: ${problem}`);
+  for (const item of plan.problemas.slice(0, 20)) console.log(`  ${item.id}: ${item.problemas.join('; ')}`);
+  if (plan.sin_codigo.length) console.log(`Fichas generadas antes que ya no están en el código: ${plan.sin_codigo.join(', ')}`);
+  for (const block of result.bloqueos) console.log(`No se aplicó: ${block}`);
+  if (plan.aplicado) console.log(plan.commit ? `Aplicado en el commit ${plan.commit.slice(0, 8)}` : 'Aplicado: no había nada que cambiar');
+  else console.log(`Simulación: no se escribió nada en el vault.${output ? ` Fichas de muestra en ${output}` : ''}`);
+  console.log(`Detalle: ${reportFile}`);
+}
+
 async function openUsers(config: KbConfig): Promise<UserStore> {
   const users = new UserStore(config.configDir);
   await users.load();
@@ -89,6 +115,13 @@ async function main(): Promise<number> {
       proyectos: { type: 'string' },
       dias: { type: 'string' },
       usuario: { type: 'string' },
+      proyecto: { type: 'string' },
+      repo: { type: 'string' },
+      modulos: { type: 'string' },
+      tabla: { type: 'string' },
+      salida: { type: 'string' },
+      raiz: { type: 'string' },
+      aplicar: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -161,6 +194,41 @@ async function main(): Promise<number> {
       console.log((await users.revoke(argument)) ? `Usuario ${argument} revocado` : `No hay un usuario activo ${argument}`);
       return 0;
     }
+  }
+
+  if (command === 'importar' && subcommand === 'codigo') {
+    if (!values.proyecto) throw new Error('Falta --proyecto <código>');
+    if (!values.repo) throw new Error('Falta --repo <carpeta del repositorio de código>');
+    const project = values.proyecto.toUpperCase();
+    const importDir = path.join(config.configDir, 'importar');
+    const output = values.salida ? path.resolve(values.salida) : undefined;
+    const fromVault = output ? path.relative(config.vaultDir, output) : '..';
+    if (!fromVault.startsWith('..') && !path.isAbsolute(fromVault)) throw new Error('--salida debe quedar fuera del vault');
+    const service = await openService(config);
+    const result = await importZf1Code({
+      service,
+      actor: adminActor(config),
+      project,
+      repoDir: path.resolve(values.repo),
+      tableFile: path.resolve(values.tabla ?? path.join(importDir, `${project}.modulos.json`)),
+      modulesRoot: values.raiz,
+      modules: values.modulos ? list(values.modulos) : undefined,
+      apply: values.aplicar ?? false,
+      includeContent: !!output,
+    });
+    const { archivos, ...plan } = result.plan;
+    const reportFile = path.join(importDir, `${project}.reporte.json`);
+    await mkdir(importDir, { recursive: true });
+    await writeFile(reportFile, `${JSON.stringify({ ...result, plan }, null, 2)}\n`, 'utf8');
+    if (output && archivos) {
+      for (const file of archivos) {
+        const target = path.join(output, ...file.ruta.split('/'));
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, file.contenido, 'utf8');
+      }
+    }
+    printImportSummary(result, reportFile, output);
+    return result.bloqueos.length || plan.problemas.length || result.tabla.problemas.length ? 1 : 0;
   }
 
   if (command === 'validar') {

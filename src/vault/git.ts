@@ -1,7 +1,11 @@
 import { execFile } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
+const MAX_INLINE_PATHSPEC = 6000;
 
 export interface GitAuthor {
   name: string;
@@ -67,13 +71,28 @@ export class LocalGit {
 
   /** Commits only the given paths, so pending manual edits elsewhere are not swept in. */
   async commitPaths(paths: string[], message: string, author: GitAuthor, trailers: Record<string, string> = {}): Promise<string> {
-    await this.git(['add', '--all', '--', ...paths]);
     const full = Object.keys(trailers).length
       ? `${message}\n\n${Object.entries(trailers)
           .map(([key, value]) => `${key}: ${value}`)
           .join('\n')}`
       : message;
-    await this.git(['commit', '--no-verify', '--quiet', `--author=${author.name} <${author.email}>`, '-m', full, '--', ...paths]);
+    const commitArgs = ['commit', '--no-verify', '--quiet', `--author=${author.name} <${author.email}>`, '-m', full];
+    if (paths.join(' ').length <= MAX_INLINE_PATHSPEC) {
+      await this.git(['add', '--all', '--', ...paths]);
+      await this.git([...commitArgs, '--', ...paths]);
+      return this.head();
+    }
+    // Bulk writes (imports) exceed the Windows command-line limit, so the paths travel in a file.
+    const folder = await mkdtemp(path.join(os.tmpdir(), 'kb-pathspec-'));
+    const pathspec = path.join(folder, 'paths');
+    try {
+      await writeFile(pathspec, paths.join('\0'), 'utf8');
+      const fromFile = [`--pathspec-from-file=${pathspec}`, '--pathspec-file-nul'];
+      await this.git(['add', '--all', ...fromFile]);
+      await this.git([...commitArgs, ...fromFile]);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
     return this.head();
   }
 

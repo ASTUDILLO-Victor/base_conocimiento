@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, open, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export interface AuditEvent {
@@ -38,17 +38,38 @@ export class AuditLog {
 
   async load(): Promise<void> {
     await mkdir(this.dir, { recursive: true });
+    this.last = await this.lastOnDisk();
+  }
+
+  /** Hash of the last record on disk: the server and the CLI append to the same log from different processes. */
+  private async lastOnDisk(): Promise<string> {
     const files = (await readdir(this.dir)).filter((name) => name.endsWith('.jsonl')).sort();
     const latest = files.at(-1);
-    if (!latest) return;
-    const lines = (await readFile(path.join(this.dir, latest), 'utf8')).trim().split('\n').filter(Boolean);
-    const lastLine = lines.at(-1);
-    if (lastLine) this.last = (JSON.parse(lastLine) as AuditRecord).hash;
+    if (!latest) return GENESIS;
+    const handle = await open(path.join(this.dir, latest), 'r');
+    try {
+      const { size } = await handle.stat();
+      // Reads a growing tail until it holds the whole last line, instead of the whole monthly file.
+      for (let window = 64 * 1024; ; window *= 4) {
+        const length = Math.min(size, window);
+        const buffer = Buffer.alloc(length);
+        await handle.read(buffer, 0, length, size - length);
+        const text = buffer.toString('utf8').trimEnd();
+        const start = text.lastIndexOf('\n');
+        if (start >= 0 || length === size) {
+          const lastLine = text.slice(start + 1);
+          return lastLine ? (JSON.parse(lastLine) as AuditRecord).hash : GENESIS;
+        }
+      }
+    } finally {
+      await handle.close();
+    }
   }
 
   record(event: AuditEvent, now = new Date()): Promise<void> {
     this.queue = this.queue.then(async () => {
       const entry = { ts: now.toISOString(), ...event };
+      this.last = await this.lastOnDisk();
       const hash = digest(this.last, entry);
       const line: AuditRecord = { ...entry, prev: this.last, hash };
       await appendFile(path.join(this.dir, `${entry.ts.slice(0, 7)}.jsonl`), `${JSON.stringify(line)}\n`, 'utf8');
