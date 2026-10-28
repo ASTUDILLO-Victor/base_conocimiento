@@ -1,0 +1,41 @@
+---
+id: ADR-010
+tipo: decision
+titulo: Carpeta doc con originales, metadatos y límites de tamaño
+estado_decision: propuesta
+ambito: plataforma-kb
+origen: ia
+verificacion: pendiente
+fecha: 2026-10-28
+---
+
+# ADR-010 — `doc/` con originales, metadatos y límites de tamaño
+
+## Contexto
+Cada proyecto necesita `doc/` para manuales, diagramas, especificaciones y PDFs (§3.5), sin
+convertirlos a Markdown si se pierde formato, con versiones y sin duplicados. **Solo el
+administrador** carga documentos (aclaración del usuario).
+
+## Decisión
+- El original se guarda intacto en `Proyectos/<p>/doc/`, junto con una nota `DOC-…` con `archivo`,
+  `formato`, `version`, `sha256`, `tamano_bytes`, `confidencialidad` y `afecta`.
+- La CLI `kb doc registrar <archivo> --proyecto <COD>` calcula el sha256, detecta duplicados y crea
+  la nota de metadatos. El observador hace commit de los binarios con el historial local.
+- **Límite por archivo**: 50 MB (configurable). El git local no tiene remoto, así que no hace falta
+  LFS; el crecimiento lo absorbe el respaldo.
+- Los artefactos que **consumen otras herramientas** (catálogos text-to-sql, `golden-queries.json`,
+  skills) se quedan en su repo de código; la KB los referencia con `fuentes: repo:…`.
+- Ejecutables y documentos con macros se rechazan en `doc/`.
+- Los agentes **leen** los metadatos de los documentos vía MCP (`get_entry` / `list_entries` del
+  tipo `documento`); no reciben binarios.
+
+## Consecuencias
+- (+) Sin pérdida de formato ni duplicados; versiones trazables.
+- (−) El historial local crece con cada versión de un binario: se controla con el límite de tamaño y los respaldos.
+
+## Evidencia
+`01-auditoria.md` §2.2 (catálogo de 3 MB consumido por text-to-sql).
+
+## Alternativas
+- **Convertir todo a Markdown**: pierde formato (el requerimiento lo prohíbe). Descartada.
+- **Almacenamiento externo con solo metadatos en la KB**: separa el documento de su historial. Pospuesta.

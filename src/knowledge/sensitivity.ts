@@ -1,0 +1,56 @@
+import type { ParsedNote } from './note.ts';
+
+export const COMPLIANCE_FLAGS = ['datos_personales', 'datos_pago', 'toca_autenticacion', 'toca_multitenencia'] as const;
+
+const PROTECTED_FIELDS = new Set(['id', 'tipo', 'proyecto', 'origen', 'creado', 'creado_por']);
+
+export function isProtectedField(field: string): boolean {
+  return PROTECTED_FIELDS.has(field) || field.startsWith('engram_');
+}
+
+export interface Sensitivity {
+  sensitive: boolean;
+  reasons: string[];
+}
+
+export interface SensitivityLimits {
+  maxRemovedRatio: number;
+  minRemovedChars: number;
+}
+
+const DEFAULT_LIMITS: SensitivityLimits = { maxRemovedRatio: 0.2, minRemovedChars: 200 };
+
+/** Characters of `previous` lines that no longer appear in `next` (line multiset difference). */
+export function removedCharacters(previous: string, next: string): number {
+  const remaining = new Map<string, number>();
+  for (const line of next.split('\n')) remaining.set(line, (remaining.get(line) ?? 0) + 1);
+  let removed = 0;
+  for (const line of previous.split('\n')) {
+    const count = remaining.get(line) ?? 0;
+    if (count > 0) remaining.set(line, count - 1);
+    else removed += line.trim().length;
+  }
+  return removed;
+}
+
+export function classifyChange(previous: ParsedNote | undefined, next: ParsedNote, limits = DEFAULT_LIMITS): Sensitivity {
+  const reasons: string[] = [];
+  const confidentiality = next.frontmatter['confidencialidad'];
+  if (confidentiality !== undefined && confidentiality !== 'interna') {
+    reasons.push(`confidencialidad "${String(confidentiality)}"`);
+  }
+  for (const flag of COMPLIANCE_FLAGS) {
+    if (next.frontmatter[flag] === true) reasons.push(`bandera de cumplimiento "${flag}"`);
+  }
+  if (previous) {
+    const removed = removedCharacters(previous.body, next.body);
+    const base = Math.max(
+      previous.body.split('\n').reduce((total, line) => total + line.trim().length, 0),
+      1,
+    );
+    if (removed >= limits.minRemovedChars && removed / base > limits.maxRemovedRatio) {
+      reasons.push(`quita ${Math.round((removed / base) * 100)} % del contenido`);
+    }
+  }
+  return { sensitive: reasons.length > 0, reasons };
+}

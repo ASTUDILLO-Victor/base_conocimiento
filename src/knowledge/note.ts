@@ -1,0 +1,156 @@
+import { parse, stringify } from 'yaml';
+import type { Frontmatter } from './types.ts';
+
+const FRONTMATTER_BLOCK = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/;
+const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
+const FENCE = /^(`{3,}|~{3,})/;
+const WIKILINK = /\[\[([^[\]|#]+)(?:#[^[\]|]*)?(?:\|[^[\]]*)?\]\]/g;
+
+export class NoteFormatError extends Error {}
+
+export interface ParsedNote {
+  frontmatter: Frontmatter;
+  body: string;
+}
+
+export function normalizeNewlines(text: string): string {
+  return text.replace(/\r\n?/g, '\n');
+}
+
+export function parseNote(raw: string): ParsedNote {
+  const match = FRONTMATTER_BLOCK.exec(normalizeNewlines(raw));
+  if (!match) throw new NoteFormatError('La nota no tiene un bloque de frontmatter YAML');
+  let data: unknown;
+  try {
+    // YAML 1.2 core schema: dates stay strings, which is what the JSON Schema expects.
+    data = parse(match[1] ?? '', { schema: 'core' });
+  } catch (error) {
+    throw new NoteFormatError(`Frontmatter YAML inválido: ${(error as Error).message}`);
+  }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new NoteFormatError('El frontmatter debe ser un mapa YAML');
+  }
+  return { frontmatter: data as Frontmatter, body: (match[2] ?? '').replace(/^\n+/, '') };
+}
+
+export function serializeNote(frontmatter: Frontmatter, body: string): string {
+  const yaml = stringify(frontmatter, { lineWidth: 0 });
+  return `---\n${yaml}---\n\n${body.trim()}\n`;
+}
+
+export interface Section {
+  title: string;
+  level: number;
+  /** Line index of the heading. */
+  line: number;
+  /** Line index where the section ends (exclusive). */
+  end: number;
+}
+
+export function normalizeTitle(title: string): string {
+  return title
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .trim()
+    .toLowerCase();
+}
+
+export function listSections(body: string): Section[] {
+  const lines = body.split('\n');
+  const sections: Section[] = [];
+  let fence: string | undefined;
+  lines.forEach((line, index) => {
+    const fenceMatch = FENCE.exec(line.trim());
+    if (fenceMatch) {
+      const marker = fenceMatch[1]!;
+      if (!fence) fence = marker;
+      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = undefined;
+      return;
+    }
+    if (fence) return;
+    const heading = HEADING.exec(line);
+    if (heading) sections.push({ title: heading[2]!, level: heading[1]!.length, line: index, end: lines.length });
+  });
+  for (let i = 0; i < sections.length; i++) {
+    const current = sections[i]!;
+    const next = sections.slice(i + 1).find((candidate) => candidate.level <= current.level);
+    if (next) current.end = next.line;
+  }
+  return sections;
+}
+
+function findSection(body: string, title: string): Section | undefined {
+  const wanted = normalizeTitle(title);
+  return listSections(body).find((section) => normalizeTitle(section.title) === wanted);
+}
+
+export function getSection(body: string, title: string): string | undefined {
+  const section = findSection(body, title);
+  if (!section) return undefined;
+  return body
+    .split('\n')
+    .slice(section.line + 1, section.end)
+    .join('\n')
+    .trim();
+}
+
+function ownContentEnd(section: Section, body: string): number {
+  // Content of a section stops at its first subsection, so replacing it keeps nested headings.
+  const child = listSections(body).find((candidate) => candidate.line > section.line && candidate.line < section.end);
+  return child ? child.line : section.end;
+}
+
+export function replaceSection(body: string, title: string, content: string): string {
+  const section = findSection(body, title);
+  if (!section) return appendNewSection(body, title, content);
+  const lines = body.split('\n');
+  const end = ownContentEnd(section, body);
+  const replacement = ['', content.trim(), ''];
+  lines.splice(section.line + 1, end - section.line - 1, ...replacement);
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+export function appendToSection(body: string, title: string, content: string): string {
+  const section = findSection(body, title);
+  if (!section) return appendNewSection(body, title, content);
+  const lines = body.split('\n');
+  const end = ownContentEnd(section, body);
+  const existing = lines.slice(section.line + 1, end).join('\n').trim();
+  const merged = isPlaceholder(existing) ? content.trim() : `${existing}\n\n${content.trim()}`;
+  lines.splice(section.line + 1, end - section.line - 1, '', merged, '');
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+function appendNewSection(body: string, title: string, content: string): string {
+  return `${body.trim()}\n\n## ${title.trim()}\n\n${content.trim()}\n`;
+}
+
+export const PLACEHOLDER = '_Pendiente._';
+
+function isPlaceholder(text: string): boolean {
+  return text === '' || text === PLACEHOLDER;
+}
+
+export function extractLinks(text: string): string[] {
+  return [...text.matchAll(WIKILINK)].map((match) => match[1]!.trim());
+}
+
+export function linksFromFrontmatter(frontmatter: Frontmatter): string[] {
+  const links: string[] = [];
+  const visit = (value: unknown): void => {
+    if (typeof value === 'string') links.push(...extractLinks(value));
+    else if (Array.isArray(value)) value.forEach(visit);
+  };
+  Object.values(frontmatter).forEach(visit);
+  return links;
+}
+
+export function wikilink(target: string, alias?: string): string {
+  return alias ? `[[${target}|${alias.replace(/[[\]|]/g, '')}]]` : `[[${target}]]`;
+}
+
+/** First wikilink target of a frontmatter value, if any. */
+export function linkTarget(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  return extractLinks(value)[0];
+}

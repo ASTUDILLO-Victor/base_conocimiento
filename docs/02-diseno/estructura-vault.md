@@ -1,0 +1,198 @@
+---
+id: KB-DIS-001
+tipo: documento
+titulo: Estructura del vault, nombres, IDs y metadatos
+estado: propuesta
+origen: ia
+verificacion: pendiente
+fecha: 2026-10-28
+---
+
+# Estructura del vault, nombres, IDs y metadatos
+
+## 1. Ubicación
+
+- El vault **`BaseConocimiento/`** es una carpeta del **servidor interno** con un git local (sin
+  remoto) que lleva el historial; ver ADR-001.
+- Los desarrolladores acceden solo vía MCP; el administrador trabaja con Obsidian en el servidor.
+- La *política* (esquemas, reglas del validador, patrones de secretos) vive con el código de
+  `kb-mcp`, no en el vault. Los usuarios y tokens, en la configuración del servidor.
+
+## 2. Árbol
+
+```text
+BaseConocimiento/
+├── README.md                      ← propósito, cómo contribuir, enlaces a políticas
+├── INDEX.md                       ← mapa de proyectos (vista Bases)
+├── .gitattributes                 ← * text=auto eol=lf
+├── .gitignore                     ← .obsidian/* salvo la allowlist (§8)
+├── _Propuestas/                   ← PRP-… (cambios sensibles pendientes de revisión)
+├── _Sistema/                      ← solo el administrador; el MCP nunca escribe aquí
+│   ├── Plantillas/                ← una plantilla por tipo (§6)
+│   ├── Politicas/                 ← contribución, seguridad, confidencialidad, nomenclatura
+│   └── Configuracion/             ← kb.yaml (versión de esquema, proyectos, vocabularios)
+├── _Usuarios/
+│   └── <usuario>/
+│       ├── USR-<usuario>.md       ← perfil (solo usuarios reales confirmados)
+│       └── Contribuciones.md      ← vista Bases (informativa; la fuente de verdad es el historial)
+└── Proyectos/
+    └── <proyecto-slug>/           ← p. ej. muranov2-erp
+        ├── PRY-<COD>.md           ← ficha del proyecto
+        ├── IDX-<COD>.md           ← índice del proyecto (vistas Bases)
+        ├── Arquitectura/
+        │   ├── ARQ-<COD>-<SLUG>.md
+        │   └── Decisiones/        ← DEC-… (formato ADR)
+        ├── Conocimiento/          ← CON-… (patrones, convenciones, hallazgos, guías)
+        ├── Modulos/
+        │   └── <modulo-slug>/
+        │       ├── MOD-<COD>-<MOD>.md
+        │       └── Opciones/      ← OPC-<COD>-<MOD>-<SLUG>.md
+        ├── Cambios/
+        │   ├── Fixes/             ← FIX-…
+        │   ├── FuncionalidadesNuevas/ ← FUN-…
+        │   └── OpcionesNuevas/    ← ONV-…
+        └── doc/                   ← archivos originales + DOC-… (metadatos de cada archivo)
+```
+
+**Diferencias con la propuesta inicial y por qué**
+
+| Cambio | Motivo |
+|---|---|
+| Sin `Modulos/*/Historial/` | El historial sale de Git (`get_change_history`) y de los cambios que enlazan el módulo en `afecta:`. Una carpeta de historial duplicaría información |
+| Sin `Proyectos/*/Usuarios/` | La autoría verdadera está en el historial (commits con el usuario del token); el equipo se declara en la ficha (`responsables`). Evita duplicar documentos por usuario |
+| `_Propuestas/` | Cola visible en Obsidian de los cambios sensibles pendientes de revisión |
+| `Arquitectura/Decisiones/` y `Conocimiento/` | Hacen falta para recibir lo que hoy guarda Engram (decisiones, patrones, hallazgos) |
+| Archivos nombrados por ID | `Proyecto.md` o `Modulo.md` repetidos en cada carpeta generan enlaces ambiguos en Obsidian. El ID es único y estable |
+
+## 3. Proyectos y códigos
+
+- `proyecto-slug`: kebab-case del nombre del repo (`muranov2_erp` → `muranov2-erp`).
+- `COD`: 2–8 caracteres `[A-Z0-9]`, único en el vault, definido en la ficha (`codigo`). Propuesta
+  inicial: `ERP` (muranov2_erp), `ERP2`, `ASM`, `BVG`, `CASAV`, `FIDU`, `PICA`, `V3` (transversal V3).
+  La tabla final se aprueba en la compuerta.
+- Cada repo de código es un proyecto. Los proyectos de una misma línea se relacionan con `familia`
+  (p. ej. `murano-v2-erp`).
+- La ficha declara `repositorios: [url]`, que permite resolver el proyecto desde el `git remote` de un directorio.
+
+## 4. IDs y nombres de archivo
+
+| Tipo | Formato del ID | Archivo |
+|---|---|---|
+| proyecto | `PRY-<COD>` | `PRY-ERP.md` |
+| indice | `IDX-<COD>` | `IDX-ERP.md` |
+| modulo | `MOD-<COD>-<MOD>` (`MOD` = código del módulo, p. ej. el prefijo de clases `Afi`) | `MOD-ERP-AFI.md` |
+| opcion | `OPC-<COD>-<MOD>-<SLUG>` | `OPC-ERP-AFI-DEPRECIACION.md` |
+| arquitectura | `ARQ-<COD>-<SLUG>` | `ARQ-ERP-VISION-GENERAL.md` |
+| usuario | `USR-<usuario>` | `USR-vastudillo.md` |
+| fix, funcionalidad, opcion-nueva, decision, conocimiento, documento | `<FIX\|FUN\|ONV\|DEC\|CON\|DOC>-<COD>-<AAAAMMDD>-<XXXX>` | `FIX-ERP-20261028-7K3Q nota-credito-duplicada.md` |
+
+- `XXXX` = 4 caracteres `[0-9A-Z]`: aleatorio cuando crea el MCP o `kb new`, y `HHmm` cuando una
+  persona usa la plantilla de Obsidian (`{{time:HHmm}}`). Ningún escritor necesita coordinarse con otro.
+- Los registros migrados usan un sufijo **determinista** (hash de máquina de origen + id de Engram),
+  así que repetir la migración produce los mismos IDs.
+- Las entidades (proyecto, módulo, opción) tienen ID semántico: dos personas que crean "la misma
+  opción" chocan a propósito, porque es un duplicado real.
+- **El ID es inmutable.** El nombre de archivo se fija al crear (`<ID>` o `<ID> <slug>`), y si cambia
+  el título **no se renombra**: el título vive en `titulo` y `aliases`.
+- Enlaces: `[[<archivo>|Título legible]]`. El autocompletado de Obsidian busca por `aliases`.
+
+## 5. Metadatos (frontmatter YAML)
+
+Los esquemas formales están en `esquemas/frontmatter.schema.json`. Las fechas van en ISO `AAAA-MM-DD`
+y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como enlaces).
+
+**Campos comunes (todos los tipos)**
+
+| Campo | Obligatorio | Valores / notas |
+|---|---|---|
+| `id` | sí | §4 |
+| `tipo` | sí | proyecto, indice, modulo, opcion, arquitectura, decision, conocimiento, fix, funcionalidad, opcion-nueva, documento, usuario |
+| `titulo` | sí | ≤ 120 caracteres |
+| `aliases` | sí | incluye el título |
+| `proyecto` | sí (salvo usuario) | enlace a la ficha |
+| `estado` | sí | `borrador`, `vigente`, `obsoleto`, `archivado` (los cambios tienen su propio ciclo, ver abajo) |
+| `origen` | sí | `humano`, `ia`, `codigo`, `migracion-engram`, `migracion-docs` |
+| `verificacion` | sí | `pendiente`, `verificado`, `no-verificable` |
+| `verificado_por`, `fecha_verificacion` | si `verificado` | enlace `USR-…` (persona, nunca IA) |
+| `confidencialidad` | sí | `interna` en este repo (`restringida` solo en el repo restringido) |
+| `creado`, `actualizado` | sí | fechas |
+| `creado_por`, `actualizado_por` | sí | enlace `USR-…` o `desconocido` (lo completa el MCP con el usuario del token; la fuente de verdad es el historial) |
+| `relacionados`, `reemplaza` | no | listas de enlaces |
+| `fuentes` | no (recomendado) | evidencia: `repo:<repo>@<commit>:<ruta>#L10-L40`, `redmine:#25424`, `engram:<id>`, `doc:<DOC-id>` |
+| `tags` | no | vocabulario controlado en `_Sistema/Configuracion/kb.yaml` |
+
+**Campos por tipo** (los textos largos van en secciones del cuerpo, no en el frontmatter)
+
+| Tipo | Frontmatter adicional | Secciones del cuerpo |
+|---|---|---|
+| proyecto | `codigo`, `familia`, `descripcion`, `tecnologias[]`, `repositorios[]`, `estado_proyecto` (activo, mantenimiento, retirado), `responsables[]` | Objetivo · Arquitectura general · Módulos (vista Bases) · Documentación · Cambios recientes (vista Bases) |
+| modulo | `codigo_modulo`, `rutas_codigo[]`, `responsables[]` | Descripción · Opciones (vista Bases) · Cambios que lo afectan (vista Bases) |
+| opcion | `modulo`, `artefactos[]` (archivos, controladores, servicios, tablas), `dependencias[]`, `integraciones[]`, `roles[]`, `responsables[]` | Descripción funcional · Objetivo · Comportamiento esperado · Reglas de negocio · Procesos relacionados · Errores conocidos y soluciones (enlaces a FIX) |
+| arquitectura | `afecta[]` | libre |
+| decision | `estado_decision` (propuesta, aceptada, reemplazada, rechazada), `ambito`, `decisores[]` | Contexto · Decisión · Consecuencias · Evidencia · Alternativas |
+| conocimiento | `subtipo` (patron, convencion, hallazgo, configuracion, guia, referencia), `afecta[]` | libre |
+| fix | `estado_cambio` (reportado, en-analisis, resuelto, verificado, descartado), `severidad`, `afecta[]`, `incidencia`, `commits[]`, `responsable`, `fecha_resolucion` + cumplimiento | Problema · Síntomas y reproducción · Causa raíz · Solución aplicada · Archivos afectados · Pruebas · Lecciones |
+| funcionalidad | `estado_cambio`, `afecta[]`, `responsable`, `referencias[]` + cumplimiento | Necesidad · Descripción funcional · Diseño e implementación · Reglas de negocio · Pruebas y validaciones |
+| opcion-nueva | `opcion` (enlace a OPC), `modulo`, `roles[]`, `responsable`, `fecha_creacion` + cumplimiento | Propósito · Dependencias · Archivos relacionados (el comportamiento vive en la ficha OPC) |
+| documento | `archivo` (ruta relativa en `doc/`), `formato`, `version`, `sha256`, `tamano_bytes`, `fecha_documento`, `afecta[]` | Resumen · Notas de versión |
+| usuario | `usuario` (el mismo del token de `kb-mcp`), `nombre`, `rol`, `proyectos[]` | — |
+| propuesta | `estado_propuesta` (pendiente, aprobada, rechazada), `entrada`, `tipo_cambio`, `version_base`, `solicitante`, `revisado_por`, `fecha_revision` | Motivo · Cambio propuesto · Resolución |
+
+**Cumplimiento** (reutilizado de las specs de hipocampo): `datos_personales`, `datos_pago`,
+`toca_autenticacion`, `toca_multitenencia` (booleanos). Si alguno es `true`, el cambio es
+**sensible** y el MCP lo convierte en propuesta para revisión.
+
+**Migrados de Engram**: `engram_id`, `engram_sync_id`, `engram_tipo`, `engram_clave_tema`,
+`engram_creado`, `engram_revisiones`, `engram_maquina`, `titulo_generado`.
+
+**Sin duplicación**: un registro de cambio (FIX, FUN, ONV) describe el *evento* y enlaza en `afecta`
+a las fichas vivas (MOD, OPC). La ficha es la única que describe el comportamiento; sus vistas Bases
+listan los cambios que la afectan.
+
+## 6. Plantillas (`_Sistema/Plantillas/`)
+
+Una por tipo, para el plugin core *Plantillas* (sin Templater, porque ejecuta JS). Variables:
+`{{date:YYYY-MM-DD}}`, `{{date:YYYYMMDD}}`, `{{time:HHmm}}`, `{{title}}`. Se reutiliza el formato ADR
+y de specs de hipocampo (`guarda/metodologia-specs`) y el formato de bug del paso 11 de los
+`CLAUDE.md` de V2, alineado con 3.3-A. La CLI `kb new <tipo> --proyecto <COD>` genera la nota con ID
+y ruta correctos para quien no use el MCP.
+
+## 7. Índices dinámicos (Bases, Obsidian ≥ 1.9; instalado 1.13.7)
+
+`IDX-<COD>.md` embebe vistas ```` ```base ```` en lugar de listas mantenidas a mano. Ejemplo:
+
+```base
+filters:
+  and:
+    - file.inFolder("Proyectos/muranov2-erp/Cambios")
+views:
+  - type: table
+    name: Cambios del proyecto
+    order:
+      - file.name
+      - tipo
+      - estado_cambio
+      - actualizado
+```
+
+Vistas previstas: módulos y opciones por proyecto, cambios por tipo y estado, decisiones vigentes,
+documentos, notas `origen: ia` con `verificacion: pendiente` (cola de revisión) y contribuciones por
+usuario. El MCP calcula los mismos índices en memoria; **no se generan archivos de índice**.
+
+## 8. Configuración de Obsidian
+
+- Obsidian se usa solo en el servidor (administrador), con los plugins core Propiedades, Plantillas
+  y Bases y **sin plugins de la comunidad**.
+- En el git local se versionan **solo** `.obsidian/app.json`, `core-plugins.json`, `templates.json`
+  y `types.json`; el resto de `.obsidian/` (workspace, caché) está en `.gitignore`.
+
+## 9. Reglas del validador (`kb validate`)
+
+1. Frontmatter válido según el esquema del `tipo`; ID con el formato correcto y **único** en el vault.
+2. El archivo empieza con su ID; la carpeta es coherente con `tipo` y `proyecto`.
+3. Los enlaces (frontmatter y cuerpo) resuelven; no hay marcadores de conflicto (`<<<<<<<`, `>>>>>>>`).
+4. Rutas: sin nombres reservados de Windows (CON, PRN, AUX, NUL, COM1–9, LPT1–9), sin `<>:"\|?*`,
+   sin punto o espacio final, sin colisiones que solo difieran en mayúsculas y de ≤ 180 caracteres.
+5. Tamaño: `.md` ≤ 1 MB; binarios ≤ 50 MB (configurable).
+6. Sin secretos (mismos patrones que el MCP).
+7. `origen: ia` no puede estar `verificado` sin `verificado_por`.

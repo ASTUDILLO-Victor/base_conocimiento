@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { codeSlug, deterministicSuffix, isValidId, recordId, slugify, typeFromId } from '../src/knowledge/ids.ts';
+import { appendToSection, extractLinks, getSection, parseNote, replaceSection, serializeNote, NoteFormatError } from '../src/knowledge/note.ts';
+import { scanSecrets } from '../src/knowledge/secrets.ts';
+import { classifyChange } from '../src/knowledge/sensitivity.ts';
+import { buildBody } from '../src/knowledge/templates.ts';
+import { validateFrontmatter, validateNote } from '../src/knowledge/validation.ts';
+
+const validFix = {
+  id: 'FIX-ERP-20261028-7K3Q',
+  tipo: 'fix',
+  titulo: 'Nota de crédito duplicada',
+  aliases: ['Nota de crédito duplicada'],
+  proyecto: '[[PRY-ERP]]',
+  estado: 'vigente',
+  origen: 'ia',
+  verificacion: 'pendiente',
+  confidencialidad: 'interna',
+  creado: '2026-10-28',
+  actualizado: '2026-10-28',
+  creado_por: '[[USR-dev1]]',
+  actualizado_por: '[[USR-dev1]]',
+  estado_cambio: 'resuelto',
+  afecta: ['[[OPC-ERP-FAC-NOTA-DE-CREDITO|Nota de crédito]]'],
+  responsable: '[[USR-dev1]]',
+};
+
+test('los IDs de registro siguen prefijo-proyecto-fecha-sufijo', () => {
+  const id = recordId('fix', 'ERP', new Date(2026, 9, 28), 'AB12');
+  assert.equal(id, 'FIX-ERP-20261028-AB12');
+  assert.ok(isValidId(id));
+  assert.equal(typeFromId(id), 'fix');
+  assert.ok(!isValidId('FIX-ERP-2026-1'));
+  assert.equal(deterministicSuffix('maquina:42'), deterministicSuffix('maquina:42'));
+});
+
+test('los slugs quitan acentos y caracteres especiales', () => {
+  assert.equal(slugify('Nota de crédito: ¡duplicada!'), 'nota-de-credito-duplicada');
+  assert.equal(codeSlug('Depreciación mensual'), 'DEPRECIACION-MENSUAL');
+});
+
+test('parsear y serializar una nota conserva los datos y las fechas como texto', () => {
+  const raw = serializeNote(validFix, '# Título\n\n## Problema\n\nAlgo falla.');
+  const parsed = parseNote(raw);
+  assert.equal(parsed.frontmatter['creado'], '2026-10-28');
+  assert.deepEqual(parsed.frontmatter['afecta'], validFix.afecta);
+  assert.match(parsed.body, /## Problema/);
+  assert.throws(() => parseNote('# sin frontmatter'), NoteFormatError);
+});
+
+test('las secciones se reemplazan y completan sin tocar el resto', () => {
+  const body = buildBody('fix', 'Título', { Problema: 'Falla al emitir.' });
+  const replaced = replaceSection(body, 'causa raiz', 'Doble clic en el botón.');
+  assert.equal(getSection(replaced, 'Causa raíz'), 'Doble clic en el botón.');
+  assert.equal(getSection(replaced, 'Problema'), 'Falla al emitir.');
+  const appended = appendToSection(replaced, 'Pruebas', 'Probado en QA.');
+  assert.equal(getSection(appended, 'Pruebas'), 'Probado en QA.');
+  const twice = appendToSection(appended, 'Pruebas', 'Probado en producción.');
+  assert.equal(getSection(twice, 'Pruebas'), 'Probado en QA.\n\nProbado en producción.');
+});
+
+test('los enlaces internos se extraen con alias y encabezados', () => {
+  assert.deepEqual(extractLinks('Ver [[OPC-ERP-FAC-NC|Nota]] y [[PRY-ERP#Objetivo]].'), ['OPC-ERP-FAC-NC', 'PRY-ERP']);
+});
+
+test('el escáner de secretos informa el patrón y la línea, nunca el valor', () => {
+  const findings = scanSecrets('ok\npassword = SuperSecreta123\nurl mysql://root:clave123@10.0.0.1/db');
+  assert.deepEqual(
+    findings.map((finding) => finding.line),
+    [2, 3],
+  );
+  assert.ok(!JSON.stringify(findings).includes('SuperSecreta123'));
+  assert.deepEqual(scanSecrets('La variable MYSQL_PASS se define en el .env del servidor.'), []);
+});
+
+test('quitar más del 20 % del contenido o marcar datos sensibles es un cambio sensible', () => {
+  const long = Array.from({ length: 20 }, (_, i) => `Línea de contenido número ${i} con detalle suficiente.`).join('\n');
+  const previous = { frontmatter: { confidencialidad: 'interna' }, body: long };
+  assert.equal(classifyChange(previous, { frontmatter: previous.frontmatter, body: `${long}\nMás.` }).sensitive, false);
+  assert.equal(classifyChange(previous, { frontmatter: previous.frontmatter, body: long.split('\n').slice(0, 5).join('\n') }).sensitive, true);
+  assert.equal(classifyChange(undefined, { frontmatter: { confidencialidad: 'restringida' }, body: '' }).sensitive, true);
+  assert.equal(classifyChange(undefined, { frontmatter: { datos_pago: true }, body: '' }).sensitive, true);
+});
+
+test('el esquema acepta un fix válido y exige vincularlo a un módulo u opción', () => {
+  assert.deepEqual(validateFrontmatter(validFix), []);
+  const issues = validateFrontmatter({ ...validFix, afecta: [] });
+  assert.ok(issues.some((issue) => issue.field === 'afecta'));
+  assert.ok(validateFrontmatter({ ...validFix, verificacion: 'verificado' }).some((issue) => issue.field === 'verificado_por'));
+});
+
+test('la nota debe llamarse como su ID y no puede tener marcadores de conflicto', () => {
+  const ok = validateNote({ path: 'Proyectos/x/Cambios/Fixes/FIX-ERP-20261028-7K3Q nota.md', frontmatter: validFix, body: 'texto', maxBodyBytes: 1000 });
+  assert.deepEqual(ok, []);
+  const wrong = validateNote({ path: 'Proyectos/x/otra.md', frontmatter: validFix, body: '<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> rama', maxBodyBytes: 1000 });
+  assert.ok(wrong.some((issue) => issue.message.includes('nombre del archivo')));
+  assert.ok(wrong.some((issue) => issue.message.includes('conflicto')));
+});

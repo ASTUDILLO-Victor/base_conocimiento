@@ -1,0 +1,29 @@
+export const ROLES = ['lector', 'contribuidor', 'revisor', 'admin'] as const;
+
+export type Role = (typeof ROLES)[number];
+
+const LEVEL: Record<Role, number> = { lector: 0, contribuidor: 1, revisor: 2, admin: 3 };
+
+export function hasRole(role: Role, minimum: Role): boolean {
+  return LEVEL[role] >= LEVEL[minimum];
+}
+
+export function isRole(value: unknown): value is Role {
+  return typeof value === 'string' && (ROLES as readonly string[]).includes(value);
+}
+
+/** The authenticated caller of an operation. `authenticated` is false only in local stdio development. */
+export interface Actor {
+  user: string;
+  name: string;
+  email: string;
+  role: Role;
+  projects: ReadonlySet<string> | 'all';
+  authenticated: boolean;
+  client?: string;
+}
+
+export function canAccessProject(actor: Actor, projectCode: string | undefined): boolean {
+  if (actor.projects === 'all') return true;
+  return projectCode !== undefined && actor.projects.has(projectCode);
+}

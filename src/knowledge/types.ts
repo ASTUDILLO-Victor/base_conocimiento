@@ -1,0 +1,83 @@
+export const ENTRY_TYPES = [
+  'proyecto',
+  'indice',
+  'modulo',
+  'opcion',
+  'arquitectura',
+  'decision',
+  'conocimiento',
+  'fix',
+  'funcionalidad',
+  'opcion-nueva',
+  'documento',
+  'usuario',
+  'propuesta',
+] as const;
+
+export type EntryType = (typeof ENTRY_TYPES)[number];
+
+export const ID_PREFIX: Record<EntryType, string> = {
+  proyecto: 'PRY',
+  indice: 'IDX',
+  modulo: 'MOD',
+  opcion: 'OPC',
+  arquitectura: 'ARQ',
+  decision: 'DEC',
+  conocimiento: 'CON',
+  fix: 'FIX',
+  funcionalidad: 'FUN',
+  'opcion-nueva': 'ONV',
+  documento: 'DOC',
+  usuario: 'USR',
+  propuesta: 'PRP',
+};
+
+/** Types identified by prefix-project-date-suffix instead of a semantic name. */
+export const RECORD_TYPES: ReadonlySet<EntryType> = new Set<EntryType>([
+  'decision',
+  'conocimiento',
+  'fix',
+  'funcionalidad',
+  'opcion-nueva',
+  'documento',
+  'propuesta',
+]);
+
+/** Types an agent may create through MCP; projects, documents and users are created by the administrator. */
+export const AGENT_CREATABLE_TYPES = [
+  'modulo',
+  'opcion',
+  'arquitectura',
+  'decision',
+  'conocimiento',
+  'fix',
+  'funcionalidad',
+  'opcion-nueva',
+] as const satisfies readonly EntryType[];
+
+export type AgentCreatableType = (typeof AGENT_CREATABLE_TYPES)[number];
+
+export const CHANGE_TYPES: ReadonlySet<EntryType> = new Set<EntryType>(['fix', 'funcionalidad', 'opcion-nueva']);
+
+export type Frontmatter = Record<string, unknown>;
+
+export interface Entry {
+  id: string;
+  type: EntryType;
+  /** Vault-relative path with forward slashes. */
+  path: string;
+  frontmatter: Frontmatter;
+  body: string;
+  /** SHA-256 of the raw file content; used for optimistic concurrency. */
+  version: string;
+  title: string;
+  projectCode?: string;
+  moduleId?: string;
+  updated?: string;
+  /** Raw wikilink targets found in frontmatter and body. */
+  links: string[];
+}
+
+export function isEntryType(value: unknown): value is EntryType {
+  return typeof value === 'string' && (ENTRY_TYPES as readonly string[]).includes(value);
+}
