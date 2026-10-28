@@ -1,0 +1,216 @@
+# Guía paso a paso: instalar la base de conocimiento y conectar Claude Code
+
+Esta guía sirve para dos cosas: **reinstalar todo desde cero** (Parte 1) y **conectar el Claude Code
+de una persona y hacer pruebas** (Partes 2 a 6). En esta máquina la Parte 1 ya está hecha.
+
+Rutas usadas en la guía (esta máquina):
+
+| Qué | Ruta |
+|---|---|
+| Código del servidor (`kb-mcp`) | `C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp` |
+| Configuración del servidor (usuarios, auditoría) | `C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor` |
+| Vault de Obsidian (la base de conocimiento) | `C:\Users\vastudillo\Desktop\base_conocimiento\BaseConocimiento` |
+
+Todos los comandos se escriben en **PowerShell** (menú Inicio → escribir `PowerShell` → Enter).
+
+---
+
+## Parte 1. Instalación desde cero (solo para reinstalar)
+
+1. Instalar **Node.js 24 o superior** (nodejs.org) y **Git para Windows** (git-scm.com).
+   Verificar en PowerShell:
+   ```powershell
+   node --version     # v24.x o superior
+   git --version
+   ```
+2. Copiar la carpeta `kb-mcp` a la máquina e instalar sus dependencias:
+   ```powershell
+   cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
+   npm ci
+   ```
+3. Crear el vault y la configuración (el vault debe ser una carpeta **nueva y vacía**):
+   ```powershell
+   node src/cli/kb.ts init --vault C:\Users\vastudillo\Desktop\base_conocimiento\BaseConocimiento --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor
+   ```
+4. Crear el proyecto:
+   ```powershell
+   node src/cli/kb.ts proyecto crear --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --codigo ERP --nombre muranov2_erp --slug muranov2-erp --descripcion "ERP Murano V2 en PHP" --tecnologias "PHP 5.5,MySQL" --repos "https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git"
+   ```
+5. (Opcional) Crear módulos y cargar documentos:
+   ```powershell
+   node src/cli/kb.ts modulo crear --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --proyecto ERP --codigo CXC --titulo "Cuentas por Cobrar"
+   node src/cli/kb.ts doc registrar "C:\Users\vastudillo\Documents\doc\Manual_Usuario_Cuentas_Por_Cobrar.pdf" --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --proyecto ERP --modulo CXC --titulo "Manual de usuario – Cuentas por Cobrar"
+   ```
+6. (Opcional) Abrir el vault en Obsidian: Obsidian → **Abrir carpeta como bóveda** → elegir la carpeta
+   `BaseConocimiento`.
+
+---
+
+## Parte 2. Crear el usuario y obtener el token
+
+El **token** es la contraseña con la que Claude Code se conecta al servidor. Se genera al crear el
+usuario y **se muestra una sola vez** en pantalla. El servidor solo guarda una huella del token,
+así que después no se puede recuperar: si se pierde, se revoca y se crea otro.
+
+### 2.1 Si el usuario ya existe, revocarlo primero
+
+Ver los usuarios:
+```powershell
+cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
+node src/cli/kb.ts usuarios listar --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor
+```
+Si aparece `vastudillo` con `active: true` (por ejemplo, con un nombre equivocado), revocarlo:
+```powershell
+node src/cli/kb.ts usuarios revocar vastudillo --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor
+```
+
+### 2.2 Crear el usuario
+
+Reemplazar `NOMBRE APELLIDO` por el nombre real (es el que aparece como autor de cada cambio):
+```powershell
+node src/cli/kb.ts usuarios crear vastudillo --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --nombre "NOMBRE APELLIDO" --email vastudillo@viamatica.com --rol admin --dias 180
+```
+La pantalla muestra algo así:
+```text
+Usuario vastudillo creado (admin). Token (se muestra UNA sola vez):
+
+kb_AbCdEf...(46 caracteres en total)
+```
+**Copiar el token completo** (empieza con `kb_`): seleccionarlo con el mouse y presionar Enter, o
+clic derecho → Copiar. No pegarlo en chats, correos ni documentos.
+
+### 2.3 Guardar el token en Windows
+
+1. Menú Inicio → escribir **variables de entorno** → abrir **Editar las variables de entorno de esta cuenta**.
+2. En la sección de arriba (**Variables de usuario**), clic en **Nueva…**
+3. **Nombre de la variable**: `KB_TOKEN` · **Valor de la variable**: pegar el token → **Aceptar** → **Aceptar**.
+4. **Cerrar todas las ventanas de PowerShell y Claude Code** (y VS Code, si se usa Claude Code ahí).
+   Los programas solo ven la variable nueva cuando se vuelven a abrir.
+
+**Dónde está el token después**: en esa misma ventana (**Editar las variables de entorno de esta
+cuenta** → `KB_TOKEN` → **Editar…**). Para comprobar desde PowerShell que existe, sin mostrarlo entero:
+```powershell
+$env:KB_TOKEN.Substring(0,6) + "...  (" + $env:KB_TOKEN.Length + " caracteres)"
+```
+Debe mostrar `kb_...  (46 caracteres)`.
+
+---
+
+## Parte 3. Levantar el servidor
+
+1. Abrir **una ventana nueva de PowerShell** (ventana 1) y ejecutar:
+   ```powershell
+   cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
+   node src/cli/kb.ts serve --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor
+   ```
+2. Resultado esperado:
+   ```text
+   [kb] vault cargado: 9 entradas
+   [kb] MCP escuchando en http://127.0.0.1:8787/mcp
+   ```
+3. **No cerrar esta ventana** mientras se hagan pruebas: si se cierra, el servidor se apaga.
+   Para apagarlo a propósito: `Ctrl + C`.
+
+---
+
+## Parte 4. Probar el servidor (prueba de humo)
+
+1. Abrir **otra ventana nueva de PowerShell** (ventana 2) y ejecutar:
+   ```powershell
+   cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
+   node scripts/prueba-humo.ts ERP
+   ```
+2. Resultado esperado:
+   ```text
+   Herramientas disponibles (13): search_knowledge, list_entries, get_entry, ...
+   Proyecto PRY-ERP "muranov2_erp" — commit servido xxxxxxxx
+   Módulos: 3 · cambios recientes: 0 · pendientes de verificación: N
+   ```
+   Si sale `Definí KB_TOKEN`, la ventana no ve el token: revisar la Parte 2.3 y abrir otra ventana.
+
+---
+
+## Parte 5. Conectar Claude Code
+
+1. En la **ventana 2**, registrar el servidor para todos los proyectos. **Copiar el comando tal
+   cual, con comillas simples** (así Claude Code guarda `${KB_TOKEN}` y lee el token de Windows al
+   conectarse, sin que quede escrito en su configuración):
+   ```powershell
+   claude mcp add --transport http --scope user --header 'Authorization: Bearer ${KB_TOKEN}' kb http://127.0.0.1:8787/mcp
+   ```
+2. Verificar cómo quedó guardado:
+   ```powershell
+   claude mcp get kb
+   ```
+   En los encabezados tiene que verse `Authorization: Bearer ${KB_TOKEN}` (el texto `${KB_TOKEN}`,
+   **no** el token).
+3. Verificar la conexión (con el servidor de la Parte 3 encendido):
+   ```powershell
+   claude mcp list
+   ```
+   Tiene que aparecer `kb: http://127.0.0.1:8787/mcp (HTTP) - ✔ Connected`.
+4. Para reinstalar o corregir la conexión: `claude mcp remove kb --scope user` y repetir el paso 1.
+
+---
+
+## Parte 6. Pruebas desde Claude Code
+
+1. En la ventana 2, abrir Claude Code en el repositorio del ERP:
+   ```powershell
+   cd C:\xampp\htdocs\muranov2_erp
+   claude
+   ```
+2. Dentro de Claude Code, escribir `/mcp` y confirmar que `kb` aparece **connected**. Salir con `Esc`.
+3. **Claude no usa la base por su cuenta todavía**: en estas pruebas hay que pedírselo de forma explícita
+   (mencionar "la kb"). Cuando Claude quiera usar una herramienta de `kb`, Claude Code pide permiso:
+   para las de escritura (`create_entry`, `update_entry`) responder **Sí** (no "no volver a preguntar"),
+   así se revisa cada escritura.
+
+| # | Qué escribir en Claude Code | Resultado esperado |
+|---|---|---|
+| 1 | `Con la kb, mostrame el proyecto ERP: sus módulos y documentos.` | 3 módulos (Anexos e Impuestos, Configuración, Cuentas por Cobrar) y 3 manuales PDF |
+| 2 | `En la kb, ¿qué documentos tiene el módulo MOD-ERP-CXC?` | El manual de Cuentas por Cobrar (`DOC-ERP-20261028-H6DY`) |
+| 3 | `Creá en la kb una opción del módulo MOD-ERP-CXC llamada "Registro de anticipos", con esta descripción funcional: <describir la opción>.` | Pide permiso para `create_entry` y crea `OPC-ERP-CXC-REGISTRO-DE-ANTICIPOS` |
+| 4 | `Agregá en la kb, a la opción OPC-ERP-CXC-REGISTRO-DE-ANTICIPOS, esta regla de negocio: <regla>.` | Pide permiso para `update_entry` y completa la sección «Reglas de negocio» |
+| 5 | Resolver un caso real (o repetir un bug ya resuelto) y al final: `Registrá en la kb este fix, afectando MOD-ERP-CXC: problema, causa raíz y solución.` | Crea `FIX-ERP-AAAAMMDD-XXXX` enlazado al módulo |
+| 6 | Cerrar Claude Code, abrirlo de nuevo y escribir: `Buscá en la kb si alguien ya documentó algo sobre anticipos.` | Encuentra la opción y el fix de las pruebas 3 a 5 |
+
+4. **Comprobar que los cambios quedaron en la base**, con tu nombre como autor:
+   - En Obsidian: `Proyectos/muranov2-erp/Modulos/cuentas-por-cobrar/Opciones/` y
+     `Proyectos/muranov2-erp/Cambios/Fixes/`.
+   - O en PowerShell:
+     ```powershell
+     git -C C:\Users\vastudillo\Desktop\base_conocimiento\BaseConocimiento log -5 --format="%h %an  %s"
+     ```
+
+---
+
+## Problemas comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `claude mcp list` muestra `✘ Failed to connect` | El servidor está apagado | Levantarlo (Parte 3) |
+| Error 401 o `Needs authentication` | Claude Code no ve `KB_TOKEN`, o el token fue revocado o venció | Cerrar y abrir PowerShell y Claude Code; comprobar el token (Parte 2.3); si se perdió, crear otro (Parte 2) |
+| `EADDRINUSE` al levantar el servidor | Ya hay un servidor corriendo en otra ventana | Usar esa ventana o cerrarla con `Ctrl + C` |
+| `el usuario vastudillo ya existe y está activo` | El usuario ya fue creado | Revocarlo (Parte 2.1) y crearlo de nuevo |
+| Claude guarda en Engram en vez de en la kb | Engram sigue activo y Claude no usa la kb por su cuenta | Pedirlo de forma explícita: "registrá en la kb…" |
+
+---
+
+## Después: pruebas con compañeros (requiere decisiones)
+
+Hoy el servidor solo acepta conexiones **desde esta misma máquina** (`127.0.0.1`). Para que se
+conecten los compañeros de Murano hace falta:
+
+1. **Autorización de TI** para abrir el puerto 8787 en el firewall de la máquina servidor.
+2. **TLS (HTTPS)**: un certificado para que los tokens no viajen en claro por la red.
+3. Cambiar `host` y `allowedHosts` en `kb-servidor\kb.config.json` con el nombre o IP del servidor.
+4. Un usuario por compañero, con rol `contribuidor`:
+   ```powershell
+   node src/cli/kb.ts usuarios crear jperez --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --nombre "Nombre Apellido" --email jperez@viamatica.com --rol contribuidor --proyectos ERP --dias 180
+   ```
+   Entregarle el token por un canal seguro (nunca por chat ni por correo en claro).
+5. Cada compañero hace la Parte 2.3 (con su token), la Parte 5 (con la URL del servidor en lugar de
+   `127.0.0.1`) y la Parte 6.
+6. La máquina servidor debe quedar encendida con `kb serve` corriendo; para el piloto con el equipo
+   conviene un servidor interno.

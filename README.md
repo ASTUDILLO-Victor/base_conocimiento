@@ -5,6 +5,7 @@ conectan su Claude Code al servidor, consultan lo que documentaron otros y regis
 resuelven. El administrador cura el vault con Obsidian en el servidor. Cada cambio queda en el
 historial git local del vault, con su autor.
 
+- **Guía paso a paso** (instalar, crear el token, conectar Claude Code y probar): [`docs/03-guia-instalacion-y-pruebas.md`](docs/03-guia-instalacion-y-pruebas.md)
 - Diseño: [`docs/02-diseno/README.md`](docs/02-diseno/README.md) · Auditoría: [`docs/01-auditoria.md`](docs/01-auditoria.md)
 - Esquema de metadatos: [`policy/frontmatter.schema.json`](policy/frontmatter.schema.json)
 
