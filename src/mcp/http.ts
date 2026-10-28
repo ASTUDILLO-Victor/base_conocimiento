@@ -35,6 +35,7 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
 
   const verifier: OAuthTokenVerifier = {
     async verifyAccessToken(token) {
+      await users.refresh();
       const record = users.verify(token);
       if (!record) throw new OAuthError(OAuthErrorCode.InvalidToken, 'Token inválido, vencido o revocado');
       return {

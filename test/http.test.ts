@@ -83,6 +83,18 @@ test('un desarrollador registra un fix por MCP y otro lo encuentra', async () =>
   assert.equal(denied.error?.code, 'NOT_FOUND');
 });
 
+test('el servidor encendido ve al instante los usuarios que la CLI crea y revoca', async () => {
+  // The CLI is another process with its own UserStore over the same file.
+  const cli = new UserStore(fx.config.configDir);
+  await cli.load();
+  const token = await cli.create({ user: 'dev2', name: 'Dev Dos', email: 'dev2@test.local', role: 'contribuidor', projects: ['ERP'], validDays: 30 });
+  const dev2 = await connect(token);
+  assert.equal(payload(await dev2.callTool({ name: 'get_project', arguments: { project: 'ERP' } })).ok, true);
+
+  await cli.revoke('dev2');
+  await assert.rejects(connect(token));
+});
+
 test('un token inválido o revocado no puede conectarse', async () => {
   await assert.rejects(connect('kb_token-que-no-existe-0000000000000000000000000'));
   await users.revoke('lector1');

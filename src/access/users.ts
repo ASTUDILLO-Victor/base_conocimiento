@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { USER_NAME } from '../knowledge/ids.ts';
 import { isRole, type Actor, type Role } from './roles.ts';
@@ -42,18 +42,38 @@ function sameHash(a: string, b: string): boolean {
 export class UserStore {
   private readonly file: string;
   private users: UserRecord[] = [];
+  private stamp = '';
 
   constructor(configDir: string) {
     this.file = path.join(configDir, 'usuarios.json');
   }
 
   async load(): Promise<void> {
+    this.stamp = await this.fileStamp();
     try {
       const data = JSON.parse(await readFile(this.file, 'utf8')) as UserRecord[];
       this.users = data.filter((record) => USER_NAME.test(record.user) && isRole(record.role));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       this.users = [];
+    }
+  }
+
+  /**
+   * Reloads when the file changed: the administrator creates and revokes users with the CLI while the
+   * server runs, and a revoked token must stop working at once, not at the next restart.
+   */
+  async refresh(): Promise<void> {
+    if ((await this.fileStamp()) !== this.stamp) await this.load();
+  }
+
+  private async fileStamp(): Promise<string> {
+    try {
+      const { mtimeMs, size } = await stat(this.file);
+      return `${mtimeMs}:${size}`;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      return 'missing';
     }
   }
 
