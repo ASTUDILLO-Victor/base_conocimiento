@@ -3,6 +3,7 @@ import path from 'node:path';
 import { PLACEHOLDER } from '../knowledge/note.ts';
 import { SECTIONS } from '../knowledge/templates.ts';
 import { ENTRY_TYPES, ID_PREFIX, RECORD_TYPES, type EntryType } from '../knowledge/types.ts';
+import { rootIndexBody } from '../knowledge/views.ts';
 import { LocalGit, type GitAuthor } from '../vault/git.ts';
 
 const README = `# Base de conocimiento
@@ -25,57 +26,6 @@ Conocimiento técnico y funcional de los proyectos, organizado por proyecto.
 4. Lo que vive en \`_Sistema/\` lo mantiene el administrador.
 
 Ver [[INDEX]] para el mapa de proyectos.
-`;
-
-const INDEX = `# Proyectos
-
-\`\`\`base
-filters:
-  and:
-    - file.inFolder("Proyectos")
-    - 'tipo == "proyecto"'
-views:
-  - type: table
-    name: Proyectos
-    order:
-      - file.name
-      - titulo
-      - estado_proyecto
-      - actualizado
-\`\`\`
-
-## Pendientes de verificación
-
-\`\`\`base
-filters:
-  and:
-    - 'verificacion == "pendiente"'
-views:
-  - type: table
-    name: Pendientes
-    order:
-      - file.name
-      - tipo
-      - titulo
-      - creado_por
-\`\`\`
-
-## Propuestas pendientes
-
-\`\`\`base
-filters:
-  and:
-    - file.inFolder("_Propuestas")
-    - 'estado_propuesta == "pendiente"'
-views:
-  - type: table
-    name: Propuestas
-    order:
-      - file.name
-      - tipo_cambio
-      - entrada
-      - solicitante
-\`\`\`
 `;
 
 // Attachments in doc/ are stored byte for byte (their sha256 is recorded); only the DOC notes are normalized.
@@ -211,7 +161,7 @@ export async function initVault(vaultDir: string, author: GitAuthor): Promise<st
   };
 
   await write('README.md', README);
-  await write('INDEX.md', INDEX);
+  await write('INDEX.md', rootIndexBody());
   await write('.gitattributes', GITATTRIBUTES);
   await write('.gitignore', GITIGNORE);
   for (const [name, content] of Object.entries(OBSIDIAN)) await write(`.obsidian/${name}`, `${JSON.stringify(content, null, 2)}\n`);

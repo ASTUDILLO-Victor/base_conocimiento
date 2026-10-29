@@ -19,6 +19,7 @@ import { classifyChange, isProtectedField } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { CHANGE_TYPES, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
 import { validateNote, type ValidationIssue } from '../knowledge/validation.ts';
+import { contributionsBody, moduleViews, projectIndexBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor } from '../vault/paths.ts';
 import { contentVersion, isEntryPath, toEntry, type LoadProblem } from '../vault/repository.ts';
 import type { EntryFilter } from '../vault/search-index.ts';
@@ -173,23 +174,6 @@ function documentFilePath(document: Entry): string {
 
 function versionNote(version: string, date: string, text: string): string {
   return `- **v${version}** (${date}): ${text}`;
-}
-
-function baseView(name: string, filters: string[], columns: string[]): string {
-  return ['```base', 'filters:', '  and:', ...filters.map((filter) => `    - ${filter}`), 'views:', '  - type: table', `    name: ${name}`, '    order:', ...columns.map((column) => `      - ${column}`), '```'].join('\n');
-}
-
-/** Bases views of a new module note: its options, the changes that link it and its documents. */
-function moduleViews(projectSlug: string, moduleFolder: string, moduleId: string): Record<string, string> {
-  return {
-    Opciones: baseView('Opciones', [`file.inFolder("${moduleFolder}/Opciones")`], ['file.name', 'titulo', 'verificacion']),
-    'Cambios que lo afectan': baseView(
-      'Cambios',
-      [`file.inFolder("Proyectos/${projectSlug}/Cambios")`, `file.hasLink("${moduleId}")`],
-      ['file.name', 'tipo', 'titulo', 'estado_cambio', 'actualizado'],
-    ),
-    Documentos: baseView('Documentos', [`file.inFolder("${moduleFolder}/doc")`, `'tipo == "documento"'`], ['file.name', 'titulo', 'formato', 'version', 'actualizado']),
-  };
 }
 
 function userLink(actor: Actor): string {
@@ -1229,56 +1213,4 @@ export class KnowledgeService {
       return changed;
     });
   }
-}
-
-function contributionsBody(actor: Actor): string {
-  return [
-    `# Contribuciones de ${actor.name}`,
-    '',
-    'Vista informativa: notas que enlazan a este usuario (creación, actualización, responsable, revisión).',
-    'La fuente de verdad es el historial: `get_change_history` con `autor`.',
-    '',
-    '```base',
-    'filters:',
-    '  and:',
-    `    - file.hasLink("USR-${actor.user}")`,
-    'views:',
-    '  - type: table',
-    '    name: Contribuciones',
-    '    order:',
-    '      - file.name',
-    '      - tipo',
-    '      - titulo',
-    '      - actualizado',
-    '```',
-    '',
-  ].join('\n');
-}
-
-function projectIndexBody(name: string, slug: string): string {
-  const view = (title: string, folder: string, filter: string, columns: string[]) =>
-    [
-      `## ${title}`,
-      '',
-      '```base',
-      'filters:',
-      '  and:',
-      `    - file.inFolder("Proyectos/${slug}${folder}")`,
-      `    - '${filter}'`,
-      'views:',
-      '  - type: table',
-      `    name: ${title}`,
-      '    order:',
-      ...columns.map((column) => `      - ${column}`),
-      '```',
-    ].join('\n');
-  return [
-    `# Índice — ${name}`,
-    view('Módulos', '/Modulos', 'tipo == "modulo"', ['file.name', 'titulo', 'estado', 'actualizado']),
-    view('Opciones', '/Modulos', 'tipo == "opcion"', ['file.name', 'titulo', 'modulo', 'verificacion']),
-    view('Cambios', '/Cambios', 'tipo != "indice"', ['file.name', 'tipo', 'titulo', 'estado_cambio', 'actualizado']),
-    view('Decisiones', '/Arquitectura', 'tipo == "decision"', ['file.name', 'titulo', 'estado_decision', 'actualizado']),
-    view('Documentos', '', 'tipo == "documento"', ['file.name', 'titulo', 'modulo', 'formato', 'version', 'actualizado']),
-    view('Pendientes de verificación', '', 'verificacion == "pendiente"', ['file.name', 'tipo', 'titulo', 'creado_por']),
-  ].join('\n\n') + '\n';
 }
