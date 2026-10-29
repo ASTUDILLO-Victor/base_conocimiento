@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
 import { scanSecrets } from './secrets.ts';
+import type { Entry } from './types.ts';
+
+/** Vault path of a document's attachment: `archivo` is relative to the folder that owns `doc/`. */
+export function documentFilePath(document: Entry): string {
+  const noteFolder = document.path.slice(0, document.path.lastIndexOf('/'));
+  return `${noteFolder}/${String(document.frontmatter['archivo'] ?? '').replace(/^doc\//, '')}`;
+}
 
 /**
  * Attachments of a project or module (`doc/`): manuals, specifications, spreadsheets, decks, test

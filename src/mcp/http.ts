@@ -114,8 +114,10 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
     { maxRequestBodySize: config.limits.maxRequestBytes },
   );
 
+  // No token and no vault data: the probe only learns the server answers and the sync loop is alive.
   app.get('/healthz', (_req, res) => {
-    res.json({ ok: true });
+    const { ultima_sincronizacion } = service.status();
+    res.json({ ok: true, ...(ultima_sincronizacion ? { ultima_sincronizacion } : {}) });
   });
   app.all(
     '/mcp',

@@ -211,3 +211,13 @@ test('un token inválido o revocado no puede conectarse', async () => {
   await users.revoke('lector1');
   await assert.rejects(connect(tokens['lector']!));
 });
+
+test('/healthz responde sin token y sin datos del vault: solo si está vivo y cuándo sincronizó', async () => {
+  const response = await fetch(new URL('/healthz', url));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(body).sort(), ['ok', 'ultima_sincronizacion']);
+  assert.equal(body['ok'], true);
+  assert.equal(body['ultima_sincronizacion'], fx.service.status().ultima_sincronizacion);
+});

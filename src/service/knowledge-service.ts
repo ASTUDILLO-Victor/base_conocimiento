@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
 import { codeSlug, MODULE_CODE, PROJECT_CODE, recordId, slugify } from '../knowledge/ids.ts';
 import {
@@ -11,14 +10,14 @@ import {
   serializeNote,
   type ParsedNote,
 } from '../knowledge/note.ts';
-import { attachmentFileName, inspectDocument, titleFromFileName } from '../knowledge/documents.ts';
+import { attachmentFileName, documentFilePath, inspectDocument, titleFromFileName } from '../knowledge/documents.ts';
 import { scanSecrets } from '../knowledge/secrets.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { CHANGE_TYPES, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
 import { moduleViews, projectIndexBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor } from '../vault/paths.ts';
-import { contentVersion, isEntryPath, toEntry, type LoadProblem } from '../vault/repository.ts';
+import { contentVersion, toEntry } from '../vault/repository.ts';
 import type { EntryFilter } from '../vault/search-index.ts';
 import {
   assertNotSensitive,
@@ -45,7 +44,8 @@ import {
   type ServiceDeps,
 } from './context.ts';
 import { KbError } from './errors.ts';
-import { withRequest } from './request-context.ts';
+import * as health from './health.ts';
+import * as sync from './sync.ts';
 import { trackOperation } from './tracking.ts';
 
 export type { ServiceDeps } from './context.ts';
@@ -164,12 +164,6 @@ function moduleFolderOf(moduleEntry: Entry): string {
   return moduleEntry.path.split('/')[3]!;
 }
 
-/** Vault path of a document's attachment: `archivo` is relative to the folder that owns `doc/`. */
-function documentFilePath(document: Entry): string {
-  const noteFolder = document.path.slice(0, document.path.lastIndexOf('/'));
-  return `${noteFolder}/${String(document.frontmatter['archivo'] ?? '').replace(/^doc\//, '')}`;
-}
-
 function versionNote(version: string, date: string, text: string): string {
   return `- **v${version}** (${date}): ${text}`;
 }
@@ -218,24 +212,30 @@ export class KnowledgeService {
     this.ctx = createContext(deps);
   }
 
-  async start(): Promise<{ entries: number; problems: LoadProblem[] }> {
-    if (!(await this.ctx.deps.git.isRepository())) {
-      throw new KbError('VAULT_NOT_INITIALIZED', `El vault ${this.ctx.deps.config.vaultDir} no está inicializado`);
-    }
-    await this.syncManualChanges();
-    await this.reload();
-    return { entries: this.ctx.deps.index.size(), problems: this.ctx.state.problems };
+  // ---------------------------------------------------------------- vault lifecycle and health
+
+  start() {
+    return sync.start(this.ctx);
   }
 
-  async reload(): Promise<void> {
-    const { entries, problems } = await this.ctx.deps.repo.loadAll();
-    this.ctx.deps.index.rebuild(entries);
-    this.ctx.state.problems = problems;
-    this.ctx.state.head = await this.ctx.deps.git.head();
+  reload() {
+    return sync.reload(this.ctx);
+  }
+
+  syncManualChanges() {
+    return sync.syncManualChanges(this.ctx);
   }
 
   servedCommit(): string {
     return this.ctx.state.head;
+  }
+
+  status() {
+    return health.status(this.ctx);
+  }
+
+  auditVault(actor: Actor) {
+    return health.auditVault(this.ctx, actor);
   }
 
   private similarTo(title: string, filter: EntryFilter): SimilarEntry[] {
@@ -750,47 +750,6 @@ export class KnowledgeService {
     });
   }
 
-  auditVault(actor: Actor) {
-    return trackOperation(this.ctx, actor, 'audit_vault', 'read', async () => {
-      requireRole(actor, 'admin');
-      const entries = this.ctx.deps.index.all();
-      const byContent = new Map<string, string[]>();
-      for (const entry of entries) {
-        const key = createHash('sha256').update(entry.body.replace(/\s+/g, ' ').trim().toLowerCase()).digest('hex');
-        byContent.set(key, [...(byContent.get(key) ?? []), entry.id]);
-      }
-      const metadata = entries
-        .map((entry) => ({ id: entry.id, problemas: issuesFor(this.ctx, entry.path, entry) }))
-        .filter((item) => item.problemas.length);
-
-      // Each attachment must have its DOC note and still match the hash recorded when it was registered.
-      const documents = entries.filter((entry) => entry.type === 'documento');
-      const registered = new Set(documents.map(documentFilePath));
-      const missing: string[] = [];
-      const modified: string[] = [];
-      for (const document of documents) {
-        const bytes = await this.ctx.deps.repo.readBytes(documentFilePath(document));
-        if (!bytes) missing.push(document.id);
-        else if (createHash('sha256').update(bytes).digest('hex') !== document.frontmatter['sha256']) modified.push(document.id);
-      }
-      return {
-        value: {
-          entradas: entries.length,
-          enlaces_rotos: entries.map((entry) => ({ id: entry.id, enlaces: this.ctx.deps.index.brokenLinks(entry.id) })).filter((item) => item.enlaces.length),
-          ids_duplicados: this.ctx.deps.index.duplicates(),
-          contenido_duplicado: [...byContent.values()].filter((ids) => ids.length > 1),
-          metadatos: metadata,
-          adjuntos_sin_ficha: (await this.ctx.deps.repo.attachmentFiles()).filter((file) => !registered.has(file)),
-          documentos_sin_archivo: missing,
-          documentos_modificados: modified,
-          problemas_de_carga: this.ctx.state.problems,
-          pendientes_de_verificacion: entries.filter((entry) => entry.frontmatter['verificacion'] === 'pendiente').length,
-          propuestas_pendientes: entries.filter((entry) => entry.type === 'propuesta' && entry.frontmatter['estado_propuesta'] === 'pendiente').map((entry) => entry.id),
-        },
-      };
-    });
-  }
-
   // ---------------------------------------------------------------- administration (CLI)
 
   createProject(actor: Actor, input: ProjectInput) {
@@ -956,46 +915,4 @@ export class KnowledgeService {
     });
   }
 
-  /** Commits edits made directly on the server (Obsidian) and refreshes the index for those files. */
-  syncManualChanges(): Promise<string[]> {
-    return withRequest({ client: 'scheduler' }, (request) =>
-      this.ctx.mutex.run(async () => {
-        const { git, repo, index, audit, config } = this.ctx.deps;
-        const { state } = this.ctx;
-        // Commits made by another process (the CLI) while the server runs: reload what is served.
-        if (state.head && (await git.head()) !== state.head) await this.reload();
-        const changed = await git.changedPaths();
-        if (!changed.length) return [];
-        const message = `kb(manual): ${changed.length} archivo(s) editados en el servidor`;
-        state.head = await git.commitPaths(changed, message, config.manualAuthor, { 'KB-Operation': 'manual', 'KB-Request-Id': request.requestId });
-        const ids: string[] = [];
-        for (const path of changed.filter(isEntryPath)) {
-          const raw = await repo.read(path).catch(() => undefined);
-          if (raw === undefined || !raw.startsWith('---')) {
-            index.removePath(path);
-            continue;
-          }
-          try {
-            const entry = toEntry(path, raw);
-            index.upsert(entry);
-            ids.push(entry.id);
-          } catch (error) {
-            state.problems.push({ path, message: (error as Error).message });
-          }
-        }
-        await audit.record({
-          user: 'servidor',
-          role: 'admin',
-          authenticated: true,
-          client: request.client,
-          request_id: request.requestId,
-          tool: 'edicion_manual',
-          ids,
-          result: 'ok',
-          commit: state.head,
-        });
-        return changed;
-      }),
-    );
-  }
 }

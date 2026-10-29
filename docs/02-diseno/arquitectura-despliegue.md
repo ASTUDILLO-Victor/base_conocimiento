@@ -61,7 +61,8 @@ fecha: 2026-10-28
   solo desde la red interna o VPN**. Abrir el puerto requiere autorización.
 - Los desarrolladores **no tienen acceso al sistema de archivos del servidor**. Solo el
   administrador accede (escritorio remoto).
-- Endpoints: `/mcp` (Streamable HTTP con token) y `/healthz` (sin datos).
+- Endpoints: `/mcp` (Streamable HTTP con token) y `/healthz` (sin datos del vault: solo `ok` y la hora de
+  la última sincronización, para detectar si el sondeo de ediciones manuales se detuvo).
 
 ## 4. Escritura y concurrencia
 

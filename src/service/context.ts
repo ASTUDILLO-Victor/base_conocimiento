@@ -38,6 +38,8 @@ export interface ServiceState {
   /** Commit the index was built from; every response and audit line names it. */
   head: string;
   problems: LoadProblem[];
+  /** When the last check for manual edits finished (ISO 8601); absent until the first one. */
+  lastSync?: string;
 }
 
 /** Shared by every use case: the adapters, the write lock and the served state. */
