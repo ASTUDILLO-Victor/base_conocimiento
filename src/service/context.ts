@@ -1,0 +1,257 @@
+import { randomUUID } from 'node:crypto';
+import { canAccessProject, hasRole, type Actor, type Role } from '../access/roles.ts';
+import type { KbConfig } from '../config.ts';
+import { isoDate, PROJECT_CODE } from '../knowledge/ids.ts';
+import { serializeNote, wikilink, type ParsedNote } from '../knowledge/note.ts';
+import { classifyChange } from '../knowledge/sensitivity.ts';
+import type { Entry, EntryType, Frontmatter } from '../knowledge/types.ts';
+import { validateNote, type ValidationIssue } from '../knowledge/validation.ts';
+import { contributionsBody } from '../knowledge/views.ts';
+import { fileNameFor, folderFor } from '../vault/paths.ts';
+import { toEntry, type LoadProblem } from '../vault/repository.ts';
+import { KbError } from './errors.ts';
+import type { AuditPort, GitPort, IndexPort, VaultPort } from './ports.ts';
+import { currentRequestId } from './request-context.ts';
+
+export interface ServiceDeps {
+  config: KbConfig;
+  repo: VaultPort;
+  git: GitPort;
+  index: IndexPort;
+  audit: AuditPort;
+  now?: () => Date;
+}
+
+/** Serializes the vault writes: one at a time, in arrival order, failures included. */
+export class Mutex {
+  private tail: Promise<unknown> = Promise.resolve();
+
+  run<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(task, task);
+    this.tail = result.catch(() => undefined);
+    return result;
+  }
+}
+
+/** What the server knows about the vault it serves. */
+export interface ServiceState {
+  /** Commit the index was built from; every response and audit line names it. */
+  head: string;
+  problems: LoadProblem[];
+}
+
+/** Shared by every use case: the adapters, the write lock and the served state. */
+export interface ServiceContext {
+  readonly deps: ServiceDeps;
+  readonly mutex: Mutex;
+  readonly state: ServiceState;
+}
+
+export function createContext(deps: ServiceDeps): ServiceContext {
+  return { deps, mutex: new Mutex(), state: { head: '', problems: [] } };
+}
+
+export function now(ctx: ServiceContext): Date {
+  return ctx.deps.now?.() ?? new Date();
+}
+
+export function today(ctx: ServiceContext): string {
+  return isoDate(now(ctx));
+}
+
+// ---------------------------------------------------------------- access
+
+export function requireRole(actor: Actor, minimum: Role): void {
+  if (!hasRole(actor.role, minimum)) throw new KbError('FORBIDDEN', `Esta operación requiere el rol "${minimum}"`);
+}
+
+export function requireProject(actor: Actor, code: string | undefined): void {
+  if (code !== undefined && !canAccessProject(actor, code)) {
+    throw new KbError('FORBIDDEN', `Sin acceso al proyecto ${code}`);
+  }
+}
+
+export function entryOrThrow(ctx: ServiceContext, actor: Actor, id: string): Entry {
+  if (ctx.deps.index.duplicates().some((duplicate) => duplicate.id === id)) {
+    throw new KbError('AMBIGUOUS_ID', `El ID ${id} aparece en más de un archivo; un administrador debe resolverlo`);
+  }
+  const entry = ctx.deps.index.get(id);
+  if (!entry) throw new KbError('NOT_FOUND', `No existe la entrada ${id}`);
+  requireProject(actor, entry.projectCode);
+  return entry;
+}
+
+export function projectOrThrow(ctx: ServiceContext, actor: Actor, code: string): Entry {
+  const normalized = code.trim().toUpperCase();
+  if (!PROJECT_CODE.test(normalized)) throw new KbError('INVALID_ARGUMENT', `Código de proyecto inválido: ${code}`);
+  requireProject(actor, normalized);
+  const project = ctx.deps.index.projectEntry(normalized);
+  if (!project) throw new KbError('NOT_FOUND', `El proyecto ${normalized} no está registrado en la base de conocimiento`);
+  return project;
+}
+
+// ---------------------------------------------------------------- validation
+
+export function issuesFor(ctx: ServiceContext, path: string, note: ParsedNote): ValidationIssue[] {
+  return validateNote({ path, frontmatter: note.frontmatter, body: note.body, maxBodyBytes: ctx.deps.config.limits.maxBodyBytes });
+}
+
+export function assertValid(ctx: ServiceContext, path: string, note: ParsedNote): void {
+  const issues = issuesFor(ctx, path, note);
+  const secrets = issues.filter((issue) => issue.message.startsWith('posible secreto'));
+  if (secrets.length) {
+    throw new KbError('SECRET_DETECTED', 'El contenido parece incluir secretos; quitá credenciales y documentá solo el nombre de la variable', { hallazgos: secrets });
+  }
+  if (issues.length) throw new KbError('VALIDATION_FAILED', 'La entrada no cumple el esquema o las reglas del vault', { problemas: issues });
+}
+
+export function assertNotSensitive(previous: ParsedNote | undefined, next: ParsedNote): void {
+  const sensitivity = classifyChange(previous, next);
+  if (sensitivity.sensitive) {
+    throw new KbError('SENSITIVE_CHANGE', 'Cambio sensible: usá propose_change para que lo revise un revisor', { motivos: sensitivity.reasons });
+  }
+}
+
+export function assertSize(ctx: ServiceContext, text: string | undefined, label: string): void {
+  if (text && Buffer.byteLength(text, 'utf8') > ctx.deps.config.limits.maxBodyBytes) {
+    throw new KbError('TOO_LARGE', `${label} supera ${ctx.deps.config.limits.maxBodyBytes} bytes`);
+  }
+}
+
+/** Optimistic concurrency: the caller states the version it read; a different one on disk rejects the write. */
+export function assertVersion(current: string, expected: string, message = 'La entrada cambió desde que la leíste'): void {
+  if (current !== expected) throw new KbError('VERSION_CONFLICT', message, { version_actual: current });
+}
+
+// ---------------------------------------------------------------- notes
+
+export function userLink(actor: Actor): string {
+  return wikilink(`USR-${actor.user}`);
+}
+
+export function linkTo(ctx: ServiceContext, actor: Actor, id: string, expectedTypes?: EntryType[]): string {
+  const target = entryOrThrow(ctx, actor, id);
+  if (expectedTypes && !expectedTypes.includes(target.type)) {
+    throw new KbError('INVALID_ARGUMENT', `${id} debe ser de tipo ${expectedTypes.join(' o ')}`);
+  }
+  return wikilink(target.path.split('/').pop()!.replace(/\.md$/, ''), target.title);
+}
+
+export function baseFrontmatter(ctx: ServiceContext, actor: Actor, type: EntryType, id: string, title: string, projectCode: string | undefined, origin: string): Frontmatter {
+  const date = today(ctx);
+  return {
+    id,
+    tipo: type,
+    titulo: title,
+    aliases: [title],
+    ...(projectCode ? { proyecto: wikilink(`PRY-${projectCode}`) } : {}),
+    estado: 'vigente',
+    origen: origin,
+    verificacion: 'pendiente',
+    confidencialidad: 'interna',
+    creado: date,
+    actualizado: date,
+    creado_por: userLink(actor),
+    actualizado_por: userLink(actor),
+  };
+}
+
+/** Marks a note as updated today by the actor; returns the same object. */
+export function touch(ctx: ServiceContext, actor: Actor, frontmatter: Frontmatter): Frontmatter {
+  frontmatter['actualizado'] = today(ctx);
+  frontmatter['actualizado_por'] = userLink(actor);
+  return frontmatter;
+}
+
+/** The reason the caller gave, as a commit trailer: one line, bounded. */
+export function motivoTrailer(motivo: string | undefined): Record<string, string> {
+  return motivo ? { 'KB-Motivo': motivo.replace(/\s+/g, ' ').slice(0, 200) } : {};
+}
+
+// ---------------------------------------------------------------- writes
+
+/** A file to write (text or bytes), or to remove when `raw` is absent; `before` restores it if the commit fails. */
+export interface VaultWrite {
+  path: string;
+  raw?: string | Uint8Array;
+  before?: string | Uint8Array;
+}
+
+/**
+ * Writes the author's profile (USR note + contributions view) the first time they write, so every
+ * `creado_por`/`actualizado_por` link resolves. Returns the written paths to include in the same commit.
+ */
+export async function ensureProfile(ctx: ServiceContext, actor: Actor): Promise<Array<{ path: string; raw: string }>> {
+  const id = `USR-${actor.user}`;
+  if (ctx.deps.index.get(id)) return [];
+  const folder = folderFor({ type: 'usuario', user: actor.user });
+  const profilePath = `${folder}/${fileNameFor('usuario', id, actor.name)}`;
+  if ((await ctx.deps.repo.read(profilePath)) !== undefined) return [];
+  const frontmatter: Frontmatter = {
+    ...baseFrontmatter(ctx, actor, 'usuario', id, actor.name, undefined, 'humano'),
+    usuario: actor.user,
+    nombre: actor.name,
+    rol: actor.role,
+  };
+  const files = [
+    { path: profilePath, raw: serializeNote(frontmatter, `# ${actor.name}\n\nPerfil registrado por la base de conocimiento.\n`) },
+    { path: `${folder}/Contribuciones.md`, raw: contributionsBody(actor) },
+  ];
+  for (const file of files) await ctx.deps.repo.writeAtomic(file.path, file.raw);
+  return files;
+}
+
+/**
+ * Writes the given files (notes as text, attachments as bytes; no content removes the file) plus the
+ * author's profile when missing, commits them together and refreshes the index.
+ */
+export async function writeAndCommit(
+  ctx: ServiceContext,
+  actor: Actor,
+  files: VaultWrite[],
+  message: string,
+  operation: string,
+  extra: Record<string, string> = {},
+): Promise<string> {
+  const profile = await ensureProfile(ctx, actor);
+  for (const file of files) {
+    if (file.raw === undefined) await ctx.deps.repo.remove(file.path);
+    else await ctx.deps.repo.writeAtomic(file.path, file.raw);
+  }
+  const paths = [...files.map((file) => file.path), ...profile.map((file) => file.path)];
+  try {
+    const sha = await commitChanges(ctx, paths, message, actor, operation, extra);
+    for (const file of [...files, ...profile]) {
+      if (file.raw === undefined) ctx.deps.index.removePath(file.path);
+      else if (typeof file.raw === 'string' && file.raw.startsWith('---')) ctx.deps.index.upsert(toEntry(file.path, file.raw));
+    }
+    return sha;
+  } catch (error) {
+    for (const file of files) {
+      if (file.before !== undefined) await ctx.deps.repo.writeAtomic(file.path, file.before);
+      else await ctx.deps.repo.remove(file.path);
+    }
+    for (const file of profile) await ctx.deps.repo.remove(file.path);
+    throw error;
+  }
+}
+
+/** Commits the given paths as the actor, with the trailers that tie the commit to the audit line. */
+export async function commitChanges(ctx: ServiceContext, paths: string[], message: string, actor: Actor, operation: string, extra: Record<string, string> = {}): Promise<string> {
+  const trailers: Record<string, string> = {
+    'KB-Actor': actor.user,
+    'KB-Operation': operation,
+    'KB-Request-Id': currentRequestId() ?? randomUUID(),
+    ...(actor.client ? { 'KB-Client': actor.client } : {}),
+    ...(actor.authenticated ? {} : { 'KB-Authenticated': 'false' }),
+    ...extra,
+  };
+  try {
+    ctx.state.head = await ctx.deps.git.commitPaths(paths, message, { name: actor.name, email: actor.email }, trailers);
+    return ctx.state.head;
+  } catch (error) {
+    // git explains the failure on stderr; the message alone only repeats the command line.
+    const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
+    throw new KbError('WRITE_FAILED', 'No se pudo registrar el cambio en el historial', { causa: (stderr || (error as Error).message).split('\n').slice(0, 3).join(' | ') });
+  }
+}

@@ -6,6 +6,10 @@ export interface AuditEvent {
   user: string;
   role: string;
   authenticated: boolean;
+  /** Channel that originated the request: http, stdio, cli, scheduler, panel. */
+  client?: string;
+  /** Same id as the `KB-Request-Id` trailer of the commit this operation made, if any. */
+  request_id?: string;
   tool: string;
   ids: string[];
   result: 'ok' | 'error';

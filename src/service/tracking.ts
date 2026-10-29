@@ -1,0 +1,33 @@
+import type { Actor } from '../access/roles.ts';
+import type { ServiceContext } from './context.ts';
+import { KbError } from './errors.ts';
+import { withRequest } from './request-context.ts';
+
+/** What a use case hands back: the response plus what the audit trail needs to know about it. */
+export interface Tracked<T> {
+  value: T;
+  ids?: string[];
+  commit?: string;
+  restricted?: boolean;
+}
+
+/**
+ * Runs a use case inside a request context and records it in the audit trail: every write, every
+ * read of restricted content and every failure. The audit line and the commit trailers carry the
+ * same request id, so either can be found from the other.
+ */
+export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: string, kind: 'read' | 'write', task: () => Promise<Tracked<T>>): Promise<T> {
+  return withRequest({ client: actor.client }, async (request) => {
+    const who = { user: actor.user, role: actor.role, authenticated: actor.authenticated, client: request.client ?? actor.client, request_id: request.requestId };
+    try {
+      const result = await task();
+      if (kind === 'write' || result.restricted) {
+        await ctx.deps.audit.record({ ...who, tool, ids: result.ids ?? [], result: 'ok', commit: result.commit, served: ctx.state.head });
+      }
+      return result.value;
+    } catch (error) {
+      await ctx.deps.audit.record({ ...who, tool, ids: [], result: 'error', code: error instanceof KbError ? error.code : 'INTERNAL', served: ctx.state.head });
+      throw error;
+    }
+  });
+}
