@@ -32,57 +32,61 @@ Todos los comandos se escriben en **PowerShell** (menú Inicio → escribir `Pow
    ```powershell
    node src/cli/kb.ts init --vault C:\Users\vastudillo\Desktop\base_conocimiento\BaseConocimiento --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor
    ```
-4. Crear el proyecto:
+4. Crear el usuario administrador. Es el primero, así que se crea sin identidad. Desde ahí, la CLI
+   ejecuta cada comando como `vastudillo`, porque coincide con la cuenta de Windows:
+   ```powershell
+   node src/cli/kb.ts usuarios crear vastudillo --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --nombre "Victor Astudillo" --email vastudillo@viamatica.com --rol admin --dias 180
+   ```
+   La pantalla muestra el token una sola vez: guardarlo como indica la Parte 2.3.
+5. Crear el proyecto:
    ```powershell
    node src/cli/kb.ts proyecto crear --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --codigo ERP --nombre muranov2_erp --slug muranov2-erp --descripcion "ERP Murano V2 en PHP" --tecnologias "PHP 5.5,MySQL" --repos "https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git"
    ```
-5. (Opcional) Crear módulos y cargar documentos:
+6. (Opcional) Crear módulos y cargar documentos:
    ```powershell
    node src/cli/kb.ts modulo crear --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --proyecto ERP --codigo CXC --titulo "Cuentas por Cobrar"
    node src/cli/kb.ts doc registrar "C:\Users\vastudillo\Documents\doc\Manual_Usuario_Cuentas_Por_Cobrar.pdf" --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --proyecto ERP --modulo CXC --titulo "Manual de usuario – Cuentas por Cobrar"
    ```
-6. (Opcional) Abrir el vault en Obsidian: Obsidian → **Abrir carpeta como bóveda** → elegir la carpeta
+7. (Opcional) Abrir el vault en Obsidian: Obsidian → **Abrir carpeta como bóveda** → elegir la carpeta
    `BaseConocimiento`.
 
 ---
 
-## Parte 2. Crear el usuario y obtener el token
+## Parte 2. Obtener el token
 
 El **token** es la contraseña con la que Claude Code se conecta al servidor. Se genera al crear el
 usuario y **se muestra una sola vez** en pantalla. El servidor solo guarda una huella del token,
-así que después no se puede recuperar: si se pierde, se revoca y se crea otro.
+así que después no se puede recuperar: si se pierde, se renueva y el anterior deja de funcionar.
 
-### 2.1 Si el usuario ya existe, revocarlo primero
+### 2.1 Ver si el usuario ya existe
 
-Ver los usuarios:
 ```powershell
 cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
 node src/cli/kb.ts usuarios listar --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor
 ```
-Si aparece `vastudillo` con `active: true` (por ejemplo, con un nombre equivocado), revocarlo:
-```powershell
-node src/cli/kb.ts usuarios revocar vastudillo --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor
-```
 
-### 2.2 Crear el usuario
+### 2.2 Renovar el token
 
-Reemplazar `NOMBRE APELLIDO` por el nombre real (es el que aparece como autor de cada cambio):
+Si `vastudillo` aparece con `active: true`, pedir un token nuevo:
 ```powershell
-node src/cli/kb.ts usuarios crear vastudillo --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --nombre "NOMBRE APELLIDO" --email vastudillo@viamatica.com --rol admin --dias 180
+node src/cli/kb.ts usuarios renovar vastudillo --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --dias 180
 ```
 La pantalla muestra algo así:
 ```text
-Usuario vastudillo creado (admin). Token (se muestra UNA sola vez):
+Token nuevo de vastudillo (se muestra UNA sola vez; el anterior ya no funciona):
 
 kb_AbCdEf...(46 caracteres en total)
 ```
 **Copiar el token completo** (empieza con `kb_`): seleccionarlo con el mouse y presionar Enter, o
 clic derecho → Copiar. No pegarlo en chats, correos ni documentos.
 
+Si `vastudillo` no aparece (instalación nueva), crearlo como indica la Parte 1, paso 4.
+
 ### 2.3 Guardar el token en Windows
 
 1. Menú Inicio → escribir **variables de entorno** → abrir **Editar las variables de entorno de esta cuenta**.
-2. En la sección de arriba (**Variables de usuario**), clic en **Nueva…**
+2. En la sección de arriba (**Variables de usuario**), clic en **Nueva…** (si `KB_TOKEN` ya está en
+   la lista, seleccionarla y clic en **Editar…**).
 3. **Nombre de la variable**: `KB_TOKEN` · **Valor de la variable**: pegar el token → **Aceptar** → **Aceptar**.
 4. **Cerrar todas las ventanas de PowerShell y Claude Code** (y VS Code, si se usa Claude Code ahí).
    Los programas solo ven la variable nueva cuando se vuelven a abrir.
@@ -196,10 +200,11 @@ Debe mostrar `kb_...  (46 caracteres)`.
 | Síntoma | Causa | Solución |
 |---|---|---|
 | `claude mcp list` muestra `✘ Failed to connect` | El servidor está apagado | Levantarlo (Parte 3) |
-| Error 401 o `Needs authentication` | Claude Code no ve `KB_TOKEN`, o el token fue revocado o venció | Cerrar y abrir PowerShell y Claude Code; comprobar el token (Parte 2.3); si se perdió, crear otro (Parte 2) |
+| Error 401 o `Needs authentication` | Claude Code no ve `KB_TOKEN`, o el token fue revocado o venció | Cerrar y abrir PowerShell y Claude Code; comprobar el token (Parte 2.3); si se perdió o venció, renovarlo (Parte 2.2) |
 | `claude mcp add` responde `error: missing required argument 'name'` | `--header` quedó antes del nombre y la URL | Poner `--header` al final (Parte 5) |
 | `EADDRINUSE` al levantar el servidor | Ya hay un servidor corriendo en otra ventana | Usar esa ventana o cerrarla con `Ctrl + C` |
-| `el usuario vastudillo ya existe y está activo` | El usuario ya fue creado | Revocarlo (Parte 2.1) y crearlo de nuevo |
+| `El usuario vastudillo ya existe y está activo` | El usuario ya fue creado | Renovar su token (Parte 2.2) |
+| La CLI responde `no está registrado`, `está revocado` o `tiene el rol` | La CLI ejecuta cada comando como un administrador activo y toma el nombre de `--usuario`, de la variable `KB_USER` o de la cuenta de Windows | Ejecutar el comando con la cuenta de Windows del administrador, o agregar `--usuario vastudillo` |
 | Claude guarda en Engram en vez de en la kb | Engram sigue activo y Claude no usa la kb por su cuenta | Pedirlo de forma explícita: "registrá en la kb…" |
 
 ---

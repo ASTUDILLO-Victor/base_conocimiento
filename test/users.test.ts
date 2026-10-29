@@ -5,6 +5,8 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import type { NewUser } from '../src/access/users.ts';
+import { firstAdmin } from '../src/cli/identity.ts';
+import { contentVersion } from '../src/vault/repository.ts';
 import { actor, ADMIN, createFixture, openService, unreliableGit, type Fixture } from './helpers.ts';
 
 const run = promisify(execFile);
@@ -21,14 +23,14 @@ after(async () => {
   await fx.cleanup();
 });
 
-async function auditText(): Promise<string> {
-  const dir = path.join(fx.config.configDir, 'auditoria');
+async function auditText(fixture: Fixture = fx): Promise<string> {
+  const dir = path.join(fixture.config.configDir, 'auditoria');
   const files = (await readdir(dir)).filter((name) => name.endsWith('.jsonl')).sort();
   return (await Promise.all(files.map((file) => readFile(path.join(dir, file), 'utf8')))).join('');
 }
 
-async function lastAudit(): Promise<Record<string, unknown>> {
-  return JSON.parse((await auditText()).trimEnd().split('\n').at(-1)!) as Record<string, unknown>;
+async function lastAudit(fixture: Fixture = fx): Promise<Record<string, unknown>> {
+  return JSON.parse((await auditText(fixture)).trimEnd().split('\n').at(-1)!) as Record<string, unknown>;
 }
 
 async function filesOf(commit: string): Promise<string[]> {
@@ -171,4 +173,27 @@ test('si falla el commit de la ficha, el usuario no se crea y basta con reintent
   const retried = await service.createUser(ADMIN, input);
   assert.equal(retried.usuario.user, 'caro');
   assert.equal((await service.get(ADMIN, { id: 'USR-caro' })).frontmatter['rol'], 'lector');
+});
+
+test('el primer administrador se registra a sí mismo: su ficha se escribe una sola vez y su alta queda como no autenticada', async () => {
+  const fresh = await createFixture();
+  try {
+    // The name arrives as typed on the command line; the service trims it.
+    const input: NewUser = { user: 'vastudillo', name: '  Victor Astudillo ', email: 'vastudillo@test.local', role: 'admin', projects: [], validDays: 30 };
+    const { usuario } = await fresh.service.createUser(firstAdmin(input), input);
+    assert.equal(usuario.name, 'Victor Astudillo');
+
+    const line = await lastAudit(fresh);
+    assert.deepEqual([line['tool'], line['user'], line['authenticated'], line['client']], ['crear_usuario', 'vastudillo', false, 'cli']);
+    const { stdout } = await run('git', ['log', '-1', '--format=%(trailers:key=KB-Authenticated,valueonly)'], { cwd: fresh.config.vaultDir, windowsHide: true });
+    assert.equal(stdout.trim(), 'false');
+
+    const profile = await fresh.service.get(ADMIN, { id: 'USR-vastudillo' });
+    const raw = await readFile(path.join(fresh.config.vaultDir, ...profile.ruta.split('/')), 'utf8');
+    assert.equal(profile.version, contentVersion(raw), 'el índice sirve la misma ficha que hay en disco');
+    assert.equal(profile.frontmatter['titulo'], 'Victor Astudillo');
+    assert.equal(profile.frontmatter['creado_por'], '[[USR-vastudillo]]');
+  } finally {
+    await fresh.cleanup();
+  }
 });

@@ -4,13 +4,14 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { AuditLog } from '../access/audit.ts';
 import { isRole, type Actor } from '../access/roles.ts';
-import { UserStore } from '../access/users.ts';
+import { UserStore, type NewUser } from '../access/users.ts';
 import { defaultConfigDir, loadConfig, type KbConfig } from '../config.ts';
 import { createHttpApp, listen } from '../mcp/http.ts';
 import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
 import { KnowledgeService } from '../service/knowledge-service.ts';
 import { SyncScheduler } from '../service/sync-scheduler.ts';
+import { cliOperator, firstAdmin, identitySources, needsFirstAdmin } from './identity.ts';
 import { describeError } from './texts.ts';
 import { initVault } from '../service/vault-init.ts';
 import { LocalGit } from '../vault/git.ts';
@@ -25,6 +26,7 @@ Uso:
                     [--slug <slug>] [--tecnologias a,b] [--repos url1,url2] [--familia <f>]
   kb usuarios crear <usuario> --nombre <n> --email <e> --rol <lector|contribuidor|revisor|admin>
                     [--proyectos ERP,ASM|*] [--dias 180]
+  kb usuarios renovar <usuario> [--dias 180]          token nuevo; el anterior deja de funcionar
   kb usuarios listar | kb usuarios revocar <usuario>
   kb modulo crear --proyecto ERP --codigo AFI --titulo <título> [--descripcion <texto>]
   kb doc registrar <archivo> --proyecto ERP [--modulo AFI|MOD-ERP-AFI] [--titulo <t>]
@@ -37,6 +39,10 @@ Uso:
   kb stdio --usuario <usuario>                       servidor MCP por stdio (desarrollo)
   kb auditoria verificar                             verifica la cadena de auditoría
 
+Identidad: proyecto, modulo, doc, usuarios y validar se ejecutan como un administrador activo,
+tomado de --usuario <usuario>, de la variable KB_USER o de la cuenta del sistema operativo, en ese
+orden. Mientras no haya ningún administrador, "kb usuarios crear <usuario> --rol admin" crea el primero.
+
 Configuración: <config>/kb.config.json (por defecto ${defaultConfigDir()}, o la variable KB_CONFIG_DIR).`;
 
 function list(value: string | undefined): string[] {
@@ -44,19 +50,6 @@ function list(value: string | undefined): string[] {
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean);
-}
-
-function adminActor(config: KbConfig): Actor {
-  return {
-    user: 'administrador',
-    name: config.manualAuthor.name,
-    email: config.manualAuthor.email,
-    role: 'admin',
-    projects: 'all',
-    authenticated: true,
-    client: 'cli',
-    agent: false,
-  };
 }
 
 /** `users` is passed when the caller also needs the store (the HTTP server verifies tokens with it). */
@@ -80,6 +73,13 @@ async function openUsers(config: KbConfig): Promise<UserStore> {
   const users = new UserStore(config.configDir);
   await users.load();
   return users;
+}
+
+/** The service and the administrator running the command, who is identified before the vault is touched. */
+async function openAsOperator(config: KbConfig, option: string | undefined): Promise<{ service: KnowledgeService; operator: Actor }> {
+  const users = await openUsers(config);
+  const operator = cliOperator(users, identitySources(option));
+  return { service: await openService(config, users), operator };
 }
 
 async function main(): Promise<number> {
@@ -140,8 +140,8 @@ async function main(): Promise<number> {
   const config = await loadConfig(configDir);
 
   if (command === 'proyecto' && subcommand === 'crear') {
-    const service = await openService(config);
-    const result = await service.createProject(adminActor(config), {
+    const { service, operator } = await openAsOperator(config, values.usuario);
+    const result = await service.createProject(operator, {
       codigo: values.codigo ?? '',
       nombre: values.nombre ?? '',
       slug: values.slug,
@@ -156,8 +156,8 @@ async function main(): Promise<number> {
 
   if (command === 'modulo' && subcommand === 'crear') {
     if (!values.proyecto || !values.codigo || !values.titulo) throw new Error('Faltan --proyecto, --codigo y --titulo');
-    const service = await openService(config);
-    const result = await service.create(adminActor(config), {
+    const { service, operator } = await openAsOperator(config, values.usuario);
+    const result = await service.create(operator, {
       project: values.proyecto,
       tipo: 'modulo',
       titulo: values.titulo,
@@ -170,12 +170,12 @@ async function main(): Promise<number> {
   }
 
   if (command === 'doc' && (subcommand === 'registrar' || subcommand === 'actualizar')) {
-    const service = await openService(config);
+    const { service, operator } = await openAsOperator(config, values.usuario);
     if (subcommand === 'registrar') {
       if (!argument || !values.proyecto) throw new Error('Uso: kb doc registrar <archivo> --proyecto <código> [--modulo <código o MOD-…>]');
       const project = values.proyecto.toUpperCase();
       const module = values.modulo && !values.modulo.toUpperCase().startsWith('MOD-') ? `MOD-${project}-${values.modulo.toUpperCase()}` : values.modulo;
-      const result = await service.registerDocument(adminActor(config), {
+      const result = await service.registerDocument(operator, {
         project,
         ...(module ? { modulo: module } : {}),
         fileName: path.basename(argument),
@@ -189,7 +189,7 @@ async function main(): Promise<number> {
       return 0;
     }
     if (!argument || !secondArgument) throw new Error('Uso: kb doc actualizar <DOC-id> <archivo> [--version <v>] [--notas <texto>]');
-    const result = await service.updateDocument(adminActor(config), {
+    const result = await service.updateDocument(operator, {
       id: argument,
       fileName: path.basename(secondArgument),
       bytes: await readFile(path.resolve(secondArgument)),
@@ -200,37 +200,48 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  if (command === 'usuarios' && ['crear', 'listar', 'revocar'].includes(subcommand ?? '')) {
+  if (command === 'usuarios' && ['crear', 'listar', 'revocar', 'renovar'].includes(subcommand ?? '')) {
     // Through the service: every change is audited and the user's USR note is kept in the vault.
-    const service = await openService(config);
+    const users = await openUsers(config);
     if (subcommand === 'crear') {
       if (!argument) throw new Error('Indicá el usuario');
       if (!isRole(values.rol)) throw new Error('Indicá --rol lector|contribuidor|revisor|admin');
-      const { token } = await service.createUser(adminActor(config), {
+      const input: NewUser = {
         user: argument,
         name: values.nombre ?? argument,
         email: values.email ?? `${argument}@localhost`,
         role: values.rol,
         projects: values.proyectos ? list(values.proyectos) : ['*'],
         validDays: Number(values.dias ?? 180),
-      });
+      };
+      // Nobody can vouch for the first administrator yet: it registers itself.
+      const operator = needsFirstAdmin(users) ? firstAdmin(input) : cliOperator(users, identitySources(values.usuario));
+      const service = await openService(config, users);
+      const { token } = await service.createUser(operator, input);
       console.log(`Usuario ${argument} creado (${values.rol}). Token (se muestra UNA sola vez):\n\n${token}\n`);
       return 0;
     }
+    const operator = cliOperator(users, identitySources(values.usuario));
+    const service = await openService(config, users);
     if (subcommand === 'listar') {
-      const users = await service.listUsers(adminActor(config));
-      console.table(users.map(({ user, name, role, projects, expires, active }) => ({ user, name, role, projects: projects.join(','), expires: expires.slice(0, 10), active })));
+      const listed = await service.listUsers(operator);
+      console.table(listed.map(({ user, name, role, projects, expires, active }) => ({ user, name, role, projects: projects.join(','), expires: expires.slice(0, 10), active })));
       return 0;
     }
     if (!argument) throw new Error('Indicá el usuario');
-    await service.revokeUser(adminActor(config), argument);
+    if (subcommand === 'renovar') {
+      const { token } = await service.renewToken(operator, argument, Number(values.dias ?? 180));
+      console.log(`Token nuevo de ${argument} (se muestra UNA sola vez; el anterior ya no funciona):\n\n${token}\n`);
+      return 0;
+    }
+    await service.revokeUser(operator, argument);
     console.log(`Usuario ${argument} revocado`);
     return 0;
   }
 
   if (command === 'validar') {
-    const service = await openService(config);
-    const report = await service.auditVault(adminActor(config));
+    const { service, operator } = await openAsOperator(config, values.usuario);
+    const report = await service.auditVault(operator);
     console.log(JSON.stringify(report, null, 2));
     const problems =
       report.enlaces_rotos.length +

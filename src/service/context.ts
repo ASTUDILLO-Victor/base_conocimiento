@@ -208,10 +208,13 @@ export function profileFiles(ctx: ServiceContext, author: Actor, subject: Profil
 /**
  * Writes the author's profile (USR note + contributions view) the first time they write, so every
  * `creado_por`/`actualizado_por` link resolves. Returns the written paths to include in the same commit.
+ * A write that brings the profile itself (the first administrator registering itself) keeps its own.
  */
-async function ensureProfile(ctx: ServiceContext, actor: Actor): Promise<Array<{ path: string; raw: string }>> {
+async function ensureProfile(ctx: ServiceContext, actor: Actor, writes: VaultWrite[]): Promise<Array<{ path: string; raw: string }>> {
+  const notePath = profilePath(actor.user);
+  if (writes.some((file) => file.path === notePath)) return [];
   if (ctx.deps.index.get(`USR-${actor.user}`)) return [];
-  if ((await ctx.deps.repo.read(profilePath(actor.user))) !== undefined) return [];
+  if ((await ctx.deps.repo.read(notePath)) !== undefined) return [];
   const files = profileFiles(ctx, actor, actor);
   for (const file of files) await ctx.deps.repo.writeAtomic(file.path, file.raw);
   return files;
@@ -229,7 +232,7 @@ export async function writeAndCommit(
   operation: string,
   extra: Record<string, string> = {},
 ): Promise<string> {
-  const profile = await ensureProfile(ctx, actor);
+  const profile = await ensureProfile(ctx, actor, files);
   for (const file of files) {
     if (file.raw === undefined) await ctx.deps.repo.remove(file.path);
     else await ctx.deps.repo.writeAtomic(file.path, file.raw);

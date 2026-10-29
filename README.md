@@ -25,18 +25,29 @@ npm run build            # genera dist/ (opcional: Node 24 también ejecuta src/
 # 2. Vault + configuración (la carpeta de configuración queda FUERA del vault)
 node src/cli/kb.ts init --vault C:\kb\BaseConocimiento --config C:\kb\config
 
-# 3. Primer proyecto
+# 3. Primer administrador, con el mismo nombre que su cuenta del sistema (el token se muestra UNA sola vez)
+node src/cli/kb.ts usuarios crear mlopez --config C:\kb\config --nombre "Nombre Apellido" `
+  --email mlopez@empresa --rol admin --dias 180
+
+# 4. Primer proyecto
 node src/cli/kb.ts proyecto crear --config C:\kb\config --codigo ERP --nombre muranov2_erp `
   --slug muranov2-erp --descripcion "ERP Murano V2 en PHP" --tecnologias "PHP 5.5,MySQL" `
   --repos "https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git"
 
-# 4. Usuarios (el token se muestra UNA sola vez: entregarlo por un canal seguro)
+# 5. Usuarios (el token se muestra UNA sola vez: entregarlo por un canal seguro)
 node src/cli/kb.ts usuarios crear jperez --config C:\kb\config --nombre "Nombre Apellido" `
   --email jperez@empresa --rol contribuidor --proyectos ERP --dias 180
 
-# 5. Servidor MCP
+# 6. Servidor MCP
 node src/cli/kb.ts serve --config C:\kb\config
 ```
+
+**Identidad de la CLI**: cada comando, salvo `init`, `serve`, `stdio` y `auditoria verificar`, se
+ejecuta como un administrador activo de `usuarios.json`. El nombre sale de `--usuario <usuario>`, de
+la variable `KB_USER` o de la cuenta del sistema operativo, en ese orden; si no es un administrador
+activo, el comando falla sin tocar el vault. Mientras no haya ningún administrador,
+`kb usuarios crear <usuario> --rol admin` crea el primero, y su alta queda en la auditoría como no
+autenticada.
 
 `C:\kb\config\kb.config.json` (todos los campos salvo `vaultDir` son opcionales):
 
@@ -137,6 +148,7 @@ Regla sugerida para el `CLAUDE.md` de cada repo (reemplaza las reglas de Engram)
 |---|---|
 | Listar usuarios | `node src/cli/kb.ts usuarios listar --config C:\kb\config` |
 | Revocar un token | `node src/cli/kb.ts usuarios revocar <usuario> --config C:\kb\config` |
+| Renovar un token (el anterior deja de funcionar) | `node src/cli/kb.ts usuarios renovar <usuario> --config C:\kb\config --dias 180` |
 | Auditar el vault | `node src/cli/kb.ts validar --config C:\kb\config` (código 1 si hay problemas) |
 | Verificar la auditoría | `node src/cli/kb.ts auditoria verificar --config C:\kb\config` |
 | Probar un despliegue | `$env:KB_URL="https://kb.interno:8787/mcp"; $env:KB_TOKEN="kb_..."; node scripts/prueba-humo.ts ERP` |

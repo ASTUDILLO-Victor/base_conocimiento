@@ -183,7 +183,7 @@ export class UserStore {
     return record;
   }
 
-  static toActor(record: UserRecord, authenticated: boolean, client?: string, agent = false): Actor {
+  static toActor(record: PublicUser, authenticated: boolean, client?: string, agent = false): Actor {
     return {
       user: record.user,
       name: record.name,
