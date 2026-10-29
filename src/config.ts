@@ -9,13 +9,22 @@ export interface KbConfig {
   port: number;
   /** Hostnames accepted in the Host header (DNS rebinding protection). */
   allowedHosts: string[];
+  /** Origin hostnames accepted from browsers; defaults to `allowedHosts`. Requests without `Origin` always pass. */
+  allowedOrigins?: string[];
+  /** Express "trust proxy" setting: behind a reverse proxy it lets the per-address limit see the real client. */
+  trustProxy?: boolean | string | number;
   tls?: { certFile: string; keyFile: string };
   /** Author recorded for edits made directly on the server (Obsidian). */
   manualAuthor: { name: string; email: string };
   limits: {
     maxBodyBytes: number;
     maxOperations: number;
+    /** Requests per minute per authenticated user. */
     requestsPerMinute: number;
+    /** Requests per minute per client address, counted before authentication (bounds token guessing). */
+    requestsPerMinutePerIp: number;
+    /** Largest HTTP request body the MCP endpoint accepts. */
+    maxRequestBytes: number;
     maxDiffBytes: number;
     /** Largest attachment accepted in `doc/`. */
     maxDocumentBytes: number;
@@ -28,7 +37,15 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
   port: 8787,
   allowedHosts: ['localhost', '127.0.0.1'],
   manualAuthor: { name: 'Administrador KB', email: 'admin-kb@localhost' },
-  limits: { maxBodyBytes: 200 * 1024, maxOperations: 50, requestsPerMinute: 120, maxDiffBytes: 50 * 1024, maxDocumentBytes: 50 * 1024 * 1024 },
+  limits: {
+    maxBodyBytes: 200 * 1024,
+    maxOperations: 50,
+    requestsPerMinute: 120,
+    requestsPerMinutePerIp: 600,
+    maxRequestBytes: 1024 * 1024,
+    maxDiffBytes: 50 * 1024,
+    maxDocumentBytes: 50 * 1024 * 1024,
+  },
   watchIntervalSeconds: 30,
 };
 

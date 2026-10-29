@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import type { Server } from 'node:http';
+import { request, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { UserStore } from '../src/access/users.ts';
+import type { KbConfig } from '../src/config.ts';
 import { createHttpApp } from '../src/mcp/http.ts';
 import { createFixture, type Fixture } from './helpers.ts';
 
@@ -24,6 +25,36 @@ async function connect(token: string): Promise<Client> {
 
 function payload(result: unknown): { ok: boolean; data?: any; error?: { code: string } } {
   return (result as { structuredContent: { ok: boolean; data?: unknown; error?: { code: string } } }).structuredContent;
+}
+
+/** A bare HTTP POST, to assert on status codes and headers the MCP client hides. */
+function raw(target: URL, options: { headers?: Record<string, string>; body?: string } = {}): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      target,
+      { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...options.headers } },
+      (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => {
+          body += chunk;
+        });
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+      },
+    );
+    req.on('error', reject);
+    req.end(options.body ?? '{"jsonrpc":"2.0","id":1,"method":"ping"}');
+  });
+}
+
+/** A second server over the same vault, with its own limits. */
+async function serve(config: KbConfig): Promise<{ url: URL; close: () => Promise<void> }> {
+  const extra = createHttpApp(fx.service, users, config).listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => extra.once('listening', () => resolve()));
+  return {
+    url: new URL(`http://127.0.0.1:${(extra.address() as AddressInfo).port}/mcp`),
+    close: () => new Promise<void>((resolve) => extra.close(() => resolve())),
+  };
 }
 
 before(async () => {
@@ -112,6 +143,67 @@ test('una entrada creada por MCP queda con origen "ia" aunque el cliente declare
   assert.equal(created.ok, true, JSON.stringify(created));
   const entry = payload(await dev.callTool({ name: 'get_entry', arguments: { id: created.data.id } }));
   assert.equal(entry.data.frontmatter.origen, 'ia');
+});
+
+test('el límite por usuario responde 429 con Retry-After; el límite por dirección frena antes de autenticar', async () => {
+  const auth = { authorization: `Bearer ${tokens['dev']}` };
+  const perUser = await serve({ ...fx.config, limits: { ...fx.config.limits, requestsPerMinute: 2 } });
+  const first = await raw(perUser.url, { headers: auth });
+  const second = await raw(perUser.url, { headers: auth });
+  const third = await raw(perUser.url, { headers: auth });
+  assert.notEqual(first.status, 429);
+  assert.notEqual(second.status, 429);
+  assert.equal(third.status, 429);
+  assert.ok(Number(third.headers['retry-after']) >= 1);
+  assert.equal(JSON.parse(third.body).jsonrpc, '2.0');
+  await perUser.close();
+
+  const perIp = await serve({ ...fx.config, limits: { ...fx.config.limits, requestsPerMinutePerIp: 2 } });
+  const bad = { authorization: 'Bearer kb_token-adivinado-0000000000000000000000000000' };
+  assert.equal((await raw(perIp.url, { headers: bad })).status, 401);
+  assert.equal((await raw(perIp.url, { headers: bad })).status, 401);
+  assert.equal((await raw(perIp.url, { headers: auth })).status, 429, 'la tercera solicitud se frena aunque el token sea válido');
+  await perIp.close();
+});
+
+test('un cuerpo por encima de maxRequestBytes recibe un 413 JSON-RPC; una sección de 150 KB sí entra', async () => {
+  const small = await serve({ ...fx.config, limits: { ...fx.config.limits, maxRequestBytes: 1024 } });
+  const big = await raw(small.url, {
+    headers: { authorization: `Bearer ${tokens['dev']}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', params: { relleno: 'x'.repeat(2048) } }),
+  });
+  assert.equal(big.status, 413);
+  assert.equal(JSON.parse(big.body).error.code, -32600);
+  await small.close();
+
+  const dev = await connect(tokens['dev']!);
+  const section = 'Paso de cierre contable con validaciones y asientos.\n'.repeat(2900);
+  assert.ok(Buffer.byteLength(section) > 150 * 1024);
+  const created = payload(
+    await dev.callTool({
+      name: 'create_entry',
+      arguments: { project: 'ERP', tipo: 'conocimiento', titulo: 'Procedimiento extenso de cierre contable', secciones: { Descripción: section } },
+    }),
+  );
+  assert.equal(created.ok, true, JSON.stringify(created).slice(0, 300));
+});
+
+test('un Origin ajeno o un Host no permitido reciben 403, también cuando el servidor escucha en todas las interfaces', async () => {
+  const open = await serve({ ...fx.config, host: '0.0.0.0' });
+  const auth = { authorization: `Bearer ${tokens['dev']}` };
+  assert.equal((await raw(open.url, { headers: { ...auth, origin: 'http://malicioso.example' } })).status, 403);
+  assert.equal((await raw(open.url, { headers: { ...auth, host: 'malicioso.example' } })).status, 403);
+  assert.notEqual((await raw(open.url, { headers: { ...auth, origin: 'http://localhost:5173' } })).status, 403);
+  await open.close();
+});
+
+test('un token revocado recibe 401, nunca un error interno', async () => {
+  const cli = new UserStore(fx.config.configDir);
+  await cli.load();
+  const token = await cli.create({ user: 'dev3', name: 'Dev Tres', email: 'dev3@test.local', role: 'contribuidor', projects: ['ERP'], validDays: 30 });
+  assert.notEqual((await raw(url, { headers: { authorization: `Bearer ${token}` } })).status, 401);
+  await cli.revoke('dev3');
+  assert.equal((await raw(url, { headers: { authorization: `Bearer ${token}` } })).status, 401);
 });
 
 test('un token inválido o revocado no puede conectarse', async () => {

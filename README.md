@@ -46,15 +46,29 @@ node src/cli/kb.ts serve --config C:\kb\config
   "host": "0.0.0.0",
   "port": 8787,
   "allowedHosts": ["kb.interno", "localhost"],
+  "allowedOrigins": ["kb.interno", "localhost"],
+  "trustProxy": false,
   "tls": { "certFile": "C:\\kb\\certs\\kb.crt", "keyFile": "C:\\kb\\certs\\kb.key" },
   "manualAuthor": { "name": "Administrador KB", "email": "admin-kb@empresa" },
-  "limits": { "maxBodyBytes": 204800, "maxOperations": 50, "requestsPerMinute": 120, "maxDiffBytes": 51200 },
+  "limits": {
+    "maxBodyBytes": 204800,
+    "maxOperations": 50,
+    "requestsPerMinute": 120,
+    "requestsPerMinutePerIp": 600,
+    "maxRequestBytes": 1048576,
+    "maxDiffBytes": 51200,
+    "maxDocumentBytes": 52428800
+  },
   "watchIntervalSeconds": 30
 }
 ```
 
 - **Red**: escuchar solo en la red interna o VPN, siempre con TLS (`tls` o un proxy inverso HTTPS).
   Abrir el puerto requiere autorización.
+- **Límites**: `requestsPerMinutePerIp` se cuenta por dirección antes de autenticar (frena la adivinación
+  de tokens); `requestsPerMinute`, por usuario; `maxRequestBytes` acota el cuerpo HTTP. Detrás de un proxy
+  inverso, `trustProxy: true` para que el límite por dirección vea al cliente real. `allowedOrigins` se
+  aplica siempre (por defecto, igual a `allowedHosts`).
 - **Servicio**: correr `kb serve` como servicio del sistema, con una cuenta sin privilegios que solo
   tenga acceso a la carpeta del vault y a la de configuración.
 - **Ediciones manuales**: lo que el administrador edite en Obsidian se commitea solo cada

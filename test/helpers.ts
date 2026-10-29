@@ -33,7 +33,15 @@ export async function createFixture() {
     port: 0,
     allowedHosts: ['127.0.0.1', 'localhost'],
     manualAuthor: { name: 'Administrador KB', email: 'admin-kb@test.local' },
-    limits: { maxBodyBytes: 200 * 1024, maxOperations: 50, requestsPerMinute: 1000, maxDiffBytes: 50 * 1024, maxDocumentBytes: 1024 * 1024 },
+    limits: {
+      maxBodyBytes: 200 * 1024,
+      maxOperations: 50,
+      requestsPerMinute: 1000,
+      requestsPerMinutePerIp: 1000,
+      maxRequestBytes: 1024 * 1024,
+      maxDiffBytes: 50 * 1024,
+      maxDocumentBytes: 1024 * 1024,
+    },
     watchIntervalSeconds: 30,
   };
   await initVault(config.vaultDir, config.manualAuthor);
