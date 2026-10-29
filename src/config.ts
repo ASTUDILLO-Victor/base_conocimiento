@@ -29,7 +29,10 @@ export interface KbConfig {
     /** Largest attachment accepted in `doc/`. */
     maxDocumentBytes: number;
   };
+  /** How often the server looks for edits made in Obsidian. */
   watchIntervalSeconds: number;
+  /** How long those edits must stay unchanged before they are committed. */
+  quietSeconds: number;
 }
 
 const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
@@ -46,7 +49,8 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
     maxDiffBytes: 50 * 1024,
     maxDocumentBytes: 50 * 1024 * 1024,
   },
-  watchIntervalSeconds: 30,
+  watchIntervalSeconds: 10,
+  quietSeconds: 20,
 };
 
 export function defaultConfigDir(): string {

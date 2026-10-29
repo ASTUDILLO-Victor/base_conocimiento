@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
@@ -59,5 +59,33 @@ test('una nota rota figura en el estado hasta que se borra, sin repetirse si se 
 
   await rm(vault(broken));
   await service.syncManualChanges();
+  assert.deepEqual(service.status().problemas_de_carga, []);
+});
+
+test('una nota sin frontmatter en Proyectos/ es un problema tanto al sincronizar como al arrancar', async () => {
+  const loose = 'Proyectos/muranov2-erp/Apunte suelto.md';
+  await writeFile(vault(loose), 'Texto pegado sin frontmatter.\n', 'utf8');
+  await service.syncManualChanges();
+  const expected = [{ path: loose, message: 'nota sin frontmatter' }];
+  assert.deepEqual(service.status().problemas_de_carga, expected);
+  assert.deepEqual((await openService(fx)).status().problemas_de_carga, expected, 'un servidor recién iniciado ve lo mismo');
+
+  await rm(vault(loose));
+  await service.syncManualChanges();
+  assert.deepEqual(service.status().problemas_de_carga, []);
+});
+
+test('una nota que se rompe a mano deja de servirse hasta que se corrige, como tras un reinicio', async () => {
+  const note = await service.create(ADMIN, { project: 'ERP', tipo: 'conocimiento', titulo: 'Conciliación bancaria semanal' });
+  const file = vault(note.ruta);
+  const original = await readFile(file, 'utf8');
+  await writeFile(file, original.replace(/^id: .*\n/m, ''), 'utf8');
+  await service.syncManualChanges();
+  await assert.rejects(service.get(ADMIN, { id: note.id }), { code: 'NOT_FOUND' });
+  assert.deepEqual(service.status().problemas_de_carga, [{ path: note.ruta, message: 'falta el campo "id"' }]);
+
+  await writeFile(file, original, 'utf8');
+  await service.syncManualChanges();
+  assert.equal((await service.get(ADMIN, { id: note.id })).version, note.version);
   assert.deepEqual(service.status().problemas_de_carga, []);
 });

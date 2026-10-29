@@ -14,7 +14,7 @@ import type { KnowledgeIndex } from '../vault/search-index.ts';
 export type GitPort = Pick<LocalGit, 'isRepository' | 'head' | 'commitPaths' | 'changedPaths' | 'log' | 'show' | 'diff' | 'isCommit'>;
 
 /** Vault files on disk: loading notes, reading and writing notes and attachments. */
-export type VaultPort = Pick<VaultRepository, 'loadAll' | 'attachmentFiles' | 'read' | 'readBytes' | 'writeAtomic' | 'remove'>;
+export type VaultPort = Pick<VaultRepository, 'loadAll' | 'attachmentFiles' | 'read' | 'readBytes' | 'stat' | 'writeAtomic' | 'remove'>;
 
 /** In-memory index of entries: lookups, filters, full-text search and the link graph. */
 export type IndexPort = Pick<

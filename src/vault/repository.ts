@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { projectCodeFromId } from '../knowledge/ids.ts';
 import { extractLinks, linksFromFrontmatter, linkTarget, NoteFormatError, parseNote } from '../knowledge/note.ts';
@@ -44,6 +44,22 @@ export function toEntry(relativePath: string, raw: string): Entry {
   };
 }
 
+/**
+ * What a Markdown file of the vault contributes: an entry, a load problem, or nothing (a note without
+ * frontmatter outside the entry folders). The same rule applies at start and when manual edits are synced.
+ */
+export function readNote(relative: string, raw: string): { entry: Entry } | { problem: LoadProblem } | undefined {
+  if (!raw.startsWith('---')) {
+    const inEntryFolder = relative.startsWith('Proyectos/') || relative.startsWith('_Propuestas/');
+    return inEntryFolder ? { problem: { path: relative, message: 'nota sin frontmatter' } } : undefined;
+  }
+  try {
+    return { entry: toEntry(relative, raw) };
+  } catch (error) {
+    return { problem: { path: relative, message: (error as Error).message } };
+  }
+}
+
 export class VaultRepository {
   readonly root: string;
 
@@ -55,20 +71,22 @@ export class VaultRepository {
     const entries: Entry[] = [];
     const problems: LoadProblem[] = [];
     for (const relative of await this.markdownFiles()) {
-      const raw = await readFile(path.join(this.root, ...relative.split('/')), 'utf8');
-      if (!raw.startsWith('---')) {
-        if (relative.startsWith('Proyectos/') || relative.startsWith('_Propuestas/')) {
-          problems.push({ path: relative, message: 'nota sin frontmatter' });
-        }
-        continue;
-      }
-      try {
-        entries.push(toEntry(relative, raw));
-      } catch (error) {
-        problems.push({ path: relative, message: (error as Error).message });
-      }
+      const note = readNote(relative, await readFile(path.join(this.root, ...relative.split('/')), 'utf8'));
+      if (note && 'entry' in note) entries.push(note.entry);
+      else if (note) problems.push(note.problem);
     }
     return { entries, problems };
+  }
+
+  /** Size and modification time, to notice that a file keeps changing; undefined when it does not exist. */
+  async stat(relative: string): Promise<{ size: number; mtimeMs: number } | undefined> {
+    try {
+      const info = await lstat(await resolveInsideVault(this.root, relative));
+      return { size: info.size, mtimeMs: info.mtimeMs };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw error;
+    }
   }
 
   async markdownFiles(): Promise<string[]> {

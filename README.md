@@ -59,7 +59,8 @@ node src/cli/kb.ts serve --config C:\kb\config
     "maxDiffBytes": 51200,
     "maxDocumentBytes": 52428800
   },
-  "watchIntervalSeconds": 30
+  "watchIntervalSeconds": 10,
+  "quietSeconds": 20
 }
 ```
 
@@ -71,8 +72,10 @@ node src/cli/kb.ts serve --config C:\kb\config
   aplica siempre (por defecto, igual a `allowedHosts`).
 - **Servicio**: correr `kb serve` como servicio del sistema, con una cuenta sin privilegios que solo
   tenga acceso a la carpeta del vault y a la de configuración.
-- **Ediciones manuales**: lo que el administrador edite en Obsidian se commitea solo cada
-  `watchIntervalSeconds`, con autor `manualAuthor`.
+- **Ediciones manuales**: lo que el administrador edite en Obsidian se commitea solo, con autor
+  `manualAuthor`, cuando deja de cambiar: el servidor mira cada `watchIntervalSeconds` y confirma tras
+  `quietSeconds` sin cambios. Una nota que quede rota sale de las búsquedas y aparece en los problemas
+  de `kb validar` hasta que se corrige.
 
 ## Conexión de un desarrollador (Claude Code)
 

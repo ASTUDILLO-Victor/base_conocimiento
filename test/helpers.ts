@@ -44,7 +44,8 @@ export async function createFixture() {
       maxDiffBytes: 50 * 1024,
       maxDocumentBytes: 1024 * 1024,
     },
-    watchIntervalSeconds: 30,
+    watchIntervalSeconds: 10,
+    quietSeconds: 20,
   };
   await initVault(config.vaultDir, config.manualAuthor);
   const audit = new AuditLog(config.configDir);

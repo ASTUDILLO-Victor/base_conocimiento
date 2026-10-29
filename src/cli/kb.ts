@@ -10,6 +10,7 @@ import { createHttpApp, listen } from '../mcp/http.ts';
 import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
 import { KnowledgeService } from '../service/knowledge-service.ts';
+import { SyncScheduler } from '../service/sync-scheduler.ts';
 import { initVault } from '../service/vault-init.ts';
 import { LocalGit } from '../vault/git.ts';
 import { VaultRepository } from '../vault/repository.ts';
@@ -253,15 +254,18 @@ async function main(): Promise<number> {
     const users = await openUsers(config);
     const service = await openService(config, users);
     const server = listen(createHttpApp(service, users, config), config);
-    const timer = setInterval(() => {
-      service.syncManualChanges().catch((error: unknown) => console.error('[kb] sincronización manual:', error));
-    }, config.watchIntervalSeconds * 1000);
-    timer.unref();
+    const scheduler = new SyncScheduler(service, {
+      intervalMs: config.watchIntervalSeconds * 1000,
+      quietMs: config.quietSeconds * 1000,
+      onError: (error) => console.error('[kb] sincronización manual:', error),
+    });
+    scheduler.start();
     console.error(`[kb] MCP escuchando en ${config.tls ? 'https' : 'http'}://${config.host}:${config.port}/mcp`);
     if (!config.tls && !['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
       console.error('[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost; usá un proxy HTTPS o configurá "tls".');
     }
     await new Promise<void>((resolve) => server.on('close', () => resolve()));
+    await scheduler.stop();
     return 0;
   }
 

@@ -106,7 +106,10 @@ con mutex:
   actualizar_índice(); auditar(ok, commit)
 ```
 
-El observador de archivos ignora los cambios propios de `kb-mcp` y commitea las ediciones manuales del administrador.
+El observador de archivos ignora los cambios propios de `kb-mcp` (mira el vault bajo el mismo mutex) y
+commitea las ediciones manuales del administrador cuando dejan de cambiar: sondea cada
+`watchIntervalSeconds` (10 s) y confirma tras `quietSeconds` (20 s) sin cambios en ruta, tamaño ni fecha
+de modificación de los archivos pendientes. Los commits de otro proceso (la CLI) se sirven en cada sondeo.
 
 ## 8. Validaciones comunes a toda llamada
 

@@ -54,6 +54,10 @@ export class KnowledgeService {
     return sync.syncManualChanges(this.ctx);
   }
 
+  pendingManualChanges() {
+    return sync.pendingManualChanges(this.ctx);
+  }
+
   servedCommit(): string {
     return this.ctx.state.head;
   }

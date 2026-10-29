@@ -24,8 +24,11 @@ en el servidor. El criterio 11 exige detectar conflictos sin sobrescribir en sil
    auditoría registra el éxito **solo después** del commit; si el commit falla, se restaura el
    archivo anterior y se devuelve `WRITE_FAILED`.
 4. Actualizaciones **por campo o sección**, nunca reescritura completa; quitar más del 20 % pasa por propuesta.
-5. **Ediciones manuales**: el observador hace commit tras un tiempo sin cambios. Si coinciden con un
-   agente, gana el último en escribir y ambas versiones quedan en el historial (riesgo aceptado y restaurable).
+5. **Ediciones manuales**: el observador hace commit tras un tiempo sin cambios (`quietSeconds`, 20 s por
+   defecto, sondeando cada `watchIntervalSeconds`, 10 s), para no confirmar una nota a medio escribir. Si
+   coinciden con un agente, gana el último en escribir y ambas versiones quedan en el historial (riesgo
+   aceptado y restaurable). Una nota que la edición deja rota sale del índice hasta que se corrige, igual
+   que al reiniciar el servidor.
 6. Validación de unicidad de ID al crear y en `audit_vault` (`AMBIGUOUS_ID`).
 
 ## Consecuencias

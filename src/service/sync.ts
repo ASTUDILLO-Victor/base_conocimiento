@@ -1,7 +1,14 @@
-import { isEntryPath, toEntry, type LoadProblem } from '../vault/repository.ts';
+import { isEntryPath, readNote, type LoadProblem } from '../vault/repository.ts';
 import { now, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { withRequest, type RequestContext } from './request-context.ts';
+
+/** Manual edits on the server that are not committed yet. */
+export interface PendingEdits {
+  paths: string[];
+  /** Changes whenever one of those files changes (path, size, modification time); empty when nothing is pending. */
+  fingerprint: string;
+}
 
 /** Loads the vault: commits the manual edits pending since the last run, then builds the index. */
 export async function start(ctx: ServiceContext): Promise<{ entries: number; problems: LoadProblem[] }> {
@@ -21,12 +28,35 @@ export async function reload(ctx: ServiceContext): Promise<void> {
   ctx.state.head = await ctx.deps.git.head();
 }
 
+/** Commits made by another process (the CLI) while the server runs: serve them. */
+async function followExternalCommits(ctx: ServiceContext): Promise<void> {
+  if (ctx.state.head && (await ctx.deps.git.head()) !== ctx.state.head) await reload(ctx);
+}
+
+/**
+ * Serves the commits another process made and reports the manual edits still pending, without
+ * committing them. It runs under the write lock, so a write of the service itself is never seen half done.
+ */
+export function pendingManualChanges(ctx: ServiceContext): Promise<PendingEdits> {
+  return ctx.mutex.run(async () => {
+    await followExternalCommits(ctx);
+    const paths = await ctx.deps.git.changedPaths();
+    const marks = await Promise.all(
+      paths.map(async (path) => {
+        const info = await ctx.deps.repo.stat(path).catch(() => undefined);
+        return info ? `${path}|${info.size}|${info.mtimeMs}` : `${path}|-`;
+      }),
+    );
+    ctx.state.lastSync = now(ctx).toISOString();
+    return { paths, fingerprint: marks.sort().join('\n') };
+  });
+}
+
 /** Commits edits made directly on the server (Obsidian) and refreshes the index for those files. */
 export function syncManualChanges(ctx: ServiceContext): Promise<string[]> {
   return withRequest({ client: 'scheduler' }, (request) =>
     ctx.mutex.run(async () => {
-      // Commits made by another process (the CLI) while the server runs: reload what is served.
-      if (ctx.state.head && (await ctx.deps.git.head()) !== ctx.state.head) await reload(ctx);
+      await followExternalCommits(ctx);
       const changed = await ctx.deps.git.changedPaths();
       if (changed.length) await commitManualChanges(ctx, changed, request);
       ctx.state.lastSync = now(ctx).toISOString();
@@ -45,17 +75,15 @@ async function commitManualChanges(ctx: ServiceContext, changed: string[], reque
   const ids: string[] = [];
   for (const path of changed.filter(isEntryPath)) {
     const raw = await repo.read(path).catch(() => undefined);
-    if (raw === undefined || !raw.startsWith('---')) {
-      index.removePath(path);
+    const note = raw === undefined ? undefined : readNote(path, raw);
+    if (note && 'entry' in note) {
+      index.upsert(note.entry);
+      ids.push(note.entry.id);
       continue;
     }
-    try {
-      const entry = toEntry(path, raw);
-      index.upsert(entry);
-      ids.push(entry.id);
-    } catch (error) {
-      state.problems.push({ path, message: (error as Error).message });
-    }
+    // Deleted, broken or not an entry: the index stops serving it, exactly as after a restart.
+    index.removePath(path);
+    if (note) state.problems.push(note.problem);
   }
   await audit.record({
     user: 'servidor',
