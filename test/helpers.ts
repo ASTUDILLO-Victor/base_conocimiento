@@ -47,7 +47,7 @@ export async function createFixture() {
     watchIntervalSeconds: 10,
     quietSeconds: 20,
   };
-  await initVault(config.vaultDir, config.manualAuthor);
+  await initVault({ repo: new VaultRepository(config.vaultDir), git: new LocalGit(config.vaultDir) }, config.manualAuthor);
   const audit = new AuditLog(config.configDir);
   await audit.load();
   const users = new UserStore(config.configDir);

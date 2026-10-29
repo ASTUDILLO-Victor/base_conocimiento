@@ -1,64 +1,13 @@
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { RECORD_TYPES, type Entry, type EntryType } from '../knowledge/types.ts';
-import { slugify } from '../knowledge/ids.ts';
+
+/** Guard for paths on disk: no traversal, no absolute or UNC paths, no names Windows reserves, no symlinks out. */
 
 export const MAX_RELATIVE_PATH = 180;
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 const INVALID_CHARS = /[<>:"|?*\\\u0000-\u001f]/;
 
 export class PathError extends Error {}
-
-export interface FolderInput {
-  type: EntryType;
-  projectSlug?: string;
-  moduleFolder?: string;
-  user?: string;
-}
-
-export function folderFor({ type, projectSlug, moduleFolder, user }: FolderInput): string {
-  if (type === 'usuario') return `_Usuarios/${user}`;
-  if (type === 'propuesta') return '_Propuestas';
-  const project = `Proyectos/${projectSlug}`;
-  switch (type) {
-    case 'proyecto':
-    case 'indice':
-      return project;
-    case 'modulo':
-      return `${project}/Modulos/${moduleFolder}`;
-    case 'opcion':
-      return `${project}/Modulos/${moduleFolder}/Opciones`;
-    case 'arquitectura':
-      return `${project}/Arquitectura`;
-    case 'decision':
-      return `${project}/Arquitectura/Decisiones`;
-    case 'conocimiento':
-      return `${project}/Conocimiento`;
-    case 'fix':
-      return `${project}/Cambios/Fixes`;
-    case 'funcionalidad':
-      return `${project}/Cambios/FuncionalidadesNuevas`;
-    case 'opcion-nueva':
-      return `${project}/Cambios/OpcionesNuevas`;
-    case 'documento':
-      // A module's documents live with the module; the rest, with the project.
-      return moduleFolder ? `${project}/Modulos/${moduleFolder}/doc` : `${project}/doc`;
-  }
-}
-
-export function fileNameFor(type: EntryType, id: string, title: string): string {
-  return RECORD_TYPES.has(type) ? `${id} ${slugify(title)}.md` : `${id}.md`;
-}
-
-/** Folder of a project under `Proyectos/`, taken from where its PRY note lives. */
-export function projectSlugOf(projectEntry: Entry): string {
-  return projectEntry.path.split('/')[1]!;
-}
-
-/** Folder of a module under `Modulos/`, taken from where its MOD note lives. */
-export function moduleFolderOf(moduleEntry: Entry): string {
-  return moduleEntry.path.split('/')[3]!;
-}
 
 export function relativePathIssues(relative: string): string[] {
   const issues: string[] = [];

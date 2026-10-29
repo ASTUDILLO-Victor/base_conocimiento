@@ -16,6 +16,10 @@ export type GitPort = Pick<LocalGit, 'isRepository' | 'head' | 'commitPaths' | '
 /** Vault files on disk: loading notes, reading and writing notes and attachments. */
 export type VaultPort = Pick<VaultRepository, 'loadAll' | 'attachmentFiles' | 'read' | 'readBytes' | 'stat' | 'writeAtomic' | 'remove'>;
 
+/** What creating a new vault needs: an empty folder to write the skeleton in, and a repository to commit it. */
+export type VaultSetupPort = Pick<VaultRepository, 'root' | 'prepareEmptyRoot' | 'writeAtomic'>;
+export type GitSetupPort = Pick<LocalGit, 'init' | 'commitPaths'>;
+
 /** In-memory index of entries: lookups, filters, full-text search and the link graph. */
 export type IndexPort = Pick<
   KnowledgeIndex,

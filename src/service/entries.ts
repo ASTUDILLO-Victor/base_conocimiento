@@ -14,7 +14,7 @@ import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { CHANGE_TYPES, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
 import { moduleViews } from '../knowledge/views.ts';
-import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../vault/paths.ts';
+import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
 import type { EntryFilter } from '../vault/search-index.ts';
 import {

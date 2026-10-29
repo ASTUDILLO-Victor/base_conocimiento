@@ -4,7 +4,7 @@ import { recordId } from '../knowledge/ids.ts';
 import { appendToSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import type { Entry, Frontmatter } from '../knowledge/types.ts';
-import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../vault/paths.ts';
+import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import {
   assertValid,
   baseFrontmatter,

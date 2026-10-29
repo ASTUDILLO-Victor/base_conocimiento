@@ -132,7 +132,7 @@ async function main(): Promise<number> {
     config['vaultDir'] = vaultDir;
     await writeFile(configFile, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
     const loaded = await loadConfig(configDir);
-    const commit = await initVault(vaultDir, loaded.manualAuthor);
+    const commit = await initVault({ repo: new VaultRepository(vaultDir), git: new LocalGit(vaultDir) }, loaded.manualAuthor);
     console.log(`Vault creado en ${vaultDir} (commit ${commit.slice(0, 8)}). Configuración: ${configFile}`);
     return 0;
   }

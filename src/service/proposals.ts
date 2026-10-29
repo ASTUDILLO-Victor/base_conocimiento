@@ -5,7 +5,7 @@ import { linkTarget, parseNote, replaceSection, serializeNote, type ParsedNote }
 import { scanSecrets } from '../knowledge/secrets.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import type { EntryType, Frontmatter } from '../knowledge/types.ts';
-import { fileNameFor, folderFor } from '../vault/paths.ts';
+import { fileNameFor, folderFor } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
 import {
   assertSize,

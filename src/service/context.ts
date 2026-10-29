@@ -7,7 +7,7 @@ import { classifyChange } from '../knowledge/sensitivity.ts';
 import type { Entry, EntryType, Frontmatter } from '../knowledge/types.ts';
 import { validateNote, type ValidationIssue } from '../knowledge/validation.ts';
 import { contributionsBody } from '../knowledge/views.ts';
-import { fileNameFor, folderFor } from '../vault/paths.ts';
+import { fileNameFor, folderFor } from '../knowledge/layout.ts';
 import { toEntry, type LoadProblem } from '../vault/repository.ts';
 import { KbError, type Suggestion } from './errors.ts';
 import type { AuditPort, GitPort, IndexPort, UserPort, VaultPort } from './ports.ts';
@@ -209,7 +209,7 @@ export function profileFiles(ctx: ServiceContext, author: Actor, subject: Profil
  * Writes the author's profile (USR note + contributions view) the first time they write, so every
  * `creado_por`/`actualizado_por` link resolves. Returns the written paths to include in the same commit.
  */
-export async function ensureProfile(ctx: ServiceContext, actor: Actor): Promise<Array<{ path: string; raw: string }>> {
+async function ensureProfile(ctx: ServiceContext, actor: Actor): Promise<Array<{ path: string; raw: string }>> {
   if (ctx.deps.index.get(`USR-${actor.user}`)) return [];
   if ((await ctx.deps.repo.read(profilePath(actor.user))) !== undefined) return [];
   const files = profileFiles(ctx, actor, actor);
@@ -253,7 +253,7 @@ export async function writeAndCommit(
 }
 
 /** Commits the given paths as the actor, with the trailers that tie the commit to the audit line. */
-export async function commitChanges(ctx: ServiceContext, paths: string[], message: string, actor: Actor, operation: string, extra: Record<string, string> = {}): Promise<string> {
+async function commitChanges(ctx: ServiceContext, paths: string[], message: string, actor: Actor, operation: string, extra: Record<string, string> = {}): Promise<string> {
   const trailers: Record<string, string> = {
     'KB-Actor': actor.user,
     'KB-Operation': operation,

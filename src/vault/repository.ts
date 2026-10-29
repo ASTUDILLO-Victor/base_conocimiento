@@ -78,6 +78,12 @@ export class VaultRepository {
     return { entries, problems };
   }
 
+  /** Creates the vault folder when missing; false when it already holds files (a vault is only created in an empty folder). */
+  async prepareEmptyRoot(): Promise<boolean> {
+    await mkdir(this.root, { recursive: true });
+    return (await readdir(this.root)).filter((name) => name !== '.DS_Store').length === 0;
+  }
+
   /** Size and modification time, to notice that a file keeps changing; undefined when it does not exist. */
   async stat(relative: string): Promise<{ size: number; mtimeMs: number } | undefined> {
     try {

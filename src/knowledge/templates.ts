@@ -51,8 +51,3 @@ export function buildBody(type: EntryType, title: string, provided: Record<strin
   for (const { name, text } of pending.values()) parts.push(`## ${name.trim()}`, text.trim() || PLACEHOLDER);
   return parts.join('\n\n') + '\n';
 }
-
-export function unknownSections(type: EntryType, provided: Record<string, string>): string[] {
-  const known = new Set(SECTIONS[type].map(normalizeTitle));
-  return Object.keys(provided).filter((name) => !known.has(normalizeTitle(name)));
-}

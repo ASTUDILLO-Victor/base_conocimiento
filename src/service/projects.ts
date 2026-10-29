@@ -4,7 +4,7 @@ import { serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import type { Frontmatter } from '../knowledge/types.ts';
 import { projectIndexBody } from '../knowledge/views.ts';
-import { fileNameFor, folderFor } from '../vault/paths.ts';
+import { fileNameFor, folderFor } from '../knowledge/layout.ts';
 import { assertValid, baseFrontmatter, projectOrThrow, requireRole, writeAndCommit, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { byId, summary } from './summaries.ts';

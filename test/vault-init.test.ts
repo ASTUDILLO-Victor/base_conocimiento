@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { rootIndexBody } from '../src/knowledge/views.ts';
+import { initVault, VaultInitError } from '../src/service/vault-init.ts';
+import { LocalGit } from '../src/vault/git.ts';
+import { VaultRepository } from '../src/vault/repository.ts';
+
+const AUTHOR = { name: 'Administrador KB', email: 'admin-kb@test.local' };
+
+function deps(dir: string) {
+  return { repo: new VaultRepository(dir), git: new LocalGit(dir) };
+}
+
+test('el vault se crea en una carpeta nueva, con su estructura y un primer commit limpio', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-init-'));
+  try {
+    const vault = path.join(root, 'vault');
+    const commit = await initVault(deps(vault), AUTHOR);
+    const git = new LocalGit(vault);
+    assert.equal(await git.head(), commit);
+    assert.deepEqual(await git.changedPaths(), []);
+    assert.equal(await readFile(path.join(vault, 'INDEX.md'), 'utf8'), rootIndexBody());
+    const [first] = await git.log({ limit: 1 });
+    assert.deepEqual([first?.author, first?.operation], ['Administrador KB', 'init']);
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('el vault no se crea sobre una carpeta que ya tiene archivos', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-init-'));
+  try {
+    await writeFile(path.join(root, 'notas.md'), 'algo que ya estaba\n', 'utf8');
+    await assert.rejects(initVault(deps(root), AUTHOR), VaultInitError);
+    assert.equal(await new LocalGit(root).isRepository(), false);
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});

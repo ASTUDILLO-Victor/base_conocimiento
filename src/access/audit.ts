@@ -82,10 +82,6 @@ export class AuditLog {
     return this.queue;
   }
 
-  head(): string {
-    return this.last;
-  }
-
   /** Recomputes the whole chain; returns the first broken position, if any. */
   async verify(): Promise<{ ok: boolean; records: number; brokenAt?: string }> {
     const files = (await readdir(this.dir)).filter((name) => name.endsWith('.jsonl')).sort();

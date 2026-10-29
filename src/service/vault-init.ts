@@ -1,10 +1,9 @@
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import { PLACEHOLDER } from '../knowledge/note.ts';
 import { SECTIONS } from '../knowledge/templates.ts';
 import { ENTRY_TYPES, ID_PREFIX, RECORD_TYPES, type EntryType } from '../knowledge/types.ts';
 import { rootIndexBody } from '../knowledge/views.ts';
-import { LocalGit, type GitAuthor } from '../vault/git.ts';
+import type { GitAuthor } from '../vault/git.ts';
+import type { GitSetupPort, VaultSetupPort } from './ports.ts';
 
 const README = `# Base de conocimiento
 
@@ -148,29 +147,25 @@ const POLICIES: Record<string, string> = {
 
 export class VaultInitError extends Error {}
 
+/** Every file of a new vault, by path. */
+function skeleton(): Array<[string, string]> {
+  return [
+    ['README.md', README],
+    ['INDEX.md', rootIndexBody()],
+    ['.gitattributes', GITATTRIBUTES],
+    ['.gitignore', GITIGNORE],
+    ...Object.entries(OBSIDIAN).map(([name, content]): [string, string] => [`.obsidian/${name}`, `${JSON.stringify(content, null, 2)}\n`]),
+    ...ENTRY_TYPES.map((type): [string, string] => [`_Sistema/Plantillas/${type}.md`, template(type)]),
+    ...Object.entries(POLICIES).map(([name, content]): [string, string] => [`_Sistema/Politicas/${name}`, content]),
+    ['_Sistema/Configuracion/kb.yaml', 'version_esquema: 1\n'],
+    ...['_Usuarios', '_Propuestas', 'Proyectos'].map((folder): [string, string] => [`${folder}/.gitkeep`, '']),
+  ];
+}
+
 /** Creates the vault skeleton in an empty (or missing) folder and records the first commit. */
-export async function initVault(vaultDir: string, author: GitAuthor): Promise<string> {
-  await mkdir(vaultDir, { recursive: true });
-  const existing = (await readdir(vaultDir)).filter((name) => name !== '.DS_Store');
-  if (existing.length) throw new VaultInitError(`La carpeta ${vaultDir} no está vacía; el vault se crea en una carpeta nueva`);
-
-  const write = async (relative: string, content: string) => {
-    const target = path.join(vaultDir, ...relative.split('/'));
-    await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, content, 'utf8');
-  };
-
-  await write('README.md', README);
-  await write('INDEX.md', rootIndexBody());
-  await write('.gitattributes', GITATTRIBUTES);
-  await write('.gitignore', GITIGNORE);
-  for (const [name, content] of Object.entries(OBSIDIAN)) await write(`.obsidian/${name}`, `${JSON.stringify(content, null, 2)}\n`);
-  for (const type of ENTRY_TYPES) await write(`_Sistema/Plantillas/${type}.md`, template(type));
-  for (const [name, content] of Object.entries(POLICIES)) await write(`_Sistema/Politicas/${name}`, content);
-  await write('_Sistema/Configuracion/kb.yaml', 'version_esquema: 1\n');
-  for (const folder of ['_Usuarios', '_Propuestas', 'Proyectos']) await write(`${folder}/.gitkeep`, '');
-
-  const git = new LocalGit(vaultDir);
+export async function initVault({ repo, git }: { repo: VaultSetupPort; git: GitSetupPort }, author: GitAuthor): Promise<string> {
+  if (!(await repo.prepareEmptyRoot())) throw new VaultInitError(`La carpeta ${repo.root} no está vacía; el vault se crea en una carpeta nueva`);
+  for (const [relative, content] of skeleton()) await repo.writeAtomic(relative, content);
   await git.init();
   return git.commitPaths(['.'], 'chore(kb): estructura inicial del vault', author, { 'KB-Operation': 'init' });
 }
