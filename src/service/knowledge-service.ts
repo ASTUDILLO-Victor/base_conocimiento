@@ -10,8 +10,6 @@ import {
   serializeNote,
   type ParsedNote,
 } from '../knowledge/note.ts';
-import { documentFilePath } from '../knowledge/documents.ts';
-import { scanSecrets } from '../knowledge/secrets.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { CHANGE_TYPES, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
@@ -46,11 +44,13 @@ import {
 import * as documents from './documents.ts';
 import { KbError } from './errors.ts';
 import * as health from './health.ts';
+import * as proposals from './proposals.ts';
 import * as sync from './sync.ts';
 import { trackOperation } from './tracking.ts';
 
 export type { ServiceDeps } from './context.ts';
 export type { DocumentInput, DocumentVersionInput } from './documents.ts';
+export type { ChangeKind, ProposeInput, ReviewInput } from './proposals.ts';
 
 type FieldValue = string | number | boolean | string[] | null;
 
@@ -80,19 +80,6 @@ export interface UpdateInput {
   motivo?: string;
 }
 
-export type ChangeKind = 'eliminar' | 'reemplazar_cuerpo' | 'renombrar' | 'mover' | 'otro';
-
-export interface ProposeInput {
-  id?: string;
-  project?: string;
-  tipo_cambio: ChangeKind;
-  expected_version?: string;
-  contenido_propuesto?: string;
-  nuevo_titulo?: string;
-  destino_modulo?: string;
-  motivo: string;
-}
-
 export interface ProjectInput {
   codigo: string;
   nombre: string;
@@ -111,12 +98,9 @@ export interface SimilarEntry {
 }
 
 const NOT_AGENT_EDITABLE: ReadonlySet<EntryType> = new Set(['indice', 'usuario', 'propuesta', 'documento']);
-/** Only the administrator may propose changes on these; a document may be proposed for deletion by anyone. */
-const NOT_PROPOSABLE: ReadonlySet<EntryType> = new Set(['proyecto', 'indice', 'usuario', 'propuesta']);
 const MANAGED_FIELDS = new Set(['actualizado', 'actualizado_por', 'verificado_por', 'fecha_verificacion', 'aliases']);
 const RELATION_FIELDS = new Set(['afecta', 'relacionados', 'reemplaza', 'modulo']);
 const STOPWORDS = new Set(['de', 'la', 'el', 'en', 'y', 'a', 'los', 'las', 'del', 'al', 'por', 'para', 'con', 'un', 'una', 'que', 'se', 'su', 'sin', 'the']);
-const PROPOSED_BLOCK = /````markdown\n([\s\S]*?)\n````/;
 const MAX_RESPONSE_CHARS = 60_000;
 
 function tokens(text: string): Set<string> {
@@ -563,126 +547,12 @@ export class KnowledgeService {
     });
   }
 
-  propose(actor: Actor, input: ProposeInput) {
-    return trackOperation(this.ctx, actor, 'propose_change', 'write', async () => {
-      requireRole(actor, 'contribuidor');
-      const entry = input.id ? entryOrThrow(this.ctx, actor, input.id) : undefined;
-      if (!entry && input.tipo_cambio !== 'otro') throw new KbError('INVALID_ARGUMENT', 'Este tipo de cambio requiere el id de la entrada');
-      if (entry && NOT_PROPOSABLE.has(entry.type) && !hasRole(actor.role, 'admin')) {
-        throw new KbError('FORBIDDEN', `Las entradas de tipo ${entry.type} las administra el administrador`);
-      }
-      const code = entry?.projectCode ?? input.project?.toUpperCase();
-      if (!code) throw new KbError('INVALID_ARGUMENT', 'Indicá el proyecto');
-      projectOrThrow(this.ctx, actor, code);
-      if (entry && input.expected_version) assertVersion(entry.version, input.expected_version);
-      if (input.tipo_cambio === 'reemplazar_cuerpo' && !input.contenido_propuesto) throw new KbError('INVALID_ARGUMENT', 'Falta contenido_propuesto');
-      if (input.tipo_cambio === 'renombrar' && !input.nuevo_titulo) throw new KbError('INVALID_ARGUMENT', 'Falta nuevo_titulo');
-      if (input.tipo_cambio === 'mover') {
-        if (!input.destino_modulo) throw new KbError('INVALID_ARGUMENT', 'Falta destino_modulo');
-        linkTo(this.ctx, actor, input.destino_modulo, ['modulo']);
-      }
-      assertSize(this.ctx, input.contenido_propuesto, 'El contenido propuesto');
-      if (scanSecrets(`${input.contenido_propuesto ?? ''}\n${input.motivo}`).length) {
-        throw new KbError('SECRET_DETECTED', 'La propuesta parece incluir secretos');
-      }
-
-      const id = recordId('propuesta', code, now(this.ctx));
-      const title = `Propuesta: ${input.tipo_cambio} ${entry?.title ?? ''}`.trim().slice(0, 120);
-      const proposed: string[] = [];
-      if (input.nuevo_titulo) proposed.push(`Nuevo título: ${input.nuevo_titulo}`);
-      if (input.destino_modulo) proposed.push(`Módulo destino: ${input.destino_modulo}`);
-      if (input.contenido_propuesto) proposed.push(`\`\`\`\`markdown\n${input.contenido_propuesto.trim()}\n\`\`\`\``);
-      const frontmatter: Frontmatter = {
-        ...baseFrontmatter(this.ctx, actor, 'propuesta', id, title, code, 'ia'),
-        estado_propuesta: 'pendiente',
-        tipo_cambio: input.tipo_cambio,
-        solicitante: userLink(actor),
-        ...(entry ? { entrada: entry.id, version_base: input.expected_version ?? entry.version } : {}),
-        ...(input.nuevo_titulo ? { nuevo_titulo: input.nuevo_titulo } : {}),
-        ...(input.destino_modulo ? { destino_modulo: input.destino_modulo } : {}),
-      };
-      const note: ParsedNote = {
-        frontmatter,
-        body: buildBody('propuesta', title, { Motivo: input.motivo, 'Cambio propuesto': proposed.join('\n\n') || input.tipo_cambio }),
-      };
-      const path = `${folderFor({ type: 'propuesta' })}/${fileNameFor('propuesta', id, title)}`;
-      assertValid(this.ctx, path, note);
-      const raw = serializeNote(note.frontmatter, note.body);
-      const commit = await this.ctx.mutex.run(() =>
-        writeAndCommit(this.ctx, actor, [{ path, raw }], `kb(proponer): ${id} ${input.tipo_cambio} ${entry?.id ?? ''}`.trim(), 'proponer'),
-      );
-      return { value: { id, ruta: path, estado: 'pendiente', commit }, ids: [id, ...(entry ? [entry.id] : [])], commit };
-    });
+  propose(actor: Actor, input: proposals.ProposeInput) {
+    return proposals.propose(this.ctx, actor, input);
   }
 
-  review(actor: Actor, input: { id: string; decision: 'aprobar' | 'rechazar'; comentario: string }) {
-    return trackOperation(this.ctx, actor, 'review_proposal', 'write', async () => {
-      requireRole(actor, 'revisor');
-      const proposal = entryOrThrow(this.ctx, actor, input.id);
-      if (proposal.type !== 'propuesta') throw new KbError('INVALID_ARGUMENT', `${input.id} no es una propuesta`);
-      if (proposal.frontmatter['estado_propuesta'] !== 'pendiente') throw new KbError('INVALID_ARGUMENT', 'La propuesta ya fue resuelta');
-      if (linkTarget(proposal.frontmatter['solicitante']) === `USR-${actor.user}`) {
-        throw new KbError('FORBIDDEN', 'No podés revisar tus propias propuestas');
-      }
-      const result = await this.ctx.mutex.run(async () => {
-        const proposalRaw = await this.ctx.deps.repo.read(proposal.path);
-        if (proposalRaw === undefined) throw new KbError('NOT_FOUND', `La propuesta ${proposal.id} ya no existe`);
-        const proposalNote = parseNote(proposalRaw);
-        const changed: Array<{ path: string; raw?: string; before?: string | Uint8Array }> = [];
-        const targetId = proposalNote.frontmatter['entrada'];
-        const kind = proposalNote.frontmatter['tipo_cambio'] as ChangeKind;
-
-        if (input.decision === 'aprobar' && typeof targetId === 'string' && kind !== 'otro') {
-          const target = entryOrThrow(this.ctx, actor, targetId);
-          const targetRaw = await this.ctx.deps.repo.read(target.path);
-          if (targetRaw === undefined) throw new KbError('NOT_FOUND', `La entrada ${targetId} ya no existe`);
-          assertVersion(contentVersion(targetRaw), String(proposalNote.frontmatter['version_base']), 'La entrada cambió desde que se hizo la propuesta; rechazala y pedí una nueva');
-          const targetNote = parseNote(targetRaw);
-          if (kind === 'eliminar') {
-            changed.push({ path: target.path, before: targetRaw });
-            // A document's attachment goes with its note; the history keeps both.
-            if (target.type === 'documento') {
-              const attachmentPath = documentFilePath(target);
-              const attachment = await this.ctx.deps.repo.readBytes(attachmentPath);
-              if (attachment) changed.push({ path: attachmentPath, before: attachment });
-            }
-          } else {
-            const next: ParsedNote = { frontmatter: structuredClone(targetNote.frontmatter), body: targetNote.body };
-            if (kind === 'reemplazar_cuerpo') {
-              const block = PROPOSED_BLOCK.exec(proposalNote.body);
-              if (!block) throw new KbError('INVALID_ARGUMENT', 'La propuesta no contiene el bloque de contenido');
-              next.body = `${block[1]!.trim()}\n`;
-            } else if (kind === 'renombrar') {
-              const newTitle = String(proposalNote.frontmatter['nuevo_titulo']);
-              next.frontmatter['titulo'] = newTitle;
-              next.frontmatter['aliases'] = [...new Set([newTitle, ...((targetNote.frontmatter['aliases'] as string[]) ?? [])])];
-            } else if (kind === 'mover') {
-              next.frontmatter['modulo'] = linkTo(this.ctx, actor, String(proposalNote.frontmatter['destino_modulo']), ['modulo']);
-            }
-            touch(this.ctx, actor, next.frontmatter);
-            assertValid(this.ctx, target.path, next);
-            changed.push({ path: target.path, raw: serializeNote(next.frontmatter, next.body), before: targetRaw });
-          }
-        }
-
-        proposalNote.frontmatter['estado_propuesta'] = input.decision === 'aprobar' ? 'aprobada' : 'rechazada';
-        proposalNote.frontmatter['revisado_por'] = userLink(actor);
-        proposalNote.frontmatter['fecha_revision'] = today(this.ctx);
-        touch(this.ctx, actor, proposalNote.frontmatter);
-        proposalNote.body = replaceSection(proposalNote.body, 'Resolución', `**${input.decision === 'aprobar' ? 'Aprobada' : 'Rechazada'}** por ${userLink(actor)} el ${today(this.ctx)}.\n\n${input.comentario}`);
-        changed.push({ path: proposal.path, raw: serializeNote(proposalNote.frontmatter, proposalNote.body), before: proposalRaw });
-
-        const commit = await writeAndCommit(this.ctx,
-          actor,
-          changed,
-          `kb(revisar): ${proposal.id} ${input.decision === 'aprobar' ? 'aprobada' : 'rechazada'}`,
-          input.decision === 'aprobar' ? `aprobar-${kind}` : 'rechazar',
-          { 'KB-Aprobado-por': actor.user },
-        );
-        return { commit, estado: proposalNote.frontmatter['estado_propuesta'], entrada: targetId };
-      });
-      return { value: { id: proposal.id, ...result }, ids: [proposal.id, ...(typeof result.entrada === 'string' ? [result.entrada] : [])], commit: result.commit };
-    });
+  review(actor: Actor, input: proposals.ReviewInput) {
+    return proposals.review(this.ctx, actor, input);
   }
 
   restore(actor: Actor, input: { id: string; commit: string; expected_version: string; motivo: string }) {
