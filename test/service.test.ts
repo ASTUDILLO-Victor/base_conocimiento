@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { appendFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { KbError } from '../src/service/errors.ts';
+import { KnowledgeService } from '../src/service/knowledge-service.ts';
+import type { GitPort } from '../src/service/ports.ts';
+import { VaultRepository } from '../src/vault/repository.ts';
+import { KnowledgeIndex } from '../src/vault/search-index.ts';
 import { actor, ADMIN, createFixture, type Fixture } from './helpers.ts';
 
 let fx: Fixture;
@@ -199,4 +204,48 @@ test('la auditoría del vault no reporta problemas y la cadena de auditoría es 
   const chain = await fx.audit.verify();
   assert.ok(chain.ok);
   assert.ok(chain.records > 5);
+});
+
+/** A git port over the real one whose next commit can be made to fail, as a full disk or a hook would. */
+function unreliableGit(real: GitPort): GitPort & { failNextCommit: boolean } {
+  const port = {
+    failNextCommit: false,
+    isRepository: () => real.isRepository(),
+    head: () => real.head(),
+    changedPaths: () => real.changedPaths(),
+    log: (options: Parameters<GitPort['log']>[0]) => real.log(options),
+    show: (commit: string, file: string) => real.show(commit, file),
+    diff: (from: string, to: string, file: string, maxBytes: number) => real.diff(from, to, file, maxBytes),
+    isCommit: (ref: string) => real.isCommit(ref),
+    commitPaths: async (...args: Parameters<GitPort['commitPaths']>) => {
+      if (!port.failNextCommit) return real.commitPaths(...args);
+      port.failNextCommit = false;
+      throw Object.assign(new Error('git commit'), { stderr: 'fatal: sin espacio en disco (simulado)' });
+    },
+  };
+  return port;
+}
+
+test('si el commit falla, el vault vuelve a su estado anterior y el error es WRITE_FAILED', async () => {
+  const git = unreliableGit(fx.git);
+  const service = new KnowledgeService({ config: fx.config, repo: new VaultRepository(fx.config.vaultDir), git, index: new KnowledgeIndex(), audit: fx.audit });
+  await service.start();
+  const head = await fx.git.head();
+  const before = await service.get(dev1, { id: ids['fix']! });
+
+  // An update over an existing note: the previous content comes back.
+  git.failNextCommit = true;
+  await assert.rejects(
+    service.update(dev1, { id: ids['fix']!, expected_version: before.version, operaciones: [{ op: 'append_section', seccion: 'Pruebas', contenido: 'Este texto no debe quedar.' }] }),
+    (error: unknown) => error instanceof KbError && error.code === 'WRITE_FAILED' && /simulado/.test(String((error.details as { causa?: string }).causa)),
+  );
+  assert.equal((await service.get(dev1, { id: ids['fix']! })).version, before.version);
+
+  // A first write by a new author: the note and the profile written alongside it disappear.
+  git.failNextCommit = true;
+  await assert.rejects(service.create(actor('dev9', 'contribuidor'), { project: 'ERP', tipo: 'conocimiento', titulo: 'Nota que no debe persistir' }), { code: 'WRITE_FAILED' });
+  await assert.rejects(service.get(dev1, { id: 'USR-dev9' }), { code: 'NOT_FOUND' });
+
+  assert.equal(await fx.git.head(), head);
+  assert.deepEqual(await fx.git.changedPaths(), []);
 });

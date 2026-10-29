@@ -1,0 +1,29 @@
+import type { AuditLog } from '../access/audit.ts';
+import type { UserStore } from '../access/users.ts';
+import type { LocalGit } from '../vault/git.ts';
+import type { VaultRepository } from '../vault/repository.ts';
+import type { KnowledgeIndex } from '../vault/search-index.ts';
+
+/**
+ * Ports of the use cases: the slice of each adapter the service actually calls.
+ * They are derived from the current classes with `Pick`, so the adapters keep satisfying them
+ * without an `implements` clause, and a test can hand in a plain object instead of a real git.
+ */
+
+/** Vault history: commits, log, diffs and the state of the working tree. */
+export type GitPort = Pick<LocalGit, 'isRepository' | 'head' | 'commitPaths' | 'changedPaths' | 'log' | 'show' | 'diff' | 'isCommit'>;
+
+/** Vault files on disk: loading notes, reading and writing notes and attachments. */
+export type VaultPort = Pick<VaultRepository, 'loadAll' | 'attachmentFiles' | 'read' | 'readBytes' | 'writeAtomic' | 'remove'>;
+
+/** In-memory index of entries: lookups, filters, full-text search and the link graph. */
+export type IndexPort = Pick<
+  KnowledgeIndex,
+  'rebuild' | 'upsert' | 'removePath' | 'get' | 'all' | 'size' | 'duplicates' | 'resolveLink' | 'outgoing' | 'incoming' | 'brokenLinks' | 'projectEntry' | 'list' | 'query'
+>;
+
+/** Append-only audit trail. */
+export type AuditPort = Pick<AuditLog, 'record'>;
+
+/** Users and token hashes kept outside the vault; the user use cases (B7) are written against this. */
+export type UserPort = Pick<UserStore, 'load' | 'refresh' | 'create' | 'revoke' | 'list' | 'find' | 'verify'>;

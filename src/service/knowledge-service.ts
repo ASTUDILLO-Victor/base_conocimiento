@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { canAccessProject, hasRole, type Actor, type Role } from '../access/roles.ts';
-import type { AuditLog } from '../access/audit.ts';
 import type { KbConfig } from '../config.ts';
 import { codeSlug, isoDate, MODULE_CODE, PROJECT_CODE, recordId, slugify } from '../knowledge/ids.ts';
 import {
@@ -20,18 +19,18 @@ import { classifyChange, isProtectedField } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { CHANGE_TYPES, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
 import { validateNote, type ValidationIssue } from '../knowledge/validation.ts';
-import type { LocalGit } from '../vault/git.ts';
 import { fileNameFor, folderFor } from '../vault/paths.ts';
-import { contentVersion, isEntryPath, toEntry, type LoadProblem, type VaultRepository } from '../vault/repository.ts';
-import type { EntryFilter, KnowledgeIndex } from '../vault/search-index.ts';
+import { contentVersion, isEntryPath, toEntry, type LoadProblem } from '../vault/repository.ts';
+import type { EntryFilter } from '../vault/search-index.ts';
 import { KbError } from './errors.ts';
+import type { AuditPort, GitPort, IndexPort, VaultPort } from './ports.ts';
 
 export interface ServiceDeps {
   config: KbConfig;
-  repo: VaultRepository;
-  git: LocalGit;
-  index: KnowledgeIndex;
-  audit: AuditLog;
+  repo: VaultPort;
+  git: GitPort;
+  index: IndexPort;
+  audit: AuditPort;
   now?: () => Date;
 }
 
