@@ -304,7 +304,7 @@ export class KnowledgeService {
 
   get(actor: Actor, input: { id: string; section?: string }) {
     return trackOperation(this.ctx, actor, 'get_entry', 'read', async () => {
-      const entry = entryOrThrow(this.ctx,actor, input.id);
+      const entry = entryOrThrow(this.ctx, actor, input.id);
       let body = entry.body;
       if (input.section) {
         const section = getSection(entry.body, input.section);
@@ -334,7 +334,7 @@ export class KnowledgeService {
       const wanted = input.project.trim();
       let project: Entry | undefined;
       if (PROJECT_CODE.test(wanted.toUpperCase()) && !wanted.includes('/')) {
-        project = projectOrThrow(this.ctx,actor, wanted);
+        project = projectOrThrow(this.ctx, actor, wanted);
       } else {
         const url = normalizeRepoUrl(wanted);
         project = this.ctx.deps.index
@@ -360,7 +360,7 @@ export class KnowledgeService {
 
   related(actor: Actor, input: { id: string; depth: number }) {
     return trackOperation(this.ctx, actor, 'get_related', 'read', async () => {
-      const root = entryOrThrow(this.ctx,actor, input.id);
+      const root = entryOrThrow(this.ctx, actor, input.id);
       const nodes = new Map<string, Entry>([[root.id, root]]);
       const edges: Array<{ from: string; to: string }> = [];
       let frontier = [root.id];
@@ -388,8 +388,8 @@ export class KnowledgeService {
   history(actor: Actor, input: { id?: string; project?: string; since?: string; limit: number; autor?: string; diff?: { from: string; to: string } }) {
     return trackOperation(this.ctx, actor, 'get_change_history', 'read', async () => {
       let path: string;
-      if (input.id) path = entryOrThrow(this.ctx,actor, input.id).path;
-      else if (input.project) path = `Proyectos/${projectSlugOf(projectOrThrow(this.ctx,actor, input.project))}/`;
+      if (input.id) path = entryOrThrow(this.ctx, actor, input.id).path;
+      else if (input.project) path = `Proyectos/${projectSlugOf(projectOrThrow(this.ctx, actor, input.project))}/`;
       else throw new KbError('INVALID_ARGUMENT', 'Indicá id o project');
       if (input.autor && !/^[\w.@ -]{2,60}$/.test(input.autor)) throw new KbError('INVALID_ARGUMENT', 'Filtro de autor inválido');
       const commits = await this.ctx.deps.git.log({ path, since: input.since, limit: input.limit, author: input.autor });
@@ -407,15 +407,15 @@ export class KnowledgeService {
   validate(actor: Actor, input: { id?: string; tipo?: EntryType; frontmatter?: Frontmatter; body?: string; titulo?: string }) {
     return trackOperation(this.ctx, actor, 'validate_entry', 'read', async () => {
       if (input.id) {
-        const entry = entryOrThrow(this.ctx,actor, input.id);
-        const issues = issuesFor(this.ctx,entry.path, entry);
+        const entry = entryOrThrow(this.ctx, actor, input.id);
+        const issues = issuesFor(this.ctx, entry.path, entry);
         const broken = this.ctx.deps.index.brokenLinks(entry.id).map((link) => ({ field: 'enlaces', message: `enlace roto: ${link}` }));
         return { value: { valid: issues.length + broken.length === 0, errors: [...issues, ...broken], similar: [] as SimilarEntry[] } };
       }
       if (!input.frontmatter) throw new KbError('INVALID_ARGUMENT', 'Indicá id o frontmatter (+ body)');
       const frontmatter: Frontmatter = { ...input.frontmatter, ...(input.tipo ? { tipo: input.tipo } : {}) };
       const id = typeof frontmatter['id'] === 'string' ? frontmatter['id'] : 'BORRADOR';
-      const issues = issuesFor(this.ctx,`${id}.md`, { frontmatter, body: input.body ?? '' }).filter((issue) => !issue.message.includes('nombre del archivo'));
+      const issues = issuesFor(this.ctx, `${id}.md`, { frontmatter, body: input.body ?? '' }).filter((issue) => !issue.message.includes('nombre del archivo'));
       const title = input.titulo ?? (typeof frontmatter['titulo'] === 'string' ? frontmatter['titulo'] : '');
       const similar = title ? this.similarTo(title, { projects: actor.projects }) : [];
       return { value: { valid: issues.length === 0, errors: issues, similar } };
@@ -427,7 +427,7 @@ export class KnowledgeService {
   create(actor: Actor, input: CreateInput) {
     return trackOperation(this.ctx, actor, 'create_entry', 'write', async () => {
       requireRole(actor, 'contribuidor');
-      const project = projectOrThrow(this.ctx,actor, input.project);
+      const project = projectOrThrow(this.ctx, actor, input.project);
       const code = project.projectCode!;
       const projectSlug = projectSlugOf(project);
       const title = input.titulo.trim();
@@ -440,7 +440,7 @@ export class KnowledgeService {
           throw new KbError('INVALID_ARGUMENT', `Usá el parámetro "${field}" (con IDs) en lugar de campos.${field}`);
         }
       }
-      for (const text of Object.values(input.secciones ?? {})) assertSize(this.ctx,text, 'Una sección');
+      for (const text of Object.values(input.secciones ?? {})) assertSize(this.ctx, text, 'Una sección');
 
       let id: string;
       let folder: string;
@@ -453,13 +453,13 @@ export class KnowledgeService {
         folder = folderFor({ type: 'modulo', projectSlug, moduleFolder: slugify(title) });
       } else if (input.tipo === 'opcion') {
         if (!input.modulo) throw new KbError('INVALID_ARGUMENT', 'Una opción requiere el módulo (modulo: MOD-…)');
-        const moduleEntry = entryOrThrow(this.ctx,actor, input.modulo);
+        const moduleEntry = entryOrThrow(this.ctx, actor, input.modulo);
         if (moduleEntry.type !== 'modulo' || moduleEntry.projectCode !== code) {
           throw new KbError('INVALID_ARGUMENT', `${input.modulo} no es un módulo del proyecto ${code}`);
         }
         id = `OPC-${code}-${String(moduleEntry.frontmatter['codigo_modulo'])}-${codeSlug(title)}`;
         folder = folderFor({ type: 'opcion', projectSlug, moduleFolder: moduleFolderOf(moduleEntry) });
-        moduleLink = linkTo(this.ctx,actor, moduleEntry.id, ['modulo']);
+        moduleLink = linkTo(this.ctx, actor, moduleEntry.id, ['modulo']);
       } else if (input.tipo === 'arquitectura') {
         id = `ARQ-${code}-${codeSlug(title)}`;
         folder = folderFor({ type: 'arquitectura', projectSlug });
@@ -478,11 +478,11 @@ export class KnowledgeService {
 
       // An agent (MCP) always records `ia`; a person through the CLI or the panel records `humano` unless stated.
       const origin = actor.agent ? 'ia' : (input.origen ?? 'humano');
-      const frontmatter = { ...baseFrontmatter(this.ctx,actor, input.tipo, id, title, code, origin), ...fields };
+      const frontmatter = { ...baseFrontmatter(this.ctx, actor, input.tipo, id, title, code, origin), ...fields };
       if (moduleLink) frontmatter['modulo'] = moduleLink;
-      else if (input.modulo) frontmatter['modulo'] = linkTo(this.ctx,actor, input.modulo, ['modulo']);
-      if (input.afecta?.length) frontmatter['afecta'] = input.afecta.map((target) => linkTo(this.ctx,actor, target));
-      if (input.relacionados?.length) frontmatter['relacionados'] = input.relacionados.map((target) => linkTo(this.ctx,actor, target));
+      else if (input.modulo) frontmatter['modulo'] = linkTo(this.ctx, actor, input.modulo, ['modulo']);
+      if (input.afecta?.length) frontmatter['afecta'] = input.afecta.map((target) => linkTo(this.ctx, actor, target));
+      if (input.relacionados?.length) frontmatter['relacionados'] = input.relacionados.map((target) => linkTo(this.ctx, actor, target));
       if (CHANGE_TYPES.has(input.tipo)) {
         frontmatter['responsable'] ??= userLink(actor);
         if (input.tipo !== 'opcion-nueva') frontmatter['estado_cambio'] ??= 'resuelto';
@@ -490,8 +490,8 @@ export class KnowledgeService {
       if (input.tipo === 'opcion-nueva') {
         const option = String(fields['opcion'] ?? '');
         if (!option) throw new KbError('INVALID_ARGUMENT', 'Una opción nueva requiere campos.opcion (OPC-…)');
-        const optionEntry = entryOrThrow(this.ctx,actor, option);
-        frontmatter['opcion'] = linkTo(this.ctx,actor, option, ['opcion']);
+        const optionEntry = entryOrThrow(this.ctx, actor, option);
+        frontmatter['opcion'] = linkTo(this.ctx, actor, option, ['opcion']);
         frontmatter['modulo'] ??= optionEntry.frontmatter['modulo'];
         frontmatter['fecha_creacion'] ??= today(this.ctx);
       }
@@ -501,13 +501,13 @@ export class KnowledgeService {
       const sections = input.tipo === 'modulo' ? { ...moduleViews(projectSlug, folder, id), ...input.secciones } : input.secciones;
       const note: ParsedNote = { frontmatter, body: buildBody(input.tipo, title, sections) };
       const path = `${folder}/${fileNameFor(input.tipo, id, title)}`;
-      assertValid(this.ctx,path, note);
+      assertValid(this.ctx, path, note);
       assertNotSensitive(undefined, note);
       const raw = serializeNote(note.frontmatter, note.body);
 
       const commit = await this.ctx.mutex.run(async () => {
         if ((await this.ctx.deps.repo.read(path)) !== undefined) throw new KbError('POSSIBLE_DUPLICATE', `Ya existe el archivo ${path}`);
-        return writeAndCommit(this.ctx,actor, [{ path, raw }], `kb(crear): ${id} ${title}`, 'crear');
+        return writeAndCommit(this.ctx, actor, [{ path, raw }], `kb(crear): ${id} ${title}`, 'crear');
       });
       return { value: { id, ruta: path, version: contentVersion(raw), commit, similar }, ids: [id], commit };
     });
@@ -537,15 +537,15 @@ export class KnowledgeService {
           break;
         }
         case 'replace_section':
-          assertSize(this.ctx,operation.contenido, 'El contenido');
+          assertSize(this.ctx, operation.contenido, 'El contenido');
           body = replaceSection(body, operation.seccion, operation.contenido);
           break;
         case 'append_section':
-          assertSize(this.ctx,operation.contenido, 'El contenido');
+          assertSize(this.ctx, operation.contenido, 'El contenido');
           body = appendToSection(body, operation.seccion, operation.contenido);
           break;
         case 'add_relation': {
-          const link = linkTo(this.ctx,actor, operation.destino_id);
+          const link = linkTo(this.ctx, actor, operation.destino_id);
           const current = Array.isArray(frontmatter[operation.campo]) ? (frontmatter[operation.campo] as string[]) : [];
           const targetId = operation.destino_id;
           const already = current.some((value) => this.ctx.deps.index.resolveLink(linkTarget(value) ?? '') === targetId);
@@ -562,7 +562,7 @@ export class KnowledgeService {
       requireRole(actor, 'contribuidor');
       if (input.operaciones.length === 0) throw new KbError('INVALID_ARGUMENT', 'Indicá al menos una operación');
       if (input.operaciones.length > this.ctx.deps.config.limits.maxOperations) throw new KbError('TOO_LARGE', 'Demasiadas operaciones en una sola actualización');
-      const entry = entryOrThrow(this.ctx,actor, input.id);
+      const entry = entryOrThrow(this.ctx, actor, input.id);
       if (NOT_AGENT_EDITABLE.has(entry.type) && !hasRole(actor.role, 'admin')) {
         throw new KbError('FORBIDDEN', `Las entradas de tipo ${entry.type} las administra el administrador`);
       }
@@ -598,22 +598,22 @@ export class KnowledgeService {
   propose(actor: Actor, input: ProposeInput) {
     return trackOperation(this.ctx, actor, 'propose_change', 'write', async () => {
       requireRole(actor, 'contribuidor');
-      const entry = input.id ? entryOrThrow(this.ctx,actor, input.id) : undefined;
+      const entry = input.id ? entryOrThrow(this.ctx, actor, input.id) : undefined;
       if (!entry && input.tipo_cambio !== 'otro') throw new KbError('INVALID_ARGUMENT', 'Este tipo de cambio requiere el id de la entrada');
       if (entry && NOT_PROPOSABLE.has(entry.type) && !hasRole(actor.role, 'admin')) {
         throw new KbError('FORBIDDEN', `Las entradas de tipo ${entry.type} las administra el administrador`);
       }
       const code = entry?.projectCode ?? input.project?.toUpperCase();
       if (!code) throw new KbError('INVALID_ARGUMENT', 'Indicá el proyecto');
-      projectOrThrow(this.ctx,actor, code);
+      projectOrThrow(this.ctx, actor, code);
       if (entry && input.expected_version) assertVersion(entry.version, input.expected_version);
       if (input.tipo_cambio === 'reemplazar_cuerpo' && !input.contenido_propuesto) throw new KbError('INVALID_ARGUMENT', 'Falta contenido_propuesto');
       if (input.tipo_cambio === 'renombrar' && !input.nuevo_titulo) throw new KbError('INVALID_ARGUMENT', 'Falta nuevo_titulo');
       if (input.tipo_cambio === 'mover') {
         if (!input.destino_modulo) throw new KbError('INVALID_ARGUMENT', 'Falta destino_modulo');
-        linkTo(this.ctx,actor, input.destino_modulo, ['modulo']);
+        linkTo(this.ctx, actor, input.destino_modulo, ['modulo']);
       }
-      assertSize(this.ctx,input.contenido_propuesto, 'El contenido propuesto');
+      assertSize(this.ctx, input.contenido_propuesto, 'El contenido propuesto');
       if (scanSecrets(`${input.contenido_propuesto ?? ''}\n${input.motivo}`).length) {
         throw new KbError('SECRET_DETECTED', 'La propuesta parece incluir secretos');
       }
@@ -625,7 +625,7 @@ export class KnowledgeService {
       if (input.destino_modulo) proposed.push(`Módulo destino: ${input.destino_modulo}`);
       if (input.contenido_propuesto) proposed.push(`\`\`\`\`markdown\n${input.contenido_propuesto.trim()}\n\`\`\`\``);
       const frontmatter: Frontmatter = {
-        ...baseFrontmatter(this.ctx,actor, 'propuesta', id, title, code, 'ia'),
+        ...baseFrontmatter(this.ctx, actor, 'propuesta', id, title, code, 'ia'),
         estado_propuesta: 'pendiente',
         tipo_cambio: input.tipo_cambio,
         solicitante: userLink(actor),
@@ -638,10 +638,10 @@ export class KnowledgeService {
         body: buildBody('propuesta', title, { Motivo: input.motivo, 'Cambio propuesto': proposed.join('\n\n') || input.tipo_cambio }),
       };
       const path = `${folderFor({ type: 'propuesta' })}/${fileNameFor('propuesta', id, title)}`;
-      assertValid(this.ctx,path, note);
+      assertValid(this.ctx, path, note);
       const raw = serializeNote(note.frontmatter, note.body);
       const commit = await this.ctx.mutex.run(() =>
-        writeAndCommit(this.ctx,actor, [{ path, raw }], `kb(proponer): ${id} ${input.tipo_cambio} ${entry?.id ?? ''}`.trim(), 'proponer'),
+        writeAndCommit(this.ctx, actor, [{ path, raw }], `kb(proponer): ${id} ${input.tipo_cambio} ${entry?.id ?? ''}`.trim(), 'proponer'),
       );
       return { value: { id, ruta: path, estado: 'pendiente', commit }, ids: [id, ...(entry ? [entry.id] : [])], commit };
     });
@@ -650,7 +650,7 @@ export class KnowledgeService {
   review(actor: Actor, input: { id: string; decision: 'aprobar' | 'rechazar'; comentario: string }) {
     return trackOperation(this.ctx, actor, 'review_proposal', 'write', async () => {
       requireRole(actor, 'revisor');
-      const proposal = entryOrThrow(this.ctx,actor, input.id);
+      const proposal = entryOrThrow(this.ctx, actor, input.id);
       if (proposal.type !== 'propuesta') throw new KbError('INVALID_ARGUMENT', `${input.id} no es una propuesta`);
       if (proposal.frontmatter['estado_propuesta'] !== 'pendiente') throw new KbError('INVALID_ARGUMENT', 'La propuesta ya fue resuelta');
       if (linkTarget(proposal.frontmatter['solicitante']) === `USR-${actor.user}`) {
@@ -665,7 +665,7 @@ export class KnowledgeService {
         const kind = proposalNote.frontmatter['tipo_cambio'] as ChangeKind;
 
         if (input.decision === 'aprobar' && typeof targetId === 'string' && kind !== 'otro') {
-          const target = entryOrThrow(this.ctx,actor, targetId);
+          const target = entryOrThrow(this.ctx, actor, targetId);
           const targetRaw = await this.ctx.deps.repo.read(target.path);
           if (targetRaw === undefined) throw new KbError('NOT_FOUND', `La entrada ${targetId} ya no existe`);
           assertVersion(contentVersion(targetRaw), String(proposalNote.frontmatter['version_base']), 'La entrada cambió desde que se hizo la propuesta; rechazala y pedí una nueva');
@@ -689,7 +689,7 @@ export class KnowledgeService {
               next.frontmatter['titulo'] = newTitle;
               next.frontmatter['aliases'] = [...new Set([newTitle, ...((targetNote.frontmatter['aliases'] as string[]) ?? [])])];
             } else if (kind === 'mover') {
-              next.frontmatter['modulo'] = linkTo(this.ctx,actor, String(proposalNote.frontmatter['destino_modulo']), ['modulo']);
+              next.frontmatter['modulo'] = linkTo(this.ctx, actor, String(proposalNote.frontmatter['destino_modulo']), ['modulo']);
             }
             touch(this.ctx, actor, next.frontmatter);
             assertValid(this.ctx, target.path, next);
@@ -720,7 +720,7 @@ export class KnowledgeService {
   restore(actor: Actor, input: { id: string; commit: string; expected_version: string; motivo: string }) {
     return trackOperation(this.ctx, actor, 'restore_version', 'write', async () => {
       requireRole(actor, 'admin');
-      const entry = entryOrThrow(this.ctx,actor, input.id);
+      const entry = entryOrThrow(this.ctx, actor, input.id);
       if (!(await this.ctx.deps.git.isCommit(input.commit))) throw new KbError('INVALID_ARGUMENT', `${input.commit} no es un commit del historial`);
       const result = await this.ctx.mutex.run(async () => {
         const raw = await this.ctx.deps.repo.read(entry.path);
@@ -760,7 +760,7 @@ export class KnowledgeService {
         byContent.set(key, [...(byContent.get(key) ?? []), entry.id]);
       }
       const metadata = entries
-        .map((entry) => ({ id: entry.id, problemas: issuesFor(this.ctx,entry.path, entry) }))
+        .map((entry) => ({ id: entry.id, problemas: issuesFor(this.ctx, entry.path, entry) }))
         .filter((item) => item.problemas.length);
 
       // Each attachment must have its DOC note and still match the hash recorded when it was registered.
@@ -802,7 +802,7 @@ export class KnowledgeService {
       const slug = input.slug ?? slugify(input.nombre);
       const id = `PRY-${code}`;
       const frontmatter: Frontmatter = {
-        ...baseFrontmatter(this.ctx,actor, 'proyecto', id, input.nombre, undefined, 'humano'),
+        ...baseFrontmatter(this.ctx, actor, 'proyecto', id, input.nombre, undefined, 'humano'),
         codigo: code,
         ...(input.familia ? { familia: input.familia } : {}),
         descripcion: input.descripcion,
@@ -813,25 +813,25 @@ export class KnowledgeService {
       };
       const projectNote: ParsedNote = { frontmatter, body: buildBody('proyecto', input.nombre, input.secciones) };
       const projectPath = `${folderFor({ type: 'proyecto', projectSlug: slug })}/${fileNameFor('proyecto', id, input.nombre)}`;
-      assertValid(this.ctx,projectPath, projectNote);
+      assertValid(this.ctx, projectPath, projectNote);
       const indexId = `IDX-${code}`;
       const indexNote: ParsedNote = {
-        frontmatter: { ...baseFrontmatter(this.ctx,actor, 'indice', indexId, `Índice ${input.nombre}`, code, 'humano') },
+        frontmatter: { ...baseFrontmatter(this.ctx, actor, 'indice', indexId, `Índice ${input.nombre}`, code, 'humano') },
         body: projectIndexBody(input.nombre, slug),
       };
       const indexPath = `${folderFor({ type: 'indice', projectSlug: slug })}/${fileNameFor('indice', indexId, '')}`;
-      assertValid(this.ctx,indexPath, indexNote);
+      assertValid(this.ctx, indexPath, indexNote);
       const files = [
         { path: projectPath, raw: serializeNote(projectNote.frontmatter, projectNote.body) },
         { path: indexPath, raw: serializeNote(indexNote.frontmatter, indexNote.body) },
       ];
-      const commit = await this.ctx.mutex.run(() => writeAndCommit(this.ctx,actor, files, `kb(proyecto): ${id} ${input.nombre}`, 'crear-proyecto'));
+      const commit = await this.ctx.mutex.run(() => writeAndCommit(this.ctx, actor, files, `kb(proyecto): ${id} ${input.nombre}`, 'crear-proyecto'));
       return { value: { id, ruta: projectPath, indice: indexPath, commit }, ids: [id, indexId], commit };
     });
   }
 
   private moduleOf(actor: Actor, id: string, projectCode: string): Entry {
-    const entry = entryOrThrow(this.ctx,actor, id);
+    const entry = entryOrThrow(this.ctx, actor, id);
     if (entry.type !== 'modulo' || entry.projectCode !== projectCode) throw new KbError('INVALID_ARGUMENT', `${id} no es un módulo del proyecto ${projectCode}`);
     return entry;
   }
@@ -858,7 +858,7 @@ export class KnowledgeService {
   registerDocument(actor: Actor, input: DocumentInput) {
     return trackOperation(this.ctx, actor, 'registrar_documento', 'write', async () => {
       requireRole(actor, 'admin');
-      const project = projectOrThrow(this.ctx,actor, input.project);
+      const project = projectOrThrow(this.ctx, actor, input.project);
       const code = project.projectCode!;
       const moduleEntry = input.modulo ? this.moduleOf(actor, input.modulo, code) : undefined;
       const inspection = this.inspectOrThrow(input.fileName, input.bytes);
@@ -871,8 +871,8 @@ export class KnowledgeService {
       const id = recordId('documento', code, now(this.ctx));
       const version = input.version?.trim() || '1';
       const frontmatter: Frontmatter = {
-        ...baseFrontmatter(this.ctx,actor, 'documento', id, title, code, 'humano'),
-        ...(moduleEntry ? { modulo: linkTo(this.ctx,actor, moduleEntry.id, ['modulo']) } : {}),
+        ...baseFrontmatter(this.ctx, actor, 'documento', id, title, code, 'humano'),
+        ...(moduleEntry ? { modulo: linkTo(this.ctx, actor, moduleEntry.id, ['modulo']) } : {}),
         archivo: `doc/${fileName}`,
         formato: inspection.formato,
         version,
@@ -885,7 +885,7 @@ export class KnowledgeService {
         body: buildBody('documento', title, { Resumen: input.resumen ?? '', 'Notas de versión': versionNote(version, today(this.ctx), 'versión inicial') }),
       };
       const notePath = `${folder}/${fileNameFor('documento', id, title)}`;
-      assertValid(this.ctx,notePath, note);
+      assertValid(this.ctx, notePath, note);
 
       // Only the disk check and the write hold the lock; permissions and validation ran before it.
       const commit = await this.ctx.mutex.run(async () => {
@@ -910,7 +910,7 @@ export class KnowledgeService {
   updateDocument(actor: Actor, input: DocumentVersionInput) {
     return trackOperation(this.ctx, actor, 'actualizar_documento', 'write', async () => {
       requireRole(actor, 'admin');
-      const entry = entryOrThrow(this.ctx,actor, input.id);
+      const entry = entryOrThrow(this.ctx, actor, input.id);
       if (entry.type !== 'documento') throw new KbError('INVALID_ARGUMENT', `${input.id} no es un documento`);
       const inspection = this.inspectOrThrow(input.fileName, input.bytes);
       if (inspection.sha256 === entry.frontmatter['sha256']) throw new KbError('INVALID_ARGUMENT', 'Es el mismo archivo de la versión actual');
@@ -937,7 +937,7 @@ export class KnowledgeService {
         frontmatter,
         body: appendToSection(entry.body, 'Notas de versión', versionNote(version, today(this.ctx), input.notas?.trim() || 'nueva versión')),
       };
-      assertValid(this.ctx,entry.path, note);
+      assertValid(this.ctx, entry.path, note);
 
       const commit = await this.ctx.mutex.run(async () => {
         if (newPath !== currentPath && (await this.ctx.deps.repo.readBytes(newPath))) {
@@ -950,7 +950,7 @@ export class KnowledgeService {
           ...(newPath !== currentPath ? [{ path: currentPath, ...(previousBytes ? { before: previousBytes } : {}) }] : []),
           { path: entry.path, raw: serializeNote(note.frontmatter, note.body), ...(previousNote !== undefined ? { before: previousNote } : {}) },
         ];
-        return writeAndCommit(this.ctx,actor, files, `kb(documento): ${entry.id} v${version}`, 'actualizar-documento');
+        return writeAndCommit(this.ctx, actor, files, `kb(documento): ${entry.id} v${version}`, 'actualizar-documento');
       });
       return { value: { id: entry.id, version, archivo: newPath, sha256: inspection.sha256, commit }, ids: [entry.id], commit };
     });
