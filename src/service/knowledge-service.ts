@@ -10,13 +10,13 @@ import {
   serializeNote,
   type ParsedNote,
 } from '../knowledge/note.ts';
-import { attachmentFileName, documentFilePath, inspectDocument, titleFromFileName } from '../knowledge/documents.ts';
+import { documentFilePath } from '../knowledge/documents.ts';
 import { scanSecrets } from '../knowledge/secrets.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { CHANGE_TYPES, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
 import { moduleViews, projectIndexBody } from '../knowledge/views.ts';
-import { fileNameFor, folderFor } from '../vault/paths.ts';
+import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../vault/paths.ts';
 import { contentVersion, toEntry } from '../vault/repository.ts';
 import type { EntryFilter } from '../vault/search-index.ts';
 import {
@@ -43,12 +43,14 @@ import {
   type ServiceContext,
   type ServiceDeps,
 } from './context.ts';
+import * as documents from './documents.ts';
 import { KbError } from './errors.ts';
 import * as health from './health.ts';
 import * as sync from './sync.ts';
 import { trackOperation } from './tracking.ts';
 
 export type { ServiceDeps } from './context.ts';
+export type { DocumentInput, DocumentVersionInput } from './documents.ts';
 
 type FieldValue = string | number | boolean | string[] | null;
 
@@ -102,28 +104,6 @@ export interface ProjectInput {
   secciones?: Record<string, string>;
 }
 
-export interface DocumentInput {
-  project: string;
-  /** MOD-… when the document belongs to a module. */
-  modulo?: string;
-  /** Original file name; the attachment keeps it as far as Windows allows. */
-  fileName: string;
-  bytes: Uint8Array;
-  titulo?: string;
-  resumen?: string;
-  version?: string;
-  fecha_documento?: string;
-}
-
-export interface DocumentVersionInput {
-  id: string;
-  fileName: string;
-  bytes: Uint8Array;
-  /** Required when the current version is not a plain number. */
-  version?: string;
-  notas?: string;
-}
-
 export interface SimilarEntry {
   id: string;
   titulo: string;
@@ -154,18 +134,6 @@ function jaccard(a: Set<string>, b: Set<string>): number {
   if (!a.size || !b.size) return 0;
   const shared = [...a].filter((token) => b.has(token)).length;
   return shared / (a.size + b.size - shared);
-}
-
-function projectSlugOf(projectEntry: Entry): string {
-  return projectEntry.path.split('/')[1]!;
-}
-
-function moduleFolderOf(moduleEntry: Entry): string {
-  return moduleEntry.path.split('/')[3]!;
-}
-
-function versionNote(version: string, date: string, text: string): string {
-  return `- **v${version}** (${date}): ${text}`;
 }
 
 function normalizeRepoUrl(url: string): string {
@@ -789,130 +757,11 @@ export class KnowledgeService {
     });
   }
 
-  private moduleOf(actor: Actor, id: string, projectCode: string): Entry {
-    const entry = entryOrThrow(this.ctx, actor, id);
-    if (entry.type !== 'modulo' || entry.projectCode !== projectCode) throw new KbError('INVALID_ARGUMENT', `${id} no es un módulo del proyecto ${projectCode}`);
-    return entry;
+  registerDocument(actor: Actor, input: documents.DocumentInput) {
+    return documents.registerDocument(this.ctx, actor, input);
   }
 
-  private assertNewDocument(projectCode: string, sha256: string, except?: string): void {
-    const same = this.ctx.deps.index
-      .list({ project: projectCode, types: ['documento'] })
-      .find((entry) => entry.id !== except && entry.frontmatter['sha256'] === sha256);
-    if (same) {
-      throw new KbError('POSSIBLE_DUPLICATE', `Ese archivo ya está registrado como ${same.id}`, { similar: [{ id: same.id, titulo: same.title, similitud: 1 }] });
-    }
+  updateDocument(actor: Actor, input: documents.DocumentVersionInput) {
+    return documents.updateDocument(this.ctx, actor, input);
   }
-
-  private inspectOrThrow(fileName: string, bytes: Uint8Array) {
-    const inspection = inspectDocument(fileName, bytes, this.ctx.deps.config.limits.maxDocumentBytes);
-    if (inspection.problems.length) throw new KbError('INVALID_ARGUMENT', `No se acepta ${fileName}`, { problemas: inspection.problems });
-    return inspection;
-  }
-
-  /**
-   * Stores an attachment untouched next to its DOC note: in the module's `doc/` folder when it belongs
-   * to a module, otherwise in the project's. Administrator only.
-   */
-  registerDocument(actor: Actor, input: DocumentInput) {
-    return trackOperation(this.ctx, actor, 'registrar_documento', 'write', async () => {
-      requireRole(actor, 'admin');
-      const project = projectOrThrow(this.ctx, actor, input.project);
-      const code = project.projectCode!;
-      const moduleEntry = input.modulo ? this.moduleOf(actor, input.modulo, code) : undefined;
-      const inspection = this.inspectOrThrow(input.fileName, input.bytes);
-      this.assertNewDocument(code, inspection.sha256);
-
-      const folder = folderFor({ type: 'documento', projectSlug: projectSlugOf(project), moduleFolder: moduleEntry ? moduleFolderOf(moduleEntry) : undefined });
-      const fileName = attachmentFileName(input.fileName);
-      const filePath = `${folder}/${fileName}`;
-      const title = (input.titulo ?? titleFromFileName(input.fileName)).trim();
-      const id = recordId('documento', code, now(this.ctx));
-      const version = input.version?.trim() || '1';
-      const frontmatter: Frontmatter = {
-        ...baseFrontmatter(this.ctx, actor, 'documento', id, title, code, 'humano'),
-        ...(moduleEntry ? { modulo: linkTo(this.ctx, actor, moduleEntry.id, ['modulo']) } : {}),
-        archivo: `doc/${fileName}`,
-        formato: inspection.formato,
-        version,
-        sha256: inspection.sha256,
-        tamano_bytes: inspection.tamano_bytes,
-        ...(input.fecha_documento ? { fecha_documento: input.fecha_documento } : {}),
-      };
-      const note: ParsedNote = {
-        frontmatter,
-        body: buildBody('documento', title, { Resumen: input.resumen ?? '', 'Notas de versión': versionNote(version, today(this.ctx), 'versión inicial') }),
-      };
-      const notePath = `${folder}/${fileNameFor('documento', id, title)}`;
-      assertValid(this.ctx, notePath, note);
-
-      // Only the disk check and the write hold the lock; permissions and validation ran before it.
-      const commit = await this.ctx.mutex.run(async () => {
-        if (await this.ctx.deps.repo.readBytes(filePath)) {
-          throw new KbError('POSSIBLE_DUPLICATE', `Ya hay un archivo ${fileName} en ${folder}; para una versión nueva usar "kb doc actualizar"`);
-        }
-        return writeAndCommit(this.ctx,
-          actor,
-          [
-            { path: filePath, raw: input.bytes },
-            { path: notePath, raw: serializeNote(note.frontmatter, note.body) },
-          ],
-          `kb(documento): ${id} ${title}`,
-          'registrar-documento',
-        );
-      });
-      return { value: { id, ruta: notePath, archivo: filePath, sha256: inspection.sha256, commit }, ids: [id], commit };
-    });
-  }
-
-  /** Replaces an attachment with a new version; the previous one stays in the history. Administrator only. */
-  updateDocument(actor: Actor, input: DocumentVersionInput) {
-    return trackOperation(this.ctx, actor, 'actualizar_documento', 'write', async () => {
-      requireRole(actor, 'admin');
-      const entry = entryOrThrow(this.ctx, actor, input.id);
-      if (entry.type !== 'documento') throw new KbError('INVALID_ARGUMENT', `${input.id} no es un documento`);
-      const inspection = this.inspectOrThrow(input.fileName, input.bytes);
-      if (inspection.sha256 === entry.frontmatter['sha256']) throw new KbError('INVALID_ARGUMENT', 'Es el mismo archivo de la versión actual');
-      this.assertNewDocument(entry.projectCode!, inspection.sha256, entry.id);
-
-      const previous = String(entry.frontmatter['version'] ?? '');
-      const version = input.version?.trim() || (/^\d+$/.test(previous) ? String(Number(previous) + 1) : '');
-      if (!version) throw new KbError('INVALID_ARGUMENT', `La versión actual es "${previous}"; indicar la nueva con --version`);
-      if (version === previous) throw new KbError('INVALID_ARGUMENT', `La versión ${version} ya es la actual`);
-
-      const currentPath = documentFilePath(entry);
-      const folder = currentPath.slice(0, currentPath.lastIndexOf('/'));
-      const fileName = attachmentFileName(input.fileName);
-      const newPath = `${folder}/${fileName}`;
-      const frontmatter = touch(this.ctx, actor, {
-        ...structuredClone(entry.frontmatter),
-        archivo: `doc/${fileName}`,
-        formato: inspection.formato,
-        version,
-        sha256: inspection.sha256,
-        tamano_bytes: inspection.tamano_bytes,
-      });
-      const note: ParsedNote = {
-        frontmatter,
-        body: appendToSection(entry.body, 'Notas de versión', versionNote(version, today(this.ctx), input.notas?.trim() || 'nueva versión')),
-      };
-      assertValid(this.ctx, entry.path, note);
-
-      const commit = await this.ctx.mutex.run(async () => {
-        if (newPath !== currentPath && (await this.ctx.deps.repo.readBytes(newPath))) {
-          throw new KbError('POSSIBLE_DUPLICATE', `Ya hay otro archivo ${fileName} en ${folder}`);
-        }
-        const previousBytes = await this.ctx.deps.repo.readBytes(currentPath);
-        const previousNote = await this.ctx.deps.repo.read(entry.path);
-        const files: Array<{ path: string; raw?: string | Uint8Array; before?: string | Uint8Array }> = [
-          { path: newPath, raw: input.bytes, ...(newPath === currentPath && previousBytes ? { before: previousBytes } : {}) },
-          ...(newPath !== currentPath ? [{ path: currentPath, ...(previousBytes ? { before: previousBytes } : {}) }] : []),
-          { path: entry.path, raw: serializeNote(note.frontmatter, note.body), ...(previousNote !== undefined ? { before: previousNote } : {}) },
-        ];
-        return writeAndCommit(this.ctx, actor, files, `kb(documento): ${entry.id} v${version}`, 'actualizar-documento');
-      });
-      return { value: { id: entry.id, version, archivo: newPath, sha256: inspection.sha256, commit }, ids: [entry.id], commit };
-    });
-  }
-
 }

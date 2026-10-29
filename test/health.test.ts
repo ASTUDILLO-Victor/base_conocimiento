@@ -2,11 +2,8 @@ import assert from 'node:assert/strict';
 import { appendFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { KnowledgeService } from '../src/service/knowledge-service.ts';
-import { LocalGit } from '../src/vault/git.ts';
-import { VaultRepository } from '../src/vault/repository.ts';
-import { KnowledgeIndex } from '../src/vault/search-index.ts';
-import { ADMIN, createFixture, type Fixture } from './helpers.ts';
+import type { KnowledgeService } from '../src/service/knowledge-service.ts';
+import { ADMIN, createFixture, openService, type Fixture } from './helpers.ts';
 
 let fx: Fixture;
 let service: KnowledgeService;
@@ -17,15 +14,7 @@ const vault = (relative: string) => path.join(fx.config.vaultDir, ...relative.sp
 before(async () => {
   fx = await createFixture();
   // A service of its own over the fixture's vault, with a clock the tests move.
-  service = new KnowledgeService({
-    config: fx.config,
-    repo: new VaultRepository(fx.config.vaultDir),
-    git: new LocalGit(fx.config.vaultDir),
-    index: new KnowledgeIndex(),
-    audit: fx.audit,
-    now: () => clock,
-  });
-  await service.start();
+  service = await openService(fx, { now: () => clock });
 });
 
 after(async () => {

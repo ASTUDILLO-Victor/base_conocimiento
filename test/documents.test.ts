@@ -5,7 +5,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import { attachmentFileName, inspectDocument, titleFromFileName } from '../src/knowledge/documents.ts';
-import { actor, ADMIN, createFixture, type Fixture } from './helpers.ts';
+import { actor, ADMIN, createFixture, openService, unreliableGit, type Fixture } from './helpers.ts';
 
 const run = promisify(execFile);
 const MB = 1024 * 1024;
@@ -127,6 +127,23 @@ test('una versión nueva reemplaza el archivo y deja la anterior en el historial
   await assert.rejects(gitBytes(fx.config.vaultDir, 'HEAD:Proyectos/muranov2-erp/Modulos/activos-fijos/doc/Plan de pruebas.xlsx'));
   const history = await fx.service.history(ADMIN, { id: ids['plan']!, limit: 1 });
   assert.equal(history.commits[0]?.operation, 'actualizar-documento');
+});
+
+test('si falla el commit de una versión con otro nombre, vuelven el adjunto anterior y la ficha', async () => {
+  const git = unreliableGit(fx.git);
+  const service = await openService(fx, { git });
+  const before = await service.get(ADMIN, { id: ids['plan']! });
+  const head = await fx.git.head();
+
+  // The new name means three writes: the v3 file, the removal of v2 and the rewritten note.
+  git.failNextCommit = true;
+  await assert.rejects(
+    service.updateDocument(ADMIN, { id: ids['plan']!, fileName: 'Plan de pruebas v3.xlsx', bytes: Buffer.concat([XLSX, Buffer.from(' casos de v3')]) }),
+    { code: 'WRITE_FAILED' },
+  );
+  assert.equal((await service.get(ADMIN, { id: ids['plan']! })).version, before.version);
+  assert.equal(await fx.git.head(), head);
+  assert.deepEqual(await fx.git.changedPaths(), [], 'v2 vuelve a su lugar con sus bytes y v3 no queda en disco');
 });
 
 test('la auditoría detecta adjuntos sin ficha, documentos alterados y archivos faltantes', async () => {

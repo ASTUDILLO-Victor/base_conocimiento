@@ -4,7 +4,8 @@ import path from 'node:path';
 import { AuditLog } from '../src/access/audit.ts';
 import type { Actor, Role } from '../src/access/roles.ts';
 import type { KbConfig } from '../src/config.ts';
-import { KnowledgeService } from '../src/service/knowledge-service.ts';
+import { KnowledgeService, type ServiceDeps } from '../src/service/knowledge-service.ts';
+import type { GitPort } from '../src/service/ports.ts';
 import { initVault } from '../src/service/vault-init.ts';
 import { LocalGit } from '../src/vault/git.ts';
 import { VaultRepository } from '../src/vault/repository.ts';
@@ -71,3 +72,37 @@ export async function createFixture() {
 }
 
 export type Fixture = Awaited<ReturnType<typeof createFixture>>;
+
+/** A second service over the fixture's vault and audit log; `overrides` swaps adapters or the clock. */
+export async function openService(fx: Fixture, overrides: Partial<ServiceDeps> = {}): Promise<KnowledgeService> {
+  const service = new KnowledgeService({
+    config: fx.config,
+    repo: new VaultRepository(fx.config.vaultDir),
+    git: new LocalGit(fx.config.vaultDir),
+    index: new KnowledgeIndex(),
+    audit: fx.audit,
+    ...overrides,
+  });
+  await service.start();
+  return service;
+}
+
+/** A git port over the real one whose next commit can be made to fail, as a full disk or a hook would. */
+export function unreliableGit(real: GitPort): GitPort & { failNextCommit: boolean } {
+  const port = {
+    failNextCommit: false,
+    isRepository: () => real.isRepository(),
+    head: () => real.head(),
+    changedPaths: () => real.changedPaths(),
+    log: (options: Parameters<GitPort['log']>[0]) => real.log(options),
+    show: (commit: string, file: string) => real.show(commit, file),
+    diff: (from: string, to: string, file: string, maxBytes: number) => real.diff(from, to, file, maxBytes),
+    isCommit: (ref: string) => real.isCommit(ref),
+    commitPaths: async (...args: Parameters<GitPort['commitPaths']>) => {
+      if (!port.failNextCommit) return real.commitPaths(...args);
+      port.failNextCommit = false;
+      throw Object.assign(new Error('git commit'), { stderr: 'fatal: sin espacio en disco (simulado)' });
+    },
+  };
+  return port;
+}

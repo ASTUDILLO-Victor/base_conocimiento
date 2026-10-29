@@ -1,6 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { RECORD_TYPES, type EntryType } from '../knowledge/types.ts';
+import { RECORD_TYPES, type Entry, type EntryType } from '../knowledge/types.ts';
 import { slugify } from '../knowledge/ids.ts';
 
 export const MAX_RELATIVE_PATH = 180;
@@ -48,6 +48,16 @@ export function folderFor({ type, projectSlug, moduleFolder, user }: FolderInput
 
 export function fileNameFor(type: EntryType, id: string, title: string): string {
   return RECORD_TYPES.has(type) ? `${id} ${slugify(title)}.md` : `${id}.md`;
+}
+
+/** Folder of a project under `Proyectos/`, taken from where its PRY note lives. */
+export function projectSlugOf(projectEntry: Entry): string {
+  return projectEntry.path.split('/')[1]!;
+}
+
+/** Folder of a module under `Modulos/`, taken from where its MOD note lives. */
+export function moduleFolderOf(moduleEntry: Entry): string {
+  return moduleEntry.path.split('/')[3]!;
 }
 
 export function relativePathIssues(relative: string): string[] {
