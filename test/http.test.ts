@@ -23,8 +23,10 @@ async function connect(token: string): Promise<Client> {
   return client;
 }
 
-function payload(result: unknown): { ok: boolean; data?: any; error?: { code: string } } {
-  return (result as { structuredContent: { ok: boolean; data?: unknown; error?: { code: string } } }).structuredContent;
+type ToolError = { code: string; message?: string; sugerencia?: string; pista?: string };
+
+function payload(result: unknown): { ok: boolean; data?: any; error?: ToolError } {
+  return (result as { structuredContent: { ok: boolean; data?: unknown; error?: ToolError } }).structuredContent;
 }
 
 /** A bare HTTP POST, to assert on status codes and headers the MCP client hides. */
@@ -220,4 +222,30 @@ test('/healthz responde sin token y sin datos del vault: solo si está vivo y cu
   assert.deepEqual(Object.keys(body).sort(), ['ok', 'ultima_sincronizacion']);
   assert.equal(body['ok'], true);
   assert.equal(body['ultima_sincronizacion'], fx.service.status().ultima_sincronizacion);
+});
+
+test('un error por MCP describe el hecho y trae la sugerencia con la herramienta a usar', async () => {
+  const dev = await connect(tokens['dev']!);
+  const duplicate = payload(
+    await dev.callTool({ name: 'create_entry', arguments: { project: 'ERP', tipo: 'modulo', titulo: 'Activos fijos', campos: { codigo_modulo: 'AFI' } } }),
+  );
+  assert.equal(duplicate.error?.code, 'POSSIBLE_DUPLICATE');
+  assert.equal(duplicate.error?.message, 'Ya existe MOD-ERP-AFI');
+  assert.equal(duplicate.error?.sugerencia, 'actualizar_existente');
+  assert.match(String(duplicate.error?.pista), /update_entry/);
+
+  const stale = payload(
+    await dev.callTool({
+      name: 'update_entry',
+      arguments: { id: 'MOD-ERP-AFI', expected_version: '0'.repeat(64), operaciones: [{ op: 'append_section', seccion: 'Descripción', contenido: 'Texto.' }] },
+    }),
+  );
+  assert.equal(stale.error?.code, 'VERSION_CONFLICT');
+  assert.equal(stale.error?.message, 'La entrada cambió desde que se leyó');
+  assert.match(String(stale.error?.pista), /get_entry/);
+
+  const missing = payload(await dev.callTool({ name: 'get_entry', arguments: { id: 'MOD-ERP-NOEXISTE' } }));
+  assert.equal(missing.error?.code, 'NOT_FOUND');
+  assert.equal(missing.error?.sugerencia, undefined, 'sin sugerencia, sin pista');
+  assert.equal(missing.error?.pista, undefined);
 });

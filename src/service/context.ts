@@ -9,7 +9,7 @@ import { validateNote, type ValidationIssue } from '../knowledge/validation.ts';
 import { contributionsBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor } from '../vault/paths.ts';
 import { toEntry, type LoadProblem } from '../vault/repository.ts';
-import { KbError } from './errors.ts';
+import { KbError, type Suggestion } from './errors.ts';
 import type { AuditPort, GitPort, IndexPort, UserPort, VaultPort } from './ports.ts';
 import { currentRequestId } from './request-context.ts';
 
@@ -103,7 +103,7 @@ export function assertValid(ctx: ServiceContext, path: string, note: ParsedNote)
   const issues = issuesFor(ctx, path, note);
   const secrets = issues.filter((issue) => issue.message.startsWith('posible secreto'));
   if (secrets.length) {
-    throw new KbError('SECRET_DETECTED', 'El contenido parece incluir secretos; quitá credenciales y documentá solo el nombre de la variable', { hallazgos: secrets });
+    throw new KbError('SECRET_DETECTED', 'El contenido parece incluir secretos: quite las credenciales y documente solo el nombre de la variable', { hallazgos: secrets });
   }
   if (issues.length) throw new KbError('VALIDATION_FAILED', 'La entrada no cumple el esquema o las reglas del vault', { problemas: issues });
 }
@@ -111,7 +111,7 @@ export function assertValid(ctx: ServiceContext, path: string, note: ParsedNote)
 export function assertNotSensitive(previous: ParsedNote | undefined, next: ParsedNote): void {
   const sensitivity = classifyChange(previous, next);
   if (sensitivity.sensitive) {
-    throw new KbError('SENSITIVE_CHANGE', 'Cambio sensible: usá propose_change para que lo revise un revisor', { motivos: sensitivity.reasons });
+    throw new KbError('SENSITIVE_CHANGE', 'Cambio sensible: necesita una propuesta que apruebe un revisor', { motivos: sensitivity.reasons }, 'proponer');
   }
 }
 
@@ -122,8 +122,8 @@ export function assertSize(ctx: ServiceContext, text: string | undefined, label:
 }
 
 /** Optimistic concurrency: the caller states the version it read; a different one on disk rejects the write. */
-export function assertVersion(current: string, expected: string, message = 'La entrada cambió desde que la leíste'): void {
-  if (current !== expected) throw new KbError('VERSION_CONFLICT', message, { version_actual: current });
+export function assertVersion(current: string, expected: string, message = 'La entrada cambió desde que se leyó', suggestion: Suggestion = 'releer'): void {
+  if (current !== expected) throw new KbError('VERSION_CONFLICT', message, { version_actual: current }, suggestion);
 }
 
 // ---------------------------------------------------------------- notes

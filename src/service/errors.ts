@@ -12,13 +12,43 @@ export type KbErrorCode =
   | 'WRITE_FAILED'
   | 'VAULT_NOT_INITIALIZED';
 
+/**
+ * What the caller can do about an error, as data. The service states the fact in the message and never
+ * names a tool, a parameter of a channel or a command: the MCP server, the CLI and the panel each turn
+ * the suggestion into a hint in their own vocabulary.
+ */
+export const SUGGESTIONS = [
+  /** The entry already exists: update it instead of creating another. */
+  'actualizar_existente',
+  /** Very similar entries exist: update one of them, or retry allowing similar ones. */
+  'actualizar_o_permitir_similares',
+  /** The change needs a reviewer: propose it. */
+  'proponer',
+  /** Changing the title needs a reviewer: propose a rename. */
+  'proponer_renombrar',
+  /** The entry changed since it was read: read it again and reapply the change. */
+  'releer',
+  /** The entry changed since the proposal was made: reject it and propose again over the current version. */
+  'rechazar_y_proponer',
+  /** That attachment is already registered: upload it as a new version of its document. */
+  'nueva_version_documento',
+  /** The current version is not a number: state the new one. */
+  'indicar_version',
+  /** There is no vault yet: create it. */
+  'inicializar_vault',
+] as const;
+
+export type Suggestion = (typeof SUGGESTIONS)[number];
+
 export class KbError extends Error {
   readonly code: KbErrorCode;
   readonly details?: unknown;
+  readonly suggestion?: Suggestion;
 
-  constructor(code: KbErrorCode, message: string, details?: unknown) {
+  constructor(code: KbErrorCode, message: string, details?: unknown, suggestion?: Suggestion) {
     super(message);
     this.code = code;
     this.details = details;
+    this.suggestion = suggestion;
   }
 }

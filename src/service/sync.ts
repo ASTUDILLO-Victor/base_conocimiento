@@ -13,7 +13,7 @@ export interface PendingEdits {
 /** Loads the vault: commits the manual edits pending since the last run, then builds the index. */
 export async function start(ctx: ServiceContext): Promise<{ entries: number; problems: LoadProblem[] }> {
   if (!(await ctx.deps.git.isRepository())) {
-    throw new KbError('VAULT_NOT_INITIALIZED', `El vault ${ctx.deps.config.vaultDir} no está inicializado`);
+    throw new KbError('VAULT_NOT_INITIALIZED', `El vault ${ctx.deps.config.vaultDir} no está inicializado`, undefined, 'inicializar_vault');
   }
   await syncManualChanges(ctx);
   await reload(ctx);

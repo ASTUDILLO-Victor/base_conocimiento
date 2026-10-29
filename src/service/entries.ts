@@ -324,7 +324,7 @@ export function getChangeHistory(ctx: ServiceContext, actor: Actor, input: Histo
     let path: string;
     if (input.id) path = entryOrThrow(ctx, actor, input.id).path;
     else if (input.project) path = `Proyectos/${projectSlugOf(projectOrThrow(ctx, actor, input.project))}/`;
-    else throw new KbError('INVALID_ARGUMENT', 'Indicá id o project');
+    else throw new KbError('INVALID_ARGUMENT', 'Indique id o project');
     if (input.autor && !/^[\w.@ -]{2,60}$/.test(input.autor)) throw new KbError('INVALID_ARGUMENT', 'Filtro de autor inválido');
     const commits = await ctx.deps.git.log({ path, since: input.since, limit: input.limit, author: input.autor });
     let diff: { diff: string; truncated: boolean } | undefined;
@@ -346,7 +346,7 @@ export function validateEntry(ctx: ServiceContext, actor: Actor, input: Validate
       const broken = ctx.deps.index.brokenLinks(entry.id).map((link) => ({ field: 'enlaces', message: `enlace roto: ${link}` }));
       return { value: { valid: issues.length + broken.length === 0, errors: [...issues, ...broken], similar: [] as SimilarEntry[] } };
     }
-    if (!input.frontmatter) throw new KbError('INVALID_ARGUMENT', 'Indicá id o frontmatter (+ body)');
+    if (!input.frontmatter) throw new KbError('INVALID_ARGUMENT', 'Indique id o frontmatter (y body)');
     const frontmatter: Frontmatter = { ...input.frontmatter, ...(input.tipo ? { tipo: input.tipo } : {}) };
     const id = typeof frontmatter['id'] === 'string' ? frontmatter['id'] : 'BORRADOR';
     const issues = issuesFor(ctx, `${id}.md`, { frontmatter, body: input.body ?? '' }).filter((issue) => !issue.message.includes('nombre del archivo'));
@@ -371,7 +371,7 @@ export function createEntry(ctx: ServiceContext, actor: Actor, input: CreateInpu
         throw new KbError('INVALID_ARGUMENT', `El campo "${field}" lo administra el servidor`);
       }
       if (RELATION_FIELDS.has(field)) {
-        throw new KbError('INVALID_ARGUMENT', `Usá el parámetro "${field}" (con IDs) en lugar de campos.${field}`);
+        throw new KbError('INVALID_ARGUMENT', `Use el parámetro "${field}" (con IDs) en lugar de campos.${field}`);
       }
     }
     for (const text of Object.values(input.secciones ?? {})) assertSize(ctx, text, 'Una sección');
@@ -381,7 +381,7 @@ export function createEntry(ctx: ServiceContext, actor: Actor, input: CreateInpu
     let moduleLink: string | undefined;
     if (input.tipo === 'modulo') {
       const moduleCode = String(fields['codigo_modulo'] ?? '').toUpperCase();
-      if (!MODULE_CODE.test(moduleCode)) throw new KbError('INVALID_ARGUMENT', 'Un módulo requiere campos.codigo_modulo (2-8 letras o números)');
+      if (!MODULE_CODE.test(moduleCode)) throw new KbError('INVALID_ARGUMENT', 'El código del módulo debe tener de 2 a 8 letras o números');
       fields['codigo_modulo'] = moduleCode;
       id = `MOD-${code}-${moduleCode}`;
       folder = folderFor({ type: 'modulo', projectSlug, moduleFolder: slugify(title) });
@@ -402,12 +402,12 @@ export function createEntry(ctx: ServiceContext, actor: Actor, input: CreateInpu
       folder = folderFor({ type: input.tipo, projectSlug });
     }
     if (ctx.deps.index.get(id)) {
-      throw new KbError('POSSIBLE_DUPLICATE', `Ya existe ${id}; actualizalo con update_entry`, { similar: [{ id, titulo: ctx.deps.index.get(id)!.title, similitud: 1 }] });
+      throw new KbError('POSSIBLE_DUPLICATE', `Ya existe ${id}`, { similar: [{ id, titulo: ctx.deps.index.get(id)!.title, similitud: 1 }] }, 'actualizar_existente');
     }
 
     const similar = similarTo(ctx, title, { projects: actor.projects, project: code, types: [input.tipo] });
     if (!input.allow_similar && similar.some((candidate) => candidate.similitud >= 0.6)) {
-      throw new KbError('POSSIBLE_DUPLICATE', 'Hay entradas muy similares: actualizá una de ellas o reintentá con allow_similar=true', { similar });
+      throw new KbError('POSSIBLE_DUPLICATE', 'Hay entradas muy similares a esta', { similar }, 'actualizar_o_permitir_similares');
     }
 
     // An agent (MCP) always records `ia`; a person through the CLI or the panel records `humano` unless stated.
@@ -455,7 +455,7 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
       case 'set_field': {
         const { campo, valor } = operation;
         if (isProtectedField(campo) || MANAGED_FIELDS.has(campo)) throw new KbError('INVALID_ARGUMENT', `El campo "${campo}" no se puede modificar`);
-        if (campo === 'titulo') throw new KbError('SENSITIVE_CHANGE', 'Cambiar el título es sensible: usá propose_change con tipo_cambio=renombrar');
+        if (campo === 'titulo') throw new KbError('SENSITIVE_CHANGE', 'Cambiar el título es un cambio sensible: necesita una propuesta de renombre', undefined, 'proponer_renombrar');
         if (campo === 'verificacion') {
           requireRole(actor, 'revisor');
           if (valor === 'verificado') {
@@ -494,7 +494,7 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
 export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInput) {
   return trackOperation(ctx, actor, 'update_entry', 'write', async () => {
     requireRole(actor, 'contribuidor');
-    if (input.operaciones.length === 0) throw new KbError('INVALID_ARGUMENT', 'Indicá al menos una operación');
+    if (input.operaciones.length === 0) throw new KbError('INVALID_ARGUMENT', 'Indique al menos una operación');
     if (input.operaciones.length > ctx.deps.config.limits.maxOperations) throw new KbError('TOO_LARGE', 'Demasiadas operaciones en una sola actualización');
     const entry = entryOrThrow(ctx, actor, input.id);
     if (NOT_AGENT_EDITABLE.has(entry.type) && !hasRole(actor.role, 'admin')) {
@@ -506,7 +506,7 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
       const raw = await ctx.deps.repo.read(entry.path);
       if (raw === undefined) throw new KbError('NOT_FOUND', `La entrada ${entry.id} ya no existe`);
       const current = contentVersion(raw);
-      assertVersion(current, input.expected_version, 'La entrada cambió desde que la leíste: releela y volvé a aplicar el cambio');
+      assertVersion(current, input.expected_version);
       const previous = parseNote(raw);
       const next = applyOperations(ctx, actor, previous, input.operaciones);
       if (serializeNote(next.frontmatter, next.body) === serializeNote(previous.frontmatter, previous.body)) {

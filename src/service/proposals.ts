@@ -61,7 +61,7 @@ export function propose(ctx: ServiceContext, actor: Actor, input: ProposeInput) 
       throw new KbError('FORBIDDEN', `Las entradas de tipo ${entry.type} las administra el administrador`);
     }
     const code = entry?.projectCode ?? input.project?.toUpperCase();
-    if (!code) throw new KbError('INVALID_ARGUMENT', 'Indicá el proyecto');
+    if (!code) throw new KbError('INVALID_ARGUMENT', 'Indique el proyecto');
     projectOrThrow(ctx, actor, code);
     if (entry && input.expected_version) assertVersion(entry.version, input.expected_version);
     if (input.tipo_cambio === 'reemplazar_cuerpo' && !input.contenido_propuesto) throw new KbError('INVALID_ARGUMENT', 'Falta contenido_propuesto');
@@ -112,7 +112,7 @@ async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: Pars
   const target = entryOrThrow(ctx, actor, targetId);
   const targetRaw = await ctx.deps.repo.read(target.path);
   if (targetRaw === undefined) throw new KbError('NOT_FOUND', `La entrada ${targetId} ya no existe`);
-  assertVersion(contentVersion(targetRaw), String(proposal.frontmatter['version_base']), 'La entrada cambió desde que se hizo la propuesta; rechazala y pedí una nueva');
+  assertVersion(contentVersion(targetRaw), String(proposal.frontmatter['version_base']), 'La entrada cambió desde que se hizo la propuesta', 'rechazar_y_proponer');
 
   if (kind === 'eliminar') {
     const removals: VaultWrite[] = [{ path: target.path, before: targetRaw }];
@@ -152,7 +152,7 @@ export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
     if (proposal.type !== 'propuesta') throw new KbError('INVALID_ARGUMENT', `${input.id} no es una propuesta`);
     if (proposal.frontmatter['estado_propuesta'] !== 'pendiente') throw new KbError('INVALID_ARGUMENT', 'La propuesta ya fue resuelta');
     if (linkTarget(proposal.frontmatter['solicitante']) === `USR-${actor.user}`) {
-      throw new KbError('FORBIDDEN', 'No podés revisar tus propias propuestas');
+      throw new KbError('FORBIDDEN', 'Una propuesta no la puede revisar quien la hizo');
     }
     const approve = input.decision === 'aprobar';
     const result = await ctx.mutex.run(async () => {

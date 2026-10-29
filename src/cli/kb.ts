@@ -11,6 +11,7 @@ import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
 import { KnowledgeService } from '../service/knowledge-service.ts';
 import { SyncScheduler } from '../service/sync-scheduler.ts';
+import { describeError } from './texts.ts';
 import { initVault } from '../service/vault-init.ts';
 import { LocalGit } from '../vault/git.ts';
 import { VaultRepository } from '../vault/repository.ts';
@@ -70,16 +71,8 @@ async function openService(config: KbConfig, users?: UserStore): Promise<Knowled
     audit,
     users: users ?? (await openUsers(config)),
   });
-  try {
-    const { entries, problems } = await service.start();
-    console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);
-  } catch (error) {
-    // The service states the fact; the CLI knows which command fixes it.
-    if (error instanceof KbError && error.code === 'VAULT_NOT_INITIALIZED') {
-      throw new Error(`${error.message}. Ejecute "kb init --vault ${config.vaultDir}" para crearlo`);
-    }
-    throw error;
-  }
+  const { entries, problems } = await service.start();
+  console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);
   return service;
 }
 
@@ -296,7 +289,7 @@ main()
     if (code >= 0) process.exitCode = code;
   })
   .catch((error: unknown) => {
-    if (error instanceof KbError) console.error(`[${error.code}] ${error.message}${error.details ? `\n${JSON.stringify(error.details, null, 2)}` : ''}`);
+    if (error instanceof KbError) console.error(describeError(error));
     else console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });

@@ -109,7 +109,7 @@ export function registerDocument(ctx: ServiceContext, actor: Actor, input: Docum
     // Only the disk check and the write hold the lock; permissions and validation ran before it.
     const commit = await ctx.mutex.run(async () => {
       if (await ctx.deps.repo.readBytes(filePath)) {
-        throw new KbError('POSSIBLE_DUPLICATE', `Ya hay un archivo ${fileName} en ${folder}; para una versión nueva usar "kb doc actualizar"`);
+        throw new KbError('POSSIBLE_DUPLICATE', `Ya hay un archivo ${fileName} en ${folder}`, undefined, 'nueva_version_documento');
       }
       const files: VaultWrite[] = [
         { path: filePath, raw: input.bytes },
@@ -133,7 +133,7 @@ export function updateDocument(ctx: ServiceContext, actor: Actor, input: Documen
 
     const previous = String(entry.frontmatter['version'] ?? '');
     const version = input.version?.trim() || (/^\d+$/.test(previous) ? String(Number(previous) + 1) : '');
-    if (!version) throw new KbError('INVALID_ARGUMENT', `La versión actual es "${previous}"; indicar la nueva con --version`);
+    if (!version) throw new KbError('INVALID_ARGUMENT', `La versión actual es "${previous}" y no es un número: hace falta indicar la nueva`, undefined, 'indicar_version');
     if (version === previous) throw new KbError('INVALID_ARGUMENT', `La versión ${version} ya es la actual`);
 
     const currentPath = documentFilePath(entry);

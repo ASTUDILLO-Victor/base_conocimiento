@@ -27,7 +27,13 @@ fecha: 2026-10-28
 
 ## 2. Sobre de respuesta y errores
 
-Las respuestas llevan `structuredContent` (JSON) y una versión en texto. Errores con `isError: true` y:
+Las respuestas llevan `structuredContent` (JSON) y una versión en texto. Errores con `isError: true` y
+`error: { code, message, details, sugerencia?, pista? }`. `message` describe el hecho sin nombrar
+herramientas; cuando hay algo que hacer, `sugerencia` lo dice como código estable (p. ej. `releer`,
+`proponer`, `actualizar_existente`) y `pista` lo explica con las herramientas MCP (p. ej. «Lea la entrada
+otra vez con get_entry…»). La CLI y el panel convierten la misma sugerencia en su propio vocabulario.
+
+Códigos:
 
 | Código | Cuándo |
 |---|---|
