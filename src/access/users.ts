@@ -133,7 +133,7 @@ export class UserStore {
     return record;
   }
 
-  static toActor(record: UserRecord, authenticated: boolean, client?: string): Actor {
+  static toActor(record: UserRecord, authenticated: boolean, client?: string, agent = false): Actor {
     return {
       user: record.user,
       name: record.name,
@@ -142,6 +142,7 @@ export class UserStore {
       projects: record.projects.includes('*') ? 'all' : new Set(record.projects),
       authenticated,
       client,
+      agent,
     };
   }
 }

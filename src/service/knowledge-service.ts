@@ -123,6 +123,8 @@ interface Tracked<T> {
 }
 
 const NOT_AGENT_EDITABLE: ReadonlySet<EntryType> = new Set(['indice', 'usuario', 'propuesta', 'documento']);
+/** Only the administrator may propose changes on these; a document may be proposed for deletion by anyone. */
+const NOT_PROPOSABLE: ReadonlySet<EntryType> = new Set(['proyecto', 'indice', 'usuario', 'propuesta']);
 const MANAGED_FIELDS = new Set(['actualizado', 'actualizado_por', 'verificado_por', 'fecha_verificacion', 'aliases']);
 const RELATION_FIELDS = new Set(['afecta', 'relacionados', 'reemplaza', 'modulo']);
 const STOPWORDS = new Set(['de', 'la', 'el', 'en', 'y', 'a', 'los', 'las', 'del', 'al', 'por', 'para', 'con', 'un', 'una', 'que', 'se', 'su', 'sin', 'the']);
@@ -252,7 +254,7 @@ export class KnowledgeService {
 
   async start(): Promise<{ entries: number; problems: LoadProblem[] }> {
     if (!(await this.deps.git.isRepository())) {
-      throw new Error(`El vault ${this.deps.config.vaultDir} no está inicializado: ejecutá "kb init"`);
+      throw new KbError('VAULT_NOT_INITIALIZED', `El vault ${this.deps.config.vaultDir} no está inicializado`);
     }
     await this.syncManualChanges();
     await this.reload();
@@ -706,7 +708,9 @@ export class KnowledgeService {
         throw new KbError('POSSIBLE_DUPLICATE', 'Hay entradas muy similares: actualizá una de ellas o reintentá con allow_similar=true', { similar });
       }
 
-      const frontmatter = { ...this.baseFrontmatter(actor, input.tipo, id, title, code, input.origen ?? 'ia'), ...fields };
+      // An agent (MCP) always records `ia`; a person through the CLI or the panel records `humano` unless stated.
+      const origin = actor.agent ? 'ia' : (input.origen ?? 'humano');
+      const frontmatter = { ...this.baseFrontmatter(actor, input.tipo, id, title, code, origin), ...fields };
       if (moduleLink) frontmatter['modulo'] = moduleLink;
       else if (input.modulo) frontmatter['modulo'] = this.linkTo(actor, input.modulo, ['modulo']);
       if (input.afecta?.length) frontmatter['afecta'] = input.afecta.map((target) => this.linkTo(actor, target));
@@ -831,6 +835,9 @@ export class KnowledgeService {
       this.requireRole(actor, 'contribuidor');
       const entry = input.id ? this.entryOrThrow(actor, input.id) : undefined;
       if (!entry && input.tipo_cambio !== 'otro') throw new KbError('INVALID_ARGUMENT', 'Este tipo de cambio requiere el id de la entrada');
+      if (entry && NOT_PROPOSABLE.has(entry.type) && !hasRole(actor.role, 'admin')) {
+        throw new KbError('FORBIDDEN', `Las entradas de tipo ${entry.type} las administra el administrador`);
+      }
       const code = entry?.projectCode ?? input.project?.toUpperCase();
       if (!code) throw new KbError('INVALID_ARGUMENT', 'Indicá el proyecto');
       this.projectOrThrow(actor, code);
@@ -887,9 +894,10 @@ export class KnowledgeService {
         throw new KbError('FORBIDDEN', 'No podés revisar tus propias propuestas');
       }
       const result = await this.mutex.run(async () => {
-        const proposalRaw = (await this.deps.repo.read(proposal.path))!;
+        const proposalRaw = await this.deps.repo.read(proposal.path);
+        if (proposalRaw === undefined) throw new KbError('NOT_FOUND', `La propuesta ${proposal.id} ya no existe`);
         const proposalNote = parseNote(proposalRaw);
-        const changed: Array<{ path: string; raw?: string; before?: string }> = [];
+        const changed: Array<{ path: string; raw?: string; before?: string | Uint8Array }> = [];
         const targetId = proposalNote.frontmatter['entrada'];
         const kind = proposalNote.frontmatter['tipo_cambio'] as ChangeKind;
 
@@ -903,6 +911,12 @@ export class KnowledgeService {
           const targetNote = parseNote(targetRaw);
           if (kind === 'eliminar') {
             changed.push({ path: target.path, before: targetRaw });
+            // A document's attachment goes with its note; the history keeps both.
+            if (target.type === 'documento') {
+              const attachmentPath = documentFilePath(target);
+              const attachment = await this.deps.repo.readBytes(attachmentPath);
+              if (attachment) changed.push({ path: attachmentPath, before: attachment });
+            }
           } else {
             const next: ParsedNote = { frontmatter: structuredClone(targetNote.frontmatter), body: targetNote.body };
             if (kind === 'reemplazar_cuerpo') {
@@ -1086,41 +1100,43 @@ export class KnowledgeService {
    * to a module, otherwise in the project's. Administrator only.
    */
   registerDocument(actor: Actor, input: DocumentInput) {
-    return this.track(actor, 'registrar_documento', 'write', () =>
-      this.mutex.run(async () => {
-        this.requireRole(actor, 'admin');
-        const project = this.projectOrThrow(actor, input.project);
-        const code = project.projectCode!;
-        const moduleEntry = input.modulo ? this.moduleOf(actor, input.modulo, code) : undefined;
-        const inspection = this.inspectOrThrow(input.fileName, input.bytes);
-        this.assertNewDocument(code, inspection.sha256);
+    return this.track(actor, 'registrar_documento', 'write', async () => {
+      this.requireRole(actor, 'admin');
+      const project = this.projectOrThrow(actor, input.project);
+      const code = project.projectCode!;
+      const moduleEntry = input.modulo ? this.moduleOf(actor, input.modulo, code) : undefined;
+      const inspection = this.inspectOrThrow(input.fileName, input.bytes);
+      this.assertNewDocument(code, inspection.sha256);
 
-        const folder = folderFor({ type: 'documento', projectSlug: projectSlugOf(project), moduleFolder: moduleEntry ? moduleFolderOf(moduleEntry) : undefined });
-        const fileName = attachmentFileName(input.fileName);
-        const filePath = `${folder}/${fileName}`;
+      const folder = folderFor({ type: 'documento', projectSlug: projectSlugOf(project), moduleFolder: moduleEntry ? moduleFolderOf(moduleEntry) : undefined });
+      const fileName = attachmentFileName(input.fileName);
+      const filePath = `${folder}/${fileName}`;
+      const title = (input.titulo ?? titleFromFileName(input.fileName)).trim();
+      const id = recordId('documento', code, this.now());
+      const version = input.version?.trim() || '1';
+      const frontmatter: Frontmatter = {
+        ...this.baseFrontmatter(actor, 'documento', id, title, code, 'humano'),
+        ...(moduleEntry ? { modulo: this.linkTo(actor, moduleEntry.id, ['modulo']) } : {}),
+        archivo: `doc/${fileName}`,
+        formato: inspection.formato,
+        version,
+        sha256: inspection.sha256,
+        tamano_bytes: inspection.tamano_bytes,
+        ...(input.fecha_documento ? { fecha_documento: input.fecha_documento } : {}),
+      };
+      const note: ParsedNote = {
+        frontmatter,
+        body: buildBody('documento', title, { Resumen: input.resumen ?? '', 'Notas de versión': versionNote(version, this.today(), 'versión inicial') }),
+      };
+      const notePath = `${folder}/${fileNameFor('documento', id, title)}`;
+      this.assertValid(notePath, note);
+
+      // Only the disk check and the write hold the lock; permissions and validation ran before it.
+      const commit = await this.mutex.run(async () => {
         if (await this.deps.repo.readBytes(filePath)) {
           throw new KbError('POSSIBLE_DUPLICATE', `Ya hay un archivo ${fileName} en ${folder}; para una versión nueva usar "kb doc actualizar"`);
         }
-        const title = (input.titulo ?? titleFromFileName(input.fileName)).trim();
-        const id = recordId('documento', code, this.now());
-        const version = input.version?.trim() || '1';
-        const frontmatter: Frontmatter = {
-          ...this.baseFrontmatter(actor, 'documento', id, title, code, 'humano'),
-          ...(moduleEntry ? { modulo: this.linkTo(actor, moduleEntry.id, ['modulo']) } : {}),
-          archivo: `doc/${fileName}`,
-          formato: inspection.formato,
-          version,
-          sha256: inspection.sha256,
-          tamano_bytes: inspection.tamano_bytes,
-          ...(input.fecha_documento ? { fecha_documento: input.fecha_documento } : {}),
-        };
-        const note: ParsedNote = {
-          frontmatter,
-          body: buildBody('documento', title, { Resumen: input.resumen ?? '', 'Notas de versión': versionNote(version, this.today(), 'versión inicial') }),
-        };
-        const notePath = `${folder}/${fileNameFor('documento', id, title)}`;
-        this.assertValid(notePath, note);
-        const commit = await this.writeAndCommit(
+        return this.writeAndCommit(
           actor,
           [
             { path: filePath, raw: input.bytes },
@@ -1129,49 +1145,50 @@ export class KnowledgeService {
           `kb(documento): ${id} ${title}`,
           'registrar-documento',
         );
-        return { value: { id, ruta: notePath, archivo: filePath, sha256: inspection.sha256, commit }, ids: [id], commit };
-      }),
-    );
+      });
+      return { value: { id, ruta: notePath, archivo: filePath, sha256: inspection.sha256, commit }, ids: [id], commit };
+    });
   }
 
   /** Replaces an attachment with a new version; the previous one stays in the history. Administrator only. */
   updateDocument(actor: Actor, input: DocumentVersionInput) {
-    return this.track(actor, 'actualizar_documento', 'write', () =>
-      this.mutex.run(async () => {
-        this.requireRole(actor, 'admin');
-        const entry = this.entryOrThrow(actor, input.id);
-        if (entry.type !== 'documento') throw new KbError('INVALID_ARGUMENT', `${input.id} no es un documento`);
-        const inspection = this.inspectOrThrow(input.fileName, input.bytes);
-        if (inspection.sha256 === entry.frontmatter['sha256']) throw new KbError('INVALID_ARGUMENT', 'Es el mismo archivo de la versión actual');
-        this.assertNewDocument(entry.projectCode!, inspection.sha256, entry.id);
+    return this.track(actor, 'actualizar_documento', 'write', async () => {
+      this.requireRole(actor, 'admin');
+      const entry = this.entryOrThrow(actor, input.id);
+      if (entry.type !== 'documento') throw new KbError('INVALID_ARGUMENT', `${input.id} no es un documento`);
+      const inspection = this.inspectOrThrow(input.fileName, input.bytes);
+      if (inspection.sha256 === entry.frontmatter['sha256']) throw new KbError('INVALID_ARGUMENT', 'Es el mismo archivo de la versión actual');
+      this.assertNewDocument(entry.projectCode!, inspection.sha256, entry.id);
 
-        const previous = String(entry.frontmatter['version'] ?? '');
-        const version = input.version?.trim() || (/^\d+$/.test(previous) ? String(Number(previous) + 1) : '');
-        if (!version) throw new KbError('INVALID_ARGUMENT', `La versión actual es "${previous}"; indicar la nueva con --version`);
-        if (version === previous) throw new KbError('INVALID_ARGUMENT', `La versión ${version} ya es la actual`);
+      const previous = String(entry.frontmatter['version'] ?? '');
+      const version = input.version?.trim() || (/^\d+$/.test(previous) ? String(Number(previous) + 1) : '');
+      if (!version) throw new KbError('INVALID_ARGUMENT', `La versión actual es "${previous}"; indicar la nueva con --version`);
+      if (version === previous) throw new KbError('INVALID_ARGUMENT', `La versión ${version} ya es la actual`);
 
-        const currentPath = documentFilePath(entry);
-        const folder = currentPath.slice(0, currentPath.lastIndexOf('/'));
-        const fileName = attachmentFileName(input.fileName);
-        const newPath = `${folder}/${fileName}`;
+      const currentPath = documentFilePath(entry);
+      const folder = currentPath.slice(0, currentPath.lastIndexOf('/'));
+      const fileName = attachmentFileName(input.fileName);
+      const newPath = `${folder}/${fileName}`;
+      const frontmatter: Frontmatter = {
+        ...structuredClone(entry.frontmatter),
+        archivo: `doc/${fileName}`,
+        formato: inspection.formato,
+        version,
+        sha256: inspection.sha256,
+        tamano_bytes: inspection.tamano_bytes,
+        actualizado: this.today(),
+        actualizado_por: userLink(actor),
+      };
+      const note: ParsedNote = {
+        frontmatter,
+        body: appendToSection(entry.body, 'Notas de versión', versionNote(version, this.today(), input.notas?.trim() || 'nueva versión')),
+      };
+      this.assertValid(entry.path, note);
+
+      const commit = await this.mutex.run(async () => {
         if (newPath !== currentPath && (await this.deps.repo.readBytes(newPath))) {
           throw new KbError('POSSIBLE_DUPLICATE', `Ya hay otro archivo ${fileName} en ${folder}`);
         }
-        const frontmatter: Frontmatter = {
-          ...structuredClone(entry.frontmatter),
-          archivo: `doc/${fileName}`,
-          formato: inspection.formato,
-          version,
-          sha256: inspection.sha256,
-          tamano_bytes: inspection.tamano_bytes,
-          actualizado: this.today(),
-          actualizado_por: userLink(actor),
-        };
-        const note: ParsedNote = {
-          frontmatter,
-          body: appendToSection(entry.body, 'Notas de versión', versionNote(version, this.today(), input.notas?.trim() || 'nueva versión')),
-        };
-        this.assertValid(entry.path, note);
         const previousBytes = await this.deps.repo.readBytes(currentPath);
         const previousNote = await this.deps.repo.read(entry.path);
         const files: Array<{ path: string; raw?: string | Uint8Array; before?: string | Uint8Array }> = [
@@ -1179,10 +1196,10 @@ export class KnowledgeService {
           ...(newPath !== currentPath ? [{ path: currentPath, ...(previousBytes ? { before: previousBytes } : {}) }] : []),
           { path: entry.path, raw: serializeNote(note.frontmatter, note.body), ...(previousNote !== undefined ? { before: previousNote } : {}) },
         ];
-        const commit = await this.writeAndCommit(actor, files, `kb(documento): ${entry.id} v${version}`, 'actualizar-documento');
-        return { value: { id: entry.id, version, archivo: newPath, sha256: inspection.sha256, commit }, ids: [entry.id], commit };
-      }),
-    );
+        return this.writeAndCommit(actor, files, `kb(documento): ${entry.id} v${version}`, 'actualizar-documento');
+      });
+      return { value: { id: entry.id, version, archivo: newPath, sha256: inspection.sha256, commit }, ids: [entry.id], commit };
+    });
   }
 
   /** Commits edits made directly on the server (Obsidian) and refreshes the index for those files. */

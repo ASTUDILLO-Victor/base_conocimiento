@@ -21,6 +21,8 @@ export interface Actor {
   projects: ReadonlySet<string> | 'all';
   authenticated: boolean;
   client?: string;
+  /** True when an automated agent (MCP transport) acts on the user's behalf: its entries are recorded as `origen: ia`. */
+  agent: boolean;
 }
 
 export function canAccessProject(actor: Actor, projectCode: string | undefined): boolean {

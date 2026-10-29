@@ -10,7 +10,7 @@ import { LocalGit } from '../src/vault/git.ts';
 import { VaultRepository } from '../src/vault/repository.ts';
 import { KnowledgeIndex } from '../src/vault/search-index.ts';
 
-export function actor(user: string, role: Role, projects: string[] | 'all' = 'all'): Actor {
+export function actor(user: string, role: Role, projects: string[] | 'all' = 'all', agent = false): Actor {
   return {
     user,
     name: user,
@@ -18,6 +18,7 @@ export function actor(user: string, role: Role, projects: string[] | 'all' = 'al
     role,
     projects: projects === 'all' ? 'all' : new Set(projects),
     authenticated: true,
+    agent,
   };
 }
 

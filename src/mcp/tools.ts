@@ -193,7 +193,6 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
           modulo: entryId.optional(),
           afecta: z.array(entryId).max(30).optional(),
           relacionados: z.array(entryId).max(30).optional(),
-          origen: z.enum(['ia', 'humano']).optional(),
           allow_similar: z.boolean().optional(),
         }),
         annotations: ADDITIVE,

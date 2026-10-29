@@ -95,6 +95,25 @@ test('el servidor encendido ve al instante los usuarios que la CLI crea y revoca
   await assert.rejects(connect(token));
 });
 
+test('una entrada creada por MCP queda con origen "ia" aunque el cliente declare otra cosa', async () => {
+  const dev = await connect(tokens['dev']!);
+  const created = payload(
+    await dev.callTool({
+      name: 'create_entry',
+      arguments: {
+        project: 'ERP',
+        tipo: 'conocimiento',
+        titulo: 'Cierre de período bloquea asientos',
+        origen: 'humano',
+        secciones: { Descripción: 'El cierre mensual deja los asientos en solo lectura.' },
+      },
+    }),
+  );
+  assert.equal(created.ok, true, JSON.stringify(created));
+  const entry = payload(await dev.callTool({ name: 'get_entry', arguments: { id: created.data.id } }));
+  assert.equal(entry.data.frontmatter.origen, 'ia');
+});
+
 test('un token inválido o revocado no puede conectarse', async () => {
   await assert.rejects(connect('kb_token-que-no-existe-0000000000000000000000000'));
   await users.revoke('lector1');

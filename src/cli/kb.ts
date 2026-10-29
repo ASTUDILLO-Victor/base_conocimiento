@@ -53,6 +53,7 @@ function adminActor(config: KbConfig): Actor {
     projects: 'all',
     authenticated: true,
     client: 'cli',
+    agent: false,
   };
 }
 
@@ -66,8 +67,16 @@ async function openService(config: KbConfig): Promise<KnowledgeService> {
     index: new KnowledgeIndex(),
     audit,
   });
-  const { entries, problems } = await service.start();
-  console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);
+  try {
+    const { entries, problems } = await service.start();
+    console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);
+  } catch (error) {
+    // The service states the fact; the CLI knows which command fixes it.
+    if (error instanceof KbError && error.code === 'VAULT_NOT_INITIALIZED') {
+      throw new Error(`${error.message}. Ejecute "kb init --vault ${config.vaultDir}" para crearlo`);
+    }
+    throw error;
+  }
   return service;
 }
 
@@ -259,7 +268,7 @@ async function main(): Promise<number> {
     const record = users.find(values.usuario);
     if (!record) throw new Error(`No hay un usuario activo ${values.usuario}`);
     const service = await openService(config);
-    startStdio(service, UserStore.toActor(record, false, 'stdio'));
+    startStdio(service, UserStore.toActor(record, false, 'stdio', true));
     return -1;
   }
 

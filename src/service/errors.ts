@@ -10,6 +10,7 @@ export type KbErrorCode =
   | 'SENSITIVE_CHANGE'
   | 'TOO_LARGE'
   | 'WRITE_FAILED'
+  | 'VAULT_NOT_INITIALIZED'
   | 'RATE_LIMITED';
 
 export class KbError extends Error {

@@ -5,6 +5,7 @@ import { createMcpExpressApp, requireBearerAuth, type OAuthTokenVerifier } from 
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
 import type { Express, RequestHandler } from 'express';
+import type { Actor } from '../access/roles.ts';
 import { UserStore } from '../access/users.ts';
 import type { KbConfig } from '../config.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
@@ -38,22 +39,23 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
       await users.refresh();
       const record = users.verify(token);
       if (!record) throw new OAuthError(OAuthErrorCode.InvalidToken, 'Token inválido, vencido o revocado');
+      // The actor travels with the verified token: the handler never looks the user up again, so a
+      // revocation between verification and handling cannot turn into an internal error.
       return {
         token,
         clientId: record.user,
         scopes: [],
         expiresAt: Math.floor(Date.parse(record.expires) / 1000),
-        extra: { user: record.user },
+        extra: { user: record.user, actor: UserStore.toActor(record, true, 'http', true) },
       };
     },
   };
 
   const mcp = toNodeHandler(
     createMcpHandler(({ authInfo }) => {
-      const user = authInfo?.extra?.['user'];
-      const record = typeof user === 'string' ? users.find(user) : undefined;
-      if (!record) throw new Error('Solicitud MCP sin identidad verificada');
-      return buildMcpServer(service, UserStore.toActor(record, true, 'http'));
+      const actor = authInfo?.extra?.['actor'] as Actor | undefined;
+      if (!actor) throw new OAuthError(OAuthErrorCode.InvalidToken, 'Solicitud MCP sin identidad verificada');
+      return buildMcpServer(service, actor);
     }),
   );
 

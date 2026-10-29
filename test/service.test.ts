@@ -183,6 +183,14 @@ test('restaurar una versión anterior crea un commit nuevo con el contenido viej
   await assert.rejects(fx.service.restore(dev1, { id: ids['fix']!, commit: original.sha, expected_version: restored.version, motivo: 'x' }), { code: 'FORBIDDEN' });
 });
 
+test('el origen lo decide el canal: un agente registra "ia"; una persona, "humano"', async () => {
+  const agent = actor('agente1', 'contribuidor', 'all', true);
+  const byAgent = await fx.service.create(agent, { project: 'ERP', tipo: 'conocimiento', titulo: 'Reintentos del servicio SOAP de facturación', origen: 'humano' });
+  const byPerson = await fx.service.create(dev1, { project: 'ERP', tipo: 'conocimiento', titulo: 'Convención de nombres de tablas de auditoría' });
+  assert.equal((await fx.service.get(dev1, { id: byAgent.id })).frontmatter['origen'], 'ia');
+  assert.equal((await fx.service.get(dev1, { id: byPerson.id })).frontmatter['origen'], 'humano');
+});
+
 test('la auditoría del vault no reporta problemas y la cadena de auditoría es íntegra', async () => {
   const report = await fx.service.auditVault(ADMIN);
   assert.deepEqual(report.enlaces_rotos, []);

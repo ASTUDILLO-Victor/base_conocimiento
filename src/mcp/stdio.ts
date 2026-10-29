@@ -5,5 +5,5 @@ import { buildMcpServer } from './tools.ts';
 
 /** Local development transport: the actor comes from configuration and is recorded as not authenticated. */
 export function startStdio(service: KnowledgeService, actor: Actor) {
-  return serveStdio(() => buildMcpServer(service, { ...actor, authenticated: false, client: 'stdio' }));
+  return serveStdio(() => buildMcpServer(service, { ...actor, authenticated: false, client: 'stdio', agent: true }));
 }
