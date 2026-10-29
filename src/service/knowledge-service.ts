@@ -1,4 +1,5 @@
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
+import type { NewUser, UserPatch } from '../access/users.ts';
 import { codeSlug, MODULE_CODE, PROJECT_CODE, recordId, slugify } from '../knowledge/ids.ts';
 import {
   appendToSection,
@@ -13,9 +14,9 @@ import {
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { CHANGE_TYPES, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
-import { moduleViews, projectIndexBody } from '../knowledge/views.ts';
+import { moduleViews } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../vault/paths.ts';
-import { contentVersion, toEntry } from '../vault/repository.ts';
+import { contentVersion } from '../vault/repository.ts';
 import type { EntryFilter } from '../vault/search-index.ts';
 import {
   assertNotSensitive,
@@ -23,9 +24,7 @@ import {
   assertValid,
   assertVersion,
   baseFrontmatter,
-  commitChanges,
   createContext,
-  ensureProfile,
   entryOrThrow,
   issuesFor,
   linkTo,
@@ -44,12 +43,16 @@ import {
 import * as documents from './documents.ts';
 import { KbError } from './errors.ts';
 import * as health from './health.ts';
+import * as projects from './projects.ts';
 import * as proposals from './proposals.ts';
+import { summary } from './summaries.ts';
 import * as sync from './sync.ts';
 import { trackOperation } from './tracking.ts';
+import * as users from './users.ts';
 
 export type { ServiceDeps } from './context.ts';
 export type { DocumentInput, DocumentVersionInput } from './documents.ts';
+export type { ProjectInput } from './projects.ts';
 export type { ChangeKind, ProposeInput, ReviewInput } from './proposals.ts';
 
 type FieldValue = string | number | boolean | string[] | null;
@@ -78,17 +81,6 @@ export interface UpdateInput {
   expected_version: string;
   operaciones: UpdateOperation[];
   motivo?: string;
-}
-
-export interface ProjectInput {
-  codigo: string;
-  nombre: string;
-  slug?: string;
-  descripcion: string;
-  tecnologias: string[];
-  repositorios: string[];
-  familia?: string;
-  secciones?: Record<string, string>;
 }
 
 export interface SimilarEntry {
@@ -135,20 +127,6 @@ function paginate<T>(items: T[], cursor: string | undefined, limit: number): { p
   const offset = cursor ? Number.parseInt(cursor, 10) || 0 : 0;
   const page = items.slice(offset, offset + limit);
   return { page, next_cursor: offset + limit < items.length ? String(offset + limit) : undefined };
-}
-
-function summary(entry: Entry) {
-  return {
-    id: entry.id,
-    titulo: entry.title,
-    tipo: entry.type,
-    proyecto: entry.projectCode,
-    modulo: entry.moduleId,
-    estado: entry.frontmatter['estado_cambio'] ?? entry.frontmatter['estado_decision'] ?? entry.frontmatter['estado'],
-    verificacion: entry.frontmatter['verificacion'],
-    actualizado: entry.updated,
-    version: entry.version,
-  };
 }
 
 function isRestricted(entry: Entry): boolean {
@@ -198,17 +176,6 @@ export class KnowledgeService {
       .map((hit) => ({ id: hit.entry.id, titulo: hit.entry.title, similitud: Math.round(jaccard(wanted, tokens(hit.entry.title)) * 100) / 100 }))
       .sort((a, b) => b.similitud - a.similitud)
       .slice(0, 5);
-  }
-
-  /** Registers the profile of a user created by the administrator (CLI). */
-  registerProfile(actor: Actor) {
-    return this.ctx.mutex.run(async () => {
-      const profile = await ensureProfile(this.ctx, actor);
-      if (!profile.length) return undefined;
-      const sha = await commitChanges(this.ctx, profile.map((file) => file.path), `kb(usuario): USR-${actor.user}`, actor, 'registrar-usuario');
-      for (const file of profile) if (file.raw.startsWith('---')) this.ctx.deps.index.upsert(toEntry(file.path, file.raw));
-      return sha;
-    });
   }
 
   // ---------------------------------------------------------------- reads
@@ -588,43 +555,18 @@ export class KnowledgeService {
     });
   }
 
-  // ---------------------------------------------------------------- administration (CLI)
+  // ---------------------------------------------------------------- projects and documents
 
-  createProject(actor: Actor, input: ProjectInput) {
-    return trackOperation(this.ctx, actor, 'crear_proyecto', 'write', async () => {
-      requireRole(actor, 'admin');
-      const code = input.codigo.toUpperCase();
-      if (!PROJECT_CODE.test(code)) throw new KbError('INVALID_ARGUMENT', 'El código debe tener 2-8 letras mayúsculas o números');
-      if (this.ctx.deps.index.projectEntry(code)) throw new KbError('POSSIBLE_DUPLICATE', `El proyecto ${code} ya existe`);
-      const slug = input.slug ?? slugify(input.nombre);
-      const id = `PRY-${code}`;
-      const frontmatter: Frontmatter = {
-        ...baseFrontmatter(this.ctx, actor, 'proyecto', id, input.nombre, undefined, 'humano'),
-        codigo: code,
-        ...(input.familia ? { familia: input.familia } : {}),
-        descripcion: input.descripcion,
-        tecnologias: input.tecnologias,
-        repositorios: input.repositorios,
-        estado_proyecto: 'activo',
-        responsables: [],
-      };
-      const projectNote: ParsedNote = { frontmatter, body: buildBody('proyecto', input.nombre, input.secciones) };
-      const projectPath = `${folderFor({ type: 'proyecto', projectSlug: slug })}/${fileNameFor('proyecto', id, input.nombre)}`;
-      assertValid(this.ctx, projectPath, projectNote);
-      const indexId = `IDX-${code}`;
-      const indexNote: ParsedNote = {
-        frontmatter: { ...baseFrontmatter(this.ctx, actor, 'indice', indexId, `Índice ${input.nombre}`, code, 'humano') },
-        body: projectIndexBody(input.nombre, slug),
-      };
-      const indexPath = `${folderFor({ type: 'indice', projectSlug: slug })}/${fileNameFor('indice', indexId, '')}`;
-      assertValid(this.ctx, indexPath, indexNote);
-      const files = [
-        { path: projectPath, raw: serializeNote(projectNote.frontmatter, projectNote.body) },
-        { path: indexPath, raw: serializeNote(indexNote.frontmatter, indexNote.body) },
-      ];
-      const commit = await this.ctx.mutex.run(() => writeAndCommit(this.ctx, actor, files, `kb(proyecto): ${id} ${input.nombre}`, 'crear-proyecto'));
-      return { value: { id, ruta: projectPath, indice: indexPath, commit }, ids: [id, indexId], commit };
-    });
+  createProject(actor: Actor, input: projects.ProjectInput) {
+    return projects.createProject(this.ctx, actor, input);
+  }
+
+  listProjects(actor: Actor) {
+    return projects.listProjects(this.ctx, actor);
+  }
+
+  listModules(actor: Actor, input: { project: string }) {
+    return projects.listModules(this.ctx, actor, input);
   }
 
   registerDocument(actor: Actor, input: documents.DocumentInput) {
@@ -633,5 +575,31 @@ export class KnowledgeService {
 
   updateDocument(actor: Actor, input: documents.DocumentVersionInput) {
     return documents.updateDocument(this.ctx, actor, input);
+  }
+
+  // ---------------------------------------------------------------- users (administrator)
+
+  listUsers(actor: Actor) {
+    return users.listUsers(this.ctx, actor);
+  }
+
+  getUser(actor: Actor, user: string) {
+    return users.getUser(this.ctx, actor, user);
+  }
+
+  createUser(actor: Actor, input: NewUser) {
+    return users.createUser(this.ctx, actor, input);
+  }
+
+  updateUser(actor: Actor, user: string, patch: UserPatch) {
+    return users.updateUser(this.ctx, actor, user, patch);
+  }
+
+  renewToken(actor: Actor, user: string, validDays: number) {
+    return users.renewToken(this.ctx, actor, user, validDays);
+  }
+
+  revokeUser(actor: Actor, user: string) {
+    return users.revokeUser(this.ctx, actor, user);
   }
 }

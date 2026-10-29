@@ -57,7 +57,8 @@ function adminActor(config: KbConfig): Actor {
   };
 }
 
-async function openService(config: KbConfig): Promise<KnowledgeService> {
+/** `users` is passed when the caller also needs the store (the HTTP server verifies tokens with it). */
+async function openService(config: KbConfig, users?: UserStore): Promise<KnowledgeService> {
   const audit = new AuditLog(config.configDir);
   await audit.load();
   const service = new KnowledgeService({
@@ -66,6 +67,7 @@ async function openService(config: KbConfig): Promise<KnowledgeService> {
     git: new LocalGit(config.vaultDir),
     index: new KnowledgeIndex(),
     audit,
+    users: users ?? (await openUsers(config)),
   });
   try {
     const { entries, problems } = await service.start();
@@ -204,12 +206,13 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  if (command === 'usuarios') {
-    const users = await openUsers(config);
+  if (command === 'usuarios' && ['crear', 'listar', 'revocar'].includes(subcommand ?? '')) {
+    // Through the service: every change is audited and the user's USR note is kept in the vault.
+    const service = await openService(config);
     if (subcommand === 'crear') {
       if (!argument) throw new Error('Indicá el usuario');
       if (!isRole(values.rol)) throw new Error('Indicá --rol lector|contribuidor|revisor|admin');
-      const token = await users.create({
+      const { token } = await service.createUser(adminActor(config), {
         user: argument,
         name: values.nombre ?? argument,
         email: values.email ?? `${argument}@localhost`,
@@ -221,14 +224,14 @@ async function main(): Promise<number> {
       return 0;
     }
     if (subcommand === 'listar') {
-      console.table(users.list().map(({ user, name, role, projects, expires, active }) => ({ user, name, role, projects: projects.join(','), expires: expires.slice(0, 10), active })));
+      const users = await service.listUsers(adminActor(config));
+      console.table(users.map(({ user, name, role, projects, expires, active }) => ({ user, name, role, projects: projects.join(','), expires: expires.slice(0, 10), active })));
       return 0;
     }
-    if (subcommand === 'revocar') {
-      if (!argument) throw new Error('Indicá el usuario');
-      console.log((await users.revoke(argument)) ? `Usuario ${argument} revocado` : `No hay un usuario activo ${argument}`);
-      return 0;
-    }
+    if (!argument) throw new Error('Indicá el usuario');
+    await service.revokeUser(adminActor(config), argument);
+    console.log(`Usuario ${argument} revocado`);
+    return 0;
   }
 
   if (command === 'validar') {
@@ -247,8 +250,8 @@ async function main(): Promise<number> {
   }
 
   if (command === 'serve') {
-    const service = await openService(config);
     const users = await openUsers(config);
+    const service = await openService(config, users);
     const server = listen(createHttpApp(service, users, config), config);
     const timer = setInterval(() => {
       service.syncManualChanges().catch((error: unknown) => console.error('[kb] sincronización manual:', error));
@@ -267,7 +270,7 @@ async function main(): Promise<number> {
     const users = await openUsers(config);
     const record = users.find(values.usuario);
     if (!record) throw new Error(`No hay un usuario activo ${values.usuario}`);
-    const service = await openService(config);
+    const service = await openService(config, users);
     startStdio(service, UserStore.toActor(record, false, 'stdio', true));
     return -1;
   }

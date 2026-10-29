@@ -25,5 +25,5 @@ export type IndexPort = Pick<
 /** Append-only audit trail. */
 export type AuditPort = Pick<AuditLog, 'record'>;
 
-/** Users and token hashes kept outside the vault; the user use cases (B7) are written against this. */
-export type UserPort = Pick<UserStore, 'load' | 'refresh' | 'create' | 'revoke' | 'list' | 'find' | 'verify'>;
+/** Users and token hashes kept outside the vault: what the user use cases read and change. */
+export type UserPort = Pick<UserStore, 'refresh' | 'list' | 'create' | 'update' | 'renew' | 'revoke'>;

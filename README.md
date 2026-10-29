@@ -77,6 +77,8 @@ node src/cli/kb.ts serve --config C:\kb\config
 ## Conexión de un desarrollador (Claude Code)
 
 1. El administrador crea el usuario (`kb usuarios crear …`) y le entrega el token por un canal seguro.
+   El alta queda en la auditoría y crea la ficha `USR-<usuario>` en el vault (por eso el vault ya
+   debe existir: `kb init` va antes). Revocar un usuario conserva su ficha, porque firma lo que escribió.
 2. El desarrollador guarda el token como **variable de entorno de usuario** (no en archivos de los repos):
    ```powershell
    [Environment]::SetEnvironmentVariable('KB_TOKEN', '<token>', 'User')

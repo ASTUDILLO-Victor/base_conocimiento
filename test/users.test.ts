@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { promisify } from 'node:util';
+import type { NewUser } from '../src/access/users.ts';
+import { actor, ADMIN, createFixture, openService, unreliableGit, type Fixture } from './helpers.ts';
+
+const run = promisify(execFile);
+const DAY = 86_400_000;
+
+let fx: Fixture;
+const tokens: Record<string, string> = {};
+
+before(async () => {
+  fx = await createFixture();
+});
+
+after(async () => {
+  await fx.cleanup();
+});
+
+async function auditText(): Promise<string> {
+  const dir = path.join(fx.config.configDir, 'auditoria');
+  const files = (await readdir(dir)).filter((name) => name.endsWith('.jsonl')).sort();
+  return (await Promise.all(files.map((file) => readFile(path.join(dir, file), 'utf8')))).join('');
+}
+
+async function lastAudit(): Promise<Record<string, unknown>> {
+  return JSON.parse((await auditText()).trimEnd().split('\n').at(-1)!) as Record<string, unknown>;
+}
+
+async function filesOf(commit: string): Promise<string[]> {
+  const { stdout } = await run('git', ['-c', 'core.quotepath=off', 'show', '--name-only', '--format=', commit], { cwd: fx.config.vaultDir, windowsHide: true });
+  return stdout.split('\n').filter(Boolean).sort();
+}
+
+async function lastOperation(id: string): Promise<string | undefined> {
+  return (await fx.service.history(ADMIN, { id, limit: 1 })).commits[0]?.operation;
+}
+
+test('crear un usuario devuelve su token una sola vez, crea su ficha con el administrador como autor y lo audita', async () => {
+  const { usuario, token } = await fx.service.createUser(ADMIN, {
+    user: 'ana',
+    name: 'Ana Pérez',
+    email: 'ana@test.local',
+    role: 'contribuidor',
+    projects: ['erp'],
+    validDays: 30,
+  });
+  tokens['ana'] = token;
+  assert.match(token, /^kb_[\w-]{43}$/);
+  assert.equal('tokenSha256' in usuario, false);
+  assert.deepEqual(usuario.projects, ['ERP']);
+  assert.equal(fx.users.verify(token)?.user, 'ana');
+
+  const profile = await fx.service.get(ADMIN, { id: 'USR-ana' });
+  assert.equal(profile.ruta, '_Usuarios/ana/USR-ana.md');
+  assert.equal(profile.frontmatter['nombre'], 'Ana Pérez');
+  assert.equal(profile.frontmatter['rol'], 'contribuidor');
+  assert.equal(profile.frontmatter['creado_por'], '[[USR-admin]]');
+  const head = await fx.git.head();
+  assert.deepEqual(await filesOf(head), ['_Usuarios/ana/Contribuciones.md', '_Usuarios/ana/USR-ana.md']);
+  assert.equal(await lastOperation('USR-ana'), 'crear-usuario');
+
+  const line = await lastAudit();
+  assert.deepEqual([line['tool'], line['ids'], line['commit'], line['result']], ['crear_usuario', ['USR-ana'], head, 'ok']);
+  assert.ok(!(await auditText()).includes(token), 'el token nunca llega a la auditoría');
+});
+
+test('no se crea un usuario activo dos veces; los datos inválidos y los roles sin permiso se rechazan', async () => {
+  const valid: NewUser = { user: 'beto', name: 'Beto Ruiz', email: 'beto@test.local', role: 'lector', projects: [], validDays: 30 };
+  await assert.rejects(fx.service.createUser(ADMIN, { ...valid, user: 'ana' }), { code: 'POSSIBLE_DUPLICATE' });
+  await assert.rejects(fx.service.createUser(actor('rev1', 'revisor'), valid), { code: 'FORBIDDEN' });
+  const wrongs = [
+    { user: 'Beto Ruiz' },
+    { name: 'B' },
+    { name: 'Beto <b>' },
+    { email: 'beto' },
+    { role: 'superusuario' },
+    { projects: ['ERP-1'] },
+    { validDays: 0 },
+    { validDays: 1.5 },
+  ];
+  for (const wrong of wrongs) {
+    await assert.rejects(fx.service.createUser(ADMIN, { ...valid, ...wrong } as NewUser), { code: 'INVALID_ARGUMENT' }, JSON.stringify(wrong));
+  }
+  assert.equal(fx.users.list().some((user) => user.user === 'beto'), false);
+});
+
+test('editar nombre y rol actualiza usuarios.json y la ficha; un cambio que no toca la ficha no hace commit', async () => {
+  const updated = await fx.service.updateUser(ADMIN, 'ana', { role: 'revisor', name: 'Ana María Pérez' });
+  assert.equal(updated.role, 'revisor');
+  const profile = await fx.service.get(ADMIN, { id: 'USR-ana' });
+  assert.equal(profile.frontmatter['rol'], 'revisor');
+  assert.equal(profile.frontmatter['titulo'], 'Ana María Pérez');
+  assert.deepEqual(profile.frontmatter['aliases'], ['Ana María Pérez', 'Ana Pérez']);
+  assert.equal(profile.frontmatter['actualizado_por'], '[[USR-admin]]');
+  assert.equal(await lastOperation('USR-ana'), 'editar-usuario');
+
+  const head = await fx.git.head();
+  const changed = await fx.service.updateUser(ADMIN, 'ana', { email: 'ana.perez@test.local', projects: ['ERP', 'asm'], expires: '2027-01-31' });
+  assert.equal(changed.email, 'ana.perez@test.local');
+  assert.deepEqual(changed.projects, ['ERP', 'ASM']);
+  assert.equal(changed.expires, '2027-01-31T00:00:00.000Z');
+  assert.equal(await fx.git.head(), head);
+  const line = await lastAudit();
+  assert.deepEqual([line['tool'], line['ids'], line['commit']], ['editar_usuario', ['USR-ana'], undefined]);
+  assert.equal(fx.users.verify(tokens['ana']!)?.role, 'revisor', 'el token sigue sirviendo con el rol nuevo');
+
+  await assert.rejects(fx.service.updateUser(ADMIN, 'ana', {}), { code: 'INVALID_ARGUMENT' });
+  await assert.rejects(fx.service.updateUser(ADMIN, 'ana', { expires: 'el mes que viene' }), { code: 'INVALID_ARGUMENT' });
+  await assert.rejects(fx.service.updateUser(ADMIN, 'nadie', { name: 'Nadie Nunca' }), { code: 'NOT_FOUND' });
+});
+
+test('renovar entrega un token nuevo y el anterior deja de servir', async () => {
+  const { usuario, token } = await fx.service.renewToken(ADMIN, 'ana', 90);
+  assert.notEqual(token, tokens['ana']);
+  assert.equal(fx.users.verify(tokens['ana']!), undefined);
+  assert.equal(fx.users.verify(token)?.user, 'ana');
+  assert.ok(Math.abs(Date.parse(usuario.expires) - (Date.now() + 90 * DAY)) < 60_000);
+  tokens['ana'] = token;
+
+  const line = await lastAudit();
+  assert.deepEqual([line['tool'], line['ids'], line['commit']], ['renovar_token', ['USR-ana'], undefined]);
+  assert.ok(!(await auditText()).includes(token));
+});
+
+test('un administrador no puede revocarse ni quitarse el rol, pero sí cambiar su nombre', async () => {
+  await fx.service.createUser(ADMIN, { user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: [], validDays: 30 });
+  const me = actor('jefa', 'admin');
+  await assert.rejects(fx.service.revokeUser(me, 'jefa'), { code: 'FORBIDDEN' });
+  await assert.rejects(fx.service.updateUser(me, 'jefa', { role: 'revisor' }), { code: 'FORBIDDEN' });
+  const renamed = await fx.service.updateUser(me, 'jefa', { name: 'Jefa del Área de Sistemas' });
+  assert.equal(renamed.name, 'Jefa del Área de Sistemas');
+  assert.equal((await fx.service.get(ADMIN, { id: 'USR-jefa' })).frontmatter['actualizado_por'], '[[USR-jefa]]');
+});
+
+test('revocar corta el acceso y deja la ficha; un revocado se puede volver a crear con la misma ficha', async () => {
+  const revoked = await fx.service.revokeUser(ADMIN, 'ana');
+  assert.equal(revoked.active, false);
+  assert.equal(fx.users.verify(tokens['ana']!), undefined);
+  assert.equal((await fx.service.get(ADMIN, { id: 'USR-ana' })).frontmatter['usuario'], 'ana');
+  assert.equal((await lastAudit())['tool'], 'revocar_usuario');
+  await assert.rejects(fx.service.revokeUser(ADMIN, 'ana'), { code: 'NOT_FOUND' });
+  await assert.rejects(fx.service.renewToken(ADMIN, 'ana', 30), { code: 'NOT_FOUND' });
+  assert.equal((await fx.service.getUser(ADMIN, 'ana')).active, false);
+  assert.deepEqual((await fx.service.listUsers(ADMIN)).map((user) => [user.user, user.active]), [
+    ['ana', false],
+    ['jefa', true],
+  ]);
+
+  const head = await fx.git.head();
+  const again = await fx.service.createUser(ADMIN, { user: 'ana', name: 'Ana María Pérez', email: 'ana@test.local', role: 'revisor', projects: ['ERP'], validDays: 30 });
+  assert.equal(again.usuario.active, true);
+  assert.equal(fx.users.verify(again.token)?.user, 'ana');
+  assert.equal(await fx.git.head(), head, 'la ficha ya tenía ese nombre y rol: no hay commit');
+});
+
+test('si falla el commit de la ficha, el usuario no se crea y basta con reintentar', async () => {
+  const git = unreliableGit(fx.git);
+  const service = await openService(fx, { git });
+  const input: NewUser = { user: 'caro', name: 'Carolina Vera', email: 'caro@test.local', role: 'lector', projects: [], validDays: 30 };
+
+  git.failNextCommit = true;
+  await assert.rejects(service.createUser(ADMIN, input), { code: 'WRITE_FAILED' });
+  assert.equal(fx.users.list().some((user) => user.user === 'caro'), false, 'nadie recibió un token');
+  assert.deepEqual(await fx.git.changedPaths(), []);
+
+  const retried = await service.createUser(ADMIN, input);
+  assert.equal(retried.usuario.user, 'caro');
+  assert.equal((await service.get(ADMIN, { id: 'USR-caro' })).frontmatter['rol'], 'lector');
+});

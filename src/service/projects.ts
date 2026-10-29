@@ -1,0 +1,97 @@
+import type { Actor } from '../access/roles.ts';
+import { PROJECT_CODE, slugify } from '../knowledge/ids.ts';
+import { serializeNote, type ParsedNote } from '../knowledge/note.ts';
+import { buildBody } from '../knowledge/templates.ts';
+import type { Frontmatter } from '../knowledge/types.ts';
+import { projectIndexBody } from '../knowledge/views.ts';
+import { fileNameFor, folderFor } from '../vault/paths.ts';
+import { assertValid, baseFrontmatter, projectOrThrow, requireRole, writeAndCommit, type ServiceContext } from './context.ts';
+import { KbError } from './errors.ts';
+import { byId, summary } from './summaries.ts';
+import { trackOperation } from './tracking.ts';
+
+export interface ProjectInput {
+  codigo: string;
+  nombre: string;
+  slug?: string;
+  descripcion: string;
+  tecnologias: string[];
+  repositorios: string[];
+  familia?: string;
+  secciones?: Record<string, string>;
+}
+
+/** Registers a project: its PRY note and its IDX note with the Bases views, in one commit. Administrator only. */
+export function createProject(ctx: ServiceContext, actor: Actor, input: ProjectInput) {
+  return trackOperation(ctx, actor, 'crear_proyecto', 'write', async () => {
+    requireRole(actor, 'admin');
+    const code = input.codigo.toUpperCase();
+    if (!PROJECT_CODE.test(code)) throw new KbError('INVALID_ARGUMENT', 'El código debe tener 2-8 letras mayúsculas o números');
+    if (ctx.deps.index.projectEntry(code)) throw new KbError('POSSIBLE_DUPLICATE', `El proyecto ${code} ya existe`);
+    const slug = input.slug ?? slugify(input.nombre);
+    const id = `PRY-${code}`;
+    const frontmatter: Frontmatter = {
+      ...baseFrontmatter(ctx, actor, 'proyecto', id, input.nombre, undefined, 'humano'),
+      codigo: code,
+      ...(input.familia ? { familia: input.familia } : {}),
+      descripcion: input.descripcion,
+      tecnologias: input.tecnologias,
+      repositorios: input.repositorios,
+      estado_proyecto: 'activo',
+      responsables: [],
+    };
+    const projectNote: ParsedNote = { frontmatter, body: buildBody('proyecto', input.nombre, input.secciones) };
+    const projectPath = `${folderFor({ type: 'proyecto', projectSlug: slug })}/${fileNameFor('proyecto', id, input.nombre)}`;
+    assertValid(ctx, projectPath, projectNote);
+    const indexId = `IDX-${code}`;
+    const indexNote: ParsedNote = {
+      frontmatter: { ...baseFrontmatter(ctx, actor, 'indice', indexId, `Índice ${input.nombre}`, code, 'humano') },
+      body: projectIndexBody(input.nombre, slug),
+    };
+    const indexPath = `${folderFor({ type: 'indice', projectSlug: slug })}/${fileNameFor('indice', indexId, '')}`;
+    assertValid(ctx, indexPath, indexNote);
+    const files = [
+      { path: projectPath, raw: serializeNote(projectNote.frontmatter, projectNote.body) },
+      { path: indexPath, raw: serializeNote(indexNote.frontmatter, indexNote.body) },
+    ];
+    const commit = await ctx.mutex.run(() => writeAndCommit(ctx, actor, files, `kb(proyecto): ${id} ${input.nombre}`, 'crear-proyecto'));
+    return { value: { id, ruta: projectPath, indice: indexPath, commit }, ids: [id, indexId], commit };
+  });
+}
+
+/** The projects the actor can see, by code, with how much each one holds. */
+export function listProjects(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'listar_proyectos', 'read', async () => {
+    const { index } = ctx.deps;
+    const projects = index.list({ types: ['proyecto'], projects: actor.projects }).sort(byId);
+    return {
+      value: projects.map((project) => {
+        const code = project.projectCode!;
+        return {
+          ...summary(project),
+          codigo: code,
+          repositorios: (project.frontmatter['repositorios'] as string[] | undefined) ?? [],
+          modulos: index.list({ project: code, types: ['modulo'] }).length,
+          documentos: index.list({ project: code, types: ['documento'] }).length,
+          pendientes_de_verificacion: index.list({ project: code, verification: 'pendiente' }).length,
+        };
+      }),
+    };
+  });
+}
+
+/** The modules of a project, by ID, with how many options each one documents. */
+export function listModules(ctx: ServiceContext, actor: Actor, input: { project: string }) {
+  return trackOperation(ctx, actor, 'listar_modulos', 'read', async () => {
+    const { index } = ctx.deps;
+    const code = projectOrThrow(ctx, actor, input.project).projectCode!;
+    const modules = index.list({ project: code, types: ['modulo'] }).sort(byId);
+    return {
+      value: modules.map((module) => ({
+        ...summary(module),
+        codigo_modulo: module.frontmatter['codigo_modulo'],
+        opciones: index.list({ project: code, types: ['opcion'], moduleId: module.id }).length,
+      })),
+    };
+  });
+}

@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { AuditLog } from '../src/access/audit.ts';
+import { UserStore } from '../src/access/users.ts';
 import type { Actor, Role } from '../src/access/roles.ts';
 import type { KbConfig } from '../src/config.ts';
 import { KnowledgeService, type ServiceDeps } from '../src/service/knowledge-service.ts';
@@ -48,6 +49,8 @@ export async function createFixture() {
   await initVault(config.vaultDir, config.manualAuthor);
   const audit = new AuditLog(config.configDir);
   await audit.load();
+  const users = new UserStore(config.configDir);
+  await users.load();
   const git = new LocalGit(config.vaultDir);
   const service = new KnowledgeService({
     config,
@@ -55,6 +58,7 @@ export async function createFixture() {
     git,
     index: new KnowledgeIndex(),
     audit,
+    users,
   });
   await service.start();
   await service.createProject(ADMIN, {
@@ -68,7 +72,7 @@ export async function createFixture() {
   const cleanup = async () => {
     await rm(root, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
   };
-  return { root, config, service, git, audit, cleanup };
+  return { root, config, service, git, audit, users, cleanup };
 }
 
 export type Fixture = Awaited<ReturnType<typeof createFixture>>;
@@ -81,6 +85,7 @@ export async function openService(fx: Fixture, overrides: Partial<ServiceDeps> =
     git: new LocalGit(fx.config.vaultDir),
     index: new KnowledgeIndex(),
     audit: fx.audit,
+    users: fx.users,
     ...overrides,
   });
   await service.start();

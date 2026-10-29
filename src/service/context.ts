@@ -10,7 +10,7 @@ import { contributionsBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor } from '../vault/paths.ts';
 import { toEntry, type LoadProblem } from '../vault/repository.ts';
 import { KbError } from './errors.ts';
-import type { AuditPort, GitPort, IndexPort, VaultPort } from './ports.ts';
+import type { AuditPort, GitPort, IndexPort, UserPort, VaultPort } from './ports.ts';
 import { currentRequestId } from './request-context.ts';
 
 export interface ServiceDeps {
@@ -19,6 +19,7 @@ export interface ServiceDeps {
   git: GitPort;
   index: IndexPort;
   audit: AuditPort;
+  users: UserPort;
   now?: () => Date;
 }
 
@@ -179,26 +180,39 @@ export interface VaultWrite {
   before?: string | Uint8Array;
 }
 
+/** Who a USR profile describes. */
+export interface ProfileSubject {
+  user: string;
+  name: string;
+  role: Role;
+}
+
+export function profilePath(user: string): string {
+  return `${folderFor({ type: 'usuario', user })}/${fileNameFor('usuario', `USR-${user}`, '')}`;
+}
+
+/** The USR note and its contributions view for `subject`, credited to `author` (the subject itself, or the administrator). */
+export function profileFiles(ctx: ServiceContext, author: Actor, subject: ProfileSubject): Array<{ path: string; raw: string }> {
+  const frontmatter: Frontmatter = {
+    ...baseFrontmatter(ctx, author, 'usuario', `USR-${subject.user}`, subject.name, undefined, 'humano'),
+    usuario: subject.user,
+    nombre: subject.name,
+    rol: subject.role,
+  };
+  return [
+    { path: profilePath(subject.user), raw: serializeNote(frontmatter, `# ${subject.name}\n\nPerfil registrado por la base de conocimiento.\n`) },
+    { path: `${folderFor({ type: 'usuario', user: subject.user })}/Contribuciones.md`, raw: contributionsBody(subject) },
+  ];
+}
+
 /**
  * Writes the author's profile (USR note + contributions view) the first time they write, so every
  * `creado_por`/`actualizado_por` link resolves. Returns the written paths to include in the same commit.
  */
 export async function ensureProfile(ctx: ServiceContext, actor: Actor): Promise<Array<{ path: string; raw: string }>> {
-  const id = `USR-${actor.user}`;
-  if (ctx.deps.index.get(id)) return [];
-  const folder = folderFor({ type: 'usuario', user: actor.user });
-  const profilePath = `${folder}/${fileNameFor('usuario', id, actor.name)}`;
-  if ((await ctx.deps.repo.read(profilePath)) !== undefined) return [];
-  const frontmatter: Frontmatter = {
-    ...baseFrontmatter(ctx, actor, 'usuario', id, actor.name, undefined, 'humano'),
-    usuario: actor.user,
-    nombre: actor.name,
-    rol: actor.role,
-  };
-  const files = [
-    { path: profilePath, raw: serializeNote(frontmatter, `# ${actor.name}\n\nPerfil registrado por la base de conocimiento.\n`) },
-    { path: `${folder}/Contribuciones.md`, raw: contributionsBody(actor) },
-  ];
+  if (ctx.deps.index.get(`USR-${actor.user}`)) return [];
+  if ((await ctx.deps.repo.read(profilePath(actor.user))) !== undefined) return [];
+  const files = profileFiles(ctx, actor, actor);
   for (const file of files) await ctx.deps.repo.writeAtomic(file.path, file.raw);
   return files;
 }
