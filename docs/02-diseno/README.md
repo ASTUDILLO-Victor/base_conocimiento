@@ -24,7 +24,7 @@ fecha: 2026-10-28
 | [`seguridad.md`](seguridad.md) | modelo de confianza, roles, amenazas, secretos, auditoría |
 | [`mapeo-engram.md`](mapeo-engram.md) | mapeo, normalización de proyectos, procedimiento y retiro |
 | [`trazabilidad-criterios.md`](trazabilidad-criterios.md) | 14 criterios y §7 → diseño → evidencia |
-| [`adr/`](adr/) | ADR-001 … ADR-014 |
+| [`adr/`](adr/) | ADR-001 … ADR-015 |
 
 ## 2. Resumen
 
