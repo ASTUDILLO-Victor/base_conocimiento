@@ -25,6 +25,9 @@ import { useUpload } from '../hooks/useUpload.js';
 const BACK = { to: '/documentos', label: 'Documentos' };
 /** Asked before leaving while a file is on its way: leaving cancels it. */
 export const LEAVE_UPLOAD = 'El archivo se está enviando: si sale ahora, el envío se cancela. ¿Salir de todos modos?';
+/** Asked when the whole file is out: leaving no longer stops it, it only hides the result. */
+export const LEAVE_SAVING =
+  'El servidor ya recibió el archivo y lo está guardando: si sale ahora, no verá el resultado (revíselo después en Documentos). ¿Salir de todos modos?';
 
 /**
  * Registering a document: its file goes to the vault untouched, with a DOC note that describes it. The
@@ -43,7 +46,7 @@ export function DocumentRegisterPage({ params }) {
   /** @type {import('../hooks/useApi.js').ApiState<ModuleSummary[]>} */
   const modules = useApi(PROJECT_CODE.test(project) ? `/projects/${project}/modules` : null);
   const upload = useUpload();
-  const release = useLeaveGuard(upload.busy, LEAVE_UPLOAD);
+  const release = useLeaveGuard(upload.busy, upload.delivered ? LEAVE_SAVING : LEAVE_UPLOAD);
 
   const register = async (/** @type {DocumentValues} */ values, /** @type {File} */ file) => {
     const result = /** @type {RegisteredDocument | undefined} */ (await upload.send(registerPath(values, file.name), file));

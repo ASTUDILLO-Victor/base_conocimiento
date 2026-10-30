@@ -824,6 +824,54 @@ test('lo que envía el panel al registrar un documento, al subir una versión y 
   assert.equal(documents.fileNameFrom("attachment; filename*=UTF-8''%E0%A4%A"), 'documento', 'un nombre mal codificado no rompe la descarga');
 });
 
+test('lo que la API rechazaría por la dirección se rechaza antes de subir el archivo: un nombre largo o textos que no caben', async () => {
+  const documents = await webModule<DocumentsModule>('core/documents.js');
+  const limits = { formatos: SUPPORTED_FORMATS, maxBytes: fx.config.limits.maxDocumentBytes };
+  const name = (length: number) => `${'n'.repeat(length - 4)}.pdf`;
+  assert.equal(documents.fileProblem({ name: name(200), size: 10 }, limits), undefined);
+  assert.ok(documents.fileProblem({ name: name(201), size: 10 }, limits), 'el esquema de la API admite hasta 200 caracteres');
+  const tooLong = await sendFile(documents.registerPath(documents.documentValues('ERP'), name(201)), Buffer.from('%PDF-1.4\n'));
+  assert.equal(tooLong.status, 400, 'y la API, en efecto, lo rechaza');
+
+  const values = documents.documentValues('ERP');
+  const file = { name: 'Acta.pdf', size: 10 };
+  assert.deepEqual(documents.validateDocument({ ...values, resumen: 'a'.repeat(2000) }, file, limits), {});
+  assert.deepEqual(
+    Object.keys(documents.validateDocument({ ...values, resumen: '“'.repeat(2000) }, file, limits)),
+    ['resumen'],
+    'codificado no cabe en la dirección',
+  );
+  const accents = 'á'.repeat(1300);
+  assert.deepEqual(documents.validateDocument({ ...values, resumen: accents }, file, limits), {});
+  const accepted = await sendFile(
+    documents.registerPath({ ...values, resumen: accents }, 'Acta con tildes.pdf'),
+    Buffer.from(`%PDF-1.4\n% acta ${Date.now()}\n`),
+  );
+  assert.equal(accepted.status, 201, 'lo que el panel deja pasar, el servidor lo recibe');
+  assert.deepEqual(Object.keys(documents.validateVersion({ version: '', notas: '“'.repeat(2000) }, file, limits, '1')), ['notas']);
+});
+
+test('si el token deja de valer, la sesión termina sin preguntar antes de salir de la página', async () => {
+  const { api } = await webModule<{ api: { get(path: string): Promise<unknown> } }>('core/api.js');
+  const { mayLeave, setLeaveGuard } = await webModule<{ mayLeave(): boolean; setLeaveGuard(guard: (() => boolean) | null): void }>('core/router.js');
+  const { appStore } = await webModule<{ appStore: { get(): { session: unknown }; set(update: object): void } }>('core/state.js');
+  const saved = { fetch: globalThis.fetch, location: (globalThis as { location?: unknown }).location };
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, error: { code: 'UNAUTHORIZED' } }), { status: 401 });
+  Object.assign(globalThis, { location: { hash: '#/documentos/nuevo' } });
+  try {
+    appStore.set({ session: { token: 'kb_viejo', user: {} } });
+    setLeaveGuard(() => false);
+    await assert.rejects(api.get('/me'), { status: 401 });
+    assert.equal(mayLeave(), true, 'la página que pedía confirmación ya no la pide');
+    assert.equal((globalThis as unknown as { location: { hash: string } }).location.hash, '/login');
+    assert.equal(appStore.get().session, null);
+  } finally {
+    globalThis.fetch = saved.fetch;
+    Object.assign(globalThis, { location: saved.location });
+    setLeaveGuard(null);
+  }
+});
+
 // ---------------------------------------------------------------- projects and modules (F7)
 
 interface ProjectValues {

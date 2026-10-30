@@ -43,13 +43,13 @@ export function FileDrop({ id, label, file, onChange, accept, hint, error, disab
         class="kb-drop__input"
         type="file"
         accept=${accept}
-        aria-labelledby=${`${id}-label`}
+        aria-labelledby=${`${id}-label ${id}-button`}
         aria-describedby=${describedBy}
         aria-invalid=${error ? 'true' : undefined}
         disabled=${disabled}
         onChange=${(/** @type {Event & { currentTarget: HTMLInputElement }} */ event) => onChange(event.currentTarget.files?.[0] ?? null)}
       />
-      <label class="kb-button kb-button--secondary kb-drop__button" for=${id}>Elegir archivo</label>
+      <label id=${`${id}-button`} class="kb-button kb-button--secondary kb-drop__button" for=${id}>Elegir archivo</label>
       <p id=${`${id}-chosen`} class="kb-drop__chosen">
         ${file ? html`<strong>${file.name}</strong> · ${formatBytes(file.size)}` : 'Ningún archivo elegido. También puede arrastrarlo hasta aquí.'}
       </p>

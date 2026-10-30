@@ -1,19 +1,23 @@
 // @ts-check
 import { ApiError } from './errors.js';
-import { navigate } from './router.js';
+import { navigate, setLeaveGuard } from './router.js';
 import { appStore, TOKEN_KEY } from './state.js';
 
 /** The administration API: every request carries the token of the session, and answers `{ ok, data }`. */
 
 const BASE = '/api/admin';
 
-/** A 401 means the token stopped being valid: the session ends and the panel goes back to the login. */
+/**
+ * A 401 means the token stopped being valid: the session ends and the panel goes back to the login,
+ * without asking first: what the page held (an upload on its way) cannot go on without a session.
+ */
 function endSession() {
   try {
     sessionStorage.removeItem(TOKEN_KEY);
   } catch {
     // Storage may be unavailable (private window); the session in memory is enough.
   }
+  setLeaveGuard(null);
   appStore.set({ session: null });
   navigate('/login');
 }
@@ -36,6 +40,8 @@ function settle(status, statusText, payload, sessionToken) {
     if (sessionToken) endSession();
     throw new ApiError(401, 'UNAUTHORIZED', 'El token no es válido, venció o fue revocado');
   }
+  // Node refuses a request line over 16 KB before the API sees it, without a body of its own.
+  if (status === 431) throw new ApiError(431, 'TOO_LARGE', 'La dirección de la solicitud es demasiado larga: acorte los textos que la acompañan');
   if (status < 200 || status > 299 || !payload?.ok) {
     const error = payload?.error ?? {};
     throw new ApiError(status, error.code ?? 'INTERNAL', error.message ?? statusText, error.details, error.request_id);

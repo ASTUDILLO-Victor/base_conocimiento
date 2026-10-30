@@ -37,6 +37,8 @@ export function DocumentVersionForm({ current, limits, progress, failure, onSubm
   const [errors, setErrors] = useState(/** @type {DocumentErrors} */ ({}));
   const focusLater = useFocusLater();
   const busy = progress !== null;
+  // Once the whole file is out, the server saves it anyway: there is nothing left to cancel.
+  const delivered = progress !== null && progress.sent >= progress.total;
   const next = nextVersion(current);
 
   /** @param {keyof VersionValues} field @param {string} value */
@@ -103,7 +105,7 @@ export function DocumentVersionForm({ current, limits, progress, failure, onSubm
     <${UploadStatus} id="version-progreso" progress=${progress} failure=${failure} />
     <div class="kb-actions">
       <${Button} type="submit" busy=${busy}>Subir la nueva versión<//>
-      <${Button} variant="secondary" onClick=${busy ? onAbort : onCancel}>${busy ? 'Cancelar el envío' : 'Cancelar'}<//>
+      <${Button} variant="secondary" disabled=${delivered} onClick=${busy ? onAbort : onCancel}>${busy ? 'Cancelar el envío' : 'Cancelar'}<//>
     </div>
   </form>`;
 }

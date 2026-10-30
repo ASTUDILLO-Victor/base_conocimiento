@@ -17,6 +17,20 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const SIZE = new Intl.NumberFormat('es', { maximumFractionDigits: 1 });
 export const MAX_SUMMARY = 2000;
 const MAX_VERSION = 20;
+const MAX_FILE_NAME = 200;
+/**
+ * The summary and the notes travel in the query, beside the file: written as the address carries them
+ * (an accent takes six characters, a curly quote nine), they must leave room in the request line,
+ * which the server cuts at 16 KB.
+ */
+const MAX_ENCODED = 8000;
+
+/** Whether `text` still fits in the address once encoded. @param {string} text */
+function fitsInQuery(text) {
+  return new URLSearchParams({ text: text.trim() }).toString().length - 'text='.length <= MAX_ENCODED;
+}
+
+const TOO_MANY_SYMBOLS = 'Tiene demasiados símbolos o tildes para enviarlo con el archivo: acórtelo, o complételo después en la ficha.';
 
 /** @param {string} fileName */
 export function extensionOf(fileName) {
@@ -49,6 +63,7 @@ export function formatBytes(bytes) {
  */
 export function fileProblem(file, { formatos, maxBytes }) {
   const extension = extensionOf(file.name);
+  if (file.name.length > MAX_FILE_NAME) return `El nombre del archivo tiene más de ${MAX_FILE_NAME} caracteres: acórtelo antes de subirlo.`;
   if (MACRO_FORMATS.has(extension)) return `.${extension} es un formato con macros: no se acepta.`;
   if (!formatos.includes(extension)) return `No se aceptan archivos .${extension || '(sin extensión)'}. Se aceptan: ${formatos.join(', ')}.`;
   if (file.size === 0) return 'El archivo está vacío.';
@@ -78,6 +93,7 @@ export function validateDocument(values, file, limits) {
   const title = values.titulo.trim() || (file ? titleFromFileName(file.name) : '');
   if (file && (title.length < 3 || title.length > 120)) errors.titulo = 'Escriba un título de 3 a 120 caracteres.';
   if (values.resumen.trim().length > MAX_SUMMARY) errors.resumen = `Escriba hasta ${MAX_SUMMARY} caracteres.`;
+  else if (!fitsInQuery(values.resumen)) errors.resumen = TOO_MANY_SYMBOLS;
   if (values.version.trim().length > MAX_VERSION) errors.version = `Escriba hasta ${MAX_VERSION} caracteres.`;
   if (values.fecha && !DAY.test(values.fecha)) errors.fecha = 'Indique una fecha.';
   return errors;
@@ -110,6 +126,7 @@ export function validateVersion(values, file, limits, current) {
   else if (version && version === String(current)) errors.version = `La versión ${version} ya es la actual.`;
   else if (version.length > MAX_VERSION) errors.version = `Escriba hasta ${MAX_VERSION} caracteres.`;
   if (values.notas.trim().length > MAX_SUMMARY) errors.notas = `Escriba hasta ${MAX_SUMMARY} caracteres.`;
+  else if (!fitsInQuery(values.notas)) errors.notas = TOO_MANY_SYMBOLS;
   return errors;
 }
 

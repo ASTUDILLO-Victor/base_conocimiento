@@ -48,9 +48,11 @@ export function DocumentsPage() {
   const list = useApi(documentsPath(filters, view.offset));
   const apply = (/** @type {DocumentFilters} */ next) => setView({ filters: next, offset: 0 });
 
+  // While another project's modules arrive, the previous ones are not offered: they belong elsewhere.
+  const shownModules = filters.proyecto && !modules.loading ? (modules.data ?? []) : [];
   const moduleOptions = [
-    { value: '', label: filters.proyecto ? 'Todos' : 'Elija primero el proyecto' },
-    ...(filters.proyecto ? (modules.data ?? []) : []).map((module) => ({ value: module.id, label: `${module.codigo_modulo ?? module.id} · ${module.titulo}` })),
+    { value: '', label: filters.proyecto ? (modules.loading ? 'Cargando los módulos…' : 'Todos') : 'Elija primero el proyecto' },
+    ...shownModules.map((module) => ({ value: module.id, label: `${module.codigo_modulo ?? module.id} · ${module.titulo}` })),
   ];
   const register = html`<${Link} to=${withQuery('/documentos/nuevo', { proyecto: filters.proyecto, modulo: filters.modulo })} variant="primary">Registrar documento<//>`;
   return html`<${PageTemplate} title="Documentos" actions=${register}>
@@ -69,7 +71,7 @@ export function DocumentsPage() {
           value=${filters.modulo}
           onChange=${(/** @type {string} */ modulo) => apply({ ...filters, modulo })}
           options=${moduleOptions}
-          disabled=${!filters.proyecto}
+          disabled=${!filters.proyecto || modules.loading}
         />
       <//>
     </div>

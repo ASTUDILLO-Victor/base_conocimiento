@@ -12,8 +12,10 @@ import { useEffect, useRef, useState } from '../core/html.js';
  * Sending a file to the API with its progress (`sent` of `total` bytes). If the server rejects it,
  * `failure` keeps the error for the form, with the documents that already hold the same file.
  * `abort` stops an upload on its way, and so does leaving the page; `send` answers undefined then.
+ * When the whole file went out (`delivered`), it is too late: the server is saving it.
  * @returns {{
  *   busy: boolean,
+ *   delivered: boolean,
  *   progress: { sent: number, total: number } | null,
  *   failure: UploadFailure | null,
  *   clear: () => void,
@@ -52,5 +54,17 @@ export function useUpload() {
     }
   };
 
-  return { busy: progress !== null, progress, failure, clear: () => setFailure(null), abort: () => controller.current?.abort(), send };
+  // Once the whole file is out, the server goes on with it even if the browser stops waiting.
+  const delivered = progress !== null && progress.sent >= progress.total;
+  return {
+    busy: progress !== null,
+    delivered,
+    progress,
+    failure,
+    clear: () => setFailure(null),
+    abort: () => {
+      if (!delivered) controller.current?.abort();
+    },
+    send,
+  };
 }

@@ -46,6 +46,8 @@ export function DocumentForm({ initial, projects, modules, limits, progress, fai
   const [errors, setErrors] = useState(/** @type {DocumentErrors} */ ({}));
   const focusLater = useFocusLater();
   const busy = progress !== null;
+  // Once the whole file is out, the server saves it anyway: there is nothing left to cancel.
+  const delivered = progress !== null && progress.sent >= progress.total;
 
   /** @template {keyof DocumentValues} K @param {K} field @param {DocumentValues[K]} value */
   const change = (field, value) => {
@@ -163,7 +165,7 @@ export function DocumentForm({ initial, projects, modules, limits, progress, fai
     <${UploadStatus} id="documento-progreso" progress=${progress} failure=${failure} />
     <div class="kb-actions">
       <${Button} type="submit" busy=${busy}>Registrar documento<//>
-      <${Button} variant="secondary" onClick=${busy ? onAbort : onCancel}>${busy ? 'Cancelar el envío' : 'Cancelar'}<//>
+      <${Button} variant="secondary" disabled=${delivered} onClick=${busy ? onAbort : onCancel}>${busy ? 'Cancelar el envío' : 'Cancelar'}<//>
     </div>
   </form>`;
 }

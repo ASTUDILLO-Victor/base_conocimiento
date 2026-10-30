@@ -18,7 +18,7 @@ import { useFocusLater } from '../hooks/useFocusLater.js';
 import { useLeaveGuard } from '../hooks/useLeaveGuard.js';
 import { showToast } from '../hooks/useToast.js';
 import { useUpload } from '../hooks/useUpload.js';
-import { LEAVE_UPLOAD } from './DocumentRegisterPage.js';
+import { LEAVE_SAVING, LEAVE_UPLOAD } from './DocumentRegisterPage.js';
 
 /**
  * @typedef {import('../core/types.js').EntryDetail} EntryDetail
@@ -43,7 +43,7 @@ export function DocumentDetailPage({ params }) {
   /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
   const config = useApi(mode === 'version' ? '/config' : null);
   const upload = useUpload();
-  const release = useLeaveGuard(upload.busy, LEAVE_UPLOAD);
+  const release = useLeaveGuard(upload.busy, upload.delivered ? LEAVE_SAVING : LEAVE_UPLOAD);
   const focusLater = useFocusLater();
   const data = doc.data;
   const isDocument = data?.frontmatter['tipo'] === 'documento';
