@@ -72,11 +72,17 @@ async function commitManualChanges(ctx: ServiceContext, changed: string[], reque
   state.head = await git.commitPaths(changed, message, config.manualAuthor, { 'KB-Operation': 'manual', 'KB-Request-Id': request.requestId });
   // Each changed file is evaluated again, so a problem it had before (now fixed or deleted) is dropped.
   state.problems = state.problems.filter((problem) => !changed.includes(problem.path));
+  // The index keeps one note per ID and takes a new path for a known ID as a move. Two files with the
+  // same ID (a copy made in Obsidian, or a change to one of two copies) need every file read again.
+  const copies = new Set(index.duplicates().flatMap((duplicate) => duplicate.paths));
+  let reloadAll = changed.some((path) => copies.has(path));
   const ids: string[] = [];
   for (const path of changed.filter(isEntryPath)) {
     const raw = await repo.read(path).catch(() => undefined);
     const note = raw === undefined ? undefined : readNote(path, raw);
     if (note && 'entry' in note) {
+      const known = index.get(note.entry.id);
+      if (known && known.path !== path && (await repo.stat(known.path))) reloadAll = true;
       index.upsert(note.entry);
       ids.push(note.entry.id);
       continue;
@@ -85,6 +91,7 @@ async function commitManualChanges(ctx: ServiceContext, changed: string[], reque
     index.removePath(path);
     if (note) state.problems.push(note.problem);
   }
+  if (reloadAll) await reload(ctx);
   await audit.record({
     user: 'servidor',
     role: 'admin',
