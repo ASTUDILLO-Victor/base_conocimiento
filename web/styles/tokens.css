@@ -1,0 +1,53 @@
+/* Design tokens of the administration panel. Components use these variables, never raw values. */
+:root {
+  color-scheme: light dark;
+
+  --kb-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --kb-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --kb-size-sm: 0.875rem;
+  --kb-size-md: 1rem;
+  --kb-size-lg: 1.25rem;
+  --kb-size-xl: 1.625rem;
+
+  --kb-space-1: 0.25rem;
+  --kb-space-2: 0.5rem;
+  --kb-space-3: 0.75rem;
+  --kb-space-4: 1rem;
+  --kb-space-6: 1.5rem;
+  --kb-space-8: 2rem;
+
+  --kb-radius: 6px;
+  --kb-nav-width: 15rem;
+
+  --kb-bg: #f6f7f9;
+  --kb-surface: #ffffff;
+  --kb-border: #d5d9e0;
+  --kb-text: #1c2430;
+  --kb-muted: #5b6575;
+  --kb-accent: #1f5fbf;
+  --kb-accent-text: #ffffff;
+  --kb-accent-soft: #e5eefb;
+  --kb-danger: #b3261e;
+  --kb-danger-soft: #fdecea;
+  --kb-ok: #1e7b45;
+  --kb-ok-soft: #e6f4ea;
+  --kb-focus: #2b7de9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --kb-bg: #12161c;
+    --kb-surface: #1b2129;
+    --kb-border: #323b47;
+    --kb-text: #e6e9ee;
+    --kb-muted: #9aa4b2;
+    --kb-accent: #6ea8ff;
+    --kb-accent-text: #0b1220;
+    --kb-accent-soft: #1d2a3d;
+    --kb-danger: #ff8a80;
+    --kb-danger-soft: #3a1d1b;
+    --kb-ok: #7bd69e;
+    --kb-ok-soft: #173225;
+    --kb-focus: #8ab8ff;
+  }
+}

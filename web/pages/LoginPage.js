@@ -1,0 +1,44 @@
+// @ts-check
+import { Button } from '../components/atoms/Button.js';
+import { Heading } from '../components/atoms/Heading.js';
+import { Input } from '../components/atoms/Input.js';
+import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
+import { Field } from '../components/molecules/Field.js';
+import { describeError } from '../core/errors.js';
+import { html, useState } from '../core/html.js';
+import { navigate } from '../core/router.js';
+import { signIn } from '../hooks/useSession.js';
+import { showToast } from '../hooks/useToast.js';
+
+/** Signing in with the token of an administrator; the server decides whether it is one. */
+export function LoginPage() {
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(/** @type {ReturnType<typeof describeError> | null} */ (null));
+
+  const submit = async (/** @type {Event} */ event) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const user = await signIn(token.trim());
+      showToast({ kind: 'ok', title: `Sesión iniciada como ${user.name}` });
+      navigate('/');
+    } catch (failure) {
+      setError(describeError(failure));
+      setBusy(false);
+    }
+  };
+
+  return html`<main class="kb-login">
+    <form class="kb-card kb-login__card" onSubmit=${submit}>
+      <${Heading}>Panel de administración<//>
+      <p class="kb-muted">Base de conocimiento</p>
+      ${error ? html`<${ErrorBanner} ...${error} />` : null}
+      <${Field} id="token" label="Token de administrador" hint="Pegue el token que recibió al crear su usuario. Se guarda solo en esta pestaña.">
+        <${Input} id="token" type="password" value=${token} onInput=${setToken} autocomplete="off" describedBy="token-hint" required autofocus />
+      <//>
+      <${Button} type="submit" busy=${busy} disabled=${token.trim() === ''}>Ingresar<//>
+    </form>
+  </main>`;
+}

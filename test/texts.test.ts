@@ -79,12 +79,12 @@ const REVIEWED = new Set([
   ...['basename', 'came', 'dirname', 'filename', 'frame', 'hostname', 'name', 'names', 'rename', 'same', 'time', 'username'],
 ]);
 
-/** The texts of the repository a person or an agent reads: code (strings and templates), scripts, README and documentation. */
+/** The texts of the repository a person or an agent reads: code (strings and templates), the panel, scripts, README and documentation. */
 async function repositoryTexts(): Promise<Array<{ file: string; text: string }>> {
   const files = ['README.md'];
-  for (const dir of ['src', 'scripts', 'docs']) {
+  for (const dir of ['src', 'scripts', 'docs', 'web']) {
     for (const name of await readdir(new URL(`${dir}/`, REPO), { recursive: true })) {
-      if (/\.(ts|md)$/.test(name)) files.push(`${dir}/${name.replaceAll('\\', '/')}`);
+      if (/\.(ts|md|js|html)$/.test(name)) files.push(`${dir}/${name.replaceAll('\\', '/')}`);
     }
   }
   return Promise.all(files.map(async (file) => ({ file, text: await readFile(new URL(file, REPO), 'utf8') })));

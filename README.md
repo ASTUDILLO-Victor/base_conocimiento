@@ -80,7 +80,8 @@ autenticada.
   `--config` (por defecto, `~/.kb-mcp`); `KB_VAULT` y `KB_PORT` reemplazan `vaultDir` y `port`;
   `KB_USER` dice qué administrador ejecuta la CLI. `KB_URL` y `KB_TOKEN` son solo de `scripts/prueba-humo.ts`.
 - **Panel de administración** (ADR-015): `admin.enabled` lo activa (viene apagado). Responde solo en su propio
-  listener, `admin.host`:`admin.port`, en loopback; por el puerto del MCP no existe. `kb serve` no arranca si
+  listener, `admin.host`:`admin.port`, en loopback (`http://127.0.0.1:8788/admin/`, con el token de un
+  administrador); por el puerto del MCP no existe. `kb serve` no arranca si
   `admin.host` queda fuera de loopback sin `tls`.
 - **Red**: escuchar solo en la red interna o VPN, siempre con TLS (`tls` o un proxy inverso HTTPS).
   Abrir el puerto requiere autorización.
@@ -187,7 +188,7 @@ formato, versión, sha256, tamaño), en un solo commit:
 
 ```bash
 npm run check       # typecheck, lint y test, en ese orden: debe pasar antes de cada commit
-npm run typecheck   # tipos de src/, test/ y scripts/ (tsconfig.check.json)
+npm run typecheck   # tipos de src/, test/ y scripts/ (tsconfig.check.json) y del panel, web/ (tsconfig.web.json)
 npm run lint        # Biome: reglas recomendadas y formato, sin modificar archivos
 npm run format      # Biome: aplica el formato
 npm test            # dominio, rutas, git, auditoría, documentos, servicio con git real, HTTP y la CLI como proceso

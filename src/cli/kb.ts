@@ -294,7 +294,7 @@ async function main(): Promise<number> {
       const where = panelHasOwnListener(config)
         ? `http://${config.admin.host}:${config.admin.port}`
         : `${config.tls ? 'https' : 'http'}://${config.host}:${config.port}`;
-      console.error(`[kb] Panel de administración en ${where}/api/admin/`);
+      console.error(`[kb] Panel de administración en ${where}/admin/`);
     }
     await new Promise<void>((resolve) => server.on('close', () => resolve()));
     panel?.close();

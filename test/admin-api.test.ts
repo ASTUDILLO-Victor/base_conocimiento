@@ -51,14 +51,14 @@ async function call(
   const headers: Record<string, string> = {};
   const token = options.token === undefined ? tokens['admin'] : options.token;
   if (token) headers['authorization'] = `Bearer ${token}`;
-  let body: string | Buffer | undefined;
+  let body: string | Uint8Array<ArrayBuffer> | undefined;
   if (options.json !== undefined) {
     headers['content-type'] = 'application/json';
     body = JSON.stringify(options.json);
   }
   if (options.bytes) {
     headers['content-type'] = options.type ?? 'application/octet-stream';
-    body = options.bytes;
+    body = new Uint8Array(options.bytes);
   }
   const response = await fetch(`${options.base ?? panel}${url}`, { method, headers, body, redirect: 'manual' });
   const raw = Buffer.from(await response.arrayBuffer());

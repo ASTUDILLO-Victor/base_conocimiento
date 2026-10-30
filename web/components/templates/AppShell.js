@@ -1,0 +1,38 @@
+// @ts-check
+import { html } from '../../core/html.js';
+import { Button } from '../atoms/Button.js';
+
+/**
+ * The frame of every page behind the session: the navigation on the side, who is signed in on top,
+ * and the page in the middle.
+ * @param {{
+ *   nav: Array<{ path: string, label: string }>,
+ *   current: string,
+ *   userName: string,
+ *   userId: string,
+ *   onSignOut: () => void,
+ *   children: import('preact').ComponentChildren,
+ * }} props
+ */
+export function AppShell({ nav, current, userName, userId, onSignOut, children }) {
+  const isCurrent = (/** @type {string} */ path) => (path === '/' ? current === '/' : current === path || current.startsWith(`${path}/`));
+  return html`<div class="kb-shell">
+    <header class="kb-shell__header">
+      <p class="kb-shell__brand">Base de conocimiento <span class="kb-shell__product">Panel de administración</span></p>
+      <div class="kb-shell__user">
+        <span>${userName} <span class="kb-muted">(${userId})</span></span>
+        <${Button} variant="ghost" onClick=${onSignOut}>Salir<//>
+      </div>
+    </header>
+    <nav class="kb-shell__nav" aria-label="Secciones">
+      <ul>
+        ${nav.map(
+          (item) => html`<li key=${item.path}>
+            <a class="kb-shell__link" href=${`#${item.path}`} aria-current=${isCurrent(item.path) ? 'page' : undefined}>${item.label}</a>
+          </li>`,
+        )}
+      </ul>
+    </nav>
+    <main class="kb-shell__main">${children}</main>
+  </div>`;
+}
