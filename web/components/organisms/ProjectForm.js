@@ -1,6 +1,6 @@
 // @ts-check
 import { html, useEffect, useState } from '../../core/html.js';
-import { slugify, validateProject } from '../../core/projects.js';
+import { MAX_PROJECT_NAME, slugify, validateProject } from '../../core/projects.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { Button } from '../atoms/Button.js';
 import { Input } from '../atoms/Input.js';
@@ -77,7 +77,7 @@ export function ProjectForm({ initial, busy, error, fieldErrors = NO_ERRORS, onS
       />
     <//>
     <${Field} id="proyecto-nombre" label="Nombre" error=${errors.nombre}>
-      <${Input} id="proyecto-nombre" value=${values.nombre} onInput=${onInput('nombre')} maxLength=${120} autocomplete="off" invalid=${Boolean(errors.nombre)} describedBy=${describedBy('nombre')} required />
+      <${Input} id="proyecto-nombre" value=${values.nombre} onInput=${onInput('nombre')} maxLength=${MAX_PROJECT_NAME} autocomplete="off" invalid=${Boolean(errors.nombre)} describedBy=${describedBy('nombre')} required />
     <//>
     <${Field} id="proyecto-descripcion" label="Descripción" hint="Qué es y para qué sirve, en una o dos frases." error=${errors.descripcion}>
       <${Textarea}

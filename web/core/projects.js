@@ -21,7 +21,10 @@ export const MODULE_CODE = /^[A-Z0-9]{2,8}$/;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const FAMILY = /^[a-z0-9-]+$/;
 const MAX_DESCRIPTION = 2000;
-const MAX_MODULE_DESCRIPTION = 200_000;
+/** The IDX note's title is «Índice <name>», and a title has up to 120 characters (MAX_PROJECT_NAME in src/service/projects.ts). */
+export const MAX_PROJECT_NAME = 113;
+/** What a section takes when `/config` has not answered yet: `limits.maxBodyBytes` by default. */
+const DEFAULT_MAX_BODY_BYTES = 200 * 1024;
 
 /** The lines of a list, without blanks. @param {string} text */
 function lines(text) {
@@ -60,7 +63,7 @@ export function validateProject(values) {
   const errors = {};
   if (!PROJECT_CODE.test(values.codigo.trim().toUpperCase())) errors.codigo = 'Use de 2 a 8 letras sin tilde o números, como ERP.';
   const name = values.nombre.trim();
-  if (name.length < 3 || name.length > 120) errors.nombre = 'Escriba entre 3 y 120 caracteres.';
+  if (name.length < 3 || name.length > MAX_PROJECT_NAME) errors.nombre = `Escriba entre 3 y ${MAX_PROJECT_NAME} caracteres.`;
   const description = values.descripcion.trim();
   if (description.length < 10 || description.length > MAX_DESCRIPTION) errors.descripcion = `Escriba entre 10 y ${MAX_DESCRIPTION} caracteres.`;
   const slug = values.slug.trim();
@@ -97,17 +100,21 @@ export function moduleValues() {
 }
 
 /**
- * What is wrong in the form of a new module, by field.
+ * What is wrong in the form of a new module, by field. The description is a section: the server counts it
+ * in bytes, up to `maxBodyBytes`.
  * @param {ModuleValues} values
+ * @param {number} [maxBodyBytes]
  * @returns {ModuleErrors}
  */
-export function validateModule(values) {
+export function validateModule(values, maxBodyBytes = DEFAULT_MAX_BODY_BYTES) {
   /** @type {ModuleErrors} */
   const errors = {};
   if (!MODULE_CODE.test(values.codigo.trim().toUpperCase())) errors.codigo = 'Use de 2 a 8 letras sin tilde o números, como CXC.';
   const title = values.titulo.trim();
   if (title.length < 3 || title.length > 120) errors.titulo = 'Escriba entre 3 y 120 caracteres.';
-  if (values.descripcion.trim().length > MAX_MODULE_DESCRIPTION) errors.descripcion = 'La descripción es demasiado larga.';
+  if (new TextEncoder().encode(values.descripcion.trim()).length > maxBodyBytes) {
+    errors.descripcion = `La descripción supera los ${Math.floor(maxBodyBytes / 1024)} KB que admite una sección: acórtela.`;
+  }
   return errors;
 }
 

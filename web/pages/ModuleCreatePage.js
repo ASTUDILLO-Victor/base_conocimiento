@@ -9,31 +9,30 @@ import { shortSha } from '../core/format.js';
 import { html } from '../core/html.js';
 import { moduleValues, PROJECT_CODE, toNewModule } from '../core/projects.js';
 import { navigate } from '../core/router.js';
+import { useApi } from '../hooks/useApi.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
 
 /**
  * @typedef {import('../core/projects.js').ModuleValues} ModuleValues
  * @typedef {import('../hooks/useSubmit.js').Failure} Failure
+ * @typedef {import('../core/types.js').PanelConfig} PanelConfig
  */
 
 /**
- * A module of `project` with the same ID is a problem of the code; one with a very similar title, of the
- * title. Either way the form lists them, to open one instead.
+ * Which field a duplicate of the server is about: the code when it names a module of `project` (its
+ * ID, or its file, which starts with the ID); the title when it lists modules with a similar one. The
+ * form lists those entries, to open one instead.
  * @param {string} project
  */
-function explainFor(project) {
+export function explainFor(project) {
   /** @param {unknown} error @param {Failure} failure @returns {Failure} */
   return (error, failure) => {
     if (!(error instanceof ApiError && error.code === 'POSSIBLE_DUPLICATE')) return failure;
-    // «Ya existe MOD-ERP-CXC» names the module that has the ID; «Hay entradas muy similares…» names none.
-    const sameId = failure.similar.some((item) => item.id.startsWith(`MOD-${project}-`) && error.message.includes(item.id));
-    return {
-      ...failure,
-      fields: sameId
-        ? { codigo: 'Ya hay un módulo con ese código en el proyecto.' }
-        : { titulo: 'Hay módulos con un título muy parecido: revise la lista de arriba.' },
-    };
+    // «Ya existe MOD-ERP-CXC» and «Ya existe el archivo …/MOD-ERP-CXC.md» name the module; «Hay entradas muy similares…» does not.
+    if (error.message.includes(`MOD-${project}-`)) return { ...failure, fields: { codigo: 'Ya hay un módulo con ese código en el proyecto.' } };
+    if (failure.similar.length) return { ...failure, fields: { titulo: 'Hay módulos con un título muy parecido: revise la lista de arriba.' } };
+    return failure;
   };
 }
 
@@ -46,6 +45,8 @@ export function ModuleCreatePage({ params }) {
   const project = params['codigo'] ?? '';
   const known = PROJECT_CODE.test(project);
   const back = { to: `/proyectos/${project}`, label: project || 'Proyecto' };
+  /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
+  const config = useApi(known ? '/config' : null);
   const create = useSubmit(async (/** @type {ModuleValues} */ values) => {
     const result = /** @type {{ id: string, commit: string }} */ (await api.post(`/projects/${project}/modules`, toNewModule(values)));
     showToast({ kind: 'ok', title: 'Módulo creado', detail: `${result.id}, commit ${shortSha(result.commit)}` });
@@ -65,6 +66,7 @@ export function ModuleCreatePage({ params }) {
       error=${create.failure?.error ?? null}
       fieldErrors=${create.failure?.fields}
       similar=${create.failure?.similar}
+      maxBodyBytes=${config.data?.limites.maxBodyBytes}
       onSubmit=${create.submit}
       onCancel=${() => navigate(`/proyectos/${project}`)}
     />

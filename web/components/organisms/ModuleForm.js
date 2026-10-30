@@ -28,11 +28,12 @@ const NO_ERRORS = {};
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
  *   fieldErrors?: Record<string, string>,
  *   similar?: Array<{ id: string, titulo: string }>,
+ *   maxBodyBytes?: number,
  *   onSubmit: (values: ModuleValues) => void,
  *   onCancel: () => void,
  * }} props
  */
-export function ModuleForm({ project, initial, busy, error, fieldErrors = NO_ERRORS, similar = [], onSubmit, onCancel }) {
+export function ModuleForm({ project, initial, busy, error, fieldErrors = NO_ERRORS, similar = [], maxBodyBytes, onSubmit, onCancel }) {
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState(/** @type {ModuleErrors} */ ({}));
   const focusLater = useFocusLater();
@@ -49,7 +50,7 @@ export function ModuleForm({ project, initial, busy, error, fieldErrors = NO_ERR
   const submit = (/** @type {Event} */ event) => {
     event.preventDefault();
     if (busy) return;
-    const found = validateModule(values);
+    const found = validateModule(values, maxBodyBytes);
     setErrors(found);
     const first = ORDER.find((field) => found[field]);
     if (first) focusLater(`modulo-${first}`);

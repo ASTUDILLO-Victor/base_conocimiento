@@ -50,3 +50,28 @@ test('un proyecto no se registra dos veces y solo lo crea el administrador', asy
   await assert.rejects(fx.service.createProject(dev, { ...input, codigo: 'ASM' }), { code: 'FORBIDDEN' });
   await assert.rejects(fx.service.createProject(ADMIN, { ...input, codigo: 'A' }), { code: 'INVALID_ARGUMENT' });
 });
+
+test('cada proyecto tiene su propia carpeta, con un nombre que sirve en las vistas, y un nombre que cabe en el título de su índice', async () => {
+  const input = { codigo: 'ASM', nombre: 'Otro ERP', descripcion: 'ERP de ASM', tecnologias: [], repositorios: [] };
+  const problem = (campo: string) => (error: unknown) => {
+    const problems = (error as { details?: { problemas?: Array<{ campo: string }> } }).details?.problemas ?? [];
+    return problems.some((found) => found.campo === campo);
+  };
+  // The fixture's ERP lives in Proyectos/muranov2-erp: a second project there would mix notes, views and history.
+  await assert.rejects(
+    fx.service.createProject(ADMIN, { ...input, slug: 'muranov2-erp' }),
+    (error: { code: string }) => error.code === 'POSSIBLE_DUPLICATE' && problem('slug')(error),
+  );
+  await assert.rejects(fx.service.createProject(ADMIN, { ...input, nombre: 'muranov2 ERP' }), problem('slug'), 'también la que deriva del nombre');
+  for (const slug of ['../fuera', 'Con-Mayusculas', 'con/barra', 'con"comillas', '-guion']) {
+    await assert.rejects(
+      fx.service.createProject(ADMIN, { ...input, slug }),
+      (error: { code: string }) => error.code === 'INVALID_ARGUMENT' && problem('slug')(error),
+      slug,
+    );
+  }
+  await assert.rejects(fx.service.createProject(ADMIN, { ...input, nombre: 'n'.repeat(114) }), problem('nombre'), '«Índice » + 114 pasa de 120');
+  await assert.rejects(fx.service.createProject(ADMIN, { ...input, codigo: 'ERP' }), problem('codigo'));
+  const created = await fx.service.createProject(ADMIN, { ...input, nombre: 'n'.repeat(113) });
+  assert.equal(created.id, 'PRY-ASM', 'con 113 caracteres el índice queda en 120');
+});

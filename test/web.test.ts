@@ -956,6 +956,43 @@ test('el formulario de proyectos aplica las reglas del servidor, y lo que envía
   );
 });
 
+test('un proyecto que el servidor rechaza por su carpeta o su nombre lo marca en el campo, y un módulo repetido en el suyo', async () => {
+  const projects = await webModule<
+    ProjectsModule & { MAX_PROJECT_NAME: number; validateModule(values: object, maxBodyBytes?: number): Record<string, string> }
+  >('core/projects.js');
+  const { MAX_PROJECT_NAME } = await import('../src/service/projects.ts');
+  assert.equal(projects.MAX_PROJECT_NAME, MAX_PROJECT_NAME);
+  const { ApiError, fieldErrors } = await webModule<ErrorsModule>('core/errors.js');
+  const values = { ...projects.projectValues(), codigo: 'OTR', descripcion: 'Otro proyecto de prueba.' };
+  assert.deepEqual(projects.validateProject({ ...values, nombre: 'n'.repeat(MAX_PROJECT_NAME) }), {});
+  assert.ok(projects.validateProject({ ...values, nombre: 'n'.repeat(MAX_PROJECT_NAME + 1) }).nombre);
+
+  const sameFolder = await callApi('POST', '/projects', projects.toNewProject({ ...values, nombre: 'Otro', slug: 'muranov2-erp' }));
+  assert.equal(sameFolder.status, 409);
+  const fields = fieldErrors(new ApiError(409, 'POSSIBLE_DUPLICATE', 'carpeta', sameFolder.body.error?.details));
+  assert.deepEqual(Object.keys(fields), ['slug'], 'la carpeta repetida cae en el campo «Carpeta»');
+
+  assert.deepEqual(
+    projects.validateModule({ codigo: 'CLI', titulo: 'Clientes', descripcion: 'á'.repeat(150_000) }, 200 * 1024).descripcion !== undefined,
+    true,
+    '150 000 «á» son 300 000 bytes',
+  );
+  assert.deepEqual(projects.validateModule({ codigo: 'CLI', titulo: 'Clientes', descripcion: 'a'.repeat(150_000) }, 200 * 1024), {});
+
+  const { explainFor } = await webModule<{
+    explainFor(
+      project: string,
+    ): (error: unknown, failure: { error: object; fields: Record<string, string>; similar: Array<{ id: string }> }) => { fields: Record<string, string> };
+  }>('pages/ModuleCreatePage.js');
+  const explain = explainFor('ERP');
+  const failure = { error: {}, fields: {}, similar: [] as Array<{ id: string }> };
+  const file = new ApiError(409, 'POSSIBLE_DUPLICATE', 'Ya existe el archivo Proyectos/x/Modulos/tes/MOD-ERP-TES.md');
+  assert.deepEqual(Object.keys(explain(file, failure).fields), ['codigo'], 'el archivo empieza con el ID: es el código');
+  const similar = new ApiError(409, 'POSSIBLE_DUPLICATE', 'Hay entradas muy similares a esta');
+  assert.deepEqual(Object.keys(explain(similar, { ...failure, similar: [{ id: 'MOD-ERP-CXC' }] }).fields), ['titulo']);
+  assert.deepEqual(explain(similar, failure).fields, {}, 'sin lista ni ID, no culpa a ningún campo');
+});
+
 // ---------------------------------------------------------------- proposals and verification (F7)
 
 interface ProposalsModule {

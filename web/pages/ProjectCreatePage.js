@@ -17,10 +17,14 @@ import { showToast } from '../hooks/useToast.js';
 
 const BACK = { to: '/proyectos', label: 'Proyectos' };
 
-/** A project with the same code: the problem is the code. @param {unknown} error @param {Failure} failure */
+/**
+ * The server names the field of a repeated code or folder (`details.problemas`); the title says which.
+ * @param {unknown} error
+ * @param {Failure} failure
+ */
 function explain(error, failure) {
   if (!(error instanceof ApiError && error.code === 'POSSIBLE_DUPLICATE')) return failure;
-  return { ...failure, error: { ...failure.error, title: 'El proyecto ya existe' }, fields: { codigo: 'Ya hay un proyecto con ese código.' } };
+  return { ...failure, error: { ...failure.error, title: failure.fields['slug'] ? 'La carpeta ya es de otro proyecto' : 'El proyecto ya existe' } };
 }
 
 /** Registering a project: its PRY note and its IDX note with the views, in one commit. */

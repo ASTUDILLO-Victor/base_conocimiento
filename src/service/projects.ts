@@ -4,7 +4,7 @@ import { serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import type { Frontmatter } from '../knowledge/types.ts';
 import { projectIndexBody } from '../knowledge/views.ts';
-import { fileNameFor, folderFor } from '../knowledge/layout.ts';
+import { fileNameFor, folderFor, projectSlugOf } from '../knowledge/layout.ts';
 import { assertValid, baseFrontmatter, projectOrThrow, requireRole, writeAndCommit, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { byId, summary } from './summaries.ts';
@@ -21,14 +21,43 @@ export interface ProjectInput {
   secciones?: Record<string, string>;
 }
 
-/** Registers a project: its PRY note and its IDX note with the Bases views, in one commit. Administrator only. */
+/** A folder under `Proyectos/` as `slugify` writes it: it also goes into the filters of the Bases views. */
+const PROJECT_FOLDER = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const INDEX_TITLE = 'Índice ';
+/** The longest project name: the IDX note's title is «Índice <name>», and a title has up to 120 characters. */
+export const MAX_PROJECT_NAME = 120 - INDEX_TITLE.length;
+
+/** A problem with one value of the request, named as the field the API takes (`details.problemas`). */
+function fieldProblem(code: 'INVALID_ARGUMENT' | 'POSSIBLE_DUPLICATE', message: string, campo: string, mensaje: string): KbError {
+  return new KbError(code, message, { problemas: [{ campo, mensaje }] });
+}
+
+/**
+ * Registers a project: its PRY note and its IDX note with the Bases views, in one commit. Administrator
+ * only. Its folder must be its own: two projects in one folder would mix their notes, views and history.
+ */
 export function createProject(ctx: ServiceContext, actor: Actor, input: ProjectInput) {
   return trackOperation(ctx, actor, 'crear_proyecto', 'write', async () => {
     requireRole(actor, 'admin');
     const code = input.codigo.toUpperCase();
     if (!PROJECT_CODE.test(code)) throw new KbError('INVALID_ARGUMENT', 'El código debe tener 2-8 letras mayúsculas o números');
-    if (ctx.deps.index.projectEntry(code)) throw new KbError('POSSIBLE_DUPLICATE', `El proyecto ${code} ya existe`);
+    if (ctx.deps.index.projectEntry(code)) {
+      throw fieldProblem('POSSIBLE_DUPLICATE', `El proyecto ${code} ya existe`, 'codigo', 'Ya hay un proyecto con ese código.');
+    }
+    if (input.nombre.trim().length > MAX_PROJECT_NAME) {
+      const message = `El nombre tiene hasta ${MAX_PROJECT_NAME} caracteres: el índice del proyecto lo lleva en su título`;
+      throw fieldProblem('INVALID_ARGUMENT', message, 'nombre', `Escriba hasta ${MAX_PROJECT_NAME} caracteres.`);
+    }
     const slug = input.slug ?? slugify(input.nombre);
+    if (!PROJECT_FOLDER.test(slug) || slug.length > 60) {
+      const message = `La carpeta "${slug}" no es válida: use minúsculas, números y guiones`;
+      throw fieldProblem('INVALID_ARGUMENT', message, 'slug', 'Use minúsculas sin tilde, números y guiones, hasta 60 caracteres.');
+    }
+    const owner = ctx.deps.index.list({ types: ['proyecto'] }).find((project) => projectSlugOf(project).toLowerCase() === slug);
+    if (owner) {
+      const message = `La carpeta Proyectos/${slug} ya es del proyecto ${owner.projectCode}`;
+      throw fieldProblem('POSSIBLE_DUPLICATE', message, 'slug', `Esa carpeta ya es de ${owner.projectCode}: elija otra.`);
+    }
     const id = `PRY-${code}`;
     const frontmatter: Frontmatter = {
       ...baseFrontmatter(ctx, actor, 'proyecto', id, input.nombre, undefined, 'humano'),
@@ -45,7 +74,7 @@ export function createProject(ctx: ServiceContext, actor: Actor, input: ProjectI
     assertValid(ctx, projectPath, projectNote);
     const indexId = `IDX-${code}`;
     const indexNote: ParsedNote = {
-      frontmatter: { ...baseFrontmatter(ctx, actor, 'indice', indexId, `Índice ${input.nombre}`, code, 'humano') },
+      frontmatter: { ...baseFrontmatter(ctx, actor, 'indice', indexId, `${INDEX_TITLE}${input.nombre}`, code, 'humano') },
       body: projectIndexBody(input.nombre, slug),
     };
     const indexPath = `${folderFor({ type: 'indice', projectSlug: slug })}/${fileNameFor('indice', indexId, '')}`;
