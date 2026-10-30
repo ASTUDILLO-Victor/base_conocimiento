@@ -17,7 +17,7 @@ fecha: 2026-10-28
 | 1 | Vault principal organizado por proyectos | `estructura-vault.md` §2, ADR-001 | 3 | vault creado en el servidor; `kb validate` limpio |
 | 2 | Proyectos con módulos y opciones documentados | fichas PRY/MOD/OPC; módulos del código (`murano/application/modules/*`) con `origen: codigo` | 3 | piloto `muranov2-erp` con módulos y opciones |
 | 3 | Fixes, funcionalidades y opciones nuevas diferenciados | tipos `fix`, `funcionalidad`, `opcion-nueva` con esquema y carpeta propios | 3 | esquema + validador; vistas Bases por tipo |
-| 4 | Contribuciones por usuario autenticado | autoría = usuario del token en cada commit (ADR-005); vista `Contribuciones.md` | 4 | `get_change_history` filtrado por autor |
+| 4 | Contribuciones por usuario autenticado | autoría = usuario verificado en cada commit: el del token por MCP, un administrador registrado en la CLI (ADR-005); vista `Contribuciones.md` | 4 | `get_change_history` filtrado por autor |
 | 5 | Carpeta `doc/` por proyecto | `estructura-vault.md` §2; tipo `documento` con sha256; `kb doc registrar` | 3 | plantilla + validador (hash y ruta) |
 | 6 | Enlaces y metadatos coherentes | frontmatter + JSON Schema, wikilinks, validación de enlaces | 3 | `kb validate` / `audit_vault` sin enlaces rotos |
 | 7 | Migración de Engram validada antes de retirarlo | `mapeo-engram.md`, ADR-009, ADR-011 | 3 (prueba) / 5 | conciliación al 100 %, revisión, simulacro de restauración |
