@@ -1,4 +1,5 @@
 import { createHash, randomInt } from 'node:crypto';
+import { stripAccents } from './text.ts';
 import { ID_PREFIX, type EntryType } from './types.ts';
 
 const SUFFIX_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -39,10 +40,6 @@ export function isoDate(date: Date): string {
 
 export function recordId(type: EntryType, projectCode: string, date: Date, suffix = randomSuffix()): string {
   return `${ID_PREFIX[type]}-${projectCode}-${compactDate(date)}-${suffix}`;
-}
-
-function stripAccents(text: string): string {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '');
 }
 
 /** Lowercase kebab-case ASCII slug for file and folder names. */

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { canAccessProject, hasRole, type Actor, type Role } from '../access/roles.ts';
 import type { KbConfig } from '../config.ts';
 import { isoDate, PROJECT_CODE } from '../knowledge/ids.ts';
-import { serializeNote, wikilink, type ParsedNote } from '../knowledge/note.ts';
+import { noteName, serializeNote, wikilink, type ParsedNote } from '../knowledge/note.ts';
 import { classifyChange } from '../knowledge/sensitivity.ts';
 import type { Entry, EntryType, Frontmatter } from '../knowledge/types.ts';
 import { validateNote, type ValidationIssue } from '../knowledge/validation.ts';
@@ -137,7 +137,7 @@ export function linkTo(ctx: ServiceContext, actor: Actor, id: string, expectedTy
   if (expectedTypes && !expectedTypes.includes(target.type)) {
     throw new KbError('INVALID_ARGUMENT', `${id} debe ser de tipo ${expectedTypes.join(' o ')}`);
   }
-  return wikilink(target.path.split('/').pop()!.replace(/\.md$/, ''), target.title);
+  return wikilink(noteName(target.path), target.title);
 }
 
 export function baseFrontmatter(ctx: ServiceContext, actor: Actor, type: EntryType, id: string, title: string, projectCode: string | undefined, origin: string): Frontmatter {

@@ -1,4 +1,5 @@
 import { parse, stringify } from 'yaml';
+import { stripAccents } from './text.ts';
 import type { Frontmatter } from './types.ts';
 
 const FRONTMATTER_BLOCK = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/;
@@ -48,11 +49,7 @@ export interface Section {
 }
 
 export function normalizeTitle(title: string): string {
-  return title
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .trim()
-    .toLowerCase();
+  return stripAccents(title).trim().toLowerCase();
 }
 
 export function listSections(body: string): Section[] {
@@ -145,13 +142,20 @@ export function linksFromFrontmatter(frontmatter: Frontmatter): string[] {
   return links;
 }
 
-/**
- * Points every wikilink to the note named `from` at the note named `to`, keeping heading and alias.
- * A link names a note the way the index resolves it: last path segment, without `.md`, in any case.
- */
+/** The note a path or a link target names: its last segment, without `.md`. */
+export function noteName(target: string): string {
+  return target.split('/').pop()!.replace(/\.md$/, '');
+}
+
+/** How a link finds its note: by note name, in any case. */
+export function linkKey(target: string): string {
+  return noteName(target).toLowerCase();
+}
+
+/** Points every wikilink to the note named `from` at the note named `to`, keeping heading and alias. */
 export function relink(text: string, from: string, to: string): string {
   return text.replace(/\[\[([^[\]|#]+)((?:#[^[\]|]*)?(?:\|[^[\]]*)?)\]\]/g, (link, target: string, rest: string) =>
-    target.trim().split('/').pop()!.replace(/\.md$/, '').toLowerCase() === from.toLowerCase() ? `[[${to}${rest}]]` : link,
+    linkKey(target.trim()) === linkKey(from) ? `[[${to}${rest}]]` : link,
   );
 }
 

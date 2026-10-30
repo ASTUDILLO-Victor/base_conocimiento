@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { scanSecrets } from './secrets.ts';
+import { WINDOWS_RESERVED } from './text.ts';
 import type { Entry } from './types.ts';
 
 /** Vault path of a document's attachment: `archivo` is relative to the folder that owns `doc/`. */
@@ -121,7 +122,7 @@ export function attachmentFileName(fileName: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[. ]+$/, '');
-  const safeStem = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem) || !stem ? `documento-${stem || 'sin-nombre'}` : stem;
+  const safeStem = WINDOWS_RESERVED.test(stem) || !stem ? `documento-${stem || 'sin-nombre'}` : stem;
   return extension ? `${safeStem.slice(0, 100)}.${extension}` : safeStem.slice(0, 100);
 }
 

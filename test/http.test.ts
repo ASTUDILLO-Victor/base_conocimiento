@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { request, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
@@ -6,6 +7,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
 import { createHttpApp } from '../src/mcp/http.ts';
+import { RULES } from '../src/mcp/texts.ts';
 import { createFixture, type Fixture } from './helpers.ts';
 
 let fx: Fixture;
@@ -74,6 +76,13 @@ after(async () => {
   await Promise.allSettled(clients.map((client) => client.close()));
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await fx.cleanup();
+});
+
+test('al conectarse, el agente recibe la versión de package.json y las reglas de la base', async () => {
+  const client = await connect(tokens['lector']!);
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+  assert.deepEqual(client.getServerVersion(), { name: 'kb', version });
+  for (const rule of RULES) assert.ok(client.getInstructions()?.includes(rule), rule);
 });
 
 test('un lector solo ve las herramientas de lectura', async () => {

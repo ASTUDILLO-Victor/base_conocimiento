@@ -5,6 +5,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import { attachmentFileName, inspectDocument, titleFromFileName } from '../src/knowledge/documents.ts';
+import { relativePathIssues } from '../src/vault/paths.ts';
 import { actor, ADMIN, createFixture, openService, unreliableGit, type Fixture } from './helpers.ts';
 
 const run = promisify(execFile);
@@ -45,6 +46,9 @@ test('solo se aceptan formatos permitidos, sin macros y con contenido que coinci
 
   assert.equal(attachmentFileName('C:\\Descargas\\Plan: pruebas?.xlsx'), 'Plan- pruebas-.xlsx');
   assert.equal(attachmentFileName('CON.pdf'), 'documento-CON.pdf');
+  // Windows reserves "con" followed by any extension, so the vault's path guard would refuse "con.v2.pdf".
+  assert.equal(attachmentFileName('con.v2.pdf'), 'documento-con.v2.pdf');
+  assert.deepEqual(relativePathIssues(`Proyectos/erp/doc/${attachmentFileName('con.v2.pdf')}`), []);
   assert.equal(titleFromFileName('Manual_de_usuario  v2.docx'), 'Manual de usuario v2');
 });
 

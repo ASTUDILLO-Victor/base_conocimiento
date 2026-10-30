@@ -1,10 +1,10 @@
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { WINDOWS_RESERVED } from '../knowledge/text.ts';
 
 /** Guard for paths on disk: no traversal, no absolute or UNC paths, no names Windows reserves, no symlinks out. */
 
 export const MAX_RELATIVE_PATH = 180;
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 const INVALID_CHARS = /[<>:"|?*\\\u0000-\u001f]/;
 
 export class PathError extends Error {}

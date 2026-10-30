@@ -1,5 +1,6 @@
 import MiniSearch from 'minisearch';
-import { linkTarget } from '../knowledge/note.ts';
+import { linkKey, linkTarget } from '../knowledge/note.ts';
+import { stripAccents } from '../knowledge/text.ts';
 import type { Entry, EntryType } from '../knowledge/types.ts';
 
 export interface EntryFilter {
@@ -28,10 +29,7 @@ interface IndexedDocument {
 }
 
 function normalizeTerm(term: string): string {
-  return term
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase();
+  return stripAccents(term).toLowerCase();
 }
 
 function stringList(value: unknown): string[] {
@@ -101,7 +99,7 @@ export class KnowledgeIndex {
     if (!known.includes(entry.path)) this.paths.set(entry.id, [...known, entry.path]);
     this.entries.set(entry.id, entry);
     this.names.set(entry.id.toLowerCase(), entry.id);
-    this.names.set(entry.path.split('/').pop()!.replace(/\.md$/, '').toLowerCase(), entry.id);
+    this.names.set(linkKey(entry.path), entry.id);
     const document: IndexedDocument = {
       id: entry.id,
       title: entry.title,
@@ -117,7 +115,7 @@ export class KnowledgeIndex {
     const remaining = (this.paths.get(id) ?? []).filter((candidate) => candidate !== relativePath);
     if (remaining.length) this.paths.set(id, remaining);
     else this.paths.delete(id);
-    this.names.delete(relativePath.split('/').pop()!.replace(/\.md$/, '').toLowerCase());
+    this.names.delete(linkKey(relativePath));
   }
 
   private relinkAll(): void {
@@ -149,8 +147,7 @@ export class KnowledgeIndex {
   }
 
   resolveLink(target: string): string | undefined {
-    const name = target.split('/').pop()!.replace(/\.md$/, '').toLowerCase();
-    return this.names.get(name);
+    return this.names.get(linkKey(target));
   }
 
   outgoing(id: string): string[] {

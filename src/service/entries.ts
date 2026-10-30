@@ -11,6 +11,7 @@ import {
   type ParsedNote,
 } from '../knowledge/note.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
+import { stripAccents } from '../knowledge/text.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { CHANGE_TYPES, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
 import { moduleViews } from '../knowledge/views.ts';
@@ -83,9 +84,7 @@ const MAX_RESPONSE_CHARS = 60_000;
 
 function tokens(text: string): Set<string> {
   return new Set(
-    text
-      .normalize('NFD')
-      .replace(/\p{Diacritic}/gu, '')
+    stripAccents(text)
       .toLowerCase()
       .split(/[^a-z0-9]+/)
       .filter((token) => token.length > 2 && !STOPWORDS.has(token)),

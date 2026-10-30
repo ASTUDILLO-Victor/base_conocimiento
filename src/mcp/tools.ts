@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { hasRole, type Actor } from '../access/roles.ts';
@@ -7,7 +8,8 @@ import { KbError } from '../service/errors.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { HINTS, INSTRUCTIONS, UNTRUSTED } from './texts.ts';
 
-export const SERVER_VERSION = '0.1.0';
+/** The version in package.json, the one place it is set; `src/mcp/` and `dist/mcp/` are both two levels below it. */
+export const SERVER_VERSION = (JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 const SECTION_GUIDE = AGENT_CREATABLE_TYPES.map((type) => `${type}: ${SECTIONS[type].join(', ')}`).join('; ');
 
