@@ -19,7 +19,7 @@ después se borre (secretos, borradores).
 ## Decisión
 - Fuente: **el snapshot SQLite del respaldo** (solo lectura), nunca la base viva.
 - IDs **deterministas** (hash de máquina + id de Engram): la migración es repetible y no colisiona entre equipos.
-- **Staging** fuera del vault → escaneo estricto de secretos → `kb validate` → revisión humana →
+- **Staging** fuera del vault → escaneo estricto de secretos → `kb validar` → revisión humana →
   importación en el vault del servidor (`kb migrate engram --aplicar`) con **un commit por proyecto**,
   reversible con `git revert`.
 - Conciliación obligatoria: migradas + excluidas = total, por proyecto y tipo.

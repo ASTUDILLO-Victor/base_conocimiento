@@ -93,7 +93,7 @@ observación con scope `personal` y los proyectos marcados como "excluir" en §3
    El staging es **local, fuera del repo** compartido. La herramienta genera las notas, `informe-conciliacion.md`,
    `exclusiones.csv` y `cola-revision.md`.
 3. **Escaneo de secretos estricto** sobre el staging. Lo que da positivo va a cuarentena y no se migra hasta revisarlo.
-4. **Validación**: `kb validate` sobre el staging (esquema, IDs únicos, enlaces).
+4. **Validación**: `kb validar` sobre el staging (esquema, IDs únicos, enlaces).
 5. **Revisión humana**: el 100 % de la cola de revisión (conflictos, relaciones pendientes, `manual`
    sin título) + un muestreo del 10 % por tipo.
 6. **Importación**: `kb migrate engram --aplicar` copia las notas aprobadas al vault del servidor

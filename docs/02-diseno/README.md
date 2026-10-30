@@ -50,18 +50,25 @@ fecha: 2026-10-28
 | 6 | Confirmar que este requerimiento reemplaza al spec previo ("no reemplazar Engram") | propuesto: sí (ADR-011) |
 | 7 | Revisores (personas reales) | pendiente |
 
-## 4. Avance (2026-10-28)
+## 4. Avance (2026-10-30)
 
 **Hecho en esta máquina, que hace de servidor**:
-- `kb-mcp` v0.1.0 con las 13 herramientas por rol, HTTP con token, stdio de desarrollo, auditoría
-  encadenada, observador de ediciones manuales y CLI (`init`, `proyecto crear`, `usuarios`,
-  `validar`, `serve`, `stdio`, `auditoria verificar`).
-- 23 pruebas automáticas en verde (dominio, rutas, servicio con git real, HTTP de punta a punta).
-- Vault `BaseConocimiento/` inicializado con plantillas, políticas y la ficha piloto `PRY-ERP`;
-  configuración del servidor en `kb-servidor/`.
-- Prueba de humo del servidor real: `/healthz` OK, sin token → 401, un lector ve solo las herramientas de lectura.
-
+- `kb-mcp` v0.1.0: 13 herramientas MCP por rol; HTTP con token, límites por dirección IP y por usuario
+  y `Host`/`Origin` verificados; stdio de desarrollo; auditoría encadenada con el mismo `request_id`
+  que el commit; sondeo de ediciones manuales con período de calma.
+- CLI `kb`: `init`, `proyecto crear`, `modulo crear`, `doc registrar|actualizar`,
+  `usuarios crear|listar|revocar|renovar`, `reparar identidad`, `validar`, `serve`, `stdio` y
+  `auditoria verificar`. Cada comando corre como un administrador activo registrado (ADR-005).
+- La CLI, el MCP y el futuro panel llaman a los mismos casos de uso (ADR-014).
+- Calidad: `npm run check` = tipado estricto de `src/`, `test/` y `scripts/`, Biome y las pruebas
+  automáticas (dominio, servicio con git real, HTTP de punta a punta y la CLI como proceso).
+- Vault `BaseConocimiento/` con `PRY-ERP`, `IDX-ERP`, 3 módulos, 3 documentos PDF y una opción de
+  prueba; configuración del servidor en `kb-servidor/`.
 - Documentos: `kb doc registrar` / `kb doc actualizar`, por proyecto o por módulo (ADR-010).
+
+**Hoja de ruta (aprobada el 2026-10-29)**: correcciones (A), casos de uso compartidos (B) e identidad
+de la CLI (C), hechas; calidad y documentación (D), en curso; después, el panel de administración (F,
+ADR-015). En paralelo: pruebas reales, migración de Engram y despliegue.
 
 **Decisión del usuario (2026-10-28)**: las fichas de módulos y opciones **no se generan desde el
 código**; las crean los desarrolladores por MCP a medida que trabajan (base orgánica).
@@ -73,7 +80,16 @@ solo commit `kb(reparar)` y borró `_Usuarios/administrador/`. Las líneas de au
 conservan `user: administrador` y los commits viejos conservan el autor «Administrador KB»: la
 cadena de auditoría y el historial no se reescriben.
 
+**`MOD-COD` en la auditoría (2026-10-28)**: la línea de la edición manual del commit `85e1c5b` del
+vault lista el ID `MOD-COD`, que no es una entrada: es el ID de ejemplo de la plantilla
+`_Sistema/Plantillas/modulo.md`. La primera versión de la sincronización manual tomaba como entrada
+cualquier `.md` modificado; desde el commit `60593d3` de `kb-mcp` ignora `_Sistema/`, igual que la
+carga del vault. La línea se conserva.
+
 **Pendiente**:
-- Prueba real del flujo orgánico: Claude Code de desarrolladores conectado al servidor.
-- `kb migrate engram`: migración de prueba con conciliación (Engram y `docs-knowledge` locales).
-- Despliegue en el servidor real (Fase 5).
+- Prueba real del flujo orgánico con un compañero (pruebas 5 y 6 de la guía): necesita la autorización
+  de TI para abrir el puerto, o que el compañero use esta máquina con su token.
+- `kb migrate engram`: migración de prueba con conciliación, desde el respaldo cifrado (Engram y
+  `docs-knowledge`).
+- Despliegue en el servidor real y retiro de Engram (Fase 5), con aprobación explícita.
+- Panel de administración (Fase F).

@@ -66,14 +66,16 @@ fecha: 2026-10-28
 
 ## 4. Escritura y concurrencia
 
-- `kb-mcp` es el **único escritor** de los agentes y serializa las escrituras con un mutex.
+- `kb-mcp` es el **único escritor** de los agentes y serializa sus escrituras con un mutex. La CLI del
+  administrador escribe desde otro proceso, con los mismos casos de uso (ADR-014).
 - **Concurrencia optimista**: cada lectura devuelve `version` (hash del contenido). Toda
   actualización exige `expected_version`; si el archivo cambió (otro desarrollador o el
   administrador) → `VERSION_CONFLICT` con la versión actual. Nunca hay sobrescritura silenciosa.
 - Cada escritura: validación → escaneo de secretos → escritura atómica (temporal + renombrado) →
-  **commit** con autor = usuario del token → auditoría (solo después del commit).
-- **Ediciones del administrador en Obsidian**: un observador de archivos las detecta, espera unos
-  segundos sin cambios y hace commit con autor = administrador. Así nada queda fuera del historial.
+  **commit** con autor = usuario verificado (ADR-005) → auditoría (solo después del commit).
+- **Ediciones del administrador en Obsidian**: el sondeo las detecta (cada `watchIntervalSeconds`,
+  10 s), espera a que pasen `quietSeconds` (20 s) sin cambios y hace commit con el autor de
+  `manualAuthor`; la auditoría las registra como `user: servidor`. Así nada queda fuera del historial.
 - Si el administrador y un agente tocan la misma nota a la vez, ambas versiones quedan en el
   historial y se puede restaurar cualquiera (riesgo bajo: el administrador edita poco y a mano).
 
@@ -83,7 +85,7 @@ fecha: 2026-10-28
 2. El desarrollador guarda el token en una variable de entorno de usuario o en el Administrador de credenciales de Windows.
 3. Registra el servidor en Claude Code (scope de usuario), con transporte HTTP y cabecera
    `Authorization: Bearer <token>`. No instala nada más.
-4. Permisos `ask` para `create_entry`, `update_entry` y `propose_change`.
+4. Permisos `ask` para `create_entry`, `update_entry`, `propose_change`, `review_proposal` y `restore_version`.
 5. Regla en los `CLAUDE.md` de los repos (reemplaza las de Engram): consultar la KB antes de
    investigar y registrar lo resuelto al cerrar cada tarea.
 
@@ -96,7 +98,7 @@ OpenCode, si sigue en uso, se conecta igual.
 | Vault + historial | `git bundle create --all` + sha256 hacia la ubicación de respaldo | nocturna (tarea programada) |
 | Configuración de `kb-mcp` (usuarios, política) | copia cifrada | nocturna |
 | Auditoría | copia del JSONL + cabeza de la cadena de hash | nocturna |
-| Simulacro | restaurar el bundle en una carpeta limpia, `kb validate`, comparar conteos y levantar `kb-mcp` sobre la copia | mensual y antes del retiro de Engram |
+| Simulacro | restaurar el bundle en una carpeta limpia, `kb validar`, comparar conteos y levantar `kb-mcp` sobre la copia | mensual y antes del retiro de Engram |
 
 El servidor es un punto único: **el respaldo fuera del servidor es obligatorio**.
 

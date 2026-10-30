@@ -29,8 +29,8 @@ BaseConocimiento/
 ├── _Propuestas/                   ← PRP-… (cambios sensibles pendientes de revisión)
 ├── _Sistema/                      ← solo el administrador; el MCP nunca escribe aquí
 │   ├── Plantillas/                ← una plantilla por tipo (§6)
-│   ├── Politicas/                 ← contribución, seguridad, confidencialidad, nomenclatura
-│   └── Configuracion/             ← kb.yaml (versión de esquema, proyectos, vocabularios)
+│   ├── Politicas/                 ← contribución y seguridad (confidencialidad y nomenclatura: pendientes)
+│   └── Configuracion/             ← kb.yaml (hoy solo version_esquema; proyectos y vocabularios: pendientes)
 ├── _Usuarios/
 │   └── <usuario>/
 │       ├── USR-<usuario>.md       ← perfil (solo usuarios reales confirmados)
@@ -60,7 +60,7 @@ BaseConocimiento/
 | Cambio | Motivo |
 |---|---|
 | Sin `Modulos/*/Historial/` | El historial sale de Git (`get_change_history`) y de los cambios que enlazan el módulo en `afecta:`. Una carpeta de historial duplicaría información |
-| Sin `Proyectos/*/Usuarios/` | La autoría verdadera está en el historial (commits con el usuario del token); el equipo se declara en la ficha (`responsables`). Evita duplicar documentos por usuario |
+| Sin `Proyectos/*/Usuarios/` | La autoría verdadera está en el historial (commits con el usuario verificado, ADR-005); el equipo se declara en la ficha (`responsables`). Evita duplicar documentos por usuario |
 | `_Propuestas/` | Cola visible en Obsidian de los cambios sensibles pendientes de revisión |
 | `Arquitectura/Decisiones/` y `Conocimiento/` | Hacen falta para recibir lo que hoy guarda Engram (decisiones, patrones, hallazgos) |
 | Archivos nombrados por ID | `Proyecto.md` o `Modulo.md` repetidos en cada carpeta generan enlaces ambiguos en Obsidian. El ID es único y estable |
@@ -87,7 +87,7 @@ BaseConocimiento/
 | usuario | `USR-<usuario>` | `USR-vastudillo.md` |
 | fix, funcionalidad, opcion-nueva, decision, conocimiento, documento | `<FIX\|FUN\|ONV\|DEC\|CON\|DOC>-<COD>-<AAAAMMDD>-<XXXX>` | `FIX-ERP-20261028-7K3Q nota-credito-duplicada.md` |
 
-- `XXXX` = 4 caracteres `[0-9A-Z]`: aleatorio cuando crea el MCP o `kb new`, y `HHmm` cuando una
+- `XXXX` = 4 caracteres `[0-9A-Z]`: aleatorio cuando crea el servidor (MCP o CLI), y `HHmm` cuando una
   persona usa la plantilla de Obsidian (`{{time:HHmm}}`). Ningún escritor necesita coordinarse con otro.
 - Los registros migrados usan un sufijo **determinista** (hash de máquina de origen + id de Engram),
   así que repetir la migración produce los mismos IDs.
@@ -99,7 +99,7 @@ BaseConocimiento/
 
 ## 5. Metadatos (frontmatter YAML)
 
-Los esquemas formales están en `esquemas/frontmatter.schema.json`. Las fechas van en ISO `AAAA-MM-DD`
+Los esquemas formales están en `policy/frontmatter.schema.json`, en el repositorio de `kb-mcp`. Las fechas van en ISO `AAAA-MM-DD`
 y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como enlaces).
 
 **Campos comunes (todos los tipos)**
@@ -114,10 +114,10 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 | `estado` | sí | `borrador`, `vigente`, `obsoleto`, `archivado` (los cambios tienen su propio ciclo, ver abajo) |
 | `origen` | sí | `humano`, `ia`, `codigo`, `migracion-engram`, `migracion-docs` |
 | `verificacion` | sí | `pendiente`, `verificado`, `no-verificable` |
-| `verificado_por`, `fecha_verificacion` | si `verificado` | enlace `USR-…` (persona, nunca IA) |
+| `verificado_por`, `fecha_verificacion` | si `verificado` | enlace `USR-…` (persona, nunca IA) y fecha; los escribe el servidor |
 | `confidencialidad` | sí | `interna` en este repo (`restringida` solo en el repo restringido) |
 | `creado`, `actualizado` | sí | fechas |
-| `creado_por`, `actualizado_por` | sí | enlace `USR-…` o `desconocido` (lo completa el MCP con el usuario del token; la fuente de verdad es el historial) |
+| `creado_por`, `actualizado_por` | sí | enlace `USR-…` o `desconocido`; lo completa el servidor con el usuario verificado (token por MCP, administrador registrado en la CLI; ADR-005). La fuente de verdad es el historial |
 | `relacionados`, `reemplaza` | no | listas de enlaces |
 | `fuentes` | no (recomendado) | evidencia: `repo:<repo>@<commit>:<ruta>#L10-L40`, `redmine:#25424`, `engram:<id>`, `doc:<DOC-id>` |
 | `tags` | no | vocabulario controlado en `_Sistema/Configuracion/kb.yaml` |
@@ -136,7 +136,7 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 | funcionalidad | `estado_cambio`, `afecta[]`, `responsable`, `referencias[]` + cumplimiento | Necesidad · Descripción funcional · Diseño e implementación · Reglas de negocio · Pruebas y validaciones |
 | opcion-nueva | `opcion` (enlace a OPC), `modulo`, `roles[]`, `responsable`, `fecha_creacion` + cumplimiento | Propósito · Dependencias · Archivos relacionados (el comportamiento vive en la ficha OPC) |
 | documento | `archivo` (ruta relativa en `doc/`), `formato`, `version`, `sha256`, `tamano_bytes`, `fecha_documento`, `afecta[]` | Resumen · Notas de versión |
-| usuario | `usuario` (el mismo del token de `kb-mcp`), `nombre`, `rol`, `proyectos[]` | — |
+| usuario | `usuario` (el mismo de `usuarios.json`), `nombre`, `rol`; los proyectos permitidos viven solo en `usuarios.json` | — |
 | propuesta | `estado_propuesta` (pendiente, aprobada, rechazada), `entrada`, `tipo_cambio`, `version_base`, `solicitante`, `revisado_por`, `fecha_revision` | Motivo · Cambio propuesto · Resolución |
 
 **Cumplimiento** (reutilizado de las specs de hipocampo): `datos_personales`, `datos_pago`,
@@ -155,8 +155,9 @@ listan los cambios que la afectan.
 Una por tipo, para el plugin core *Plantillas* (sin Templater, porque ejecuta JS). Variables:
 `{{date:YYYY-MM-DD}}`, `{{date:YYYYMMDD}}`, `{{time:HHmm}}`, `{{title}}`. Se reutiliza el formato ADR
 y de specs de hipocampo (`guarda/metodologia-specs`) y el formato de bug del paso 11 de los
-`CLAUDE.md` de V2, alineado con 3.3-A. La CLI `kb new <tipo> --proyecto <COD>` genera la nota con ID
-y ruta correctos para quien no use el MCP.
+`CLAUDE.md` de V2, alineado con 3.3-A. Quien no usa el MCP crea la nota con la plantilla en Obsidian
+(el sondeo la confirma) o, para proyectos, módulos y documentos, con la CLI (`kb proyecto crear`,
+`kb modulo crear`, `kb doc registrar`), que asigna el ID y la ruta.
 
 ## 7. Índices dinámicos (Bases, Obsidian ≥ 1.9; instalado 1.13.7)
 
@@ -187,13 +188,28 @@ usuario. El MCP calcula los mismos índices en memoria; **no se generan archivos
 - En el git local se versionan **solo** `.obsidian/app.json`, `core-plugins.json`, `templates.json`
   y `types.json`; el resto de `.obsidian/` (workspace, caché) está en `.gitignore`.
 
-## 9. Reglas del validador (`kb validate`)
+## 9. Qué revisa `kb validar` (y `audit_vault`)
 
-1. Frontmatter válido según el esquema del `tipo`; ID con el formato correcto y **único** en el vault.
-2. El archivo empieza con su ID; la carpeta es coherente con `tipo` y `proyecto`.
-3. Los enlaces (frontmatter y cuerpo) resuelven; no hay marcadores de conflicto (`<<<<<<<`, `>>>>>>>`).
-4. Rutas: sin nombres reservados de Windows (CON, PRN, AUX, NUL, COM1–9, LPT1–9), sin `<>:"\|?*`,
-   sin punto o espacio final, sin colisiones que solo difieran en mayúsculas y de ≤ 180 caracteres.
-5. Tamaño: `.md` ≤ 1 MB; binarios ≤ 50 MB (configurable).
-6. Sin secretos (mismos patrones que el MCP).
-7. `origen: ia` no puede estar `verificado` sin `verificado_por`.
+Sale con código 1 si encuentra algo de los puntos 1 a 5:
+
+1. **Metadatos**: frontmatter válido según el esquema del `tipo`; ID con el formato correcto, con el
+   prefijo de su tipo y **único** en el vault; el nombre del archivo empieza con el ID. Una nota
+   `verificado` exige `verificado_por` y `fecha_verificacion`.
+2. **Contenido**: sin marcadores de conflicto (`<<<<<<<`, `>>>>>>>`), cuerpo de hasta
+   `limits.maxBodyBytes` (200 KB por defecto) y sin secretos (los mismos patrones que el MCP).
+   Avisa también de notas con el mismo contenido.
+3. **Enlaces**: los del frontmatter y los del cuerpo resuelven.
+4. **Documentos**: cada archivo de `doc/` tiene su ficha DOC, cada ficha tiene su archivo y el archivo
+   conserva el sha256 registrado.
+5. **Carga**: notas que no se pudieron leer (sin frontmatter, YAML inválido, tipo desconocido).
+
+Además informa cuántas notas esperan verificación y qué propuestas siguen pendientes.
+
+Las **rutas** no las revisa `kb validar`: la guarda de rutas las comprueba en cada escritura (sin
+nombres reservados de Windows como CON, PRN, AUX, NUL, COM1–9 y LPT1–9, aunque lleven extensión; sin
+`<>:"|?*` ni caracteres de control; sin punto o espacio final; hasta 180 caracteres). Los binarios se
+comprueban al registrarlos: hasta `limits.maxDocumentBytes` (50 MB por defecto), formato permitido y
+sin macros.
+
+Todavía no se revisa que la carpeta corresponda al `tipo` y al `proyecto`, ni que haya archivos cuyo
+nombre solo difiera en mayúsculas.

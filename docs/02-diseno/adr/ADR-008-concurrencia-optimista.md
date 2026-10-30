@@ -24,7 +24,7 @@ en el servidor. El criterio 11 exige detectar conflictos sin sobrescribir en sil
    auditoría registra el éxito **solo después** del commit; si el commit falla, se restaura el
    archivo anterior y se devuelve `WRITE_FAILED`.
 4. Actualizaciones **por campo o sección**, nunca reescritura completa; quitar más del 20 % pasa por propuesta.
-5. **Ediciones manuales**: el observador hace commit tras un tiempo sin cambios (`quietSeconds`, 20 s por
+5. **Ediciones manuales**: el sondeo hace commit tras un tiempo sin cambios (`quietSeconds`, 20 s por
    defecto, sondeando cada `watchIntervalSeconds`, 10 s), para no confirmar una nota a medio escribir. Si
    coinciden con un agente, gana el último en escribir y ambas versiones quedan en el historial (riesgo
    aceptado y restaurable). Una nota que la edición deja rota sale del índice hasta que se corrige, igual
@@ -34,6 +34,10 @@ en el servidor. El criterio 11 exige detectar conflictos sin sobrescribir en sil
 ## Consecuencias
 - (+) Ningún agente pisa una versión que no vio; todo cambio queda en el historial.
 - (−) Ante un conflicto, el agente debe releer y reintentar (es el comportamiento deseado).
+- (−) El único escritor es `kb-mcp` para los agentes. La CLI del administrador escribe desde otro
+  proceso, con los mismos casos de uso pero con su propio mutex: si coincide con una escritura del
+  servidor, git puede rechazar una de las dos, que se reintenta. El servidor sirve los commits de la
+  CLI en la vuelta siguiente del sondeo (ADR-014).
 
 ## Evidencia
 Arquitectura v2 (`arquitectura-despliegue.md` §4).

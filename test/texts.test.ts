@@ -71,10 +71,10 @@ const SUSPECT = [
 const NEGATIVE = /(?<!\p{L})(?:no|nunca)\s+(\p{L}+(?:as|es))(?!\p{L})/giu;
 /** Words with one of those shapes that were reviewed and are not voseo or tuteo. */
 const REVIEWED = new Set([
-  // Adverbs, futures and "está".
-  ...['además', 'ahí', 'aquí', 'así', 'caché', 'demás', 'después', 'detrás', 'está', 'llevará', 'más', 'qué', 'será', 'sí', 'través'],
-  // Third person ("se congela", "no instala nada") and nouns ("filas", "no las propias").
-  ...['congela', 'existe', 'filas', 'instala', 'instrucciones', 'las', 'modelo', 'reinstala'],
+  // Adverbs, futures, "está" and "esté".
+  ...['además', 'ahí', 'aquí', 'así', 'caché', 'demás', 'después', 'detrás', 'está', 'esté', 'llevará', 'más', 'qué', 'será', 'sí', 'través'],
+  // Third person ("se congela", "no instala nada"), nouns and adjectives ("filas", "en paralelo", "no las propias").
+  ...['congela', 'existe', 'filas', 'instala', 'instrucciones', 'las', 'modelo', 'paralelo', 'reinstala'],
   // English in code and comments.
   ...['basename', 'dirname', 'filename', 'hostname', 'name', 'names', 'rename', 'same', 'time', 'username'],
 ]);

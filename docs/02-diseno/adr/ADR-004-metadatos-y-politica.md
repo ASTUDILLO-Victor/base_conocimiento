@@ -17,14 +17,14 @@ Las notas actuales no tienen metadatos (`muranov2_erp`) o tienen un frontmatter 
 
 ## Decisión
 - Frontmatter YAML con campos comunes y campos por tipo, definido en
-  `esquemas/frontmatter.schema.json` (JSON Schema 2020-12, probado con casos válidos e inválidos).
+  `policy/frontmatter.schema.json` (JSON Schema 2020-12, probado con casos válidos e inválidos).
 - La **política** (esquemas, reglas del validador, patrones de secretos, umbrales de sensibilidad)
   vive con el código de `kb-mcp` y se despliega con él. El vault contiene solo plantillas y
   documentación de políticas para el administrador.
 - YAML con el esquema core 1.2 (las fechas quedan como string).
 
 ## Consecuencias
-- (+) Un solo contrato para el MCP, el validador (`kb validate`) y las plantillas.
+- (+) Un solo contrato para el MCP, el validador (`kb validar`) y las plantillas.
 - (+) Editar notas no cambia las reglas que las validan.
 - (−) Cambiar el esquema requiere una versión nueva de `kb-mcp` + `kb migrate schema` (`version_esquema`).
 

@@ -20,7 +20,8 @@ administrador** carga documentos (aclaración del usuario).
 - El original se guarda intacto en `Proyectos/<p>/doc/`, junto con una nota `DOC-…` con `archivo`,
   `formato`, `version`, `sha256`, `tamano_bytes`, `confidencialidad` y `afecta`.
 - La CLI `kb doc registrar <archivo> --proyecto <COD>` calcula el sha256, detecta duplicados y crea
-  la nota de metadatos. El observador hace commit de los binarios con el historial local.
+  la nota de metadatos, y hace un solo commit con el archivo y su nota. El servidor lo sirve en la
+  vuelta siguiente del sondeo.
 - **Límite por archivo**: 50 MB (configurable). El git local no tiene remoto, así que no hace falta
   LFS; el crecimiento lo absorbe el respaldo.
 - Los artefactos que **consumen otras herramientas** (catálogos text-to-sql, `golden-queries.json`,

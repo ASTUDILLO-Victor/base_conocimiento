@@ -75,6 +75,9 @@ autenticada.
 }
 ```
 
+- **Variables de entorno**: `KB_CONFIG_DIR` es la carpeta de configuración cuando no se pasa
+  `--config` (por defecto, `~/.kb-mcp`); `KB_VAULT` y `KB_PORT` reemplazan `vaultDir` y `port`;
+  `KB_USER` dice qué administrador ejecuta la CLI. `KB_URL` y `KB_TOKEN` son solo de `scripts/prueba-humo.ts`.
 - **Red**: escuchar solo en la red interna o VPN, siempre con TLS (`tls` o un proxy inverso HTTPS).
   Abrir el puerto requiere autorización.
 - **Límites**: `requestsPerMinutePerIp` se cuenta por dirección antes de autenticar (frena la adivinación
@@ -200,9 +203,11 @@ Estructura del código:
 
 | Carpeta | Contenido |
 |---|---|
-| `src/knowledge/` | dominio: tipos, IDs, notas y secciones, validación, secretos, sensibilidad, plantillas |
+| `src/knowledge/` | dominio puro: tipos, IDs, notas, enlaces y secciones, validación, secretos, sensibilidad, plantillas, vistas de Bases, carpetas y nombres de archivo (`layout.ts`), reglas de texto (`text.ts`) |
 | `src/vault/` | infraestructura: guarda de rutas, git local, repositorio con escritura atómica, índice MiniSearch |
 | `src/access/` | roles, usuarios con tokens guardados como hash, auditoría encadenada |
-| `src/service/` | casos de uso (`KnowledgeService`) e inicialización del vault |
-| `src/mcp/` | adaptador MCP: herramientas por rol, HTTP con token, stdio para desarrollo |
-| `src/cli/` | CLI `kb` |
+| `src/service/` | casos de uso compartidos por la CLI, el MCP y el panel (ADR-014): un módulo por tema (`entries`, `proposals`, `documents`, `projects`, `users`, `health`, `sync`, `sync-scheduler`) sobre una base común (`context`, `ports`, `tracking`, `request-context`, `errors`); `knowledge-service.ts` es la fachada y `vault-init.ts` crea el vault |
+| `src/mcp/` | adaptador MCP: herramientas por rol, textos para el agente (`texts.ts`), HTTP con token, stdio para desarrollo |
+| `src/cli/` | CLI `kb`, su identidad (`identity.ts`) y sus pistas |
+| `src/config.ts` | lectura de `kb.config.json` con valores por defecto y variables de entorno |
+| `policy/`, `scripts/`, `test/` | esquema del frontmatter, prueba de humo de un despliegue, pruebas automáticas |
