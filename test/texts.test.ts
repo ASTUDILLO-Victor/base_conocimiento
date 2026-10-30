@@ -76,7 +76,7 @@ const REVIEWED = new Set([
   // Third person ("se congela", "no instala nada"), nouns and adjectives ("filas", "en paralelo", "no las propias").
   ...['congela', 'existe', 'filas', 'instala', 'instrucciones', 'las', 'modelo', 'paralelo', 'reinstala'],
   // English in code and comments.
-  ...['basename', 'dirname', 'filename', 'frame', 'hostname', 'name', 'names', 'rename', 'same', 'time', 'username'],
+  ...['basename', 'came', 'dirname', 'filename', 'frame', 'hostname', 'name', 'names', 'rename', 'same', 'time', 'username'],
 ]);
 
 /** The texts of the repository a person or an agent reads: code (strings and templates), scripts, README and documentation. */

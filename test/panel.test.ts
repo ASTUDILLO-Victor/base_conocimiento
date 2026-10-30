@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { UserStore } from '../src/access/users.ts';
+import type { KbConfig } from '../src/config.ts';
+import { createHttpApp, listenPanel, panelExposureIssue, panelHasOwnListener } from '../src/http/app.ts';
+import { actorFromAuth } from '../src/http/auth.ts';
+import { createFixture, type Fixture } from './helpers.ts';
+
+/** The administration panel's listener and access chain (ADR-015): off by default, its own port, administrators only. */
+
+let fx: Fixture;
+let users: UserStore;
+const tokens: Record<string, string> = {};
+const servers: Server[] = [];
+
+/** The MCP endpoint's port is never opened by these tests; it only has to differ from the panel's. */
+function panelConfig(admin: Partial<KbConfig['admin']>, extra: Partial<KbConfig> = {}): KbConfig {
+  return { ...fx.config, port: 8787, allowedHosts: ['kb.interno'], admin: { enabled: true, host: '127.0.0.1', port: 0, ...admin }, ...extra };
+}
+
+async function started(server: Server | undefined): Promise<string> {
+  assert.ok(server, 'se esperaba un listener');
+  servers.push(server);
+  if (!server.listening) await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+async function get(url: string, token?: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  const response = await fetch(url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+  const text = await response.text();
+  return { status: response.status, body: text.startsWith('{') ? (JSON.parse(text) as Record<string, unknown>) : { text } };
+}
+
+before(async () => {
+  fx = await createFixture();
+  users = new UserStore(fx.config.configDir);
+  await users.load();
+  tokens['admin'] = await users.create({ user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 });
+  tokens['reader'] = await users.create({ user: 'lector1', name: 'Lector Uno', email: 'lector1@test.local', role: 'lector', projects: ['*'], validDays: 30 });
+});
+
+after(async () => {
+  await Promise.all(servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
+  await fx.cleanup();
+});
+
+test('con el panel apagado (el valor por defecto) no hay /api/admin y el MCP sigue igual', async () => {
+  assert.equal(fx.config.admin.enabled, false);
+  const app = createHttpApp(fx.service, users, fx.config);
+  assert.equal(listenPanel(app, fx.config), undefined);
+  const base = await started(app.listen(0, '127.0.0.1'));
+  assert.equal((await get(`${base}/api/admin/me`, tokens['admin'])).status, 404);
+  assert.equal((await get(`${base}/mcp`)).status, 401);
+});
+
+test('con su propio listener, el panel responde solo ahí: token de administrador, 401 sin token y 403 a otro rol', async () => {
+  const config = panelConfig({});
+  assert.equal(panelHasOwnListener(config), true);
+  const app = createHttpApp(fx.service, users, config);
+  const panel = await started(listenPanel(app, config));
+  const mcp = await started(app.listen(0, '127.0.0.1'));
+
+  const me = await get(`${panel}/api/admin/me`, tokens['admin']);
+  assert.equal(me.status, 200, JSON.stringify(me.body));
+  assert.deepEqual(me.body['data'], { usuario: 'jefa', nombre: 'Jefa de Sistemas', email: 'jefa@test.local', rol: 'admin' });
+  assert.equal(me.body['served_commit'], await fx.git.head());
+  assert.equal((await get(`${panel}/api/admin/me`)).status, 401);
+  const reader = await get(`${panel}/api/admin/me`, tokens['reader']);
+  assert.deepEqual([reader.status, (reader.body['error'] as { code: string }).code], [403, 'FORBIDDEN']);
+
+  assert.equal((await get(`${mcp}/api/admin/me`, tokens['admin'])).status, 404, 'por el puerto del MCP el panel no existe');
+});
+
+test('en el mismo host y puerto que el MCP, el panel responde por ese único listener', async () => {
+  const config = panelConfig({ host: '127.0.0.1', port: 8787 }, { host: '127.0.0.1' });
+  assert.equal(panelHasOwnListener(config), false);
+  const app = createHttpApp(fx.service, users, config);
+  assert.equal(listenPanel(app, config), undefined);
+  const base = await started(app.listen(0, '127.0.0.1'));
+  assert.equal((await get(`${base}/api/admin/me`, tokens['admin'])).status, 200);
+});
+
+test('fuera de loopback, el panel exige TLS: sin "tls" la aplicación no se arma', () => {
+  for (const host of ['0.0.0.0', '192.168.1.20', 'kb.interno']) {
+    const config = panelConfig({ host });
+    assert.match(panelExposureIssue(config) ?? '', /fuera de loopback, sin "tls"/, host);
+    assert.throws(() => createHttpApp(fx.service, users, config), /fuera de loopback/, host);
+  }
+  for (const host of ['127.0.0.1', 'localhost', '::1']) assert.equal(panelExposureIssue(panelConfig({ host })), undefined, host);
+  assert.equal(panelExposureIssue(panelConfig({ host: '0.0.0.0' }, { tls: { certFile: 'kb.crt', keyFile: 'kb.key' } })), undefined);
+  assert.equal(panelExposureIssue({ ...fx.config, admin: { enabled: false, host: '0.0.0.0', port: 8788 } }), undefined, 'apagado no expone nada');
+});
+
+test('el mismo token presenta un agente por MCP y una persona en el panel (ADR-005)', async () => {
+  const info = { extra: { user: users.list().find((user) => user.user === 'jefa') } };
+  assert.deepEqual([actorFromAuth(info, 'mcp')?.client, actorFromAuth(info, 'mcp')?.agent], ['http', true]);
+  assert.deepEqual([actorFromAuth(info, 'panel')?.client, actorFromAuth(info, 'panel')?.agent], ['panel', false]);
+  assert.equal(actorFromAuth({ extra: {} }, 'panel'), undefined);
+});

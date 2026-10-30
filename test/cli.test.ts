@@ -208,3 +208,21 @@ test('la ayuda sale con 0; un comando desconocido la muestra y sale con 2; a un 
   assert.equal(incomplete.code, 1);
   assert.match(incomplete.stderr, /Uso: kb reparar identidad --de <nombre> --a <usuario>/);
 });
+
+test('serve no arranca con el panel fuera de loopback y sin TLS, y no confirma ediciones pendientes', async () => {
+  const exposed = path.join(root, 'config-expuesta');
+  await mkdir(exposed);
+  await writeFile(path.join(exposed, 'kb.config.json'), JSON.stringify({ vaultDir, admin: { enabled: true, host: '0.0.0.0' } }));
+  const pending = path.join(vaultDir, '_Sistema', 'Politicas', 'Borrador.md');
+  await writeFile(pending, '# Borrador\n');
+  const head = await git('rev-parse', 'HEAD');
+  try {
+    const refused = await kb(['serve', '--config', exposed], JEFA);
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /fuera de loopback, sin "tls"/);
+    assert.equal(await git('rev-parse', 'HEAD'), head);
+    assert.match(await git('status', '--porcelain'), /Borrador\.md/, 'la edición sigue pendiente');
+  } finally {
+    await rm(pending);
+  }
+});

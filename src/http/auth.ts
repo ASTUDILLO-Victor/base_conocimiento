@@ -1,0 +1,56 @@
+import type { OAuthTokenVerifier } from '@modelcontextprotocol/express';
+import { OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
+import type { RequestHandler } from 'express';
+import type { Actor } from '../access/roles.ts';
+import { UserStore, type PublicUser } from '../access/users.ts';
+
+/** Who calls with a token: the MCP endpoint serves agents; the panel, people (ADR-005, ADR-015). */
+const CHANNELS = {
+  mcp: { client: 'http', agent: true },
+  panel: { client: 'panel', agent: false },
+} as const;
+
+export type TokenChannel = keyof typeof CHANNELS;
+
+/** One verifier for every route that takes a token, so the MCP endpoint and the panel accept the same ones. */
+export function createTokenVerifier(users: UserStore): OAuthTokenVerifier {
+  return {
+    async verifyAccessToken(token) {
+      await users.refresh();
+      const record = users.verify(token);
+      if (!record) throw new OAuthError(OAuthErrorCode.InvalidToken, 'Token inválido, vencido o revocado');
+      // The verified user travels with the token: a route never looks it up again, so a revocation
+      // between verification and handling cannot turn into an internal error.
+      const user: PublicUser = {
+        user: record.user,
+        name: record.name,
+        email: record.email,
+        role: record.role,
+        projects: record.projects,
+        created: record.created,
+        expires: record.expires,
+        active: record.active,
+      };
+      return { token, clientId: record.user, scopes: [], expiresAt: Math.floor(Date.parse(record.expires) / 1000), extra: { user } };
+    },
+  };
+}
+
+/** The actor of a verified request, as the channel it came through presents it. */
+export function actorFromAuth(auth: { extra?: Record<string, unknown> } | undefined, channel: TokenChannel): Actor | undefined {
+  const user = auth?.extra?.['user'] as PublicUser | undefined;
+  if (!user) return undefined;
+  const { client, agent } = CHANNELS[channel];
+  return UserStore.toActor(user, true, client, agent);
+}
+
+/** After the token check, the panel admits administrators only; their actor goes in `res.locals.actor`. */
+export const requirePanelAdmin: RequestHandler = (req, res, next) => {
+  const actor = actorFromAuth(req.auth, 'panel');
+  if (actor?.role !== 'admin') {
+    res.status(403).json({ ok: false, error: { code: 'FORBIDDEN', message: 'El panel es solo para administradores' } });
+    return;
+  }
+  res.locals['actor'] = actor;
+  next();
+};

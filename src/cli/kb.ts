@@ -6,7 +6,7 @@ import { AuditLog } from '../access/audit.ts';
 import { isRole, type Actor } from '../access/roles.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
 import { defaultConfigDir, loadConfig, readConfigFile, resolveConfig, type KbConfig } from '../config.ts';
-import { createHttpApp, listen } from '../mcp/http.ts';
+import { createHttpApp, listen, listenPanel, panelExposureIssue, panelHasOwnListener } from '../http/app.ts';
 import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
 import { KnowledgeService } from '../service/knowledge-service.ts';
@@ -272,9 +272,14 @@ async function main(): Promise<number> {
   }
 
   if (command === 'serve') {
+    // Before opening the vault: a server that will not start must not commit pending edits either.
+    const exposure = panelExposureIssue(config);
+    if (exposure) throw new Error(exposure);
     const users = await openUsers(config);
     const service = await openService(config, users);
-    const server = listen(createHttpApp(service, users, config), config);
+    const app = createHttpApp(service, users, config);
+    const server = listen(app, config);
+    const panel = listenPanel(app, config);
     const scheduler = new SyncScheduler(service, {
       intervalMs: config.watchIntervalSeconds * 1000,
       quietMs: config.quietSeconds * 1000,
@@ -285,7 +290,14 @@ async function main(): Promise<number> {
     if (!config.tls && !['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
       console.error('[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost; use un proxy HTTPS o configure "tls".');
     }
+    if (config.admin.enabled) {
+      const where = panelHasOwnListener(config)
+        ? `http://${config.admin.host}:${config.admin.port}`
+        : `${config.tls ? 'https' : 'http'}://${config.host}:${config.port}`;
+      console.error(`[kb] Panel de administración en ${where}/api/admin/`);
+    }
     await new Promise<void>((resolve) => server.on('close', () => resolve()));
+    panel?.close();
     await scheduler.stop();
     return 0;
   }

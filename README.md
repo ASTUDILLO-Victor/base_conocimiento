@@ -71,13 +71,17 @@ autenticada.
     "maxDocumentBytes": 52428800
   },
   "watchIntervalSeconds": 10,
-  "quietSeconds": 20
+  "quietSeconds": 20,
+  "admin": { "enabled": false, "host": "127.0.0.1", "port": 8788 }
 }
 ```
 
 - **Variables de entorno**: `KB_CONFIG_DIR` es la carpeta de configuración cuando no se pasa
   `--config` (por defecto, `~/.kb-mcp`); `KB_VAULT` y `KB_PORT` reemplazan `vaultDir` y `port`;
   `KB_USER` dice qué administrador ejecuta la CLI. `KB_URL` y `KB_TOKEN` son solo de `scripts/prueba-humo.ts`.
+- **Panel de administración** (ADR-015): `admin.enabled` lo activa (viene apagado). Responde solo en su propio
+  listener, `admin.host`:`admin.port`, en loopback; por el puerto del MCP no existe. `kb serve` no arranca si
+  `admin.host` queda fuera de loopback sin `tls`.
 - **Red**: escuchar solo en la red interna o VPN, siempre con TLS (`tls` o un proxy inverso HTTPS).
   Abrir el puerto requiere autorización.
 - **Límites**: `requestsPerMinutePerIp` se cuenta por dirección antes de autenticar (frena la adivinación
@@ -207,7 +211,8 @@ Estructura del código:
 | `src/vault/` | infraestructura: guarda de rutas, git local, repositorio con escritura atómica, índice MiniSearch |
 | `src/access/` | roles, usuarios con tokens guardados como hash, auditoría encadenada |
 | `src/service/` | casos de uso compartidos por la CLI, el MCP y el panel (ADR-014): un módulo por tema (`entries`, `proposals`, `documents`, `projects`, `users`, `health`, `sync`, `sync-scheduler`, `audit-trail`) sobre una base común (`context`, `ports`, `tracking`, `request-context`, `errors`); `knowledge-service.ts` es la fachada y `vault-init.ts` crea el vault |
-| `src/mcp/` | adaptador MCP: herramientas por rol, textos para el agente (`texts.ts`), HTTP con token, stdio para desarrollo |
+| `src/http/` | servidor HTTP compartido: la aplicación y sus listeners (`app.ts`), el token y el actor por canal (`auth.ts`), límites y cabeceras (`middleware.ts`) y la API del panel (`admin/`) |
+| `src/mcp/` | adaptador MCP: la ruta `/mcp`, herramientas por rol, primitivas zod (`schemas.ts`), textos para el agente (`texts.ts`), stdio para desarrollo |
 | `src/cli/` | CLI `kb`, su identidad (`identity.ts`) y sus pistas |
 | `src/config.ts` | lectura de `kb.config.json` con valores por defecto y variables de entorno |
 | `policy/`, `scripts/`, `test/` | esquema del frontmatter, prueba de humo de un despliegue, pruebas automáticas |

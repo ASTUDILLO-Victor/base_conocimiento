@@ -6,24 +6,13 @@ import { SECTIONS } from '../knowledge/templates.ts';
 import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../knowledge/types.ts';
 import { KbError } from '../service/errors.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
+import { commitSha, entryId, entryTypes, fieldValue, isoDay, projectCode, sectionContent, version } from './schemas.ts';
 import { HINTS, INSTRUCTIONS, UNTRUSTED } from './texts.ts';
 
 /** The version in package.json, the one place it is set; `src/mcp/` and `dist/mcp/` are both two levels below it. */
 export const SERVER_VERSION = (JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 const SECTION_GUIDE = AGENT_CREATABLE_TYPES.map((type) => `${type}: ${SECTIONS[type].join(', ')}`).join('; ');
-
-const entryId = z.string().min(5).max(90).describe('ID de la entrada, p. ej. FIX-ERP-20261028-7K3Q');
-const projectCode = z.string().min(2).max(8).describe('Código del proyecto, p. ej. ERP');
-const entryTypes = z.array(z.enum(ENTRY_TYPES)).max(ENTRY_TYPES.length);
-const version = z
-  .string()
-  .regex(/^[0-9a-f]{64}$/)
-  .describe('Campo "version" devuelto por get_entry');
-const commitSha = z.string().regex(/^[0-9a-f]{7,40}$/);
-const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const fieldValue = z.union([z.string().max(2000), z.number(), z.boolean(), z.array(z.string().max(500)).max(50), z.null()]);
-const sectionContent = z.string().max(200_000);
 
 type ToolResult = {
   content: Array<{ type: 'text'; text: string }>;

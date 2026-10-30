@@ -11,7 +11,7 @@ import { after, before, test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
-import { createHttpApp, listen } from '../src/mcp/http.ts';
+import { createHttpApp, listen } from '../src/http/app.ts';
 import { RULES } from '../src/mcp/texts.ts';
 import { createFixture, type Fixture } from './helpers.ts';
 

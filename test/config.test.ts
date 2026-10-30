@@ -41,14 +41,16 @@ test('sin vaultDir la carga falla diciendo dónde falta; con solo vaultDir, todo
   assert.deepEqual([config.watchIntervalSeconds, config.quietSeconds, config.tls], [10, 20, undefined]);
   assert.equal(config.limits.maxBodyBytes, 200 * 1024);
   assert.equal(config.manualAuthor.name, 'Administrador KB');
+  assert.deepEqual(config.admin, { enabled: false, host: '127.0.0.1', port: 8788 }, 'el panel viene apagado y en loopback');
 });
 
-test('los límites y el autor manual se combinan campo por campo con los valores por defecto', async () => {
-  await configWith({ vaultDir: path.join(dir, 'vault'), limits: { requestsPerMinute: 5 }, manualAuthor: { email: 'admin@empresa' } });
+test('los límites, el autor manual y el panel se combinan campo por campo con los valores por defecto', async () => {
+  await configWith({ vaultDir: path.join(dir, 'vault'), limits: { requestsPerMinute: 5 }, manualAuthor: { email: 'admin@empresa' }, admin: { enabled: true } });
   const config = await loadConfig(dir);
   assert.equal(config.limits.requestsPerMinute, 5);
   assert.equal(config.limits.maxBodyBytes, 200 * 1024);
   assert.deepEqual(config.manualAuthor, { name: 'Administrador KB', email: 'admin@empresa' });
+  assert.deepEqual(config.admin, { enabled: true, host: '127.0.0.1', port: 8788 });
 });
 
 test('KB_VAULT y KB_PORT reemplazan vaultDir y port; KB_CONFIG_DIR elige la carpeta por defecto', async () => {

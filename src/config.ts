@@ -33,6 +33,11 @@ export interface KbConfig {
   watchIntervalSeconds: number;
   /** How long those edits must stay unchanged before they are committed. */
   quietSeconds: number;
+  /**
+   * The administration panel (ADR-015): off by default; when on, it answers only on its own listener,
+   * on loopback unless there is TLS.
+   */
+  admin: { enabled: boolean; host: string; port: number };
 }
 
 const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
@@ -51,6 +56,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
   },
   watchIntervalSeconds: 10,
   quietSeconds: 20,
+  admin: { enabled: false, host: '127.0.0.1', port: 8788 },
 };
 
 export function defaultConfigDir(): string {
@@ -81,6 +87,7 @@ export function resolveConfig(fileConfig: Partial<KbConfig>, configDir: string):
     ...fileConfig,
     limits: { ...DEFAULTS.limits, ...fileConfig.limits },
     manualAuthor: { ...DEFAULTS.manualAuthor, ...fileConfig.manualAuthor },
+    admin: { ...DEFAULTS.admin, ...fileConfig.admin },
     port: Number(process.env['KB_PORT'] ?? fileConfig.port ?? DEFAULTS.port),
     vaultDir: path.resolve(vaultDir),
     configDir: path.resolve(configDir),
