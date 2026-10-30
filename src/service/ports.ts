@@ -23,7 +23,20 @@ export type GitSetupPort = Pick<LocalGit, 'init' | 'commitPaths'>;
 /** In-memory index of entries: lookups, filters, full-text search and the link graph. */
 export type IndexPort = Pick<
   KnowledgeIndex,
-  'rebuild' | 'upsert' | 'removePath' | 'get' | 'all' | 'size' | 'duplicates' | 'resolveLink' | 'outgoing' | 'incoming' | 'brokenLinks' | 'projectEntry' | 'list' | 'query'
+  | 'rebuild'
+  | 'upsert'
+  | 'removePath'
+  | 'get'
+  | 'all'
+  | 'size'
+  | 'duplicates'
+  | 'resolveLink'
+  | 'outgoing'
+  | 'incoming'
+  | 'brokenLinks'
+  | 'projectEntry'
+  | 'list'
+  | 'query'
 >;
 
 /** Append-only audit trail. */

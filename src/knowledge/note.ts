@@ -104,7 +104,12 @@ export function replaceSection(body: string, title: string, content: string): st
   const end = ownContentEnd(section, body);
   const replacement = ['', content.trim(), ''];
   lines.splice(section.line + 1, end - section.line - 1, ...replacement);
-  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  return (
+    lines
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim() + '\n'
+  );
 }
 
 export function appendToSection(body: string, title: string, content: string): string {
@@ -112,10 +117,18 @@ export function appendToSection(body: string, title: string, content: string): s
   if (!section) return appendNewSection(body, title, content);
   const lines = body.split('\n');
   const end = ownContentEnd(section, body);
-  const existing = lines.slice(section.line + 1, end).join('\n').trim();
+  const existing = lines
+    .slice(section.line + 1, end)
+    .join('\n')
+    .trim();
   const merged = isPlaceholder(existing) ? content.trim() : `${existing}\n\n${content.trim()}`;
   lines.splice(section.line + 1, end - section.line - 1, '', merged, '');
-  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  return (
+    lines
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim() + '\n'
+  );
 }
 
 function appendNewSection(body: string, title: string, content: string): string {

@@ -24,9 +24,19 @@ after(async () => {
 });
 
 test('aprobar la eliminación de un documento quita también el adjunto; el historial conserva ambos', async () => {
-  const document = await fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'Manual obsoleto.pdf', bytes: PDF, resumen: 'Manual de la versión anterior.' });
+  const document = await fx.service.registerDocument(ADMIN, {
+    project: 'ERP',
+    fileName: 'Manual obsoleto.pdf',
+    bytes: PDF,
+    resumen: 'Manual de la versión anterior.',
+  });
   const entry = await fx.service.get(dev, { id: document.id });
-  const proposal = await fx.service.propose(dev, { id: document.id, tipo_cambio: 'eliminar', expected_version: entry.version, motivo: 'El manual corresponde a una versión retirada.' });
+  const proposal = await fx.service.propose(dev, {
+    id: document.id,
+    tipo_cambio: 'eliminar',
+    expected_version: entry.version,
+    motivo: 'El manual corresponde a una versión retirada.',
+  });
   const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Confirmado: ya no aplica.' });
   assert.equal(result.estado, 'aprobada');
 
@@ -89,7 +99,13 @@ test('aprobar reemplazar_cuerpo deja en la nota el contenido propuesto, con sus 
     'SELECT * FROM periodo WHERE cerrado = 1;',
     fence,
   ].join('\n');
-  const proposal = await fx.service.propose(dev, { id: note.id, tipo_cambio: 'reemplazar_cuerpo', expected_version: note.version, contenido_propuesto: body, motivo: 'La descripción anterior era incorrecta.' });
+  const proposal = await fx.service.propose(dev, {
+    id: note.id,
+    tipo_cambio: 'reemplazar_cuerpo',
+    expected_version: note.version,
+    contenido_propuesto: body,
+    motivo: 'La descripción anterior era incorrecta.',
+  });
   const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Correcto.' });
 
   const after = await fx.service.get(dev, { id: note.id });
@@ -135,7 +151,10 @@ test('aprobar mover cambia el módulo de una opción y la lista bajo el módulo 
   const after = await fx.service.get(dev, { id: option.id });
   assert.equal(after.frontmatter['modulo'], '[[MOD-ERP-BAN|Bancos]]');
   const underBanks = await fx.service.list(dev, { tipo: ['opcion'], modulo: banks.id, limit: 10 });
-  assert.deepEqual(underBanks.entries.map((entry) => entry.id), [option.id]);
+  assert.deepEqual(
+    underBanks.entries.map((entry) => entry.id),
+    [option.id],
+  );
   const underCash = await fx.service.list(dev, { tipo: ['opcion'], modulo: cash.id, limit: 10 });
   assert.deepEqual(underCash.entries, []);
   assert.equal(await lastOperation(option.id), 'aprobar-mover');

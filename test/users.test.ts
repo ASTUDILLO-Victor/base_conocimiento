@@ -88,7 +88,10 @@ test('no se crea un usuario activo dos veces; los datos inválidos y los roles s
   for (const wrong of wrongs) {
     await assert.rejects(fx.service.createUser(ADMIN, { ...valid, ...wrong } as NewUser), { code: 'INVALID_ARGUMENT' }, JSON.stringify(wrong));
   }
-  assert.equal(fx.users.list().some((user) => user.user === 'beto'), false);
+  assert.equal(
+    fx.users.list().some((user) => user.user === 'beto'),
+    false,
+  );
 });
 
 test('editar nombre y rol actualiza usuarios.json y la ficha; un cambio que no toca la ficha no hace commit', async () => {
@@ -148,13 +151,23 @@ test('revocar corta el acceso y deja la ficha; un revocado se puede volver a cre
   await assert.rejects(fx.service.revokeUser(ADMIN, 'ana'), { code: 'NOT_FOUND' });
   await assert.rejects(fx.service.renewToken(ADMIN, 'ana', 30), { code: 'NOT_FOUND' });
   assert.equal((await fx.service.getUser(ADMIN, 'ana')).active, false);
-  assert.deepEqual((await fx.service.listUsers(ADMIN)).map((user) => [user.user, user.active]), [
-    ['ana', false],
-    ['jefa', true],
-  ]);
+  assert.deepEqual(
+    (await fx.service.listUsers(ADMIN)).map((user) => [user.user, user.active]),
+    [
+      ['ana', false],
+      ['jefa', true],
+    ],
+  );
 
   const head = await fx.git.head();
-  const again = await fx.service.createUser(ADMIN, { user: 'ana', name: 'Ana María Pérez', email: 'ana@test.local', role: 'revisor', projects: ['ERP'], validDays: 30 });
+  const again = await fx.service.createUser(ADMIN, {
+    user: 'ana',
+    name: 'Ana María Pérez',
+    email: 'ana@test.local',
+    role: 'revisor',
+    projects: ['ERP'],
+    validDays: 30,
+  });
   assert.equal(again.usuario.active, true);
   assert.equal(fx.users.verify(again.token)?.user, 'ana');
   assert.equal(await fx.git.head(), head, 'la ficha ya tenía ese nombre y rol: no hay commit');
@@ -167,7 +180,11 @@ test('si falla el commit de la ficha, el usuario no se crea y basta con reintent
 
   git.failNextCommit = true;
   await assert.rejects(service.createUser(ADMIN, input), { code: 'WRITE_FAILED' });
-  assert.equal(fx.users.list().some((user) => user.user === 'caro'), false, 'nadie recibió un token');
+  assert.equal(
+    fx.users.list().some((user) => user.user === 'caro'),
+    false,
+    'nadie recibió un token',
+  );
   assert.deepEqual(await fx.git.changedPaths(), []);
 
   const retried = await service.createUser(ADMIN, input);
@@ -185,7 +202,10 @@ test('el primer administrador se registra a sí mismo: su ficha se escribe una s
 
     const line = await lastAudit(fresh);
     assert.deepEqual([line['tool'], line['user'], line['authenticated'], line['client']], ['crear_usuario', 'vastudillo', false, 'cli']);
-    const { stdout } = await run('git', ['log', '-1', '--format=%(trailers:key=KB-Authenticated,valueonly)'], { cwd: fresh.config.vaultDir, windowsHide: true });
+    const { stdout } = await run('git', ['log', '-1', '--format=%(trailers:key=KB-Authenticated,valueonly)'], {
+      cwd: fresh.config.vaultDir,
+      windowsHide: true,
+    });
     assert.equal(stdout.trim(), 'false');
 
     const profile = await fresh.service.get(ADMIN, { id: 'USR-vastudillo' });
@@ -210,7 +230,14 @@ test('reparar la identidad acredita a un usuario registrado lo firmado con un no
       secciones: { Descripción: 'Lo mantiene [[USR-admin|el administrador]].' },
       origen: 'humano',
     });
-    await fresh.service.createUser(ADMIN, { user: 'vastudillo', name: 'Victor Astudillo', email: 'vastudillo@test.local', role: 'admin', projects: [], validDays: 30 });
+    await fresh.service.createUser(ADMIN, {
+      user: 'vastudillo',
+      name: 'Victor Astudillo',
+      email: 'vastudillo@test.local',
+      role: 'admin',
+      projects: [],
+      validDays: 30,
+    });
     const me = actor('vastudillo', 'admin');
     const dates = Object.fromEntries(
       await Promise.all(['PRY-ERP', 'MOD-ERP-CXC'].map(async (id) => [id, (await fresh.service.get(me, { id })).frontmatter['actualizado']] as const)),
@@ -223,17 +250,25 @@ test('reparar la identidad acredita a un usuario registrado lo firmado con un no
       assert.equal(entry.frontmatter['creado_por'], '[[USR-vastudillo]]', id);
       assert.equal(entry.frontmatter['actualizado_por'], '[[USR-vastudillo]]', id);
     }
-    for (const [id, date] of Object.entries(dates)) assert.equal((await fresh.service.get(me, { id })).frontmatter['actualizado'], date, 'las fechas no cambian');
+    for (const [id, date] of Object.entries(dates))
+      assert.equal((await fresh.service.get(me, { id })).frontmatter['actualizado'], date, 'las fechas no cambian');
     const module = await fresh.service.get(me, { id: 'MOD-ERP-CXC' });
     assert.match(await readFile(path.join(fresh.config.vaultDir, ...module.ruta.split('/')), 'utf8'), /\[\[USR-vastudillo\|el administrador\]\]/);
     await assert.rejects(fresh.service.get(me, { id: 'USR-admin' }), { code: 'NOT_FOUND' });
     assert.deepEqual((await fresh.service.auditVault(me)).enlaces_rotos, []);
 
-    const { stdout } = await run('git', ['-c', 'core.quotepath=off', 'show', '--name-status', '--format=%s%n%(trailers:key=KB-Operation,valueonly)', commit], { cwd: fresh.config.vaultDir, windowsHide: true });
+    const { stdout } = await run('git', ['-c', 'core.quotepath=off', 'show', '--name-status', '--format=%s%n%(trailers:key=KB-Operation,valueonly)', commit], {
+      cwd: fresh.config.vaultDir,
+      windowsHide: true,
+    });
     assert.match(stdout, /^kb\(reparar\): la autoría de USR-admin pasa a USR-vastudillo\nreparar-identidad\n/);
     assert.match(stdout, /^D\t_Usuarios\/admin\/USR-admin\.md$/m);
     assert.match(stdout, /^D\t_Usuarios\/admin\/Contribuciones\.md$/m);
-    const line = (await auditText(fresh)).trimEnd().split('\n').map((text) => JSON.parse(text) as Record<string, unknown>).findLast((record) => record['tool'] === 'reparar_identidad')!;
+    const line = (await auditText(fresh))
+      .trimEnd()
+      .split('\n')
+      .map((text) => JSON.parse(text) as Record<string, unknown>)
+      .findLast((record) => record['tool'] === 'reparar_identidad')!;
     assert.deepEqual([line['user'], line['ids'], line['commit']], ['vastudillo', [...ids, 'USR-admin'], commit]);
     assert.ok((await auditText(fresh)).includes('"user":"admin"'), 'las líneas de auditoría anteriores conservan el nombre viejo');
 

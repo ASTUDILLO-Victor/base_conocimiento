@@ -112,7 +112,12 @@ async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: Pars
   const target = entryOrThrow(ctx, actor, targetId);
   const targetRaw = await ctx.deps.repo.read(target.path);
   if (targetRaw === undefined) throw new KbError('NOT_FOUND', `La entrada ${targetId} ya no existe`);
-  assertVersion(contentVersion(targetRaw), String(proposal.frontmatter['version_base']), 'La entrada cambió desde que se hizo la propuesta', 'rechazar_y_proponer');
+  assertVersion(
+    contentVersion(targetRaw),
+    String(proposal.frontmatter['version_base']),
+    'La entrada cambió desde que se hizo la propuesta',
+    'rechazar_y_proponer',
+  );
 
   if (kind === 'eliminar') {
     const removals: VaultWrite[] = [{ path: target.path, before: targetRaw }];
@@ -168,7 +173,11 @@ export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
       proposalNote.frontmatter['revisado_por'] = userLink(actor);
       proposalNote.frontmatter['fecha_revision'] = today(ctx);
       touch(ctx, actor, proposalNote.frontmatter);
-      proposalNote.body = replaceSection(proposalNote.body, 'Resolución', `**${approve ? 'Aprobada' : 'Rechazada'}** por ${userLink(actor)} el ${today(ctx)}.\n\n${input.comentario}`);
+      proposalNote.body = replaceSection(
+        proposalNote.body,
+        'Resolución',
+        `**${approve ? 'Aprobada' : 'Rechazada'}** por ${userLink(actor)} el ${today(ctx)}.\n\n${input.comentario}`,
+      );
       changed.push({ path: proposal.path, raw: serializeNote(proposalNote.frontmatter, proposalNote.body), before: proposalRaw });
 
       const commit = await writeAndCommit(ctx, actor, changed, `kb(revisar): ${proposal.id} ${estado}`, approve ? `aprobar-${kind}` : 'rechazar', {
@@ -176,6 +185,10 @@ export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
       });
       return { commit, estado, entrada: targetId };
     });
-    return { value: { id: proposal.id, ...result }, ids: [proposal.id, ...(typeof result.entrada === 'string' ? [result.entrada] : [])], commit: result.commit };
+    return {
+      value: { id: proposal.id, ...result },
+      ids: [proposal.id, ...(typeof result.entrada === 'string' ? [result.entrada] : [])],
+      commit: result.commit,
+    };
   });
 }

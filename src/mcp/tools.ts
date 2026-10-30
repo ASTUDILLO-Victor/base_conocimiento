@@ -16,7 +16,10 @@ const SECTION_GUIDE = AGENT_CREATABLE_TYPES.map((type) => `${type}: ${SECTIONS[t
 const entryId = z.string().min(5).max(90).describe('ID de la entrada, p. ej. FIX-ERP-20261028-7K3Q');
 const projectCode = z.string().min(2).max(8).describe('Código del proyecto, p. ej. ERP');
 const entryTypes = z.array(z.enum(ENTRY_TYPES)).max(ENTRY_TYPES.length);
-const version = z.string().regex(/^[0-9a-f]{64}$/).describe('Campo "version" devuelto por get_entry');
+const version = z
+  .string()
+  .regex(/^[0-9a-f]{64}$/)
+  .describe('Campo "version" devuelto por get_entry');
 const commitSha = z.string().regex(/^[0-9a-f]{7,40}$/);
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const fieldValue = z.union([z.string().max(2000), z.number(), z.boolean(), z.array(z.string().max(500)).max(50), z.null()]);
@@ -137,7 +140,8 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'get_change_history',
     {
       title: 'Historial de cambios',
-      description: 'Historial de una entrada o de un proyecto: quién, cuándo y qué operación. Con "diff" compara dos commits de una entrada; con "autor" lista las contribuciones de una persona.',
+      description:
+        'Historial de una entrada o de un proyecto: quién, cuándo y qué operación. Con "diff" compara dos commits de una entrada; con "autor" lista las contribuciones de una persona.',
       inputSchema: z.object({
         id: entryId.optional(),
         project: projectCode.optional(),
@@ -185,7 +189,10 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
           project: projectCode,
           tipo: z.enum(AGENT_CREATABLE_TYPES),
           titulo: z.string().min(5).max(120),
-          campos: z.record(z.string().max(60), fieldValue).optional().describe('Campos específicos del tipo, p. ej. severidad, incidencia, commits, codigo_modulo, subtipo'),
+          campos: z
+            .record(z.string().max(60), fieldValue)
+            .optional()
+            .describe('Campos específicos del tipo, p. ej. severidad, incidencia, commits, codigo_modulo, subtipo'),
           secciones: z.record(z.string().max(120), sectionContent).optional(),
           modulo: entryId.optional(),
           afecta: z.array(entryId).max(30).optional(),
@@ -201,7 +208,8 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       'update_entry',
       {
         title: 'Actualizar entrada',
-        description: 'Modifica una entrada por campo, sección o relación, con control de concurrencia: expected_version es la "version" de get_entry. Ante VERSION_CONFLICT, lea la entrada otra vez y vuelva a aplicar el cambio. Si responde SENSITIVE_CHANGE, use propose_change.',
+        description:
+          'Modifica una entrada por campo, sección o relación, con control de concurrencia: expected_version es la "version" de get_entry. Ante VERSION_CONFLICT, lea la entrada otra vez y vuelva a aplicar el cambio. Si responde SENSITIVE_CHANGE, use propose_change.',
         inputSchema: z.object({
           id: entryId,
           expected_version: version,
@@ -227,7 +235,8 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       'propose_change',
       {
         title: 'Proponer cambio sensible',
-        description: 'Propone un cambio que requiere revisión (eliminar, reemplazar el cuerpo, renombrar, mover de módulo u otro). Queda pendiente hasta que un revisor lo apruebe.',
+        description:
+          'Propone un cambio que requiere revisión (eliminar, reemplazar el cuerpo, renombrar, mover de módulo u otro). Queda pendiente hasta que un revisor lo apruebe.',
         inputSchema: z.object({
           id: entryId.optional(),
           project: projectCode.optional(),
@@ -249,7 +258,8 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       'review_proposal',
       {
         title: 'Revisar propuesta',
-        description: 'Aprueba o rechaza una propuesta pendiente (PRP-…). Al aprobar, el cambio se aplica con verificación de versión. No se pueden revisar propuestas propias.',
+        description:
+          'Aprueba o rechaza una propuesta pendiente (PRP-…). Al aprobar, el cambio se aplica con verificación de versión. No se pueden revisar propuestas propias.',
         inputSchema: z.object({ id: entryId, decision: z.enum(['aprobar', 'rechazar']), comentario: z.string().min(3).max(2000) }),
         annotations: DESTRUCTIVE,
       },
@@ -262,7 +272,8 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       'audit_vault',
       {
         title: 'Auditar el vault',
-        description: 'Informe de salud: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos, problemas de carga, cola de verificación y propuestas pendientes.',
+        description:
+          'Informe de salud: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos, problemas de carga, cola de verificación y propuestas pendientes.',
         inputSchema: z.object({}),
         annotations: READ,
       },

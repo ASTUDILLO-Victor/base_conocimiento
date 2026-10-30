@@ -23,7 +23,9 @@ const TOOLS = [
   'restore_version',
 ];
 /** A tool, an agent-only parameter, a CLI command or a CLI option. */
-const CHANNEL_WORDS = new RegExp(`\\b(${TOOLS.join('|')}|allow_similar)\\b|tipo_cambio=|\\bkb (init|doc|usuarios|proyecto|modulo|validar|serve)\\b|(^|\\s)--[a-z]`);
+const CHANNEL_WORDS = new RegExp(
+  `\\b(${TOOLS.join('|')}|allow_similar)\\b|tipo_cambio=|\\bkb (init|doc|usuarios|proyecto|modulo|validar|serve)\\b|(^|\\s)--[a-z]`,
+);
 
 /** The message of every `new KbError(CODE, message…)` in the service, as written in the source. */
 async function serviceMessages(): Promise<Array<{ file: string; message: string }>> {
@@ -48,7 +50,11 @@ test('cada sugerencia del servicio tiene una pista en algún canal', () => {
 });
 
 test('las pistas de MCP nombran herramientas que existen y las de la CLI, comandos u opciones', () => {
-  for (const hint of Object.values(MCP_HINTS)) assert.ok(TOOLS.some((tool) => hint.includes(tool)), hint);
+  for (const hint of Object.values(MCP_HINTS))
+    assert.ok(
+      TOOLS.some((tool) => hint.includes(tool)),
+      hint,
+    );
   for (const hint of Object.values(CLI_HINTS)) assert.match(hint, /"kb [a-z]+|--[a-z]+/, hint);
 });
 
@@ -105,6 +111,9 @@ test('el bloque para el CLAUDE.md de cada repo, en el README, repite las reglas 
   const readme = await readFile(new URL('README.md', REPO), 'utf8');
   const block = /```markdown\r?\n## Base de conocimiento \(MCP `kb`\)\r?\n([\s\S]*?)```/.exec(readme)?.[1];
   assert.ok(block, 'falta el bloque para el CLAUDE.md en el README');
-  assert.deepEqual(block.trimEnd().split(/\r?\n/), RULES.map((rule) => `- ${rule}`));
+  assert.deepEqual(
+    block.trimEnd().split(/\r?\n/),
+    RULES.map((rule) => `- ${rule}`),
+  );
   for (const rule of RULES) assert.ok(INSTRUCTIONS.includes(rule), rule);
 });

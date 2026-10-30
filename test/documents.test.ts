@@ -42,7 +42,10 @@ test('solo se aceptan formatos permitidos, sin macros y con contenido que coinci
   assert.match(inspectDocument('Renombrado.docx', DOCX_WITH_MACROS, MB).problems.join(), /contiene macros/);
   assert.match(inspectDocument('vacio.pdf', Buffer.alloc(0), MB).problems.join(), /vacío/);
   assert.match(inspectDocument('grande.pdf', Buffer.concat([PDF, Buffer.alloc(2 * MB)]), MB).problems.join(), /supera el límite de 1 MB/);
-  assert.match(inspectDocument('accesos.csv', Buffer.from('servidor,password=Secreta123\n'), MB).problems.join(), /posible secreto \(asignacion_password\) en la línea 1/);
+  assert.match(
+    inspectDocument('accesos.csv', Buffer.from('servidor,password=Secreta123\n'), MB).problems.join(),
+    /posible secreto \(asignacion_password\) en la línea 1/,
+  );
 
   assert.equal(attachmentFileName('C:\\Descargas\\Plan: pruebas?.xlsx'), 'Plan- pruebas-.xlsx');
   assert.equal(attachmentFileName('CON.pdf'), 'documento-CON.pdf');
@@ -94,7 +97,10 @@ test('un documento de módulo vive en la carpeta del módulo y se lista por mód
   assert.equal(entry.frontmatter['archivo'], 'doc/Plan de pruebas.xlsx');
 
   const listed = await fx.service.list(dev, { tipo: ['documento'], modulo: module.id, limit: 10 });
-  assert.deepEqual(listed.entries.map((item) => item.id), [result.id]);
+  assert.deepEqual(
+    listed.entries.map((item) => item.id),
+    [result.id],
+  );
 });
 
 test('no se duplica un archivo, solo el administrador carga documentos y el módulo debe existir', async () => {
@@ -102,8 +108,12 @@ test('no se duplica un archivo, solo el administrador carga documentos y el mód
     code: 'POSSIBLE_DUPLICATE',
     message: `Ese archivo ya está registrado como ${ids['manual']}`,
   });
-  await assert.rejects(fx.service.registerDocument(dev, { project: 'ERP', fileName: 'Otro.pdf', bytes: Buffer.concat([PDF, Buffer.from('%otro')]) }), { code: 'FORBIDDEN' });
-  await assert.rejects(fx.service.registerDocument(ADMIN, { project: 'ERP', modulo: 'MOD-ERP-NOEXISTE', fileName: 'Otro.pdf', bytes: PDF }), { code: 'NOT_FOUND' });
+  await assert.rejects(fx.service.registerDocument(dev, { project: 'ERP', fileName: 'Otro.pdf', bytes: Buffer.concat([PDF, Buffer.from('%otro')]) }), {
+    code: 'FORBIDDEN',
+  });
+  await assert.rejects(fx.service.registerDocument(ADMIN, { project: 'ERP', modulo: 'MOD-ERP-NOEXISTE', fileName: 'Otro.pdf', bytes: PDF }), {
+    code: 'NOT_FOUND',
+  });
   await assert.rejects(fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'Manual.pdf', bytes: EXECUTABLE }), { code: 'INVALID_ARGUMENT' });
 });
 
@@ -118,9 +128,16 @@ test('una versión nueva reemplaza el archivo y deja la anterior en el historial
   const before = await fx.service.get(ADMIN, { id: ids['plan']! });
   const previousCommit = (await fx.service.history(ADMIN, { id: ids['plan']!, limit: 1 })).commits[0]!.sha;
   const v2 = Buffer.concat([XLSX, Buffer.from(' casos nuevos de baja de activos')]);
-  await assert.rejects(fx.service.updateDocument(ADMIN, { id: ids['plan']!, fileName: 'Plan de pruebas.xlsx', bytes: XLSX }), { message: 'Es el mismo archivo de la versión actual' });
+  await assert.rejects(fx.service.updateDocument(ADMIN, { id: ids['plan']!, fileName: 'Plan de pruebas.xlsx', bytes: XLSX }), {
+    message: 'Es el mismo archivo de la versión actual',
+  });
 
-  const result = await fx.service.updateDocument(ADMIN, { id: ids['plan']!, fileName: 'Plan de pruebas v2.xlsx', bytes: v2, notas: 'Agrega los casos de baja.' });
+  const result = await fx.service.updateDocument(ADMIN, {
+    id: ids['plan']!,
+    fileName: 'Plan de pruebas v2.xlsx',
+    bytes: v2,
+    notas: 'Agrega los casos de baja.',
+  });
   assert.equal(result.version, '2');
   assert.equal(result.archivo, 'Proyectos/muranov2-erp/Modulos/activos-fijos/doc/Plan de pruebas v2.xlsx');
   const after = await fx.service.get(ADMIN, { id: ids['plan']! });
@@ -152,7 +169,10 @@ test('si falla el commit de una versión con otro nombre, vuelven el adjunto ant
 
 test('la auditoría detecta adjuntos sin ficha, documentos alterados y archivos faltantes', async () => {
   const clean = await fx.service.auditVault(ADMIN);
-  assert.deepEqual([clean.adjuntos_sin_ficha, clean.documentos_sin_archivo, clean.documentos_modificados, clean.enlaces_rotos, clean.metadatos], [[], [], [], [], []]);
+  assert.deepEqual(
+    [clean.adjuntos_sin_ficha, clean.documentos_sin_archivo, clean.documentos_modificados, clean.enlaces_rotos, clean.metadatos],
+    [[], [], [], [], []],
+  );
 
   const vault = (relative: string) => path.join(fx.config.vaultDir, ...relative.split('/'));
   await writeFile(vault('Proyectos/muranov2-erp/doc/suelto.pdf'), PDF);

@@ -33,7 +33,10 @@ function payload(result: unknown): { ok: boolean; data?: any; error?: ToolError 
 }
 
 /** A bare HTTP POST, to assert on status codes and headers the MCP client hides. */
-function raw(target: URL, options: { headers?: Record<string, string>; body?: string } = {}): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> {
+function raw(
+  target: URL,
+  options: { headers?: Record<string, string>; body?: string } = {},
+): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> {
   return new Promise((resolve, reject) => {
     const req = request(
       target,
@@ -100,7 +103,13 @@ test('un desarrollador registra un fix por MCP y otro lo encuentra', async () =>
   const module = payload(
     await dev.callTool({
       name: 'create_entry',
-      arguments: { project: 'ERP', tipo: 'modulo', titulo: 'Activos fijos', campos: { codigo_modulo: 'AFI' }, secciones: { Descripción: 'Registro y depreciación de activos.' } },
+      arguments: {
+        project: 'ERP',
+        tipo: 'modulo',
+        titulo: 'Activos fijos',
+        campos: { codigo_modulo: 'AFI' },
+        secciones: { Descripción: 'Registro y depreciación de activos.' },
+      },
     }),
   );
   assert.equal(module.ok, true, JSON.stringify(module));
@@ -112,7 +121,10 @@ test('un desarrollador registra un fix por MCP y otro lo encuentra', async () =>
         tipo: 'fix',
         titulo: 'Depreciación mensual calculada dos veces',
         afecta: ['MOD-ERP-AFI'],
-        secciones: { Problema: 'El proceso de depreciación se ejecutaba dos veces en el cierre.', 'Solución aplicada': 'Se bloquea la segunda ejecución del mismo período.' },
+        secciones: {
+          Problema: 'El proceso de depreciación se ejecutaba dos veces en el cierre.',
+          'Solución aplicada': 'Se bloquea la segunda ejecución del mismo período.',
+        },
       },
     }),
   );

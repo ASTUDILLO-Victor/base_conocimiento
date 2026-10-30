@@ -223,7 +223,16 @@ async function main(): Promise<number> {
     const service = await openService(config, users);
     if (subcommand === 'listar') {
       const listed = await service.listUsers(operator);
-      console.table(listed.map(({ user, name, role, projects, expires, active }) => ({ user, name, role, projects: projects.join(','), expires: expires.slice(0, 10), active })));
+      console.table(
+        listed.map(({ user, name, role, projects, expires, active }) => ({
+          user,
+          name,
+          role,
+          projects: projects.join(','),
+          expires: expires.slice(0, 10),
+          active,
+        })),
+      );
       return 0;
     }
     if (!argument) throw new Error('Indique el usuario');
@@ -241,7 +250,9 @@ async function main(): Promise<number> {
     if (!values.de || !values.a) throw new Error('Uso: kb reparar identidad --de <nombre> --a <usuario>');
     const { service, operator } = await openAsOperator(config, values.usuario);
     const { ids, commit } = await service.repairIdentity(operator, values.de, values.a);
-    console.log(`Lo firmado como USR-${values.de} queda a nombre de USR-${values.a} (commit ${commit.slice(0, 8)}). Entradas corregidas: ${ids.join(', ') || 'ninguna'}`);
+    console.log(
+      `Lo firmado como USR-${values.de} queda a nombre de USR-${values.a} (commit ${commit.slice(0, 8)}). Entradas corregidas: ${ids.join(', ') || 'ninguna'}`,
+    );
     return 0;
   }
 

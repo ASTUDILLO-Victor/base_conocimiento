@@ -19,7 +19,10 @@ after(async () => {
 
 test('la lista de proyectos muestra solo los visibles para el usuario, con sus conteos', async () => {
   const projects = await fx.service.listProjects(dev);
-  assert.deepEqual(projects.map((project) => project.codigo), ['ERP']);
+  assert.deepEqual(
+    projects.map((project) => project.codigo),
+    ['ERP'],
+  );
   assert.equal(projects[0]!.id, 'PRY-ERP');
   assert.equal(projects[0]!.modulos, 2);
   assert.equal(projects[0]!.documentos, 0);

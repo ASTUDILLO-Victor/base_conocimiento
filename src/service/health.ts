@@ -36,9 +36,7 @@ export function auditVault(ctx: ServiceContext, actor: Actor) {
       const key = createHash('sha256').update(entry.body.replace(/\s+/g, ' ').trim().toLowerCase()).digest('hex');
       byContent.set(key, [...(byContent.get(key) ?? []), entry.id]);
     }
-    const metadata = entries
-      .map((entry) => ({ id: entry.id, problemas: issuesFor(ctx, entry.path, entry) }))
-      .filter((item) => item.problemas.length);
+    const metadata = entries.map((entry) => ({ id: entry.id, problemas: issuesFor(ctx, entry.path, entry) })).filter((item) => item.problemas.length);
 
     // Each attachment must have its DOC note and still match the hash recorded when it was registered.
     const documents = entries.filter((entry) => entry.type === 'documento');
@@ -62,7 +60,9 @@ export function auditVault(ctx: ServiceContext, actor: Actor) {
         documentos_modificados: modified,
         problemas_de_carga: ctx.state.problems,
         pendientes_de_verificacion: entries.filter((entry) => entry.frontmatter['verificacion'] === 'pendiente').length,
-        propuestas_pendientes: entries.filter((entry) => entry.type === 'propuesta' && entry.frontmatter['estado_propuesta'] === 'pendiente').map((entry) => entry.id),
+        propuestas_pendientes: entries
+          .filter((entry) => entry.type === 'propuesta' && entry.frontmatter['estado_propuesta'] === 'pendiente')
+          .map((entry) => entry.id),
       },
     };
   });

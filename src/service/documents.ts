@@ -133,7 +133,8 @@ export function updateDocument(ctx: ServiceContext, actor: Actor, input: Documen
 
     const previous = String(entry.frontmatter['version'] ?? '');
     const version = input.version?.trim() || (/^\d+$/.test(previous) ? String(Number(previous) + 1) : '');
-    if (!version) throw new KbError('INVALID_ARGUMENT', `La versión actual es "${previous}" y no es un número: hace falta indicar la nueva`, undefined, 'indicar_version');
+    if (!version)
+      throw new KbError('INVALID_ARGUMENT', `La versión actual es "${previous}" y no es un número: hace falta indicar la nueva`, undefined, 'indicar_version');
     if (version === previous) throw new KbError('INVALID_ARGUMENT', `La versión ${version} ya es la actual`);
 
     const currentPath = documentFilePath(entry);

@@ -40,7 +40,10 @@ function stringList(value: unknown): string[] {
 function snippetFor(body: string, terms: string[], width = 160): string {
   const flat = body.replace(/\s+/g, ' ').trim();
   const normalized = normalizeTerm(flat);
-  const position = terms.map((term) => normalized.indexOf(term)).filter((index) => index >= 0).sort((a, b) => a - b)[0];
+  const position = terms
+    .map((term) => normalized.indexOf(term))
+    .filter((index) => index >= 0)
+    .sort((a, b) => a - b)[0];
   const start = Math.max(0, (position ?? 0) - width / 2);
   const text = flat.slice(start, start + width);
   return `${start > 0 ? '…' : ''}${text}${start + width < flat.length ? '…' : ''}`;
@@ -176,7 +179,12 @@ export class KnowledgeIndex {
     if (filter.types?.length && !filter.types.includes(entry.type)) return false;
     if (filter.moduleId && entry.moduleId !== filter.moduleId && linkTarget(entry.frontmatter['modulo']) !== filter.moduleId) return false;
     if (filter.states?.length) {
-      const states = [entry.frontmatter['estado'], entry.frontmatter['estado_cambio'], entry.frontmatter['estado_decision'], entry.frontmatter['estado_propuesta']];
+      const states = [
+        entry.frontmatter['estado'],
+        entry.frontmatter['estado_cambio'],
+        entry.frontmatter['estado_decision'],
+        entry.frontmatter['estado_propuesta'],
+      ];
       if (!states.some((state) => typeof state === 'string' && filter.states!.includes(state))) return false;
     }
     if (filter.verification && entry.frontmatter['verificacion'] !== filter.verification) return false;
@@ -196,11 +204,9 @@ export class KnowledgeIndex {
 
   query(text: string, filter: EntryFilter): SearchHit[] {
     const terms = text.split(/\s+/).filter(Boolean).map(normalizeTerm);
-    return this.search
-      .search(text, { filter: (result) => this.matches(this.entries.get(String(result.id))!, filter) })
-      .map((result) => {
-        const entry = this.entries.get(String(result.id))!;
-        return { entry, score: Math.round(result.score * 100) / 100, snippet: snippetFor(entry.body, terms) };
-      });
+    return this.search.search(text, { filter: (result) => this.matches(this.entries.get(String(result.id))!, filter) }).map((result) => {
+      const entry = this.entries.get(String(result.id))!;
+      return { entry, score: Math.round(result.score * 100) / 100, snippet: snippetFor(entry.body, terms) };
+    });
   }
 }

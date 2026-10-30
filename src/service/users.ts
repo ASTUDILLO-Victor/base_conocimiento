@@ -255,7 +255,13 @@ export function repairIdentity(ctx: ServiceContext, actor: Actor, from: string, 
       const relinked = await relinkedNotes(ctx, from, to);
       const removals = await profileRemovals(ctx, from);
       if (!relinked.length && !removals.length) throw new KbError('NOT_FOUND', `Nada en el vault menciona a USR-${from}`);
-      const commit = await writeAndCommit(ctx, actor, [...relinked, ...removals], `kb(reparar): la autoría de USR-${from} pasa a USR-${to}`, 'reparar-identidad');
+      const commit = await writeAndCommit(
+        ctx,
+        actor,
+        [...relinked, ...removals],
+        `kb(reparar): la autoría de USR-${from} pasa a USR-${to}`,
+        'reparar-identidad',
+      );
       const ids = relinked.map((note) => note.id);
       return { value: { ids, commit }, ids: removals.length ? [...ids, `USR-${from}`] : ids, commit };
     });

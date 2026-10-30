@@ -18,7 +18,13 @@ export interface Tracked<T> {
  */
 export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: string, kind: 'read' | 'write', task: () => Promise<Tracked<T>>): Promise<T> {
   return withRequest({ client: actor.client }, async (request) => {
-    const who = { user: actor.user, role: actor.role, authenticated: actor.authenticated, client: request.client ?? actor.client, request_id: request.requestId };
+    const who = {
+      user: actor.user,
+      role: actor.role,
+      authenticated: actor.authenticated,
+      client: request.client ?? actor.client,
+      request_id: request.requestId,
+    };
     try {
       const result = await task();
       if (kind === 'write' || result.restricted) {

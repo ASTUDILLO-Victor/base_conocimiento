@@ -29,7 +29,11 @@ export function moduleViews(projectSlug: string, moduleFolder: string, moduleId:
       [`file.inFolder("Proyectos/${projectSlug}/Cambios")`, `file.hasLink("${moduleId}")`],
       ['file.name', 'tipo', 'titulo', 'estado_cambio', 'actualizado'],
     ),
-    Documentos: baseView('Documentos', [`file.inFolder("${moduleFolder}/doc")`, `'tipo == "documento"'`], ['file.name', 'titulo', 'formato', 'version', 'actualizado']),
+    Documentos: baseView(
+      'Documentos',
+      [`file.inFolder("${moduleFolder}/doc")`, `'tipo == "documento"'`],
+      ['file.name', 'titulo', 'formato', 'version', 'actualizado'],
+    ),
   };
 }
 

@@ -110,14 +110,22 @@ test('borrar gran parte de una nota o verificarla sin ser revisor no está permi
   });
   ids['knowledge'] = note.id;
   await assert.rejects(
-    fx.service.update(dev2, { id: note.id, expected_version: note.version, operaciones: [{ op: 'replace_section', seccion: 'Descripción', contenido: 'Resumen corto.' }] }),
+    fx.service.update(dev2, {
+      id: note.id,
+      expected_version: note.version,
+      operaciones: [{ op: 'replace_section', seccion: 'Descripción', contenido: 'Resumen corto.' }],
+    }),
     { code: 'SENSITIVE_CHANGE' },
   );
   await assert.rejects(
     fx.service.update(dev2, { id: note.id, expected_version: note.version, operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }] }),
     { code: 'FORBIDDEN' },
   );
-  const verified = await fx.service.update(reviewer1, { id: note.id, expected_version: note.version, operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }] });
+  const verified = await fx.service.update(reviewer1, {
+    id: note.id,
+    expected_version: note.version,
+    operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }],
+  });
   const entry = await fx.service.get(reader, { id: note.id });
   assert.equal(entry.frontmatter['verificacion'], 'verificado');
   assert.equal(entry.frontmatter['verificado_por'], '[[USR-rev1]]');
@@ -126,7 +134,12 @@ test('borrar gran parte de una nota o verificarla sin ser revisor no está permi
 
 test('una propuesta de eliminación no la aprueba su autor; otro revisor sí y se aplica', async () => {
   const entry = await fx.service.get(dev1, { id: ids['knowledge']! });
-  const proposal = await fx.service.propose(reviewer1, { id: ids['knowledge']!, tipo_cambio: 'eliminar', expected_version: entry.version, motivo: 'Duplica la documentación del módulo contable.' });
+  const proposal = await fx.service.propose(reviewer1, {
+    id: ids['knowledge']!,
+    tipo_cambio: 'eliminar',
+    expected_version: entry.version,
+    motivo: 'Duplica la documentación del módulo contable.',
+  });
   await assert.rejects(fx.service.review(reviewer1, { id: proposal.id, decision: 'aprobar', comentario: 'ok' }), { code: 'FORBIDDEN' });
   await assert.rejects(fx.service.review(dev1, { id: proposal.id, decision: 'aprobar', comentario: 'ok' }), { code: 'FORBIDDEN' });
   const result = await fx.service.review(reviewer2, { id: proposal.id, decision: 'aprobar', comentario: 'Confirmado con el equipo.' });
@@ -177,16 +190,28 @@ test('restaurar una versión anterior crea un commit nuevo con el contenido viej
   const history = await fx.service.history(ADMIN, { id: ids['fix']!, limit: 10 });
   const original = history.commits.at(-1)!;
   const current = await fx.service.get(ADMIN, { id: ids['fix']! });
-  const restored = await fx.service.restore(ADMIN, { id: ids['fix']!, commit: original.sha, expected_version: current.version, motivo: 'Prueba de restauración' });
+  const restored = await fx.service.restore(ADMIN, {
+    id: ids['fix']!,
+    commit: original.sha,
+    expected_version: current.version,
+    motivo: 'Prueba de restauración',
+  });
   const after = await fx.service.get(ADMIN, { id: ids['fix']!, section: 'Pruebas' });
   assert.equal((after as { section?: string }).section, '_Pendiente._');
   assert.notEqual(restored.commit, original.sha);
-  await assert.rejects(fx.service.restore(dev1, { id: ids['fix']!, commit: original.sha, expected_version: restored.version, motivo: 'x' }), { code: 'FORBIDDEN' });
+  await assert.rejects(fx.service.restore(dev1, { id: ids['fix']!, commit: original.sha, expected_version: restored.version, motivo: 'x' }), {
+    code: 'FORBIDDEN',
+  });
 });
 
 test('el origen lo decide el canal: un agente registra "ia"; una persona, "humano"', async () => {
   const agent = actor('agente1', 'contribuidor', 'all', true);
-  const byAgent = await fx.service.create(agent, { project: 'ERP', tipo: 'conocimiento', titulo: 'Reintentos del servicio SOAP de facturación', origen: 'humano' });
+  const byAgent = await fx.service.create(agent, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Reintentos del servicio SOAP de facturación',
+    origen: 'humano',
+  });
   const byPerson = await fx.service.create(dev1, { project: 'ERP', tipo: 'conocimiento', titulo: 'Convención de nombres de tablas de auditoría' });
   assert.equal((await fx.service.get(dev1, { id: byAgent.id })).frontmatter['origen'], 'ia');
   assert.equal((await fx.service.get(dev1, { id: byPerson.id })).frontmatter['origen'], 'humano');
@@ -211,14 +236,20 @@ test('si el commit falla, el vault vuelve a su estado anterior y el error es WRI
   // An update over an existing note: the previous content comes back.
   git.failNextCommit = true;
   await assert.rejects(
-    service.update(dev1, { id: ids['fix']!, expected_version: before.version, operaciones: [{ op: 'append_section', seccion: 'Pruebas', contenido: 'Este texto no debe quedar.' }] }),
+    service.update(dev1, {
+      id: ids['fix']!,
+      expected_version: before.version,
+      operaciones: [{ op: 'append_section', seccion: 'Pruebas', contenido: 'Este texto no debe quedar.' }],
+    }),
     (error: unknown) => error instanceof KbError && error.code === 'WRITE_FAILED' && /simulado/.test(String((error.details as { causa?: string }).causa)),
   );
   assert.equal((await service.get(dev1, { id: ids['fix']! })).version, before.version);
 
   // A first write by a new author: the note and the profile written alongside it disappear.
   git.failNextCommit = true;
-  await assert.rejects(service.create(actor('dev9', 'contribuidor'), { project: 'ERP', tipo: 'conocimiento', titulo: 'Nota que no debe persistir' }), { code: 'WRITE_FAILED' });
+  await assert.rejects(service.create(actor('dev9', 'contribuidor'), { project: 'ERP', tipo: 'conocimiento', titulo: 'Nota que no debe persistir' }), {
+    code: 'WRITE_FAILED',
+  });
   await assert.rejects(service.get(dev1, { id: 'USR-dev9' }), { code: 'NOT_FOUND' });
 
   assert.equal(await fx.git.head(), head);

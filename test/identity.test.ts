@@ -54,5 +54,8 @@ test('sin ningún administrador activo solo se puede crear el primero: debe ser 
 
   assert.throws(() => firstAdmin({ user: 'ana', name: 'Ana Pérez', email: 'ana@test.local', role: 'contribuidor' }), /debe crearse con --rol admin/);
   const first = firstAdmin({ user: 'vastudillo', name: 'Victor Astudillo', email: 'vastudillo@test.local', role: 'admin' });
-  assert.deepEqual([first.user, first.name, first.role, first.authenticated, first.client, first.agent], ['vastudillo', 'Victor Astudillo', 'admin', false, 'cli', false]);
+  assert.deepEqual(
+    [first.user, first.name, first.role, first.authenticated, first.client, first.agent],
+    ['vastudillo', 'Victor Astudillo', 'admin', false, 'cli', false],
+  );
 });

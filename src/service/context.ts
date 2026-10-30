@@ -103,7 +103,9 @@ export function assertValid(ctx: ServiceContext, path: string, note: ParsedNote)
   const issues = issuesFor(ctx, path, note);
   const secrets = issues.filter((issue) => issue.message.startsWith('posible secreto'));
   if (secrets.length) {
-    throw new KbError('SECRET_DETECTED', 'El contenido parece incluir secretos: quite las credenciales y documente solo el nombre de la variable', { hallazgos: secrets });
+    throw new KbError('SECRET_DETECTED', 'El contenido parece incluir secretos: quite las credenciales y documente solo el nombre de la variable', {
+      hallazgos: secrets,
+    });
   }
   if (issues.length) throw new KbError('VALIDATION_FAILED', 'La entrada no cumple el esquema o las reglas del vault', { problemas: issues });
 }
@@ -140,7 +142,15 @@ export function linkTo(ctx: ServiceContext, actor: Actor, id: string, expectedTy
   return wikilink(noteName(target.path), target.title);
 }
 
-export function baseFrontmatter(ctx: ServiceContext, actor: Actor, type: EntryType, id: string, title: string, projectCode: string | undefined, origin: string): Frontmatter {
+export function baseFrontmatter(
+  ctx: ServiceContext,
+  actor: Actor,
+  type: EntryType,
+  id: string,
+  title: string,
+  projectCode: string | undefined,
+  origin: string,
+): Frontmatter {
   const date = today(ctx);
   return {
     id,
@@ -260,7 +270,14 @@ export async function writeAndCommit(
 }
 
 /** Commits the given paths as the actor, with the trailers that tie the commit to the audit line. */
-async function commitChanges(ctx: ServiceContext, paths: string[], message: string, actor: Actor, operation: string, extra: Record<string, string> = {}): Promise<string> {
+async function commitChanges(
+  ctx: ServiceContext,
+  paths: string[],
+  message: string,
+  actor: Actor,
+  operation: string,
+  extra: Record<string, string> = {},
+): Promise<string> {
   const trailers: Record<string, string> = {
     'KB-Actor': actor.user,
     'KB-Operation': operation,
@@ -275,6 +292,8 @@ async function commitChanges(ctx: ServiceContext, paths: string[], message: stri
   } catch (error) {
     // git explains the failure on stderr; the message alone only repeats the command line.
     const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
-    throw new KbError('WRITE_FAILED', 'No se pudo registrar el cambio en el historial', { causa: (stderr || (error as Error).message).split('\n').slice(0, 3).join(' | ') });
+    throw new KbError('WRITE_FAILED', 'No se pudo registrar el cambio en el historial', {
+      causa: (stderr || (error as Error).message).split('\n').slice(0, 3).join(' | '),
+    });
   }
 }

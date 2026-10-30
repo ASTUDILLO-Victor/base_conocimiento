@@ -1,15 +1,6 @@
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
 import { codeSlug, MODULE_CODE, PROJECT_CODE, recordId, slugify } from '../knowledge/ids.ts';
-import {
-  appendToSection,
-  getSection,
-  linkTarget,
-  listSections,
-  parseNote,
-  replaceSection,
-  serializeNote,
-  type ParsedNote,
-} from '../knowledge/note.ts';
+import { appendToSection, getSection, linkTarget, listSections, parseNote, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { stripAccents } from '../knowledge/text.ts';
 import { buildBody } from '../knowledge/templates.ts';
@@ -401,7 +392,12 @@ export function createEntry(ctx: ServiceContext, actor: Actor, input: CreateInpu
       folder = folderFor({ type: input.tipo, projectSlug });
     }
     if (ctx.deps.index.get(id)) {
-      throw new KbError('POSSIBLE_DUPLICATE', `Ya existe ${id}`, { similar: [{ id, titulo: ctx.deps.index.get(id)!.title, similitud: 1 }] }, 'actualizar_existente');
+      throw new KbError(
+        'POSSIBLE_DUPLICATE',
+        `Ya existe ${id}`,
+        { similar: [{ id, titulo: ctx.deps.index.get(id)!.title, similitud: 1 }] },
+        'actualizar_existente',
+      );
     }
 
     const similar = similarTo(ctx, title, { projects: actor.projects, project: code, types: [input.tipo] });
@@ -454,7 +450,8 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
       case 'set_field': {
         const { campo, valor } = operation;
         if (isProtectedField(campo) || MANAGED_FIELDS.has(campo)) throw new KbError('INVALID_ARGUMENT', `El campo "${campo}" no se puede modificar`);
-        if (campo === 'titulo') throw new KbError('SENSITIVE_CHANGE', 'Cambiar el título es un cambio sensible: necesita una propuesta de renombre', undefined, 'proponer_renombrar');
+        if (campo === 'titulo')
+          throw new KbError('SENSITIVE_CHANGE', 'Cambiar el título es un cambio sensible: necesita una propuesta de renombre', undefined, 'proponer_renombrar');
         if (campo === 'verificacion') {
           requireRole(actor, 'revisor');
           if (valor === 'verificado') {
@@ -544,7 +541,14 @@ export function restoreVersion(ctx: ServiceContext, actor: Actor, input: Restore
       assertValid(ctx, entry.path, restored);
       const updated = serializeNote(restored.frontmatter, restored.body);
       const files = [{ path: entry.path, raw: updated, before: raw }];
-      const commit = await writeAndCommit(ctx, actor, files, `kb(restaurar): ${entry.id} desde ${input.commit.slice(0, 8)}`, 'restaurar', motivoTrailer(input.motivo));
+      const commit = await writeAndCommit(
+        ctx,
+        actor,
+        files,
+        `kb(restaurar): ${entry.id} desde ${input.commit.slice(0, 8)}`,
+        'restaurar',
+        motivoTrailer(input.motivo),
+      );
       return { commit, version: contentVersion(updated) };
     });
     return { value: { id: entry.id, ...result }, ids: [entry.id], commit: result.commit };

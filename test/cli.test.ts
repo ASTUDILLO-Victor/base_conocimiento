@@ -48,12 +48,19 @@ async function configFile(): Promise<Record<string, unknown>> {
 
 async function auditFiles(): Promise<string[]> {
   const dir = path.join(configDir, 'auditoria');
-  return (await readdir(dir)).filter((name) => name.endsWith('.jsonl')).sort().map((name) => path.join(dir, name));
+  return (await readdir(dir))
+    .filter((name) => name.endsWith('.jsonl'))
+    .sort()
+    .map((name) => path.join(dir, name));
 }
 
 async function auditLines(): Promise<Array<Record<string, unknown>>> {
   const texts = await Promise.all((await auditFiles()).map((file) => readFile(file, 'utf8')));
-  return texts.join('').trimEnd().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
+  return texts
+    .join('')
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
 
 /** The note a command reported as created ("… creado en <ruta>"), read from disk. */
@@ -118,16 +125,25 @@ test('proyecto crear y modulo crear firman como el administrador que ejecuta el 
   assert.equal(project.code, 0, project.stderr);
   assert.match(await createdNote(project), /^creado_por: "\[\[USR-jefa\]\]"$/m);
 
-  const module = await kb(['modulo', 'crear', '--proyecto', 'ERP', '--codigo', 'CXC', '--titulo', 'Cuentas por Cobrar', '--descripcion', 'Cartera de clientes'], JEFA);
+  const module = await kb(
+    ['modulo', 'crear', '--proyecto', 'ERP', '--codigo', 'CXC', '--titulo', 'Cuentas por Cobrar', '--descripcion', 'Cartera de clientes'],
+    JEFA,
+  );
   assert.equal(module.code, 0, module.stderr);
   const note = await createdNote(module);
   assert.match(note, /^creado_por: "\[\[USR-jefa\]\]"$/m);
   assert.match(note, /^origen: humano$/m);
-  assert.equal(await git('log', '-1', '--format=%an <%ae>|%(trailers:key=KB-Actor,valueonly,separator=)|%(trailers:key=KB-Client,valueonly,separator=)'), 'Jefa de Sistemas <jefa@test.local>|jefa|cli');
+  assert.equal(
+    await git('log', '-1', '--format=%an <%ae>|%(trailers:key=KB-Actor,valueonly,separator=)|%(trailers:key=KB-Client,valueonly,separator=)'),
+    'Jefa de Sistemas <jefa@test.local>|jefa|cli',
+  );
 });
 
 test('la CLI nunca adivina quién la usa: un nombre desconocido, revocado o sin rol de administrador sale con 1 y no escribe', async () => {
-  const contributor = await kb(['usuarios', 'crear', 'ana', '--rol', 'contribuidor', '--nombre', 'Ana Pérez', '--email', 'ana@test.local', '--proyectos', 'ERP'], JEFA);
+  const contributor = await kb(
+    ['usuarios', 'crear', 'ana', '--rol', 'contribuidor', '--nombre', 'Ana Pérez', '--email', 'ana@test.local', '--proyectos', 'ERP'],
+    JEFA,
+  );
   assert.equal(contributor.code, 0, contributor.stderr);
   const head = await git('rev-parse', 'HEAD');
 

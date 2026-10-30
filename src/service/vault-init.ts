@@ -95,7 +95,13 @@ const TYPE_FIELDS: Partial<Record<EntryType, string[]>> = {
   conocimiento: ['subtipo: hallazgo'],
   fix: ['estado_cambio: resuelto', 'severidad: media', 'afecta: []', 'incidencia: ""', 'commits: []', 'responsable: "[[USR-usuario]]"'],
   funcionalidad: ['estado_cambio: resuelto', 'afecta: []', 'responsable: "[[USR-usuario]]"'],
-  'opcion-nueva': ['opcion: "[[OPC-COD-MOD-NOMBRE]]"', 'modulo: "[[MOD-COD-MOD]]"', 'roles: []', 'responsable: "[[USR-usuario]]"', 'fecha_creacion: {{date:YYYY-MM-DD}}'],
+  'opcion-nueva': [
+    'opcion: "[[OPC-COD-MOD-NOMBRE]]"',
+    'modulo: "[[MOD-COD-MOD]]"',
+    'roles: []',
+    'responsable: "[[USR-usuario]]"',
+    'fecha_creacion: {{date:YYYY-MM-DD}}',
+  ],
   documento: ['archivo: doc/', 'formato: pdf', 'version: "1"', 'sha256: ""', 'afecta: []'],
 };
 

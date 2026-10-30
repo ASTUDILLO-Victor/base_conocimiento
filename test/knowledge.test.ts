@@ -65,7 +65,8 @@ test('los enlaces internos se extraen con alias y encabezados', () => {
 });
 
 test('reenlazar cambia solo los enlaces a esa nota, como los resuelve el índice, y conserva encabezado y alias', () => {
-  const text = 'creado_por: "[[USR-administrador]]"\nVer [[usr-Administrador|el admin]], [[_Usuarios/administrador/USR-administrador.md#Perfil]], [[USR-administrador2]] y USR-administrador.';
+  const text =
+    'creado_por: "[[USR-administrador]]"\nVer [[usr-Administrador|el admin]], [[_Usuarios/administrador/USR-administrador.md#Perfil]], [[USR-administrador2]] y USR-administrador.';
   assert.equal(
     relink(text, 'USR-administrador', 'USR-vastudillo'),
     'creado_por: "[[USR-vastudillo]]"\nVer [[USR-vastudillo|el admin]], [[USR-vastudillo#Perfil]], [[USR-administrador2]] y USR-administrador.',
