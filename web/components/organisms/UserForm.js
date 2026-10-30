@@ -67,6 +67,7 @@ export function UserForm({ mode, initial, roles, projects, expires, self = false
 
   const submit = (/** @type {Event} */ event) => {
     event.preventDefault();
+    if (busy) return;
     const found = validateUser(values, { mode, roles, initial, self, ...limits });
     setErrors(found);
     const first = ORDER.find((field) => found[field]);

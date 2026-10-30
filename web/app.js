@@ -1,7 +1,10 @@
 // @ts-check
+import { Button } from './components/atoms/Button.js';
 import { Spinner } from './components/atoms/Spinner.js';
+import { ErrorBanner } from './components/molecules/ErrorBanner.js';
 import { ToastStack } from './components/molecules/ToastStack.js';
 import { AppShell } from './components/templates/AppShell.js';
+import { ApiError, describeError } from './core/errors.js';
 import { html, render, useEffect, useState } from './core/html.js';
 import { mayLeave, navigate, useRoute } from './core/router.js';
 import { savedToken, signIn, signOut, useSession } from './hooks/useSession.js';
@@ -12,18 +15,42 @@ import { resolveRoute, ROUTES } from './routes.js';
 
 const NAV = ROUTES.flatMap((route) => (route.label ? [{ path: route.pattern, label: route.label }] : []));
 
+/** An answer about the token itself: it is invalid, expired or revoked, or it is not an administrator's. @param {unknown} error */
+function rejectsToken(error) {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
 function App() {
   const path = useRoute();
   const session = useSession();
   const toasts = useToasts();
   // A token saved in this tab is checked again before showing anything.
   const [restoring, setRestoring] = useState(() => !session && savedToken() !== '');
+  const [restoreError, setRestoreError] = useState(/** @type {ReturnType<typeof describeError> | null} */ (null));
+
+  // Only an answer about the token ends the session; without the server (restarting, unreachable) the
+  // token stays, and the administrator retries instead of pasting it again.
+  const restore = () => {
+    setRestoreError(null);
+    signIn(savedToken()).then(
+      () => setRestoring(false),
+      (error) => {
+        if (!rejectsToken(error)) {
+          setRestoreError(describeError(error));
+          return;
+        }
+        signOut();
+        setRestoring(false);
+      },
+    );
+  };
+  const otherToken = () => {
+    signOut();
+    setRestoring(false);
+  };
 
   useEffect(() => {
-    if (!restoring) return;
-    signIn(savedToken())
-      .catch(() => signOut())
-      .finally(() => setRestoring(false));
+    if (restoring) restore();
   }, []);
 
   useEffect(() => {
@@ -33,6 +60,14 @@ function App() {
   }, [restoring, session, path]);
 
   const notices = html`<${ToastStack} toasts=${toasts} onDismiss=${dismissToast} />`;
+  if (restoring && restoreError) {
+    return html`<main class="kb-login">
+      <div class="kb-card kb-login__card">
+        <${ErrorBanner} ...${restoreError} onRetry=${restore} />
+        <${Button} variant="secondary" onClick=${otherToken}>Ingresar con otro token<//>
+      </div>
+    </main>`;
+  }
   if (restoring) return html`<main class="kb-center"><${Spinner} label="Verificando la sesión" /></main>`;
   if (!session) return html`<${LoginPage} />${notices}`;
 

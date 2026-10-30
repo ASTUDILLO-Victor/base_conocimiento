@@ -514,7 +514,7 @@ a.kb-tile:hover {
 
 .kb-input {
   background: var(--kb-surface);
-  border: 1px solid var(--kb-border);
+  border: 1px solid var(--kb-control-border);
   border-radius: var(--kb-radius);
   color: var(--kb-text);
   font: inherit;
@@ -614,6 +614,12 @@ a.kb-tile:hover {
 
 .kb-button:disabled {
   cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Working: it looks inactive but keeps the focus. */
+.kb-button[aria-disabled="true"] {
+  cursor: progress;
   opacity: 0.6;
 }
 

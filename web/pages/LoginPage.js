@@ -20,6 +20,7 @@ export function LoginPage() {
 
   const submit = async (/** @type {Event} */ event) => {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {

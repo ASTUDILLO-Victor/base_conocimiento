@@ -1,7 +1,9 @@
 // @ts-check
-import { html } from '../../core/html.js';
+import { html, useEffect, useRef } from '../../core/html.js';
 
 /**
+ * A text field. `autofocus` puts the focus in it when it appears: the attribute alone only works when
+ * the browser loads the page, not when the panel shows another one.
  * @param {{
  *   id: string,
  *   value: string,
@@ -35,8 +37,13 @@ export function Input({
   disabled = false,
   autofocus = false,
 }) {
+  const field = useRef(/** @type {HTMLInputElement | null} */ (null));
+  useEffect(() => {
+    if (autofocus) field.current?.focus();
+  }, []);
   return html`<input
     id=${id}
+    ref=${field}
     class="kb-input"
     type=${type}
     value=${value}
@@ -50,7 +57,6 @@ export function Input({
     aria-describedby=${describedBy}
     required=${required}
     disabled=${disabled}
-    autofocus=${autofocus}
     spellcheck=${false}
   />`;
 }

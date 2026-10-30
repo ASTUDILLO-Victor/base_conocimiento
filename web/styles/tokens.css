@@ -22,6 +22,8 @@
   --kb-bg: #f6f7f9;
   --kb-surface: #ffffff;
   --kb-border: #d5d9e0;
+  /* The edge of a field, the only thing that shows where it is: 3:1 against the surface and the page (WCAG 1.4.11). */
+  --kb-control-border: #848e9d;
   --kb-text: #1c2430;
   --kb-muted: #5b6575;
   --kb-accent: #1f5fbf;
@@ -42,6 +44,7 @@
     --kb-bg: #12161c;
     --kb-surface: #1b2129;
     --kb-border: #323b47;
+    --kb-control-border: #636e7e;
     --kb-text: #e6e9ee;
     --kb-muted: #9aa4b2;
     --kb-accent: #6ea8ff;
