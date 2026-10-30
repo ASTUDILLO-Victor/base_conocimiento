@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+/**
+ * The CLI as an administrator runs it: a separate process, configured only through its arguments and
+ * KB_CONFIG_DIR. Nothing from the environment of whoever runs the tests (KB_USER, KB_VAULT, KB_TOKEN…)
+ * reaches it, so the operator is always named here, with KB_USER or --usuario.
+ */
+
+const CLI = fileURLToPath(new URL('../src/cli/kb.ts', import.meta.url));
+const run = promisify(execFile);
+
+let root: string;
+let configDir: string;
+let vaultDir: string;
+
+interface Outcome {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+function kb(args: string[], env: Record<string, string> = {}): Promise<Outcome> {
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^KB_/i.test(name)));
+  return new Promise((resolve) => {
+    execFile(process.execPath, [CLI, ...args], { env: { ...clean, KB_CONFIG_DIR: configDir, ...env }, windowsHide: true }, (error, stdout, stderr) => {
+      resolve({ code: error ? Number(error.code) : 0, stdout, stderr });
+    });
+  });
+}
+
+const JEFA = { KB_USER: 'jefa' };
+
+async function git(...args: string[]): Promise<string> {
+  return (await run('git', ['-c', 'core.quotepath=off', ...args], { cwd: vaultDir, windowsHide: true })).stdout.trim();
+}
+
+async function configFile(): Promise<Record<string, unknown>> {
+  return JSON.parse(await readFile(path.join(configDir, 'kb.config.json'), 'utf8')) as Record<string, unknown>;
+}
+
+async function auditFiles(): Promise<string[]> {
+  const dir = path.join(configDir, 'auditoria');
+  return (await readdir(dir)).filter((name) => name.endsWith('.jsonl')).sort().map((name) => path.join(dir, name));
+}
+
+async function auditLines(): Promise<Array<Record<string, unknown>>> {
+  const texts = await Promise.all((await auditFiles()).map((file) => readFile(file, 'utf8')));
+  return texts.join('').trimEnd().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+/** The note a command reported as created ("… creado en <ruta>"), read from disk. */
+async function createdNote(outcome: Outcome): Promise<string> {
+  const relative = /creado en (.+)$/m.exec(outcome.stdout)?.[1];
+  assert.ok(relative, outcome.stdout);
+  return readFile(path.join(vaultDir, ...relative.trim().split('/')), 'utf8');
+}
+
+before(async () => {
+  root = await mkdtemp(path.join(os.tmpdir(), 'kb-cli-'));
+  configDir = path.join(root, 'config');
+  vaultDir = path.join(root, 'vault');
+});
+
+after(async () => {
+  await rm(root, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+});
+
+test('init crea el vault y la configuración; en una carpeta que no está vacía falla sin tocar la configuración', async () => {
+  const created = await kb(['init', '--vault', vaultDir]);
+  assert.equal(created.code, 0, created.stderr);
+  assert.match(created.stdout, /Vault creado en/);
+  assert.equal((await configFile())['vaultDir'], vaultDir);
+  assert.equal(await git('log', '--format=%s'), 'chore(kb): estructura inicial del vault');
+
+  const occupied = path.join(root, 'ocupada');
+  await mkdir(occupied);
+  await writeFile(path.join(occupied, 'notas.txt'), 'no es un vault\n');
+  const refused = await kb(['init', '--vault', occupied]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /no está vacía/);
+  assert.equal((await configFile())['vaultDir'], vaultDir, 'la configuración sigue apuntando al vault que funciona');
+  assert.deepEqual(await readdir(occupied), ['notas.txt']);
+});
+
+test('sin administradores solo se crea el primero, que se registra a sí mismo; su token se imprime una vez y no se guarda', async () => {
+  const notAdmin = await kb(['usuarios', 'crear', 'ana', '--rol', 'contribuidor']);
+  assert.equal(notAdmin.code, 1);
+  assert.match(notAdmin.stderr, /el primer usuario debe crearse con --rol admin/);
+  const before = await kb(['proyecto', 'crear', '--codigo', 'ERP', '--nombre', 'muranov2_erp', '--descripcion', 'ERP Murano V2'], JEFA);
+  assert.equal(before.code, 1);
+  assert.match(before.stderr, /Todavía no hay ningún administrador/);
+
+  const first = await kb(['usuarios', 'crear', 'jefa', '--rol', 'admin', '--nombre', 'Jefa de Sistemas', '--email', 'jefa@test.local']);
+  assert.equal(first.code, 0, first.stderr);
+  const token = /kb_[\w-]{43}/.exec(first.stdout)?.[0];
+  assert.ok(token, first.stdout);
+
+  const users = await readFile(path.join(configDir, 'usuarios.json'), 'utf8');
+  assert.ok(!users.includes(token), 'usuarios.json guarda solo el hash');
+  assert.ok(users.includes(createHash('sha256').update(token).digest('hex')));
+  const audit = await auditLines();
+  assert.ok(!JSON.stringify(audit).includes(token), 'el token nunca llega a la auditoría');
+  const line = audit.at(-1)!;
+  assert.deepEqual([line['tool'], line['user'], line['authenticated'], line['client']], ['crear_usuario', 'jefa', false, 'cli']);
+  assert.match(await readFile(path.join(vaultDir, '_Usuarios', 'jefa', 'USR-jefa.md'), 'utf8'), /^creado_por: "\[\[USR-jefa\]\]"$/m);
+});
+
+test('proyecto crear y modulo crear firman como el administrador que ejecuta el comando', async () => {
+  const project = await kb(['proyecto', 'crear', '--codigo', 'ERP', '--nombre', 'muranov2_erp', '--descripcion', 'ERP Murano V2 en PHP'], JEFA);
+  assert.equal(project.code, 0, project.stderr);
+  assert.match(await createdNote(project), /^creado_por: "\[\[USR-jefa\]\]"$/m);
+
+  const module = await kb(['modulo', 'crear', '--proyecto', 'ERP', '--codigo', 'CXC', '--titulo', 'Cuentas por Cobrar', '--descripcion', 'Cartera de clientes'], JEFA);
+  assert.equal(module.code, 0, module.stderr);
+  const note = await createdNote(module);
+  assert.match(note, /^creado_por: "\[\[USR-jefa\]\]"$/m);
+  assert.match(note, /^origen: humano$/m);
+  assert.equal(await git('log', '-1', '--format=%an <%ae>|%(trailers:key=KB-Actor,valueonly,separator=)|%(trailers:key=KB-Client,valueonly,separator=)'), 'Jefa de Sistemas <jefa@test.local>|jefa|cli');
+});
+
+test('la CLI nunca adivina quién la usa: un nombre desconocido, revocado o sin rol de administrador sale con 1 y no escribe', async () => {
+  const contributor = await kb(['usuarios', 'crear', 'ana', '--rol', 'contribuidor', '--nombre', 'Ana Pérez', '--email', 'ana@test.local', '--proyectos', 'ERP'], JEFA);
+  assert.equal(contributor.code, 0, contributor.stderr);
+  const head = await git('rev-parse', 'HEAD');
+
+  const unknown = await kb(['usuarios', 'listar', '--usuario', 'nadie'], JEFA);
+  assert.equal(unknown.code, 1);
+  assert.match(unknown.stderr, /"nadie", tomado de la opción --usuario, no está registrado/);
+  const notAdmin = await kb(['modulo', 'crear', '--proyecto', 'ERP', '--codigo', 'AFI', '--titulo', 'Activos Fijos'], { KB_USER: 'ana' });
+  assert.equal(notAdmin.code, 1);
+  assert.match(notAdmin.stderr, /"ana", tomado de la variable KB_USER, tiene el rol "contribuidor"/);
+
+  const listed = await kb(['usuarios', 'listar', '--usuario', 'jefa'], { KB_USER: 'nadie' });
+  assert.equal(listed.code, 0, listed.stderr);
+  assert.match(listed.stdout, /ana/);
+  assert.match(listed.stdout, /jefa/);
+
+  assert.equal((await kb(['usuarios', 'revocar', 'ana'], JEFA)).code, 0);
+  const revoked = await kb(['usuarios', 'listar'], { KB_USER: 'ana' });
+  assert.equal(revoked.code, 1);
+  assert.match(revoked.stderr, /"ana", tomado de la variable KB_USER, está revocado/);
+  const self = await kb(['usuarios', 'revocar', 'jefa'], JEFA);
+  assert.equal(self.code, 1);
+  assert.match(self.stderr, /^\[FORBIDDEN\] Un administrador no puede revocar su propio usuario/m);
+
+  assert.equal(await git('rev-parse', 'HEAD'), head, 'ningún comando rechazado escribió en el vault');
+});
+
+test('validar sale con 0 si el vault está sano y con 1 si una edición manual deja un enlace roto', async () => {
+  const healthy = await kb(['validar'], JEFA);
+  assert.equal(healthy.code, 0, healthy.stderr);
+  assert.deepEqual(JSON.parse(healthy.stdout).enlaces_rotos, []);
+
+  const projectPath = (await git('ls-files', '*/PRY-ERP.md')).split('\n')[0]!;
+  const file = path.join(vaultDir, ...projectPath.split('/'));
+  await writeFile(file, `${await readFile(file, 'utf8')}\nVer [[OPC-ERP-NO-EXISTE]].\n`);
+  const broken = await kb(['validar'], JEFA);
+  assert.equal(broken.code, 1);
+  assert.deepEqual(JSON.parse(broken.stdout).enlaces_rotos, [{ id: 'PRY-ERP', enlaces: ['OPC-ERP-NO-EXISTE'] }]);
+});
+
+test('auditoria verificar sale con 0 si la cadena está íntegra y con 1 si alguien altera una línea', async () => {
+  const intact = await kb(['auditoria', 'verificar']);
+  assert.equal(intact.code, 0, intact.stderr);
+  assert.match(intact.stdout, /^Cadena íntegra: \d+ registros/);
+
+  const [file] = await auditFiles();
+  const text = await readFile(file!, 'utf8');
+  assert.ok(text.includes('"user":"jefa"'));
+  await writeFile(file!, text.replace('"user":"jefa"', '"user":"otra"'));
+  const tampered = await kb(['auditoria', 'verificar']);
+  assert.equal(tampered.code, 1);
+  assert.match(tampered.stdout, /^Cadena ROTA en /);
+});
+
+test('la ayuda sale con 0; un comando desconocido la muestra y sale con 2; a un comando le faltan datos, con 1', async () => {
+  const help = await kb(['--help']);
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /^kb — base de conocimiento/);
+  const unknown = await kb(['proyecto', 'borrar']);
+  assert.equal(unknown.code, 2);
+  assert.match(unknown.stderr, /Uso:/);
+  const incomplete = await kb(['reparar', 'identidad', '--de', 'administrador'], JEFA);
+  assert.equal(incomplete.code, 1);
+  assert.match(incomplete.stderr, /Uso: kb reparar identidad --de <nombre> --a <usuario>/);
+});

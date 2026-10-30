@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { AuditLog } from '../access/audit.ts';
 import { isRole, type Actor } from '../access/roles.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
-import { defaultConfigDir, loadConfig, type KbConfig } from '../config.ts';
+import { defaultConfigDir, loadConfig, readConfigFile, resolveConfig, type KbConfig } from '../config.ts';
 import { createHttpApp, listen } from '../mcp/http.ts';
 import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
@@ -126,17 +126,11 @@ async function main(): Promise<number> {
     if (!values.vault) throw new Error('Indicá --vault <carpeta>');
     const vaultDir = path.resolve(values.vault);
     const configFile = path.join(configDir, 'kb.config.json');
+    const fileConfig = { ...(await readConfigFile(configDir)), vaultDir };
+    const commit = await initVault({ repo: new VaultRepository(vaultDir), git: new LocalGit(vaultDir) }, resolveConfig(fileConfig, configDir).manualAuthor);
+    // Only a vault that exists replaces the one the configuration points to.
     await mkdir(configDir, { recursive: true });
-    let config: Record<string, unknown> = {};
-    try {
-      config = JSON.parse(await readFile(configFile, 'utf8')) as Record<string, unknown>;
-    } catch {
-      config = {};
-    }
-    config['vaultDir'] = vaultDir;
-    await writeFile(configFile, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
-    const loaded = await loadConfig(configDir);
-    const commit = await initVault({ repo: new VaultRepository(vaultDir), git: new LocalGit(vaultDir) }, loaded.manualAuthor);
+    await writeFile(configFile, `${JSON.stringify(fileConfig, null, 2)}\n`, 'utf8');
     console.log(`Vault creado en ${vaultDir} (commit ${commit.slice(0, 8)}). Configuración: ${configFile}`);
     return 0;
   }

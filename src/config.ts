@@ -59,12 +59,21 @@ export function defaultConfigDir(): string {
 
 /** Reads `kb.config.json` from the configuration folder; environment variables override the vault path and port. */
 export async function loadConfig(configDir = defaultConfigDir()): Promise<KbConfig> {
-  let fileConfig: Partial<KbConfig> = {};
+  return resolveConfig(await readConfigFile(configDir), configDir);
+}
+
+/** What `kb.config.json` says, as written; empty while the file does not exist. */
+export async function readConfigFile(configDir: string): Promise<Partial<KbConfig>> {
   try {
-    fileConfig = JSON.parse(await readFile(path.join(configDir, 'kb.config.json'), 'utf8')) as Partial<KbConfig>;
+    return JSON.parse(await readFile(path.join(configDir, 'kb.config.json'), 'utf8')) as Partial<KbConfig>;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return {};
   }
+}
+
+/** The file's settings over the defaults; environment variables override the vault path and port. */
+export function resolveConfig(fileConfig: Partial<KbConfig>, configDir: string): KbConfig {
   const vaultDir = process.env['KB_VAULT'] ?? fileConfig.vaultDir;
   if (!vaultDir) throw new Error(`Falta "vaultDir" en ${path.join(configDir, 'kb.config.json')} (o la variable KB_VAULT)`);
   return {
