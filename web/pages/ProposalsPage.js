@@ -1,0 +1,87 @@
+// @ts-check
+import { Select } from '../components/atoms/Select.js';
+import { Spinner } from '../components/atoms/Spinner.js';
+import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
+import { Field } from '../components/molecules/Field.js';
+import { Pagination } from '../components/molecules/Pagination.js';
+import { ProposalTable } from '../components/organisms/ProposalTable.js';
+import { PageTemplate } from '../components/templates/PageTemplate.js';
+import { plural } from '../core/format.js';
+import { html } from '../core/html.js';
+import { projectOptions } from '../core/options.js';
+import { useApi } from '../hooks/useApi.js';
+import { useRemembered } from '../hooks/useRemembered.js';
+
+/**
+ * @typedef {import('../core/types.js').ProposalList} ProposalList
+ * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
+ * @typedef {{ estado: string, proyecto: string }} ProposalFilters
+ */
+
+const PAGE_SIZE = 50;
+const STATES = [
+  { value: 'pendiente', label: 'Pendientes' },
+  { value: 'aprobada', label: 'Aprobadas' },
+  { value: 'rechazada', label: 'Rechazadas' },
+  { value: '', label: 'Todas' },
+];
+
+/** The address of a page of proposals, with only the filters that have a value. @param {ProposalFilters} filters @param {number} offset */
+export function proposalsPath(filters, offset) {
+  const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
+  if (offset) query.set('cursor', String(offset));
+  if (filters.estado) query.set('estado', filters.estado);
+  if (filters.proyecto) query.set('project', filters.proyecto);
+  return `/proposals?${query}`;
+}
+
+/**
+ * The proposals of change that agents and people made (ADR-007): first the pending ones, which wait for
+ * a reviewer who is not who made them. The filters stay while the tab is open.
+ */
+export function ProposalsPage() {
+  const [view, setView] = useRemembered('propuestas', { filters: /** @type {ProposalFilters} */ ({ estado: 'pendiente', proyecto: '' }), offset: 0 });
+  const { filters } = view;
+  /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
+  const projects = useApi('/projects');
+  /** @type {import('../hooks/useApi.js').ApiState<ProposalList>} */
+  const list = useApi(proposalsPath(filters, view.offset));
+  const apply = (/** @type {ProposalFilters} */ next) => setView({ filters: next, offset: 0 });
+
+  return html`<${PageTemplate} title="Propuestas">
+    <div class="kb-filters" role="group" aria-label="Filtrar las propuestas">
+      <${Field} id="propuestas-estado" label="Estado">
+        <${Select} id="propuestas-estado" value=${filters.estado} onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })} options=${STATES} />
+      <//>
+      <${Field} id="propuestas-proyecto" label="Proyecto">
+        <${Select}
+          id="propuestas-proyecto"
+          value=${filters.proyecto}
+          onChange=${(/** @type {string} */ proyecto) => apply({ ...filters, proyecto })}
+          options=${projectOptions(projects.data, 'Todos')}
+        />
+      <//>
+    </div>
+    ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
+    ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}
+    ${
+      list.data
+        ? html`<p class="kb-muted" aria-live="polite">${plural(list.data.total, 'propuesta', 'propuestas')}</p>
+            <${ProposalTable} proposals=${list.data.propuestas} />
+            ${
+              list.data.total > PAGE_SIZE
+                ? html`<${Pagination}
+                    offset=${view.offset}
+                    limit=${PAGE_SIZE}
+                    total=${list.data.total}
+                    busy=${list.loading}
+                    onChange=${(/** @type {number} */ offset) => setView({ filters, offset })}
+                  />`
+                : null
+            }`
+        : list.loading
+          ? html`<${Spinner} label="Cargando las propuestas" />`
+          : null
+    }
+  <//>`;
+}

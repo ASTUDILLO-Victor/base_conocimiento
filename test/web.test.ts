@@ -191,7 +191,7 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
   assert.equal(resolveRoute('/no-existe'), undefined);
   assert.deepEqual(
     ROUTES.filter((route) => route.label).map((route) => route.label),
-    ['Inicio', 'Proyectos', 'Documentos', 'Entradas', 'Usuarios', 'Auditoría', 'Salud'],
+    ['Inicio', 'Proyectos', 'Documentos', 'Entradas', 'Propuestas', 'Verificación', 'Usuarios', 'Auditoría', 'Salud'],
   );
   const { DocumentRegisterPage } = await webModule<{ DocumentRegisterPage: unknown }>('pages/DocumentRegisterPage.js');
   assert.equal(resolveRoute('/documentos/nuevo?proyecto=ERP')?.page, DocumentRegisterPage, '/documentos/nuevo es el alta y no un documento');
@@ -954,4 +954,123 @@ test('el formulario de proyectos aplica las reglas del servidor, y lo que envía
     [resolveRoute('/proyectos/CRM/modulos/nuevo')?.page, resolveRoute('/proyectos/CRM/modulos/nuevo')?.params],
     [ModuleCreatePage, { codigo: 'CRM' }],
   );
+});
+
+// ---------------------------------------------------------------- proposals and verification (F7)
+
+interface ProposalsModule {
+  proposedContent(body: string): string | undefined;
+  isOwnProposal(frontmatter: Record<string, unknown>, user: string): boolean;
+  entryChangedSince(frontmatter: Record<string, unknown>, version: string | undefined): boolean;
+  commentProblem(text: string): string | undefined;
+  lineDiff(before: string, after: string): string;
+}
+
+/** Calls the API with another user's token. */
+async function callAs(token: string, method: string, route: string, json?: unknown): Promise<{ status: number; body: { data?: unknown } }> {
+  const response = await fetch(`${panel}/api/admin${route}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, ...(json === undefined ? {} : { 'content-type': 'application/json' }) },
+    body: json === undefined ? undefined : JSON.stringify(json),
+  });
+  return { status: response.status, body: (await response.json()) as { data?: unknown } };
+}
+
+test('el panel muestra lo mismo que aplica el servidor al aprobar, y quién no puede revisar una propuesta', async () => {
+  const proposals = await webModule<ProposalsModule>('core/proposals.js');
+  const store = new UserStore(fx.config.configDir);
+  await store.load();
+  const other = await store.create({
+    user: 'otra.admin',
+    name: 'Otra Administradora',
+    email: 'otra@test.local',
+    role: 'admin',
+    projects: ['*'],
+    validDays: 30,
+  });
+
+  const id = await createFix();
+  const entry = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
+  const content = `${entry.body.replace('El cobro se registraba dos veces.', 'El cobro se registraba dos veces.\n\n```sql\nSELECT 1;\n```')}`;
+  const made = await callApi('POST', '/proposals', {
+    id,
+    tipo_cambio: 'reemplazar_cuerpo',
+    expected_version: entry.version,
+    contenido_propuesto: content,
+    motivo: 'Agregar la consulta.',
+  });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const proposalId = (made.body.data as { id: string }).id;
+  const proposal = (await callApi('GET', `/proposals/${proposalId}`)).body.data as EntryData;
+
+  assert.equal(proposals.isOwnProposal(proposal.frontmatter, 'jefa'), true, 'la hizo la sesión de la prueba');
+  assert.equal(proposals.isOwnProposal(proposal.frontmatter, 'otra.admin'), false);
+  const own = await callApi('POST', `/proposals/${proposalId}/review`, { decision: 'aprobar', comentario: 'Mía.' });
+  assert.equal(own.status, 403, 'el servidor tampoco deja revisar la propia');
+  assert.equal(proposals.entryChangedSince(proposal.frontmatter, entry.version), false);
+
+  const shown = proposals.proposedContent(proposal.body);
+  const approved = await callAs(other, 'POST', `/proposals/${proposalId}/review`, { decision: 'aprobar', comentario: 'De acuerdo.' });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  const after = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
+  assert.equal(after.body, shown, 'lo que el panel muestra como propuesto es lo que queda');
+  assert.equal(proposals.entryChangedSince(proposal.frontmatter, after.version), true, 'después de aplicarla, la entrada ya no es la de la propuesta');
+
+  assert.equal(proposals.commentProblem('ok'), proposals.commentProblem(''), 'menos de 3 caracteres, como reviewInput');
+  assert.equal(proposals.commentProblem('Bien'), undefined);
+  assert.ok(proposals.commentProblem('x'.repeat(2001)));
+});
+
+test('el diff entre el contenido actual y el propuesto marca cada línea como lo lee DiffView', async () => {
+  const { lineDiff } = await webModule<ProposalsModule>('core/proposals.js');
+  const { diffLines } = await webModule<{ diffLines(diff: string): Array<{ text: string; kind: string }> }>('components/organisms/DiffView.js');
+  const diff = lineDiff('# T\nuno\ndos\ntres\n', '# T\nuno\nDOS\ntres\ncuatro\n');
+  assert.deepEqual(
+    diffLines(diff).map((line) => [line.kind, line.text]),
+    [
+      ['hunk', '@@ contenido actual → contenido propuesto @@'],
+      ['same', ' # T'],
+      ['same', ' uno'],
+      ['del', '-dos'],
+      ['add', '+DOS'],
+      ['same', ' tres'],
+      ['add', '+cuatro'],
+    ],
+  );
+  assert.equal(lineDiff('igual\n', 'igual\n').split('\n').length, 2, 'sin cambios, solo la línea que abre el bloque');
+});
+
+test('la cola de verificación trae solo el conocimiento pendiente, y el veredicto que envía lo acepta la API', async () => {
+  const { verificationPath, verdictBody, VERIFIABLE_TYPES } = await webModule<{
+    verificationPath(filters: { proyecto: string; tipo: string }, offset: number): string;
+    verdictBody(entry: { version: string }, verdict: string): unknown;
+    VERIFIABLE_TYPES: string[];
+  }>('pages/VerificationPage.js');
+  const { ENTRY_TYPES } = await import('../src/knowledge/types.ts');
+  assert.deepEqual(
+    [...VERIFIABLE_TYPES].sort(),
+    ENTRY_TYPES.filter((type) => !['usuario', 'propuesta', 'indice'].includes(type)).sort(),
+    'todo tipo nuevo de conocimiento entra en la cola',
+  );
+  await createFix();
+  const queue = await callApi('GET', verificationPath({ proyecto: 'ERP', tipo: '' }, 0));
+  assert.equal(queue.status, 200, JSON.stringify(queue.body));
+  const entries = (queue.body.data as { entries: Array<{ id: string; tipo: string; verificacion: string; version: string }> }).entries;
+  assert.ok(entries.length > 0);
+  assert.ok(entries.every((entry) => VERIFIABLE_TYPES.includes(entry.tipo) && entry.verificacion === 'pendiente'));
+
+  const [first, second] = entries;
+  const verified = await callApi('PATCH', `/entries/${first!.id}`, verdictBody(first!, 'verificado'));
+  assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  assert.equal(((await callApi('GET', `/entries/${first!.id}`)).body.data as EntryData).frontmatter['verificado_por'], '[[USR-jefa]]');
+  const stale = await callApi('PATCH', `/entries/${first!.id}`, verdictBody(first!, 'no-verificable'));
+  assert.equal(stale.status, 409, 'con la versión de la lista vieja, el servidor lo rechaza');
+  const unverifiable = await callApi('PATCH', `/entries/${second!.id}`, verdictBody(second!, 'no-verificable'));
+  assert.equal(unverifiable.status, 200, JSON.stringify(unverifiable.body));
+  const again = (await callApi('GET', verificationPath({ proyecto: 'ERP', tipo: '' }, 0))).body.data as { entries: Array<{ id: string }> };
+  assert.ok(!again.entries.some((entry) => entry.id === first!.id || entry.id === second!.id), 'las dos salen de la cola');
+
+  const { proposalsPath } = await webModule<{ proposalsPath(filters: { estado: string; proyecto: string }, offset: number): string }>('pages/ProposalsPage.js');
+  assert.equal(proposalsPath({ estado: '', proyecto: '' }, 0), '/proposals?limit=50');
+  assert.equal((await callApi('GET', proposalsPath({ estado: 'aprobada', proyecto: 'ERP' }, 0))).status, 200);
 });

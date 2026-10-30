@@ -19,8 +19,14 @@ export function VaultOverview({ report }) {
   const notLoaded = report.problemas_de_carga.length;
   return html`<div class="kb-tiles">
     <${StatTile} label="Entradas" value=${report.entradas} />
-    <${StatTile} label="Propuestas pendientes" value=${report.propuestas_pendientes} tone=${toneFor(report.propuestas_pendientes, 'warn')} />
-    <${StatTile} label="Pendientes de verificación" value=${report.pendientes_de_verificacion} tone=${toneFor(report.pendientes_de_verificacion, 'warn')} />
+    <${StatTile} label="Propuestas pendientes" value=${report.propuestas_pendientes} tone=${toneFor(report.propuestas_pendientes, 'warn')} to="/propuestas" />
+    <${StatTile}
+      label="Pendientes de verificación"
+      value=${report.pendientes_de_verificacion}
+      tone=${toneFor(report.pendientes_de_verificacion, 'warn')}
+      hint=${report.pendientes_de_verificacion ? 'Cuenta también usuarios, propuestas e índices, que la cola no muestra.' : undefined}
+      to="/verificacion"
+    />
     <${StatTile}
       label="Ediciones sin confirmar"
       value=${report.cambios_sin_commit}

@@ -1,0 +1,40 @@
+// @ts-check
+import { linkedId } from '../../core/entries.js';
+import { formatDay } from '../../core/format.js';
+import { html } from '../../core/html.js';
+import { changeLabel } from '../../core/proposals.js';
+import { EntryRef } from '../atoms/EntryRef.js';
+import { Link } from '../atoms/Link.js';
+import { ProposalState } from '../molecules/ProposalState.js';
+import { DataTable } from './DataTable.js';
+
+/** @typedef {import('../../core/types.js').ProposalSummary} ProposalSummary */
+
+/** @type {Array<import('./DataTable.js').Column<ProposalSummary>>} */
+const COLUMNS = [
+  { key: 'id', label: 'ID', nowrap: true, render: (row) => html`<${Link} to=${`/propuestas/${row.id}`}><code>${row.id}</code><//>` },
+  { key: 'cambio', label: 'Cambio', nowrap: true, render: (row) => changeLabel(row.tipo_cambio) },
+  { key: 'entrada', label: 'Entrada', nowrap: true, render: (row) => (row.entrada ? html`<${EntryRef} id=${row.entrada} />` : '—') },
+  {
+    key: 'solicitante',
+    label: 'Solicitante',
+    nowrap: true,
+    render: (row) => {
+      const id = linkedId(row.solicitante);
+      return id ? html`<${EntryRef} id=${id} />` : '—';
+    },
+  },
+  { key: 'estado', label: 'Estado', nowrap: true, render: (row) => html`<${ProposalState} value=${row.estado_propuesta} />` },
+  { key: 'actualizado', label: 'Actualizada', nowrap: true, render: (row) => formatDay(row.actualizado) },
+];
+
+/** Proposals of change, each with a link to review it. @param {{ proposals: ProposalSummary[] }} props */
+export function ProposalTable({ proposals }) {
+  return html`<${DataTable}
+    caption="Propuestas"
+    columns=${COLUMNS}
+    rows=${proposals}
+    rowKey=${(/** @type {ProposalSummary} */ row) => row.id}
+    empty="No hay propuestas con esos filtros."
+  />`;
+}

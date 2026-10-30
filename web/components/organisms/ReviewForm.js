@@ -1,0 +1,51 @@
+// @ts-check
+import { html, useState } from '../../core/html.js';
+import { commentProblem, MAX_COMMENT } from '../../core/proposals.js';
+import { useFocusLater } from '../../hooks/useFocusLater.js';
+import { Button } from '../atoms/Button.js';
+import { Heading } from '../atoms/Heading.js';
+import { Textarea } from '../atoms/Textarea.js';
+import { Field } from '../molecules/Field.js';
+
+/** @typedef {'aprobar' | 'rechazar'} Decision */
+
+/**
+ * The decision on a proposal: a comment, which stays in the proposal, and «Aprobar» (applies the change
+ * in the same commit) or «Rechazar». The page asks for confirmation before sending it.
+ * @param {{ busy: boolean, warning?: string, onDecide: (decision: Decision, comment: string) => void }} props
+ */
+export function ReviewForm({ busy, warning, onDecide }) {
+  const [comment, setComment] = useState('');
+  const [problem, setProblem] = useState('');
+  const focusLater = useFocusLater();
+  const decide = (/** @type {Decision} */ decision) => {
+    if (busy) return;
+    const found = commentProblem(comment);
+    setProblem(found ?? '');
+    if (found) focusLater('revision-comentario');
+    else onDecide(decision, comment.trim());
+  };
+  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="revision-titulo">
+    <${Heading} level=${2} id="revision-titulo">Decisión<//>
+    ${warning ? html`<p class="kb-banner kb-banner--warn">${warning}</p>` : null}
+    <${Field} id="revision-comentario" label="Comentario" hint="Queda escrito en la propuesta, con su decisión." error=${problem}>
+      <${Textarea}
+        id="revision-comentario"
+        value=${comment}
+        onInput=${(/** @type {string} */ value) => {
+          setComment(value);
+          setProblem('');
+        }}
+        rows=${3}
+        maxLength=${MAX_COMMENT}
+        invalid=${Boolean(problem)}
+        describedBy=${['revision-comentario-hint', problem ? 'revision-comentario-error' : ''].filter(Boolean).join(' ')}
+        required
+      />
+    <//>
+    <div class="kb-actions">
+      <${Button} busy=${busy} onClick=${() => decide('aprobar')}>Aprobar<//>
+      <${Button} variant="danger" disabled=${busy} onClick=${() => decide('rechazar')}>Rechazar<//>
+    </div>
+  </section>`;
+}

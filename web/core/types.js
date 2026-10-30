@@ -114,5 +114,13 @@
  *   pendientes_de_verificacion: number,
  * }} ProjectOverview What `GET /projects/:codigo` answers, as get_project.
  * @typedef {{ ruta: string, commits: CommitInfo[] }} ProjectHistory
+ * @typedef {EntrySummary & {
+ *   estado_propuesta?: string,
+ *   tipo_cambio?: string,
+ *   entrada?: string,
+ *   solicitante?: string,
+ *   revisado_por?: string,
+ * }} ProposalSummary
+ * @typedef {{ total: number, propuestas: ProposalSummary[], next_cursor?: string }} ProposalList
  */
 export {};

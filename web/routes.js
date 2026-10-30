@@ -12,9 +12,12 @@ import { ModuleCreatePage } from './pages/ModuleCreatePage.js';
 import { ProjectCreatePage } from './pages/ProjectCreatePage.js';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.js';
 import { ProjectsPage } from './pages/ProjectsPage.js';
+import { ProposalDetailPage } from './pages/ProposalDetailPage.js';
+import { ProposalsPage } from './pages/ProposalsPage.js';
 import { UserCreatePage } from './pages/UserCreatePage.js';
 import { UserDetailPage } from './pages/UserDetailPage.js';
 import { UsersPage } from './pages/UsersPage.js';
+import { VerificationPage } from './pages/VerificationPage.js';
 
 /**
  * @typedef {(props: { params: Record<string, string> }) => any} Page
@@ -38,6 +41,9 @@ export const ROUTES = [
   { pattern: '/documentos/:id', page: DocumentDetailPage },
   { pattern: '/entradas', label: 'Entradas', page: EntriesPage },
   { pattern: '/entradas/:id', page: EntryDetailPage },
+  { pattern: '/propuestas', label: 'Propuestas', page: ProposalsPage },
+  { pattern: '/propuestas/:id', page: ProposalDetailPage },
+  { pattern: '/verificacion', label: 'Verificación', page: VerificationPage },
   { pattern: '/usuarios', label: 'Usuarios', page: UsersPage },
   { pattern: '/usuarios/nuevo', page: UserCreatePage },
   { pattern: '/usuarios/:user', page: UserDetailPage },

@@ -74,6 +74,7 @@ function managedAt(entry) {
   const { tipo, usuario, codigo } = entry.frontmatter;
   if (tipo === 'usuario' && typeof usuario === 'string') return { to: `/usuarios/${usuario}`, label: 'Abrir el usuario' };
   if (tipo === 'documento') return { to: `/documentos/${entry.id}`, label: 'Abrir el documento' };
+  if (tipo === 'propuesta') return { to: `/propuestas/${entry.id}`, label: 'Revisar la propuesta' };
   if (tipo === 'proyecto' && typeof codigo === 'string') return { to: `/proyectos/${codigo}`, label: 'Abrir el proyecto' };
   return undefined;
 }
