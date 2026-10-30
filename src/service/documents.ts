@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
 import { attachmentFileName, documentFilePath, inspectDocument, titleFromFileName } from '../knowledge/documents.ts';
 import { recordId } from '../knowledge/ids.ts';
@@ -12,6 +13,7 @@ import {
   linkTo,
   now,
   projectOrThrow,
+  requireProject,
   requireRole,
   today,
   touch,
@@ -20,6 +22,7 @@ import {
   type VaultWrite,
 } from './context.ts';
 import { KbError } from './errors.ts';
+import { byId, documentSummary, paginate } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
 export interface DocumentInput {
@@ -170,5 +173,41 @@ export function updateDocument(ctx: ServiceContext, actor: Actor, input: Documen
       return writeAndCommit(ctx, actor, files, `kb(documento): ${entry.id} v${version}`, 'actualizar-documento');
     });
     return { value: { id: entry.id, version, archivo: newPath, sha256: inspection.sha256, commit }, ids: [entry.id], commit };
+  });
+}
+
+export interface DocumentQuery {
+  project?: string;
+  /** MOD-… to list only the documents of a module. */
+  modulo?: string;
+  limit: number;
+  cursor?: string;
+}
+
+/** The documents the actor can see, by ID, with the attachment each one describes. */
+export function listDocuments(ctx: ServiceContext, actor: Actor, input: DocumentQuery) {
+  return trackOperation(ctx, actor, 'listar_documentos', 'read', async () => {
+    const project = input.project?.toUpperCase();
+    requireProject(actor, project);
+    const documents = ctx.deps.index.list({ projects: actor.projects, project, types: ['documento'], moduleId: input.modulo }).sort(byId);
+    const { page, next_cursor } = paginate(documents, input.cursor, input.limit);
+    return { value: { total: documents.length, documentos: page.map(documentSummary), next_cursor } };
+  });
+}
+
+/**
+ * The original file of a document, for the administrator to download. Always audited. `integro` is
+ * false when the file no longer matches the sha256 recorded when it was registered.
+ */
+export function readDocument(ctx: ServiceContext, actor: Actor, input: { id: string }) {
+  return trackOperation(ctx, actor, 'descargar_documento', 'audited', async () => {
+    requireRole(actor, 'admin');
+    const entry = entryOrThrow(ctx, actor, input.id);
+    if (entry.type !== 'documento') throw new KbError('INVALID_ARGUMENT', `${entry.id} no es un documento`);
+    const path = documentFilePath(entry);
+    const bytes = await ctx.deps.repo.readBytes(path);
+    if (!bytes) throw new KbError('NOT_FOUND', `El archivo de ${entry.id} no está en el vault`);
+    const integro = createHash('sha256').update(bytes).digest('hex') === entry.frontmatter['sha256'];
+    return { value: { id: entry.id, archivo: path.split('/').pop()!, formato: entry.frontmatter['formato'], bytes, integro }, ids: [entry.id] };
   });
 }

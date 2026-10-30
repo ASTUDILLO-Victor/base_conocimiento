@@ -18,13 +18,23 @@ export interface AuditEvent {
   served?: string;
 }
 
-interface AuditRecord extends AuditEvent {
+export interface AuditFilter {
+  user?: string;
+  tool?: string;
+  result?: 'ok' | 'error';
+  offset?: number;
+  limit?: number;
+}
+
+export interface AuditRecord extends AuditEvent {
   ts: string;
   prev: string;
   hash: string;
 }
 
 const GENESIS = '0'.repeat(64);
+/** A monthly file is `AAAA-MM.jsonl`; the month is also part of a path, so nothing else is accepted. */
+const MONTH = /^\d{4}-\d{2}$/;
 
 function digest(prev: string, event: AuditEvent & { ts: string }): string {
   return createHash('sha256').update(prev).update(JSON.stringify(event)).digest('hex');
@@ -80,6 +90,36 @@ export class AuditLog {
       this.last = hash;
     });
     return this.queue;
+  }
+
+  /** Months with records (`AAAA-MM`), newest first. */
+  async months(): Promise<string[]> {
+    const files = await readdir(this.dir).catch(() => [] as string[]);
+    return files
+      .filter((name) => /^\d{4}-\d{2}\.jsonl$/.test(name))
+      .map((name) => name.slice(0, 7))
+      .sort()
+      .reverse();
+  }
+
+  /** The records of one month, newest first, filtered by user, tool and result, one page at a time. */
+  async read(month: string, filter: AuditFilter = {}): Promise<{ total: number; records: AuditRecord[] }> {
+    if (!MONTH.test(month)) throw new Error(`Mes inválido: ${month}; use AAAA-MM`);
+    const text = await readFile(path.join(this.dir, `${month}.jsonl`), 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return '';
+      throw error;
+    });
+    const records = text
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as AuditRecord)
+      .reverse()
+      .filter(
+        (record) =>
+          (!filter.user || record.user === filter.user) && (!filter.tool || record.tool === filter.tool) && (!filter.result || record.result === filter.result),
+      );
+    const offset = filter.offset ?? 0;
+    return { total: records.length, records: records.slice(offset, offset + (filter.limit ?? 50)) };
   }
 
   /** Recomputes the whole chain; returns the first broken position, if any. */

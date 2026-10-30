@@ -49,9 +49,11 @@ se saltaría la auditoría, como la CLI.
    `panel`) y si actúa un agente (`agent`, solo por MCP: lo que crea queda con `origen: ia`).
 6. **Un `request_id` por operación** (`request-context.ts`, con `AsyncLocalStorage` de Node):
    `trackOperation` abre el contexto si el canal no lo abrió y registra en la auditoría las
-   escrituras, las lecturas de contenido restringido y los fallos; el commit lleva el mismo id en el
-   trailer `KB-Request-Id`. Las ediciones manuales se registran con `client: scheduler`. Un canal
-   puede abrir el contexto antes para devolver ese id en su respuesta.
+   escrituras, las lecturas auditadas (descargar un documento, recargar el índice), las lecturas de
+   contenido restringido y los fallos; el commit lleva el mismo id en el trailer `KB-Request-Id`. Las
+   ediciones manuales se registran con `client: scheduler`, o con el canal y el `request_id` del
+   administrador cuando él pide sincronizar. Un canal puede abrir el contexto antes para devolver ese
+   id en su respuesta.
 7. **Errores con hecho y sugerencia**: `KbError` describe el hecho sin nombrar herramientas,
    parámetros ni comandos, y trae una `suggestion` de la lista `SUGGESTIONS` (`errors.ts`). Cada canal
    la convierte en una pista con su vocabulario: `HINTS` en `src/mcp/texts.ts` y `src/cli/texts.ts`.

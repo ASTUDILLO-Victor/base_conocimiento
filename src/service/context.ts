@@ -41,6 +41,8 @@ export interface ServiceState {
   problems: LoadProblem[];
   /** When the last check for manual edits finished (ISO 8601); absent until the first one. */
   lastSync?: string;
+  /** When `start()` loaded the vault (ISO 8601). */
+  startedAt?: string;
 }
 
 /** Shared by every use case: the adapters, the write lock and the served state. */

@@ -79,7 +79,7 @@ proyectos permitidos (`*` = todos).
 | Evento | Registro |
 |---|---|
 | Todo cambio en el vault | commit en el git local (autor, fecha, operación, diff) con los trailers `KB-Actor`, `KB-Operation`, `KB-Request-Id` y `KB-Client` |
-| Operaciones por MCP, la CLI o el panel (escrituras, rechazos, lecturas de contenido no `interna`) y ediciones manuales | JSONL del servidor encadenado por hash: fecha, usuario, rol, si se autenticó, canal (`client`), `request_id`, herramienta, IDs, resultado, código de error, commit hecho y commit servido |
+| Operaciones por MCP, la CLI o el panel (escrituras, rechazos, descargas de documentos, recargas del índice, lecturas de contenido no `interna`) y ediciones manuales | JSONL del servidor encadenado por hash: fecha, usuario, rol, si se autenticó, canal (`client`), `request_id`, herramienta, IDs, resultado, código de error, commit hecho y commit servido |
 | Lo que nunca se registra | contenido de notas, tokens, secretos, prompts |
 | Protección | solo el administrador accede; copia nocturna fuera del servidor, con la cabeza de la cadena |
 

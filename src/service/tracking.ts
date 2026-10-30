@@ -12,11 +12,17 @@ export interface Tracked<T> {
 }
 
 /**
- * Runs a use case inside a request context and records it in the audit trail: every write, every
- * read of restricted content and every failure. The audit line and the commit trailers carry the
- * same request id, so either can be found from the other.
+ * `read` is recorded only if it fails or serves restricted content; `audited` is a read that is always
+ * recorded (downloading an original, reloading the index); `write` is always recorded.
  */
-export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: string, kind: 'read' | 'write', task: () => Promise<Tracked<T>>): Promise<T> {
+export type OperationKind = 'read' | 'audited' | 'write';
+
+/**
+ * Runs a use case inside a request context and records it in the audit trail: every write, every
+ * audited read, every read of restricted content and every failure. The audit line and the commit
+ * trailers carry the same request id, so either can be found from the other.
+ */
+export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: string, kind: OperationKind, task: () => Promise<Tracked<T>>): Promise<T> {
   return withRequest({ client: actor.client }, async (request) => {
     const who = {
       user: actor.user,
@@ -27,7 +33,7 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
     };
     try {
       const result = await task();
-      if (kind === 'write' || result.restricted) {
+      if (kind !== 'read' || result.restricted) {
         await ctx.deps.audit.record({ ...who, tool, ids: result.ids ?? [], result: 'ok', commit: result.commit, served: ctx.state.head });
       }
       return result.value;

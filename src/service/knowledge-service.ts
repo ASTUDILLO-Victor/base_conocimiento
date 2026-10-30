@@ -1,5 +1,6 @@
 import type { Actor } from '../access/roles.ts';
 import type { NewUser, UserPatch } from '../access/users.ts';
+import * as auditTrail from './audit-trail.ts';
 import { createContext, type ServiceContext, type ServiceDeps } from './context.ts';
 import * as documents from './documents.ts';
 import * as entries from './entries.ts';
@@ -9,8 +10,9 @@ import * as proposals from './proposals.ts';
 import * as sync from './sync.ts';
 import * as users from './users.ts';
 
+export type { AuditQuery } from './audit-trail.ts';
 export type { ServiceDeps } from './context.ts';
-export type { DocumentInput, DocumentVersionInput } from './documents.ts';
+export type { DocumentInput, DocumentQuery, DocumentVersionInput } from './documents.ts';
 export type {
   CreateInput,
   GetInput,
@@ -26,7 +28,8 @@ export type {
   ValidateInput,
 } from './entries.ts';
 export type { ProjectInput } from './projects.ts';
-export type { ChangeKind, ProposeInput, ReviewInput } from './proposals.ts';
+export type { VaultReport } from './health.ts';
+export type { ChangeKind, ProposalQuery, ProposalState, ProposeInput, ReviewInput } from './proposals.ts';
 
 /**
  * Entry point to the use cases of the knowledge base. Each method delegates to the module that
@@ -68,6 +71,30 @@ export class KnowledgeService {
 
   auditVault(actor: Actor) {
     return health.auditVault(this.ctx, actor);
+  }
+
+  vaultStatus(actor: Actor) {
+    return health.vaultStatus(this.ctx, actor);
+  }
+
+  sync(actor: Actor) {
+    return sync.syncNow(this.ctx, actor);
+  }
+
+  reloadIndex(actor: Actor) {
+    return sync.reloadIndex(this.ctx, actor);
+  }
+
+  verifyAudit(actor: Actor) {
+    return auditTrail.verifyAudit(this.ctx, actor);
+  }
+
+  auditMonths(actor: Actor) {
+    return auditTrail.auditMonths(this.ctx, actor);
+  }
+
+  auditEvents(actor: Actor, input: auditTrail.AuditQuery) {
+    return auditTrail.auditEvents(this.ctx, actor, input);
   }
 
   // ---------------------------------------------------------------- entries: reads
@@ -122,6 +149,10 @@ export class KnowledgeService {
     return proposals.review(this.ctx, actor, input);
   }
 
+  listProposals(actor: Actor, input: proposals.ProposalQuery) {
+    return proposals.listProposals(this.ctx, actor, input);
+  }
+
   // ---------------------------------------------------------------- projects and documents
 
   createProject(actor: Actor, input: projects.ProjectInput) {
@@ -142,6 +173,14 @@ export class KnowledgeService {
 
   updateDocument(actor: Actor, input: documents.DocumentVersionInput) {
     return documents.updateDocument(this.ctx, actor, input);
+  }
+
+  listDocuments(actor: Actor, input: documents.DocumentQuery) {
+    return documents.listDocuments(this.ctx, actor, input);
+  }
+
+  readDocument(actor: Actor, input: { id: string }) {
+    return documents.readDocument(this.ctx, actor, input);
   }
 
   // ---------------------------------------------------------------- users (administrator)

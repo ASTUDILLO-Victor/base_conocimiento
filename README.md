@@ -206,7 +206,7 @@ Estructura del código:
 | `src/knowledge/` | dominio puro: tipos, IDs, notas, enlaces y secciones, validación, secretos, sensibilidad, plantillas, vistas de Bases, carpetas y nombres de archivo (`layout.ts`), reglas de texto (`text.ts`) |
 | `src/vault/` | infraestructura: guarda de rutas, git local, repositorio con escritura atómica, índice MiniSearch |
 | `src/access/` | roles, usuarios con tokens guardados como hash, auditoría encadenada |
-| `src/service/` | casos de uso compartidos por la CLI, el MCP y el panel (ADR-014): un módulo por tema (`entries`, `proposals`, `documents`, `projects`, `users`, `health`, `sync`, `sync-scheduler`) sobre una base común (`context`, `ports`, `tracking`, `request-context`, `errors`); `knowledge-service.ts` es la fachada y `vault-init.ts` crea el vault |
+| `src/service/` | casos de uso compartidos por la CLI, el MCP y el panel (ADR-014): un módulo por tema (`entries`, `proposals`, `documents`, `projects`, `users`, `health`, `sync`, `sync-scheduler`, `audit-trail`) sobre una base común (`context`, `ports`, `tracking`, `request-context`, `errors`); `knowledge-service.ts` es la fachada y `vault-init.ts` crea el vault |
 | `src/mcp/` | adaptador MCP: herramientas por rol, textos para el agente (`texts.ts`), HTTP con token, stdio para desarrollo |
 | `src/cli/` | CLI `kb`, su identidad (`identity.ts`) y sus pistas |
 | `src/config.ts` | lectura de `kb.config.json` con valores por defecto y variables de entorno |

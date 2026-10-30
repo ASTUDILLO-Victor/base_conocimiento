@@ -1,7 +1,10 @@
+import type { Actor } from '../access/roles.ts';
 import { isEntryPath, readNote, type LoadProblem } from '../vault/repository.ts';
-import { now, type ServiceContext } from './context.ts';
+import { now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
+import { status } from './health.ts';
 import { withRequest, type RequestContext } from './request-context.ts';
+import { trackOperation } from './tracking.ts';
 
 /** Manual edits on the server that are not committed yet. */
 export interface PendingEdits {
@@ -17,6 +20,7 @@ export async function start(ctx: ServiceContext): Promise<{ entries: number; pro
   }
   await syncManualChanges(ctx);
   await reload(ctx);
+  ctx.state.startedAt = now(ctx).toISOString();
   return { entries: ctx.deps.index.size(), problems: ctx.state.problems };
 }
 
@@ -102,5 +106,27 @@ async function commitManualChanges(ctx: ServiceContext, changed: string[], reque
     ids,
     result: 'ok',
     commit: state.head,
+  });
+}
+
+/**
+ * Commits the manual edits pending right now, without waiting for them to settle: the administrator
+ * asked for it. The manual commit shares this request's id, so the audit shows who asked.
+ */
+export function syncNow(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'sincronizar', 'write', async () => {
+    requireRole(actor, 'admin');
+    const committed = await syncManualChanges(ctx);
+    const commit = committed.length ? ctx.state.head : undefined;
+    return { value: { confirmados: committed, commit }, commit };
+  });
+}
+
+/** Reads every file of the vault again, as a restart would, under the write lock. */
+export function reloadIndex(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'recargar_indice', 'audited', async () => {
+    requireRole(actor, 'admin');
+    await ctx.mutex.run(() => reload(ctx));
+    return { value: status(ctx) };
   });
 }

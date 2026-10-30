@@ -16,6 +16,7 @@ import {
   linkTo,
   now,
   projectOrThrow,
+  requireProject,
   requireRole,
   today,
   touch,
@@ -25,6 +26,7 @@ import {
   type VaultWrite,
 } from './context.ts';
 import { KbError } from './errors.ts';
+import { byId, paginate, proposalSummary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
 export type ChangeKind = 'eliminar' | 'reemplazar_cuerpo' | 'renombrar' | 'mover' | 'otro';
@@ -190,5 +192,28 @@ export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
       ids: [proposal.id, ...(typeof result.entrada === 'string' ? [result.entrada] : [])],
       commit: result.commit,
     };
+  });
+}
+
+export type ProposalState = 'pendiente' | 'aprobada' | 'rechazada';
+
+export interface ProposalQuery {
+  estado?: ProposalState;
+  project?: string;
+  limit: number;
+  cursor?: string;
+}
+
+/** The proposals the actor can see, by ID (project, then date), optionally only those in one state. */
+export function listProposals(ctx: ServiceContext, actor: Actor, input: ProposalQuery) {
+  return trackOperation(ctx, actor, 'listar_propuestas', 'read', async () => {
+    const project = input.project?.toUpperCase();
+    requireProject(actor, project);
+    const proposals = ctx.deps.index
+      .list({ projects: actor.projects, project, types: ['propuesta'] })
+      .filter((entry) => !input.estado || entry.frontmatter['estado_propuesta'] === input.estado)
+      .sort(byId);
+    const { page, next_cursor } = paginate(proposals, input.cursor, input.limit);
+    return { value: { total: proposals.length, propuestas: page.map(proposalSummary), next_cursor } };
   });
 }

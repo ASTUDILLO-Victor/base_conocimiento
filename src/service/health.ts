@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
+import type { Entry } from '../knowledge/types.ts';
 import type { LoadProblem } from '../vault/repository.ts';
 import { issuesFor, requireRole, type ServiceContext } from './context.ts';
 import { trackOperation } from './tracking.ts';
@@ -16,6 +17,25 @@ export interface VaultStatus {
   ultima_sincronizacion?: string;
 }
 
+/** What the administrator sees of the vault: the served state, the pending work and the server itself. */
+export interface VaultReport extends VaultStatus {
+  pendientes_de_verificacion: number;
+  propuestas_pendientes: number;
+  /** Files edited on the server and not committed yet (they wait for the quiet period). */
+  cambios_sin_commit: number;
+  vault_dir: string;
+  /** When this server loaded the vault (ISO 8601). */
+  iniciado?: string;
+}
+
+function pendingVerification(entries: Entry[]): number {
+  return entries.filter((entry) => entry.frontmatter['verificacion'] === 'pendiente').length;
+}
+
+function pendingProposals(entries: Entry[]): string[] {
+  return entries.filter((entry) => entry.type === 'propuesta' && entry.frontmatter['estado_propuesta'] === 'pendiente').map((entry) => entry.id);
+}
+
 /** Reads only the in-memory state, so a health probe can call it on every request. */
 export function status(ctx: ServiceContext): VaultStatus {
   return {
@@ -24,6 +44,23 @@ export function status(ctx: ServiceContext): VaultStatus {
     problemas_de_carga: ctx.state.problems.map((problem) => ({ ...problem })),
     ...(ctx.state.lastSync ? { ultima_sincronizacion: ctx.state.lastSync } : {}),
   };
+}
+
+/** The served state plus the pending work, for the administrator. */
+export function vaultStatus(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'estado_del_vault', 'read', async () => {
+    requireRole(actor, 'admin');
+    const entries = ctx.deps.index.all();
+    const report: VaultReport = {
+      ...status(ctx),
+      pendientes_de_verificacion: pendingVerification(entries),
+      propuestas_pendientes: pendingProposals(entries).length,
+      cambios_sin_commit: (await ctx.deps.git.changedPaths()).length,
+      vault_dir: ctx.deps.config.vaultDir,
+      ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
+    };
+    return { value: report };
+  });
 }
 
 /** Full consistency report of the vault: links, ids, metadata, attachments and pending work. Administrator only. */
@@ -59,10 +96,8 @@ export function auditVault(ctx: ServiceContext, actor: Actor) {
         documentos_sin_archivo: missing,
         documentos_modificados: modified,
         problemas_de_carga: ctx.state.problems,
-        pendientes_de_verificacion: entries.filter((entry) => entry.frontmatter['verificacion'] === 'pendiente').length,
-        propuestas_pendientes: entries
-          .filter((entry) => entry.type === 'propuesta' && entry.frontmatter['estado_propuesta'] === 'pendiente')
-          .map((entry) => entry.id),
+        pendientes_de_verificacion: pendingVerification(entries),
+        propuestas_pendientes: pendingProposals(entries),
       },
     };
   });

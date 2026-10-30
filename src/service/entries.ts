@@ -30,7 +30,7 @@ import {
   type ServiceContext,
 } from './context.ts';
 import { KbError } from './errors.ts';
-import { summary } from './summaries.ts';
+import { paginate, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
 type FieldValue = string | number | boolean | string[] | null;
@@ -97,12 +97,6 @@ function normalizeRepoUrl(url: string): string {
     .replace(/\.git$/, '')
     .replace(/\/+$/, '')
     .replace(':', '/');
-}
-
-function paginate<T>(items: T[], cursor: string | undefined, limit: number): { page: T[]; next_cursor?: string } {
-  const offset = cursor ? Number.parseInt(cursor, 10) || 0 : 0;
-  const page = items.slice(offset, offset + limit);
-  return { page, next_cursor: offset + limit < items.length ? String(offset + limit) : undefined };
 }
 
 function isRestricted(entry: Entry): boolean {
