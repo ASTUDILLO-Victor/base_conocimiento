@@ -1,4 +1,7 @@
-/* One block per component; the classes follow the component names (kb-button, kb-field…). */
+/*
+ * First the helpers any component uses (kb-stack, kb-grid, kb-actions…), then one block per part of
+ * the panel; the classes follow the component names (kb-button, kb-field, kb-health-check…).
+ */
 
 .kb-muted {
   color: var(--kb-muted);
@@ -8,6 +11,41 @@
   display: grid;
   min-height: 100vh;
   place-items: center;
+}
+
+.kb-nowrap {
+  white-space: nowrap;
+}
+
+/* Hidden on screen, read by screen readers (the caption of a table). */
+.kb-visually-hidden {
+  border: 0;
+  clip-path: inset(50%);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.kb-link {
+  color: var(--kb-accent);
+}
+
+.kb-path {
+  overflow-wrap: anywhere;
+}
+
+.kb-ref {
+  white-space: nowrap;
+}
+
+.kb-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-1) var(--kb-space-2);
 }
 
 /* ---------------------------------------------------------------- shell */
@@ -88,8 +126,73 @@
   max-width: 72rem;
 }
 
+.kb-page__back {
+  margin: 0 0 var(--kb-space-2);
+}
+
+.kb-page__header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-3) var(--kb-space-4);
+  justify-content: space-between;
+  margin-bottom: var(--kb-space-6);
+}
+
 .kb-heading {
   margin: 0 0 var(--kb-space-4);
+}
+
+.kb-page__header .kb-heading {
+  margin: 0;
+}
+
+/* Children one under the other; the gap sets the space between them, not their margins. */
+.kb-stack {
+  display: grid;
+  gap: var(--kb-space-6);
+}
+
+.kb-stack--tight {
+  gap: var(--kb-space-3);
+}
+
+.kb-stack > * {
+  margin-block: 0;
+}
+
+.kb-grid {
+  align-items: start;
+  display: grid;
+  gap: var(--kb-space-6);
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+}
+
+.kb-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2);
+}
+
+.kb-actions--end {
+  justify-content: flex-end;
+}
+
+.kb-summary {
+  border-radius: var(--kb-radius);
+  font-weight: 600;
+  padding: var(--kb-space-3) var(--kb-space-4);
+}
+
+.kb-summary--ok {
+  background: var(--kb-ok-soft);
+  color: var(--kb-ok);
+}
+
+.kb-summary--danger {
+  background: var(--kb-danger-soft);
+  color: var(--kb-danger);
 }
 
 .kb-heading--1 {
@@ -124,6 +227,232 @@
 
 .kb-facts dd {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- figures */
+.kb-tiles {
+  display: grid;
+  gap: var(--kb-space-4);
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+}
+
+.kb-tile {
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius);
+  border-top-width: 4px;
+  color: var(--kb-text);
+  display: grid;
+  gap: var(--kb-space-1);
+  padding: var(--kb-space-4);
+  text-decoration: none;
+}
+
+.kb-tile--ok {
+  border-top-color: var(--kb-ok);
+}
+
+.kb-tile--warn {
+  border-top-color: var(--kb-warn);
+}
+
+.kb-tile--danger {
+  border-top-color: var(--kb-danger);
+}
+
+a.kb-tile:hover {
+  background: var(--kb-accent-soft);
+}
+
+.kb-tile__label,
+.kb-tile__hint {
+  color: var(--kb-muted);
+  font-size: var(--kb-size-sm);
+}
+
+.kb-tile__value {
+  font-size: var(--kb-size-xl);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.kb-tile__value code {
+  font-size: var(--kb-size-lg);
+}
+
+.kb-badge {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  display: inline-block;
+  font-size: var(--kb-size-sm);
+  font-weight: 600;
+  line-height: 1.5;
+  padding: 0 var(--kb-space-2);
+  white-space: nowrap;
+}
+
+.kb-badge--neutral {
+  background: var(--kb-bg);
+  border-color: var(--kb-border);
+  color: var(--kb-muted);
+}
+
+.kb-badge--ok {
+  background: var(--kb-ok-soft);
+  color: var(--kb-ok);
+}
+
+.kb-badge--warn {
+  background: var(--kb-warn-soft);
+  color: var(--kb-warn);
+}
+
+.kb-badge--danger {
+  background: var(--kb-danger-soft);
+  color: var(--kb-danger);
+}
+
+.kb-counts {
+  display: grid;
+  gap: var(--kb-space-2);
+  list-style: none;
+  padding: 0;
+}
+
+.kb-counts li {
+  align-items: center;
+  display: flex;
+  gap: var(--kb-space-3);
+  justify-content: space-between;
+}
+
+.kb-maintenance {
+  align-items: center;
+  display: grid;
+  gap: var(--kb-space-3) var(--kb-space-4);
+  grid-template-columns: max-content 1fr;
+}
+
+.kb-maintenance p {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- tables */
+.kb-table-wrap {
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius);
+  overflow-x: auto;
+}
+
+.kb-table {
+  border-collapse: collapse;
+  font-size: var(--kb-size-sm);
+  width: 100%;
+}
+
+.kb-table th,
+.kb-table td {
+  border-bottom: 1px solid var(--kb-border);
+  padding: var(--kb-space-2) var(--kb-space-3);
+  text-align: left;
+  vertical-align: top;
+}
+
+.kb-table th {
+  background: var(--kb-bg);
+  color: var(--kb-muted);
+  font-weight: 600;
+}
+
+.kb-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.kb-pagination {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2);
+}
+
+.kb-pagination__status {
+  color: var(--kb-muted);
+  font-size: var(--kb-size-sm);
+  margin: 0 auto 0 0;
+}
+
+/* ---------------------------------------------------------------- health report and audit trail */
+.kb-health-check {
+  display: grid;
+  gap: var(--kb-space-2);
+}
+
+.kb-health-check__header {
+  align-items: center;
+  display: flex;
+  gap: var(--kb-space-3);
+  justify-content: space-between;
+}
+
+.kb-health-check .kb-heading,
+.kb-health-check p {
+  margin: 0;
+}
+
+.kb-findings {
+  display: grid;
+  gap: var(--kb-space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Each entry and file as a chip of its own: a file name may have spaces. */
+.kb-finding {
+  align-items: baseline;
+  border-left: 3px solid var(--kb-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-1) var(--kb-space-2);
+  padding-left: var(--kb-space-3);
+}
+
+.kb-finding code {
+  background: var(--kb-bg);
+  border: 1px solid var(--kb-border);
+  border-radius: 4px;
+  padding: 0 var(--kb-space-1);
+}
+
+.kb-finding__detail {
+  color: var(--kb-muted);
+  flex-basis: 100%;
+}
+
+/* The heading comes first in the page; on screen the result goes on the left. */
+.kb-chain {
+  align-items: start;
+  display: grid;
+  gap: var(--kb-space-6);
+  grid-template-areas: "state text";
+  grid-template-columns: minmax(12rem, 16rem) 1fr;
+}
+
+.kb-chain__state {
+  grid-area: state;
+}
+
+.kb-chain__text {
+  grid-area: text;
+}
+
+@media (max-width: 48rem) {
+  .kb-chain {
+    grid-template-areas: "text" "state";
+    grid-template-columns: 1fr;
+  }
 }
 
 .kb-empty {
@@ -197,6 +526,79 @@
   border-color: var(--kb-danger);
 }
 
+.kb-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.kb-select {
+  cursor: pointer;
+}
+
+.kb-form {
+  display: grid;
+  gap: var(--kb-space-4);
+  max-width: 40rem;
+}
+
+.kb-fieldset {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.kb-fieldset > legend {
+  margin-bottom: var(--kb-space-1);
+  padding: 0;
+}
+
+.kb-check {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  gap: var(--kb-space-2);
+}
+
+.kb-check input {
+  accent-color: var(--kb-accent);
+  height: 1rem;
+  margin: 0;
+  width: 1rem;
+}
+
+.kb-checks {
+  display: grid;
+  gap: var(--kb-space-1);
+  padding-left: var(--kb-space-6);
+}
+
+.kb-copy {
+  display: flex;
+  gap: var(--kb-space-2);
+}
+
+.kb-copy__value {
+  font-family: var(--kb-mono);
+  font-size: var(--kb-size-sm);
+}
+
+.kb-filters {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-3) var(--kb-space-4);
+}
+
+.kb-filters .kb-field {
+  flex: 1 1 11rem;
+  max-width: 18rem;
+}
+
+.kb-note {
+  font-size: var(--kb-size-sm);
+}
+
 .kb-button {
   align-items: center;
   border: 1px solid transparent;
@@ -236,6 +638,40 @@
   color: var(--kb-accent);
 }
 
+a.kb-button {
+  text-decoration: none;
+}
+
+/* ---------------------------------------------------------------- dialog */
+.kb-dialog {
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius);
+  color: var(--kb-text);
+  max-width: 32rem;
+  padding: var(--kb-space-6);
+  width: calc(100% - 2 * var(--kb-space-4));
+}
+
+/* Centred by its auto margins, which the reset of .kb-stack would otherwise take away. */
+.kb-dialog:modal {
+  margin: auto;
+}
+
+.kb-dialog::backdrop {
+  background: var(--kb-backdrop);
+}
+
+.kb-dialog__body {
+  display: grid;
+  gap: var(--kb-space-4);
+}
+
+.kb-dialog__body > .kb-heading,
+.kb-dialog__body > p {
+  margin: 0;
+}
+
 /* ---------------------------------------------------------------- feedback */
 .kb-banner {
   border-radius: var(--kb-radius);
@@ -245,6 +681,21 @@
 .kb-banner--error {
   background: var(--kb-danger-soft);
   border: 1px solid var(--kb-danger);
+}
+
+.kb-banner--warn {
+  background: var(--kb-warn-soft);
+  border: 1px solid var(--kb-warn);
+}
+
+.kb-banner__actions {
+  margin-top: var(--kb-space-3);
+}
+
+.kb-banner__list {
+  font-size: var(--kb-size-sm);
+  margin: var(--kb-space-1) 0 0;
+  padding-left: var(--kb-space-6);
 }
 
 .kb-banner p {

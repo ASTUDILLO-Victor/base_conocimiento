@@ -28,6 +28,19 @@ export async function signIn(token) {
   return user;
 }
 
+/**
+ * Brings the session up to date after the administrator changed its own user in the panel: its data,
+ * or a renewed token (the previous one stopped working at once, so the session goes on with the new one).
+ * @param {Partial<import('../core/state.js').Session>} changes
+ */
+export function updateSession(changes) {
+  const session = appStore.get().session;
+  if (!session) return;
+  const next = { ...session, ...changes };
+  if (changes.token) withStorage((storage) => storage.setItem(TOKEN_KEY, next.token));
+  appStore.set({ session: next });
+}
+
 export function signOut() {
   withStorage((storage) => storage.removeItem(TOKEN_KEY));
   appStore.set({ session: null });

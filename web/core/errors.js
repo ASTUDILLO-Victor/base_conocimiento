@@ -38,19 +38,47 @@ export class ApiError extends Error {
   }
 }
 
+/** @param {unknown} error @param {'problemas' | 'hallazgos'} key */
+function listed(error, key) {
+  const details = error instanceof ApiError ? /** @type {Record<string, unknown> | null | undefined} */ (error.details) : undefined;
+  const items = details?.[key];
+  return Array.isArray(items) ? items : [];
+}
+
 /**
- * What to show for an error: a title by code and the server's message as the detail.
+ * What to show for an error: a title by code, the server's message as the detail and, when the service
+ * rejected a note, its problems (`{ field, message }` in `details.problemas` or `details.hallazgos`).
  * @param {unknown} error
- * @returns {{ title: string, detail?: string, requestId?: string }}
+ * @returns {{ title: string, detail?: string, requestId?: string, problems?: string[] }}
  */
 export function describeError(error) {
   if (error instanceof ApiError) {
     const title = MESSAGES[/** @type {keyof typeof MESSAGES} */ (error.code)] ?? MESSAGES.INTERNAL;
+    const problems = [...listed(error, 'problemas'), ...listed(error, 'hallazgos')]
+      .filter((problem) => typeof problem?.field === 'string' && typeof problem.message === 'string')
+      .map((problem) => `${problem.field}: ${problem.message}`);
     return {
       title,
       ...(error.message && error.message !== title ? { detail: error.message } : {}),
       ...(error.requestId ? { requestId: error.requestId } : {}),
+      ...(problems.length ? { problems } : {}),
     };
   }
   return { title: MESSAGES.INTERNAL, detail: error instanceof Error ? error.message : String(error) };
+}
+
+/**
+ * The problems of a request that did not pass the API's checks (`details.problemas` as
+ * `{ campo, mensaje }`), to show each one next to its control. Keys are the names of the fields in the
+ * request body.
+ * @param {unknown} error
+ * @returns {Record<string, string>}
+ */
+export function fieldErrors(error) {
+  /** @type {Record<string, string>} */
+  const byField = {};
+  for (const problem of listed(error, 'problemas')) {
+    if (typeof problem?.campo === 'string' && typeof problem.mensaje === 'string' && !byField[problem.campo]) byField[problem.campo] = problem.mensaje;
+  }
+  return byField;
 }

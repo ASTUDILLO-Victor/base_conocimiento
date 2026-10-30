@@ -8,13 +8,14 @@ const VISIBLE_MS = 6000;
 let nextId = 1;
 
 /**
- * Shows a notice for a few seconds.
+ * Shows a notice. A confirmation goes away after a few seconds; an error stays until the administrator
+ * closes it, so it is not missed.
  * @param {Omit<Toast, 'id'>} toast
  */
 export function showToast(toast) {
   const id = nextId++;
   appStore.set((state) => ({ toasts: [...state.toasts, { ...toast, id }] }));
-  setTimeout(() => dismissToast(id), VISIBLE_MS);
+  if (toast.kind !== 'error') setTimeout(() => dismissToast(id), VISIBLE_MS);
 }
 
 /** @param {number} id */

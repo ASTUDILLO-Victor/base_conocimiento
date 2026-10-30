@@ -1,0 +1,33 @@
+// @ts-check
+import { html } from '../../core/html.js';
+import { Button } from '../atoms/Button.js';
+
+/**
+ * Which records a page shows (`from` and `to` count from 1) and where the pages around it start.
+ * @param {number} offset
+ * @param {number} limit
+ * @param {number} total
+ * @returns {{ from: number, to: number, previous?: number, next?: number }}
+ */
+export function pageRange(offset, limit, total) {
+  return {
+    from: total === 0 ? 0 : offset + 1,
+    to: Math.min(offset + limit, total),
+    ...(offset > 0 ? { previous: Math.max(0, offset - limit) } : {}),
+    ...(offset + limit < total ? { next: offset + limit } : {}),
+  };
+}
+
+/**
+ * The pages of a list. While a page loads (`busy`) the buttons stay enabled, so the focus stays on
+ * them: another click asks for the next page and the answer that was on its way is discarded.
+ * @param {{ offset: number, limit: number, total: number, busy?: boolean, onChange: (offset: number) => void }} props
+ */
+export function Pagination({ offset, limit, total, busy = false, onChange }) {
+  const { from, to, previous, next } = pageRange(offset, limit, total);
+  return html`<nav class="kb-pagination" aria-label="Páginas" aria-busy=${busy ? 'true' : undefined}>
+    <p class="kb-pagination__status">${from}–${to} de ${total}</p>
+    <${Button} variant="secondary" disabled=${previous === undefined} onClick=${() => onChange(previous ?? 0)}>Anterior<//>
+    <${Button} variant="secondary" disabled=${next === undefined} onClick=${() => onChange(next ?? offset)}>Siguiente<//>
+  </nav>`;
+}

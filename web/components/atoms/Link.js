@@ -1,0 +1,11 @@
+// @ts-check
+import { html } from '../../core/html.js';
+
+/**
+ * A link to a page of the panel (`to` is its path, such as `/usuarios/ana`). With `variant` it looks
+ * like a button: for actions that only open a page.
+ * @param {{ to: string, variant?: 'text' | 'primary' | 'secondary', children: import('preact').ComponentChildren }} props
+ */
+export function Link({ to, variant = 'text', children }) {
+  return html`<a class=${variant === 'text' ? 'kb-link' : `kb-button kb-button--${variant}`} href=${`#${to}`}>${children}</a>`;
+}

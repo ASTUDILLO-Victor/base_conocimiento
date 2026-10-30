@@ -31,7 +31,10 @@
   --kb-danger-soft: #fdecea;
   --kb-ok: #1e7b45;
   --kb-ok-soft: #e6f4ea;
+  --kb-warn: #8a5a00;
+  --kb-warn-soft: #fff4dc;
   --kb-focus: #2b7de9;
+  --kb-backdrop: rgb(16 22 30 / 55%);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -48,6 +51,9 @@
     --kb-danger-soft: #3a1d1b;
     --kb-ok: #7bd69e;
     --kb-ok-soft: #173225;
+    --kb-warn: #f2c56b;
+    --kb-warn-soft: #3a2e14;
     --kb-focus: #8ab8ff;
+    --kb-backdrop: rgb(0 0 0 / 65%);
   }
 }

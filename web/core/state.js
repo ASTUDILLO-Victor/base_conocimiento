@@ -2,9 +2,9 @@
 import { createStore } from './store.js';
 
 /**
- * @typedef {{ user: string, name: string, email: string, role: string, projects: string[], expires: string, active: boolean }} PanelUser
+ * @typedef {import('./types.js').PanelUser} PanelUser
  * @typedef {{ token: string, user: PanelUser }} Session
- * @typedef {{ id: number, kind: 'ok' | 'error', title: string, detail?: string }} Toast
+ * @typedef {{ id: number, kind: 'ok' | 'error', title: string, detail?: string, reference?: string }} Toast
  * @typedef {{ session: Session | null, toasts: Toast[] }} PanelState
  */
 

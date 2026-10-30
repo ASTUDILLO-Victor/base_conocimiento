@@ -1,0 +1,133 @@
+// @ts-check
+import { fromDateInput, toDateInput } from './format.js';
+
+/**
+ * The rules of a user, checked in the panel before sending it, and the bodies the API takes. They repeat
+ * the server's (`USER_NAME` in src/knowledge/ids.ts, the checks of src/service/users.ts, the schemas
+ * of src/http/admin/schemas.ts): the server has the last word.
+ *
+ * @typedef {import('./types.js').PanelUser} PanelUser
+ * @typedef {{ usuario: string, nombre: string, email: string, rol: string, todos: boolean, proyectos: string[], dias: string, vence: string }} UserValues
+ * @typedef {Partial<Record<keyof UserValues, string>>} UserErrors
+ * @typedef {{ mode: 'create' | 'edit', roles: string[], initial: UserValues, today: string, latest: string, self: boolean }} UserCheck
+ * @typedef {{ usuario: string, nombre: string, email: string, rol: string, proyectos: string[], dias: number }} NewUserBody
+ * @typedef {{ nombre?: string, email?: string, rol?: string, proyectos?: string[], vence?: string }} UserPatchBody
+ */
+
+export const USER_NAME = /^[a-z0-9][a-z0-9._-]{0,38}[a-z0-9]$/;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what this rejects.
+const NOT_IN_NAMES = /[\u0000-\u001f<>]/;
+const EMAIL = /^[^\s<>@]+@[^\s<>@]+$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+/** The longest validity of a token, in days, as the API takes it when it issues one. */
+export const MAX_DAYS = 3650;
+/** Addresses of the panel that a user's page would collide with (`#/usuarios/nuevo`). */
+const TAKEN_BY_THE_PANEL = new Set(['nuevo']);
+
+/**
+ * The values of the form: empty for a new user (every project and 180 days, as the CLI does; the role
+ * has no default, it is chosen), or those of `user` to edit it.
+ * @param {PanelUser} [user]
+ * @returns {UserValues}
+ */
+export function userValues(user) {
+  if (!user) return { usuario: '', nombre: '', email: '', rol: '', todos: true, proyectos: [], dias: '180', vence: '' };
+  const todos = user.projects.includes('*');
+  return {
+    usuario: user.user,
+    nombre: user.name,
+    email: user.email,
+    rol: user.role,
+    todos,
+    proyectos: todos ? [] : [...user.projects],
+    dias: '180',
+    vence: toDateInput(user.expires),
+  };
+}
+
+/** Today and the latest day a token may expire, as `AAAA-MM-DD` in local time. @param {Date} now */
+export function expiryLimits(now) {
+  return { today: toDateInput(now.toISOString()), latest: toDateInput(new Date(now.getTime() + MAX_DAYS * DAY_MS).toISOString()) };
+}
+
+/** What is wrong with a number of days of validity, if anything. @param {string} text */
+export function daysProblem(text) {
+  const days = Number(text);
+  return Number.isInteger(days) && days >= 1 && days <= MAX_DAYS ? undefined : `Indique un número entero de días, de 1 a ${MAX_DAYS}.`;
+}
+
+/** @param {UserValues} values @param {UserCheck} check */
+function expiryProblem(values, { initial, today, latest, self }) {
+  if (values.vence === initial.vence) return undefined; // An expired user can still be renamed.
+  if (!DAY.test(values.vence) || Number.isNaN(Date.parse(values.vence))) return 'Indique una fecha.';
+  if (values.vence < today) return 'La fecha ya pasó. Para quitarle el acceso, revoque el usuario.';
+  if (values.vence > latest) return `Elija una fecha dentro de los próximos ${MAX_DAYS} días.`;
+  if (self && values.vence < initial.vence) {
+    return 'No puede adelantar el vencimiento de su propio token: el panel dejaría de funcionar antes de lo previsto. Si necesita otro token, renuévelo.';
+  }
+  return undefined;
+}
+
+/**
+ * What is wrong in the form, by field.
+ * @param {UserValues} values
+ * @param {UserCheck} check
+ * @returns {UserErrors}
+ */
+export function validateUser(values, check) {
+  /** @type {UserErrors} */
+  const errors = {};
+  if (check.mode === 'create') {
+    if (!USER_NAME.test(values.usuario)) {
+      errors.usuario = 'Use de 2 a 40 caracteres: minúsculas, números, punto, guion o guion bajo, con una letra o un número al principio y al final.';
+    } else if (TAKEN_BY_THE_PANEL.has(values.usuario)) {
+      errors.usuario = `«${values.usuario}» es una página del panel: elija otro usuario.`;
+    }
+  }
+  const name = values.nombre.trim();
+  if (name.length < 3 || name.length > 120 || NOT_IN_NAMES.test(name)) errors.nombre = 'Escriba entre 3 y 120 caracteres, sin < ni >.';
+  if (!EMAIL.test(values.email.trim())) errors.email = 'Escriba un correo válido, como jperez@empresa.com.';
+  if (!check.roles.includes(values.rol)) errors.rol = 'Elija un rol.';
+  if (!values.todos && values.proyectos.length === 0) errors.proyectos = 'Elija al menos un proyecto o marque «Todos los proyectos».';
+  const problem = check.mode === 'create' ? daysProblem(values.dias) : expiryProblem(values, check);
+  if (problem) errors[check.mode === 'create' ? 'dias' : 'vence'] = problem;
+  return errors;
+}
+
+/** @param {UserValues} values */
+function chosenProjects(values) {
+  return values.todos ? ['*'] : values.proyectos;
+}
+
+/** The body of `POST /users`. @param {UserValues} values @returns {NewUserBody} */
+export function toNewUser(values) {
+  return {
+    usuario: values.usuario,
+    nombre: values.nombre.trim(),
+    email: values.email.trim(),
+    rol: values.rol,
+    proyectos: chosenProjects(values),
+    dias: Number(values.dias),
+  };
+}
+
+/**
+ * The body of `PATCH /users/:user`, with only what changed. A new expiry is the end of the chosen day.
+ * @param {UserValues} values
+ * @param {PanelUser} user
+ * @returns {UserPatchBody}
+ */
+export function toUserPatch(values, user) {
+  /** @type {UserPatchBody} */
+  const patch = {};
+  const name = values.nombre.trim();
+  const email = values.email.trim();
+  const projects = chosenProjects(values);
+  if (name !== user.name) patch.nombre = name;
+  if (email !== user.email) patch.email = email;
+  if (values.rol !== user.role) patch.rol = values.rol;
+  if ([...projects].sort().join(',') !== [...user.projects].sort().join(',')) patch.proyectos = projects;
+  if (values.vence !== toDateInput(user.expires)) patch.vence = fromDateInput(values.vence);
+  return patch;
+}

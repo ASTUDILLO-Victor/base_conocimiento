@@ -8,10 +8,12 @@ import { describeError } from '../core/errors.js';
 import { html, useState } from '../core/html.js';
 import { navigate } from '../core/router.js';
 import { signIn } from '../hooks/useSession.js';
+import { useTitle } from '../hooks/useTitle.js';
 import { showToast } from '../hooks/useToast.js';
 
 /** Signing in with the token of an administrator; the server decides whether it is one. */
 export function LoginPage() {
+  useTitle('Ingresar');
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(/** @type {ReturnType<typeof describeError> | null} */ (null));

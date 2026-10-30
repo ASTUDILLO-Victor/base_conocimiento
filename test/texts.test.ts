@@ -75,6 +75,8 @@ const REVIEWED = new Set([
   ...['además', 'ahí', 'aquí', 'así', 'caché', 'demás', 'después', 'detrás', 'está', 'esté', 'llevará', 'más', 'qué', 'será', 'sí', 'través', 'usará'],
   // Third person ("se congela", "no instala nada"), nouns and adjectives ("filas", "en paralelo", "no las propias").
   ...['congela', 'existe', 'filas', 'instala', 'instrucciones', 'las', 'modelo', 'paralelo', 'reinstala'],
+  // First person, said by the administrator: the button «Ya lo guardé» of the panel.
+  ...['guardé'],
   // English in code and comments.
   ...['basename', 'came', 'dirname', 'filename', 'frame', 'hostname', 'name', 'names', 'rename', 'same', 'time', 'username'],
 ]);

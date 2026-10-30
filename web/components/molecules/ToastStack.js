@@ -14,6 +14,7 @@ export function ToastStack({ toasts, onDismiss }) {
         <div class="kb-toast__text">
           <p class="kb-toast__title">${toast.title}</p>
           ${toast.detail ? html`<p class="kb-toast__detail">${toast.detail}</p>` : null}
+          ${toast.reference ? html`<p class="kb-toast__detail">Referencia: <code>${toast.reference}</code></p>` : null}
         </div>
         <button type="button" class="kb-toast__close" aria-label="Cerrar aviso" onClick=${() => onDismiss(toast.id)}>×</button>
       </div>`,

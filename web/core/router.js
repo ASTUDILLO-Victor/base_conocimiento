@@ -3,6 +3,9 @@ import { useEffect, useState } from './html.js';
 
 /** Routing by the hash of the URL (`#/usuarios/ana`): the server always serves the same page. */
 
+/** @type {(() => boolean) | null} */
+let leaveGuard = null;
+
 /** @returns {string} */
 export function currentPath() {
   return decodeURI(location.hash.replace(/^#/, '')) || '/';
@@ -13,11 +16,35 @@ export function navigate(path) {
   location.hash = path;
 }
 
-/** The current path, kept up to date with the browser. */
+/**
+ * Makes leaving the page on screen ask first, while it holds something that would be lost (a token
+ * shown once). The guard answers whether to leave; null removes it.
+ * @param {(() => boolean) | null} guard
+ */
+export function setLeaveGuard(guard) {
+  leaveGuard = guard;
+}
+
+/** Whether the administrator may leave the page on screen; the page may ask first. */
+export function mayLeave() {
+  return leaveGuard === null || leaveGuard();
+}
+
+/** The current path, kept up to date with the browser unless the page on screen keeps it. */
 export function useRoute() {
   const [path, setPath] = useState(currentPath);
   useEffect(() => {
-    const update = () => setPath(currentPath());
+    let shown = location.hash;
+    const update = () => {
+      if (location.hash === shown) return;
+      if (!mayLeave()) {
+        // Back to the address on screen, without another entry in the history.
+        history.replaceState(null, '', shown || '#/');
+        return;
+      }
+      shown = location.hash;
+      setPath(currentPath());
+    };
     addEventListener('hashchange', update);
     return () => removeEventListener('hashchange', update);
   }, []);
