@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { defaultConfigDir, loadConfig, readConfigFile } from '../src/config.ts';
+
+const VARIABLES = ['KB_CONFIG_DIR', 'KB_VAULT', 'KB_PORT'] as const;
+let saved: Record<string, string | undefined> = {};
+let dir: string;
+
+/** Writes kb.config.json in the test folder. */
+async function configWith(content: unknown): Promise<void> {
+  await writeFile(path.join(dir, 'kb.config.json'), typeof content === 'string' ? content : JSON.stringify(content));
+}
+
+// The variables of whoever runs the tests must not change what the configuration reads.
+beforeEach(async () => {
+  saved = Object.fromEntries(VARIABLES.map((name) => [name, process.env[name]]));
+  for (const name of VARIABLES) delete process.env[name];
+  dir = await mkdtemp(path.join(os.tmpdir(), 'kb-config-'));
+});
+
+afterEach(async () => {
+  for (const name of VARIABLES) {
+    if (saved[name] === undefined) delete process.env[name];
+    else process.env[name] = saved[name];
+  }
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('sin vaultDir la carga falla diciendo dónde falta; con solo vaultDir, todo lo demás toma su valor por defecto', async () => {
+  await assert.rejects(loadConfig(dir), /Falta "vaultDir" en .*kb\.config\.json \(o la variable KB_VAULT\)/);
+  assert.deepEqual(await readConfigFile(dir), {});
+
+  await configWith({ vaultDir: path.join(dir, 'vault') });
+  const config = await loadConfig(dir);
+  assert.equal(config.vaultDir, path.join(dir, 'vault'));
+  assert.equal(config.configDir, path.resolve(dir));
+  assert.deepEqual([config.host, config.port, config.allowedHosts], ['127.0.0.1', 8787, ['localhost', '127.0.0.1']]);
+  assert.deepEqual([config.watchIntervalSeconds, config.quietSeconds, config.tls], [10, 20, undefined]);
+  assert.equal(config.limits.maxBodyBytes, 200 * 1024);
+  assert.equal(config.manualAuthor.name, 'Administrador KB');
+});
+
+test('los límites y el autor manual se combinan campo por campo con los valores por defecto', async () => {
+  await configWith({ vaultDir: path.join(dir, 'vault'), limits: { requestsPerMinute: 5 }, manualAuthor: { email: 'admin@empresa' } });
+  const config = await loadConfig(dir);
+  assert.equal(config.limits.requestsPerMinute, 5);
+  assert.equal(config.limits.maxBodyBytes, 200 * 1024);
+  assert.deepEqual(config.manualAuthor, { name: 'Administrador KB', email: 'admin@empresa' });
+});
+
+test('KB_VAULT y KB_PORT reemplazan vaultDir y port; KB_CONFIG_DIR elige la carpeta por defecto', async () => {
+  await configWith({ vaultDir: path.join(dir, 'vault'), port: 9000 });
+  process.env['KB_VAULT'] = path.join(dir, 'otro-vault');
+  process.env['KB_PORT'] = '9100';
+  const config = await loadConfig(dir);
+  assert.deepEqual([config.vaultDir, config.port], [path.join(dir, 'otro-vault'), 9100]);
+
+  assert.equal(defaultConfigDir(), path.join(os.homedir(), '.kb-mcp'));
+  process.env['KB_CONFIG_DIR'] = dir;
+  assert.equal(defaultConfigDir(), dir);
+});
+
+test('un kb.config.json que no es JSON detiene la carga: nunca se toma como vacío', async () => {
+  await configWith('{ "vaultDir": ');
+  await assert.rejects(readConfigFile(dir), SyntaxError);
+  await assert.rejects(loadConfig(dir), SyntaxError);
+});

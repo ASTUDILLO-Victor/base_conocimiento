@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { appendFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { appendFile, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -22,6 +22,29 @@ async function headTrailer(cwd: string, key: string): Promise<string> {
   const { stdout } = await run('git', ['log', '-1', `--format=%(trailers:key=${key},valueonly)`], { cwd });
   return stdout.trim();
 }
+
+test('verificar la cadena señala la primera línea alterada, y también una línea borrada', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-audit-'));
+  try {
+    const log = new AuditLog(root);
+    await log.load();
+    for (const tool of ['crear_usuario', 'create_entry', 'update_entry'])
+      await log.record({ user: 'jefa', role: 'admin', authenticated: true, tool, ids: [], result: 'ok' });
+    const dir = path.join(root, 'auditoria');
+    const [name] = await readdir(dir);
+    const file = path.join(dir, name!);
+    const lines = (await readFile(file, 'utf8')).trimEnd().split('\n');
+    assert.deepEqual(await log.verify(), { ok: true, records: 3 });
+
+    await writeFile(file, `${[lines[0], lines[1]!.replace('"user":"jefa"', '"user":"otra"'), lines[2]].join('\n')}\n`);
+    assert.deepEqual(await log.verify(), { ok: false, records: 1, brokenAt: `${name}:2` });
+
+    await writeFile(file, `${[lines[0], lines[2]].join('\n')}\n`);
+    assert.deepEqual(await log.verify(), { ok: false, records: 1, brokenAt: `${name}:2` });
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
 
 test('el servidor y la CLI escriben la misma auditoría sin romper la cadena', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kb-audit-'));

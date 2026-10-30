@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { request, type IncomingHttpHeaders, type Server } from 'node:http';
+import { get as httpsGet } from 'node:https';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
-import { createHttpApp } from '../src/mcp/http.ts';
+import { createHttpApp, listen } from '../src/mcp/http.ts';
 import { RULES } from '../src/mcp/texts.ts';
 import { createFixture, type Fixture } from './helpers.ts';
 
@@ -23,6 +28,16 @@ async function connect(token: string): Promise<Client> {
   await client.connect(transport);
   clients.push(client);
   return client;
+}
+
+/** openssl generates the throwaway certificate of the TLS test; Git for Windows ships it. */
+function openssl(): boolean {
+  try {
+    execFileSync('openssl', ['version'], { stdio: 'ignore', windowsHide: true });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 type ToolError = { code: string; message?: string; sugerencia?: string; pista?: string };
@@ -87,6 +102,95 @@ test('al conectarse, el agente recibe la versión de package.json y las reglas d
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
   assert.deepEqual(client.getServerVersion(), { name: 'kb', version });
   for (const rule of RULES) assert.ok(client.getInstructions()?.includes(rule), rule);
+});
+
+test('un revisor suma la revisión de propuestas y un administrador, además, auditar y restaurar por MCP', async () => {
+  const reviewer = await connect(
+    await users.create({ user: 'rev1', name: 'Revisor Uno', email: 'rev1@test.local', role: 'revisor', projects: ['*'], validDays: 30 }),
+  );
+  const reviewerTools = (await reviewer.listTools()).tools.map((tool) => tool.name);
+  assert.ok(reviewerTools.includes('review_proposal'));
+  assert.ok(!reviewerTools.includes('audit_vault') && !reviewerTools.includes('restore_version'));
+
+  const admin = await connect(await users.create({ user: 'jefa', name: 'Jefa', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 }));
+  assert.equal((await admin.listTools()).tools.length, 13);
+  const report = payload(await admin.callTool({ name: 'audit_vault', arguments: {} }));
+  assert.equal(report.ok, true);
+  assert.equal(typeof report.data.entradas, 'number');
+  const head = await fx.git.head();
+  const restore = payload(
+    await admin.callTool({
+      name: 'restore_version',
+      arguments: { id: 'PRY-ERP', commit: head, expected_version: '0'.repeat(64), motivo: 'prueba de versión' },
+    }),
+  );
+  assert.equal(restore.error?.code, 'VERSION_CONFLICT');
+  assert.equal(await fx.git.head(), head);
+});
+
+test('un token vencido recibe 401, aunque el usuario siga activo', async () => {
+  const token = await users.create({ user: 'vencida', name: 'Usuaria Vencida', email: 'vencida@test.local', role: 'lector', projects: ['*'], validDays: 30 });
+  assert.equal((await raw(url, { headers: { authorization: `Bearer ${token}` } })).status, 200);
+  await users.update('vencida', { expires: '2020-01-01T00:00:00.000Z' });
+  assert.equal((await raw(url, { headers: { authorization: `Bearer ${token}` } })).status, 401);
+});
+
+test('un cuerpo que no es JSON recibe un 400 JSON-RPC, nunca un error interno', async () => {
+  const response = await raw(url, { headers: { authorization: `Bearer ${tokens['dev']}` }, body: '{no es json' });
+  assert.equal(response.status, 400);
+  assert.equal((JSON.parse(response.body) as { error: { code: number } }).error.code, -32700);
+});
+
+test('con "tls", el servidor atiende por HTTPS con el certificado configurado', {
+  skip: openssl() ? false : 'sin openssl para generar un certificado de prueba',
+}, async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'kb-tls-'));
+  try {
+    const certFile = path.join(dir, 'cert.pem');
+    const keyFile = path.join(dir, 'key.pem');
+    execFileSync(
+      'openssl',
+      [
+        'req',
+        '-x509',
+        '-newkey',
+        'rsa:2048',
+        '-nodes',
+        '-keyout',
+        keyFile,
+        '-out',
+        certFile,
+        '-days',
+        '1',
+        '-subj',
+        '/CN=localhost',
+        '-addext',
+        'subjectAltName=IP:127.0.0.1',
+      ],
+      { stdio: 'ignore', windowsHide: true },
+    );
+    const config: KbConfig = { ...fx.config, host: '127.0.0.1', port: 0, tls: { certFile, keyFile } };
+    const secure = listen(createHttpApp(fx.service, users, config), config);
+    await new Promise<void>((resolve) => secure.once('listening', () => resolve()));
+    try {
+      const health = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        httpsGet({ host: '127.0.0.1', port: (secure.address() as AddressInfo).port, path: '/healthz', ca: readFileSync(certFile) }, (res) => {
+          let body = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk: string) => {
+            body += chunk;
+          });
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+        }).on('error', reject);
+      });
+      assert.equal(health.status, 200);
+      assert.equal((JSON.parse(health.body) as { ok: boolean }).ok, true);
+    } finally {
+      await new Promise<void>((resolve) => secure.close(() => resolve()));
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('un lector solo ve las herramientas de lectura', async () => {

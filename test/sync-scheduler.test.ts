@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { appendFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { SyncScheduler, type ManualSync } from '../src/service/sync-scheduler.ts';
 import type { PendingEdits } from '../src/service/sync.ts';
 import { actor, ADMIN, createFixture, openService } from './helpers.ts';
@@ -105,4 +106,56 @@ test('con el vault real: confirma tras la calma y sirve al instante los commits 
   } finally {
     await fx.cleanup();
   }
+});
+
+/** A vault whose check for pending edits is slow, to watch ticks overlap or not. */
+class SlowVault implements ManualSync {
+  calls = 0;
+  active = 0;
+  maxActive = 0;
+  failFirst = false;
+
+  async pendingManualChanges(): Promise<PendingEdits> {
+    this.calls++;
+    this.active++;
+    this.maxActive = Math.max(this.maxActive, this.active);
+    await delay(50);
+    this.active--;
+    if (this.failFirst && this.calls === 1) throw new Error('git no responde (simulado)');
+    return NOTHING;
+  }
+
+  async syncManualChanges(): Promise<string[]> {
+    return [];
+  }
+}
+
+test('el sondeo corre solo, una vuelta lenta nunca se superpone con la siguiente y stop() espera la que está en curso', async () => {
+  const vault = new SlowVault();
+  const scheduler = new SyncScheduler(vault, { intervalMs: 10, quietMs: 0 });
+  scheduler.start();
+  scheduler.start(); // a second start keeps the same timer
+  await delay(230);
+  await scheduler.stop();
+
+  assert.ok(vault.calls >= 2, `se esperaban varias vueltas, hubo ${vault.calls}`);
+  assert.equal(vault.maxActive, 1, 'nunca dos vueltas a la vez');
+  assert.equal(vault.active, 0, 'stop() esperó la vuelta en curso');
+  const calls = vault.calls;
+  await delay(60);
+  assert.equal(vault.calls, calls, 'después de stop() no hay más vueltas');
+});
+
+test('un error en una vuelta se informa y el sondeo sigue', async () => {
+  const vault = new SlowVault();
+  vault.failFirst = true;
+  const errors: unknown[] = [];
+  const scheduler = new SyncScheduler(vault, { intervalMs: 10, quietMs: 0, onError: (error) => errors.push(error) });
+  scheduler.start();
+  await delay(200);
+  await scheduler.stop();
+
+  assert.equal(errors.length, 1);
+  assert.match(String(errors[0]), /git no responde/);
+  assert.ok(vault.calls >= 2, 'siguió sondeando después del error');
 });

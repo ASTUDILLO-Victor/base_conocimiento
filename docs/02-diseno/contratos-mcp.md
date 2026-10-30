@@ -64,7 +64,7 @@ inválido, revocado o vencido), 403 (`Host` u `Origin` no permitidos), 413 (cuer
 | `get_entry` | `id`, `section?` | `id, ruta, version` (SHA-256), `frontmatter`, `body` o `section`, `sections[]`, `links: {out[], in[]}`, `truncated` |
 | `get_project` | `project` (código o URL de un repo de la ficha) | ficha, `modulos[]`, `cambios_recientes[]` (10), `decisiones_vigentes[]`, `documentos[]` |
 | `get_related` | `id`, `depth` = 1 (≤ 2) | `nodes[]`, `edges[]` (afecta, relacionados, reemplaza, wikilinks, backlinks) |
-| `get_change_history` | `id` o `project`, `since?`, `autor?` (contribuciones de una persona), `limit` = 20, `diff?: {from, to}` | `commits[]`: `sha, fecha, autor, operacion, mensaje`; `diff` acotado |
+| `get_change_history` | `id` o `project`, `since?`, `autor?` (contribuciones de una persona), `limit` = 20, `diff?: {from, to}` | `ruta`, `commits[]`: `sha, date, author, email, subject, operation`; `diff: {diff, truncated}` acotado a `maxDiffBytes` |
 | `validate_entry` | `{tipo, titulo?, frontmatter, body}` o `{id}` | `valid, errors[], warnings[], similar[]` — **sin efectos** |
 
 Búsqueda: MiniSearch (BM25 + prefijos + tolerancia a errores) con normalización de acentos y pesos
