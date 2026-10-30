@@ -40,6 +40,16 @@ function digest(prev: string, event: AuditEvent & { ts: string }): string {
   return createHash('sha256').update(prev).update(JSON.stringify(event)).digest('hex');
 }
 
+/** A line that is not a JSON object (cut short by a crash, or edited by hand) cannot be a record. */
+function parseRecord(line: string): AuditRecord | undefined {
+  try {
+    const value = JSON.parse(line) as unknown;
+    return value !== null && typeof value === 'object' ? (value as AuditRecord) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Append-only JSONL, one file per month, chained by hash so edits or deletions are detectable. */
 export class AuditLog {
   private readonly dir: string;
@@ -80,8 +90,12 @@ export class AuditLog {
     }
   }
 
+  /**
+   * Appends after the records already queued. A failed append (a file locked for a moment, a full
+   * disk) fails only its own caller: the next one starts again from the last line on disk.
+   */
   record(event: AuditEvent, now = new Date()): Promise<void> {
-    this.queue = this.queue.then(async () => {
+    const append = this.queue.then(async () => {
       const entry = { ts: now.toISOString(), ...event };
       this.last = await this.lastOnDisk();
       const hash = digest(this.last, entry);
@@ -89,7 +103,8 @@ export class AuditLog {
       await appendFile(path.join(this.dir, `${entry.ts.slice(0, 7)}.jsonl`), `${JSON.stringify(line)}\n`, 'utf8');
       this.last = hash;
     });
-    return this.queue;
+    this.queue = append.catch(() => undefined);
+    return append;
   }
 
   /** Months with records (`AAAA-MM`), newest first. */
@@ -102,7 +117,11 @@ export class AuditLog {
       .reverse();
   }
 
-  /** The records of one month, newest first, filtered by user, tool and result, one page at a time. */
+  /**
+   * The records of one month, newest first, filtered by user, tool and result, one page at a time. A
+   * line that cannot be read is left out, so the rest of the month can still be read; verify() reports
+   * that the chain breaks there.
+   */
   async read(month: string, filter: AuditFilter = {}): Promise<{ total: number; records: AuditRecord[] }> {
     if (!MONTH.test(month)) throw new Error(`Mes inválido: ${month}; use AAAA-MM`);
     const text = await readFile(path.join(this.dir, `${month}.jsonl`), 'utf8').catch((error: NodeJS.ErrnoException) => {
@@ -112,7 +131,8 @@ export class AuditLog {
     const records = text
       .split('\n')
       .filter(Boolean)
-      .map((line) => JSON.parse(line) as AuditRecord)
+      .map(parseRecord)
+      .filter((record) => record !== undefined)
       .reverse()
       .filter(
         (record) =>
@@ -130,7 +150,9 @@ export class AuditLog {
     for (const file of files) {
       const lines = (await readFile(path.join(this.dir, file), 'utf8')).split('\n').filter(Boolean);
       for (const [index, line] of lines.entries()) {
-        const { prev: recordedPrev, hash, ...entry } = JSON.parse(line) as AuditRecord;
+        const record = parseRecord(line);
+        if (!record) return { ok: false, records, brokenAt: `${file}:${index + 1}` };
+        const { prev: recordedPrev, hash, ...entry } = record;
         if (recordedPrev !== prev || digest(prev, entry) !== hash) return { ok: false, records, brokenAt: `${file}:${index + 1}` };
         prev = hash;
         records++;

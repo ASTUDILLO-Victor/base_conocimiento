@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { appendFile, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -41,6 +41,60 @@ test('verificar la cadena señala la primera línea alterada, y también una lí
 
     await writeFile(file, `${[lines[0], lines[2]].join('\n')}\n`);
     assert.deepEqual(await log.verify(), { ok: false, records: 1, brokenAt: `${name}:2` });
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('una línea que no es un registro (cortada por una caída o editada a mano) rompe la cadena ahí, y el resto del mes se sigue leyendo', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-audit-'));
+  try {
+    const log = new AuditLog(root);
+    await log.load();
+    const at = new Date('2026-10-30T12:00:00.000Z');
+    for (const tool of ['crear_usuario', 'create_entry'])
+      await log.record({ user: 'jefa', role: 'admin', authenticated: true, tool, ids: [], result: 'ok' }, at);
+    const file = path.join(root, 'auditoria', '2026-10.jsonl');
+    const intact = await readFile(file, 'utf8');
+
+    await appendFile(file, '{"ts":"2026-10-30T12:00:01.000Z","user":"jef\n');
+    assert.deepEqual(await log.verify(), { ok: false, records: 2, brokenAt: '2026-10.jsonl:3' });
+    const { total, records } = await log.read('2026-10');
+    assert.deepEqual([total, records.map((record) => record.tool)], [2, ['create_entry', 'crear_usuario']]);
+
+    await writeFile(file, `42\n${intact}`);
+    assert.deepEqual(await log.verify(), { ok: false, records: 0, brokenAt: '2026-10.jsonl:1' }, 'un valor JSON que no es un objeto tampoco es un registro');
+    assert.equal((await log.read('2026-10')).total, 2, 'ni se muestra como uno');
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('si una escritura en la auditoría falla, falla solo esa: las siguientes se registran y la cadena sigue íntegra', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-audit-'));
+  try {
+    const log = new AuditLog(root);
+    await log.load();
+    const at = new Date('2026-10-30T12:00:00.000Z');
+    const event = (tool: string) => ({ user: 'jefa', role: 'admin', authenticated: true, tool, ids: [], result: 'ok' as const });
+    await log.record(event('crear_usuario'), at);
+    const file = path.join(root, 'auditoria', '2026-10.jsonl');
+    const saved = await readFile(file, 'utf8');
+
+    // For a moment the monthly file cannot be written (here it is a folder), as when another program holds it.
+    await rm(file);
+    await mkdir(file);
+    await assert.rejects(log.record(event('renovar_token'), at));
+    await rm(file, { recursive: true });
+    await writeFile(file, saved);
+
+    await log.record(event('revocar_usuario'), at);
+    assert.deepEqual(await log.verify(), { ok: true, records: 2 });
+    const { records } = await log.read('2026-10');
+    assert.deepEqual(
+      records.map((record) => record.tool),
+      ['revocar_usuario', 'crear_usuario'],
+    );
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
