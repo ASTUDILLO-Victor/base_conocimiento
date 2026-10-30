@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
+import { fileURLToPath } from 'node:url';
 import { createMcpExpressApp } from '@modelcontextprotocol/express';
 import type { Express } from 'express';
 import type { UserStore } from '../access/users.ts';
@@ -8,12 +9,16 @@ import type { KbConfig } from '../config.ts';
 import { createMcpRoute } from '../mcp/http.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { createAdminRouter } from './admin/router.ts';
+import { createAdminStatic } from './admin/static.ts';
 import { createTokenVerifier } from './auth.ts';
-import { baseHeaders, errorHandler, markPanelRequest } from './middleware.ts';
+import { apiErrorHandler, apiNotFound } from './errors.ts';
+import { baseHeaders, errorHandler, markPanelRequest, panelGate } from './middleware.ts';
 
 /** The HTTP server: the health probe, the MCP endpoint and, when enabled, the administration panel (ADR-015). */
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+/** The panel's pages, at the root of the repository: the same path from `src/http/` and from `dist/http/`. */
+const WEB_DIR = fileURLToPath(new URL('../../web/', import.meta.url));
 
 /** Why the panel cannot be served with this configuration, if it cannot: outside loopback it needs TLS. */
 export function panelExposureIssue(config: KbConfig): string | undefined {
@@ -26,7 +31,7 @@ export function panelHasOwnListener(config: KbConfig): boolean {
   return config.admin.enabled && (config.admin.host !== config.host || config.admin.port !== config.port);
 }
 
-export function createHttpApp(service: KnowledgeService, users: UserStore, config: KbConfig): Express {
+export function createHttpApp(service: KnowledgeService, users: UserStore, config: KbConfig, options: { webDir?: string } = {}): Express {
   const issue = panelExposureIssue(config);
   if (issue) throw new Error(issue);
   // The panel is opened from the server itself, by its loopback names.
@@ -48,7 +53,13 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
     res.json({ ok: true, ...(ultima_sincronizacion ? { ultima_sincronizacion } : {}) });
   });
   app.all('/mcp', ...createMcpRoute(service, verifier, config));
-  if (config.admin.enabled) app.use('/api/admin', createAdminRouter(service, verifier, config, panelHasOwnListener(config)));
+  if (config.admin.enabled) {
+    const ownListener = panelHasOwnListener(config);
+    app.use('/api/admin', createAdminRouter(service, verifier, config, ownListener));
+    app.use('/admin', panelGate(ownListener), createAdminStatic(options.webDir ?? WEB_DIR));
+  }
+  app.use('/api', apiNotFound);
+  app.use('/api', apiErrorHandler);
   app.use(errorHandler);
   return app;
 }

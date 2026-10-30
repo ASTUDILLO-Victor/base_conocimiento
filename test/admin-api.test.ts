@@ -1,0 +1,297 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { request as httpRequest, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { UserStore } from '../src/access/users.ts';
+import type { KbConfig } from '../src/config.ts';
+import { createHttpApp, listenPanel } from '../src/http/app.ts';
+import { actor, createFixture, type Fixture } from './helpers.ts';
+
+/** The administration API (ADR-015) over its own listener, with a real vault, users and audit trail. */
+
+let fx: Fixture;
+let users: UserStore;
+let panel: string;
+let mcp: string;
+let webDir: string;
+const servers: Server[] = [];
+const tokens: Record<string, string> = {};
+
+const IMPORT_MAP = '{ "imports": { "preact": "./vendor/preact/dist/preact.module.js" } }';
+const PDF = (text: string) => Buffer.from(`%PDF-1.7\n${text}\n%%EOF\n`);
+
+interface Answer {
+  status: number;
+  headers: Headers;
+  // biome-ignore lint/suspicious/noExplicitAny: each test reads the answer of a different route.
+  body: any;
+  raw: Buffer;
+}
+
+function configWith(extra: Partial<KbConfig> = {}): KbConfig {
+  return { ...fx.config, port: 8787, admin: { enabled: true, host: '127.0.0.1', port: 0 }, ...extra };
+}
+
+async function open(server: Server | undefined): Promise<string> {
+  assert.ok(server);
+  servers.push(server);
+  if (!server.listening) await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+async function call(
+  method: string,
+  url: string,
+  options: { token?: string | null; json?: unknown; bytes?: Buffer; type?: string; base?: string } = {},
+): Promise<Answer> {
+  const headers: Record<string, string> = {};
+  const token = options.token === undefined ? tokens['admin'] : options.token;
+  if (token) headers['authorization'] = `Bearer ${token}`;
+  let body: string | Buffer | undefined;
+  if (options.json !== undefined) {
+    headers['content-type'] = 'application/json';
+    body = JSON.stringify(options.json);
+  }
+  if (options.bytes) {
+    headers['content-type'] = options.type ?? 'application/octet-stream';
+    body = options.bytes;
+  }
+  const response = await fetch(`${options.base ?? panel}${url}`, { method, headers, body, redirect: 'manual' });
+  const raw = Buffer.from(await response.arrayBuffer());
+  const json = response.headers.get('content-type')?.includes('json');
+  return { status: response.status, headers: response.headers, body: json ? JSON.parse(raw.toString('utf8')) : undefined, raw };
+}
+
+/** A request with the path exactly as written: fetch would resolve the dots before sending it. */
+function rawGet(base: string, pathAsWritten: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const { hostname, port } = new URL(base);
+    httpRequest({ hostname, port, path: pathAsWritten, method: 'GET' }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk: string) => {
+        body += chunk;
+      });
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+    })
+      .on('error', reject)
+      .end();
+  });
+}
+
+async function auditLines(): Promise<Array<Record<string, unknown>>> {
+  const dir = path.join(fx.config.configDir, 'auditoria');
+  const files = (await readdir(dir)).filter((name) => name.endsWith('.jsonl')).sort();
+  return (await Promise.all(files.map((file) => readFile(path.join(dir, file), 'utf8'))))
+    .join('')
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+before(async () => {
+  fx = await createFixture();
+  users = new UserStore(fx.config.configDir);
+  await users.load();
+  tokens['admin'] = await users.create({ user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 });
+  webDir = await mkdtemp(path.join(os.tmpdir(), 'kb-web-'));
+  await writeFile(
+    path.join(webDir, 'index.html'),
+    `<!doctype html><script type="importmap">${IMPORT_MAP}</script><script type="module" src="./app.js"></script>`,
+  );
+  await writeFile(path.join(webDir, 'app.js'), 'export {};\n');
+  await writeFile(path.join(webDir, '.env'), 'SECRETO=1\n');
+  const config = configWith();
+  const app = createHttpApp(fx.service, users, config, { webDir });
+  panel = await open(listenPanel(app, config));
+  mcp = await open(app.listen(0, '127.0.0.1'));
+});
+
+after(async () => {
+  await Promise.all(servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
+  await rm(webDir, { recursive: true, force: true });
+  await fx.cleanup();
+});
+
+test('crear un usuario devuelve su token una sola vez; la auditoría lo atribuye al panel con el request_id de la respuesta', async () => {
+  const created = await call('POST', '/api/admin/users', {
+    json: { usuario: 'ana', nombre: 'Ana Pérez', email: 'ana@test.local', rol: 'contribuidor', proyectos: ['ERP'], dias: 30 },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const { token, usuario } = created.body.data;
+  assert.match(token, /^kb_[\w-]{43}$/);
+  assert.deepEqual([usuario.user, usuario.role, usuario.projects], ['ana', 'contribuidor', ['ERP']]);
+  tokens['ana'] = token;
+
+  const line = (await auditLines()).findLast((record) => record['tool'] === 'crear_usuario')!;
+  assert.deepEqual([line['user'], line['client'], line['request_id']], ['jefa', 'panel', created.headers.get('x-request-id')]);
+  assert.ok(!JSON.stringify(await auditLines()).includes(token), 'el token nunca llega a la auditoría');
+  const shown = await call('GET', '/api/admin/users/ana');
+  assert.equal(JSON.stringify(shown.body).includes(token), false, 'ni vuelve a mostrarse');
+
+  const duplicate = await call('POST', '/api/admin/users', { json: { usuario: 'ana', nombre: 'Ana Pérez', email: 'ana@test.local', rol: 'lector' } });
+  assert.deepEqual([duplicate.status, duplicate.body.error.code], [409, 'POSSIBLE_DUPLICATE']);
+  const invalid = await call('POST', '/api/admin/users', { json: { usuario: 'beto', rol: 'superusuario' } });
+  assert.deepEqual([invalid.status, invalid.body.error.code], [400, 'INVALID_ARGUMENT']);
+  assert.ok(invalid.body.error.details.problemas.some((problem: { campo: string }) => problem.campo === 'rol'));
+  assert.ok(invalid.body.error.request_id, 'el error trae el request_id');
+});
+
+test('editar, renovar el token y revocar un usuario', async () => {
+  const edited = await call('PATCH', '/api/admin/users/ana', { json: { rol: 'revisor', nombre: 'Ana María Pérez' } });
+  assert.deepEqual([edited.status, edited.body.data.role, edited.body.data.name], [200, 'revisor', 'Ana María Pérez']);
+  assert.equal((await call('PATCH', '/api/admin/users/ana', { json: { inventado: 1 } })).status, 400);
+
+  const renewed = await call('POST', '/api/admin/users/ana/renew', { json: { dias: 10 } });
+  assert.equal(renewed.status, 200);
+  assert.notEqual(renewed.body.data.token, tokens['ana']);
+  await users.refresh();
+  assert.equal(users.verify(tokens['ana']!), undefined, 'el token anterior ya no sirve');
+
+  const revoked = await call('DELETE', '/api/admin/users/ana');
+  assert.deepEqual([revoked.status, revoked.body.data.active], [200, false]);
+  assert.equal((await call('DELETE', '/api/admin/users/jefa')).status, 403, 'un administrador no se revoca a sí mismo');
+});
+
+test('proyectos y módulos: lo que crea una persona en el panel queda como humano y a su nombre; un código repetido es 409', async () => {
+  const project = await call('POST', '/api/admin/projects', {
+    json: { codigo: 'ASM', nombre: 'muranov2_erp_asm', descripcion: 'ERP de ASM', repositorios: ['https://gitlab.test/asm.git'] },
+  });
+  assert.equal(project.status, 201, JSON.stringify(project.body));
+  assert.equal((await call('POST', '/api/admin/projects', { json: { codigo: 'ASM', nombre: 'otro', descripcion: 'otro' } })).status, 409);
+  const listed = await call('GET', '/api/admin/projects');
+  assert.deepEqual(listed.body.data.map((item: { codigo: string }) => item.codigo).sort(), ['ASM', 'ERP']);
+
+  const module = await call('POST', '/api/admin/projects/ERP/modules', {
+    json: { codigo: 'CXC', titulo: 'Cuentas por Cobrar', descripcion: 'Cartera de clientes.' },
+  });
+  assert.equal(module.status, 201, JSON.stringify(module.body));
+  const entry = await call('GET', `/api/admin/entries/${module.body.data.id}`);
+  assert.deepEqual([entry.body.data.frontmatter.origen, entry.body.data.frontmatter.creado_por], ['humano', '[[USR-jefa]]']);
+  assert.equal((await call('GET', '/api/admin/projects/ERP/modules')).body.data.length, 1);
+  assert.equal((await call('GET', '/api/admin/projects/ERP')).body.data.ficha.id, 'PRY-ERP');
+});
+
+test('documentos: se suben como cuerpo crudo, se listan, se descargan intactos; un duplicado es 409 y uno enorme, 413', async () => {
+  const file = PDF('Manual de cobranza');
+  const uploaded = await call('POST', '/api/admin/documents?project=ERP&fileName=Manual%20de%20cobranza.pdf', { bytes: file });
+  assert.equal(uploaded.status, 201, JSON.stringify(uploaded.body));
+  const id = uploaded.body.data.id as string;
+  assert.equal((await call('GET', '/api/admin/documents?project=ERP')).body.data.total, 1);
+
+  const download = await call('GET', `/api/admin/documents/${id}/archivo`);
+  assert.equal(download.status, 200);
+  assert.deepEqual(download.raw, file);
+  assert.equal(download.headers.get('x-kb-integro'), 'true');
+  assert.match(download.headers.get('content-disposition') ?? '', /attachment; filename\*=UTF-8''Manual%20de%20cobranza\.pdf/);
+  assert.equal(download.headers.get('x-content-type-options'), 'nosniff');
+
+  const again = await call('POST', '/api/admin/documents?project=ERP&fileName=Copia.pdf', { bytes: file });
+  assert.deepEqual([again.status, again.body.error.code], [409, 'POSSIBLE_DUPLICATE']);
+  const huge = await call('POST', '/api/admin/documents?project=ERP&fileName=Enorme.pdf', { bytes: Buffer.alloc(fx.config.limits.maxDocumentBytes + 1, 0x20) });
+  assert.deepEqual([huge.status, huge.body.error.code], [413, 'TOO_LARGE']);
+  const asJson = await call('POST', '/api/admin/documents?project=ERP&fileName=Otro.pdf', { json: { archivo: 'no' } });
+  assert.deepEqual([asJson.status, asJson.body.error.code], [400, 'INVALID_ARGUMENT']);
+
+  const version = await call('POST', `/api/admin/documents/${id}/versions?fileName=Manual%20de%20cobranza%20v2.pdf`, {
+    bytes: PDF('Manual de cobranza, versión 2'),
+  });
+  assert.deepEqual([version.status, version.body.data.version], [200, '2']);
+});
+
+test('entradas: buscar, editar con control de versión (409 si cambió), validar e historial', async () => {
+  const found = await call('GET', '/api/admin/entries/search?q=cuentas&tipo=modulo');
+  const id = found.body.data.results[0].id as string;
+  const current = await call('GET', `/api/admin/entries/${id}`);
+  const update = (expected_version: string) =>
+    call('PATCH', `/api/admin/entries/${id}`, { json: { expected_version, operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }] } });
+  const verified = await update(current.body.data.version);
+  assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  const stale = await update(current.body.data.version);
+  assert.deepEqual([stale.status, stale.body.error.code], [409, 'VERSION_CONFLICT']);
+  assert.equal((await call('GET', `/api/admin/entries/${id}`)).body.data.frontmatter.verificado_por, '[[USR-jefa]]');
+
+  assert.equal((await call('POST', `/api/admin/entries/${id}/validate`)).body.data.valid, true);
+  const history = await call('GET', `/api/admin/entries/${id}/history?limit=5`);
+  assert.equal(history.body.data.commits.length, 2);
+  assert.equal((await call('GET', '/api/admin/entries?verificacion=verificado&limit=5')).body.data.total, 1);
+  assert.equal((await call('GET', '/api/admin/entries/NO-EXISTE-1')).status, 404);
+});
+
+test('propuestas: una propia requiere otro revisor; la de otra persona se aprueba desde el panel', async () => {
+  const own = await call('POST', '/api/admin/proposals', { json: { project: 'ERP', tipo_cambio: 'otro', motivo: 'Unificar los nombres de cobranza' } });
+  assert.equal(own.status, 201, JSON.stringify(own.body));
+  const selfReview = await call('POST', `/api/admin/proposals/${own.body.data.id}/review`, { json: { decision: 'aprobar', comentario: 'De acuerdo.' } });
+  assert.deepEqual([selfReview.status, selfReview.body.error.code], [403, 'FORBIDDEN']);
+
+  const theirs = await fx.service.propose(actor('dev1', 'contribuidor'), { project: 'ERP', tipo_cambio: 'otro', motivo: 'Agregar el glosario de cobranza' });
+  const approved = await call('POST', `/api/admin/proposals/${theirs.id}/review`, { json: { decision: 'aprobar', comentario: 'De acuerdo.' } });
+  assert.deepEqual([approved.status, approved.body.data.estado], [200, 'aprobada']);
+  const pending = await call('GET', '/api/admin/proposals?estado=pendiente');
+  assert.deepEqual(
+    pending.body.data.propuestas.map((proposal: { id: string }) => proposal.id),
+    [own.body.data.id],
+  );
+});
+
+test('estado, salud, sincronizar, recargar y la auditoría paginada', async () => {
+  const status = await call('GET', '/api/admin/status');
+  assert.equal(status.body.data.served_commit, status.body.served_commit);
+  assert.equal(typeof (await call('GET', '/api/admin/health')).body.data.entradas, 'number');
+  assert.deepEqual((await call('POST', '/api/admin/vault/sync')).body.data, { confirmados: [] });
+  assert.equal((await call('POST', '/api/admin/vault/reload')).status, 200);
+  const config = (await call('GET', '/api/admin/config')).body.data;
+  assert.ok(config.formatos.includes('pdf') && config.roles.includes('admin'));
+
+  const month = new Date().toISOString().slice(0, 7);
+  const page = await call('GET', `/api/admin/audit/events?month=${month}&limit=2`);
+  assert.deepEqual([page.body.data.registros.length, page.body.data.next_cursor], [2, '2']);
+  assert.equal((await call('GET', '/api/admin/audit/events?month=../config')).status, 400);
+  assert.ok((await call('GET', '/api/admin/audit/months')).body.data.includes(month));
+  assert.equal((await call('GET', '/api/admin/audit/verify')).body.data.ok, true);
+});
+
+test('una ruta que no existe responde 404 en JSON, dentro y fuera de /api/admin', async () => {
+  const inside = await call('GET', '/api/admin/no-existe');
+  assert.deepEqual([inside.status, inside.body.error.code], [404, 'NOT_FOUND']);
+  const outside = await call('GET', '/api/otra', { token: null });
+  assert.deepEqual([outside.status, outside.body.error.code], [404, 'NOT_FOUND']);
+});
+
+test('el límite por dirección responde 429 en el formato de la API, antes de mirar el token', async () => {
+  const config = configWith({ limits: { ...fx.config.limits, requestsPerMinutePerIp: 2 } });
+  const app = createHttpApp(fx.service, users, config, { webDir });
+  const base = await open(listenPanel(app, config));
+  await call('GET', '/api/admin/me', { base, token: null });
+  await call('GET', '/api/admin/me', { base, token: null });
+  const limited = await call('GET', '/api/admin/me', { base });
+  assert.deepEqual([limited.status, limited.body.error.code], [429, 'RATE_LIMITED']);
+  assert.ok(Number(limited.headers.get('retry-after')) > 0);
+});
+
+test('las páginas del panel: CSP con el hash del import map, nada fuera de web/ ni archivos ocultos, y nada por el puerto del MCP', async () => {
+  const redirect = await call('GET', '/admin', { token: null });
+  assert.deepEqual([redirect.status, redirect.headers.get('location')], [302, '/admin/']);
+  const page = await call('GET', '/admin/', { token: null });
+  assert.equal(page.status, 200);
+  const hash = createHash('sha256').update(IMPORT_MAP).digest('base64');
+  const csp = page.headers.get('content-security-policy') ?? '';
+  assert.match(csp, new RegExp(`script-src 'self' 'sha256-${hash.replace(/[+/=]/g, '\\$&')}'`));
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.equal(page.headers.get('x-frame-options'), 'DENY');
+
+  const script = await call('GET', '/admin/app.js', { token: null });
+  assert.deepEqual([script.status, script.headers.get('x-content-type-options')], [200, 'nosniff']);
+  for (const sneaky of ['/admin/..%2f..%2fpackage.json', '/admin/%2e%2e/%2e%2e/package.json', '/admin/.env']) {
+    const answer = await rawGet(panel, sneaky);
+    assert.ok([403, 404].includes(answer.status), `${sneaky}: ${answer.status}`);
+    assert.ok(!answer.body.includes('SECRETO') && !answer.body.includes('"name"'), sneaky);
+  }
+  assert.equal((await call('GET', '/admin/vendor/no-instalado/x.js', { token: null })).status, 404);
+  assert.equal((await call('GET', '/admin/', { token: null, base: mcp })).status, 404);
+});

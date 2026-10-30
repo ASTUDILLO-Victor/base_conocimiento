@@ -64,7 +64,9 @@ test('con su propio listener, el panel responde solo ahí: token de administrado
 
   const me = await get(`${panel}/api/admin/me`, tokens['admin']);
   assert.equal(me.status, 200, JSON.stringify(me.body));
-  assert.deepEqual(me.body['data'], { usuario: 'jefa', nombre: 'Jefa de Sistemas', email: 'jefa@test.local', rol: 'admin' });
+  const data = me.body['data'] as Record<string, unknown>;
+  assert.deepEqual([data['user'], data['name'], data['role'], data['active']], ['jefa', 'Jefa de Sistemas', 'admin', true]);
+  assert.equal('tokenSha256' in data, false, 'el hash del token nunca sale');
   assert.equal(me.body['served_commit'], await fx.git.head());
   assert.equal((await get(`${panel}/api/admin/me`)).status, 401);
   const reader = await get(`${panel}/api/admin/me`, tokens['reader']);

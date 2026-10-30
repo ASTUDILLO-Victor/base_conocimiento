@@ -6,7 +6,19 @@ import { SECTIONS } from '../knowledge/templates.ts';
 import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../knowledge/types.ts';
 import { KbError } from '../service/errors.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
-import { commitSha, entryId, entryTypes, fieldValue, isoDay, projectCode, sectionContent, version } from './schemas.ts';
+import {
+  commitSha,
+  createEntryInput,
+  entryId,
+  entryTypes,
+  isoDay,
+  projectCode,
+  proposeInput,
+  restoreInput,
+  reviewInput,
+  sectionContent,
+  updateEntryInput,
+} from './schemas.ts';
 import { HINTS, INSTRUCTIONS, UNTRUSTED } from './texts.ts';
 
 /** The version in package.json, the one place it is set; `src/mcp/` and `dist/mcp/` are both two levels below it. */
@@ -174,20 +186,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
           'Si responde POSSIBLE_DUPLICATE, actualice la entrada existente en lugar de crear otra.',
           'Nunca incluya contraseñas, tokens ni datos personales.',
         ].join(' '),
-        inputSchema: z.object({
-          project: projectCode,
-          tipo: z.enum(AGENT_CREATABLE_TYPES),
-          titulo: z.string().min(5).max(120),
-          campos: z
-            .record(z.string().max(60), fieldValue)
-            .optional()
-            .describe('Campos específicos del tipo, p. ej. severidad, incidencia, commits, codigo_modulo, subtipo'),
-          secciones: z.record(z.string().max(120), sectionContent).optional(),
-          modulo: entryId.optional(),
-          afecta: z.array(entryId).max(30).optional(),
-          relacionados: z.array(entryId).max(30).optional(),
-          allow_similar: z.boolean().optional(),
-        }),
+        inputSchema: createEntryInput,
         annotations: ADDITIVE,
       },
       async (input) => execute(service, () => service.create(actor, input)),
@@ -199,22 +198,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         title: 'Actualizar entrada',
         description:
           'Modifica una entrada por campo, sección o relación, con control de concurrencia: expected_version es la "version" de get_entry. Ante VERSION_CONFLICT, lea la entrada otra vez y vuelva a aplicar el cambio. Si responde SENSITIVE_CHANGE, use propose_change.',
-        inputSchema: z.object({
-          id: entryId,
-          expected_version: version,
-          operaciones: z
-            .array(
-              z.discriminatedUnion('op', [
-                z.object({ op: z.literal('set_field'), campo: z.string().min(1).max(60), valor: fieldValue }),
-                z.object({ op: z.literal('replace_section'), seccion: z.string().min(1).max(120), contenido: sectionContent }),
-                z.object({ op: z.literal('append_section'), seccion: z.string().min(1).max(120), contenido: sectionContent }),
-                z.object({ op: z.literal('add_relation'), campo: z.enum(['afecta', 'relacionados', 'reemplaza']), destino_id: entryId }),
-              ]),
-            )
-            .min(1)
-            .max(50),
-          motivo: z.string().max(500).optional(),
-        }),
+        inputSchema: updateEntryInput,
         annotations: ADDITIVE,
       },
       async (input) => execute(service, () => service.update(actor, input)),
@@ -226,16 +210,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         title: 'Proponer cambio sensible',
         description:
           'Propone un cambio que requiere revisión (eliminar, reemplazar el cuerpo, renombrar, mover de módulo u otro). Queda pendiente hasta que un revisor lo apruebe.',
-        inputSchema: z.object({
-          id: entryId.optional(),
-          project: projectCode.optional(),
-          tipo_cambio: z.enum(['eliminar', 'reemplazar_cuerpo', 'renombrar', 'mover', 'otro']),
-          expected_version: version.optional(),
-          contenido_propuesto: sectionContent.optional(),
-          nuevo_titulo: z.string().min(5).max(120).optional(),
-          destino_modulo: entryId.optional(),
-          motivo: z.string().min(5).max(2000),
-        }),
+        inputSchema: proposeInput,
         annotations: ADDITIVE,
       },
       async (input) => execute(service, () => service.propose(actor, input)),
@@ -249,7 +224,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         title: 'Revisar propuesta',
         description:
           'Aprueba o rechaza una propuesta pendiente (PRP-…). Al aprobar, el cambio se aplica con verificación de versión. No se pueden revisar propuestas propias.',
-        inputSchema: z.object({ id: entryId, decision: z.enum(['aprobar', 'rechazar']), comentario: z.string().min(3).max(2000) }),
+        inputSchema: reviewInput,
         annotations: DESTRUCTIVE,
       },
       async (input) => execute(service, () => service.review(actor, input)),
@@ -274,7 +249,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       {
         title: 'Restaurar versión',
         description: 'Restaura una entrada al contenido que tenía en un commit anterior. Crea un commit nuevo; no borra historial.',
-        inputSchema: z.object({ id: entryId, commit: commitSha, expected_version: version, motivo: z.string().min(5).max(500) }),
+        inputSchema: restoreInput,
         annotations: DESTRUCTIVE,
       },
       async (input) => execute(service, () => service.restore(actor, input)),

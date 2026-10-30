@@ -1,0 +1,144 @@
+import * as z from 'zod/v4';
+import { ROLES } from '../../access/roles.ts';
+import { ENTRY_TYPES } from '../../knowledge/types.ts';
+import { commitSha, entryId, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
+
+/**
+ * What the administration API accepts beyond the bodies it shares with the MCP tools. Query strings
+ * arrive as text: numbers are converted and lists come separated by commas (`tipo=fix,modulo`).
+ */
+
+function commaList<T extends z.ZodType>(item: T, max: number) {
+  return z.preprocess(
+    (value) =>
+      typeof value === 'string'
+        ? value
+            .split(',')
+            .map((part) => part.trim())
+            .filter(Boolean)
+        : value,
+    z.array(item).max(max),
+  );
+}
+
+function limit(max: number, fallback: number) {
+  return z.coerce.number().int().min(1).max(max).default(fallback);
+}
+
+const cursor = z.string().max(10).optional();
+const days = z.number().int().min(1).max(3650);
+
+// ---------------------------------------------------------------- users
+
+export const newUserBody = z.object({
+  usuario: z.string().max(40),
+  nombre: z.string().max(120),
+  email: z.string().max(200),
+  rol: z.enum(ROLES),
+  proyectos: z.array(z.string().max(8)).max(50).default(['*']),
+  dias: days.default(180),
+});
+
+export const userPatchBody = z
+  .object({
+    nombre: z.string().max(120).optional(),
+    email: z.string().max(200).optional(),
+    rol: z.enum(ROLES).optional(),
+    proyectos: z.array(z.string().max(8)).max(50).optional(),
+    vence: z.string().max(30).optional(),
+  })
+  .strict();
+
+export const renewBody = z.object({ dias: days.default(180) });
+
+// ---------------------------------------------------------------- projects and modules
+
+export const projectBody = z.object({
+  codigo: projectCode,
+  nombre: z.string().min(2).max(120),
+  descripcion: z.string().min(1).max(2000),
+  slug: z.string().max(60).optional(),
+  tecnologias: z.array(z.string().max(60)).max(30).default([]),
+  repositorios: z.array(z.string().max(300)).max(10).default([]),
+  familia: z.string().max(60).optional(),
+});
+
+export const moduleBody = z.object({
+  codigo: z.string().min(2).max(8),
+  titulo: z.string().min(3).max(120),
+  descripcion: sectionContent.optional(),
+});
+
+// ---------------------------------------------------------------- documents (the file goes in the body, the rest in the query)
+
+export const documentQuery = z.object({
+  project: projectCode,
+  fileName: z.string().min(1).max(200),
+  modulo: entryId.optional(),
+  titulo: z.string().min(3).max(120).optional(),
+  resumen: z.string().max(2000).optional(),
+  version: z.string().max(20).optional(),
+  fecha_documento: isoDay.optional(),
+});
+
+export const documentVersionQuery = z.object({
+  fileName: z.string().min(1).max(200),
+  version: z.string().max(20).optional(),
+  notas: z.string().max(2000).optional(),
+});
+
+export const documentsQuery = z.object({ project: projectCode.optional(), modulo: entryId.optional(), limit: limit(200, 50), cursor });
+
+// ---------------------------------------------------------------- entries and proposals
+
+export const entriesQuery = z.object({
+  project: projectCode.optional(),
+  tipo: commaList(z.enum(ENTRY_TYPES), ENTRY_TYPES.length).optional(),
+  modulo: entryId.optional(),
+  estado: commaList(z.string().max(40), 10).optional(),
+  verificacion: z.enum(['pendiente', 'verificado', 'no-verificable']).optional(),
+  actualizado_desde: isoDay.optional(),
+  limit: limit(200, 50),
+  cursor,
+});
+
+export const searchQuery = z.object({
+  q: z.string().min(2).max(500),
+  project: projectCode.optional(),
+  tipo: commaList(z.enum(ENTRY_TYPES), ENTRY_TYPES.length).optional(),
+  modulo: entryId.optional(),
+  estado: commaList(z.string().max(40), 10).optional(),
+  tags: commaList(z.string().max(60), 10).optional(),
+  limit: limit(50, 10),
+  cursor,
+});
+
+export const sectionQuery = z.object({ section: z.string().min(1).max(120).optional() });
+
+export const relatedQuery = z.object({ depth: z.coerce.number().int().min(1).max(2).default(1) });
+
+export const historyQuery = z.object({
+  since: z.string().max(30).optional(),
+  autor: z.string().max(60).optional(),
+  limit: limit(100, 20),
+  from: commitSha.optional(),
+  to: commitSha.optional(),
+});
+
+export const proposalsQuery = z.object({
+  estado: z.enum(['pendiente', 'aprobada', 'rechazada']).optional(),
+  project: projectCode.optional(),
+  limit: limit(200, 50),
+  cursor,
+});
+
+// ---------------------------------------------------------------- audit trail
+
+export const auditQuery = z.object({
+  month: z.string().max(7),
+  user: z.string().max(40).optional(),
+  tool: z.string().max(60).optional(),
+  result: z.enum(['ok', 'error']).optional(),
+  limit: limit(200, 50),
+  cursor,
+});

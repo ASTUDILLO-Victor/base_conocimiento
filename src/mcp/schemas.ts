@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { ENTRY_TYPES } from '../knowledge/types.ts';
+import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../knowledge/types.ts';
 
 /** The argument primitives the MCP tools and the administration API both validate. */
 
@@ -14,3 +14,52 @@ export const commitSha = z.string().regex(/^[0-9a-f]{7,40}$/);
 export const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const fieldValue = z.union([z.string().max(2000), z.number(), z.boolean(), z.array(z.string().max(500)).max(50), z.null()]);
 export const sectionContent = z.string().max(200_000);
+
+/** The bodies of the writes, shared by the MCP tools and the administration API. */
+
+export const createEntryInput = z.object({
+  project: projectCode,
+  tipo: z.enum(AGENT_CREATABLE_TYPES),
+  titulo: z.string().min(5).max(120),
+  campos: z
+    .record(z.string().max(60), fieldValue)
+    .optional()
+    .describe('Campos específicos del tipo, p. ej. severidad, incidencia, commits, codigo_modulo, subtipo'),
+  secciones: z.record(z.string().max(120), sectionContent).optional(),
+  modulo: entryId.optional(),
+  afecta: z.array(entryId).max(30).optional(),
+  relacionados: z.array(entryId).max(30).optional(),
+  allow_similar: z.boolean().optional(),
+});
+
+export const updateEntryInput = z.object({
+  id: entryId,
+  expected_version: version,
+  operaciones: z
+    .array(
+      z.discriminatedUnion('op', [
+        z.object({ op: z.literal('set_field'), campo: z.string().min(1).max(60), valor: fieldValue }),
+        z.object({ op: z.literal('replace_section'), seccion: z.string().min(1).max(120), contenido: sectionContent }),
+        z.object({ op: z.literal('append_section'), seccion: z.string().min(1).max(120), contenido: sectionContent }),
+        z.object({ op: z.literal('add_relation'), campo: z.enum(['afecta', 'relacionados', 'reemplaza']), destino_id: entryId }),
+      ]),
+    )
+    .min(1)
+    .max(50),
+  motivo: z.string().max(500).optional(),
+});
+
+export const proposeInput = z.object({
+  id: entryId.optional(),
+  project: projectCode.optional(),
+  tipo_cambio: z.enum(['eliminar', 'reemplazar_cuerpo', 'renombrar', 'mover', 'otro']),
+  expected_version: version.optional(),
+  contenido_propuesto: sectionContent.optional(),
+  nuevo_titulo: z.string().min(5).max(120).optional(),
+  destino_modulo: entryId.optional(),
+  motivo: z.string().min(5).max(2000),
+});
+
+export const reviewInput = z.object({ id: entryId, decision: z.enum(['aprobar', 'rechazar']), comentario: z.string().min(3).max(2000) });
+
+export const restoreInput = z.object({ id: entryId, commit: commitSha, expected_version: version, motivo: z.string().min(5).max(500) });

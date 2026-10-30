@@ -1,9 +1,11 @@
 import type { IncomingMessage } from 'node:http';
 import type { ErrorRequestHandler, Request, RequestHandler } from 'express';
+import { withRequest } from '../service/request-context.ts';
 
 /** Middleware shared by every route of the HTTP server: the MCP endpoint and the administration panel. */
 
 const WINDOW_MS = 60_000;
+export const LIMITED = 'Demasiadas solicitudes; espere un minuto';
 
 /** Error body in the JSON-RPC shape the SDK uses for its own rejections (host and origin checks). */
 export function rpcError(code: number, message: string) {
@@ -14,7 +16,7 @@ export function rpcError(code: number, message: string) {
  * Fixed one-minute window per key. Expired windows are swept once a minute, so the map does not keep
  * every client that ever connected.
  */
-export function rateLimit(perMinute: number, keyOf: (req: Request) => string): RequestHandler {
+export function rateLimit(perMinute: number, keyOf: (req: Request) => string, limited: () => unknown = () => rpcError(-32000, LIMITED)): RequestHandler {
   const windows = new Map<string, { start: number; count: number }>();
   let sweepAt = 0;
   return (req, res, next) => {
@@ -35,7 +37,7 @@ export function rateLimit(perMinute: number, keyOf: (req: Request) => string): R
       res
         .status(429)
         .set('Retry-After', String(Math.ceil((window.start + WINDOW_MS - now) / 1000)))
-        .json(rpcError(-32000, 'Demasiadas solicitudes; espere un minuto'));
+        .json(limited());
       return;
     }
     next();
@@ -86,3 +88,15 @@ export function panelGate(ownListener: boolean): RequestHandler {
     res.status(404).json({ ok: false, error: { code: 'NOT_FOUND', message: 'No existe' } });
   };
 }
+
+/**
+ * Opens the request context of a panel request: the audit line and the commit of the operation carry
+ * its id, and the response returns it in `X-Request-Id`.
+ */
+export const panelRequestContext: RequestHandler = (_req, res, next) => {
+  void withRequest({ client: 'panel' }, async (request) => {
+    res.locals['requestId'] = request.requestId;
+    res.set('X-Request-Id', request.requestId);
+    next();
+  });
+};
