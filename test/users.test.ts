@@ -197,3 +197,64 @@ test('el primer administrador se registra a sí mismo: su ficha se escribe una s
     await fresh.cleanup();
   }
 });
+
+test('reparar la identidad acredita a un usuario registrado lo firmado con un nombre que nunca lo fue, en un solo commit', async () => {
+  const fresh = await createFixture();
+  try {
+    // The fixture's ADMIN is not in usuarios.json: it plays the "administrador" the CLI signed as before C1.
+    await fresh.service.create(ADMIN, {
+      project: 'ERP',
+      tipo: 'modulo',
+      titulo: 'Cuentas por Cobrar',
+      campos: { codigo_modulo: 'CXC' },
+      secciones: { Descripción: 'Lo mantiene [[USR-admin|el administrador]].' },
+      origen: 'humano',
+    });
+    await fresh.service.createUser(ADMIN, { user: 'vastudillo', name: 'Victor Astudillo', email: 'vastudillo@test.local', role: 'admin', projects: [], validDays: 30 });
+    const me = actor('vastudillo', 'admin');
+    const dates = Object.fromEntries(
+      await Promise.all(['PRY-ERP', 'MOD-ERP-CXC'].map(async (id) => [id, (await fresh.service.get(me, { id })).frontmatter['actualizado']] as const)),
+    );
+
+    const { ids, commit } = await fresh.service.repairIdentity(me, 'admin', 'vastudillo');
+    assert.deepEqual(ids, ['IDX-ERP', 'MOD-ERP-CXC', 'PRY-ERP', 'USR-vastudillo']);
+    for (const id of ids) {
+      const entry = await fresh.service.get(me, { id });
+      assert.equal(entry.frontmatter['creado_por'], '[[USR-vastudillo]]', id);
+      assert.equal(entry.frontmatter['actualizado_por'], '[[USR-vastudillo]]', id);
+    }
+    for (const [id, date] of Object.entries(dates)) assert.equal((await fresh.service.get(me, { id })).frontmatter['actualizado'], date, 'las fechas no cambian');
+    const module = await fresh.service.get(me, { id: 'MOD-ERP-CXC' });
+    assert.match(await readFile(path.join(fresh.config.vaultDir, ...module.ruta.split('/')), 'utf8'), /\[\[USR-vastudillo\|el administrador\]\]/);
+    await assert.rejects(fresh.service.get(me, { id: 'USR-admin' }), { code: 'NOT_FOUND' });
+    assert.deepEqual((await fresh.service.auditVault(me)).enlaces_rotos, []);
+
+    const { stdout } = await run('git', ['-c', 'core.quotepath=off', 'show', '--name-status', '--format=%s%n%(trailers:key=KB-Operation,valueonly)', commit], { cwd: fresh.config.vaultDir, windowsHide: true });
+    assert.match(stdout, /^kb\(reparar\): la autoría de USR-admin pasa a USR-vastudillo\nreparar-identidad\n/);
+    assert.match(stdout, /^D\t_Usuarios\/admin\/USR-admin\.md$/m);
+    assert.match(stdout, /^D\t_Usuarios\/admin\/Contribuciones\.md$/m);
+    const line = (await auditText(fresh)).trimEnd().split('\n').map((text) => JSON.parse(text) as Record<string, unknown>).findLast((record) => record['tool'] === 'reparar_identidad')!;
+    assert.deepEqual([line['user'], line['ids'], line['commit']], ['vastudillo', [...ids, 'USR-admin'], commit]);
+    assert.ok((await auditText(fresh)).includes('"user":"admin"'), 'las líneas de auditoría anteriores conservan el nombre viejo');
+
+    const reopened = await openService(fresh);
+    await assert.rejects(reopened.get(me, { id: 'USR-admin' }), { code: 'NOT_FOUND' });
+    assert.deepEqual(await fresh.git.changedPaths(), []);
+  } finally {
+    await fresh.cleanup();
+  }
+});
+
+test('reparar la identidad nunca reasigna a un usuario registrado, activo o revocado, y no escribe nada si el pedido no sirve', async () => {
+  const jefa = actor('jefa', 'admin');
+  const head = await fx.git.head();
+  await assert.rejects(fx.service.repairIdentity(jefa, 'caro', 'jefa'), { code: 'FORBIDDEN' });
+  await assert.rejects(fx.service.repairIdentity(jefa, 'ana', 'jefa'), { code: 'FORBIDDEN' }, 'ana está revocada pero sigue registrada');
+  await assert.rejects(fx.service.repairIdentity(actor('rev1', 'revisor'), 'admin', 'jefa'), { code: 'FORBIDDEN' });
+  await assert.rejects(fx.service.repairIdentity(jefa, 'jefa', 'jefa'), { code: 'INVALID_ARGUMENT' });
+  await assert.rejects(fx.service.repairIdentity(jefa, 'Admin KB', 'jefa'), { code: 'INVALID_ARGUMENT' });
+  await assert.rejects(fx.service.repairIdentity(jefa, 'admin', 'nadie'), { code: 'NOT_FOUND' });
+  await assert.rejects(fx.service.repairIdentity(jefa, 'fantasma', 'jefa'), { code: 'NOT_FOUND' }, 'nada menciona a USR-fantasma');
+  assert.equal(await fx.git.head(), head);
+  assert.equal((await lastAudit())['code'], 'NOT_FOUND');
+});

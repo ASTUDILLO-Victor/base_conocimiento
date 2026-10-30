@@ -34,12 +34,14 @@ Uso:
                                                      agrega un documento (Word, Excel, PowerPoint, PDF…)
   kb doc actualizar <DOC-id> <archivo> [--version <v>] [--notas <texto>]
                                                      reemplaza un documento por una versión nueva
+  kb reparar identidad --de <nombre> --a <usuario>   acredita a un usuario lo firmado con un nombre
+                                                     que nunca fue usuario registrado
   kb validar                                         audita el vault (código 1 si hay problemas)
   kb serve                                           servidor MCP por HTTP(S)
   kb stdio --usuario <usuario>                       servidor MCP por stdio (desarrollo)
   kb auditoria verificar                             verifica la cadena de auditoría
 
-Identidad: proyecto, modulo, doc, usuarios y validar se ejecutan como un administrador activo,
+Identidad: proyecto, modulo, doc, usuarios, reparar y validar se ejecutan como un administrador activo,
 tomado de --usuario <usuario>, de la variable KB_USER o de la cuenta del sistema operativo, en ese
 orden. Mientras no haya ningún administrador, "kb usuarios crear <usuario> --rol admin" crea el primero.
 
@@ -107,6 +109,8 @@ async function main(): Promise<number> {
       version: { type: 'string' },
       fecha: { type: 'string' },
       notas: { type: 'string' },
+      de: { type: 'string' },
+      a: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -236,6 +240,14 @@ async function main(): Promise<number> {
     }
     await service.revokeUser(operator, argument);
     console.log(`Usuario ${argument} revocado`);
+    return 0;
+  }
+
+  if (command === 'reparar' && subcommand === 'identidad') {
+    if (!values.de || !values.a) throw new Error('Uso: kb reparar identidad --de <nombre> --a <usuario>');
+    const { service, operator } = await openAsOperator(config, values.usuario);
+    const { ids, commit } = await service.repairIdentity(operator, values.de, values.a);
+    console.log(`Lo firmado como USR-${values.de} queda a nombre de USR-${values.a} (commit ${commit.slice(0, 8)}). Entradas corregidas: ${ids.join(', ') || 'ninguna'}`);
     return 0;
   }
 

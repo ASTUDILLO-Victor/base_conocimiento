@@ -169,4 +169,8 @@ export class KnowledgeService {
   revokeUser(actor: Actor, user: string) {
     return users.revokeUser(this.ctx, actor, user);
   }
+
+  repairIdentity(actor: Actor, from: string, to: string) {
+    return users.repairIdentity(this.ctx, actor, from, to);
+  }
 }

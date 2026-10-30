@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { codeSlug, deterministicSuffix, isValidId, recordId, slugify, typeFromId } from '../src/knowledge/ids.ts';
-import { appendToSection, extractLinks, getSection, parseNote, replaceSection, serializeNote, NoteFormatError } from '../src/knowledge/note.ts';
+import { appendToSection, extractLinks, getSection, parseNote, relink, replaceSection, serializeNote, NoteFormatError } from '../src/knowledge/note.ts';
 import { scanSecrets } from '../src/knowledge/secrets.ts';
 import { classifyChange } from '../src/knowledge/sensitivity.ts';
 import { buildBody } from '../src/knowledge/templates.ts';
@@ -62,6 +62,14 @@ test('las secciones se reemplazan y completan sin tocar el resto', () => {
 
 test('los enlaces internos se extraen con alias y encabezados', () => {
   assert.deepEqual(extractLinks('Ver [[OPC-ERP-FAC-NC|Nota]] y [[PRY-ERP#Objetivo]].'), ['OPC-ERP-FAC-NC', 'PRY-ERP']);
+});
+
+test('reenlazar cambia solo los enlaces a esa nota, como los resuelve el índice, y conserva encabezado y alias', () => {
+  const text = 'creado_por: "[[USR-administrador]]"\nVer [[usr-Administrador|el admin]], [[_Usuarios/administrador/USR-administrador.md#Perfil]], [[USR-administrador2]] y USR-administrador.';
+  assert.equal(
+    relink(text, 'USR-administrador', 'USR-vastudillo'),
+    'creado_por: "[[USR-vastudillo]]"\nVer [[USR-vastudillo|el admin]], [[USR-vastudillo#Perfil]], [[USR-administrador2]] y USR-administrador.',
+  );
 });
 
 test('el escáner de secretos informa el patrón y la línea, nunca el valor', () => {

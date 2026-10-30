@@ -1,9 +1,10 @@
 import { isRole, type Actor, type Role } from '../access/roles.ts';
 import { UserStoreError, type NewUser, type PublicUser, type UserPatch } from '../access/users.ts';
 import { PROJECT_CODE, USER_NAME } from '../knowledge/ids.ts';
-import { parseNote, serializeNote } from '../knowledge/note.ts';
+import { parseNote, relink, serializeNote } from '../knowledge/note.ts';
 import {
   assertValid,
+  contributionsPath,
   now,
   profileFiles,
   profilePath,
@@ -205,6 +206,57 @@ export function renewToken(ctx: ServiceContext, actor: Actor, user: string, vali
       findUser(ctx, user, true);
       const token = await inStore(() => ctx.deps.users.renew(user, days, now(ctx)));
       return { value: { usuario: findUser(ctx, user, true), token }, ids: [`USR-${user}`] };
+    });
+  });
+}
+
+/** The notes that link to USR-<from>, with those links pointing to USR-<to>; nothing else in them changes. */
+async function relinkedNotes(ctx: ServiceContext, from: string, to: string): Promise<Array<VaultWrite & { id: string }>> {
+  const notes: Array<VaultWrite & { id: string }> = [];
+  for (const id of ctx.deps.index.incoming(`USR-${from}`).sort()) {
+    const path = ctx.deps.index.get(id)!.path;
+    const raw = await ctx.deps.repo.read(path);
+    if (raw !== undefined) notes.push({ id, path, raw: relink(raw, `USR-${from}`, `USR-${to}`), before: raw });
+  }
+  return notes;
+}
+
+/** The USR note of `user` and its contributions view, to remove. */
+async function profileRemovals(ctx: ServiceContext, user: string): Promise<VaultWrite[]> {
+  const removals: VaultWrite[] = [];
+  for (const path of [profilePath(user), contributionsPath(user)]) {
+    const before = await ctx.deps.repo.read(path);
+    if (before !== undefined) removals.push({ path, before });
+  }
+  return removals;
+}
+
+/**
+ * Credits to `to` what was signed as `from`, a name that was never a registered user (before it ran
+ * as a real administrator, the CLI signed every write as "administrador"). In one commit, every link
+ * to USR-<from> points to USR-<to> (dates and the rest of each note stay as they were), and the note
+ * of USR-<from> and its contributions view are removed. The audit lines already written keep the old
+ * name: the chain is never rewritten.
+ */
+export function repairIdentity(ctx: ServiceContext, actor: Actor, from: string, to: string) {
+  return trackOperation(ctx, actor, 'reparar_identidad', 'write', async () => {
+    requireRole(actor, 'admin');
+    checkUser(from);
+    checkUser(to);
+    if (from === to) invalid('Indique dos usuarios distintos');
+    return ctx.mutex.run(async () => {
+      await ctx.deps.users.refresh();
+      if (ctx.deps.users.list().some((record) => record.user === from)) {
+        throw new KbError('FORBIDDEN', `${from} es un usuario registrado: su autoría no se reasigna`);
+      }
+      findUser(ctx, to, false);
+      if (!ctx.deps.index.get(`USR-${to}`)) throw new KbError('NOT_FOUND', `El usuario ${to} no tiene la ficha USR-${to} en el vault`);
+      const relinked = await relinkedNotes(ctx, from, to);
+      const removals = await profileRemovals(ctx, from);
+      if (!relinked.length && !removals.length) throw new KbError('NOT_FOUND', `Nada en el vault menciona a USR-${from}`);
+      const commit = await writeAndCommit(ctx, actor, [...relinked, ...removals], `kb(reparar): la autoría de USR-${from} pasa a USR-${to}`, 'reparar-identidad');
+      const ids = relinked.map((note) => note.id);
+      return { value: { ids, commit }, ids: removals.length ? [...ids, `USR-${from}`] : ids, commit };
     });
   });
 }

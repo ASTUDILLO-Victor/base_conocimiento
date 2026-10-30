@@ -149,6 +149,7 @@ Regla sugerida para el `CLAUDE.md` de cada repo (reemplaza las reglas de Engram)
 | Listar usuarios | `node src/cli/kb.ts usuarios listar --config C:\kb\config` |
 | Revocar un token | `node src/cli/kb.ts usuarios revocar <usuario> --config C:\kb\config` |
 | Renovar un token (el anterior deja de funcionar) | `node src/cli/kb.ts usuarios renovar <usuario> --config C:\kb\config --dias 180` |
+| Acreditar a un usuario lo firmado con un nombre que nunca fue usuario (una sola vez, por ejemplo `administrador`) | `node src/cli/kb.ts reparar identidad --de administrador --a <usuario> --config C:\kb\config` |
 | Auditar el vault | `node src/cli/kb.ts validar --config C:\kb\config` (código 1 si hay problemas) |
 | Verificar la auditoría | `node src/cli/kb.ts auditoria verificar --config C:\kb\config` |
 | Probar un despliegue | `$env:KB_URL="https://kb.interno:8787/mcp"; $env:KB_TOKEN="kb_..."; node scripts/prueba-humo.ts ERP` |

@@ -66,6 +66,13 @@ fecha: 2026-10-28
 **Decisión del usuario (2026-10-28)**: las fichas de módulos y opciones **no se generan desde el
 código**; las crean los desarrolladores por MCP a medida que trabajan (base orgánica).
 
+**Identidad del administrador (2026-10-30)**: hasta el commit `a238ac9`, la CLI firmaba todo como
+`administrador`, un nombre que nunca fue un usuario registrado. Con la confirmación del usuario,
+`kb reparar identidad --de administrador --a vastudillo` pasó esa autoría a `USR-vastudillo` en un
+solo commit `kb(reparar)` y borró `_Usuarios/administrador/`. Las líneas de auditoría anteriores
+conservan `user: administrador` y los commits viejos conservan el autor «Administrador KB»: la
+cadena de auditoría y el historial no se reescriben.
+
 **Pendiente**:
 - Prueba real del flujo orgánico: Claude Code de desarrolladores conectado al servidor.
 - `kb migrate engram`: migración de prueba con conciliación (Engram y `docs-knowledge` locales).

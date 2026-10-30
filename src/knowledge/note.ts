@@ -145,6 +145,16 @@ export function linksFromFrontmatter(frontmatter: Frontmatter): string[] {
   return links;
 }
 
+/**
+ * Points every wikilink to the note named `from` at the note named `to`, keeping heading and alias.
+ * A link names a note the way the index resolves it: last path segment, without `.md`, in any case.
+ */
+export function relink(text: string, from: string, to: string): string {
+  return text.replace(/\[\[([^[\]|#]+)((?:#[^[\]|]*)?(?:\|[^[\]]*)?)\]\]/g, (link, target: string, rest: string) =>
+    target.trim().split('/').pop()!.replace(/\.md$/, '').toLowerCase() === from.toLowerCase() ? `[[${to}${rest}]]` : link,
+  );
+}
+
 export function wikilink(target: string, alias?: string): string {
   return alias ? `[[${target}|${alias.replace(/[[\]|]/g, '')}]]` : `[[${target}]]`;
 }

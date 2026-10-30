@@ -191,6 +191,10 @@ export function profilePath(user: string): string {
   return `${folderFor({ type: 'usuario', user })}/${fileNameFor('usuario', `USR-${user}`, '')}`;
 }
 
+export function contributionsPath(user: string): string {
+  return `${folderFor({ type: 'usuario', user })}/Contribuciones.md`;
+}
+
 /** The USR note and its contributions view for `subject`, credited to `author` (the subject itself, or the administrator). */
 export function profileFiles(ctx: ServiceContext, author: Actor, subject: ProfileSubject): Array<{ path: string; raw: string }> {
   const frontmatter: Frontmatter = {
@@ -201,7 +205,7 @@ export function profileFiles(ctx: ServiceContext, author: Actor, subject: Profil
   };
   return [
     { path: profilePath(subject.user), raw: serializeNote(frontmatter, `# ${subject.name}\n\nPerfil registrado por la base de conocimiento.\n`) },
-    { path: `${folderFor({ type: 'usuario', user: subject.user })}/Contribuciones.md`, raw: contributionsBody(subject) },
+    { path: contributionsPath(subject.user), raw: contributionsBody(subject) },
   ];
 }
 
