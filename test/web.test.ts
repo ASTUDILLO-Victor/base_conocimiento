@@ -1058,6 +1058,38 @@ test('el panel muestra lo mismo que aplica el servidor al aprobar, y quién no p
   assert.ok(proposals.commentProblem('x'.repeat(2001)));
 });
 
+test('una propuesta «otro» no avisa que la entrada cambió (el servidor no lo revisa), y una lista que se achica vuelve a una página con filas', async () => {
+  const { entryChangedSince } = await webModule<ProposalsModule>('core/proposals.js');
+  assert.equal(entryChangedSince({ tipo_cambio: 'renombrar', version_base: 'a'.repeat(64) }, 'b'.repeat(64)), true);
+  assert.equal(entryChangedSince({ tipo_cambio: 'otro', version_base: 'a'.repeat(64) }, 'b'.repeat(64)), false, 'aprobarla no toca la entrada');
+
+  // An «otro» proposal on an entry that changed since is still approved by the server.
+  const store = new UserStore(fx.config.configDir);
+  await store.load();
+  const other = await store.create({
+    user: 'otro.admin',
+    name: 'Otro Administrador',
+    email: 'otro@test.local',
+    role: 'admin',
+    projects: ['*'],
+    validDays: 30,
+  });
+  const id = await createFix();
+  const entry = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
+  const made = await callApi('POST', '/proposals', { id, tipo_cambio: 'otro', expected_version: entry.version, motivo: 'Revisar la nomenclatura.' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  await callApi('PATCH', `/entries/${id}`, { expected_version: entry.version, operaciones: [{ op: 'set_field', campo: 'severidad', valor: 'baja' }] });
+  const review = await callAs(other, 'POST', `/proposals/${(made.body.data as { id: string }).id}/review`, { decision: 'aprobar', comentario: 'Anotado.' });
+  assert.equal(review.status, 200, JSON.stringify(review.body));
+
+  const { offsetWithin } = await webModule<{ offsetWithin(offset: number, limit: number, total: number): number }>('components/molecules/Pagination.js');
+  assert.equal(offsetWithin(50, 50, 51), 50, 'la página sigue teniendo filas');
+  assert.equal(offsetWithin(0, 50, 101), 0, 'la primera página de una lista larga se queda donde está');
+  assert.equal(offsetWithin(50, 50, 50), 0, 'se fue la única fila de la última página');
+  assert.equal(offsetWithin(150, 50, 101), 100);
+  assert.equal(offsetWithin(50, 50, 0), 0);
+});
+
 test('el diff entre el contenido actual y el propuesto marca cada línea como lo lee DiffView', async () => {
   const { lineDiff } = await webModule<ProposalsModule>('core/proposals.js');
   const { diffLines } = await webModule<{ diffLines(diff: string): Array<{ text: string; kind: string }> }>('components/organisms/DiffView.js');

@@ -72,7 +72,27 @@ const NEGATIVE = /(?<!\p{L})(?:no|nunca)\s+(\p{L}+(?:as|es))(?!\p{L})/giu;
 /** Words with one of those shapes that were reviewed and are not voseo or tuteo. */
 const REVIEWED = new Set([
   // Adverbs, futures, "está" and "esté".
-  ...['además', 'ahí', 'aquí', 'así', 'caché', 'demás', 'después', 'detrás', 'está', 'esté', 'llevará', 'más', 'qué', 'será', 'sí', 'través', 'usará', 'verá'],
+  ...[
+    'además',
+    'ahí',
+    'aquí',
+    'así',
+    'caché',
+    'demás',
+    'después',
+    'detrás',
+    'está',
+    'esté',
+    'llevará',
+    'más',
+    'podrá',
+    'qué',
+    'será',
+    'sí',
+    'través',
+    'usará',
+    'verá',
+  ],
   // Third person ("se congela", "no instala nada"), nouns and adjectives ("filas", "en paralelo", "no las propias").
   ...['cancela', 'congela', 'existe', 'filas', 'instala', 'instrucciones', 'las', 'modelo', 'paralelo', 'reinstala', 'verificables'],
   // First person, said by the administrator: the button «Ya lo guardé» of the panel.

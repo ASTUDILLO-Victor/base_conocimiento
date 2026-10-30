@@ -27,7 +27,18 @@ function ProposedChange({ proposal, target }) {
   const { frontmatter } = proposal;
   const kind = frontmatter['tipo_cambio'];
   if (kind === 'reemplazar_cuerpo') {
-    const content = proposedContent(proposal.body) ?? '';
+    // The API cuts a very long note: the proposed block may be incomplete or missing, while the server
+    // applies the whole file. Showing it would misstate what approving does.
+    if (proposal.truncated) {
+      return html`<p class="kb-banner kb-banner--warn">
+        La propuesta es demasiado larga para mostrarla entera aquí. Lea el contenido propuesto en Obsidian, en <code class="kb-path">${proposal.ruta}</code>,
+        antes de decidir.
+      </p>`;
+    }
+    const content = proposedContent(proposal.body);
+    if (content === undefined) {
+      return html`<p class="kb-banner kb-banner--warn">La propuesta no trae el bloque con el contenido propuesto: el servidor no podrá aplicarla.</p>`;
+    }
     // A body the API cut (a very long note) would show as removed what is only missing here.
     return target && !target.truncated
       ? html`<${DiffView} title="El contenido de la entrada, del actual al propuesto" diff=${lineDiff(target.body, content)} truncated=${false} />`

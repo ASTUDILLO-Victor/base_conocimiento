@@ -44,12 +44,14 @@ export function isOwnProposal(frontmatter, user) {
 }
 
 /**
- * Whether the entry changed since the proposal was made: approving it would fail, because the
- * reviewer would be approving a change on a version nobody saw.
+ * Whether the entry changed since the proposal was made, so approving it would fail: the reviewer would
+ * be approving a change on a version nobody saw. «Otro cambio» changes nothing on approval, and the
+ * server does not check it.
  * @param {Record<string, unknown>} frontmatter
  * @param {string | undefined} currentVersion
  */
 export function entryChangedSince(frontmatter, currentVersion) {
+  if (frontmatter['tipo_cambio'] === 'otro') return false;
   return typeof frontmatter['version_base'] === 'string' && currentVersion !== undefined && frontmatter['version_base'] !== currentVersion;
 }
 

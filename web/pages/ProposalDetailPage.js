@@ -10,11 +10,10 @@ import { PAGE_TITLE, PageTemplate } from '../components/templates/PageTemplate.j
 import { api } from '../core/api.js';
 import { ENTRY_ID } from '../core/entries.js';
 import { shortSha } from '../core/format.js';
-import { html, useState } from '../core/html.js';
+import { html, useEffect, useState } from '../core/html.js';
 import { changeLabel, entryChangedSince, isOwnProposal } from '../core/proposals.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
-import { useFocusLater } from '../hooks/useFocusLater.js';
 import { useSession } from '../hooks/useSession.js';
 import { showToast } from '../hooks/useToast.js';
 
@@ -44,21 +43,29 @@ export function ProposalDetailPage({ params }) {
   /** @type {import('../hooks/useApi.js').ApiState<EntryDetail>} */
   const target = useApi(ENTRY_ID.test(entryId) ? `/entries/${entryId}` : null);
   const [pending, setPending] = useState(/** @type {{ decision: Decision, comment: string } | null} */ (null));
-  const focusLater = useFocusLater();
 
   const review = useAction(async (/** @type {Decision} */ decision, /** @type {string} */ comment) => {
     const result = /** @type {{ estado: string, commit: string }} */ (await api.post(`/proposals/${id}/review`, { decision, comentario: comment }));
     showToast({ kind: 'ok', title: decision === 'aprobar' ? 'Propuesta aprobada' : 'Propuesta rechazada', detail: `Commit ${shortSha(result.commit)}` });
     proposal.reload();
     target.reload();
-    focusLater(PAGE_TITLE);
+    return true;
   });
+  const [decided, setDecided] = useState(false);
   // The dialog closes also when the review fails, so its notice is not left behind the dialog.
   const confirm = async () => {
     if (!pending) return;
-    await review.run(pending.decision, pending.comment);
+    const done = await review.run(pending.decision, pending.comment);
     setPending(null);
+    if (done) setDecided(true);
   };
+  // The decision buttons go away when the resolved proposal arrives: the title takes the focus then.
+  // Earlier would not do: closing the dialog gives the focus back to the button that opened it.
+  useEffect(() => {
+    if (!decided || !data || data.frontmatter['estado_propuesta'] === 'pendiente') return;
+    setDecided(false);
+    document.getElementById(PAGE_TITLE)?.focus();
+  }, [decided, data]);
 
   if (!known) {
     return html`<${PageTemplate} title="Propuesta" back=${BACK}>

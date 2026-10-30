@@ -19,6 +19,18 @@ export function pageRange(offset, limit, total) {
 }
 
 /**
+ * Where a list that shrank should start: the same page if it still has records, otherwise the last page
+ * that has some (verifying the only row of the last page leaves that page empty).
+ * @param {number} offset
+ * @param {number} limit
+ * @param {number} total
+ */
+export function offsetWithin(offset, limit, total) {
+  if (offset < total) return offset;
+  return total === 0 ? 0 : Math.floor((total - 1) / limit) * limit;
+}
+
+/**
  * The pages of a list. While a page loads (`busy`) the buttons stay enabled, so the focus stays on
  * them: another click asks for the next page and the answer that was on its way is discarded.
  * @param {{ offset: number, limit: number, total: number, busy?: boolean, onChange: (offset: number) => void }} props

@@ -12,6 +12,7 @@ import { plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { projectOptions, typeOptions } from '../core/options.js';
 import { useApi } from '../hooks/useApi.js';
+import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 
 /**
@@ -71,6 +72,7 @@ export function EntriesPage() {
   const config = useApi('/config');
   /** @type {import('../hooks/useApi.js').ApiState<EntryList & SearchResults>} */
   const list = useApi(entriesPath(view.filters, view.offset));
+  useOffsetWithin(list.data?.total, view.offset, PAGE_SIZE, (offset) => setView({ filters: view.filters, offset }));
   const { filters } = view;
 
   const apply = (/** @type {EntryFilters} */ next) => setView({ filters: next, offset: 0 });

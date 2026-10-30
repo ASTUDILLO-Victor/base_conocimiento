@@ -10,6 +10,7 @@ import { plural } from '../core/format.js';
 import { html } from '../core/html.js';
 import { projectOptions } from '../core/options.js';
 import { useApi } from '../hooks/useApi.js';
+import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 
 /**
@@ -46,6 +47,7 @@ export function ProposalsPage() {
   const projects = useApi('/projects');
   /** @type {import('../hooks/useApi.js').ApiState<ProposalList>} */
   const list = useApi(proposalsPath(filters, view.offset));
+  useOffsetWithin(list.data?.total, view.offset, PAGE_SIZE, (offset) => setView({ filters, offset }));
   const apply = (/** @type {ProposalFilters} */ next) => setView({ filters: next, offset: 0 });
 
   return html`<${PageTemplate} title="Propuestas">

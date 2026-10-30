@@ -13,6 +13,7 @@ import { projectOptions } from '../core/options.js';
 import { PROJECT_CODE } from '../core/projects.js';
 import { withQuery } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
+import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 
 /**
@@ -46,6 +47,7 @@ export function DocumentsPage() {
   const modules = useApi(PROJECT_CODE.test(filters.proyecto) ? `/projects/${filters.proyecto}/modules` : null);
   /** @type {import('../hooks/useApi.js').ApiState<DocumentList>} */
   const list = useApi(documentsPath(filters, view.offset));
+  useOffsetWithin(list.data?.total, view.offset, PAGE_SIZE, (offset) => setView({ filters, offset }));
   const apply = (/** @type {DocumentFilters} */ next) => setView({ filters: next, offset: 0 });
 
   // While another project's modules arrive, the previous ones are not offered: they belong elsewhere.

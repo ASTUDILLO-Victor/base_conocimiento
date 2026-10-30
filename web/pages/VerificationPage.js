@@ -14,6 +14,7 @@ import { html, useState } from '../core/html.js';
 import { projectOptions, typeOptions } from '../core/options.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
+import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useFocusLater } from '../hooks/useFocusLater.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 import { showToast } from '../hooks/useToast.js';
@@ -67,16 +68,18 @@ export function verdictBody(entry, verdict) {
 export function VerificationPage() {
   const [view, setView] = useRemembered('verificacion', { filters: /** @type {VerificationFilters} */ ({ proyecto: '', tipo: '' }), offset: 0 });
   const { filters } = view;
-  const [working, setWorking] = useState('');
+  const [working, setWorking] = useState(/** @type {{ id: string, verdict: Verdict } | null} */ (null));
   const focusLater = useFocusLater();
   /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
   const projects = useApi('/projects');
   /** @type {import('../hooks/useApi.js').ApiState<EntryList>} */
   const list = useApi(verificationPath(filters, view.offset));
+  useOffsetWithin(list.data?.total, view.offset, PAGE_SIZE, (offset) => setView({ filters, offset }));
   const apply = (/** @type {VerificationFilters} */ next) => setView({ filters: next, offset: 0 });
 
   const judge = useAction(async (/** @type {EntrySummary} */ entry, /** @type {Verdict} */ verdict) => {
-    setWorking(entry.id);
+    if (working) return;
+    setWorking({ id: entry.id, verdict });
     try {
       await api.patch(`/entries/${entry.id}`, verdictBody(entry, verdict));
       showToast({
@@ -89,20 +92,25 @@ export function VerificationPage() {
       if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') list.reload();
       throw error;
     } finally {
-      setWorking('');
+      setWorking(null);
     }
     list.reload();
     // The row goes away with its buttons: the count of the queue takes the focus, and is read.
     focusLater('verificacion-total');
   });
 
+  // The row that works keeps its buttons enabled (a disabled button drops the focus), and the clicked one
+  // shows it is busy; the other rows wait.
+  /** @param {EntrySummary} entry @param {Verdict} verdict */
+  const state = (entry, verdict) => ({
+    busy: working?.id === entry.id && working.verdict === verdict,
+    disabled: working !== null && working.id !== entry.id,
+  });
   const actions = {
     label: 'Revisión',
     render: (/** @type {EntrySummary} */ entry) => html`<span class="kb-actions">
-      <${Button} variant="secondary" busy=${working === entry.id} disabled=${working !== '' && working !== entry.id} onClick=${() => judge.run(entry, 'verificado')}>
-        Verificada
-      <//>
-      <${Button} variant="ghost" disabled=${working !== ''} onClick=${() => judge.run(entry, 'no-verificable')}>No verificable<//>
+      <${Button} variant="secondary" ...${state(entry, 'verificado')} onClick=${() => judge.run(entry, 'verificado')}>Verificada<//>
+      <${Button} variant="ghost" ...${state(entry, 'no-verificable')} onClick=${() => judge.run(entry, 'no-verificable')}>No verificable<//>
     </span>`,
   };
   return html`<${PageTemplate} title="Verificación">
