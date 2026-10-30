@@ -29,8 +29,8 @@ BaseConocimiento/
 ├── _Propuestas/                   ← PRP-… (cambios sensibles pendientes de revisión)
 ├── _Sistema/                      ← solo el administrador; el MCP nunca escribe aquí
 │   ├── Plantillas/                ← una plantilla por tipo (§6)
-│   ├── Politicas/                 ← contribución y seguridad (confidencialidad y nomenclatura: pendientes)
-│   └── Configuracion/             ← kb.yaml (hoy solo version_esquema; proyectos y vocabularios: pendientes)
+│   ├── Politicas/                 ← contribución, seguridad, confidencialidad y nomenclatura (las dos últimas en borrador)
+│   └── Configuracion/             ← kb.yaml (version_esquema y vocabularios.tags, en borrador; los proyectos viven en sus fichas PRY)
 ├── _Usuarios/
 │   └── <usuario>/
 │       ├── USR-<usuario>.md       ← perfil (solo usuarios reales confirmados)

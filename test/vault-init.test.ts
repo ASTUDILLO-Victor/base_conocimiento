@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { parse } from 'yaml';
 import { rootIndexBody } from '../src/knowledge/views.ts';
 import { initVault, VaultInitError } from '../src/service/vault-init.ts';
 import { LocalGit } from '../src/vault/git.ts';
@@ -25,6 +26,10 @@ test('el vault se crea en una carpeta nueva, con su estructura y un primer commi
     assert.equal(await readFile(path.join(vault, 'INDEX.md'), 'utf8'), rootIndexBody());
     const [first] = await git.log({ limit: 1 });
     assert.deepEqual([first?.author, first?.operation], ['Administrador KB', 'init']);
+
+    const system = path.join(vault, '_Sistema');
+    assert.deepEqual((await readdir(path.join(system, 'Politicas'))).sort(), ['Confidencialidad.md', 'Contribucion.md', 'Nomenclatura.md', 'Seguridad.md']);
+    assert.deepEqual(parse(await readFile(path.join(system, 'Configuracion', 'kb.yaml'), 'utf8')), { version_esquema: 1, vocabularios: { tags: [] } });
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
