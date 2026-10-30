@@ -194,13 +194,15 @@ export function EntryDetailPage({ params }) {
   const title = data ? String(data.frontmatter['titulo'] ?? id) : id;
   const editable = Boolean(data && isEditable(type));
   const because = notEditedBecause(type);
+  // `?editar=` asks for a form; a note the panel does not edit shows as it is.
+  const shown = data && !editable ? 'view' : mode;
   const sections = data && !data.truncated ? editableSections(data.body) : [];
   const elsewhere = data ? managedAt(data) : undefined;
 
   let content = entry.loading && !data ? html`<${Spinner} label="Cargando la entrada" />` : null;
-  if (data && mode === 'fields') {
+  if (data && shown === 'fields') {
     content = html`<${FieldsForm} fields=${editableFields(type, data.frontmatter)} busy=${save.busy} error=${save.failure?.error ?? null} onSubmit=${save.submit} onCancel=${cancel} />`;
-  } else if (data && mode === 'sections') {
+  } else if (data && shown === 'sections') {
     content = sections.length
       ? html`<${SectionForm} sections=${sections} busy=${save.busy} error=${save.failure?.error ?? null} onSubmit=${save.submit} onCancel=${cancel} />`
       : html`<${EmptyState} title="Esta nota no tiene secciones que se puedan editar aquí."><${Button} variant="secondary" onClick=${cancel}>Volver<//><//>`;
@@ -227,14 +229,14 @@ export function EntryDetailPage({ params }) {
   }
 
   const actions =
-    data && mode === 'view'
+    data && shown === 'view'
       ? html`${elsewhere ? html`<${Link} to=${elsewhere.to} variant="secondary">${elsewhere.label}<//>` : null}
           ${editable ? html`<${Button} variant="secondary" onClick=${() => changeMode('fields')}>Editar campos<//>` : null}
           ${editable && sections.length ? html`<${Button} variant="secondary" onClick=${() => changeMode('sections')}>Editar secciones<//>` : null}
           <${Button} variant="secondary" busy=${validate.busy} onClick=${validate.run}>Validar<//>`
       : null;
 
-  return html`<${PageTemplate} title=${mode === 'view' ? title : `Editar ${title}`} back=${BACK} actions=${actions}>
+  return html`<${PageTemplate} title=${shown === 'view' ? title : `Editar ${title}`} back=${BACK} actions=${actions}>
     ${entry.error ? html`<${ErrorBanner} ...${entry.error} onRetry=${entry.reload} />` : null}
     ${content}
     <${ConfirmDialog}

@@ -131,8 +131,17 @@ export function FieldsForm({ fields, busy, error, onSubmit, onCancel }) {
         describedBy=${describedBy(field.name, field.kind === 'list')}
       />`;
     } else {
-      const type = field.kind === 'date' ? 'date' : field.kind === 'number' ? 'number' : 'text';
-      input = html`<${Input} id=${id} type=${type} value=${text} onInput=${onInput} autocomplete="off" invalid=${invalid} describedBy=${describedBy(field.name)} />`;
+      // Numbers and days go in text fields: a number or date input gives '' for what it cannot read yet,
+      // which would remove the field instead of showing what is wrong.
+      input = html`<${Input}
+        id=${id}
+        value=${text}
+        onInput=${onInput}
+        placeholder=${field.kind === 'date' ? 'AAAA-MM-DD' : undefined}
+        autocomplete="off"
+        invalid=${invalid}
+        describedBy=${describedBy(field.name)}
+      />`;
     }
     return html`<${Field} key=${field.name} id=${id} label=${field.label} hint=${field.kind === 'list' ? HINTS.list : undefined} error=${problems[field.name]}>
       ${input}

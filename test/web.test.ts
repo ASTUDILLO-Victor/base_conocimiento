@@ -11,6 +11,7 @@ import { UserStore } from '../src/access/users.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { inspectDocument, SUPPORTED_FORMATS, titleFromFileName } from '../src/knowledge/documents.ts';
 import { USER_NAME } from '../src/knowledge/ids.ts';
+import { getSection, replaceSection } from '../src/knowledge/note.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 
 /**
@@ -569,7 +570,7 @@ test('el editor de campos ofrece lo que el servidor deja cambiar, y lo que enví
   assert.deepEqual(entries.fieldOperations(fields, initial, initial), [], 'sin cambios, nada que enviar');
   const drafts = { ...initial, estado_cambio: 'verificado', severidad: 'alta', commits: 'abc1234\n\n  def5678  ', afecta: [] as string[] };
   assert.deepEqual(entries.fieldProblems(fields, drafts), {});
-  assert.deepEqual(entries.fieldProblems(fields, { ...drafts, fecha_resolucion: 'ayer' }), { fecha_resolucion: 'Indique una fecha.' });
+  assert.deepEqual(entries.fieldProblems(fields, { ...drafts, fecha_resolucion: 'ayer' }), { fecha_resolucion: 'Escriba la fecha como AAAA-MM-DD.' });
   const operations = entries.fieldOperations(fields, initial, drafts);
   assert.deepEqual(
     [...operations].sort((a, b) => String(a['campo']).localeCompare(String(b['campo']))),
@@ -675,6 +676,40 @@ test('los avisos muestran los problemas de un archivo y los motivos de un cambio
     'el día local, no la medianoche UTC',
   );
   assert.deepEqual([formatDay(undefined), formatDay('sin fecha')], ['—', 'sin fecha']);
+});
+
+test('el panel solo ofrece las secciones que el servidor reemplaza, y guardar varias a la vez no depende del orden', async () => {
+  const entries = await webModule<
+    EntriesModule & {
+      sectionOperations(
+        sections: Array<{ title: string; level: number; content: string }>,
+        drafts: Record<string, string>,
+      ): Array<{ seccion: string; contenido: string }>;
+    }
+  >('core/entries.js');
+  const bodies = [
+    '# Documentos\n\n## Descripción\n\nUno.\n\n## Documentos\n\nLa sección del módulo.\n',
+    '# Resumen\n\nIntro.\n\n# Anexo\n\n## Resumen\n\nOtro.\n\n## Notas\n\nDos.\n',
+    '# T\n\n## Problema\n\nA.\n\n### Detalle\n\nB.\n\n## Causa\n\n```md\n## no\n```\n',
+  ];
+  for (const body of bodies) {
+    for (const section of entries.editableSections(body)) {
+      assert.equal(replaceSection(body, section.title, section.content), body, `«${section.title}» es la que el servidor encuentra por su nombre`);
+    }
+  }
+  assert.deepEqual(
+    entries.editableSections(bodies[0]!).map((section) => section.title),
+    ['Descripción'],
+    'una sección con el nombre del título no se ofrece: el servidor escribiría bajo el título',
+  );
+
+  const body = '# T\n\n## Contexto\n\nA.\n\n## Solución\n\nB.\n';
+  const sections = entries.editableSections(body);
+  const operations = entries.sectionOperations(sections, { Contexto: 'A2.\n\n### Solución\n\nNueva subsección.', Solución: 'B2.' });
+  const saved = operations.reduce((current, operation) => replaceSection(current, operation.seccion, operation.contenido), body);
+  assert.equal(getSection(saved, 'Contexto'), 'A2.\n\n### Solución\n\nNueva subsección.', 'el encabezado nuevo conserva su texto');
+  assert.match(saved, /## Solución\n\nB2\.\n$/, 'y la sección «Solución» recibe el suyo');
+  assert.deepEqual(entries.sectionOperations(sections, { Contexto: 'A.', Solución: 'B.' }), [], 'sin cambios, nada que enviar');
 });
 
 // ---------------------------------------------------------------- documents (F7)

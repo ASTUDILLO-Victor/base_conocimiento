@@ -306,7 +306,7 @@ export function fieldProblems(fields, drafts) {
     if (typeof draft !== 'string') continue;
     const text = draft.trim();
     if (kind === 'number' && text && !Number.isFinite(Number(text))) problems[name] = 'Escriba un número.';
-    else if (kind === 'date' && text && !DAY.test(text)) problems[name] = 'Indique una fecha.';
+    else if (kind === 'date' && text && !DAY.test(text)) problems[name] = 'Escriba la fecha como AAAA-MM-DD.';
     else if (kind === 'list') {
       const items = lines(draft);
       if (items.length > MAX_LIST_ITEMS) problems[name] = `Escriba hasta ${MAX_LIST_ITEMS} elementos, uno por línea.`;
@@ -392,16 +392,32 @@ export function bodySections(body) {
 }
 
 /**
- * The sections the panel edits: below the title (`##` and deeper), and of two with the same name only
- * the first, the one the server would replace.
+ * The sections the panel edits: below the title (`##` and deeper), and only those the server finds
+ * by their name, which is the first heading with it. A `## Documentos` under `# Documentos` (a module
+ * named like one of its sections) is not one of them: the server would write under the title.
  * @param {string} body
  */
 export function editableSections(body) {
   const seen = new Set();
   return bodySections(body).filter((section) => {
     const key = normalizeTitle(section.title);
-    if (section.level < 2 || seen.has(key)) return false;
+    const first = !seen.has(key);
     seen.add(key);
-    return true;
+    return first && section.level >= 2;
   });
+}
+
+/**
+ * The `replace_section` operations for the sections whose text changed, from the last one in the note
+ * to the first: the server finds each by name in the note as it goes, so a heading that a new text
+ * adds (`### Solución` inside «Contexto») cannot catch the replacement meant for a later section.
+ * @param {BodySection[]} sections As `editableSections` gives them, in the order of the note.
+ * @param {Record<string, string>} drafts The text of each section, by title.
+ * @returns {EntryOperation[]}
+ */
+export function sectionOperations(sections, drafts) {
+  return sections
+    .filter((section) => drafts[section.title] !== undefined && drafts[section.title] !== section.content)
+    .reverse()
+    .map((section) => ({ op: /** @type {const} */ ('replace_section'), seccion: section.title, contenido: drafts[section.title] ?? '' }));
 }

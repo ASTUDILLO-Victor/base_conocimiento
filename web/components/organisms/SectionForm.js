@@ -1,5 +1,5 @@
 // @ts-check
-import { MAX_SECTION } from '../../core/entries.js';
+import { MAX_SECTION, sectionOperations } from '../../core/entries.js';
 import { html, useState } from '../../core/html.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { useLeaveGuard } from '../../hooks/useLeaveGuard.js';
@@ -18,8 +18,8 @@ import { LEAVE, MAX_REASON } from './FieldsForm.js';
 
 /**
  * The sections of a note, to rewrite them in Markdown. Each one keeps what was typed while another is
- * chosen, and «Guardar cambios» saves every section that changed in one commit (one `replace_section`
- * each). A section's subsections are not part of its text: they stay as they are.
+ * chosen, and «Guardar cambios» saves every section that changed in one commit (`sectionOperations`).
+ * A section's subsections are not part of its text: they stay as they are.
  * @param {{
  *   sections: BodySection[],
  *   busy: boolean,
@@ -57,10 +57,7 @@ export function SectionForm({ sections, busy, error, onSubmit, onCancel }) {
       focusLater('seccion-motivo');
       return;
     }
-    onSubmit({
-      operaciones: changed.map((section) => ({ op: 'replace_section', seccion: section.title, contenido: drafts[section.title] ?? '' })),
-      motivo: motivo.trim(),
-    });
+    onSubmit({ operaciones: sectionOperations(sections, drafts), motivo: motivo.trim() });
   };
 
   const options = sections.map((section) => ({
