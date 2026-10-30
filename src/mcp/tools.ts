@@ -62,7 +62,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'search_knowledge',
     {
       title: 'Buscar conocimiento',
-      description: `Busca en la base de conocimiento por texto y filtros (proyecto, tipo, módulo, estado, tags). Usala antes de investigar un problema.${UNTRUSTED}`,
+      description: `Busca en la base de conocimiento por texto y filtros (proyecto, tipo, módulo, estado, tags). Úsela antes de investigar un problema.${UNTRUSTED}`,
       inputSchema: z.object({
         query: z.string().min(2).max(500),
         project: projectCode.optional(),
@@ -174,10 +174,10 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         description: [
           'Registra conocimiento nuevo en un proyecto: fix resuelto, funcionalidad, opción nueva, decisión, conocimiento (hallazgo, patrón, convención), módulo, opción o arquitectura.',
           'Se publica al instante con verificacion=pendiente.',
-          `Pasá el contenido en "secciones" usando los títulos del tipo: ${SECTION_GUIDE}.`,
+          `Pase el contenido en "secciones" usando los títulos del tipo: ${SECTION_GUIDE}.`,
           'Fixes y funcionalidades requieren "afecta" con al menos un módulo u opción (IDs).',
-          'Si responde POSSIBLE_DUPLICATE, actualizá la entrada existente en lugar de crear otra.',
-          'Nunca incluyas contraseñas, tokens ni datos personales.',
+          'Si responde POSSIBLE_DUPLICATE, actualice la entrada existente en lugar de crear otra.',
+          'Nunca incluya contraseñas, tokens ni datos personales.',
         ].join(' '),
         inputSchema: z.object({
           project: projectCode,
@@ -199,7 +199,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       'update_entry',
       {
         title: 'Actualizar entrada',
-        description: 'Modifica una entrada por campo, sección o relación, con control de concurrencia: expected_version es la "version" de get_entry. Ante VERSION_CONFLICT, releé y reaplicá. Si responde SENSITIVE_CHANGE, usá propose_change.',
+        description: 'Modifica una entrada por campo, sección o relación, con control de concurrencia: expected_version es la "version" de get_entry. Ante VERSION_CONFLICT, lea la entrada otra vez y vuelva a aplicar el cambio. Si responde SENSITIVE_CHANGE, use propose_change.',
         inputSchema: z.object({
           id: entryId,
           expected_version: version,

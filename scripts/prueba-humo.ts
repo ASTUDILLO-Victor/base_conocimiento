@@ -7,7 +7,7 @@ const token = process.env['KB_TOKEN'];
 const project = process.argv[2] ?? 'ERP';
 
 if (!token) {
-  console.error('Definí KB_TOKEN con el token del usuario.');
+  console.error('Defina KB_TOKEN con el token del usuario.');
   process.exit(2);
 }
 

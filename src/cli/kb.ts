@@ -123,7 +123,7 @@ async function main(): Promise<number> {
   }
 
   if (command === 'init') {
-    if (!values.vault) throw new Error('Indicá --vault <carpeta>');
+    if (!values.vault) throw new Error('Indique --vault <carpeta>');
     const vaultDir = path.resolve(values.vault);
     const configFile = path.join(configDir, 'kb.config.json');
     const fileConfig = { ...(await readConfigFile(configDir)), vaultDir };
@@ -202,8 +202,8 @@ async function main(): Promise<number> {
     // Through the service: every change is audited and the user's USR note is kept in the vault.
     const users = await openUsers(config);
     if (subcommand === 'crear') {
-      if (!argument) throw new Error('Indicá el usuario');
-      if (!isRole(values.rol)) throw new Error('Indicá --rol lector|contribuidor|revisor|admin');
+      if (!argument) throw new Error('Indique el usuario');
+      if (!isRole(values.rol)) throw new Error('Indique --rol lector|contribuidor|revisor|admin');
       const input: NewUser = {
         user: argument,
         name: values.nombre ?? argument,
@@ -226,7 +226,7 @@ async function main(): Promise<number> {
       console.table(listed.map(({ user, name, role, projects, expires, active }) => ({ user, name, role, projects: projects.join(','), expires: expires.slice(0, 10), active })));
       return 0;
     }
-    if (!argument) throw new Error('Indicá el usuario');
+    if (!argument) throw new Error('Indique el usuario');
     if (subcommand === 'renovar') {
       const { token } = await service.renewToken(operator, argument, Number(values.dias ?? 180));
       console.log(`Token nuevo de ${argument} (se muestra UNA sola vez; el anterior ya no funciona):\n\n${token}\n`);
@@ -272,7 +272,7 @@ async function main(): Promise<number> {
     scheduler.start();
     console.error(`[kb] MCP escuchando en ${config.tls ? 'https' : 'http'}://${config.host}:${config.port}/mcp`);
     if (!config.tls && !['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
-      console.error('[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost; usá un proxy HTTPS o configurá "tls".');
+      console.error('[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost; use un proxy HTTPS o configure "tls".');
     }
     await new Promise<void>((resolve) => server.on('close', () => resolve()));
     await scheduler.stop();
@@ -280,7 +280,7 @@ async function main(): Promise<number> {
   }
 
   if (command === 'stdio') {
-    if (!values.usuario) throw new Error('Indicá --usuario');
+    if (!values.usuario) throw new Error('Indique --usuario');
     const users = await openUsers(config);
     const record = users.find(values.usuario);
     if (!record) throw new Error(`No hay un usuario activo ${values.usuario}`);

@@ -61,7 +61,7 @@ fecha: 2026-10-28
 134 sesiones como entidades, la cola de sync cloud, 2 observaciones eliminadas lógicamente, 1
 observación con scope `personal` y los proyectos marcados como "excluir" en §3.
 
-## 3. Tabla de normalización de proyectos — **requiere tu confirmación**
+## 3. Tabla de normalización de proyectos — **requiere la confirmación del usuario**
 
 | Proyecto Engram | Obs. | Propuesta | Proyecto del vault (`COD`) | Comentario |
 |---|---|---|---|---|
@@ -70,7 +70,7 @@ observación con scope `personal` y los proyectos marcados como "excluir" en §3
 | muranov2_erp_bvg | 20 | migrar | muranov2-erp-bvg (`BVG`) | |
 | muranov2_erp_casav | 6 | migrar | muranov2-erp-casav (`CASAV`) | |
 | muranov1_erp_fidu | 3 | migrar | muranov1-erp-fidu (`FIDU`) | |
-| pica | 81 | migrar | murano-pv-pica (`PICA`) | ¿confirmás que es el punto de venta Murano V2? |
+| pica | 81 | migrar | murano-pv-pica (`PICA`) | ¿Confirma que es el punto de venta Murano V2? |
 | murano-v3 | 36 | migrar | murano-v3 (`V3`) | transversal V3 |
 | ambiente_v3 | 17 | migrar | murano-v3 (`V3`) | se fusiona con murano-v3 |
 | ambienteerpia | 9 | migrar | murano-v3 (`V3`) | quedó partido por la detección de Engram |

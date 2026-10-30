@@ -123,14 +123,15 @@ autenticada.
    ```
 5. Reiniciar Claude Code y verificar con `/mcp` que `kb` está conectado.
 
-Regla sugerida para el `CLAUDE.md` de cada repo (reemplaza las reglas de Engram):
+Regla sugerida para el `CLAUDE.md` de cada repo (reemplaza las reglas de Engram). Son las mismas
+reglas que el servidor envía como instrucciones (`RULES` en `src/mcp/texts.ts`); `test/texts.test.ts`
+comprueba que no se separen:
 
 ```markdown
 ## Base de conocimiento (MCP `kb`)
-- Antes de investigar un problema, buscá en la KB: `search_knowledge` o `get_project` con el código del proyecto.
-- Al cerrar una tarea, registrá lo resuelto con `create_entry` (fix, funcionalidad, decisión o conocimiento)
-  y enlazá en `afecta` el módulo u opción. Si ya existe, completala con `update_entry`.
-- Nunca guardes contraseñas, tokens ni datos personales.
+- Antes de investigar un problema, busque en la base con `search_knowledge` o `get_project` y el código del proyecto: puede que otro desarrollador ya lo haya resuelto.
+- Al cerrar una tarea, registre lo resuelto con `create_entry` (fix, funcionalidad, decisión o conocimiento) y enlace en `afecta` el módulo u opción. Si la entrada ya existe, complétela con `update_entry`.
+- Nunca guarde contraseñas, tokens ni datos personales.
 ```
 
 ## Roles

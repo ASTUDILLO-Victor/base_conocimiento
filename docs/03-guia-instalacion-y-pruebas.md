@@ -130,7 +130,7 @@ Debe mostrar `kb_...  (46 caracteres)`.
    Proyecto PRY-ERP "muranov2_erp" — commit servido xxxxxxxx
    Módulos: 3 · cambios recientes: 0 · pendientes de verificación: N
    ```
-   Si sale `Definí KB_TOKEN`, la ventana no ve el token: revisar la Parte 2.3 y abrir otra ventana.
+   Si sale `Defina KB_TOKEN`, la ventana no ve el token: revisar la Parte 2.3 y abrir otra ventana.
 
 ---
 
@@ -178,14 +178,14 @@ Debe mostrar `kb_...  (46 caracteres)`.
 
 | # | Qué escribir en Claude Code | Resultado esperado |
 |---|---|---|
-| 1 | `Con la kb, mostrame el proyecto ERP: sus módulos y documentos.` | 3 módulos (Anexos e Impuestos, Configuración, Cuentas por Cobrar) y 3 manuales PDF |
+| 1 | `Con la kb, muestre el proyecto ERP: sus módulos y documentos.` | 3 módulos (Anexos e Impuestos, Configuración, Cuentas por Cobrar) y 3 manuales PDF |
 | 2 | `En la kb, ¿qué documentos tiene el módulo MOD-ERP-CXC?` | El manual de Cuentas por Cobrar (`DOC-ERP-20261028-H6DY`) |
-| 3 | `Creá en la kb una opción del módulo MOD-ERP-CXC llamada "Registro de anticipos", con esta descripción funcional: <describir la opción>.` | Pide permiso para `create_entry` y crea `OPC-ERP-CXC-REGISTRO-DE-ANTICIPOS` |
-| 4 | `Agregá en la kb, a la opción OPC-ERP-CXC-REGISTRO-DE-ANTICIPOS, esta regla de negocio: <regla>.` | Pide permiso para `update_entry` y completa la sección «Reglas de negocio» |
-| 5 | Resolver un caso real (o repetir un bug ya resuelto) y al final: `Registrá en la kb este fix, afectando MOD-ERP-CXC: problema, causa raíz y solución.` | Crea `FIX-ERP-AAAAMMDD-XXXX` enlazado al módulo |
-| 6 | Cerrar Claude Code, abrirlo de nuevo y escribir: `Buscá en la kb si alguien ya documentó algo sobre anticipos.` | Encuentra la opción y el fix de las pruebas 3 a 5 |
+| 3 | `Cree en la kb una opción del módulo MOD-ERP-CXC llamada "Registro de anticipos", con esta descripción funcional: <describir la opción>.` | Pide permiso para `create_entry` y crea `OPC-ERP-CXC-REGISTRO-DE-ANTICIPOS` |
+| 4 | `Agregue en la kb, a la opción OPC-ERP-CXC-REGISTRO-DE-ANTICIPOS, esta regla de negocio: <regla>.` | Pide permiso para `update_entry` y completa la sección «Reglas de negocio» |
+| 5 | Resolver un caso real (o repetir un bug ya resuelto) y al final: `Registre en la kb este fix, afectando MOD-ERP-CXC: problema, causa raíz y solución.` | Crea `FIX-ERP-AAAAMMDD-XXXX` enlazado al módulo |
+| 6 | Cerrar Claude Code, abrirlo de nuevo y escribir: `Busque en la kb si alguien ya documentó algo sobre anticipos.` | Encuentra la opción y el fix de las pruebas 3 a 5 |
 
-4. **Comprobar que los cambios quedaron en la base**, con tu nombre como autor:
+4. **Comprobar que los cambios quedaron en la base**, con su nombre como autor:
    - En Obsidian: `Proyectos/muranov2-erp/Modulos/cuentas-por-cobrar/Opciones/` y
      `Proyectos/muranov2-erp/Cambios/Fixes/`.
    - O en PowerShell:
@@ -205,7 +205,7 @@ Debe mostrar `kb_...  (46 caracteres)`.
 | `EADDRINUSE` al levantar el servidor | Ya hay un servidor corriendo en otra ventana | Usar esa ventana o cerrarla con `Ctrl + C` |
 | `El usuario vastudillo ya existe y está activo` | El usuario ya fue creado | Renovar su token (Parte 2.2) |
 | La CLI responde `no está registrado`, `está revocado` o `tiene el rol` | La CLI ejecuta cada comando como un administrador activo y toma el nombre de `--usuario`, de la variable `KB_USER` o de la cuenta de Windows | Ejecutar el comando con la cuenta de Windows del administrador, o agregar `--usuario vastudillo` |
-| Claude guarda en Engram en vez de en la kb | Engram sigue activo y Claude no usa la kb por su cuenta | Pedirlo de forma explícita: "registrá en la kb…" |
+| Claude guarda en Engram en vez de en la kb | Engram sigue activo y Claude no usa la kb por su cuenta | Pedirlo de forma explícita: "registre en la kb…" |
 
 ---
 

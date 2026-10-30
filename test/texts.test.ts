@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { HINTS as CLI_HINTS } from '../src/cli/texts.ts';
-import { HINTS as MCP_HINTS } from '../src/mcp/texts.ts';
+import { HINTS as MCP_HINTS, INSTRUCTIONS, RULES } from '../src/mcp/texts.ts';
 import { SUGGESTIONS } from '../src/service/errors.ts';
 
+const REPO = new URL('../', import.meta.url);
 const SERVICE_DIR = new URL('../src/service/', import.meta.url);
 const TOOLS = [
   'search_knowledge',
@@ -49,4 +50,61 @@ test('cada sugerencia del servicio tiene una pista en algún canal', () => {
 test('las pistas de MCP nombran herramientas que existen y las de la CLI, comandos u opciones', () => {
   for (const hint of Object.values(MCP_HINTS)) assert.ok(TOOLS.some((tool) => hint.includes(tool)), hint);
   for (const hint of Object.values(CLI_HINTS)) assert.match(hint, /"kb [a-z]+|--[a-z]+/, hint);
+});
+
+/**
+ * Word shapes of voseo and tuteo. The formal imperative never has them: "indique", "puede", "úsela"
+ * (with a clitic it always carries an accent), "su nombre", "lo que resolvió", "no siga".
+ */
+const SUSPECT = [
+  /^\p{L}+[áéí]s?$/u, // indicá, podés, definí
+  /^[a-zñ]+[aei](?:la|lo|las|los|me)$/, // usala, completalo, mostrame
+  /^(?:tu|tus|te|vos|contigo|\p{L}+(?:aste|iste))$/u, // tu nombre, lo que resolviste
+];
+/** After "no" or "nunca", a word ending like a negative tuteo imperative: no sigas, nunca guardes. */
+const NEGATIVE = /(?<!\p{L})(?:no|nunca)\s+(\p{L}+(?:as|es))(?!\p{L})/giu;
+/** Words with one of those shapes that were reviewed and are not voseo or tuteo. */
+const REVIEWED = new Set([
+  // Adverbs, futures and "está".
+  ...['además', 'ahí', 'aquí', 'así', 'caché', 'demás', 'después', 'detrás', 'está', 'llevará', 'más', 'qué', 'será', 'sí', 'través'],
+  // Third person ("se congela", "no instala nada") and nouns ("filas", "no las propias").
+  ...['congela', 'existe', 'filas', 'instala', 'instrucciones', 'las', 'modelo', 'reinstala'],
+  // English in code and comments.
+  ...['basename', 'dirname', 'filename', 'hostname', 'name', 'names', 'rename', 'same', 'time', 'username'],
+]);
+
+/** The texts of the repository a person or an agent reads: code (strings and templates), scripts, README and documentation. */
+async function repositoryTexts(): Promise<Array<{ file: string; text: string }>> {
+  const files = ['README.md'];
+  for (const dir of ['src', 'scripts', 'docs']) {
+    for (const name of await readdir(new URL(`${dir}/`, REPO), { recursive: true })) {
+      if (/\.(ts|md)$/.test(name)) files.push(`${dir}/${name.replaceAll('\\', '/')}`);
+    }
+  }
+  return Promise.all(files.map(async (file) => ({ file, text: await readFile(new URL(file, REPO), 'utf8') })));
+}
+
+test('todos los textos usan el imperativo formal: ni voseo ni tuteo en el código, el README ni la documentación', async () => {
+  const found: Record<string, string[]> = {};
+  const check = (word: string, file: string) => {
+    if (!REVIEWED.has(word) && !found[word]?.includes(file)) (found[word] ??= []).push(file);
+  };
+  for (const { file, text } of await repositoryTexts()) {
+    for (const word of text.match(/\p{L}+/gu) ?? []) {
+      // camelCase is an identifier, not text.
+      if (/\p{Ll}\p{Lu}/u.test(word)) continue;
+      const lower = word.toLowerCase();
+      if (SUSPECT.some((shape) => shape.test(lower))) check(lower, file);
+    }
+    for (const match of text.matchAll(NEGATIVE)) check(match[1]!.toLowerCase(), file);
+  }
+  assert.deepEqual(found, {}, 'reescriba en imperativo formal, o agregue la palabra a REVIEWED si no es voseo ni tuteo');
+});
+
+test('el bloque para el CLAUDE.md de cada repo, en el README, repite las reglas que el servidor envía al agente', async () => {
+  const readme = await readFile(new URL('README.md', REPO), 'utf8');
+  const block = /```markdown\r?\n## Base de conocimiento \(MCP `kb`\)\r?\n([\s\S]*?)```/.exec(readme)?.[1];
+  assert.ok(block, 'falta el bloque para el CLAUDE.md en el README');
+  assert.deepEqual(block.trimEnd().split(/\r?\n/), RULES.map((rule) => `- ${rule}`));
+  for (const rule of RULES) assert.ok(INSTRUCTIONS.includes(rule), rule);
 });
