@@ -19,7 +19,7 @@ historial git local del vault, con su autor.
 ```powershell
 # 1. Código (versión fijada) y dependencias exactas
 cd C:\kb\kb-mcp
-npm ci
+npm ci                   # con las dependencias de desarrollo: scripts/prueba-humo.ts las necesita
 npm run build            # genera dist/ (opcional: Node 24 también ejecuta src/*.ts)
 
 # 2. Vault + configuración (la carpeta de configuración queda FUERA del vault)
@@ -179,9 +179,14 @@ formato, versión, sha256, tamaño), en un solo commit:
 ## Desarrollo
 
 ```bash
-npm test            # 32 pruebas: dominio, rutas, git, auditoría, documentos, servicio con git real y HTTP
-npm run typecheck
+npm run check       # typecheck y test, en ese orden: debe pasar antes de cada commit
+npm run typecheck   # tipos de src/, test/ y scripts/ (tsconfig.check.json)
+npm test            # dominio, rutas, git, auditoría, documentos, servicio con git real, HTTP y la CLI como proceso
 ```
+
+- Node 24: lo fija `.node-version`, y `.npmrc` (`engine-strict`) hace que `npm ci` no instale con otra versión.
+- `scripts/prueba-humo.ts` usa el cliente MCP, que es una dependencia de desarrollo: no corre en una
+  instalación hecha con `npm ci --omit=dev`.
 
 Estructura del código:
 
