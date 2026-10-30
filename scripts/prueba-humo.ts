@@ -17,9 +17,9 @@ await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestIn
 const tools = (await client.listTools()).tools.map((tool) => tool.name);
 console.log(`Herramientas disponibles (${tools.length}): ${tools.join(', ')}`);
 
-const result = (await client.callTool({ name: 'get_project', arguments: { project } })) as { structuredContent?: { ok: boolean; served_commit?: string; data?: any; error?: unknown } };
+const result = (await client.callTool({ name: 'get_project', arguments: { project } })) as { structuredContent?: { ok: boolean; served_commit?: string; data?: { ficha: { id: string; titulo: string }; modulos: unknown[]; cambios_recientes: unknown[]; pendientes_de_verificacion: number }; error?: unknown } };
 const payload = result.structuredContent;
-if (!payload?.ok) {
+if (!payload?.ok || !payload.data) {
   console.error('get_project falló:', JSON.stringify(payload?.error));
   process.exitCode = 1;
 } else {

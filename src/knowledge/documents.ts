@@ -118,6 +118,7 @@ export function attachmentFileName(fileName: string): string {
   const extension = extensionOf(base);
   const stem = (extension ? base.slice(0, -(extension.length + 1)) : base)
     .normalize('NFC')
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what this replaces.
     .replace(/[<>:"|?*\u0000-\u001f]/g, '-')
     .replace(/\s+/g, ' ')
     .trim()

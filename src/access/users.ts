@@ -179,7 +179,7 @@ export class UserStore {
     if (!token.startsWith('kb_')) return undefined;
     const hash = hashToken(token);
     const record = this.users.find((candidate) => sameHash(candidate.tokenSha256, hash));
-    if (!record || !record.active || Date.parse(record.expires) <= now.getTime()) return undefined;
+    if (!record?.active || Date.parse(record.expires) <= now.getTime()) return undefined;
     return record;
   }
 

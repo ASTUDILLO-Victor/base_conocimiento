@@ -27,6 +27,7 @@ async function connect(token: string): Promise<Client> {
 
 type ToolError = { code: string; message?: string; sugerencia?: string; pista?: string };
 
+// biome-ignore lint/suspicious/noExplicitAny: each test reads the response of a different tool.
 function payload(result: unknown): { ok: boolean; data?: any; error?: ToolError } {
   return (result as { structuredContent: { ok: boolean; data?: unknown; error?: ToolError } }).structuredContent;
 }

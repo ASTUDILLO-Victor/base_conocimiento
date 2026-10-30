@@ -179,12 +179,20 @@ formato, versión, sha256, tamaño), en un solo commit:
 ## Desarrollo
 
 ```bash
-npm run check       # typecheck y test, en ese orden: debe pasar antes de cada commit
+npm run check       # typecheck, lint y test, en ese orden: debe pasar antes de cada commit
 npm run typecheck   # tipos de src/, test/ y scripts/ (tsconfig.check.json)
+npm run lint        # Biome: reglas recomendadas y formato, sin modificar archivos
+npm run format      # Biome: aplica el formato
 npm test            # dominio, rutas, git, auditoría, documentos, servicio con git real, HTTP y la CLI como proceso
 ```
 
 - Node 24: lo fija `.node-version`, y `.npmrc` (`engine-strict`) hace que `npm ci` no instale con otra versión.
+- Biome (`biome.json`) es el único linter y formateador: comillas simples, 2 espacios, líneas de hasta 160
+  caracteres. Tres reglas del conjunto recomendado están apagadas porque chocan con convenciones del
+  proyecto: `useLiteralKeys` (los objetos con claves dinámicas, como el frontmatter o `process.env`, se leen
+  con corchetes), `noNonNullAssertion` (con `noUncheckedIndexedAccess`, el `!` después de un acceso ya
+  verificado es lo esperado) y `useTemplate` (agregar `+ '\n'` al final se lee mejor que envolver una lista
+  de varias líneas en una plantilla). Una excepción puntual se marca con `biome-ignore` y su motivo.
 - `scripts/prueba-humo.ts` usa el cliente MCP, que es una dependencia de desarrollo: no corre en una
   instalación hecha con `npm ci --omit=dev`.
 

@@ -24,6 +24,7 @@ import { trackOperation } from './tracking.ts';
  * resolve. Every write is audited. A token is returned once and never stored or audited in clear.
  */
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what this rejects.
 const DISPLAY_NAME = /^[^\u0000-\u001f<>]{3,120}$/;
 const EMAIL = /^[^\s<>@]+@[^\s<>@]+$/;
 

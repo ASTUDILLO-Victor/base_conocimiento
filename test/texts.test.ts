@@ -87,7 +87,7 @@ async function repositoryTexts(): Promise<Array<{ file: string; text: string }>>
 test('todos los textos usan el imperativo formal: ni voseo ni tuteo en el código, el README ni la documentación', async () => {
   const found: Record<string, string[]> = {};
   const check = (word: string, file: string) => {
-    if (!REVIEWED.has(word) && !found[word]?.includes(file)) (found[word] ??= []).push(file);
+    if (!REVIEWED.has(word) && !found[word]?.includes(file)) found[word] = [...(found[word] ?? []), file];
   };
   for (const { file, text } of await repositoryTexts()) {
     for (const word of text.match(/\p{L}+/gu) ?? []) {

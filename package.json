@@ -14,7 +14,9 @@
     "kb": "node src/cli/kb.ts",
     "test": "node --test \"test/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.check.json",
-    "check": "npm run typecheck && npm test",
+    "lint": "biome check",
+    "format": "biome format --write",
+    "check": "npm run typecheck && npm run lint && npm test",
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
@@ -28,6 +30,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.4",
     "@modelcontextprotocol/client": "2.4.0",
     "@types/express": "5.0.6",
     "@types/node": "24.19.2",
