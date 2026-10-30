@@ -13,7 +13,16 @@
  *   tipos_creables: string[],
  *   secciones: Record<string, string[]>,
  * }} PanelConfig
- * @typedef {{ id: string, codigo: string, titulo: string }} ProjectSummary
+ * @typedef {{
+ *   id: string,
+ *   codigo: string,
+ *   titulo: string,
+ *   actualizado?: string,
+ *   repositorios?: string[],
+ *   modulos?: number,
+ *   documentos?: number,
+ *   pendientes_de_verificacion?: number,
+ * }} ProjectSummary A project in the list, with how much it holds.
  * @typedef {{ path: string, message: string }} LoadProblem
  * @typedef {{ served_commit: string, entradas: number, problemas_de_carga: LoadProblem[], ultima_sincronizacion?: string }} VaultStatus
  * @typedef {VaultStatus & {
@@ -96,5 +105,14 @@
  * @typedef {{ id: string, ruta: string, archivo: string, sha256: string, commit: string }} RegisteredDocument
  * @typedef {{ id: string, version: string, archivo: string, sha256: string, commit: string }} DocumentVersion
  * @typedef {EntrySummary & { codigo_modulo?: string, opciones: number }} ModuleSummary
+ * @typedef {{
+ *   ficha: EntrySummary & { frontmatter: Record<string, unknown>, secciones: string[] },
+ *   modulos: EntrySummary[],
+ *   cambios_recientes: EntrySummary[],
+ *   decisiones: EntrySummary[],
+ *   documentos: EntrySummary[],
+ *   pendientes_de_verificacion: number,
+ * }} ProjectOverview What `GET /projects/:codigo` answers, as get_project.
+ * @typedef {{ ruta: string, commits: CommitInfo[] }} ProjectHistory
  */
 export {};

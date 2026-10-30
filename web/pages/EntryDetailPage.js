@@ -71,9 +71,10 @@ function explain(error, failure) {
 
 /** Another page of the panel for notes of some types, where they are managed. @param {EntryDetail} entry */
 function managedAt(entry) {
-  const { tipo, usuario } = entry.frontmatter;
+  const { tipo, usuario, codigo } = entry.frontmatter;
   if (tipo === 'usuario' && typeof usuario === 'string') return { to: `/usuarios/${usuario}`, label: 'Abrir el usuario' };
   if (tipo === 'documento') return { to: `/documentos/${entry.id}`, label: 'Abrir el documento' };
+  if (tipo === 'proyecto' && typeof codigo === 'string') return { to: `/proyectos/${codigo}`, label: 'Abrir el proyecto' };
   return undefined;
 }
 

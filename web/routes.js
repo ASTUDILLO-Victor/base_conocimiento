@@ -8,6 +8,10 @@ import { DocumentsPage } from './pages/DocumentsPage.js';
 import { EntriesPage } from './pages/EntriesPage.js';
 import { EntryDetailPage } from './pages/EntryDetailPage.js';
 import { HealthPage } from './pages/HealthPage.js';
+import { ModuleCreatePage } from './pages/ModuleCreatePage.js';
+import { ProjectCreatePage } from './pages/ProjectCreatePage.js';
+import { ProjectDetailPage } from './pages/ProjectDetailPage.js';
+import { ProjectsPage } from './pages/ProjectsPage.js';
 import { UserCreatePage } from './pages/UserCreatePage.js';
 import { UserDetailPage } from './pages/UserDetailPage.js';
 import { UsersPage } from './pages/UsersPage.js';
@@ -25,6 +29,10 @@ import { UsersPage } from './pages/UsersPage.js';
  */
 export const ROUTES = [
   { pattern: '/', label: 'Inicio', page: DashboardPage },
+  { pattern: '/proyectos', label: 'Proyectos', page: ProjectsPage },
+  { pattern: '/proyectos/nuevo', page: ProjectCreatePage },
+  { pattern: '/proyectos/:codigo', page: ProjectDetailPage },
+  { pattern: '/proyectos/:codigo/modulos/nuevo', page: ModuleCreatePage },
   { pattern: '/documentos', label: 'Documentos', page: DocumentsPage },
   { pattern: '/documentos/nuevo', page: DocumentRegisterPage },
   { pattern: '/documentos/:id', page: DocumentDetailPage },

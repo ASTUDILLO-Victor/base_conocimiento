@@ -174,6 +174,17 @@ test('proyectos y módulos: lo que crea una persona en el panel queda como human
   assert.deepEqual([entry.body.data.frontmatter.origen, entry.body.data.frontmatter.creado_por], ['humano', '[[USR-jefa]]']);
   assert.equal((await call('GET', '/api/admin/projects/ERP/modules')).body.data.length, 1);
   assert.equal((await call('GET', '/api/admin/projects/ERP')).body.data.ficha.id, 'PRY-ERP');
+
+  // The history of a project is that of its folder: the project and the module above, newest first.
+  const history = await call('GET', '/api/admin/projects/ERP/history?limit=10');
+  assert.equal(history.status, 200, JSON.stringify(history.body));
+  assert.equal(history.body.data.ruta, 'Proyectos/muranov2-erp/');
+  assert.deepEqual(
+    history.body.data.commits.map((commit: { operation: string }) => commit.operation),
+    ['crear', 'crear-proyecto'],
+  );
+  assert.equal((await call('GET', '/api/admin/projects/ERP/history?limit=1&from=abc1234&to=def5678')).body.data.diff, undefined, 'sin diff por proyecto');
+  assert.equal((await call('GET', '/api/admin/projects/NOEXISTE/history')).status, 404);
 });
 
 test('documentos: se suben como cuerpo crudo, se listan, se descargan intactos; un duplicado es 409 y uno enorme, 413', async () => {

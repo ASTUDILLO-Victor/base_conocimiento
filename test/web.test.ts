@@ -191,7 +191,7 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
   assert.equal(resolveRoute('/no-existe'), undefined);
   assert.deepEqual(
     ROUTES.filter((route) => route.label).map((route) => route.label),
-    ['Inicio', 'Documentos', 'Entradas', 'Usuarios', 'Auditoría', 'Salud'],
+    ['Inicio', 'Proyectos', 'Documentos', 'Entradas', 'Usuarios', 'Auditoría', 'Salud'],
   );
   const { DocumentRegisterPage } = await webModule<{ DocumentRegisterPage: unknown }>('pages/DocumentRegisterPage.js');
   assert.equal(resolveRoute('/documentos/nuevo?proyecto=ERP')?.page, DocumentRegisterPage, '/documentos/nuevo es el alta y no un documento');
@@ -822,4 +822,88 @@ test('lo que envía el panel al registrar un documento, al subir una versión y 
   assert.equal(download.headers.get('x-kb-integro'), 'true');
   assert.equal(documents.fileNameFrom('attachment'), 'documento');
   assert.equal(documents.fileNameFrom("attachment; filename*=UTF-8''%E0%A4%A"), 'documento', 'un nombre mal codificado no rompe la descarga');
+});
+
+// ---------------------------------------------------------------- projects and modules (F7)
+
+interface ProjectValues {
+  codigo: string;
+  nombre: string;
+  descripcion: string;
+  slug: string;
+  tecnologias: string;
+  repositorios: string;
+  familia: string;
+}
+interface ProjectsModule {
+  PROJECT_CODE: RegExp;
+  MODULE_CODE: RegExp;
+  slugify(text: string): string;
+  projectValues(): ProjectValues;
+  validateProject(values: ProjectValues): Record<string, string>;
+  toNewProject(values: ProjectValues): Record<string, unknown>;
+  moduleValues(): { codigo: string; titulo: string; descripcion: string };
+  validateModule(values: { codigo: string; titulo: string; descripcion: string }): Record<string, string>;
+  toNewModule(values: { codigo: string; titulo: string; descripcion: string }): Record<string, unknown>;
+}
+
+test('el formulario de proyectos aplica las reglas del servidor, y lo que envía lo acepta la API', async () => {
+  const projects = await webModule<ProjectsModule>('core/projects.js');
+  const ids = await import('../src/knowledge/ids.ts');
+  assert.equal(projects.PROJECT_CODE.source, ids.PROJECT_CODE.source);
+  assert.equal(projects.MODULE_CODE.source, ids.MODULE_CODE.source);
+  for (const name of ['Murano ERP', 'Facturación electrónica SRI', '  Año 2026 / Ñandú  ', '***', 'x'.repeat(80), `${'a'.repeat(49)} bcd`]) {
+    assert.equal(projects.slugify(name), ids.slugify(name), name);
+  }
+
+  const empty = projects.projectValues();
+  assert.deepEqual(Object.keys(projects.validateProject(empty)).sort(), ['codigo', 'descripcion', 'nombre']);
+  const values = {
+    ...empty,
+    codigo: 'crm',
+    nombre: 'Murano CRM',
+    descripcion: 'CRM de Murano para clientes.',
+    tecnologias: 'Node 24\n\n  Angular 20 ',
+    repositorios: 'https://gitlab.test/crm.git\n',
+  };
+  assert.deepEqual(projects.validateProject(values), {});
+  assert.ok(projects.validateProject({ ...values, slug: 'Con Espacios' }).slug, 'la carpeta es un slug');
+  assert.ok(projects.validateProject({ ...values, descripcion: 'Corta' }).descripcion, 'el esquema pide al menos 10 caracteres');
+  assert.ok(projects.validateProject({ ...values, repositorios: 'https://a b' }).repositorios, 'una dirección no tiene espacios');
+  const body = projects.toNewProject(values);
+  assert.deepEqual(body, {
+    codigo: 'CRM',
+    nombre: 'Murano CRM',
+    descripcion: 'CRM de Murano para clientes.',
+    tecnologias: ['Node 24', 'Angular 20'],
+    repositorios: ['https://gitlab.test/crm.git'],
+  });
+  const created = await callApi('POST', '/projects', body);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal((await callApi('POST', '/projects', body)).status, 409, 'el mismo código otra vez');
+  const project = (await callApi('GET', '/projects/CRM')).body.data as { ficha: { frontmatter: Record<string, unknown> } };
+  assert.deepEqual(project.ficha.frontmatter['tecnologias'], ['Node 24', 'Angular 20']);
+
+  assert.deepEqual(Object.keys(projects.validateModule({ codigo: 'c', titulo: 'ab', descripcion: '' })).sort(), ['codigo', 'titulo']);
+  const module = projects.toNewModule({ codigo: 'cli', titulo: ' Clientes ', descripcion: '' });
+  assert.deepEqual(module, { codigo: 'CLI', titulo: 'Clientes' }, 'sin descripción, no se envía');
+  const createdModule = await callApi('POST', '/projects/CRM/modules', module);
+  assert.equal(createdModule.status, 201, JSON.stringify(createdModule.body));
+  assert.equal((createdModule.body.data as { id: string }).id, 'MOD-CRM-CLI');
+  const again = await callApi('POST', '/projects/CRM/modules', { ...module, titulo: 'Clientes y prospectos' });
+  assert.equal(again.status, 409);
+  assert.deepEqual(
+    (again.body.error?.details as { similar: Array<{ id: string }> } | undefined)?.similar.map((item) => item.id),
+    ['MOD-CRM-CLI'],
+    'el aviso lista el módulo que ya tiene ese código',
+  );
+
+  const { resolveRoute } = await webModule<{ resolveRoute(path: string): { page: unknown; params: Record<string, string> } | undefined }>('routes.js');
+  const { ProjectCreatePage } = await webModule<{ ProjectCreatePage: unknown }>('pages/ProjectCreatePage.js');
+  const { ModuleCreatePage } = await webModule<{ ModuleCreatePage: unknown }>('pages/ModuleCreatePage.js');
+  assert.equal(resolveRoute('/proyectos/nuevo')?.page, ProjectCreatePage, '/proyectos/nuevo es el alta y no un proyecto');
+  assert.deepEqual(
+    [resolveRoute('/proyectos/CRM/modulos/nuevo')?.page, resolveRoute('/proyectos/CRM/modulos/nuevo')?.params],
+    [ModuleCreatePage, { codigo: 'CRM' }],
+  );
 });

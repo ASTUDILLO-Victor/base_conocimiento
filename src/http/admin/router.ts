@@ -21,6 +21,7 @@ import {
   moduleBody,
   newUserBody,
   projectBody,
+  projectHistoryQuery,
   proposalsQuery,
   relatedQuery,
   renewBody,
@@ -167,6 +168,10 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/projects/:codigo/modules',
     route((req, actor) => service.listModules(actor, { project: String(req.params['codigo']) })),
+  );
+  router.get(
+    '/projects/:codigo/history',
+    route((req, actor) => service.history(actor, { project: String(req.params['codigo']), ...projectHistoryQuery.parse(req.query) })),
   );
   router.post(
     '/projects/:codigo/modules',

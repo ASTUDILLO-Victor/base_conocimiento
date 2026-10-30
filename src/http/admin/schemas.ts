@@ -125,6 +125,9 @@ export const historyQuery = z.object({
   to: commitSha.optional(),
 });
 
+/** The commits of a whole project (its folder): no diff, that one is per entry. */
+export const projectHistoryQuery = historyQuery.omit({ from: true, to: true });
+
 export const proposalsQuery = z.object({
   estado: z.enum(['pendiente', 'aprobada', 'rechazada']).optional(),
   project: projectCode.optional(),

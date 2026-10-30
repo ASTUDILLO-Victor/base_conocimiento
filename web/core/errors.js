@@ -76,6 +76,18 @@ export function describeError(error) {
 }
 
 /**
+ * The entries the server found to be the same or very similar to what was sent (`details.similar` of a
+ * `POSSIBLE_DUPLICATE`), to offer opening them instead.
+ * @param {unknown} error
+ * @returns {Array<{ id: string, titulo: string }>}
+ */
+export function similarEntries(error) {
+  const details = error instanceof ApiError ? /** @type {{ similar?: unknown } | null | undefined} */ (error.details) : undefined;
+  const items = Array.isArray(details?.similar) ? details.similar : [];
+  return items.filter((item) => typeof item?.id === 'string').map((item) => ({ id: String(item.id), titulo: String(item.titulo ?? '') }));
+}
+
+/**
  * The problems of a request that did not pass the API's checks (`details.problemas` as
  * `{ campo, mensaje }`), to show each one next to its control. Keys are the names of the fields in the
  * request body.

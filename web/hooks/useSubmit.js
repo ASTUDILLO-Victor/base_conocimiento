@@ -1,14 +1,14 @@
 // @ts-check
-import { describeError, fieldErrors } from '../core/errors.js';
+import { describeError, fieldErrors, similarEntries } from '../core/errors.js';
 import { useState } from '../core/html.js';
 
 /**
- * @typedef {{ error: ReturnType<typeof describeError>, fields: Record<string, string> }} Failure
+ * @typedef {{ error: ReturnType<typeof describeError>, fields: Record<string, string>, similar: Array<{ id: string, titulo: string }> }} Failure
  */
 
 /**
  * Sending a form: `busy` while it runs, and if the server rejects it, `failure` keeps the error for
- * the form (its title and the problems by field), instead of a notice. `send` answers undefined then.
+ * the form (its title, the problems by field and the similar entries it found), instead of a notice. `send` answers undefined then.
  * @template {unknown[]} A
  * @template R
  * @param {(...args: A) => Promise<R>} send
@@ -25,7 +25,7 @@ export function useSubmit(send, explain = (_error, failure) => failure) {
     try {
       return await send(...args);
     } catch (error) {
-      setFailure(explain(error, { error: describeError(error), fields: fieldErrors(error) }));
+      setFailure(explain(error, { error: describeError(error), fields: fieldErrors(error), similar: similarEntries(error) }));
       return undefined;
     } finally {
       setBusy(false);

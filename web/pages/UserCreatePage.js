@@ -26,6 +26,7 @@ const LEAVE = 'El token del usuario nuevo se muestra una sola vez: si sale ahora
 function explain(error, failure) {
   if (!(error instanceof ApiError && error.code === 'POSSIBLE_DUPLICATE')) return failure;
   return {
+    ...failure,
     error: { ...failure.error, title: 'El usuario ya existe' },
     fields: { usuario: 'Ya hay un usuario activo con ese nombre: ábralo desde Usuarios para editarlo o renovar su token.' },
   };
