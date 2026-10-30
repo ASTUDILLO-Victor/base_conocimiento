@@ -17,6 +17,17 @@ export function formatDateTime(iso) {
   return iso ? DATE_TIME.format(new Date(iso)) : '—';
 }
 
+/**
+ * A day of the vault (`AAAA-MM-DD`, as notes write `creado` or `actualizado`): it is read as that local
+ * day, not as midnight UTC, which west of Greenwich would show the day before.
+ * @param {unknown} day
+ */
+export function formatDay(day) {
+  const parts = typeof day === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(day) : null;
+  if (!parts) return typeof day === 'string' && day ? day : '—';
+  return DATE.format(new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
+}
+
 /** With seconds, as the audit trail needs. @param {string | undefined} iso */
 export function formatTimestamp(iso) {
   return iso ? TIMESTAMP.format(new Date(iso)) : '—';

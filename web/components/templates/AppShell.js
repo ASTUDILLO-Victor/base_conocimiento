@@ -15,7 +15,8 @@ import { Button } from '../atoms/Button.js';
  * }} props
  */
 export function AppShell({ nav, current, userName, userId, onSignOut, children }) {
-  const isCurrent = (/** @type {string} */ path) => (path === '/' ? current === '/' : current === path || current.startsWith(`${path}/`));
+  const page = current.split('?')[0] ?? current;
+  const isCurrent = (/** @type {string} */ path) => (path === '/' ? page === '/' : page === path || page.startsWith(`${path}/`));
   return html`<div class="kb-shell">
     <header class="kb-shell__header">
       <p class="kb-shell__brand">Base de conocimiento <span class="kb-shell__product">Panel de administración</span></p>

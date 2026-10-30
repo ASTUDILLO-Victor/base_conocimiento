@@ -17,6 +17,28 @@ export function navigate(path) {
 }
 
 /**
+ * `path` with the values that are not empty as its query: `/documentos/nuevo?proyecto=ERP`.
+ * @param {string} path
+ * @param {Record<string, string | undefined>} values
+ */
+export function withQuery(path, values) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) if (value) query.set(key, value);
+  const text = query.toString();
+  return text ? `${path}?${text}` : path;
+}
+
+/**
+ * The values of the query of `path`, if it has one.
+ * @param {string} path
+ * @returns {Record<string, string>}
+ */
+export function queryOf(path) {
+  const start = path.indexOf('?');
+  return start < 0 ? {} : Object.fromEntries(new URLSearchParams(path.slice(start + 1)));
+}
+
+/**
  * Makes leaving the page on screen ask first, while it holds something that would be lost (a token
  * shown once). The guard answers whether to leave; null removes it.
  * @param {(() => boolean) | null} guard

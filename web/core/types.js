@@ -55,5 +55,35 @@
  * }} AuditRecord
  * @typedef {{ total: number, registros: AuditRecord[], next_cursor?: string }} AuditEvents One page of the records of a month.
  * @typedef {{ ok: boolean, records: number, brokenAt?: string }} AuditVerification
+ * @typedef {{
+ *   id: string,
+ *   titulo: string,
+ *   tipo: string,
+ *   proyecto?: string,
+ *   modulo?: string,
+ *   estado?: string,
+ *   verificacion?: string,
+ *   actualizado?: string,
+ *   version: string,
+ * }} EntrySummary An entry in a list; `version` is the one an update states.
+ * @typedef {EntrySummary & { score: number, fragmento: string }} SearchHit
+ * @typedef {{ total: number, entries: EntrySummary[], next_cursor?: string }} EntryList
+ * @typedef {{ total: number, results: SearchHit[], next_cursor?: string }} SearchResults
+ * @typedef {{
+ *   id: string,
+ *   ruta: string,
+ *   version: string,
+ *   frontmatter: Record<string, unknown>,
+ *   body: string,
+ *   sections: string[],
+ *   links: { out: string[], in: string[] },
+ *   truncated: boolean,
+ * }} EntryDetail
+ * @typedef {{ id: string, ruta: string, version: string, commit?: string, sin_cambios: boolean }} EntryUpdate
+ * @typedef {{ sha: string, date: string, author: string, email: string, subject: string, operation?: string }} CommitInfo
+ * @typedef {{ diff: string, truncated: boolean }} Diff
+ * @typedef {{ ruta: string, commits: CommitInfo[], diff?: Diff }} EntryHistory
+ * @typedef {{ id: string, titulo: string, similitud: number }} SimilarEntry
+ * @typedef {{ valid: boolean, errors: Array<{ field: string, message: string }>, similar: SimilarEntry[] }} EntryValidation
  */
 export {};

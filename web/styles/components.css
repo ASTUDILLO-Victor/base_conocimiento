@@ -48,6 +48,14 @@
   gap: var(--kb-space-1) var(--kb-space-2);
 }
 
+.kb-ref-list {
+  display: grid;
+  gap: var(--kb-space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 /* ---------------------------------------------------------------- shell */
 .kb-shell {
   display: grid;
@@ -370,6 +378,13 @@ a.kb-tile:hover {
   border-bottom: 0;
 }
 
+/* The text of a search result under its title. */
+.kb-table__snippet {
+  color: var(--kb-muted);
+  display: block;
+  font-size: var(--kb-size-sm);
+}
+
 .kb-pagination {
   align-items: center;
   display: flex;
@@ -455,6 +470,97 @@ a.kb-tile:hover {
   }
 }
 
+/* ---------------------------------------------------------------- entries: tabs, body and changes */
+.kb-tabs {
+  display: grid;
+  gap: var(--kb-space-4);
+}
+
+.kb-tabs__list {
+  border-bottom: 1px solid var(--kb-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-1);
+}
+
+.kb-tab {
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--kb-muted);
+  cursor: pointer;
+  font: inherit;
+  margin-bottom: -1px;
+  padding: var(--kb-space-2) var(--kb-space-3);
+}
+
+.kb-tab:hover {
+  color: var(--kb-text);
+}
+
+.kb-tab[aria-selected="true"] {
+  border-bottom-color: var(--kb-accent);
+  color: var(--kb-text);
+  font-weight: 600;
+}
+
+/* A note as it is written: Markdown read as text, with its lines. */
+.kb-body {
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius);
+  font-family: var(--kb-mono);
+  font-size: var(--kb-size-sm);
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding: var(--kb-space-4);
+  white-space: pre-wrap;
+}
+
+.kb-diff {
+  display: grid;
+  gap: var(--kb-space-2);
+  margin: 0;
+}
+
+.kb-diff__title {
+  font-weight: 600;
+}
+
+.kb-diff__text {
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius);
+  font-family: var(--kb-mono);
+  font-size: var(--kb-size-sm);
+  margin: 0;
+  overflow-x: auto;
+  padding: var(--kb-space-2) 0;
+}
+
+.kb-diff__line {
+  display: block;
+  padding: 0 var(--kb-space-4);
+  white-space: pre-wrap;
+}
+
+.kb-diff__line--meta {
+  color: var(--kb-muted);
+}
+
+.kb-diff__line--hunk {
+  background: var(--kb-accent-soft);
+  color: var(--kb-accent);
+}
+
+.kb-diff__line--add {
+  background: var(--kb-ok-soft);
+}
+
+.kb-diff__line--del {
+  background: var(--kb-danger-soft);
+}
+
 .kb-empty {
   border: 1px dashed var(--kb-border);
   border-radius: var(--kb-radius);
@@ -535,10 +641,24 @@ a.kb-tile:hover {
   cursor: pointer;
 }
 
+.kb-textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.kb-textarea--code {
+  font-family: var(--kb-mono);
+  font-size: var(--kb-size-sm);
+}
+
 .kb-form {
   display: grid;
   gap: var(--kb-space-4);
   max-width: 40rem;
+}
+
+.kb-form--wide {
+  max-width: none;
 }
 
 .kb-fieldset {
@@ -571,6 +691,10 @@ a.kb-tile:hover {
   display: grid;
   gap: var(--kb-space-1);
   padding-left: var(--kb-space-6);
+}
+
+.kb-checks--flat {
+  padding-left: 0;
 }
 
 .kb-copy {

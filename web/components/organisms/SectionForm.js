@@ -1,0 +1,115 @@
+// @ts-check
+import { MAX_SECTION } from '../../core/entries.js';
+import { html, useState } from '../../core/html.js';
+import { useFocusLater } from '../../hooks/useFocusLater.js';
+import { useLeaveGuard } from '../../hooks/useLeaveGuard.js';
+import { Button } from '../atoms/Button.js';
+import { Input } from '../atoms/Input.js';
+import { Select } from '../atoms/Select.js';
+import { Textarea } from '../atoms/Textarea.js';
+import { ErrorBanner } from '../molecules/ErrorBanner.js';
+import { Field } from '../molecules/Field.js';
+import { LEAVE, MAX_REASON } from './FieldsForm.js';
+
+/**
+ * @typedef {import('../../core/entries.js').BodySection} BodySection
+ * @typedef {import('./FieldsForm.js').EntryChange} EntryChange
+ */
+
+/**
+ * The sections of a note, to rewrite them in Markdown. Each one keeps what was typed while another is
+ * chosen, and «Guardar cambios» saves every section that changed in one commit (one `replace_section`
+ * each). A section's subsections are not part of its text: they stay as they are.
+ * @param {{
+ *   sections: BodySection[],
+ *   busy: boolean,
+ *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
+ *   onSubmit: (change: EntryChange) => void,
+ *   onCancel: () => void,
+ * }} props
+ */
+export function SectionForm({ sections, busy, error, onSubmit, onCancel }) {
+  const [chosen, setChosen] = useState(sections[0]?.title ?? '');
+  const [drafts, setDrafts] = useState(
+    () => /** @type {Record<string, string>} */ (Object.fromEntries(sections.map((section) => [section.title, section.content]))),
+  );
+  const [motivo, setMotivo] = useState('');
+  const [problems, setProblems] = useState(/** @type {{ contenido?: string, motivo?: string }} */ ({}));
+  const focusLater = useFocusLater();
+  const changed = sections.filter((section) => drafts[section.title] !== section.content);
+  useLeaveGuard(changed.length > 0, LEAVE);
+
+  const submit = (/** @type {Event} */ event) => {
+    event.preventDefault();
+    if (busy) return;
+    const tooLong = changed.find((section) => (drafts[section.title] ?? '').length > MAX_SECTION);
+    /** @type {{ contenido?: string, motivo?: string }} */
+    const found = {};
+    if (tooLong) found.contenido = `«${tooLong.title}» supera ${MAX_SECTION.toLocaleString('es')} caracteres.`;
+    if (motivo.trim().length > MAX_REASON) found.motivo = `Escriba hasta ${MAX_REASON} caracteres.`;
+    setProblems(found);
+    if (tooLong) {
+      setChosen(tooLong.title);
+      focusLater('seccion-contenido');
+      return;
+    }
+    if (found.motivo) {
+      focusLater('seccion-motivo');
+      return;
+    }
+    onSubmit({
+      operaciones: changed.map((section) => ({ op: 'replace_section', seccion: section.title, contenido: drafts[section.title] ?? '' })),
+      motivo: motivo.trim(),
+    });
+  };
+
+  const options = sections.map((section) => ({
+    value: section.title,
+    // A subsection under its section: the list of a select does not keep leading spaces.
+    label: `${'— '.repeat(Math.max(0, section.level - 2))}${section.title}${changed.includes(section) ? ' (modificada)' : ''}`,
+  }));
+  return html`<form class="kb-card kb-form kb-form--wide" onSubmit=${submit} noValidate>
+    ${error ? html`<${ErrorBanner} ...${error} />` : null}
+    <${Field} id="seccion-nombre" label="Sección" hint="Se guardan todas las secciones modificadas.">
+      <${Select} id="seccion-nombre" value=${chosen} onChange=${setChosen} options=${options} describedBy="seccion-nombre-hint" />
+    <//>
+    <${Field}
+      id="seccion-contenido"
+      label=${`Contenido de «${chosen}»`}
+      hint="En Markdown. Las subsecciones no aparecen aquí y no cambian."
+      error=${problems.contenido}
+    >
+      <${Textarea}
+        key=${chosen}
+        id="seccion-contenido"
+        value=${drafts[chosen] ?? ''}
+        onInput=${(/** @type {string} */ value) => {
+          setDrafts((current) => ({ ...current, [chosen]: value }));
+          setProblems((current) => ({ ...current, contenido: undefined }));
+        }}
+        rows=${14}
+        code
+        invalid=${Boolean(problems.contenido)}
+        describedBy=${['seccion-contenido-hint', problems.contenido ? 'seccion-contenido-error' : ''].filter(Boolean).join(' ')}
+      />
+    <//>
+    <${Field} id="seccion-motivo" label="Motivo (opcional)" hint="Queda en el historial, con el cambio." error=${problems.motivo}>
+      <${Input}
+        id="seccion-motivo"
+        value=${motivo}
+        onInput=${(/** @type {string} */ value) => {
+          setMotivo(value);
+          setProblems((current) => ({ ...current, motivo: undefined }));
+        }}
+        maxLength=${MAX_REASON}
+        autocomplete="off"
+        invalid=${Boolean(problems.motivo)}
+        describedBy=${['seccion-motivo-hint', problems.motivo ? 'seccion-motivo-error' : ''].filter(Boolean).join(' ')}
+      />
+    <//>
+    <div class="kb-actions">
+      <${Button} type="submit" busy=${busy}>Guardar cambios<//>
+      <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
+    </div>
+  </form>`;
+}

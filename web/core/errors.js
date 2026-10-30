@@ -38,25 +38,32 @@ export class ApiError extends Error {
   }
 }
 
-/** @param {unknown} error @param {'problemas' | 'hallazgos'} key */
+/** @param {unknown} error @param {'problemas' | 'hallazgos' | 'motivos'} key */
 function listed(error, key) {
   const details = error instanceof ApiError ? /** @type {Record<string, unknown> | null | undefined} */ (error.details) : undefined;
   const items = details?.[key];
   return Array.isArray(items) ? items : [];
 }
 
+/** A problem the service found, as text: `{ field, message }` from a note, or a plain sentence from a file. @param {any} problem */
+function problemText(problem) {
+  if (typeof problem === 'string') return problem;
+  return typeof problem?.field === 'string' && typeof problem.message === 'string' ? `${problem.field}: ${problem.message}` : undefined;
+}
+
 /**
- * What to show for an error: a title by code, the server's message as the detail and, when the service
- * rejected a note, its problems (`{ field, message }` in `details.problemas` or `details.hallazgos`).
+ * What to show for an error: a title by code, the server's message as the detail and the problems the
+ * service listed: those of a note (`{ field, message }` in `details.problemas` or `details.hallazgos`),
+ * those of a file (sentences in `details.problemas`) and why a change is sensitive (`details.motivos`).
  * @param {unknown} error
  * @returns {{ title: string, detail?: string, requestId?: string, problems?: string[] }}
  */
 export function describeError(error) {
   if (error instanceof ApiError) {
     const title = MESSAGES[/** @type {keyof typeof MESSAGES} */ (error.code)] ?? MESSAGES.INTERNAL;
-    const problems = [...listed(error, 'problemas'), ...listed(error, 'hallazgos')]
-      .filter((problem) => typeof problem?.field === 'string' && typeof problem.message === 'string')
-      .map((problem) => `${problem.field}: ${problem.message}`);
+    const problems = [...listed(error, 'problemas'), ...listed(error, 'hallazgos'), ...listed(error, 'motivos')]
+      .map(problemText)
+      .filter((problem) => problem !== undefined);
     return {
       title,
       ...(error.message && error.message !== title ? { detail: error.message } : {}),

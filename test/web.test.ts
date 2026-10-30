@@ -189,8 +189,21 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
   assert.equal(resolveRoute('/no-existe'), undefined);
   assert.deepEqual(
     ROUTES.filter((route) => route.label).map((route) => route.label),
-    ['Inicio', 'Usuarios', 'Auditoría', 'Salud'],
+    ['Inicio', 'Entradas', 'Usuarios', 'Auditoría', 'Salud'],
   );
+  const { EntryDetailPage } = await webModule<{ EntryDetailPage: unknown }>('pages/EntryDetailPage.js');
+  const entry = resolveRoute('/entradas/MOD-ERP-CXC?editar=campos&id=OTRA');
+  assert.equal(entry?.page, EntryDetailPage);
+  assert.deepEqual(entry?.params, { id: 'MOD-ERP-CXC', editar: 'campos' }, 'la query llega en los parámetros, y los de la ruta ganan');
+
+  const { withQuery, queryOf } = await webModule<{
+    withQuery(path: string, values: Record<string, string | undefined>): string;
+    queryOf(path: string): Record<string, string>;
+  }>('core/router.js');
+  const address = withQuery('/documentos/nuevo', { proyecto: 'ERP', modulo: '', titulo: 'Manual & guía' });
+  assert.equal(address, '/documentos/nuevo?proyecto=ERP&titulo=Manual+%26+gu%C3%ADa', 'solo los valores con contenido');
+  assert.deepEqual(queryOf(decodeURI(address)), { proyecto: 'ERP', titulo: 'Manual & guía' }, 'sobrevive al decodeURI del router');
+  assert.equal(withQuery('/entradas', {}), '/entradas');
 });
 
 test('la paginación calcula el rango de cada página y dónde empiezan la anterior y la siguiente', async () => {
@@ -418,4 +431,245 @@ test('el informe de salud del panel muestra cada comprobación del servidor y cu
   assert.deepEqual([checks['pendientes_de_verificacion']!.kind, checks['pendientes_de_verificacion']!.count], ['pending', 4]);
   assert.deepEqual(checks['ids_duplicados']!.findings, [{ refs: ['MOD-ERP-CXC'], paths: ['a.md', 'b copia.md'] }]);
   assert.deepEqual(checks['metadatos']!.findings, [{ refs: ['DEC-ERP-20261030-CD34'], detail: 'estado: valor inválido' }]);
+});
+
+// ---------------------------------------------------------------- entries (F7)
+
+interface EditableField {
+  name: string;
+  kind: string;
+  value: unknown;
+  options?: string[];
+}
+type FieldDraft = string | boolean | string[];
+interface EntriesModule {
+  ENTRY_ID: RegExp;
+  FIELD_OPTIONS: Record<string, string[]>;
+  editableFields(type: string, frontmatter: Record<string, unknown>): EditableField[];
+  fieldDraft(field: EditableField): FieldDraft;
+  fieldProblems(fields: EditableField[], drafts: Record<string, FieldDraft>): Record<string, string>;
+  fieldOperations(fields: EditableField[], initial: Record<string, FieldDraft>, drafts: Record<string, FieldDraft>): Array<Record<string, unknown>>;
+  bodySections(body: string): Array<{ title: string; level: number; content: string }>;
+  editableSections(body: string): Array<{ title: string; level: number; content: string }>;
+  linkedId(value: unknown): string | undefined;
+  linkAlias(value: unknown): string | undefined;
+  isEditable(type: string): boolean;
+}
+interface EntryData {
+  id: string;
+  version: string;
+  frontmatter: Record<string, unknown>;
+  body: string;
+  sections: string[];
+}
+
+/** Every closed list of values the schema declares, by field name, following its `$ref`s. */
+function schemaEnums(schema: Record<string, unknown>): Map<string, unknown[]> {
+  const defs = (schema['$defs'] ?? {}) as Record<string, Record<string, unknown>>;
+  const found = new Map<string, unknown[]>();
+  const visit = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    const properties = (node as Record<string, unknown>)['properties'] as Record<string, Record<string, unknown>> | undefined;
+    for (const [name, definition] of Object.entries(properties ?? {})) {
+      const ref = typeof definition['$ref'] === 'string' ? defs[definition['$ref'].replace('#/$defs/', '')] : undefined;
+      const values = (definition['enum'] ?? ref?.['enum']) as unknown[] | undefined;
+      if (values) found.set(name, values);
+    }
+    for (const value of Object.values(node)) visit(value);
+  };
+  visit(schema);
+  return found;
+}
+
+/** A fix of the ERP that affects a module, with a section that has a subsection and a heading inside a code block. */
+async function createFix(): Promise<string> {
+  if (!(await fx.service.listModules(ADMIN, { project: 'ERP' })).some((module) => module.id === 'MOD-ERP-CXC')) {
+    await fx.service.create(ADMIN, { project: 'ERP', tipo: 'modulo', titulo: 'Cuentas por cobrar', campos: { codigo_modulo: 'CXC' } });
+  }
+  const created = await fx.service.create(ADMIN, {
+    project: 'ERP',
+    tipo: 'fix',
+    titulo: `Cobro duplicado al reintentar ${Date.now()}`,
+    afecta: ['MOD-ERP-CXC'],
+    secciones: {
+      Problema: 'El cobro se registraba dos veces.\n\n### Detalle\n\nAl reintentar tras un timeout.',
+      'Causa raíz': 'Faltaba la clave idempotente.\n\n```markdown\n## No es una sección\n```\n\nFin.',
+    },
+    allow_similar: true,
+  });
+  return created.id;
+}
+
+test('los valores de cada campo con lista cerrada son los del esquema, y el panel cubre todos los que se editan', async () => {
+  const { FIELD_OPTIONS } = await webModule<EntriesModule>('core/entries.js');
+  const schema = JSON.parse(await readFile(fileURLToPath(new URL('../policy/frontmatter.schema.json', import.meta.url)), 'utf8')) as Record<string, unknown>;
+  const enums = schemaEnums(schema);
+  // These the server sets or another page manages: the type, the origin, a proposal's state and kind, a user's role.
+  const managed = new Set(['tipo', 'origen', 'estado_propuesta', 'tipo_cambio', 'rol']);
+  assert.deepEqual(Object.keys(FIELD_OPTIONS).sort(), [...enums.keys()].filter((name) => !managed.has(name)).sort());
+  for (const [name, values] of Object.entries(FIELD_OPTIONS)) assert.deepEqual(values, enums.get(name), name);
+});
+
+test('el panel lee las secciones como el servidor, y guardar una sección sin tocarla no cambia la nota', async () => {
+  const entries = await webModule<EntriesModule>('core/entries.js');
+  const id = await createFix();
+  const read = await callApi('GET', `/entries/${id}`);
+  const entry = read.body.data as EntryData;
+  assert.deepEqual(
+    entries.bodySections(entry.body).map((section) => section.title),
+    entry.sections,
+    'las mismas secciones que get_entry, sin el encabezado del bloque de código',
+  );
+  const editable = entries.editableSections(entry.body);
+  assert.ok(!editable.some((section) => section.level < 2), 'el título de la nota no es una sección');
+  const problem = editable.find((section) => section.title === 'Problema')!;
+  assert.equal(problem.content, 'El cobro se registraba dos veces.', 'el texto de una sección termina en su primera subsección');
+  assert.equal(editable.find((section) => section.title === 'Detalle')?.content, 'Al reintentar tras un timeout.');
+  assert.match(editable.find((section) => section.title === 'Causa raíz')!.content, /## No es una sección/);
+
+  const same = await callApi('PATCH', `/entries/${id}`, {
+    expected_version: entry.version,
+    operaciones: editable.map((section) => ({ op: 'replace_section', seccion: section.title, contenido: section.content })),
+  });
+  assert.equal(same.status, 200, JSON.stringify(same.body));
+  assert.equal((same.body.data as { sin_cambios: boolean }).sin_cambios, true, 'cada sección, guardada como el panel la lee, deja la nota igual');
+
+  assert.deepEqual(
+    entries.editableSections('# T\n\n## Notas\n\nuno\n\n## notas\n\ndos\n').map((section) => section.content),
+    ['uno'],
+    'de dos secciones con el mismo nombre se edita la primera, la que reemplaza el servidor',
+  );
+});
+
+test('el editor de campos ofrece lo que el servidor deja cambiar, y lo que envía la API lo acepta', async () => {
+  const entries = await webModule<EntriesModule>('core/entries.js');
+  const id = await createFix();
+  const entry = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
+  const fields = entries.editableFields('fix', entry.frontmatter);
+  const names = fields.map((field) => field.name);
+  for (const locked of ['id', 'tipo', 'titulo', 'proyecto', 'origen', 'creado', 'creado_por', 'actualizado', 'actualizado_por', 'aliases']) {
+    assert.ok(!names.includes(locked), `${locked} no se edita`);
+  }
+  const byName = Object.fromEntries(fields.map((field) => [field.name, field]));
+  assert.equal(byName['estado_cambio']?.kind, 'choice');
+  assert.equal(byName['afecta']?.kind, 'links');
+  assert.equal(byName['responsable'], undefined, 'un enlace suelto solo se muestra');
+  assert.deepEqual(byName['severidad']?.options?.[0], '', 'un campo opcional que falta se ofrece vacío');
+  assert.ok(!entries.isEditable('usuario') && !entries.isEditable('propuesta') && !entries.isEditable('indice'));
+  assert.deepEqual(entries.editableFields('usuario', { usuario: 'ana', nombre: 'Ana' }), []);
+
+  const initial = Object.fromEntries(fields.map((field) => [field.name, entries.fieldDraft(field)]));
+  assert.deepEqual(entries.fieldOperations(fields, initial, initial), [], 'sin cambios, nada que enviar');
+  const drafts = { ...initial, estado_cambio: 'verificado', severidad: 'alta', commits: 'abc1234\n\n  def5678  ', afecta: [] as string[] };
+  assert.deepEqual(entries.fieldProblems(fields, drafts), {});
+  assert.deepEqual(entries.fieldProblems(fields, { ...drafts, fecha_resolucion: 'ayer' }), { fecha_resolucion: 'Indique una fecha.' });
+  const operations = entries.fieldOperations(fields, initial, drafts);
+  assert.deepEqual(
+    [...operations].sort((a, b) => String(a['campo']).localeCompare(String(b['campo']))),
+    [
+      { op: 'set_field', campo: 'afecta', valor: [] },
+      { op: 'set_field', campo: 'commits', valor: ['abc1234', 'def5678'] },
+      { op: 'set_field', campo: 'estado_cambio', valor: 'verificado' },
+      { op: 'set_field', campo: 'severidad', valor: 'alta' },
+    ],
+  );
+
+  const rejected = await callApi('PATCH', `/entries/${id}`, { expected_version: entry.version, operaciones: operations });
+  assert.equal(rejected.status, 422, 'un fix sin módulo afectado no cumple las reglas');
+  const accepted = await callApi('PATCH', `/entries/${id}`, {
+    expected_version: entry.version,
+    operaciones: [
+      ...operations.filter((operation) => operation['campo'] !== 'afecta'),
+      { op: 'add_relation', campo: 'relacionados', destino_id: 'MOD-ERP-CXC' },
+    ],
+    motivo: 'Prueba del panel',
+  });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  const saved = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
+  assert.deepEqual(
+    [saved.frontmatter['estado_cambio'], saved.frontmatter['severidad'], saved.frontmatter['commits']],
+    ['verificado', 'alta', ['abc1234', 'def5678']],
+  );
+  assert.equal(entries.linkedId((saved.frontmatter['relacionados'] as string[])[0]), 'MOD-ERP-CXC', 'el enlace que escribe el servidor lleva al ID');
+
+  const cleared = entries.fieldOperations(fields, initial, { ...initial, severidad: '  ' });
+  assert.deepEqual(cleared, [], 'un campo que faltaba y sigue vacío no se envía');
+  const severity = entries.editableFields('fix', saved.frontmatter).find((field) => field.name === 'severidad')!;
+  assert.deepEqual(
+    entries.fieldOperations([severity], { severidad: 'alta' }, { severidad: '' }),
+    [{ op: 'set_field', campo: 'severidad', valor: null }],
+    'vaciarlo lo quita',
+  );
+});
+
+test('los enlaces del vault llevan al ID de su nota, y solo un ID válido entra en una dirección de la API', async () => {
+  const { linkedId, linkAlias, ENTRY_ID } = await webModule<EntriesModule>('core/entries.js');
+  assert.equal(linkedId('[[FIX-ERP-20261030-AB12 cobro-duplicado|Cobro duplicado]]'), 'FIX-ERP-20261030-AB12');
+  assert.equal(linkAlias('[[FIX-ERP-20261030-AB12 cobro-duplicado|Cobro duplicado]]'), 'Cobro duplicado');
+  assert.deepEqual([linkedId('[[MOD-ERP-CXC]]'), linkAlias('[[MOD-ERP-CXC]]')], ['MOD-ERP-CXC', undefined]);
+  assert.equal(linkedId('[[Proyectos/erp/PRY-ERP#Objetivo]]'), 'PRY-ERP');
+  assert.equal(linkedId('desconocido'), undefined);
+  for (const id of ['PRY-ERP', 'MOD-ERP-CXC', 'FIX-ERP-20261030-AB12', 'USR-ana.perez', 'OPC-ERP-CXC-REGISTRO-DE-ANTICIPOS']) assert.match(id, ENTRY_ID);
+  for (const id of ['..', 'PRY-..', 'MOD/ERP', 'FIX-ERP?x=1', 'pry-erp', '']) assert.doesNotMatch(id, ENTRY_ID);
+});
+
+test('la lista de entradas busca con texto o filtra sin él, y la API acepta las dos direcciones', async () => {
+  const { entriesPath } = await webModule<{
+    entriesPath(filters: { q: string; proyecto: string; tipo: string; verificacion: string }, offset: number): string;
+  }>('pages/EntriesPage.js');
+  await createFix();
+  const search = entriesPath({ q: ' cobro ', proyecto: 'ERP', tipo: 'fix', verificacion: 'pendiente' }, 50);
+  assert.equal(search, '/entries/search?limit=50&cursor=50&project=ERP&tipo=fix&q=cobro', 'la búsqueda no filtra por verificación');
+  const list = entriesPath({ q: '', proyecto: '', tipo: '', verificacion: 'pendiente' }, 0);
+  assert.equal(list, '/entries?limit=50&verificacion=pendiente');
+
+  const found = await callApi('GET', entriesPath({ q: 'cobro', proyecto: 'ERP', tipo: 'fix', verificacion: '' }, 0));
+  assert.equal(found.status, 200, JSON.stringify(found.body));
+  assert.ok((found.body.data as { results: Array<{ tipo: string }> }).results.every((hit) => hit.tipo === 'fix'));
+  const listed = await callApi('GET', list);
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  assert.ok((listed.body.data as { entries: Array<{ verificacion: string }> }).entries.every((entry) => entry.verificacion === 'pendiente'));
+});
+
+test('el diff marca cada línea por su lugar: un comentario SQL quitado no es un encabezado', async () => {
+  const { diffLines } = await webModule<{ diffLines(diff: string): Array<{ text: string; kind: string }> }>('components/organisms/DiffView.js');
+  const diff = 'diff --git a/x.md b/x.md\nindex 1..2 100644\n--- a/x.md\n+++ b/x.md\n@@ -1,3 +1,2 @@\n-- comentario\n--- sql\n+nuevo\n igual\n';
+  assert.deepEqual(
+    diffLines(diff).map((line) => line.kind),
+    ['meta', 'meta', 'meta', 'meta', 'hunk', 'del', 'del', 'add', 'same'],
+  );
+
+  const id = await createFix();
+  const entry = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
+  await callApi('PATCH', `/entries/${id}`, {
+    expected_version: entry.version,
+    operaciones: [{ op: 'replace_section', seccion: 'Lecciones', contenido: 'Usar claves idempotentes.' }],
+  });
+  const history = (await callApi('GET', `/entries/${id}/history?limit=5`)).body.data as { commits: Array<{ sha: string }> };
+  const [newer, older] = history.commits;
+  const changes = await callApi('GET', `/entries/${id}/history?limit=1&from=${older!.sha}&to=${newer!.sha}`);
+  assert.equal(changes.status, 200, JSON.stringify(changes.body));
+  const lines = diffLines((changes.body.data as { diff: { diff: string } }).diff.diff);
+  assert.ok(lines.some((line) => line.kind === 'add' && line.text.includes('Usar claves idempotentes.')));
+  assert.ok(lines.some((line) => line.kind === 'del' && line.text.includes('_Pendiente._')));
+});
+
+test('los avisos muestran los problemas de un archivo y los motivos de un cambio sensible, y los días del vault no se corren', async () => {
+  const { ApiError, describeError } = await webModule<ErrorsModule>('core/errors.js');
+  const file = new ApiError(400, 'INVALID_ARGUMENT', 'No se acepta virus.exe', { problemas: ['formato .exe no permitido'] });
+  assert.deepEqual(describeError(file).problems, ['formato .exe no permitido']);
+  const sensitive = new ApiError(422, 'SENSITIVE_CHANGE', 'Cambio sensible', { motivos: ['quita 80 % del contenido'] });
+  assert.deepEqual(describeError(sensitive).problems, ['quita 80 % del contenido']);
+
+  const { formatDay } = await webModule<{ formatDay(day: unknown): string }>('core/format.js');
+  assert.equal(
+    formatDay('2026-10-30'),
+    new Intl.DateTimeFormat('es', { dateStyle: 'medium' }).format(new Date(2026, 9, 30)),
+    'el día local, no la medianoche UTC',
+  );
+  assert.deepEqual([formatDay(undefined), formatDay('sin fecha')], ['—', 'sin fecha']);
 });

@@ -1,7 +1,9 @@
 // @ts-check
-import { match } from './core/router.js';
+import { match, queryOf } from './core/router.js';
 import { AuditPage } from './pages/AuditPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
+import { EntriesPage } from './pages/EntriesPage.js';
+import { EntryDetailPage } from './pages/EntryDetailPage.js';
 import { HealthPage } from './pages/HealthPage.js';
 import { UserCreatePage } from './pages/UserCreatePage.js';
 import { UserDetailPage } from './pages/UserDetailPage.js';
@@ -20,6 +22,8 @@ import { UsersPage } from './pages/UsersPage.js';
  */
 export const ROUTES = [
   { pattern: '/', label: 'Inicio', page: DashboardPage },
+  { pattern: '/entradas', label: 'Entradas', page: EntriesPage },
+  { pattern: '/entradas/:id', page: EntryDetailPage },
   { pattern: '/usuarios', label: 'Usuarios', page: UsersPage },
   { pattern: '/usuarios/nuevo', page: UserCreatePage },
   { pattern: '/usuarios/:user', page: UserDetailPage },
@@ -28,14 +32,15 @@ export const ROUTES = [
 ];
 
 /**
- * The page of `path` and its parameters, or undefined if no route matches.
+ * The page of `path` and its parameters, or undefined if no route matches. The values of the query
+ * (`?proyecto=ERP`) come in the parameters too; those of the path win.
  * @param {string} path
  * @returns {{ page: Page, params: Record<string, string> } | undefined}
  */
 export function resolveRoute(path) {
   for (const route of ROUTES) {
     const params = match(route.pattern, path);
-    if (params) return { page: route.page, params };
+    if (params) return { page: route.page, params: { ...queryOf(path), ...params } };
   }
   return undefined;
 }
