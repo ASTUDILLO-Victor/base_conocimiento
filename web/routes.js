@@ -2,6 +2,9 @@
 import { match, queryOf } from './core/router.js';
 import { AuditPage } from './pages/AuditPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
+import { DocumentDetailPage } from './pages/DocumentDetailPage.js';
+import { DocumentRegisterPage } from './pages/DocumentRegisterPage.js';
+import { DocumentsPage } from './pages/DocumentsPage.js';
 import { EntriesPage } from './pages/EntriesPage.js';
 import { EntryDetailPage } from './pages/EntryDetailPage.js';
 import { HealthPage } from './pages/HealthPage.js';
@@ -22,6 +25,9 @@ import { UsersPage } from './pages/UsersPage.js';
  */
 export const ROUTES = [
   { pattern: '/', label: 'Inicio', page: DashboardPage },
+  { pattern: '/documentos', label: 'Documentos', page: DocumentsPage },
+  { pattern: '/documentos/nuevo', page: DocumentRegisterPage },
+  { pattern: '/documentos/:id', page: DocumentDetailPage },
   { pattern: '/entradas', label: 'Entradas', page: EntriesPage },
   { pattern: '/entradas/:id', page: EntryDetailPage },
   { pattern: '/usuarios', label: 'Usuarios', page: UsersPage },

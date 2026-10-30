@@ -17,6 +17,7 @@ const MESSAGES = {
   RATE_LIMITED: 'Demasiadas solicitudes; espere un minuto',
   UNAUTHORIZED: 'La sesión no es válida o venció',
   NETWORK: 'No se pudo conectar con el servidor',
+  ABORTED: 'Se canceló el envío',
   INTERNAL: 'Error interno del servidor',
 };
 

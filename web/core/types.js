@@ -85,5 +85,16 @@
  * @typedef {{ ruta: string, commits: CommitInfo[], diff?: Diff }} EntryHistory
  * @typedef {{ id: string, titulo: string, similitud: number }} SimilarEntry
  * @typedef {{ valid: boolean, errors: Array<{ field: string, message: string }>, similar: SimilarEntry[] }} EntryValidation
+ * @typedef {EntrySummary & {
+ *   archivo?: string,
+ *   formato?: string,
+ *   version_documento?: string,
+ *   tamano_bytes?: number,
+ *   fecha_documento?: string,
+ * }} DocumentSummary A document in a list; `version` stays the version of its note.
+ * @typedef {{ total: number, documentos: DocumentSummary[], next_cursor?: string }} DocumentList
+ * @typedef {{ id: string, ruta: string, archivo: string, sha256: string, commit: string }} RegisteredDocument
+ * @typedef {{ id: string, version: string, archivo: string, sha256: string, commit: string }} DocumentVersion
+ * @typedef {EntrySummary & { codigo_modulo?: string, opciones: number }} ModuleSummary
  */
 export {};

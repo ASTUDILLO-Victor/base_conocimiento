@@ -74,7 +74,7 @@ const REVIEWED = new Set([
   // Adverbs, futures, "está" and "esté".
   ...['además', 'ahí', 'aquí', 'así', 'caché', 'demás', 'después', 'detrás', 'está', 'esté', 'llevará', 'más', 'qué', 'será', 'sí', 'través', 'usará'],
   // Third person ("se congela", "no instala nada"), nouns and adjectives ("filas", "en paralelo", "no las propias").
-  ...['congela', 'existe', 'filas', 'instala', 'instrucciones', 'las', 'modelo', 'paralelo', 'reinstala', 'verificables'],
+  ...['cancela', 'congela', 'existe', 'filas', 'instala', 'instrucciones', 'las', 'modelo', 'paralelo', 'reinstala', 'verificables'],
   // First person, said by the administrator: the button «Ya lo guardé» of the panel.
   ...['guardé'],
   // English in code and comments.

@@ -702,6 +702,71 @@ a.kb-tile:hover {
   gap: var(--kb-space-2);
 }
 
+/* A file: the area receives what is dropped; the hidden input keeps the focus, which shows on its button. */
+.kb-drop {
+  align-items: center;
+  border: 2px dashed var(--kb-control-border);
+  border-radius: var(--kb-radius);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2) var(--kb-space-4);
+  padding: var(--kb-space-4);
+  position: relative;
+}
+
+.kb-drop--over {
+  background: var(--kb-accent-soft);
+  border-color: var(--kb-accent);
+}
+
+.kb-drop--invalid {
+  border-color: var(--kb-danger);
+}
+
+.kb-drop__input {
+  height: 1px;
+  opacity: 0;
+  position: absolute;
+  width: 1px;
+}
+
+.kb-drop__input:focus-visible + .kb-drop__button {
+  outline: 2px solid var(--kb-focus);
+  outline-offset: 2px;
+}
+
+.kb-drop__input:disabled + .kb-drop__button {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.kb-drop__chosen {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kb-progress {
+  align-items: center;
+  display: grid;
+  gap: var(--kb-space-1) var(--kb-space-3);
+  grid-template-columns: 1fr max-content;
+}
+
+.kb-progress .kb-field__label {
+  grid-column: 1 / -1;
+}
+
+.kb-progress__bar {
+  accent-color: var(--kb-accent);
+  height: 0.75rem;
+  width: 100%;
+}
+
+.kb-progress__text {
+  color: var(--kb-muted);
+  font-size: var(--kb-size-sm);
+}
+
 .kb-copy__value {
   font-family: var(--kb-mono);
   font-size: var(--kb-size-sm);

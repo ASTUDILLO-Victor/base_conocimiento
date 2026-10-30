@@ -73,6 +73,7 @@ function explain(error, failure) {
 function managedAt(entry) {
   const { tipo, usuario } = entry.frontmatter;
   if (tipo === 'usuario' && typeof usuario === 'string') return { to: `/usuarios/${usuario}`, label: 'Abrir el usuario' };
+  if (tipo === 'documento') return { to: `/documentos/${entry.id}`, label: 'Abrir el documento' };
   return undefined;
 }
 

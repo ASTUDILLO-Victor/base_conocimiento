@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { UserStore } from '../src/access/users.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
+import { inspectDocument, SUPPORTED_FORMATS, titleFromFileName } from '../src/knowledge/documents.ts';
 import { USER_NAME } from '../src/knowledge/ids.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 
@@ -189,8 +190,10 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
   assert.equal(resolveRoute('/no-existe'), undefined);
   assert.deepEqual(
     ROUTES.filter((route) => route.label).map((route) => route.label),
-    ['Inicio', 'Entradas', 'Usuarios', 'Auditoría', 'Salud'],
+    ['Inicio', 'Documentos', 'Entradas', 'Usuarios', 'Auditoría', 'Salud'],
   );
+  const { DocumentRegisterPage } = await webModule<{ DocumentRegisterPage: unknown }>('pages/DocumentRegisterPage.js');
+  assert.equal(resolveRoute('/documentos/nuevo?proyecto=ERP')?.page, DocumentRegisterPage, '/documentos/nuevo es el alta y no un documento');
   const { EntryDetailPage } = await webModule<{ EntryDetailPage: unknown }>('pages/EntryDetailPage.js');
   const entry = resolveRoute('/entradas/MOD-ERP-CXC?editar=campos&id=OTRA');
   assert.equal(entry?.page, EntryDetailPage);
@@ -672,4 +675,116 @@ test('los avisos muestran los problemas de un archivo y los motivos de un cambio
     'el día local, no la medianoche UTC',
   );
   assert.deepEqual([formatDay(undefined), formatDay('sin fecha')], ['—', 'sin fecha']);
+});
+
+// ---------------------------------------------------------------- documents (F7)
+
+interface DocumentValues {
+  proyecto: string;
+  modulo: string;
+  titulo: string;
+  resumen: string;
+  version: string;
+  fecha: string;
+}
+interface DocumentsModule {
+  titleFromFileName(name: string): string;
+  fileProblem(file: { name: string; size: number }, limits: { formatos: string[]; maxBytes: number }): string | undefined;
+  formatBytes(bytes: unknown): string;
+  documentValues(proyecto?: string, modulo?: string): DocumentValues;
+  validateDocument(
+    values: DocumentValues,
+    file: { name: string; size: number } | null,
+    limits: { formatos: string[]; maxBytes: number },
+  ): Record<string, string>;
+  nextVersion(current: unknown): string | undefined;
+  validateVersion(
+    values: { version: string; notas: string },
+    file: { name: string; size: number } | null,
+    limits: { formatos: string[]; maxBytes: number },
+    current: unknown,
+  ): Record<string, string>;
+  registerPath(values: DocumentValues, fileName: string): string;
+  versionPath(id: string, values: { version: string; notas: string }, fileName: string): string;
+  fileNameFrom(disposition: string): string;
+}
+
+/** Sends a file as the panel does: the bytes as the body, the rest in the query of `route`. */
+async function sendFile(route: string, bytes: Buffer): Promise<{ status: number; body: { data?: Record<string, unknown>; error?: { details?: unknown } } }> {
+  const response = await fetch(`${panel}/api/admin${route}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${adminToken}`, 'content-type': 'application/octet-stream' },
+    body: new Uint8Array(bytes),
+  });
+  return { status: response.status, body: (await response.json()) as { data?: Record<string, unknown>; error?: { details?: unknown } } };
+}
+
+test('antes de subir un archivo, el panel rechaza los formatos y tamaños que rechaza el servidor, y propone el mismo título', async () => {
+  const documents = await webModule<DocumentsModule>('core/documents.js');
+  const limits = { formatos: SUPPORTED_FORMATS, maxBytes: fx.config.limits.maxDocumentBytes };
+  const bytes = new Uint8Array([1, 2, 3]);
+  for (const name of ['Manual.pdf', 'Plan.DOCX', 'diagrama.drawio', 'macro.docm', 'planilla.xlsm', 'virus.exe', 'sin-extension', '.pdf']) {
+    const server = inspectDocument(name, bytes, limits.maxBytes).problems.some((problem) => /formato|macros/.test(problem));
+    assert.equal(documents.fileProblem({ name, size: 3 }, limits) !== undefined, server, name);
+  }
+  assert.ok(documents.fileProblem({ name: 'vacio.pdf', size: 0 }, limits), 'vacío');
+  assert.ok(documents.fileProblem({ name: 'enorme.pdf', size: limits.maxBytes + 1 }, limits), 'demasiado grande');
+  assert.equal(documents.fileProblem({ name: 'justo.pdf', size: limits.maxBytes }, limits), undefined, 'el límite mismo entra');
+  for (const name of ['Manual_de_usuario v2.docx', 'C:\\docs\\Acta   final.pdf', 'sin-extension', 'a__b.c.pdf']) {
+    assert.equal(documents.titleFromFileName(name), titleFromFileName(name), name);
+  }
+  assert.deepEqual([documents.formatBytes(512), documents.formatBytes(1536), documents.formatBytes(3 * 1024 * 1024)], ['512 B', '1,5 KB', '3 MB']);
+
+  const values = documents.documentValues('ERP');
+  assert.deepEqual(documents.validateDocument(values, { name: 'Manual de cobranza.pdf', size: 10 }, limits), {}, 'sin título vale el del archivo');
+  assert.deepEqual(Object.keys(documents.validateDocument(values, { name: 'ab.pdf', size: 10 }, limits)), ['titulo'], 'el del archivo es muy corto');
+  assert.deepEqual(Object.keys(documents.validateDocument({ ...values, proyecto: '', fecha: 'mañana' }, null, limits)).sort(), [
+    'archivo',
+    'fecha',
+    'proyecto',
+  ]);
+});
+
+test('una versión que es un número sube sola; si no lo es, hay que darla, y nunca repetir la actual', async () => {
+  const documents = await webModule<DocumentsModule>('core/documents.js');
+  const limits = { formatos: SUPPORTED_FORMATS, maxBytes: fx.config.limits.maxDocumentBytes };
+  const file = { name: 'Manual v2.pdf', size: 10 };
+  assert.deepEqual([documents.nextVersion('3'), documents.nextVersion('2.1'), documents.nextVersion(undefined)], ['4', undefined, undefined]);
+  assert.deepEqual(documents.validateVersion({ version: '', notas: '' }, file, limits, '3'), {});
+  assert.deepEqual(Object.keys(documents.validateVersion({ version: '', notas: '' }, file, limits, '2.1')), ['version']);
+  assert.deepEqual(Object.keys(documents.validateVersion({ version: '3', notas: '' }, file, limits, '3')), ['version']);
+  assert.deepEqual(Object.keys(documents.validateVersion({ version: '', notas: '' }, null, limits, '3')), ['archivo']);
+});
+
+test('lo que envía el panel al registrar un documento, al subir una versión y al descargarlo lo acepta la API', async () => {
+  const documents = await webModule<DocumentsModule>('core/documents.js');
+  const pdf = Buffer.from(`%PDF-1.4\n% manual ${Date.now()}\n%%EOF\n`);
+  const values = { ...documents.documentValues('ERP'), titulo: 'Manual de cobranza', resumen: 'Cobros & anticipos: el capítulo 3.', fecha: '2026-10-01' };
+  const route = documents.registerPath(values, 'Manual de cobranza #1.pdf');
+  assert.match(route, /^\/documents\?project=ERP&fileName=Manual\+de\+cobranza\+%231\.pdf&titulo=/);
+  assert.doesNotMatch(route, /modulo=/, 'sin módulo, no se envía');
+  const created = await sendFile(route, pdf);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const id = String(created.body.data!['id']);
+  const entry = (await callApi('GET', `/documents/${id}`)).body.data as EntryData;
+  assert.deepEqual([entry.frontmatter['fecha_documento'], entry.frontmatter['version']], ['2026-10-01', '1']);
+  assert.match(entry.body, /Cobros & anticipos: el capítulo 3\./);
+
+  const again = await sendFile(documents.registerPath({ ...values, titulo: 'Otra copia' }, 'Copia.pdf'), pdf);
+  assert.equal(again.status, 409, 'el mismo archivo dos veces');
+  assert.deepEqual((again.body.error!.details as { similar: Array<{ id: string }> }).similar[0]?.id, id, 'el aviso enlaza el documento que ya lo tiene');
+
+  const version = await sendFile(
+    documents.versionPath(id, { version: '', notas: 'Agrega anticipos' }, 'Manual de cobranza v2.pdf'),
+    Buffer.from(`%PDF-1.4\n% v2 ${Date.now()}\n`),
+  );
+  assert.equal(version.status, 200, JSON.stringify(version.body));
+  assert.equal(version.body.data!['version'], '2', 'sin versión, sube de 1 a 2');
+
+  const download = await fetch(`${panel}/api/admin/documents/${id}/archivo`, { headers: { authorization: `Bearer ${adminToken}` } });
+  assert.equal(download.status, 200);
+  assert.equal(documents.fileNameFrom(download.headers.get('content-disposition') ?? ''), 'Manual de cobranza v2.pdf');
+  assert.equal(download.headers.get('x-kb-integro'), 'true');
+  assert.equal(documents.fileNameFrom('attachment'), 'documento');
+  assert.equal(documents.fileNameFrom("attachment; filename*=UTF-8''%E0%A4%A"), 'documento', 'un nombre mal codificado no rompe la descarga');
 });
