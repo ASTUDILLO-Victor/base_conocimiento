@@ -40,7 +40,7 @@ export type IndexPort = Pick<
 >;
 
 /** Append-only audit trail: the service appends to it and lets the administrator read and verify it. */
-export type AuditPort = Pick<AuditLog, 'record' | 'verify' | 'months' | 'read'>;
+export type AuditPort = Pick<AuditLog, 'record' | 'verify' | 'months' | 'read' | 'problems' | 'warnings'>;
 
 /** Users and token hashes kept outside the vault: what the user use cases read and change. */
 export type UserPort = Pick<UserStore, 'refresh' | 'list' | 'create' | 'update' | 'renew' | 'revoke'>;

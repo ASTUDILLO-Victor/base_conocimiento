@@ -311,7 +311,9 @@ async function main(): Promise<number> {
     const audit = new AuditLog(config.configDir);
     await audit.load();
     const result = await audit.verify();
-    console.log(result.ok ? `Cadena íntegra: ${result.records} registros` : `Cadena ROTA en ${result.brokenAt}`);
+    // A cut line is the trace of a write the server could not finish, not of a tampering: the chain goes on around it.
+    const skipped = result.saltadas.length ? `; ${result.saltadas.length} línea(s) ilegible(s) en ${result.saltadas.join(', ')}` : '';
+    console.log(result.ok ? `Cadena íntegra: ${result.records} registros${skipped}` : `Cadena ROTA en ${result.brokenAt}${skipped}`);
     return result.ok ? 0 : 1;
   }
 

@@ -63,7 +63,7 @@
  *   hash: string,
  * }} AuditRecord
  * @typedef {{ total: number, registros: AuditRecord[], next_cursor?: string }} AuditEvents One page of the records of a month.
- * @typedef {{ ok: boolean, records: number, brokenAt?: string }} AuditVerification
+ * @typedef {{ ok: boolean, records: number, brokenAt?: string, saltadas: string[] }} AuditVerification
  * @typedef {{
  *   id: string,
  *   titulo: string,

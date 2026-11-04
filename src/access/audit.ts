@@ -32,7 +32,17 @@ export interface AuditRecord extends AuditEvent {
   hash: string;
 }
 
+/** What `verify()` finds: the chain holds (or breaks at `brokenAt`), and the lines that are not records. */
+export interface AuditVerification {
+  ok: boolean;
+  records: number;
+  brokenAt?: string;
+  /** `archivo:línea` of each line that is not a record: a write cut short by a crash. The chain goes on around it. */
+  saltadas: string[];
+}
+
 const GENESIS = '0'.repeat(64);
+const HASH = /^[0-9a-f]{64}$/;
 /** A monthly file is `AAAA-MM.jsonl`; the month is also part of a path, so nothing else is accepted. */
 const MONTH = /^\d{4}-\d{2}$/;
 
@@ -50,40 +60,86 @@ function parseRecord(line: string): AuditRecord | undefined {
   }
 }
 
-/** Append-only JSONL, one file per month, chained by hash so edits or deletions are detectable. */
+/** A record the chain can continue from: it carries the hash the next record names as `prev`. */
+function anchorOf(line: string): AuditRecord | undefined {
+  const record = parseRecord(line);
+  return record && typeof record.hash === 'string' && HASH.test(record.hash) ? record : undefined;
+}
+
+/** The end of the file as the next append needs it: the hash to chain from, and whether the last line lacks its newline. */
+interface Tail {
+  hash: string;
+  needsNewline: boolean;
+}
+
+/**
+ * Append-only JSONL, one file per month, chained by hash so edits or deletions are detectable. A line
+ * cut short by a crash is skipped, never repaired: the chain goes on from the last readable record, so
+ * nobody has to edit a file that is append-only.
+ */
 export class AuditLog {
   private readonly dir: string;
   private last = GENESIS;
   private queue: Promise<void> = Promise.resolve();
+  private found: AuditVerification = { ok: true, records: 0, saltadas: [] };
 
   constructor(configDir: string) {
     this.dir = path.join(configDir, 'auditoria');
   }
 
+  /** Reads where the chain stands; a broken chain or unreadable lines are reported, not fatal. */
   async load(): Promise<void> {
     await mkdir(this.dir, { recursive: true });
-    this.last = await this.lastOnDisk();
+    this.last = (await this.lastOnDisk()).hash;
+    this.found = await this.verify();
   }
 
-  /** Hash of the last record on disk: the server and the CLI append to the same log from different processes. */
-  private async lastOnDisk(): Promise<string> {
-    const files = (await readdir(this.dir)).filter((name) => name.endsWith('.jsonl')).sort();
-    const latest = files.at(-1);
-    if (!latest) return GENESIS;
-    const handle = await open(path.join(this.dir, latest), 'r');
+  /** The chain is broken (a record edited or deleted): the trail can no longer be trusted from there. */
+  problems(): string[] {
+    return this.found.brokenAt ? [`auditoría: la cadena está rota en ${this.found.brokenAt} (un registro alterado o borrado)`] : [];
+  }
+
+  /** Lines that are not records, left by a write the server could not finish; the chain goes on around them. */
+  warnings(): string[] {
+    return this.found.saltadas.map((at) => `auditoría: ${at} es una línea cortada o ilegible; la cadena sigue desde la última legible`);
+  }
+
+  /** The last record on disk, newest file first: the server and the CLI append to the same log from different processes. */
+  private async lastOnDisk(): Promise<Tail> {
+    const files = (await readdir(this.dir))
+      .filter((name) => name.endsWith('.jsonl'))
+      .sort()
+      .reverse();
+    let needsNewline = false;
+    for (const [index, file] of files.entries()) {
+      const tail = await this.tailOf(file);
+      // Only the newest file receives appends: only its missing newline matters.
+      if (index === 0) needsNewline = tail.needsNewline;
+      if (tail.hash) return { hash: tail.hash, needsNewline };
+    }
+    return { hash: GENESIS, needsNewline };
+  }
+
+  /** The hash of the last anchor record of one file, reading a growing tail instead of the whole month. */
+  private async tailOf(file: string): Promise<{ hash?: string; needsNewline: boolean }> {
+    const handle = await open(path.join(this.dir, file), 'r');
     try {
       const { size } = await handle.stat();
-      // Reads a growing tail until it holds the whole last line, instead of the whole monthly file.
+      if (size === 0) return { needsNewline: false };
       for (let window = 64 * 1024; ; window *= 4) {
         const length = Math.min(size, window);
         const buffer = Buffer.alloc(length);
         await handle.read(buffer, 0, length, size - length);
-        const text = buffer.toString('utf8').trimEnd();
-        const start = text.lastIndexOf('\n');
-        if (start >= 0 || length === size) {
-          const lastLine = text.slice(start + 1);
-          return lastLine ? (JSON.parse(lastLine) as AuditRecord).hash : GENESIS;
+        const whole = length === size;
+        const needsNewline = buffer[length - 1] !== 0x0a;
+        const lines = buffer.toString('utf8').split('\n');
+        // The first line of a partial window may be cut by the window itself: it counts only when the window is the whole file.
+        const candidates = whole ? lines : lines.slice(1);
+        for (let i = candidates.length - 1; i >= 0; i--) {
+          const anchor = anchorOf(candidates[i]!);
+          if (anchor) return { hash: anchor.hash, needsNewline };
         }
+        if (whole) return { needsNewline };
       }
     } finally {
       await handle.close();
@@ -92,15 +148,17 @@ export class AuditLog {
 
   /**
    * Appends after the records already queued. A failed append (a file locked for a moment, a full
-   * disk) fails only its own caller: the next one starts again from the last line on disk.
+   * disk) fails only its own caller: the next one starts again from the last line on disk. A last line
+   * left without its newline by a crash gets one first, so the new record never sticks to it.
    */
   record(event: AuditEvent, now = new Date()): Promise<void> {
     const append = this.queue.then(async () => {
       const entry = { ts: now.toISOString(), ...event };
-      this.last = await this.lastOnDisk();
+      const tail = await this.lastOnDisk();
+      this.last = tail.hash;
       const hash = digest(this.last, entry);
       const line: AuditRecord = { ...entry, prev: this.last, hash };
-      await appendFile(path.join(this.dir, `${entry.ts.slice(0, 7)}.jsonl`), `${JSON.stringify(line)}\n`, 'utf8');
+      await appendFile(path.join(this.dir, `${entry.ts.slice(0, 7)}.jsonl`), `${tail.needsNewline ? '\n' : ''}${JSON.stringify(line)}\n`, 'utf8');
       this.last = hash;
     });
     this.queue = append.catch(() => undefined);
@@ -142,22 +200,31 @@ export class AuditLog {
     return { total: records.length, records: records.slice(offset, offset + (filter.limit ?? 50)) };
   }
 
-  /** Recomputes the whole chain; returns the first broken position, if any. */
-  async verify(): Promise<{ ok: boolean; records: number; brokenAt?: string }> {
+  /**
+   * Recomputes the whole chain; returns the first broken position, if any. A line that is not a record is
+   * skipped and listed: a record edited and then garbled would still break the chain, because the next
+   * record names the hash of the original, not of its predecessor.
+   */
+  async verify(): Promise<AuditVerification> {
     const files = (await readdir(this.dir)).filter((name) => name.endsWith('.jsonl')).sort();
     let prev = GENESIS;
     let records = 0;
+    const saltadas: string[] = [];
     for (const file of files) {
-      const lines = (await readFile(path.join(this.dir, file), 'utf8')).split('\n').filter(Boolean);
+      const lines = (await readFile(path.join(this.dir, file), 'utf8')).split('\n');
       for (const [index, line] of lines.entries()) {
-        const record = parseRecord(line);
-        if (!record) return { ok: false, records, brokenAt: `${file}:${index + 1}` };
+        if (!line.trim()) continue;
+        const record = anchorOf(line);
+        if (!record) {
+          saltadas.push(`${file}:${index + 1}`);
+          continue;
+        }
         const { prev: recordedPrev, hash, ...entry } = record;
-        if (recordedPrev !== prev || digest(prev, entry) !== hash) return { ok: false, records, brokenAt: `${file}:${index + 1}` };
+        if (recordedPrev !== prev || digest(prev, entry) !== hash) return { ok: false, records, brokenAt: `${file}:${index + 1}`, saltadas };
         prev = hash;
         records++;
       }
     }
-    return { ok: true, records };
+    return { ok: true, records, saltadas };
   }
 }

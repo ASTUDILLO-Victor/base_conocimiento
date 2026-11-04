@@ -86,6 +86,7 @@ proyectos permitidos (`*` = todos).
 | Operaciones por MCP, la CLI o el panel (escrituras, rechazos, descargas de documentos, recargas del índice, lecturas de contenido no `interna`) y ediciones manuales | JSONL del servidor encadenado por hash: fecha, usuario, rol, si se autenticó, canal (`client`: `http` y `stdio` para el MCP, `cli`, `panel`, o `scheduler` para las ediciones manuales que confirma el servidor), `request_id`, herramienta, IDs, resultado, código de error, commit hecho y commit servido. El panel devuelve ese `request_id` en la cabecera `X-Request-Id` y en sus errores |
 | Lo que nunca se registra | contenido de notas, tokens, secretos, prompts |
 | Protección | solo el administrador accede; copia nocturna fuera del servidor, con la cabeza de la cadena |
+| Una línea cortada | una escritura que el servidor no llegó a terminar (un corte de luz, un cierre forzado) deja una línea que no es un registro. No es una manipulación: `verify` la salta y la lista en `saltadas`, la cadena sigue desde el último registro legible y el siguiente se escribe en una línea nueva. `kb auditoria verificar` la nombra y sale con 0; el servidor la informa como aviso al arrancar. Nadie la edita: el archivo es append-only. Un registro alterado o borrado sí rompe la cadena (`brokenAt`), y eso sí es un problema |
 
 ## 6. Confidencialidad y adjuntos
 

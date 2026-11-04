@@ -172,7 +172,7 @@ test('la auditoría se lee por mes, de lo más reciente a lo más viejo, con fil
     );
     assert.deepEqual(await log.read('2026-08'), { total: 0, records: [] });
     await assert.rejects(log.read('../config'), /Mes inválido/);
-    assert.deepEqual(await log.verify(), { ok: true, records: 4 });
+    assert.deepEqual(await log.verify(), { ok: true, records: 4, saltadas: [] });
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }

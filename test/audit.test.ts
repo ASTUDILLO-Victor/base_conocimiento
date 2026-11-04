@@ -34,37 +34,91 @@ test('verificar la cadena señala la primera línea alterada, y también una lí
     const [name] = await readdir(dir);
     const file = path.join(dir, name!);
     const lines = (await readFile(file, 'utf8')).trimEnd().split('\n');
-    assert.deepEqual(await log.verify(), { ok: true, records: 3 });
+    assert.deepEqual(await log.verify(), { ok: true, records: 3, saltadas: [] });
 
     await writeFile(file, `${[lines[0], lines[1]!.replace('"user":"jefa"', '"user":"otra"'), lines[2]].join('\n')}\n`);
-    assert.deepEqual(await log.verify(), { ok: false, records: 1, brokenAt: `${name}:2` });
+    assert.deepEqual(await log.verify(), { ok: false, records: 1, brokenAt: `${name}:2`, saltadas: [] });
 
     await writeFile(file, `${[lines[0], lines[2]].join('\n')}\n`);
-    assert.deepEqual(await log.verify(), { ok: false, records: 1, brokenAt: `${name}:2` });
+    assert.deepEqual(await log.verify(), { ok: false, records: 1, brokenAt: `${name}:2`, saltadas: [] });
+    const reloaded = new AuditLog(root);
+    await reloaded.load();
+    assert.deepEqual(
+      reloaded.problems(),
+      [`auditoría: la cadena está rota en ${name}:2 (un registro alterado o borrado)`],
+      'y el servidor lo sabe al arrancar',
+    );
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });
 
-test('una línea que no es un registro (cortada por una caída o editada a mano) rompe la cadena ahí, y el resto del mes se sigue leyendo', async () => {
+test('una línea cortada por una caída no es un registro: se salta y se informa, la cadena sigue, y el servidor arranca y escribe después de ella', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kb-audit-'));
   try {
     const log = new AuditLog(root);
     await log.load();
     const at = new Date('2026-10-30T12:00:00.000Z');
-    for (const tool of ['crear_usuario', 'create_entry'])
-      await log.record({ user: 'jefa', role: 'admin', authenticated: true, tool, ids: [], result: 'ok' }, at);
+    const event = (tool: string) => ({ user: 'jefa', role: 'admin', authenticated: true, tool, ids: [], result: 'ok' as const });
+    for (const tool of ['crear_usuario', 'create_entry']) await log.record(event(tool), at);
     const file = path.join(root, 'auditoria', '2026-10.jsonl');
     const intact = await readFile(file, 'utf8');
+    const lastGood = JSON.parse(intact.trimEnd().split('\n').at(-1)!) as { hash: string };
 
     await appendFile(file, '{"ts":"2026-10-30T12:00:01.000Z","user":"jef\n');
-    assert.deepEqual(await log.verify(), { ok: false, records: 2, brokenAt: '2026-10.jsonl:3' });
+    assert.deepEqual(await log.verify(), { ok: true, records: 2, saltadas: ['2026-10.jsonl:3'] });
     const { total, records } = await log.read('2026-10');
     assert.deepEqual([total, records.map((record) => record.tool)], [2, ['create_entry', 'crear_usuario']]);
 
+    // A server starting after the crash: it loads, says what it found, and the next record chains from the last readable one.
+    const restarted = new AuditLog(root);
+    await restarted.load();
+    assert.deepEqual(restarted.problems(), []);
+    assert.deepEqual(restarted.warnings(), ['auditoría: 2026-10.jsonl:3 es una línea cortada o ilegible; la cadena sigue desde la última legible']);
+    await restarted.record(event('update_entry'), at);
+    const appended = JSON.parse((await readFile(file, 'utf8')).trimEnd().split('\n').at(-1)!) as { prev: string; tool: string };
+    assert.deepEqual([appended.tool, appended.prev], ['update_entry', lastGood.hash]);
+    assert.deepEqual(await restarted.verify(), { ok: true, records: 3, saltadas: ['2026-10.jsonl:3'] });
+
+    // The usual shape of a crash: the cut line has no newline. The next record must not stick to it.
+    await writeFile(file, `${intact}{"ts":"2026-10-30T12:00:02.000Z","user":"jef`);
+    const again = new AuditLog(root);
+    await again.load();
+    await again.record(event('propose_change'), at);
+    assert.deepEqual(await again.verify(), { ok: true, records: 3, saltadas: ['2026-10.jsonl:3'] });
+    assert.equal((await again.read('2026-10')).records[0]?.tool, 'propose_change');
+
     await writeFile(file, `42\n${intact}`);
-    assert.deepEqual(await log.verify(), { ok: false, records: 0, brokenAt: '2026-10.jsonl:1' }, 'un valor JSON que no es un objeto tampoco es un registro');
+    assert.deepEqual(await log.verify(), { ok: true, records: 2, saltadas: ['2026-10.jsonl:1'] }, 'un valor JSON que no es un objeto tampoco es un registro');
     assert.equal((await log.read('2026-10')).total, 2, 'ni se muestra como uno');
+    await writeFile(file, `${intact}{"ts":"x","hash":"no-es-una-huella"}\n`);
+    assert.deepEqual((await log.verify()).saltadas, ['2026-10.jsonl:3'], 'un objeto sin huella válida tampoco ancla la cadena');
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('con un archivo de mes que solo tiene una línea cortada, o está vacío, la cadena sigue desde el mes anterior', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-audit-'));
+  try {
+    const log = new AuditLog(root);
+    await log.load();
+    const event = (tool: string) => ({ user: 'jefa', role: 'admin', authenticated: true, tool, ids: [], result: 'ok' as const });
+    await log.record(event('crear_usuario'), new Date('2026-10-30T12:00:00.000Z'));
+    const dir = path.join(root, 'auditoria');
+    await writeFile(path.join(dir, '2026-11.jsonl'), '{"ts":"2026-11-01T08:00:00.000Z","user":"jef\n');
+
+    const november = new AuditLog(root);
+    await november.load();
+    await november.record(event('create_entry'), new Date('2026-11-02T09:00:00.000Z'));
+    assert.deepEqual(await november.verify(), { ok: true, records: 2, saltadas: ['2026-11.jsonl:1'] });
+
+    await writeFile(path.join(dir, '2026-12.jsonl'), '');
+    const december = new AuditLog(root);
+    await december.load();
+    await december.record(event('update_entry'), new Date('2026-12-01T09:00:00.000Z'));
+    assert.deepEqual(await december.verify(), { ok: true, records: 3, saltadas: ['2026-11.jsonl:1'] });
+    assert.deepEqual(await december.months(), ['2026-12', '2026-11', '2026-10']);
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
@@ -89,7 +143,7 @@ test('si una escritura en la auditoría falla, falla solo esa: las siguientes se
     await writeFile(file, saved);
 
     await log.record(event('revocar_usuario'), at);
-    assert.deepEqual(await log.verify(), { ok: true, records: 2 });
+    assert.deepEqual(await log.verify(), { ok: true, records: 2, saltadas: [] });
     const { records } = await log.read('2026-10');
     assert.deepEqual(
       records.map((record) => record.tool),
@@ -111,7 +165,7 @@ test('el servidor y la CLI escriben la misma auditoría sin romper la cadena', a
     await server.record(event('search_knowledge'));
     await cli.record(event('crear_proyecto'));
     await server.record(event('create_entry'));
-    assert.deepEqual(await new AuditLog(root).verify(), { ok: true, records: 3 });
+    assert.deepEqual(await new AuditLog(root).verify(), { ok: true, records: 3, saltadas: [] });
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }

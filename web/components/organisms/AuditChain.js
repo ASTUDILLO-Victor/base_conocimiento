@@ -9,16 +9,27 @@ import { StatTile } from '../molecules/StatTile.js';
 
 /** @typedef {import('../../core/types.js').AuditVerification} AuditVerification */
 
+/** A line the server could not finish writing is not a record; the chain goes on around it. @param {AuditVerification} result */
+function skippedNote(result) {
+  const skipped = result.saltadas ?? [];
+  return skipped.length ? `; ${plural(skipped.length, 'línea ilegible', 'líneas ilegibles')} (${skipped.join(', ')})` : '';
+}
+
 /** @param {AuditVerification} result */
 function chainTile(result) {
   if (result.ok) {
-    return html`<${StatTile} label="Cadena de auditoría" value="Íntegra" tone="ok" hint=${plural(result.records, 'registro verificado', 'registros verificados')} />`;
+    return html`<${StatTile}
+      label="Cadena de auditoría"
+      value="Íntegra"
+      tone=${result.saltadas?.length ? 'warn' : 'ok'}
+      hint=${`${plural(result.records, 'registro verificado', 'registros verificados')}${skippedNote(result)}`}
+    />`;
   }
   return html`<${StatTile}
     label="Cadena de auditoría"
     value="Rota"
     tone="danger"
-    hint=${`Se rompe en ${result.brokenAt}, después de ${plural(result.records, 'registro íntegro', 'registros íntegros')}`}
+    hint=${`Se rompe en ${result.brokenAt}, después de ${plural(result.records, 'registro íntegro', 'registros íntegros')}${skippedNote(result)}`}
   />`;
 }
 
