@@ -17,6 +17,16 @@ export function navigate(path) {
 }
 
 /**
+ * Goes to `path` only while the panel still shows `from`: the answer to a form can arrive after the
+ * administrator moved to another page, and it must not take them back.
+ * @param {string} from
+ * @param {string} path
+ */
+export function navigateFrom(from, path) {
+  if (currentPath() === from) navigate(path);
+}
+
+/**
  * `path` with the values that are not empty as its query: `/documentos/nuevo?proyecto=ERP`.
  * @param {string} path
  * @param {Record<string, string | undefined>} values

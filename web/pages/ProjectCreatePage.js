@@ -6,7 +6,7 @@ import { ApiError } from '../core/errors.js';
 import { shortSha } from '../core/format.js';
 import { html } from '../core/html.js';
 import { projectValues, toNewProject } from '../core/projects.js';
-import { navigate } from '../core/router.js';
+import { currentPath, navigate, navigateFrom } from '../core/router.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
 
@@ -31,9 +31,10 @@ function explain(error, failure) {
 export function ProjectCreatePage() {
   const create = useSubmit(async (/** @type {ProjectValues} */ values) => {
     const body = toNewProject(values);
+    const from = currentPath();
     const result = /** @type {{ id: string, commit: string }} */ (await api.post('/projects', body));
     showToast({ kind: 'ok', title: 'Proyecto creado', detail: `${result.id}, commit ${shortSha(result.commit)}` });
-    navigate(`/proyectos/${body.codigo}`);
+    navigateFrom(from, `/proyectos/${body.codigo}`);
   }, explain);
   return html`<${PageTemplate} title="Nuevo proyecto" back=${BACK}>
     <${ProjectForm}

@@ -210,6 +210,22 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
   assert.equal(withQuery('/entradas', {}), '/entradas');
 });
 
+test('la respuesta de un formulario no saca de su página a quien ya se fue a otra', async () => {
+  const { navigateFrom } = await webModule<{ navigateFrom(from: string, path: string): void }>('core/router.js');
+  const saved = (globalThis as { location?: unknown }).location;
+  const location = { hash: '#/proyectos/PRB/modulos/nuevo' };
+  Object.assign(globalThis, { location });
+  try {
+    navigateFrom('/proyectos/PRB/modulos/nuevo', '/entradas/MOD-PRB-CXC');
+    assert.equal(location.hash, '/entradas/MOD-PRB-CXC', 'sigue en el formulario: abre lo que creó');
+    location.hash = '#/documentos';
+    navigateFrom('/proyectos/PRB/modulos/nuevo', '/entradas/MOD-PRB-CXP');
+    assert.equal(location.hash, '#/documentos', 'se fue a Documentos mientras se creaba: ahí se queda');
+  } finally {
+    Object.assign(globalThis, { location: saved });
+  }
+});
+
 test('la paginación calcula el rango de cada página y dónde empiezan la anterior y la siguiente', async () => {
   const { pageRange } = await webModule<{
     pageRange(offset: number, limit: number, total: number): { from: number; to: number; previous?: number; next?: number };

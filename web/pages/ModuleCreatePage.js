@@ -8,7 +8,7 @@ import { ApiError } from '../core/errors.js';
 import { shortSha } from '../core/format.js';
 import { html } from '../core/html.js';
 import { moduleValues, PROJECT_CODE, toNewModule } from '../core/projects.js';
-import { navigate } from '../core/router.js';
+import { currentPath, navigate, navigateFrom } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
@@ -48,9 +48,10 @@ export function ModuleCreatePage({ params }) {
   /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
   const config = useApi(known ? '/config' : null);
   const create = useSubmit(async (/** @type {ModuleValues} */ values) => {
+    const from = currentPath();
     const result = /** @type {{ id: string, commit: string }} */ (await api.post(`/projects/${project}/modules`, toNewModule(values)));
     showToast({ kind: 'ok', title: 'Módulo creado', detail: `${result.id}, commit ${shortSha(result.commit)}` });
-    navigate(`/entradas/${result.id}`);
+    navigateFrom(from, `/entradas/${result.id}`);
   }, explainFor(project));
 
   if (!known) {
