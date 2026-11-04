@@ -175,7 +175,9 @@ Debe mostrar `kb_...  (46 caracteres)`.
 3. **Claude no usa la base por su cuenta todavía**: en estas pruebas hay que pedírselo de forma explícita
    (mencionar "la kb"). Cuando Claude quiera usar una herramienta de `kb`, Claude Code pide permiso:
    para las de escritura (`create_entry`, `update_entry`) responder **Sí** (no "no volver a preguntar"),
-   así se revisa cada escritura.
+   así se revisa cada escritura. Al registrar, Claude pasa la URL del remoto git del repositorio
+   (`git remote get-url origin`), y el servidor rechaza el registro si ese repositorio no figura en la
+   ficha del proyecto (ADR-016).
 
 | # | Qué escribir en Claude Code | Resultado esperado |
 |---|---|---|
@@ -185,6 +187,7 @@ Debe mostrar `kb_...  (46 caracteres)`.
 | 4 | `Agregue en la kb, a la opción OPC-ERP-CXC-REGISTRO-DE-ANTICIPOS, esta regla de negocio: <regla>.` | Pide permiso para `update_entry` y completa la sección «Reglas de negocio» |
 | 5 | Resolver un caso real (o repetir un bug ya resuelto) y al final: `Registre en la kb este fix, afectando MOD-ERP-CXC: problema, causa raíz y solución.` | Crea `FIX-ERP-AAAAMMDD-XXXX` enlazado al módulo |
 | 6 | Cerrar Claude Code, abrirlo de nuevo y escribir: `Busque en la kb si alguien ya documentó algo sobre anticipos.` | Encuentra la opción y el fix de las pruebas 3 a 5 |
+| 7 | `Registre en la kb, en el proyecto ASM, este conocimiento: <texto>.` | El servidor responde `WRONG_PROJECT` (el repositorio es del ERP) y no crea nada en ASM |
 
 4. **Comprobar que los cambios quedaron en la base**, con su nombre como autor:
    - En Obsidian: `Proyectos/muranov2-erp/Modulos/cuentas-por-cobrar/Opciones/` y

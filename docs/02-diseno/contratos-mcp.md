@@ -41,7 +41,8 @@ Códigos:
 | Código | Cuándo |
 |---|---|
 | `INVALID_ARGUMENT` | el argumento no cumple el esquema zod |
-| `NOT_FOUND` | ID inexistente |
+| `NOT_FOUND` | ID inexistente; en `create_entry`, un `repositorio` que ningún proyecto declara (sugerencia `registrar_repositorio`) |
+| `WRONG_PROJECT` | `create_entry` con un `repositorio` que es de otro proyecto; `details.proyectos` trae los que el usuario puede ver; si no ve ninguno, viene vacío y con la sugerencia `pedir_acceso` (ADR-016) |
 | `AMBIGUOUS_ID` | dos archivos con el mismo ID (se reporta, nunca se elige uno) |
 | `FORBIDDEN` | el rol o el proyecto no están permitidos para este usuario |
 | `VERSION_CONFLICT` | `expected_version` ≠ versión actual; incluye la versión actual |
@@ -79,7 +80,7 @@ Búsqueda: MiniSearch (BM25 + prefijos + tolerancia a errores) con normalizació
 
 | Herramienta | Entrada | Efecto |
 |---|---|---|
-| `create_entry` | `project`, `tipo`, `titulo`, `campos?`, `secciones?` (por título), `modulo?`, `afecta?` (obligatorio en fix y funcionalidad), `relacionados?`, `allow_similar` = false | genera ID, ruta y nota desde la plantilla (`origen: ia`, `verificacion: pendiente`, `creado_por` = usuario), valida, escanea secretos y busca similares (top 5). Si hay similares fuertes y `allow_similar` es false → `POSSIBLE_DUPLICATE` con los candidatos. Si no → **publica** (escritura + commit) |
+| `create_entry` | `project`, `repositorio` (URL del remoto git en que trabaja el agente), `tipo`, `titulo`, `campos?`, `secciones?` (por título), `modulo?`, `afecta?` (obligatorio en fix y funcionalidad), `relacionados?`, `allow_similar` = false | comprueba que `repositorio` esté en los `repositorios` de la ficha del proyecto (si no, `WRONG_PROJECT` o `NOT_FOUND`; ADR-016), genera ID, ruta y nota desde la plantilla (`origen: ia`, `verificacion: pendiente`, `creado_por` = usuario), valida, escanea secretos y busca similares (top 5). Si hay similares fuertes y `allow_similar` es false → `POSSIBLE_DUPLICATE` con los candidatos. Si no → **publica** (escritura + commit) |
 | `update_entry` | `id`, `expected_version`, `operaciones[]`, `motivo?` | operaciones: `set_field {campo, valor}`, `replace_section {seccion, contenido}`, `append_section {seccion, contenido}`, `add_relation {campo: afecta \| relacionados \| reemplaza, destino_id}` → publica |
 | `propose_change` | `id?` o `project?`, `tipo_cambio` (eliminar, reemplazar_cuerpo, renombrar, mover, otro), `expected_version?`, `contenido_propuesto?`, `nuevo_titulo?` (renombrar), `destino_modulo?` (mover), `motivo` | crea `PRP-…` en `_Propuestas/` (`estado: pendiente`); no toca la entrada |
 
@@ -151,6 +152,7 @@ de modificación de los archivos pendientes. Los commits de otro proceso (la CLI
   `Authorization: Bearer <token>` (desde una variable de entorno) y permisos `ask` para
   `create_entry`, `update_entry`, `propose_change`, `review_proposal` y `restore_version`.
 - **Reglas para el agente**: las mismas en las instrucciones del servidor y en el bloque para el
-  `CLAUDE.md` de cada repo (`RULES` en `src/mcp/texts.ts`): buscar con `search_knowledge` o
-  `get_project` antes de investigar y registrar lo resuelto con `create_entry` al cerrar la tarea.
+  `CLAUDE.md` de cada repo (`RULES` en `src/mcp/texts.ts`): identificar el proyecto con `get_project` y
+  la URL del repositorio, buscar con `search_knowledge` o `get_project` antes de investigar y registrar
+  lo resuelto con `create_entry`, con esa URL en `repositorio`, al cerrar la tarea.
 - **OpenCode**: la misma URL y cabecera, si sigue en uso.

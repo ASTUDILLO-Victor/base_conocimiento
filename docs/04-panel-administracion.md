@@ -131,7 +131,7 @@ Fuera de este sobre quedan el 401, en el formato de OAuth del verificador de tok
 | `INVALID_ARGUMENT` (también un cuerpo o una query que no cumplen el esquema, con `details.problemas` como `{ campo, mensaje }`, y un JSON mal formado) | 400 |
 | `FORBIDDEN` | 403 |
 | `NOT_FOUND` (también cualquier ruta inexistente bajo `/api/`) | 404 |
-| `AMBIGUOUS_ID`, `VERSION_CONFLICT`, `POSSIBLE_DUPLICATE` | 409 |
+| `AMBIGUOUS_ID`, `VERSION_CONFLICT`, `POSSIBLE_DUPLICATE`, `WRONG_PROJECT` | 409 |
 | `TOO_LARGE` (también un cuerpo mayor que `maxRequestBytes`, o que `maxDocumentBytes` en una subida) | 413 |
 | `VALIDATION_FAILED`, `SECRET_DETECTED`, `SENSITIVE_CHANGE` | 422 |
 | `RATE_LIMITED` | 429 |
