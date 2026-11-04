@@ -715,8 +715,16 @@ test('el panel solo ofrece las secciones que el servidor reemplaza, y guardar va
   }
   assert.deepEqual(
     entries.editableSections(bodies[0]!).map((section) => section.title),
-    ['Descripción'],
-    'una sección con el nombre del título no se ofrece: el servidor escribiría bajo el título',
+    ['Descripción', 'Documentos'],
+    'una sección con el nombre del título se ofrece: el servidor nunca escribe bajo el título',
+  );
+  assert.deepEqual(
+    entries.editableSections('# T\n\n## A\n\n### Pruebas\n\nAnidada.\n\n## Pruebas\n\nP.\n').map((section) => [section.title, section.level]),
+    [
+      ['A', 2],
+      ['Pruebas', 2],
+    ],
+    'con dos secciones del mismo nombre, se ofrece la menos profunda, que es la que el servidor toma',
   );
 
   const body = '# T\n\n## Contexto\n\nA.\n\n## Solución\n\nB.\n';

@@ -73,6 +73,46 @@ test('las secciones se reemplazan y completan sin tocar el resto', () => {
   assert.equal(getSection(twice, 'Pruebas'), 'Probado en QA.\n\nProbado en producción.');
 });
 
+test('reemplazar una sección no toca las demás, y el nombre apunta a la sección de nivel 2 aunque el título o una subsección se llamen igual', () => {
+  const body = [
+    '# Pruebas',
+    '',
+    '## Problema',
+    '',
+    'A.',
+    '',
+    '## Solución aplicada',
+    '',
+    '```php',
+    '$a = 1;',
+    '',
+    '',
+    '$b = 2;',
+    '```',
+    '',
+    '### Pruebas',
+    '',
+    'Anidada.',
+    '',
+    '## Pruebas',
+    '',
+    '_Pendiente._',
+    '',
+  ].join('\n');
+  const replaced = replaceSection(body, 'Pruebas', 'Probado en QA.');
+  assert.match(replaced, /```php\n\$a = 1;\n\n\n\$b = 2;\n```/, 'el bloque de código de otra sección conserva sus líneas en blanco');
+  assert.match(replaced, /### Pruebas\n\nAnidada\./, 'la subsección homónima sigue igual');
+  assert.match(replaced, /## Pruebas\n\nProbado en QA\.\n$/, 'el texto va a la sección de nivel 2');
+  assert.equal(getSection(replaced, 'pruebas'), 'Probado en QA.');
+  assert.equal(replaceSection(body, 'Pruebas', '_Pendiente._'), body, 'reemplazar por lo mismo deja la nota igual');
+  assert.equal(replaceSection(body, 'Problema', ''), body.replace('## Problema\n\nA.\n\n', '## Problema\n\n'), 'una sección vacía no deja líneas de más');
+
+  const appended = appendToSection(replaced, 'Solución aplicada', 'Y una nota.');
+  assert.match(appended, /\$b = 2;\n```\n\nY una nota\.\n\n### Pruebas/, 'completar agrega al final del contenido propio, antes de la subsección');
+  assert.equal(getSection(body, 'Síntomas'), undefined);
+  assert.match(replaceSection(body, 'Síntomas', 'Nueva.'), /\n\n## Síntomas\n\nNueva\.\n$/, 'una sección que no existe se agrega al final');
+});
+
 test('los enlaces internos se extraen con alias y encabezados', () => {
   assert.deepEqual(extractLinks('Ver [[OPC-ERP-FAC-NC|Nota]] y [[PRY-ERP#Objetivo]].'), ['OPC-ERP-FAC-NC', 'PRY-ERP']);
 });

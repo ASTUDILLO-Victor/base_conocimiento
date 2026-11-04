@@ -204,8 +204,6 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   documentos: todavía no ofrece crear las demás entradas (fix, decisión, opción…) ni propuestas. Una
   propuesta creada por la API queda con `origen: ia` aunque la cree una persona: el servicio lo fija
   así para toda propuesta.
-- «Editar secciones» usa `replace_section`, que deja como máximo una línea en blanco seguida en toda
-  la nota, también dentro de los bloques de código de otras secciones.
 - Dos módulos con el mismo título (posible por MCP con `allow_similar`) comparten la carpeta
   `Modulos/<slug>/`, con sus vistas y documentos.
 

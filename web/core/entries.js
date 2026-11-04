@@ -393,17 +393,16 @@ export function bodySections(body) {
 
 /**
  * The sections the panel edits: below the title (`##` and deeper), and only those the server finds
- * by their name, which is the first heading with it. A `## Documentos` under `# Documentos` (a module
- * named like one of its sections) is not one of them: the server would write under the title.
+ * by their name: among the headings with that name, the shallowest one, first in the note. A nested
+ * `### Pruebas` is not editable on its own while a `## Pruebas` exists.
  * @param {string} body
  */
 export function editableSections(body) {
-  const seen = new Set();
-  return bodySections(body).filter((section) => {
+  const sections = bodySections(body).filter((section) => section.level >= 2);
+  return sections.filter((section) => {
     const key = normalizeTitle(section.title);
-    const first = !seen.has(key);
-    seen.add(key);
-    return first && section.level >= 2;
+    const found = sections.filter((other) => normalizeTitle(other.title) === key).sort((a, b) => a.level - b.level)[0];
+    return found === section;
   });
 }
 

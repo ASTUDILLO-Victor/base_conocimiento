@@ -76,9 +76,16 @@ export function listSections(body: string): Section[] {
   return sections;
 }
 
+/**
+ * The section a name refers to: never the title of the note (level 1), and the shallowest heading with
+ * that name, first in the note among those, so a `### Pruebas` nested somewhere does not catch the text
+ * meant for `## Pruebas`.
+ */
 function findSection(body: string, title: string): Section | undefined {
   const wanted = normalizeTitle(title);
-  return listSections(body).find((section) => normalizeTitle(section.title) === wanted);
+  return listSections(body)
+    .filter((section) => section.level > 1 && normalizeTitle(section.title) === wanted)
+    .sort((a, b) => a.level - b.level)[0];
 }
 
 export function getSection(body: string, title: string): string | undefined {
@@ -97,19 +104,17 @@ function ownContentEnd(section: Section, body: string): number {
   return child ? child.line : section.end;
 }
 
+/**
+ * Puts `content` as the whole own content of the section (its subsections stay). Only the lines of
+ * that section change: blank lines elsewhere, such as inside a code block of another section, are kept.
+ */
 export function replaceSection(body: string, title: string, content: string): string {
   const section = findSection(body, title);
   if (!section) return appendNewSection(body, title, content);
   const lines = body.split('\n');
   const end = ownContentEnd(section, body);
-  const replacement = ['', content.trim(), ''];
-  lines.splice(section.line + 1, end - section.line - 1, ...replacement);
-  return (
-    lines
-      .join('\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim() + '\n'
-  );
+  lines.splice(section.line + 1, end - section.line - 1, ...withBlankLines(content));
+  return `${lines.join('\n').trim()}\n`;
 }
 
 export function appendToSection(body: string, title: string, content: string): string {
@@ -122,17 +127,18 @@ export function appendToSection(body: string, title: string, content: string): s
     .join('\n')
     .trim();
   const merged = isPlaceholder(existing) ? content.trim() : `${existing}\n\n${content.trim()}`;
-  lines.splice(section.line + 1, end - section.line - 1, '', merged, '');
-  return (
-    lines
-      .join('\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim() + '\n'
-  );
+  lines.splice(section.line + 1, end - section.line - 1, ...withBlankLines(merged));
+  return `${lines.join('\n').trim()}\n`;
+}
+
+/** The lines that go between a heading and the next one: the text with a blank line on each side, or one blank line when there is no text. */
+function withBlankLines(content: string): string[] {
+  const text = content.trim();
+  return text ? ['', text, ''] : [''];
 }
 
 function appendNewSection(body: string, title: string, content: string): string {
-  return `${body.trim()}\n\n## ${title.trim()}\n\n${content.trim()}\n`;
+  return `${[body.trim(), `## ${title.trim()}`, content.trim()].filter(Boolean).join('\n\n')}\n`;
 }
 
 export const PLACEHOLDER = '_Pendiente._';
