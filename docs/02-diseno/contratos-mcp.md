@@ -88,8 +88,12 @@ Salida de escritura: `id, ruta, version, commit, similar[]`.
 
 **Campos protegidos**: `id`, `tipo`, `proyecto`, `origen`, `creado`, `creado_por` y `engram_*` no
 cambian con `update_entry`; tampoco los que mantiene el servidor (`actualizado`, `actualizado_por`,
-`verificado_por`, `fecha_verificacion`, `aliases`). `verificacion: verificado` solo lo fija un revisor,
-y el servidor escribe `verificado_por` y `fecha_verificacion`.
+`verificado_por`, `fecha_verificacion`, `aliases`) ni `opcion`. `verificacion: verificado` solo lo fija un revisor,
+y el servidor escribe `verificado_por` y `fecha_verificacion`. Los campos que enlazan entradas no se
+escriben como texto libre con `set_field`: `titulo` va por propuesta de renombre y `modulo` por
+propuesta de mover (`proponer_mover`); `afecta`, `relacionados` y `reemplaza` aceptan solo una lista
+de enlaces, y cada uno pasa por las comprobaciones de `add_relation` (que la entrada exista, que el
+usuario pueda verla) y queda en la forma canónica. Así se quita una relación: con la lista sin ella.
 
 ## 5. Cambios sensibles → `propose_change`
 

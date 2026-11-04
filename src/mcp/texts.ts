@@ -30,4 +30,6 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
     'Pida al administrador que agregue la URL del repositorio a la ficha de su proyecto; mientras tanto no registre lo resuelto con create_entry en otro proyecto.',
   pedir_acceso: 'Pida al administrador acceso al proyecto de este repositorio; mientras tanto no registre lo resuelto con create_entry en otro proyecto.',
   rechazar_y_proponer: 'Rechace esta propuesta con review_proposal y pida una nueva sobre la versión actual de la entrada.',
+  proponer_mover: 'Use propose_change con tipo_cambio=mover y el módulo de destino en destino_modulo.',
+  usar_relacion: 'Use la operación add_relation de update_entry, con el campo y el ID de destino en destino_id.',
 };

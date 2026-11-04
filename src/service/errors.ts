@@ -43,6 +43,10 @@ export const SUGGESTIONS = [
   'registrar_repositorio',
   /** The repository's project exists but the user has no access to it: an administrator has to grant it. */
   'pedir_acceso',
+  /** The module of an entry changes only through a move proposal. */
+  'proponer_mover',
+  /** The field links other entries: add the relation by ID instead of writing the field. */
+  'usar_relacion',
 ] as const;
 
 export type Suggestion = (typeof SUGGESTIONS)[number];

@@ -100,6 +100,38 @@ test('el estado de un cambio o una decisión lo declara quien registra; sin él,
   });
 });
 
+test('set_field comprueba los enlaces de afecta, relacionados y reemplaza como add_relation, y el módulo solo cambia por propuesta de mover', async () => {
+  const fixVersion = await versionOf(ids['fix']!);
+  const update = (campo: string, valor: string | string[] | null) =>
+    fx.service.update(dev, { id: ids['fix']!, expected_version: fixVersion, operaciones: [{ op: 'set_field', campo, valor }] });
+  await assert.rejects(update('relacionados', 'texto'), { code: 'INVALID_ARGUMENT', suggestion: 'usar_relacion' });
+  await assert.rejects(update('afecta', ['[[MOD-ERP-NOEXISTE]]']), { code: 'NOT_FOUND' });
+  await assert.rejects(update('afecta', ['texto suelto']), { code: 'NOT_FOUND' });
+  await assert.rejects(
+    fx.service.update(dev, {
+      id: ids['option']!,
+      expected_version: await versionOf(ids['option']!),
+      operaciones: [{ op: 'set_field', campo: 'modulo', valor: '[[MOD-ERP-CXC]]' }],
+    }),
+    { code: 'SENSITIVE_CHANGE', suggestion: 'proponer_mover' },
+  );
+  assert.equal(await versionOf(ids['fix']!), fixVersion, 'nada se escribió');
+
+  await update('afecta', ['[[mod-erp-cxc]]', `[[${ids['option']}|Anticipos]]`]);
+  assert.deepEqual(
+    (await fx.service.get(dev, { id: ids['fix']! })).frontmatter['afecta'],
+    ['[[MOD-ERP-CXC|Cuentas por Cobrar]]', `[[${ids['option']}|Registro de anticipos]]`],
+    'los enlaces quedan en la forma canónica, como los escribe add_relation',
+  );
+  // A bare ID is a link too; this leaves the fix as it was created, for the tests that follow.
+  await fx.service.update(dev, {
+    id: ids['fix']!,
+    expected_version: await versionOf(ids['fix']!),
+    operaciones: [{ op: 'set_field', campo: 'afecta', valor: [ids['option']!] }],
+  });
+  assert.deepEqual((await fx.service.get(dev, { id: ids['fix']! })).frontmatter['afecta'], [`[[${ids['option']}|Registro de anticipos]]`]);
+});
+
 test('el historial de una entrada filtra por autor y devuelve el diff entre dos commits, acotado', async () => {
   await fx.service.update(reviewer, {
     id: ids['module']!,

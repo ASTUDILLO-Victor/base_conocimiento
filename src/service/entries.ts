@@ -490,9 +490,25 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
     switch (operation.op) {
       case 'set_field': {
         const { campo, valor } = operation;
-        if (isProtectedField(campo) || MANAGED_FIELDS.has(campo)) throw new KbError('INVALID_ARGUMENT', `El campo "${campo}" no se puede modificar`);
+        if (isProtectedField(campo) || MANAGED_FIELDS.has(campo) || campo === 'opcion') {
+          throw new KbError('INVALID_ARGUMENT', `El campo "${campo}" no se puede modificar`);
+        }
         if (campo === 'titulo')
           throw new KbError('SENSITIVE_CHANGE', 'Cambiar el título es un cambio sensible: necesita una propuesta de renombre', undefined, 'proponer_renombrar');
+        if (campo === 'modulo')
+          throw new KbError('SENSITIVE_CHANGE', 'Cambiar el módulo es un cambio sensible: necesita una propuesta de mover', undefined, 'proponer_mover');
+        // A list of links gets the checks of add_relation (existence, access, canonical form); this is how a relation is removed.
+        if (RELATION_FIELDS.has(campo) && valor !== null) {
+          if (!Array.isArray(valor)) {
+            throw new KbError('INVALID_ARGUMENT', `El campo "${campo}" es una lista de enlaces a entradas`, undefined, 'usar_relacion');
+          }
+          frontmatter[campo] = valor.map((value) => {
+            const id = ctx.deps.index.resolveLink(linkTarget(value) ?? value);
+            if (!id) throw new KbError('NOT_FOUND', `No existe la entrada enlazada en "${campo}": ${value}`);
+            return linkTo(ctx, actor, id);
+          });
+          break;
+        }
         if (campo === 'verificacion') {
           requireRole(actor, 'revisor');
           if (valor === 'verificado') {
