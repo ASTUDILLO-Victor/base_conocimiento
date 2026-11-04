@@ -3,6 +3,8 @@ import { OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
 import type { RequestHandler } from 'express';
 import type { Actor } from '../access/roles.ts';
 import { UserStore, type PublicUser } from '../access/users.ts';
+import type { KnowledgeService } from '../service/knowledge-service.ts';
+import { rejectedTokens } from './middleware.ts';
 
 /** Who calls with a token: the MCP endpoint serves agents; the panel, people (ADR-005, ADR-015). */
 const CHANNELS = {
@@ -42,6 +44,18 @@ export function actorFromAuth(auth: { extra?: Record<string, unknown> } | undefi
   if (!user) return undefined;
   const { client, agent } = CHANNELS[channel];
   return UserStore.toActor(user, true, client, agent);
+}
+
+/** Counts and audits the tokens a channel rejects, and tells the console once per address and minute. */
+export function watchRejectedTokens(service: KnowledgeService, channel: TokenChannel): RequestHandler {
+  return rejectedTokens((address) => {
+    service
+      .noteRejectedToken(address, CHANNELS[channel].client)
+      .then(({ count, audited }) => {
+        if (audited) console.error(`[kb] token rechazado desde ${address} (${count} en la última hora)`);
+      })
+      .catch((error: unknown) => console.error('[kb] auditoría de tokens rechazados:', error));
+  });
 }
 
 /** After the token check, the panel admits administrators only; their actor goes in `res.locals.actor`. */

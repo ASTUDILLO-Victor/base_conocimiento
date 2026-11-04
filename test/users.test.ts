@@ -343,3 +343,20 @@ test('un usuarios.json con registros ilegibles los conserva sin cargarlos, y uno
   assert.deepEqual(fx.users.problems(), []);
   assert.equal(fx.users.find('cata')?.name, 'Cata');
 });
+
+test('los tokens que vencen en menos de 14 días se listan con nombre, y el estado del vault los avisa', async () => {
+  await fx.service.createUser(ADMIN, { user: 'eli', name: 'Eli', email: 'eli@test.local', role: 'lector', projects: ['*'], validDays: 5 });
+  const soon = fx.users.expiringSoon();
+  assert.deepEqual(
+    soon.map((user) => user.user),
+    ['eli'],
+    'los de 30 días no',
+  );
+  assert.equal('tokenSha256' in (soon[0] ?? {}), false);
+  const { avisos } = fx.service.status();
+  assert.ok(
+    avisos.some((aviso) => /1 token\(s\) vencen en menos de 14 días: eli \(\d{4}-\d{2}-\d{2}\)/.test(aviso)),
+    JSON.stringify(avisos),
+  );
+  assert.ok(fx.service.probe().avisos.includes('tokens_por_vencer'));
+});

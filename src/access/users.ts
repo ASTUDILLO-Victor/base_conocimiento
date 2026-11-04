@@ -230,6 +230,12 @@ export class UserStore {
     return this.users.map(toPublic);
   }
 
+  /** Active users whose token expires within `days`: the administrator renews them before anyone is cut off. */
+  expiringSoon(days = 14, now = new Date()): PublicUser[] {
+    const limit = now.getTime() + days * 86_400_000;
+    return this.users.filter((record) => record.active && Date.parse(record.expires) > now.getTime() && Date.parse(record.expires) <= limit).map(toPublic);
+  }
+
   find(user: string): UserRecord | undefined {
     return this.users.find((record) => record.user === user && record.active);
   }

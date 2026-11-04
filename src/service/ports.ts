@@ -46,4 +46,4 @@ export type IndexPort = Pick<
 export type AuditPort = Pick<AuditLog, 'record' | 'verify' | 'months' | 'read' | 'problems' | 'warnings' | 'flush'>;
 
 /** Users and token hashes kept outside the vault: what the user use cases read and change. */
-export type UserPort = Pick<UserStore, 'refresh' | 'list' | 'create' | 'update' | 'renew' | 'revoke' | 'problems' | 'warnings'>;
+export type UserPort = Pick<UserStore, 'refresh' | 'list' | 'expiringSoon' | 'create' | 'update' | 'renew' | 'revoke' | 'problems' | 'warnings'>;

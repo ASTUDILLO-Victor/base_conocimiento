@@ -3,7 +3,7 @@ import type { Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
 import type { Entry } from '../knowledge/types.ts';
 import type { LoadProblem } from '../vault/repository.ts';
-import { issuesFor, requireRole, type ServiceContext } from './context.ts';
+import { issuesFor, now, requireRole, type ServiceContext } from './context.ts';
 import { trackOperation } from './tracking.ts';
 
 /** What the server is serving right now. */
@@ -48,9 +48,22 @@ function pendingProposals(entries: Entry[]): string[] {
   return entries.filter((entry) => entry.type === 'propuesta' && entry.frontmatter['estado_propuesta'] === 'pendiente').map((entry) => entry.id);
 }
 
+/** Days before a token expires from which the server warns: time enough to hand a new one in person. */
+export const TOKEN_NOTICE_DAYS = 14;
+
+/** The tokens about to expire, named: the administrator renews them before anyone is cut off. */
+function expiringTokens(ctx: ServiceContext): string | undefined {
+  const soon = ctx.deps.users.expiringSoon(TOKEN_NOTICE_DAYS, now(ctx));
+  if (!soon.length) return undefined;
+  const named = soon.map((user) => `${user.user} (${user.expires.slice(0, 10)})`).join(', ');
+  return `${soon.length} token(s) vencen en menos de ${TOKEN_NOTICE_DAYS} días: ${named}`;
+}
+
 /** Reads only the in-memory state, so a health probe can call it on every request. */
 export function status(ctx: ServiceContext): VaultStatus {
   const { state, deps } = ctx;
+  const expiring = expiringTokens(ctx);
+  const rejected = ctx.rejected.recent(now(ctx).getTime());
   return {
     served_commit: state.head,
     entradas: deps.index.size(),
@@ -62,13 +75,19 @@ export function status(ctx: ServiceContext): VaultStatus {
       ...deps.audit.problems(),
       ...deps.users.problems(),
     ],
-    avisos: [...deps.audit.warnings(), ...deps.users.warnings()],
+    avisos: [
+      ...deps.audit.warnings(),
+      ...deps.users.warnings(),
+      ...(expiring ? [expiring] : []),
+      ...(rejected ? [`${rejected} token(s) rechazados en la última hora (la auditoría dice desde dónde)`] : []),
+    ],
   };
 }
 
 /** The same facts as `status()`, as codes: the probe answers without a token and must not describe the vault. */
 export function probe(ctx: ServiceContext): Probe {
   const { state, deps } = ctx;
+  const at = now(ctx);
   const problemas = [
     ...(state.vaultProblem ? ['vault_bloqueado'] : []),
     ...(state.syncError ? ['sincronizacion_fallida'] : []),
@@ -78,6 +97,8 @@ export function probe(ctx: ServiceContext): Probe {
   const avisos = [
     ...(deps.audit.warnings().length ? ['auditoria_lineas_ilegibles'] : []),
     ...(deps.users.warnings().length ? ['usuarios_registros_ilegibles'] : []),
+    ...(deps.users.expiringSoon(TOKEN_NOTICE_DAYS, at).length ? ['tokens_por_vencer'] : []),
+    ...(ctx.rejected.recent(at.getTime()) ? ['tokens_rechazados'] : []),
   ];
   return { ok: problemas.length === 0, ...(state.lastSync ? { ultima_sincronizacion: state.lastSync } : {}), problemas, avisos };
 }

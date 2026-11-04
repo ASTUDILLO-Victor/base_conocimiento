@@ -8,7 +8,7 @@ import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../../knowledge/types.ts';
 import { createEntryInput, proposeInput, restoreInput, reviewInput, updateEntryInput } from '../../mcp/schemas.ts';
 import { KbError } from '../../service/errors.ts';
 import type { KnowledgeService } from '../../service/knowledge-service.ts';
-import { requirePanelAdmin } from '../auth.ts';
+import { requirePanelAdmin, watchRejectedTokens } from '../auth.ts';
 import { apiNotFound } from '../errors.ts';
 import { LIMITED, panelGate, panelRequestContext, rateLimit } from '../middleware.ts';
 import {
@@ -44,6 +44,7 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
       (req) => req.ip ?? 'desconocido',
       () => ({ ok: false, error: { code: 'RATE_LIMITED', message: LIMITED } }),
     ),
+    watchRejectedTokens(service, 'panel'),
     requireBearerAuth({ verifier }),
     requirePanelAdmin,
     panelRequestContext,

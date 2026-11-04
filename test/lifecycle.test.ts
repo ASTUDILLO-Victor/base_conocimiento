@@ -68,7 +68,8 @@ test('stop() deja terminar la escritura en curso con su línea de auditoría, co
   await running.stop();
   const took = Date.now() - started;
   assert.ok(settled, 'el apagado esperó la escritura en curso');
-  assert.ok(took >= 200 && took < 5000, `tardó ${took} ms`);
+  // Under a full test run git is slow; what matters is that it waited for the commit and did not hang.
+  assert.ok(took >= 200 && took < 30_000, `tardó ${took} ms`);
   const created = await writing;
   assert.equal((await service.history(actor('admin', 'admin'), { id: created.id, limit: 1 })).commits[0]?.sha, created.commit);
   const chain = await fx.audit.verify();

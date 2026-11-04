@@ -44,6 +44,21 @@ export function rateLimit(perMinute: number, keyOf: (req: Request) => string, li
   };
 }
 
+/**
+ * Watches for a 401 of a request that brought a token: a guess, or a token that expired. A probe or a
+ * browser that brings none is not an attempt. The verifier cannot see the address; the response can.
+ */
+export function rejectedTokens(note: (address: string) => void): RequestHandler {
+  return (req, res, next) => {
+    if (req.headers.authorization) {
+      res.on('finish', () => {
+        if (res.statusCode === 401) note(req.ip ?? 'desconocido');
+      });
+    }
+    next();
+  };
+}
+
 export const baseHeaders: RequestHandler = (_req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
   next();

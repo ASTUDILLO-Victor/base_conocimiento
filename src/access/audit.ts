@@ -16,6 +16,8 @@ export interface AuditEvent {
   code?: string;
   commit?: string;
   served?: string;
+  /** Where a rejected token came from: the one fact the administrator can act on. */
+  address?: string;
 }
 
 export interface AuditFilter {

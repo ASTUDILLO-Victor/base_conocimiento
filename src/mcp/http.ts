@@ -3,7 +3,7 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
 import type { RequestHandler } from 'express';
 import type { KbConfig } from '../config.ts';
-import { actorFromAuth } from '../http/auth.ts';
+import { actorFromAuth, watchRejectedTokens } from '../http/auth.ts';
 import { rateLimit } from '../http/middleware.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { buildMcpServer } from './tools.ts';
@@ -24,6 +24,7 @@ export function createMcpRoute(service: KnowledgeService, verifier: OAuthTokenVe
   return [
     // Before authentication, per address: bounds token guessing. After it, per user: fair use.
     rateLimit(config.limits.requestsPerMinutePerIp, (req) => req.ip ?? 'desconocido'),
+    watchRejectedTokens(service, 'mcp'),
     requireBearerAuth({ verifier }),
     rateLimit(config.limits.requestsPerMinute, (req) => req.auth?.clientId ?? req.ip ?? 'anonimo'),
     (req, res, next) => {

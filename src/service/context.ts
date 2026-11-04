@@ -13,6 +13,7 @@ import { relativePathIssues } from '../vault/paths.ts';
 import { toEntry, type LoadProblem } from '../vault/repository.ts';
 import { KbError, type Suggestion } from './errors.ts';
 import type { AuditPort, GitPort, IndexPort, UserPort, VaultPort } from './ports.ts';
+import { RejectedTokens } from './rejected-tokens.ts';
 import { currentRequestId } from './request-context.ts';
 
 export interface ServiceDeps {
@@ -74,16 +75,17 @@ export class Inflight {
   }
 }
 
-/** Shared by every use case: the adapters, the write lock, the operations in flight and the served state. */
+/** Shared by every use case: the adapters, the write lock, the operations in flight, the rejected tokens and the served state. */
 export interface ServiceContext {
   readonly deps: ServiceDeps;
   readonly mutex: Mutex;
   readonly inflight: Inflight;
+  readonly rejected: RejectedTokens;
   readonly state: ServiceState;
 }
 
 export function createContext(deps: ServiceDeps): ServiceContext {
-  return { deps, mutex: new Mutex(), inflight: new Inflight(), state: { head: '', problems: [] } };
+  return { deps, mutex: new Mutex(), inflight: new Inflight(), rejected: new RejectedTokens(), state: { head: '', problems: [] } };
 }
 
 export function now(ctx: ServiceContext): Date {

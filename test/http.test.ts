@@ -185,7 +185,9 @@ test('con "tls", el servidor atiende por HTTPS con el certificado configurado', 
         }).on('error', reject);
       });
       assert.equal(health.status, 200);
-      assert.equal((JSON.parse(health.body) as { ok: boolean }).ok, true);
+      const probe = JSON.parse(health.body) as { ok: boolean; avisos: string[] };
+      assert.equal(probe.ok, true);
+      assert.ok(probe.avisos.includes('certificado_por_vencer'), 'un certificado de un día está por vencer');
     } finally {
       await new Promise<void>((resolve) => secure.close(() => resolve()));
     }
@@ -357,7 +359,8 @@ test('/healthz responde sin token y sin datos del vault: si funciona y cuándo s
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const body = (await response.json()) as Record<string, unknown>;
   assert.deepEqual(Object.keys(body).sort(), ['avisos', 'ok', 'problemas', 'ultima_sincronizacion']);
-  assert.deepEqual([body['ok'], body['problemas'], body['avisos']], [true, [], []]);
+  assert.deepEqual([body['ok'], body['problemas']], [true, []]);
+  assert.ok(Array.isArray(body['avisos']), 'los avisos no bajan ok (las pruebas anteriores ya rechazaron tokens)');
   assert.equal(body['ultima_sincronizacion'], fx.service.status().ultima_sincronizacion);
 
   // A merge left half done: the next check for manual edits notices it, and the probe says so without describing the vault.
@@ -375,6 +378,26 @@ test('/healthz responde sin token y sin datos del vault: si funciona y cuándo s
   }
   await fx.service.pendingManualChanges();
   assert.equal((await fetch(new URL('/healthz', url))).status, 200);
+});
+
+test('un token rechazado se cuenta y se audita una vez por dirección y minuto, con la dirección; una solicitud sin token no es un intento', async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const attempts = async () => (await fx.audit.read(month, { tool: 'autenticar', limit: 1000 })).records;
+  const before = (await attempts()).length;
+  for (let i = 0; i < 2; i++) assert.equal((await raw(url, { headers: { authorization: 'Bearer kb_no-es-un-token' } })).status, 401);
+  const after = await attempts();
+  assert.ok(after.length >= 1 && after.length <= before + 1, `una línea por dirección y minuto: ${before} → ${after.length}`);
+  const line = after[0]!;
+  assert.deepEqual(
+    [line.user, line.role, line.authenticated, line.client, line.code, line.address],
+    ['desconocido', '', false, 'http', 'TOKEN_RECHAZADO', '127.0.0.1'],
+  );
+
+  assert.equal((await raw(url)).status, 401, 'sin cabecera también es 401');
+  assert.equal((await attempts()).length, after.length, 'pero no es un intento');
+  const probe = (await (await fetch(new URL('/healthz', url))).json()) as { avisos: string[] };
+  assert.ok(probe.avisos.includes('tokens_rechazados'));
+  assert.ok(fx.service.status().avisos.some((aviso) => /token\(s\) rechazados en la última hora/.test(aviso)));
 });
 
 test('create_entry por MCP exige el repositorio en que trabaja el agente y rechaza uno que ningún proyecto declara', async () => {

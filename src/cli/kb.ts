@@ -8,6 +8,7 @@ import { UserStore, type NewUser } from '../access/users.ts';
 import { defaultConfigDir, loadConfig, readConfigFile, resolveConfig, type KbConfig } from '../config.ts';
 import { panelExposureIssue } from '../http/app.ts';
 import { onShutdownSignal, startServer } from '../http/lifecycle.ts';
+import { certificateWarning, readCertificate } from '../http/warnings.ts';
 import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
 import { KnowledgeService } from '../service/knowledge-service.ts';
@@ -72,10 +73,11 @@ async function openService(config: KbConfig, users?: UserStore, options: { sync?
   });
   const { entries, problems, vaultProblem, temporariesRemoved } = await service.start(options);
   console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);
-  if (vaultProblem) console.error(`[kb] ADVERTENCIA: el vault no admite escrituras hasta que alguien lo arregle: ${vaultProblem.detail}`);
   if (temporariesRemoved) console.error(`[kb] ${temporariesRemoved} archivo(s) temporal(es) de escrituras cortadas eliminados`);
-  for (const warning of audit.warnings()) console.error(`[kb] ADVERTENCIA: ${warning}`);
-  for (const problem of audit.problems()) console.error(`[kb] PROBLEMA: ${problem}`);
+  // The same facts /healthz and the panel show, for whoever started the process.
+  const { problemas, avisos } = service.status();
+  for (const aviso of avisos) console.error(`[kb] AVISO: ${aviso}`);
+  for (const problem of problemas) console.error(`[kb] PROBLEMA: ${problem}`);
   if (options.sync === false && !vaultProblem) {
     const pending = await service.pendingManualChanges();
     if (pending.paths.length)
@@ -87,7 +89,6 @@ async function openService(config: KbConfig, users?: UserStore, options: { sync?
 async function openUsers(config: KbConfig): Promise<UserStore> {
   const users = new UserStore(config.configDir);
   await users.load();
-  for (const warning of users.warnings()) console.error(`[kb] ADVERTENCIA: ${warning}`);
   return users;
 }
 
@@ -303,6 +304,8 @@ async function main(): Promise<number> {
       console.error('[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost; use un proxy HTTPS o configure "tls".');
     }
     if (running.panelUrl) console.error(`[kb] Panel de administración en ${running.panelUrl}`);
+    const certificate = certificateWarning(readCertificate(config));
+    if (certificate) console.error(`[kb] AVISO: ${certificate}`);
     console.error('[kb] Ctrl+C apaga el servidor en orden: termina la escritura en curso y cierra las conexiones.');
     // The process ends with the first signal: the operation in flight finishes, then the listeners go.
     await new Promise<void>((resolve) => {

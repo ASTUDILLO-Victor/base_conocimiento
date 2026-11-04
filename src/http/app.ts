@@ -13,6 +13,7 @@ import { createAdminStatic } from './admin/static.ts';
 import { createTokenVerifier } from './auth.ts';
 import { apiErrorHandler, apiNotFound } from './errors.ts';
 import { baseHeaders, errorHandler, markPanelRequest, panelGate } from './middleware.ts';
+import { certificateWarning, readCertificate } from './warnings.ts';
 
 /** The HTTP server: the health probe, the MCP endpoint and, when enabled, the administration panel (ADR-015). */
 
@@ -78,9 +79,11 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
 
   const verifier = createTokenVerifier(users);
   // No token and no vault data: the probe learns whether the server works (503 when it does not) and why, as codes.
+  const certificate = readCertificate(config);
   app.get('/healthz', (_req, res) => {
     const probe = service.probe();
-    res.status(probe.ok ? 200 : 503).json(probe);
+    const avisos = [...probe.avisos, ...(certificateWarning(certificate) ? ['certificado_por_vencer'] : [])];
+    res.status(probe.ok ? 200 : 503).json({ ...probe, avisos });
   });
   app.all('/mcp', ...createMcpRoute(service, verifier, config));
   if (config.admin.enabled) {

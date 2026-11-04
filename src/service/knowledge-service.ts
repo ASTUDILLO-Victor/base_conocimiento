@@ -7,6 +7,7 @@ import * as entries from './entries.ts';
 import * as health from './health.ts';
 import * as projects from './projects.ts';
 import * as proposals from './proposals.ts';
+import { noteRejectedToken } from './rejected-tokens.ts';
 import * as sync from './sync.ts';
 import * as users from './users.ts';
 
@@ -77,6 +78,11 @@ export class KnowledgeService {
   /** For `/healthz`: whether the server works, as codes, without describing the vault. */
   probe() {
     return health.probe(this.ctx);
+  }
+
+  /** A token the HTTP layer rejected: counted per address and audited once per address and minute. */
+  noteRejectedToken(address: string, client: string) {
+    return noteRejectedToken(this.ctx, address, client);
   }
 
   auditVault(actor: Actor) {
