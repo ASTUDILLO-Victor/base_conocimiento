@@ -73,6 +73,33 @@ test('validate_entry revisa una entrada existente o un borrador sin escribir nad
   assert.equal(await fx.git.head(), head);
 });
 
+test('el estado de un cambio o una decisión lo declara quien registra; sin él, el panel y la CLI lo dan por resuelto o aceptada', async () => {
+  const pending = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'fix',
+    titulo: 'Cobro aplicado a una factura cerrada',
+    afecta: [ids['option']!],
+    estado: 'en-analisis',
+  });
+  assert.equal((await fx.service.get(dev, { id: pending.id })).frontmatter['estado_cambio'], 'en-analisis');
+  const proposed = await fx.service.create(dev, { project: 'ERP', tipo: 'decision', titulo: 'Cobros solo por el servicio de caja', estado: 'propuesta' });
+  assert.equal((await fx.service.get(dev, { id: proposed.id })).frontmatter['estado_decision'], 'propuesta');
+  assert.equal(
+    (await fx.service.get(dev, { id: ids['fix']! })).frontmatter['estado_cambio'],
+    'resuelto',
+    'sin estado, la omisión del servicio sigue para el panel y la CLI',
+  );
+
+  await assert.rejects(
+    fx.service.create(dev, { project: 'ERP', tipo: 'fix', titulo: 'Cobro con estado fuera del vocabulario', afecta: [ids['option']!], estado: 'listo' }),
+    { code: 'VALIDATION_FAILED' },
+  );
+  await assert.rejects(fx.service.create(dev, { project: 'ERP', tipo: 'modulo', titulo: 'Tesorería', campos: { codigo_modulo: 'TES' }, estado: 'resuelto' }), {
+    code: 'INVALID_ARGUMENT',
+    message: 'Las entradas de tipo modulo no tienen estado',
+  });
+});
+
 test('el historial de una entrada filtra por autor y devuelve el diff entre dos commits, acotado', async () => {
   await fx.service.update(reviewer, {
     id: ids['module']!,

@@ -181,6 +181,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         description: [
           'Registra conocimiento nuevo en un proyecto: fix resuelto, funcionalidad, opción nueva, decisión, conocimiento (hallazgo, patrón, convención), módulo, opción o arquitectura.',
           'Se publica al instante con verificacion=pendiente.',
+          'En "estado" diga el estado real: un fix sin commit o sin probar es en-analisis, no resuelto.',
           'En "repositorio" pase la URL del remoto git del repositorio en que trabaja (git remote get-url origin): el servidor rechaza el registro si ese repositorio no es del proyecto indicado. Obtenga el código del proyecto con get_project y esa URL; no lo deduzca del nombre del repositorio.',
           `Pase el contenido en "secciones" usando los títulos del tipo: ${SECTION_GUIDE}.`,
           'Fixes y funcionalidades requieren "afecta" con al menos un módulo u opción (IDs).',

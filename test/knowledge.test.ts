@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { codeSlug, deterministicSuffix, isValidId, recordId, slugify, typeFromId } from '../src/knowledge/ids.ts';
 import { appendToSection, extractLinks, getSection, parseNote, relink, replaceSection, serializeNote, NoteFormatError } from '../src/knowledge/note.ts';
 import { scanSecrets } from '../src/knowledge/secrets.ts';
 import { classifyChange } from '../src/knowledge/sensitivity.ts';
 import { buildBody } from '../src/knowledge/templates.ts';
+import { CHANGE_STATES, DECISION_STATES } from '../src/knowledge/types.ts';
 import { validateFrontmatter, validateNote } from '../src/knowledge/validation.ts';
 
 const validFix = {
@@ -33,6 +35,17 @@ test('los IDs de registro siguen prefijo-proyecto-fecha-sufijo', () => {
   assert.equal(typeFromId(id), 'fix');
   assert.ok(!isValidId('FIX-ERP-2026-1'));
   assert.equal(deterministicSuffix('maquina:42'), deterministicSuffix('maquina:42'));
+});
+
+test('los estados que el servidor ofrece al agente son los del esquema', async () => {
+  type Rule = { if?: { properties?: { tipo?: { const?: string } } }; then?: { properties?: Record<string, { enum?: string[] }> } };
+  const schema = JSON.parse(await readFile(new URL('../policy/frontmatter.schema.json', import.meta.url), 'utf8')) as {
+    allOf: Rule[];
+    $defs: { estadoCambio: { enum: string[] } };
+  };
+  assert.deepEqual([...CHANGE_STATES], schema.$defs.estadoCambio.enum);
+  const decision = schema.allOf.find((rule) => rule.if?.properties?.tipo?.const === 'decision');
+  assert.deepEqual([...DECISION_STATES], decision?.then?.properties?.['estado_decision']?.enum);
 });
 
 test('los slugs quitan acentos y caracteres especiales', () => {

@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../knowledge/types.ts';
+import { AGENT_CREATABLE_TYPES, CHANGE_STATES, DECISION_STATES, ENTRY_TYPES, STATE_FIELD } from '../knowledge/types.ts';
 
 /** The argument primitives the MCP tools and the administration API both validate. */
 
@@ -36,14 +36,35 @@ export const createEntryInput = z.object({
   allow_similar: z.boolean().optional(),
 });
 
-/** The agent always writes from a repository: the server checks that it belongs to the project. The panel picks the project by hand. */
-export const createEntryToolInput = createEntryInput.extend({
-  repositorio: z
-    .string()
-    .min(5)
-    .max(300)
-    .describe('URL del remoto git del repositorio en que trabaja: la que da `git remote get-url origin` (si incluye un token, quítelo)'),
-});
+/**
+ * The agent always writes from a repository (the server checks that it belongs to the project) and
+ * states how far a change or a decision got: without that, the server would record every fix as
+ * resolved. The panel picks the project by hand and does not create changes.
+ */
+export const createEntryToolInput = createEntryInput
+  .extend({
+    repositorio: z
+      .string()
+      .min(5)
+      .max(300)
+      .describe('URL del remoto git del repositorio en que trabaja: la que da `git remote get-url origin` (si incluye un token, quítelo)'),
+    estado: z
+      .enum([...CHANGE_STATES, ...DECISION_STATES])
+      .optional()
+      .describe(
+        'Estado real de lo que registra; obligatorio en fix, funcionalidad y decisión. Fix o funcionalidad: reportado (sin arreglo), en-analisis (en curso, sin commit o sin probar), resuelto (con commit y pruebas), verificado (confirmado por QA o por el usuario) o descartado. Decisión: propuesta, aceptada, reemplazada o rechazada.',
+      ),
+  })
+  .superRefine((input, ctx) => {
+    const field = STATE_FIELD[input.tipo];
+    if (!field) return;
+    const allowed: readonly string[] = field === 'estado_cambio' ? CHANGE_STATES : DECISION_STATES;
+    if (input.estado === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['estado'], message: `Indique estado (${allowed.join(', ')}): el estado real de lo que registra` });
+    } else if (!allowed.includes(input.estado)) {
+      ctx.addIssue({ code: 'custom', path: ['estado'], message: `Para ${input.tipo}, estado debe ser ${allowed.join(', ')}` });
+    }
+  });
 
 export const updateEntryInput = z.object({
   id: entryId,

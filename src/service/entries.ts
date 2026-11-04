@@ -4,7 +4,7 @@ import { appendToSection, getSection, linkTarget, listSections, parseNote, repla
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { stripAccents } from '../knowledge/text.ts';
 import { buildBody } from '../knowledge/templates.ts';
-import { CHANGE_TYPES, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
+import { CHANGE_TYPES, STATE_FIELD, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
 import { moduleViews } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
@@ -54,6 +54,8 @@ export interface CreateInput {
   allow_similar?: boolean;
   /** The git remote the writer works in; when present it must be one of the project's repositories. */
   repositorio?: string;
+  /** How far a change or a decision got, as the writer knows it; without it the server records a change as resolved. */
+  estado?: string;
 }
 
 export interface UpdateInput {
@@ -397,6 +399,11 @@ export function createEntry(ctx: ServiceContext, actor: Actor, input: CreateInpu
       if (RELATION_FIELDS.has(field)) {
         throw new KbError('INVALID_ARGUMENT', `Use el parámetro "${field}" (con IDs) en lugar de campos.${field}`);
       }
+    }
+    if (input.estado !== undefined) {
+      const stateField = STATE_FIELD[input.tipo];
+      if (!stateField) throw new KbError('INVALID_ARGUMENT', `Las entradas de tipo ${input.tipo} no tienen estado`);
+      fields[stateField] = input.estado;
     }
     for (const text of Object.values(input.secciones ?? {})) assertSize(ctx, text, 'Una sección');
 

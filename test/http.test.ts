@@ -228,6 +228,7 @@ test('un desarrollador registra un fix por MCP y otro lo encuentra', async () =>
         tipo: 'fix',
         titulo: 'Depreciación mensual calculada dos veces',
         afecta: ['MOD-ERP-AFI'],
+        estado: 'resuelto',
         secciones: {
           Problema: 'El proceso de depreciación se ejecutaba dos veces en el cierre.',
           'Solución aplicada': 'Se bloquea la segunda ejecución del mismo período.',
@@ -371,6 +372,29 @@ test('create_entry por MCP exige el repositorio en que trabaja el agente y recha
   assert.equal(unknown.error?.code, 'NOT_FOUND');
   assert.equal(unknown.error?.sugerencia, 'registrar_repositorio');
   assert.match(String(unknown.error?.pista), /administrador/);
+});
+
+test('create_entry por MCP exige el estado real de un fix o una decisión, en el vocabulario de su tipo', async () => {
+  const dev = await connect(tokens['dev']!);
+  const draft = { project: 'ERP', repositorio: ERP_REPO, tipo: 'fix', titulo: 'Asiento de depreciación sin período', afecta: ['MOD-ERP-AFI'] };
+  const missing = await dev.callTool({ name: 'create_entry', arguments: draft });
+  assert.equal(missing.isError, true);
+  assert.match(JSON.stringify(missing.content), /Indique estado \(reportado, en-analisis, resuelto, verificado, descartado\)/);
+
+  const foreign = await dev.callTool({ name: 'create_entry', arguments: { ...draft, estado: 'aceptada' } });
+  assert.equal(foreign.isError, true);
+  assert.match(JSON.stringify(foreign.content), /Para fix, estado debe ser reportado, en-analisis/);
+
+  const pending = payload(await dev.callTool({ name: 'create_entry', arguments: { ...draft, estado: 'en-analisis' } }));
+  assert.equal(pending.ok, true, JSON.stringify(pending));
+  const stored = payload(await dev.callTool({ name: 'get_entry', arguments: { id: pending.data.id } }));
+  assert.equal(stored.data.frontmatter.estado_cambio, 'en-analisis', 'lo que declaró el agente, no la omisión del servidor');
+
+  const knowledge = await dev.callTool({
+    name: 'create_entry',
+    arguments: { ...draft, tipo: 'conocimiento', titulo: 'El cierre de activos corre por lotes', estado: 'resuelto' },
+  });
+  assert.equal(payload(knowledge).error?.code, 'INVALID_ARGUMENT', 'un conocimiento no tiene estado');
 });
 
 test('un error por MCP describe el hecho y trae la sugerencia con la herramienta a usar', async () => {

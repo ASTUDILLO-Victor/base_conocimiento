@@ -59,6 +59,17 @@ export type AgentCreatableType = (typeof AGENT_CREATABLE_TYPES)[number];
 
 export const CHANGE_TYPES: ReadonlySet<EntryType> = new Set<EntryType>(['fix', 'funcionalidad', 'opcion-nueva']);
 
+/** The states of a change and of a decision; `policy/frontmatter.schema.json` lists the same values. */
+export const CHANGE_STATES = ['reportado', 'en-analisis', 'resuelto', 'verificado', 'descartado'] as const;
+export const DECISION_STATES = ['propuesta', 'aceptada', 'reemplazada', 'rechazada'] as const;
+
+/** The frontmatter field that holds the state, for the types that have one. */
+export const STATE_FIELD: Partial<Record<EntryType, 'estado_cambio' | 'estado_decision'>> = {
+  fix: 'estado_cambio',
+  funcionalidad: 'estado_cambio',
+  decision: 'estado_decision',
+};
+
 export type Frontmatter = Record<string, unknown>;
 
 export interface Entry {
