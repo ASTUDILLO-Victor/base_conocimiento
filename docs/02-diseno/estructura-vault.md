@@ -67,7 +67,13 @@ BaseConocimiento/
 
 ## 3. Proyectos y códigos
 
-- `proyecto-slug`: kebab-case del nombre del repo (`muranov2_erp` → `muranov2-erp`).
+- `proyecto-slug`: kebab-case del nombre del repo (`muranov2_erp` → `muranov2-erp`): minúsculas sin
+  tilde, números y guiones, hasta 60 caracteres; si no se indica, sale del nombre del proyecto,
+  recortada a 50 caracteres.
+  **Cada proyecto tiene su propia carpeta**: crear un proyecto con la carpeta de otro falla
+  (`POSSIBLE_DUPLICATE` sobre `slug`), porque mezclaría sus notas, sus vistas y su historial.
+- Nombre del proyecto: hasta 113 caracteres, porque el índice se titula «Índice <nombre>» y un título
+  tiene hasta 120.
 - `COD`: 2–8 caracteres `[A-Z0-9]`, único en el vault, definido en la ficha (`codigo`). Propuesta
   inicial: `ERP` (muranov2_erp), `ERP2`, `ASM`, `BVG`, `CASAV`, `FIDU`, `PICA`, `V3` (transversal V3).
   La tabla final se aprueba en la compuerta.

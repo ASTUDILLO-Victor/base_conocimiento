@@ -1,7 +1,8 @@
 # Guía paso a paso: instalar la base de conocimiento y conectar Claude Code
 
-Esta guía sirve para dos cosas: **reinstalar todo desde cero** (Parte 1) y **conectar el Claude Code
-de una persona y hacer pruebas** (Partes 2 a 6). En esta máquina la Parte 1 ya está hecha.
+Esta guía sirve para tres cosas: **reinstalar todo desde cero** (Parte 1), **conectar el Claude Code
+de una persona y hacer pruebas** (Partes 2 a 6) y **usar el panel de administración** (Parte 7). En
+esta máquina la Parte 1 ya está hecha.
 
 Rutas usadas en la guía (esta máquina):
 
@@ -195,6 +196,94 @@ Debe mostrar `kb_...  (46 caracteres)`.
 
 ---
 
+## Parte 7. Panel de administración (opcional)
+
+El panel es una página web para administrar la base sin escribir comandos: usuarios y tokens,
+proyectos, módulos, documentos, entradas, propuestas, verificación, auditoría y salud. Viene apagado
+y, encendido, **solo se abre desde esta misma máquina**. Detalle de cada pantalla:
+[`04-panel-administracion.md`](04-panel-administracion.md).
+
+### 7.1 Encenderlo
+
+1. Si el servidor está corriendo (Parte 3), ir a esa ventana y apagarlo con `Ctrl + C`.
+2. Abrir el archivo de configuración en el Bloc de notas (el comando sirve en PowerShell y en cmd):
+   ```powershell
+   notepad C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor\kb.config.json
+   ```
+3. Hoy el archivo tiene solo la línea `vaultDir`. Reemplazar **todo** el contenido por este texto (el
+   mismo `vaultDir`, más la línea del panel), guardar con `Ctrl + S` y cerrar el Bloc de notas:
+   ```json
+   {
+     "vaultDir": "C:\\Users\\vastudillo\\Desktop\\base_conocimiento\\BaseConocimiento",
+     "admin": { "enabled": true }
+   }
+   ```
+4. Levantar el servidor como en la Parte 3. Ahora la ventana muestra una línea más:
+   ```text
+   [kb] vault cargado: N entradas
+   [kb] MCP escuchando en http://127.0.0.1:8787/mcp
+   [kb] Panel de administración en http://127.0.0.1:8788/admin/
+   ```
+   Si la última línea no aparece, el archivo no quedó guardado: repetir los pasos 2 y 3.
+
+### 7.2 Copiar el token
+
+El panel pide el token del administrador: el mismo `KB_TOKEN` de la Parte 2.3. Para copiarlo sin que
+se vea en la pantalla, abrir **otra ventana nueva** y ejecutar:
+
+- En **PowerShell**:
+  ```powershell
+  Set-Clipboard -Value $env:KB_TOKEN
+  ```
+- En **Símbolo del sistema (cmd)** (sin espacio antes de la barra `|`):
+  ```cmd
+  echo %KB_TOKEN%| clip
+  ```
+
+El comando no muestra nada: el token queda copiado, listo para pegar con `Ctrl + V`.
+
+### 7.3 Entrar
+
+1. Abrir **Microsoft Edge** (o Chrome) en esta máquina.
+2. En la barra de direcciones, escribir `http://127.0.0.1:8788/admin/` y presionar Enter.
+3. Aparece «Panel de administración» con el campo «Token de administrador». Hacer clic en el campo,
+   pegar con `Ctrl + V` y hacer clic en **Ingresar**.
+4. Resultado esperado: el aviso «Sesión iniciada como Victor Astudillo», el menú lateral y la página
+   **Inicio**, con seis recuadros: Entradas, Propuestas pendientes, Pendientes de verificación,
+   Ediciones sin confirmar, Notas que no cargaron y Commit servido.
+
+### 7.4 Usarlo
+
+| Para… | Ir a |
+|---|---|
+| Ver el estado del vault y confirmar ya las ediciones hechas en Obsidian | Inicio → **Sincronizar** |
+| Crear un proyecto o un módulo | Proyectos → **Nuevo proyecto**; en un proyecto, pestaña Módulos → **Nuevo módulo** |
+| Cargar un documento o una versión nueva | Documentos → **Registrar documento**; en un documento, **Nueva versión** |
+| Buscar, corregir o restaurar una entrada | Entradas |
+| Aprobar o rechazar lo que propuso un desarrollador | Propuestas |
+| Marcar como verificado lo que registraron los agentes | Verificación |
+| Crear el usuario de un compañero, renovar o revocar un token | Usuarios |
+| Ver quién hizo qué y si la auditoría está íntegra | Auditoría |
+| Revisar enlaces rotos y otros problemas del vault (como `kb validar`) | Salud |
+
+Cuidados:
+
+- **Renovar el propio token** (Usuarios → `vastudillo` → **Renovar token**) deja sin conexión al Claude
+  Code que usa el token anterior: guardar el nuevo en `KB_TOKEN` (Parte 2.3) y cerrar y abrir Claude
+  Code. El panel sigue funcionando con el nuevo.
+- Una propuesta hecha por uno mismo no se aprueba en el panel («Requiere otro revisor»): la aprueba otro
+  administrador, o el cambio se hace a mano en Obsidian.
+
+### 7.5 Salir y apagarlo
+
+- **Salir**: botón **Salir** del panel. El token se borra de esa pestaña, y para volver a entrar hay que
+  pegarlo otra vez. Cerrar la pestaña también lo borra, pero el navegador puede devolverlo al reabrirla:
+  conviene usar **Salir** antes.
+- **Apagar el panel**: en `kb.config.json`, cambiar `true` por `false`, guardar y reiniciar el servidor
+  (`Ctrl + C` en su ventana y levantarlo otra vez, Parte 3). El MCP sigue igual.
+
+---
+
 ## Problemas comunes
 
 | Síntoma | Causa | Solución |
@@ -206,6 +295,11 @@ Debe mostrar `kb_...  (46 caracteres)`.
 | `El usuario vastudillo ya existe y está activo` | El usuario ya fue creado | Renovar su token (Parte 2.2) |
 | La CLI responde `no está registrado`, `está revocado` o `tiene el rol` | La CLI ejecuta cada comando como un administrador activo y toma el nombre de `--usuario`, de la variable `KB_USER` o de la cuenta de Windows | Ejecutar el comando con la cuenta de Windows del administrador, o agregar `--usuario vastudillo` |
 | Claude guarda en Engram en vez de en la kb | Engram sigue activo y Claude no usa la kb por su cuenta | Pedirlo de forma explícita: "registre en la kb…" |
+| El navegador no abre `127.0.0.1:8788`: dice que no puede acceder a la página (`ERR_CONNECTION_REFUSED`) | El panel está apagado, o el servidor no se reinició después de editar `kb.config.json` | Revisar que la ventana del servidor muestre `[kb] Panel de administración en …` (Parte 7.1) |
+| `http://127.0.0.1:8787/admin/` muestra `"No existe"` | Por el puerto del MCP el panel no existe, a propósito | Usar el puerto 8788 |
+| El panel dice «La sesión no es válida o venció» | El token pegado no es el correcto (por ejemplo, en cmd se copió el texto `%KB_TOKEN%` porque la ventana no ve la variable), o fue revocado o venció | Copiar otra vez desde una ventana nueva (Parte 7.2); si venció, renovarlo (Parte 2.2) |
+| El panel dice «Operación no permitida» al ingresar | El token es de un usuario que no es administrador | Usar el token de `vastudillo` |
+| Al levantar el servidor sale un error con la palabra `JSON` | Al editar `kb.config.json` faltó una coma, una comilla o una llave | Abrir el archivo (Parte 7.1, paso 2) y dejarlo igual al ejemplo del paso 3 |
 
 ---
 

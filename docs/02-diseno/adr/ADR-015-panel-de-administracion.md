@@ -13,7 +13,8 @@ fecha_decision: 2026-10-30
 # ADR-015 — Panel de administración web, apagado por defecto y solo en loopback
 
 > Las decisiones 1 a 6 se aprobaron con la hoja de ruta del 2026-10-29 (Fase F); la 7, el
-> 2026-10-30. La implementación sigue los pasos F1 a F9 del plan.
+> 2026-10-30. Implementada en los pasos F1 a F7 del plan (desde `aaee9b6`), con dos arreglos en F8
+> (`d45548a` y `6eb98db`), y documentada en F8: [`docs/04-panel-administracion.md`](../../04-panel-administracion.md).
 
 ## Contexto
 El requerimiento no pide una interfaz, y su §6.3 prohíbe exponer por defecto las operaciones de
@@ -37,7 +38,7 @@ pantalla. Por ADR-014, la CLI, el MCP y el panel llaman a los mismos casos de us
    adaptador del protocolo MCP. Las rutas llaman a `KnowledgeService` (ADR-014) y a lecturas nuevas:
    documentos, propuestas, descarga de un documento, estado ampliado del vault, sincronizar y
    recargar, y la auditoría por mes. Cada `KbError` se traduce a su estado HTTP (400, 403, 404, 409,
-   413, 422 o 500) y la respuesta lleva el `request_id`.
+   413, 422, 500 o 503) y la respuesta lleva el `request_id`.
 4. **Frontend en `web/`, sin build**: Preact y htm, dos dependencias exactas (unos 5 KB), servidas
    como módulos ES con un import map. Atomic design (átomos, moléculas, organismos, plantillas) y
    contenedor/presentacional: solo las páginas llaman a la API. Router por hash. Tipado con

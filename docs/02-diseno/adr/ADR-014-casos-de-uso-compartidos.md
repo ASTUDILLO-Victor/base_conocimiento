@@ -13,7 +13,8 @@ fecha_decision: 2026-10-29
 # ADR-014 — Casos de uso compartidos por la CLI, el MCP y el panel
 
 > Aprobada por el usuario el 2026-10-29 con la hoja de ruta (Fase B). Implementada en los commits
-> `16b6d6e` … `97c74a3`.
+> `16b6d6e` … `97c74a3`. El panel de administración (Fase F, ADR-015) es el tercer canal sobre el
+> mismo núcleo, desde `aaee9b6`.
 
 ## Contexto
 ADR-006 define un núcleo hexagonal, pero el núcleo era una sola clase, `KnowledgeService`, de 1285
@@ -26,19 +27,19 @@ se saltaría la auditoría, como la CLI.
 
 ## Decisión
 1. **Un solo núcleo**: la CLI (`src/cli/`), el servidor MCP (`src/mcp/`, HTTP y stdio) y el panel
-   llaman a los mismos casos de uso de `src/service/`. Un canal traduce su entrada y su salida; no
+   de administración (`src/http/admin/` y `web/`) llaman a los mismos casos de uso de `src/service/`. Un canal traduce su entrada y su salida; no
    aplica reglas del vault ni escribe por su cuenta en el vault, el historial, la auditoría o
    `usuarios.json`. Si necesita una operación que no existe, se agrega como caso de uso.
 2. **Casos de uso como funciones `fn(ctx, actor, input)`**, un módulo por tema: `entries.ts` (cada
    función con el nombre de su herramienta MCP), `proposals.ts`, `documents.ts`, `projects.ts`,
-   `users.ts`, `health.ts` y `sync.ts`. Las reglas puras (vistas de Bases, carpetas y nombres de
-   archivo) están en `src/knowledge/`.
+   `users.ts`, `health.ts`, `sync.ts` y `audit-trail.ts` (la lectura de la auditoría para el panel).
+   Las reglas puras (vistas de Bases, carpetas y nombres de archivo) están en `src/knowledge/`.
 3. **Fachada sin lógica sobre un contexto único**: `KnowledgeService` se conserva, con un método de
    una línea por caso de uso, para que los canales y las pruebas no cambien. Su `ServiceContext` reúne
    los puertos, el mutex de escrituras (ADR-008) y el estado servido: commit, problemas de carga y
-   última sincronización. `kb serve` crea una sola instancia: las escrituras que llegan por MCP, y
-   después por el panel en el mismo proceso, pasan por el mismo mutex. La CLI abre la suya en otro
-   proceso y el servidor sirve sus commits en la vuelta siguiente del sondeo.
+   última sincronización. `kb serve` crea una sola instancia: las escrituras que llegan por MCP y
+   por el panel, en el mismo proceso, pasan por el mismo mutex. La CLI abre la suya en otro proceso
+   y el servidor sirve sus commits en la vuelta siguiente del sondeo.
 4. **Puertos** (`ports.ts`): `GitPort`, `VaultPort`, `IndexPort`, `AuditPort` y `UserPort` son
    recortes (`Pick`) de los adaptadores, con solo los métodos que se usan. Una prueba puede pasar un
    objeto propio, por ejemplo un git que falla para comprobar que `WRITE_FAILED` restaura el vault.
@@ -53,10 +54,12 @@ se saltaría la auditoría, como la CLI.
    contenido restringido y los fallos; el commit lleva el mismo id en el trailer `KB-Request-Id`. Las
    ediciones manuales se registran con `client: scheduler`, o con el canal y el `request_id` del
    administrador cuando él pide sincronizar. Un canal puede abrir el contexto antes para devolver ese
-   id en su respuesta.
+   id en su respuesta: el panel lo devuelve en la cabecera `X-Request-Id` y en sus errores.
 7. **Errores con hecho y sugerencia**: `KbError` describe el hecho sin nombrar herramientas,
-   parámetros ni comandos, y trae una `suggestion` de la lista `SUGGESTIONS` (`errors.ts`). Cada canal
-   la convierte en una pista con su vocabulario: `HINTS` en `src/mcp/texts.ts` y `src/cli/texts.ts`.
+   parámetros ni comandos, y trae una `suggestion` de la lista `SUGGESTIONS` (`errors.ts`). El MCP y
+   la CLI la convierten en una pista con su vocabulario: `HINTS` en `src/mcp/texts.ts` y
+   `src/cli/texts.ts`. La API del panel la entrega en `sugerencia`, y el panel muestra un título por
+   código con el mensaje del servidor como detalle.
 8. **Usuarios en el mismo núcleo** (`users.ts`, solo admin): crear, editar, renovar el token y
    revocar se auditan. Al crear un usuario o cambiar su nombre o su rol se escribe su ficha
    `USR-<usuario>` en el vault; al revocarlo, la ficha se conserva. El token no llega a la auditoría.
@@ -79,7 +82,9 @@ propios puertos), la identificación en cada canal (token en HTTP, `--usuario` e
 ## Evidencia
 Hoja de ruta aprobada el 2026-10-29 (Fase B). Pruebas: `test/service.test.ts` (rollback con un
 `GitPort` que falla), `test/audit.test.ts` (mismo `request_id` en la auditoría y en el commit),
-`test/texts.test.ts` (mensajes del servicio sin herramientas ni comandos) y `test/users.test.ts`.
+`test/texts.test.ts` (mensajes del servicio sin herramientas ni comandos), `test/users.test.ts` y
+`test/admin-api.test.ts` (lo que hace el panel queda en la auditoría con `client: panel` y el
+`request_id` de su respuesta).
 
 ## Alternativas
 - **Mantener la clase única**: crecería con cada canal, y el panel tentaría a llamar a `UserStore`

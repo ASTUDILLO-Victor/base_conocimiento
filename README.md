@@ -6,6 +6,7 @@ resuelven. El administrador cura el vault con Obsidian en el servidor. Cada camb
 historial git local del vault, con su autor.
 
 - **Guía paso a paso** (instalar, crear el token, conectar Claude Code y probar): [`docs/03-guia-instalacion-y-pruebas.md`](docs/03-guia-instalacion-y-pruebas.md)
+- **Panel de administración** (pantallas, API, seguridad y prueba de humo): [`docs/04-panel-administracion.md`](docs/04-panel-administracion.md)
 - Diseño: [`docs/02-diseno/README.md`](docs/02-diseno/README.md) · Auditoría: [`docs/01-auditoria.md`](docs/01-auditoria.md)
 - Esquema de metadatos: [`policy/frontmatter.schema.json`](policy/frontmatter.schema.json)
 
@@ -13,6 +14,7 @@ historial git local del vault, con su autor.
 
 - Node.js ≥ 24 y git ≥ 2.40 en el servidor.
 - Obsidian ≥ 1.9 en el servidor (para el administrador; usa el plugin core Bases).
+- Para el panel de administración, si se enciende: un navegador actual (Edge o Chrome) en el servidor.
 
 ## Instalación del servidor
 
@@ -79,10 +81,11 @@ autenticada.
 - **Variables de entorno**: `KB_CONFIG_DIR` es la carpeta de configuración cuando no se pasa
   `--config` (por defecto, `~/.kb-mcp`); `KB_VAULT` y `KB_PORT` reemplazan `vaultDir` y `port`;
   `KB_USER` dice qué administrador ejecuta la CLI. `KB_URL` y `KB_TOKEN` son solo de `scripts/prueba-humo.ts`.
-- **Panel de administración** (ADR-015): `admin.enabled` lo activa (viene apagado). Responde solo en su propio
-  listener, `admin.host`:`admin.port`, en loopback (`http://127.0.0.1:8788/admin/`, con el token de un
-  administrador); por el puerto del MCP no existe. `kb serve` no arranca si
-  `admin.host` queda fuera de loopback sin `tls`.
+- **Panel de administración** (ADR-015): `admin.enabled` lo activa (viene apagado). Con los valores por
+  defecto responde en su propio listener, `admin.host`:`admin.port`, en loopback
+  (`http://127.0.0.1:8788/admin/`, con el token de un administrador), y por el puerto del MCP no existe;
+  solo comparte el listener del MCP si se le dan el mismo host y puerto. `kb serve` no arranca si
+  `admin.host` queda fuera de loopback sin `tls`. Ver [Panel de administración](#panel-de-administración).
 - **Red**: escuchar solo en la red interna o VPN, siempre con TLS (`tls` o un proxy inverso HTTPS).
   Abrir el puerto requiere autorización.
 - **Límites**: `requestsPerMinutePerIp` se cuenta por dirección antes de autenticar (frena la adivinación
@@ -149,7 +152,22 @@ comprueba que no se separen:
 | `lector` | buscar, leer, ver relaciones e historial |
 | `contribuidor` | además, crear y completar entradas (se publican al instante con `verificacion: pendiente`) y proponer cambios sensibles |
 | `revisor` | además, aprobar o rechazar propuestas ajenas y marcar `verificado` |
-| `admin` | además, auditar el vault y restaurar versiones (vía MCP) y administrar usuarios (CLI) |
+| `admin` | además, auditar el vault y restaurar versiones (MCP o panel) y administrar usuarios, proyectos y documentos (CLI o panel) |
+
+## Panel de administración
+
+Pantalla web para el administrador: usuarios y tokens, proyectos y módulos, documentos, entradas,
+propuestas, verificación, auditoría y salud del vault. Usa los mismos casos de uso que la CLI y el
+MCP (ADR-014): aplica las mismas reglas, y cada cambio queda en el historial a nombre del
+administrador y en la auditoría con el canal `panel`.
+
+1. En `kb.config.json`, agregar `"admin": { "enabled": true }` (viene apagado).
+2. Reiniciar `kb serve`: aparece `[kb] Panel de administración en http://127.0.0.1:8788/admin/`.
+3. Abrir esa dirección en un navegador **del servidor** y pegar el token de un administrador activo.
+
+Responde solo en loopback: desde otra máquina no se alcanza, y por el puerto del MCP responde 404. El
+token queda en la pestaña (`sessionStorage`) y se borra con «Salir» o al cerrarla. Cada pantalla, la API
+`/api/admin`, la seguridad y la prueba de humo: [`docs/04-panel-administracion.md`](docs/04-panel-administracion.md).
 
 ## Tareas del administrador
 
@@ -167,11 +185,15 @@ comprueba que no se separen:
 | Agregar un documento | `node src/cli/kb.ts doc registrar "C:\docs\Plan de pruebas.xlsx" --config C:\kb\config --proyecto ERP --modulo AFI` |
 | Versión nueva de un documento | `node src/cli/kb.ts doc actualizar DOC-ERP-20261028-7K3Q "C:\docs\Plan de pruebas v2.xlsx" --config C:\kb\config --notas "Agrega casos de baja"` |
 
+Con el panel encendido, también se hacen desde ahí las tareas de usuarios, proyectos, módulos y
+documentos, la auditoría del vault (Salud) y la verificación de la cadena (Auditoría). Acreditar una
+identidad, probar un despliegue y el respaldo siguen en la línea de comandos.
+
 ## Documentos (`doc/`)
 
-Los documentos de apoyo (Word, Excel, PowerPoint, PDF, imágenes, CSV…) los carga solo el administrador
-con `kb doc registrar`. Se guardan **intactos**, con una ficha `DOC-…` al lado (título, resumen,
-formato, versión, sha256, tamaño), en un solo commit:
+Los documentos de apoyo (Word, Excel, PowerPoint, PDF, imágenes, CSV…) los carga solo el administrador,
+con `kb doc registrar` o desde el panel. Se guardan **intactos**, con una ficha `DOC-…` al lado
+(título, resumen, formato, versión, sha256, tamaño), en un solo commit:
 
 - Con `--modulo` van a `Proyectos/<proyecto>/Modulos/<modulo>/doc/` y la ficha del módulo los lista
   (vista Bases); sin `--modulo`, a `Proyectos/<proyecto>/doc/`. El índice del proyecto los lista todos.
@@ -191,7 +213,7 @@ npm run check       # typecheck, lint y test, en ese orden: debe pasar antes de 
 npm run typecheck   # tipos de src/, test/ y scripts/ (tsconfig.check.json) y del panel, web/ (tsconfig.web.json)
 npm run lint        # Biome: reglas recomendadas y formato, sin modificar archivos
 npm run format      # Biome: aplica el formato
-npm test            # dominio, rutas, git, auditoría, documentos, servicio con git real, HTTP y la CLI como proceso
+npm test            # dominio, rutas, git, auditoría, documentos, servicio con git real, HTTP, la CLI como proceso y el panel (API y módulos de web/)
 ```
 
 - Node 24: lo fija `.node-version`, y `.npmrc` (`engine-strict`) hace que `npm ci` no instale con otra versión.
@@ -216,4 +238,5 @@ Estructura del código:
 | `src/mcp/` | adaptador MCP: la ruta `/mcp`, herramientas por rol, primitivas zod (`schemas.ts`), textos para el agente (`texts.ts`), stdio para desarrollo |
 | `src/cli/` | CLI `kb`, su identidad (`identity.ts`) y sus pistas |
 | `src/config.ts` | lectura de `kb.config.json` con valores por defecto y variables de entorno |
+| `web/` | el panel de administración, servido sin build (Preact y htm con un import map): `core/`, `hooks/`, componentes por nivel (átomos, moléculas, organismos y plantillas), que no llaman a la API, y `pages/`, los contenedores que piden datos y cambios |
 | `policy/`, `scripts/`, `test/` | esquema del frontmatter, prueba de humo de un despliegue, pruebas automáticas |

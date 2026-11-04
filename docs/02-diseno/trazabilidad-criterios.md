@@ -47,5 +47,5 @@ fecha: 2026-10-28
 | 4 (Engram, pasos 1–8) | 1–4 hechos en la F1 (inventario, respaldo, recuperación); 5–8 en `mapeo-engram.md` |
 | 5 (servidor) | `arquitectura-despliegue.md` (servidor del vault y servidor MCP en el mismo host, con responsabilidades separadas) |
 | 6 (MCP) | `contratos-mcp.md` |
-| 8 (tecnologías justificadas) | ADRs: sin bases de datos ni contenedores; dependencias: SDK MCP (+ adaptador Express), zod, YAML, MiniSearch, Ajv |
+| 8 (tecnologías justificadas) | ADRs: sin bases de datos ni contenedores; dependencias: SDK MCP (+ adaptador Express), zod, YAML, MiniSearch, Ajv; en el navegador, Preact y htm para el panel, sin build (ADR-015); en desarrollo, TypeScript y Biome |
 | 11 (instrucciones finales) | hechos separados de inferencias (`01-auditoria.md`), nada destructivo, decisiones registradas |

@@ -36,7 +36,7 @@ declarar el `origen` de lo que creaba, por ejemplo `humano` para un texto que ha
    | MCP por stdio (solo desarrollo) | `--usuario`, sin token | no | `stdio` | sí |
    | CLI en el servidor | `--usuario`, después `KB_USER`, después la cuenta del sistema operativo; debe ser un administrador activo | sí | `cli` | no |
    | Alta del primer administrador | mientras no hay ningún administrador activo, `kb usuarios crear --rol admin` se registra a sí mismo | no | `cli` | no |
-   | Panel (Fase F) | sesión de administrador; se define en ADR-015 | — | `panel` | no |
+   | Panel de administración (ADR-015) | token verificado contra su hash, vigente, de un administrador activo, en cada solicitud | sí | `panel` | no |
 
    La CLI nunca adivina: si el nombre no es el de un administrador activo, el comando termina con
    un error que dice de dónde salió el nombre, y no escribe. El vencimiento del token no cuenta en
@@ -58,8 +58,10 @@ declarar el `origen` de lo que creaba, por ejemplo `humano` para un texto que ha
    - Lo que crea una persona (CLI, panel) queda con `origen: humano`, salvo que el caso de uso
      declare otra cosa. Proyectos, índices, documentos y fichas de usuario son siempre `humano`:
      solo los crea el administrador.
-   - Las propuestas son `ia`: hoy solo llegan por MCP. Cuando el panel permita proponer, seguirán
-     la misma regla que las entradas (pendiente para la Fase F).
+   - Las propuestas son `ia` en todos los canales: el servicio lo fija al proponer. La API del panel
+     acepta `POST /proposals`, y lo que propone una persona por ahí también queda como `ia`; el panel
+     no ofrece proponer. Es una limitación conocida (`docs/04-panel-administracion.md` §8): si el
+     panel llega a proponer, debe seguir la misma regla que las entradas.
    - `origen`, `creado` y `creado_por` son campos protegidos: ningún caso de uso los cambia después
      de crear la nota (`update_entry` los rechaza y ninguna propuesta los toca). Solo el
      administrador puede corregirlos a mano en Obsidian, y esa edición queda en el historial.

@@ -25,6 +25,7 @@ fecha: 2026-10-28
 | [`mapeo-engram.md`](mapeo-engram.md) | mapeo, normalización de proyectos, procedimiento y retiro |
 | [`trazabilidad-criterios.md`](trazabilidad-criterios.md) | 14 criterios y §7 → diseño → evidencia |
 | [`adr/`](adr/) | ADR-001 … ADR-015 |
+| [`../04-panel-administracion.md`](../04-panel-administracion.md) | panel de administración: encendido, pantallas, API `/api/admin`, seguridad y prueba de humo |
 
 ## 2. Resumen
 
@@ -35,6 +36,8 @@ fecha: 2026-10-28
   Consultan lo que dejaron otros; sus aportes de bajo riesgo se publican al instante
   (`verificacion: pendiente`); lo sensible queda como **propuesta** hasta que un revisor la apruebe.
 - **Roles**: lector, contribuidor, revisor y admin, por usuario y proyecto, en la configuración del servidor.
+- **Administrador**: Obsidian y la CLI `kb` en el servidor y, si lo enciende, un panel web que solo
+  responde en el propio servidor (ADR-015).
 - **Engram** se retira: conocimiento → vault vía MCP; memoria personal → memoria nativa de Claude Code.
 - **Respaldo** nocturno fuera del servidor (`git bundle` + configuración + auditoría).
 
@@ -50,7 +53,7 @@ fecha: 2026-10-28
 | 6 | Confirmar que este requerimiento reemplaza al spec previo ("no reemplazar Engram") | propuesto: sí (ADR-011) |
 | 7 | Revisores (personas reales) | pendiente |
 
-## 4. Avance (2026-10-30)
+## 4. Avance (2026-11-04)
 
 **Hecho en esta máquina, que hace de servidor**:
 - `kb-mcp` v0.1.0: 13 herramientas MCP por rol; HTTP con token, límites por dirección IP y por usuario
@@ -59,16 +62,21 @@ fecha: 2026-10-28
 - CLI `kb`: `init`, `proyecto crear`, `modulo crear`, `doc registrar|actualizar`,
   `usuarios crear|listar|revocar|renovar`, `reparar identidad`, `validar`, `serve`, `stdio` y
   `auditoria verificar`. Cada comando corre como un administrador activo registrado (ADR-005).
-- La CLI, el MCP y el futuro panel llaman a los mismos casos de uso (ADR-014).
-- Calidad: `npm run check` = tipado estricto de `src/`, `test/` y `scripts/`, Biome y las pruebas
-  automáticas (dominio, servicio con git real, HTTP de punta a punta y la CLI como proceso).
+- La CLI, el MCP y el panel llaman a los mismos casos de uso (ADR-014).
+- Panel de administración (ADR-015): apagado por defecto y, encendido, solo en `127.0.0.1:8788`.
+  Inicio, Proyectos y Módulos, Documentos, Entradas, Propuestas, Verificación, Usuarios, Auditoría y
+  Salud, con Preact y htm sin build ([`../04-panel-administracion.md`](../04-panel-administracion.md)).
+- Calidad: `npm run check` = tipado estricto de `src/`, `test/`, `scripts/` y `web/`, Biome y las
+  pruebas automáticas (dominio, servicio con git real, HTTP de punta a punta, la CLI como proceso y
+  el panel: su API y los módulos de `web/`).
 - Vault `BaseConocimiento/` con `PRY-ERP`, `IDX-ERP`, 3 módulos, 3 documentos PDF y una opción de
   prueba; configuración del servidor en `kb-servidor/`.
 - Documentos: `kb doc registrar` / `kb doc actualizar`, por proyecto o por módulo (ADR-010).
 
-**Hoja de ruta (aprobada el 2026-10-29)**: correcciones (A), casos de uso compartidos (B) e identidad
-de la CLI (C), hechas; calidad y documentación (D), en curso; después, el panel de administración (F,
-ADR-015). En paralelo: pruebas reales, migración de Engram y despliegue.
+**Hoja de ruta (aprobada el 2026-10-29)**: correcciones (A), casos de uso compartidos (B), identidad
+de la CLI (C), calidad y documentación (D) y el panel de administración (F1 a F8, ADR-015), hechas;
+falta la prueba de humo final del panel (F9). En paralelo: pruebas reales, migración de Engram y
+despliegue.
 
 **Decisión del usuario (2026-10-28)**: las fichas de módulos y opciones **no se generan desde el
 código**; las crean los desarrolladores por MCP a medida que trabajan (base orgánica).
@@ -92,4 +100,4 @@ carga del vault. La línea se conserva.
 - `kb migrate engram`: migración de prueba con conciliación, desde el respaldo cifrado (Engram y
   `docs-knowledge`).
 - Despliegue en el servidor real y retiro de Engram (Fase 5), con aprobación explícita.
-- Panel de administración (Fase F).
+- Prueba de humo final del panel con el servidor local (F9).

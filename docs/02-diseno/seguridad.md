@@ -16,6 +16,7 @@ fecha: 2026-10-28
 |---|---|---|---|
 | Desarrollador y su agente (Claude Code) | **solo MCP** con token personal | servidor `kb-mcp`: token, rol, proyectos, política de sensibilidad, guarda de rutas, escáner de secretos, auditoría | "ask" para escribir, contenido como datos, contexto inicial solo con IDs y títulos |
 | Administrador | escritorio remoto al servidor + CLI `kb` (como un administrador activo registrado, ADR-005) | cuenta del sistema operativo del servidor | historial git y auditoría de todo cambio, respaldo externo |
+| Administrador, por el panel (ADR-015; apagado por defecto) | navegador del servidor → `http://127.0.0.1:8788/admin/` con su token | listener propio en loopback (por el puerto del MCP, 404); el token de un administrador activo en cada solicitud; los mismos casos de uso que la CLI y el MCP (ADR-014) | CSP estricta, token solo en la pestaña (`sessionStorage`), sin cookies; auditoría con `client: panel` |
 | Cualquier otro | ninguno | red interna o VPN + HTTPS + token | límite de solicitudes |
 
 Los desarrolladores **no tienen acceso al sistema de archivos del servidor**: su agente no tiene otro camino al vault que el MCP.
@@ -32,18 +33,19 @@ proyectos permitidos (`*` = todos).
 | Proponer un cambio sensible | — | ✔ | ✔ | ✔ |
 | Aprobar o rechazar propuestas (no las propias) | — | — | ✔ | ✔ |
 | Marcar `verificado` | — | — | ✔ | ✔ |
-| Auditar el vault, restaurar versiones | — | — | — | ✔ |
+| Auditar el vault, restaurar versiones | — | — | — | ✔ (MCP o panel) |
 | Reasignar lo firmado con un nombre que nunca fue usuario (`kb reparar identidad`) | — | — | — | ✔ (CLI) |
-| Cargar documentos en `doc/`, editar en Obsidian | — | — | — | ✔ (en el servidor) |
-| Gestionar usuarios y tokens, cambiar `_Sistema/` | — | — | — | ✔ (CLI o panel, nunca vía MCP) |
+| Crear proyectos, cargar documentos en `doc/` | — | — | — | ✔ (CLI o panel) |
+| Editar en Obsidian, cambiar `_Sistema/` | — | — | — | ✔ (en el servidor) |
+| Gestionar usuarios y tokens | — | — | — | ✔ (CLI o panel, nunca vía MCP) |
 
 ## 3. Amenazas (STRIDE + específicas de agentes)
 
 | # | Amenaza | Mitigación | Riesgo residual |
 |---|---|---|---|
-| S1 | Uso de un token robado | token de 256 bits, guardado con hash en el servidor, expiración, revocación inmediata, solo red interna/VPN, HTTPS, auditoría por usuario | medio (depende de cómo se guarde el token en el equipo) |
+| S1 | Uso de un token robado | token de 256 bits, guardado con hash en el servidor, expiración, revocación inmediata, solo red interna/VPN, HTTPS, auditoría por usuario; en el panel, el token de un administrador vive solo en el `sessionStorage` de la pestaña y se borra al cerrarla, y el de otro usuario, nuevo o renovado, se muestra una sola vez sin guardarse en el navegador | medio (depende de cómo se guarde el token en el equipo) |
 | S2 | Atribución a una identidad no autenticada | autoría = usuario verificado: el del token por MCP, un administrador activo registrado en la CLI (ADR-005); las ediciones manuales quedan a nombre del servidor; los datos migrados quedan como `desconocido` | bajo (en la CLI, quien accede al servidor puede usar el nombre de otro administrador: una cuenta del sistema operativo por administrador) |
-| S3 | Solicitud desde un navegador (DNS rebinding, CSRF) | `Host` dentro de `allowedHosts` y, si la solicitud trae `Origin` (un navegador), que esté permitido: si no, 403 | bajo |
+| S3 | Solicitud desde un navegador (DNS rebinding, CSRF) | `Host` dentro de `allowedHosts` y, si la solicitud trae `Origin` (un navegador), que esté permitido: si no, 403. El panel no usa cookies (el token viaja en `Authorization`, que una página ajena no puede poner) ni CORS | bajo |
 | T1 | Alterar o borrar contenido | sin borrado directo (propuesta + revisor); todo cambio commiteado; restauración por commit nuevo; respaldo externo nocturno | bajo |
 | T2 | Manipular el historial o la auditoría | solo el administrador accede al servidor; cadena de hash en la auditoría; bundle y cabeza de la cadena copiados fuera cada noche | bajo |
 | T3 | Sobrescritura silenciosa | `expected_version` + mutex (ADR-008) | bajo |
@@ -51,11 +53,13 @@ proyectos permitidos (`*` = todos).
 | I1 | Secretos en el vault | escáner antes de escribir (`SECRET_DETECTED`), `audit_vault` periódico y runbook §4 | medio (patrones desconocidos) |
 | I2 | Lectura de información restringida | ACL de proyectos por usuario; vault aparte si hace falta; lecturas no `interna` auditadas | bajo |
 | I3 | Exfiltración vía agente | contenido como datos; el servidor no hace llamadas salientes | medio |
-| D1 | Agotamiento | solicitudes por minuto por dirección IP antes de autenticar (`requestsPerMinutePerIp`) y por usuario después (`requestsPerMinute`), con 429 y `Retry-After`; cuerpo máximo (`maxRequestBytes`, 413); límites de tamaño de notas y documentos; paginación | bajo |
+| D1 | Agotamiento | solicitudes por minuto por dirección IP antes de autenticar (`requestsPerMinutePerIp`) y por usuario después (`requestsPerMinute`), con 429 y `Retry-After`; cuerpo máximo (`maxRequestBytes`, 413); límites de tamaño de notas y documentos; paginación. El panel aplica solo el límite por dirección | bajo |
 | E1 | Escalada de privilegios vía MCP | herramientas registradas por rol; usuarios, `_Sistema/` y la configuración fuera del MCP | bajo |
+| E2 | Acceso al panel de administración desde la red o con un token sin rol `admin` | apagado por defecto; encendido, un listener propio en loopback (por el puerto del MCP, 404); fuera de loopback exige TLS y una aprobación aparte (`kb serve` no arranca sin `tls`); cada ruta exige el token de un administrador activo (401 o 403); límite por dirección IP antes de mirar el token | bajo |
 | A1 | Prompt injection indirecta | descripciones de las herramientas, "ask" para escribir, lo sensible solo por propuesta; nada se ejecuta desde notas | medio |
 | A2 | Alucinación guardada como hecho | el servidor fija `origen: ia` en todo lo que crea un agente (las herramientas no aceptan `origen` y nadie lo cambia después); `verificacion: pendiente`; solo un revisor marca `verificado`; cola de revisión | medio |
 | A3 | Duplicación masiva | `POSSIBLE_DUPLICATE`, `audit_vault` de duplicados | bajo |
+| A4 | Contenido de una nota (por ejemplo, escrito por un agente) que se ejecuta en el navegador del administrador | el panel muestra el contenido como texto, nunca como HTML; CSP sin scripts en línea salvo el import map (por su hash), sin `unsafe-inline` ni conexiones a otros orígenes (`connect-src 'self'`); los documentos se descargan como adjunto, con `nosniff` | bajo |
 
 ## 4. Política de secretos
 
@@ -79,7 +83,7 @@ proyectos permitidos (`*` = todos).
 | Evento | Registro |
 |---|---|
 | Todo cambio en el vault | commit en el git local (autor, fecha, operación, diff) con los trailers `KB-Actor`, `KB-Operation`, `KB-Request-Id` y `KB-Client` |
-| Operaciones por MCP, la CLI o el panel (escrituras, rechazos, descargas de documentos, recargas del índice, lecturas de contenido no `interna`) y ediciones manuales | JSONL del servidor encadenado por hash: fecha, usuario, rol, si se autenticó, canal (`client`), `request_id`, herramienta, IDs, resultado, código de error, commit hecho y commit servido |
+| Operaciones por MCP, la CLI o el panel (escrituras, rechazos, descargas de documentos, recargas del índice, lecturas de contenido no `interna`) y ediciones manuales | JSONL del servidor encadenado por hash: fecha, usuario, rol, si se autenticó, canal (`client`: `http` y `stdio` para el MCP, `cli`, `panel`, o `scheduler` para las ediciones manuales que confirma el servidor), `request_id`, herramienta, IDs, resultado, código de error, commit hecho y commit servido. El panel devuelve ese `request_id` en la cabecera `X-Request-Id` y en sus errores |
 | Lo que nunca se registra | contenido de notas, tokens, secretos, prompts |
 | Protección | solo el administrador accede; copia nocturna fuera del servidor, con la cabeza de la cadena |
 
@@ -96,5 +100,7 @@ proyectos permitidos (`*` = todos).
 - **Servidor**: acceso solo para administradores; `kb-mcp` como servicio con una cuenta sin
   privilegios, acotada a la carpeta del vault y su configuración; HTTPS; puerto abierto solo a la red interna/VPN.
 - **Obsidian en el servidor**: sin plugins de la comunidad.
+- **Panel de administración**: apagado mientras no se use; encendido, solo en loopback y abierto desde
+  el navegador del servidor. En el puerto público, solo con TLS y una aprobación aparte (ADR-015).
 - **Clientes**: token en una variable de entorno de usuario; permisos `ask` para las herramientas de escritura.
 - **`kb-mcp`**: versión fijada, `npm ci` con lockfile.

@@ -1,0 +1,295 @@
+# Panel de administración
+
+El panel es la pantalla web del administrador de la base de conocimiento: usuarios y tokens,
+proyectos y módulos, documentos, entradas, propuestas, verificación, auditoría y salud del vault.
+Corre dentro de `kb serve`, viene **apagado** y, encendido, responde **solo en el propio servidor**
+(`http://127.0.0.1:8788/admin/`). La decisión y sus alternativas están en
+[ADR-015](02-diseno/adr/ADR-015-panel-de-administracion.md).
+
+El panel no tiene reglas propias, salvo un resguardo en Usuarios (§4): cada pantalla llama a los
+mismos casos de uso que la CLI y el MCP
+(ADR-014), con los mismos permisos, validaciones, commits y auditoría. Lo que hace queda en el
+historial del vault a nombre del administrador y en la auditoría con `client: panel`.
+
+- Pasos para encenderlo en esta máquina: [guía de instalación, Parte 7](03-guia-instalacion-y-pruebas.md).
+- Amenazas y controles: [`seguridad.md`](02-diseno/seguridad.md) (§1 y, en §3, S1, S3, E2 y A4).
+
+## 1. Encenderlo
+
+En `kb.config.json`, dentro de la carpeta de configuración (fuera del vault):
+
+```json
+"admin": { "enabled": true, "host": "127.0.0.1", "port": 8788 }
+```
+
+`host` y `port` son opcionales: esos son sus valores por defecto. Después de reiniciar `kb serve`
+aparece una línea más:
+
+```text
+[kb] Panel de administración en http://127.0.0.1:8788/admin/
+```
+
+| Configuración | Qué pasa |
+|---|---|
+| `enabled: false` (por defecto) | No existen `/admin` ni `/api/admin`: el servidor se comporta igual que sin panel |
+| `enabled: true` con `host` en loopback (`127.0.0.1`, `localhost` o `::1`) | Un segundo listener en `host:port`, por HTTP. Por el puerto del MCP, `/admin` y `/api/admin` responden 404 |
+| `enabled: true` con `host` fuera de loopback | Exige `tls`: sin él, `kb serve` no arranca y explica por qué; con él, el listener del panel usa HTTPS. Necesita una aprobación aparte (ADR-015) |
+| `enabled: true` con el mismo `host` y `port` que el MCP | Un único listener para los dos; fuera de loopback también exige `tls` |
+
+Con el panel encendido, `allowedHosts` y `allowedOrigins` (también uno configurado) suman
+`localhost`, `127.0.0.1` y `admin.host` (entre corchetes si es IPv6, como `[::1]`): el navegador del
+servidor abre el panel por esos nombres y los manda en `Host` y, al cambiar algo, en `Origin`.
+
+Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb serve`.
+
+## 2. Entrar y salir
+
+1. Abrir la dirección en un navegador **del servidor**, por ejemplo Edge o Chrome por escritorio remoto.
+2. Pegar el token de un **administrador activo** en «Token de administrador» y pulsar «Ingresar». El
+   panel lo comprueba con `GET /api/admin/me`.
+3. El token queda en el `sessionStorage` de esa pestaña: no viaja en cookies, otras pestañas no lo
+   ven y se borra al cerrarla. «Salir» también lo borra. Duplicar la pestaña copia el token, y el
+   navegador puede devolverlo al reabrir una pestaña cerrada: para borrarlo con certeza, usar
+   «Salir» antes de cerrarla.
+
+- Un token de alguien sin rol `admin` no entra. Si el token deja de valer (revocado o vencido), el
+  panel vuelve a pedirlo.
+- Si el servidor no responde (por ejemplo, mientras se reinicia), el panel conserva el token: cada
+  pantalla muestra «No se pudo conectar con el servidor» con «Reintentar». Si pasa al abrir o
+  recargar el panel, ofrece «Reintentar» o «Ingresar con otro token».
+- Renovar el propio token desde el panel pasa la sesión al token nuevo, pero el anterior deja de
+  funcionar en todos lados, incluida la variable `KB_TOKEN` que usa Claude Code.
+
+## 3. Secciones
+
+| Sección | Dirección | Qué permite |
+|---|---|---|
+| Inicio | `#/` | Seis indicadores (entradas, propuestas pendientes, pendientes de verificación, ediciones sin confirmar, notas que no cargaron y commit servido), un resumen de la salud, los datos de la sesión y los del servidor. «Sincronizar» confirma ya las ediciones hechas en Obsidian, sin esperar el período de calma; «Recargar» vuelve a leer el vault, como al reiniciar el servidor |
+| Proyectos | `#/proyectos` | Lista y alta de proyectos. Cada proyecto tiene las pestañas Ficha («Editar la ficha»), Módulos («Nuevo módulo»), Documentos («Registrar documento») e Historial (los commits de su carpeta) |
+| Documentos | `#/documentos` | Lista por proyecto y módulo, y «Registrar documento»: arrastrar o elegir el archivo, ver el progreso del envío y cancelarlo mientras viaja. En cada documento, «Descargar» y «Nueva versión» |
+| Entradas | `#/entradas` | Buscar con texto o filtrar por proyecto, tipo y verificación. Cada entrada tiene las pestañas Contenido, Ficha, Enlaces e Historial, y los botones «Editar campos», «Editar secciones» y «Validar». En el historial, «Ver cambios» muestra el diff y «Volver a esta versión» la restaura con un commit nuevo |
+| Propuestas | `#/propuestas` | Pendientes, aprobadas, rechazadas o todas. En cada una, la entrada afectada, el diff entre el contenido actual y el propuesto, y «Aprobar» o «Rechazar» con un comentario |
+| Verificación | `#/verificacion` | La cola del conocimiento con `verificacion: pendiente`, con «Verificada» y «No verificable» |
+| Usuarios | `#/usuarios` | Lista; alta, que muestra el token una sola vez con «Copiar» y «Ya lo guardé»; «Editar», «Renovar token» y «Revocar» |
+| Auditoría | `#/auditoria` | La integridad de la cadena (la misma comprobación que `kb auditoria verificar`) y los registros de cada mes, de a 50, con filtros por usuario, operación y resultado. Cada registro muestra su canal y su referencia (`request_id`) |
+| Salud | `#/salud` | El mismo informe que `kb validar`: problemas, avisos y trabajo pendiente |
+
+Un error muestra un título por código (`web/core/errors.js`), el mensaje del servidor como detalle,
+los problemas que listó el servicio y la «Referencia»: el `request_id` de la solicitud, que figura en
+la columna «Referencia» de la Auditoría cuando la solicitud llegó al servicio (un rechazo por el
+esquema de la API no se registra).
+
+## 4. Reglas que se ven en el panel
+
+Son del servicio, salvo la última (Usuarios); el panel adelanta algunas para avisar antes de enviar.
+
+- **Sin autorrevisión** (ADR-007; ADR-015, decisión 7): en una propuesta propia, el panel muestra
+  «Requiere otro revisor» en lugar de «Aprobar» y «Rechazar». Mientras haya un solo administrador,
+  renombrar, mover o eliminar se hace en Obsidian y queda en el historial como edición manual.
+- **Cambios sensibles** (`contratos-mcp.md` §5): quitar más del 20 % del cuerpo de una nota (y al
+  menos 200 caracteres), o editar una nota con `confidencialidad` distinta de `interna` o con una
+  bandera de cumplimiento, responde «El cambio necesita una propuesta», también a un administrador,
+  con los motivos. Con un solo administrador, ese cambio se hace en Obsidian.
+- **Campos**: «Editar campos» ofrece solo los que el servidor deja cambiar. Dejar vacío un campo de
+  texto, número, fecha u opción lo quita de la nota; una lista vaciada queda como lista vacía. Al
+  marcar `verificado`, el servidor escribe `verificado_por` y `fecha_verificacion`.
+- **Origen**: lo que crea el panel queda con `origen: humano`; lo que crea un agente por MCP, con
+  `origen: ia`.
+- **Proyectos**: el código tiene de 2 a 8 caracteres `[A-Z0-9]` y no se repite. Cada proyecto
+  tiene **su propia carpeta** `Proyectos/<carpeta>/`, en minúsculas sin tilde, números y guiones:
+  sale del nombre (recortada a 50 caracteres) o se indica (hasta 60), y no puede ser la de otro
+  proyecto. El nombre tiene
+  hasta 113 caracteres, porque el índice del proyecto se titula «Índice <nombre>» y un título tiene
+  hasta 120. Un rechazo marca el campo que lo causa (`details.problemas` con `campo` y `mensaje`).
+- **Documentos**: los mismos formatos y el mismo límite (`limits.maxDocumentBytes`) que
+  `kb doc registrar`; el panel los revisa antes de enviar el archivo y propone el mismo título.
+- **Usuarios**: el servicio impide que un administrador se quite el rol `admin` o revoque su propio
+  usuario. Además, solo el panel (la API lo acepta) impide adelantar el vencimiento del propio token,
+  porque el panel dejaría de funcionar antes de lo previsto; para cambiarlo, se renueva.
+
+## 5. API `/api/admin`
+
+Cada ruta pasa por la misma cadena: el listener del panel (si no, 404) → el límite por dirección IP,
+antes de mirar el token (`requestsPerMinutePerIp`; si no, 429 con `Retry-After`) → el token
+`Authorization: Bearer` (si no, 401) → el rol `admin` (si no, 403) → un contexto de solicitud, cuyo
+`request_id` vuelve en la cabecera `X-Request-Id` y llega a la auditoría y al trailer
+`KB-Request-Id` del commit. Antes de esa cadena, el servidor ya revisó `Host` y `Origin` (403) y leyó
+el cuerpo JSON (400 si está mal formado, 413 si supera el límite). El panel no tiene un límite por
+usuario: `requestsPerMinute` es del MCP.
+
+Respuestas: `{ "ok": true, "served_commit": "…", "data": … }`. Errores:
+`{ "ok": false, "error": { "code", "message", "details"?, "sugerencia"?, "request_id"? } }`: `details`
+en los errores del servicio y del esquema, y `request_id` en los que ocurren después de autenticar.
+Fuera de este sobre quedan el 401, en el formato de OAuth del verificador de tokens del SDK, y el
+403 por `Host` u `Origin`, en el formato JSON-RPC del SDK.
+
+| Código | HTTP |
+|---|---|
+| `INVALID_ARGUMENT` (también un cuerpo o una query que no cumplen el esquema, con `details.problemas` como `{ campo, mensaje }`, y un JSON mal formado) | 400 |
+| `FORBIDDEN` | 403 |
+| `NOT_FOUND` (también cualquier ruta inexistente bajo `/api/`) | 404 |
+| `AMBIGUOUS_ID`, `VERSION_CONFLICT`, `POSSIBLE_DUPLICATE` | 409 |
+| `TOO_LARGE` (también un cuerpo mayor que `maxRequestBytes`, o que `maxDocumentBytes` en una subida) | 413 |
+| `VALIDATION_FAILED`, `SECRET_DETECTED`, `SENSITIVE_CHANGE` | 422 |
+| `RATE_LIMITED` | 429 |
+| `WRITE_FAILED`; `INTERNAL` para un error inesperado | 500 |
+| `VAULT_NOT_INITIALIZED` | 503 |
+
+Las listas de una query van separadas por comas (`tipo=fix,modulo`); `limit` y `cursor` paginan.
+
+| Recurso | Rutas |
+|---|---|
+| Sesión y vault | `GET /me` · `GET /config` (límites, formatos, roles, tipos, secciones) · `GET /status` · `GET /health` (el informe de `kb validar`) · `POST /vault/sync` · `POST /vault/reload` |
+| Auditoría | `GET /audit/verify` · `GET /audit/months` · `GET /audit/events?month=AAAA-MM&user&tool&result&limit&cursor` |
+| Usuarios | `GET /users` · `POST /users` → 201 `{ usuario, token }` · `GET /users/:user` · `PATCH /users/:user` (`nombre`, `email`, `rol`, `proyectos`, `vence`) · `POST /users/:user/renew` `{ dias }` → `{ usuario, token }` · `DELETE /users/:user` (revoca; la ficha `USR-` queda) |
+| Proyectos y módulos | `GET /projects` · `POST /projects` → 201 · `GET /projects/:codigo` · `GET /projects/:codigo/modules` · `POST /projects/:codigo/modules` (`codigo`, `titulo`, `descripcion`) → 201 · `GET /projects/:codigo/history?since&autor&limit` (los commits de la carpeta del proyecto, sin diff) |
+| Documentos | `GET /documents?project&modulo&limit&cursor` · `POST /documents?project&fileName&modulo&titulo&resumen&version&fecha_documento` → 201 · `POST /documents/:id/versions?fileName&version&notas` · `GET /documents/:id` · `GET /documents/:id/archivo` (descarga como adjunto; `X-Kb-Integro: true` si el sha256 coincide con la ficha) |
+| Entradas | `GET /entries?project&tipo&modulo&estado&verificacion&actualizado_desde&limit&cursor` · `GET /entries/search?q&…` · `POST /entries` → 201 (el cuerpo de `create_entry`) · `GET /entries/:id?section` · `PATCH /entries/:id` `{ expected_version, operaciones[], motivo? }` · `GET /entries/:id/related?depth` · `GET /entries/:id/history?since&autor&limit&from&to` · `POST /entries/:id/restore` `{ commit, expected_version, motivo }` · `POST /entries/:id/validate` |
+| Propuestas | `GET /proposals?estado&project&limit&cursor` · `POST /proposals` → 201 (el cuerpo de `propose_change`) · `GET /proposals/:id` · `POST /proposals/:id/review` `{ decision, comentario }` |
+
+En una subida, el archivo viaja como cuerpo crudo (`Content-Type: application/octet-stream`) y el resto
+de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del resto de la API,
+`maxRequestBytes`.
+
+## 6. Seguridad
+
+- **Exposición**: apagado por defecto; encendido, un listener propio en loopback, y por el puerto del
+  MCP las rutas del panel responden 404. Fuera de loopback exige TLS (`kb serve` no arranca sin él).
+- **Identidad**: el token de un administrador activo, con el mismo verificador del MCP. Sin cookies,
+  y por eso sin CSRF; sin CORS. El actor del panel es una persona (`client: panel`, `agent: false`).
+- **Navegador**: la validación de `Host` y de `Origin` del servidor vale también para el panel.
+- **Cabeceras de `/admin/*`**: `Content-Security-Policy: default-src 'none'; script-src 'self'
+  'sha256-<hash del import map>'; style-src 'self'; img-src 'self' data:; connect-src 'self';
+  base-uri 'none'; form-action 'self'; frame-ancestors 'none'` (la página lleva el hash; los demás
+  archivos, la misma política sin él), `X-Frame-Options: DENY` y `Cache-Control: no-cache`. Las
+  respuestas llevan `X-Content-Type-Options: nosniff` y `Referrer-Policy: no-referrer`, y las de la
+  API, `Cache-Control: no-store`, salvo los rechazos por `Host` u `Origin` y los errores al leer el
+  cuerpo, que se responden antes.
+- **Contenido de las notas**: el panel lo muestra como texto (Preact lo escapa); nunca lo inserta
+  como HTML. Un documento se descarga como adjunto.
+- **Token de otro usuario, nuevo o renovado**: vive solo en el estado de la pantalla que lo muestra,
+  nunca en el almacenamiento del navegador ni en la auditoría. El token propio renovado pasa a ser
+  el de la sesión y queda en el `sessionStorage` de la pestaña.
+- **Archivos servidos**: `web/` sin archivos ocultos, más Preact y htm desde `node_modules`, y nada
+  fuera de esas carpetas.
+
+## 7. Código y pruebas
+
+| Dónde | Qué |
+|---|---|
+| `src/http/app.ts` | La aplicación HTTP: `/healthz`, `/mcp` y, si el panel está encendido, `/api/admin` y `/admin`; el listener propio del panel y las direcciones que anuncia `kb serve` |
+| `src/http/auth.ts`, `middleware.ts`, `errors.ts` | Token y actor por canal, solo administradores en el panel; límites, cabeceras, listener del panel y contexto de solicitud; errores de la API con su estado HTTP |
+| `src/http/admin/` | `router.ts` (una ruta por caso de uso), `schemas.ts` (zod de cuerpos y queries) y `static.ts` (páginas, CSP y Preact y htm desde `node_modules`) |
+| `web/` | El frontend, sin build: `index.html` con el import map, `app.js` (sesión y marco), `routes.js` (la tabla de rutas, que también arma el menú), `core/` (`html.js` es el único que importa Preact y htm; `api.js`, `router.js`, `errors.js` y las reglas de cada tema), `hooks/`, `components/` (átomos, moléculas, organismos y plantillas: reciben datos por props y no llaman a la API), `pages/` (los contenedores: con `app.js`, lo único que pide datos o cambios a la API, con `core/api.js` o con los hooks `useApi`, `useUpload` y `useSession`) y `styles/` |
+
+- El frontend se escribe en JavaScript con `// @ts-check` y JSDoc; `npm run typecheck` lo revisa con
+  `tsconfig.web.json`.
+- `kb serve` sirve `web/` tal cual: un cambio en `web/` se ve al recargar la página, pero uno en
+  `src/` exige reiniciar `kb serve`.
+- Pruebas: `test/panel.test.ts` (7: listener propio, acceso solo para administradores, TLS fuera de
+  loopback, los nombres con que se abre, también con `allowedOrigins` configurado y en `::1`, y las
+  direcciones anunciadas); `test/admin-api.test.ts` (10: cada grupo de rutas, la
+  auditoría con `client: panel` y el mismo `request_id` de la respuesta, subida cruda, 409, 413,
+  429, 404 en JSON y las páginas con su CSP); `test/web.test.ts` (33: los módulos de `web/` cargados
+  en Node, las reglas de los formularios y que la API acepte lo que el panel envía).
+
+## 8. Limitaciones conocidas
+
+- «Pendientes de verificación», en Inicio, cuenta también fichas de usuario, propuestas e índices,
+  que la cola de Verificación no muestra; el indicador lo aclara.
+- La API acepta `POST /entries` y `POST /proposals`, pero el panel solo crea proyectos, módulos y
+  documentos: todavía no ofrece crear las demás entradas (fix, decisión, opción…) ni propuestas. Una
+  propuesta creada por la API queda con `origen: ia` aunque la cree una persona: el servicio lo fija
+  así para toda propuesta.
+- «Editar secciones» usa `replace_section`, que deja como máximo una línea en blanco seguida en toda
+  la nota, también dentro de los bloques de código de otras secciones.
+- Dos módulos con el mismo título (posible por MCP con `allow_similar`) comparten la carpeta
+  `Modulos/<slug>/`, con sus vistas y documentos.
+
+## 9. Prueba de humo
+
+### 9.1 En un vault de prueba (no toca el real)
+
+En PowerShell, desde la carpeta de `kb-mcp`. Los puertos 18787 y 18788 no chocan con un `kb serve`
+real que esté corriendo.
+
+```powershell
+cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
+$humo = "$env:TEMP\kb-humo"
+node src/cli/kb.ts init --vault "$humo\vault" --config "$humo\config"
+notepad "$humo\config\kb.config.json"
+```
+
+En el Bloc de notas, agregar justo después de la llave `{` estas dos líneas, cada una con su coma al
+final, y guardar y cerrar:
+
+```json
+  "port": 18787,
+  "admin": { "enabled": true, "port": 18788 },
+```
+
+Después, crear el administrador de prueba (su token se muestra una sola vez) y levantar el servidor
+en esa misma ventana:
+
+```powershell
+node src/cli/kb.ts usuarios crear prueba --config "$humo\config" --nombre "Administrador de prueba" --email prueba@localhost --rol admin --dias 1
+node src/cli/kb.ts serve --config "$humo\config"
+```
+
+Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
+`[kb] Panel de administración en http://127.0.0.1:18788/admin/`.
+
+| # | Qué hacer | Resultado esperado |
+|---|---|---|
+| 1 | Abrir `http://127.0.0.1:18787/admin/` | 404 («No existe»): por el puerto del MCP el panel no existe |
+| 2 | Abrir `http://127.0.0.1:18788/admin/`, pegar `kb_falso` e «Ingresar» | «La sesión no es válida o venció» |
+| 3 | Pegar el token de `prueba` e «Ingresar» | «Sesión iniciada como Administrador de prueba» e Inicio con sus seis indicadores |
+| 4 | Proyectos → «Nuevo proyecto»: código `PRB`, nombre `proyecto-prueba` y una descripción de al menos 10 caracteres | Antes de crear, la pista de «Carpeta en el vault (opcional)» propone `proyecto-prueba`; después, la ficha de `PRY-PRB` |
+| 5 | Otro proyecto, con código `PRC` y el mismo nombre | Rechazado: «Carpeta en el vault (opcional)» avisa «Esa carpeta ya es de PRB: elija otra.» |
+| 6 | En `PRB`, pestaña Módulos → «Nuevo módulo»: código `CXC`, título `Cuentas por Cobrar` | Se crea `MOD-PRB-CXC` |
+| 7 | Documentos → «Registrar documento»: un PDF, proyecto `PRB`, módulo «CXC · Cuentas por Cobrar» | Progreso del envío y el detalle del documento; «Descargar» baja el mismo archivo; «Nueva versión» con otro PDF sube la versión |
+| 8 | Entradas → buscar `Cuentas` → `MOD-PRB-CXC` → «Editar secciones», cambiar «Descripción» y guardar | Historial con dos versiones; «Ver cambios» muestra el diff; «Volver a esta versión» la restaura con un commit nuevo |
+| 9 | Verificación → `MOD-PRB-CXC` → «Verificada» | Sale de la cola |
+| 10 | Usuarios → «Nuevo usuario»: usuario `otra`, nombre `Otra Persona`, email `otra@localhost`, rol `admin`; «Copiar» el token y «Ya lo guardé» | El detalle del usuario; el token ya no se ve |
+| 11 | Crear una propuesta como `otra` (comando debajo de la tabla) y abrirla en Propuestas | Se puede aprobar; con un comentario, «Aprobar» la deja aprobada |
+| 12 | Crear otra propuesta con el token de `prueba` y abrirla | «Requiere otro revisor», sin «Aprobar» ni «Rechazar» |
+| 13 | Usuarios → `otra` → «Revocar» | Queda revocado; su token ya no entra al panel |
+| 14 | Auditoría | El recuadro «Cadena de auditoría» dice «Íntegra»; los registros del mes muestran el canal «Panel» y su referencia |
+| 15 | Salud | Sin problemas; en el trabajo pendiente, la propuesta del paso 12 y lo que espera verificación |
+| 16 | «Salir» | Pide el token |
+| 17 | Entrar otra vez, cerrar la pestaña y abrir el panel en una pestaña nueva | Pide el token otra vez |
+
+La propuesta del paso 11 (el 12 es igual, con el token de `prueba`), en otra ventana de PowerShell:
+
+```powershell
+$token = Read-Host 'Token'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:18788/api/admin/proposals -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body '{"id":"MOD-PRB-CXC","tipo_cambio":"otro","motivo":"Prueba de humo del panel"}'
+```
+
+Al final, en la ventana del servidor, apagarlo con `Ctrl + C` y, en esa misma ventana, comparar con
+la CLI y con el historial del vault y borrar la carpeta de prueba:
+
+```powershell
+node src/cli/kb.ts auditoria verificar --config "$humo\config"
+git -C "$humo\vault" log -5 --format="%h %an | %s | %(trailers:key=KB-Request-Id,valueonly,separator=)"
+Remove-Item -Recurse -Force $humo
+```
+
+`auditoria verificar` debe responder `Cadena íntegra: N registros`, como la pantalla de Auditoría;
+cada commit lleva el autor real y un `KB-Request-Id` igual a la referencia de su registro.
+
+### 9.2 Con el servidor real
+
+Con `"admin": { "enabled": true }` en `kb-servidor\kb.config.json`:
+
+1. `kb serve` muestra la línea del panel.
+2. Desde Claude Code, `/mcp` muestra `kb` conectado, y lo que crea un agente queda con `origen: ia`.
+3. En el panel: Inicio muestra el commit servido y las entradas del vault; crear el usuario de un
+   compañero y copiar su token una sola vez; registrar un PDF; revisar una propuesta hecha por MCP
+   con el token de otro usuario, por ejemplo el del compañero (una hecha con el token propio muestra
+   «Requiere otro revisor»); la cadena de auditoría sigue íntegra, con el canal «Panel» en los
+   registros nuevos, y `kb auditoria verificar` coincide.
+4. En `git log` del vault, cada commit tiene su autor real y el trailer `KB-Request-Id` igual al
+   `request_id` de su registro de auditoría.
+5. Desde otra máquina, cuando TI habilite el puerto del MCP: `http://<ip>:8788/admin/` no responde y
+   `/mcp` sí.
