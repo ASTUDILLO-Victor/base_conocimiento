@@ -121,7 +121,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'get_project',
     {
       title: 'Resumen de proyecto',
-      description: `Ficha, módulos, cambios recientes, decisiones y documentos de un proyecto, por código (p. ej. ERP) o por la URL de su repositorio git.${UNTRUSTED}`,
+      description: `Ficha, módulos, cambios recientes, decisiones vigentes y documentos de un proyecto, por código (p. ej. ERP) o por la URL de su repositorio git.${UNTRUSTED}`,
       inputSchema: z.object({ project: z.string().min(2).max(300) }),
       annotations: READ,
     },
@@ -143,8 +143,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'get_change_history',
     {
       title: 'Historial de cambios',
-      description:
-        'Historial de una entrada o de un proyecto: quién, cuándo y qué operación. Con "diff" compara dos commits de una entrada; con "autor" lista las contribuciones de una persona.',
+      description: `Historial de una entrada o de un proyecto: quién, cuándo y qué operación. Con "diff" compara dos commits de una entrada; con "autor" lista las contribuciones de una persona.${UNTRUSTED}`,
       inputSchema: z.object({
         id: entryId.optional(),
         project: projectCode.optional(),
@@ -203,7 +202,8 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         description:
           'Modifica una entrada por campo, sección o relación, con control de concurrencia: expected_version es la "version" de get_entry. Ante VERSION_CONFLICT, lea la entrada otra vez y vuelva a aplicar el cambio. Si responde SENSITIVE_CHANGE, use propose_change.',
         inputSchema: updateEntryInput,
-        annotations: ADDITIVE,
+        // replace_section rewrites what a section had: not an additive change, even if the history keeps it.
+        annotations: DESTRUCTIVE,
       },
       async (input) => execute(service, () => service.update(actor, input)),
     );

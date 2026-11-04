@@ -68,10 +68,10 @@ venció, y con errores JSON-RPC 403 (`Host` u `Origin` no permitidos), 413 (cuer
 | `search_knowledge` | `query`, `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `tags?[]`, `incluir_inactivas?`, `limit` = 10 (≤ 50), `cursor?` | `results[]`: `id, titulo, tipo, proyecto, modulo, fragmento, version, actualizado, score`; `next_cursor` |
 | `list_entries` | `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `verificacion?`, `actualizado_desde?`, `incluir_inactivas?`, `limit` = 50 (≤ 200), `cursor?` | solo metadatos |
 | `get_entry` | `id`, `section?` | `id, ruta, version` (SHA-256), `frontmatter`, `body` o `section`, `sections[]`, `links: {out[], in[]}`, `truncated` |
-| `get_project` | `project` (código o URL de un repo de la ficha) | ficha, `modulos[]`, `cambios_recientes[]` (10), `decisiones_vigentes[]`, `documentos[]` |
-| `get_related` | `id`, `depth` = 1 (≤ 2) | `nodes[]`, `edges[]` (afecta, relacionados, reemplaza, wikilinks, backlinks) |
-| `get_change_history` | `id` o `project`, `since?`, `autor?` (contribuciones de una persona), `limit` = 20, `diff?: {from, to}` | `ruta`, `commits[]`: `sha, date, author, email, subject, operation`; `diff: {diff, truncated}` acotado a `maxDiffBytes` |
-| `validate_entry` | `{tipo, titulo?, frontmatter, body}` o `{id}` | `valid, errors[], warnings[], similar[]` — **sin efectos** |
+| `get_project` | `project` (código o URL de un repo de la ficha) | ficha, `modulos[]`, `cambios_recientes[]` (10), `decisiones_vigentes[]` (10, solo `estado_decision: aceptada`), `documentos[]`, `pendientes_de_verificacion` |
+| `get_related` | `id`, `depth` = 1 (≤ 2) | `nodes[]`, `edges[]` de `{from, to}`: todo enlace del frontmatter (afecta, relacionados, reemplaza, modulo…) o del cuerpo, en los dos sentidos (backlinks) |
+| `get_change_history` | `id` o `project`, `since?`, `autor?` (contribuciones de una persona), `limit` = 20, `diff?: {from, to}` | `ruta`, `commits[]`: `sha, date, author, email, subject, operation`; `diff: {diff, truncated}` acotado a `maxDiffBytes` (contenido no confiable, como toda lectura) |
+| `validate_entry` | `{tipo, titulo?, frontmatter, body}` o `{id}` | `valid, errors[]` (`field`, `message`), `similar[]` — **sin efectos** |
 
 Búsqueda: MiniSearch (BM25 + prefijos + tolerancia a errores) con normalización de acentos y pesos
 ID > `titulo` > `aliases` > `tags` = `descripcion` = metadatos (`codigo_modulo`, `incidencia`,

@@ -302,13 +302,15 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
       if (!project) throw new KbError('FORBIDDEN', `Sin acceso al proyecto del repositorio ${shownRepoUrl(wanted)}`, undefined, 'pedir_acceso');
     }
     const code = project.projectCode!;
-    const listOf = (types: EntryType[], limit: number) => ctx.deps.index.list({ project: code, types }).slice(0, limit).map(summary);
+    const listOf = (types: EntryType[], limit: number, keep: (entry: Entry) => boolean = () => true) =>
+      ctx.deps.index.list({ project: code, types }).filter(keep).slice(0, limit).map(summary);
     return {
       value: {
         ficha: { ...summary(project), frontmatter: project.frontmatter, secciones: listSections(project.body).map((section) => section.title) },
         modulos: listOf(['modulo'], 200),
         cambios_recientes: listOf([...CHANGE_TYPES], 10),
-        decisiones: listOf(['decision'], 10),
+        // A proposed, replaced or rejected decision is not one to follow.
+        decisiones_vigentes: listOf(['decision'], 10, (entry) => entry.frontmatter['estado_decision'] === 'aceptada'),
         documentos: listOf(['documento'], 50),
         pendientes_de_verificacion: ctx.deps.index.list({ project: code, verification: 'pendiente' }).length,
       },

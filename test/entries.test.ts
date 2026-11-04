@@ -85,6 +85,12 @@ test('el estado de un cambio o una decisión lo declara quien registra; sin él,
   assert.equal((await fx.service.get(dev, { id: pending.id })).frontmatter['estado_cambio'], 'en-analisis');
   const proposed = await fx.service.create(dev, { project: 'ERP', tipo: 'decision', titulo: 'Cobros solo por el servicio de caja', estado: 'propuesta' });
   assert.equal((await fx.service.get(dev, { id: proposed.id })).frontmatter['estado_decision'], 'propuesta');
+  const accepted = await fx.service.create(dev, { project: 'ERP', tipo: 'decision', titulo: 'Caja registra los cobros en una sola tabla', estado: 'aceptada' });
+  assert.deepEqual(
+    (await fx.service.project(dev, { project: 'ERP' })).decisiones_vigentes.map((decision) => decision.id),
+    [accepted.id],
+    'solo las decisiones aceptadas están vigentes',
+  );
   assert.equal(
     (await fx.service.get(dev, { id: ids['fix']! })).frontmatter['estado_cambio'],
     'resuelto',

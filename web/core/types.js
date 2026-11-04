@@ -109,7 +109,7 @@
  *   ficha: EntrySummary & { frontmatter: Record<string, unknown>, secciones: string[] },
  *   modulos: EntrySummary[],
  *   cambios_recientes: EntrySummary[],
- *   decisiones: EntrySummary[],
+ *   decisiones_vigentes: EntrySummary[],
  *   documentos: EntrySummary[],
  *   pendientes_de_verificacion: number,
  * }} ProjectOverview What `GET /projects/:codigo` answers, as get_project.

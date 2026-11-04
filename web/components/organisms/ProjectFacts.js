@@ -41,7 +41,7 @@ export function ProjectFacts({ overview }) {
       <${EntryTable} entries=${overview.cambios_recientes} caption="Cambios recientes" empty="Todavía no hay fixes ni funcionalidades." />
     </section>
     <section class="kb-stack kb-stack--tight" aria-labelledby="proyecto-decisiones">
-      <${Heading} level=${2} id="proyecto-decisiones">Decisiones<//>
-      <${EntryTable} entries=${overview.decisiones} caption="Decisiones" empty="Todavía no hay decisiones." />
+      <${Heading} level=${2} id="proyecto-decisiones">Decisiones vigentes<//>
+      <${EntryTable} entries=${overview.decisiones_vigentes} caption="Decisiones vigentes" empty="Todavía no hay decisiones aceptadas." />
     </section>`;
 }
