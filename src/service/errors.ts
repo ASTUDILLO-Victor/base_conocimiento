@@ -1,6 +1,7 @@
 export type KbErrorCode =
   | 'INVALID_ARGUMENT'
   | 'NOT_FOUND'
+  | 'WRONG_PROJECT'
   | 'AMBIGUOUS_ID'
   | 'FORBIDDEN'
   | 'VERSION_CONFLICT'
@@ -36,6 +37,12 @@ export const SUGGESTIONS = [
   'indicar_version',
   /** There is no vault yet: create it. */
   'inicializar_vault',
+  /** The repository belongs to another project: write there instead. */
+  'usar_proyecto_del_repositorio',
+  /** No project declares the repository: an administrator has to add it to the project's card. */
+  'registrar_repositorio',
+  /** The repository's project exists but the user has no access to it: an administrator has to grant it. */
+  'pedir_acceso',
 ] as const;
 
 export type Suggestion = (typeof SUGGESTIONS)[number];

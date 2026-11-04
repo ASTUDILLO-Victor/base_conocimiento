@@ -8,6 +8,7 @@ const MESSAGES = {
   AMBIGUOUS_ID: 'El ID está repetido en dos archivos',
   VERSION_CONFLICT: 'La entrada cambió desde que se abrió',
   POSSIBLE_DUPLICATE: 'Ya existe algo muy parecido',
+  WRONG_PROJECT: 'El repositorio es de otro proyecto',
   VALIDATION_FAILED: 'No cumple las reglas del vault',
   SECRET_DETECTED: 'El contenido parece incluir un secreto',
   SENSITIVE_CHANGE: 'El cambio necesita una propuesta',

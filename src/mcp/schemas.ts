@@ -4,7 +4,11 @@ import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../knowledge/types.ts';
 /** The argument primitives the MCP tools and the administration API both validate. */
 
 export const entryId = z.string().min(5).max(90).describe('ID de la entrada, p. ej. FIX-ERP-20261028-7K3Q');
-export const projectCode = z.string().min(2).max(8).describe('Código del proyecto, p. ej. ERP');
+export const projectCode = z
+  .string()
+  .min(2)
+  .max(8)
+  .describe('Código del proyecto, de 2 a 8 letras o números; get_project lo da a partir de la URL del repositorio git');
 export const entryTypes = z.array(z.enum(ENTRY_TYPES)).max(ENTRY_TYPES.length);
 export const version = z
   .string()
@@ -30,6 +34,15 @@ export const createEntryInput = z.object({
   afecta: z.array(entryId).max(30).optional(),
   relacionados: z.array(entryId).max(30).optional(),
   allow_similar: z.boolean().optional(),
+});
+
+/** The agent always writes from a repository: the server checks that it belongs to the project. The panel picks the project by hand. */
+export const createEntryToolInput = createEntryInput.extend({
+  repositorio: z
+    .string()
+    .min(5)
+    .max(300)
+    .describe('URL del remoto git del repositorio en que trabaja: la que da `git remote get-url origin` (si incluye un token, quítelo)'),
 });
 
 export const updateEntryInput = z.object({

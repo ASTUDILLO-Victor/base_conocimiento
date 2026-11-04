@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { isoDate } from '../src/knowledge/ids.ts';
 import { actor, ADMIN, createFixture, openService, type Fixture } from './helpers.ts';
@@ -230,4 +232,75 @@ test('restaurar desde un commit en el que la entrada no existía responde NOT_FO
       code: 'NOT_FOUND',
     },
   );
+});
+
+test('con el repositorio, el registro va al proyecto que lo declara; otro proyecto o un repositorio desconocido se rechazan', async () => {
+  await fx.service.createProject(ADMIN, {
+    codigo: 'ASM',
+    nombre: 'muranov2_erp_asm',
+    descripcion: 'ERP de ASM',
+    tecnologias: [],
+    repositorios: ['https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_asm.git'],
+  });
+  const knowledge = (titulo: string, repositorio: string, project = 'ERP') =>
+    fx.service.create(dev, { project, tipo: 'conocimiento', titulo, repositorio, secciones: { Descripción: `${titulo}.` } });
+
+  // The same remote in any of the forms git prints it.
+  assert.match((await knowledge('Cierre anual por https', 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git')).id, /^CON-ERP-/);
+  assert.match((await knowledge('Retenciones por ssh', 'git@gitlab.viamatica.com:murano1/murano-v2/erp/muranov2_erp')).id, /^CON-ERP-/);
+
+  await assert.rejects(knowledge('Rol de pagos del ASM', 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_asm.git'), {
+    code: 'WRONG_PROJECT',
+    message: /es del proyecto ASM, no de ERP/,
+    details: { proyectos: ['ASM'] },
+    suggestion: 'usar_proyecto_del_repositorio',
+  });
+  assert.match((await knowledge('Rol de pagos del ASM', 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_asm.git', 'ASM')).id, /^CON-ASM-/);
+
+  await assert.rejects(knowledge('Repositorio sin ficha', 'https://gitlab.viamatica.com/otro/repo.git'), {
+    code: 'NOT_FOUND',
+    suggestion: 'registrar_repositorio',
+  });
+
+  // Someone who cannot see ASM does not learn its code from the error, nor from get_project.
+  const erpOnly = actor('dev3', 'contribuidor', ['ERP']);
+  const asmRepo = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_asm.git';
+  await assert.rejects(
+    fx.service.create(erpOnly, { project: 'ERP', tipo: 'conocimiento', titulo: 'Nómina desde el repositorio del ASM', repositorio: asmRepo }),
+    {
+      code: 'WRONG_PROJECT',
+      message: `El repositorio ${asmRepo} no es del proyecto ERP`,
+      details: { proyectos: [] },
+      suggestion: 'pedir_acceso',
+    },
+  );
+  await assert.rejects(fx.service.project(erpOnly, { project: asmRepo }), {
+    code: 'FORBIDDEN',
+    message: `Sin acceso al proyecto del repositorio ${asmRepo}`,
+    suggestion: 'pedir_acceso',
+  });
+});
+
+test('el repositorio se reconoce en cualquier forma que git lo escriba, sin devolver un token, y aunque la ficha lo tenga a mano sin lista', async () => {
+  for (const form of [
+    'HTTPS://GitLab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git/',
+    'ssh://git@gitlab.viamatica.com:2222/murano1/murano-v2/erp/muranov2_erp.git',
+    'https://oauth2:glpat-secreto@gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp',
+  ]) {
+    assert.equal((await fx.service.project(dev, { project: form })).ficha.id, 'PRY-ERP', form);
+  }
+  await assert.rejects(fx.service.project(dev, { project: 'https://oauth2:glpat-secreto@gitlab.viamatica.com/otro/repo.git' }), {
+    code: 'NOT_FOUND',
+    message: 'Ningún proyecto declara el repositorio https://gitlab.viamatica.com/otro/repo.git',
+  });
+
+  // A card edited by hand with a single URL instead of a list still answers, and does not break the other projects.
+  const card = path.join(fx.config.vaultDir, (await fx.service.get(ADMIN, { id: 'PRY-ASM' })).ruta);
+  const original = await readFile(card, 'utf8');
+  const edited = original.replace(/^repositorios:\n {2}- (.+)$/m, 'repositorios: $1');
+  assert.notEqual(edited, original);
+  await writeFile(card, edited, 'utf8');
+  await fx.service.syncManualChanges();
+  assert.equal((await fx.service.project(dev, { project: 'git@gitlab.viamatica.com:murano1/murano-v2/erp/muranov2_erp_asm.git' })).ficha.id, 'PRY-ASM');
+  assert.equal((await fx.service.project(dev, { project: 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git' })).ficha.id, 'PRY-ERP');
 });

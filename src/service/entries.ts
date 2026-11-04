@@ -30,7 +30,7 @@ import {
   type ServiceContext,
 } from './context.ts';
 import { KbError } from './errors.ts';
-import { paginate, summary } from './summaries.ts';
+import { paginate, repositoriesOf, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
 type FieldValue = string | number | boolean | string[] | null;
@@ -52,6 +52,8 @@ export interface CreateInput {
   relacionados?: string[];
   origen?: 'ia' | 'humano';
   allow_similar?: boolean;
+  /** The git remote the writer works in; when present it must be one of the project's repositories. */
+  repositorio?: string;
 }
 
 export interface UpdateInput {
@@ -94,9 +96,50 @@ function normalizeRepoUrl(url: string): string {
     .toLowerCase()
     .replace(/^[a-z+]+:\/\//, '')
     .replace(/^[^@/]+@/, '')
-    .replace(/\.git$/, '')
     .replace(/\/+$/, '')
+    .replace(/\.git$/, '')
+    .replace(/^([^/:]+):\d+\//, '$1/')
     .replace(':', '/');
+}
+
+/** The URL as it can be shown back: without the user or token an https clone may carry. */
+function shownRepoUrl(url: string): string {
+  return url.trim().replace(/^([a-z+]+:\/\/)[^@/]+@/i, '$1');
+}
+
+/**
+ * The projects the actor can see whose card lists the repository, written in any of the forms git
+ * prints it (https or ssh, with or without .git or a port). A repository no card lists is an error:
+ * an administrator has to add it to its project's card.
+ */
+function visibleOwnersOf(ctx: ServiceContext, actor: Actor, repository: string): Entry[] {
+  const wanted = normalizeRepoUrl(repository);
+  const owners = ctx.deps.index.list({ types: ['proyecto'] }).filter((project) => repositoriesOf(project).some((repo) => normalizeRepoUrl(repo) === wanted));
+  if (owners.length === 0) {
+    throw new KbError('NOT_FOUND', `Ningún proyecto declara el repositorio ${shownRepoUrl(repository)}`, undefined, 'registrar_repositorio');
+  }
+  return owners.filter((project) => canAccessProject(actor, project.projectCode!));
+}
+
+/**
+ * Knowledge written from a repository goes to that repository's project. A project code is easy to get
+ * wrong when repositories have similar names; the repository the writer works in is not. The error
+ * names only the projects the actor can see.
+ */
+function assertRepositoryOf(ctx: ServiceContext, actor: Actor, project: Entry, repository: string): void {
+  const owners = visibleOwnersOf(ctx, actor, repository);
+  if (owners.some((owner) => owner.id === project.id)) return;
+  const shown = shownRepoUrl(repository);
+  if (owners.length === 0) {
+    throw new KbError('WRONG_PROJECT', `El repositorio ${shown} no es del proyecto ${project.projectCode}`, { proyectos: [] }, 'pedir_acceso');
+  }
+  const codes = owners.map((owner) => owner.projectCode!);
+  throw new KbError(
+    'WRONG_PROJECT',
+    `El repositorio ${shown} es del proyecto ${codes.join(' o ')}, no de ${project.projectCode}`,
+    { proyectos: codes },
+    'usar_proyecto_del_repositorio',
+  );
 }
 
 function isRestricted(entry: Entry): boolean {
@@ -254,12 +297,8 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
     if (PROJECT_CODE.test(wanted.toUpperCase()) && !wanted.includes('/')) {
       project = projectOrThrow(ctx, actor, wanted);
     } else {
-      const url = normalizeRepoUrl(wanted);
-      project = ctx.deps.index
-        .list({ types: ['proyecto'] })
-        .find((candidate) => (candidate.frontmatter['repositorios'] as string[] | undefined)?.some((repo) => normalizeRepoUrl(repo) === url));
-      if (!project) throw new KbError('NOT_FOUND', `Ningún proyecto declara el repositorio ${wanted}`);
-      requireProject(actor, project.projectCode);
+      project = visibleOwnersOf(ctx, actor, wanted)[0];
+      if (!project) throw new KbError('FORBIDDEN', `Sin acceso al proyecto del repositorio ${shownRepoUrl(wanted)}`, undefined, 'pedir_acceso');
     }
     const code = project.projectCode!;
     const listOf = (types: EntryType[], limit: number) => ctx.deps.index.list({ project: code, types }).slice(0, limit).map(summary);
@@ -346,6 +385,7 @@ export function createEntry(ctx: ServiceContext, actor: Actor, input: CreateInpu
   return trackOperation(ctx, actor, 'create_entry', 'write', async () => {
     requireRole(actor, 'contribuidor');
     const project = projectOrThrow(ctx, actor, input.project);
+    if (input.repositorio !== undefined) assertRepositoryOf(ctx, actor, project, input.repositorio);
     const code = project.projectCode!;
     const projectSlug = projectSlugOf(project);
     const title = input.titulo.trim();

@@ -7,8 +7,8 @@ import type { Suggestion } from '../service/errors.ts';
 
 /** The rules for the agent. The block for each repository's CLAUDE.md in the README repeats them, one per line. */
 export const RULES = [
-  'Antes de investigar un problema, busque en la base con `search_knowledge` o `get_project` y el código del proyecto: puede que otro desarrollador ya lo haya resuelto.',
-  'Al cerrar una tarea, registre lo resuelto con `create_entry` (fix, funcionalidad, decisión o conocimiento) y enlace en `afecta` el módulo u opción. Si la entrada ya existe, complétela con `update_entry`.',
+  'Identifique el proyecto con `get_project` y la URL del repositorio (`git remote get-url origin`), no por el nombre del repositorio. Antes de investigar un problema, busque en la base con `search_knowledge` o `get_project`: puede que otro desarrollador ya lo haya resuelto.',
+  'Al cerrar una tarea, registre lo resuelto (fix, funcionalidad, decisión o conocimiento) con `create_entry` en ese proyecto, con la URL en `repositorio`, y enlace en `afecta` el módulo u opción. Si la entrada ya existe, complétela con `update_entry`.',
   'Nunca guarde contraseñas, tokens ni datos personales.',
 ];
 
@@ -25,5 +25,9 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
   proponer: 'Use propose_change para que lo revise un revisor.',
   proponer_renombrar: 'Use propose_change con tipo_cambio=renombrar.',
   releer: 'Lea la entrada otra vez con get_entry y vuelva a aplicar el cambio con la "version" nueva.',
+  usar_proyecto_del_repositorio: 'Repita create_entry con project igual al proyecto del repositorio (details.proyectos).',
+  registrar_repositorio:
+    'Pida al administrador que agregue la URL del repositorio a la ficha de su proyecto; mientras tanto no registre lo resuelto con create_entry en otro proyecto.',
+  pedir_acceso: 'Pida al administrador acceso al proyecto de este repositorio; mientras tanto no registre lo resuelto con create_entry en otro proyecto.',
   rechazar_y_proponer: 'Rechace esta propuesta con review_proposal y pida una nueva sobre la versión actual de la entrada.',
 };

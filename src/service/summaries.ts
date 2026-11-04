@@ -1,5 +1,12 @@
 import type { Entry } from '../knowledge/types.ts';
 
+/** The repositories a project's card lists; a single URL written by hand in Obsidian counts as one. */
+export function repositoriesOf(project: Entry): string[] {
+  const value = project.frontmatter['repositorios'];
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
+  return typeof value === 'string' ? [value] : [];
+}
+
 /** The fields every listing shows for an entry. */
 export function summary(entry: Entry) {
   return {

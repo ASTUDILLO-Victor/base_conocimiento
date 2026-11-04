@@ -21,6 +21,7 @@ let users: UserStore;
 let url: URL;
 const tokens: Record<string, string> = {};
 const clients: Client[] = [];
+const ERP_REPO = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
 
 async function connect(token: string): Promise<Client> {
   const client = new Client({ name: 'kb-test', version: '1.0.0' });
@@ -209,6 +210,7 @@ test('un desarrollador registra un fix por MCP y otro lo encuentra', async () =>
       name: 'create_entry',
       arguments: {
         project: 'ERP',
+        repositorio: ERP_REPO,
         tipo: 'modulo',
         titulo: 'Activos fijos',
         campos: { codigo_modulo: 'AFI' },
@@ -222,6 +224,7 @@ test('un desarrollador registra un fix por MCP y otro lo encuentra', async () =>
       name: 'create_entry',
       arguments: {
         project: 'ERP',
+        repositorio: ERP_REPO,
         tipo: 'fix',
         titulo: 'Depreciación mensual calculada dos veces',
         afecta: ['MOD-ERP-AFI'],
@@ -261,6 +264,7 @@ test('una entrada creada por MCP queda con origen "ia" aunque el cliente declare
       name: 'create_entry',
       arguments: {
         project: 'ERP',
+        repositorio: ERP_REPO,
         tipo: 'conocimiento',
         titulo: 'Cierre de período bloquea asientos',
         origen: 'humano',
@@ -310,7 +314,13 @@ test('un cuerpo por encima de maxRequestBytes recibe un 413 JSON-RPC; una secci�
   const created = payload(
     await dev.callTool({
       name: 'create_entry',
-      arguments: { project: 'ERP', tipo: 'conocimiento', titulo: 'Procedimiento extenso de cierre contable', secciones: { Descripción: section } },
+      arguments: {
+        project: 'ERP',
+        repositorio: ERP_REPO,
+        tipo: 'conocimiento',
+        titulo: 'Procedimiento extenso de cierre contable',
+        secciones: { Descripción: section },
+      },
     }),
   );
   assert.equal(created.ok, true, JSON.stringify(created).slice(0, 300));
@@ -350,10 +360,26 @@ test('/healthz responde sin token y sin datos del vault: solo si está vivo y cu
   assert.equal(body['ultima_sincronizacion'], fx.service.status().ultima_sincronizacion);
 });
 
+test('create_entry por MCP exige el repositorio en que trabaja el agente y rechaza uno que ningún proyecto declara', async () => {
+  const dev = await connect(tokens['dev']!);
+  const draft = { project: 'ERP', tipo: 'conocimiento', titulo: 'Conciliación bancaria sin repositorio', secciones: { Descripción: 'Texto.' } };
+  const missing = await dev.callTool({ name: 'create_entry', arguments: draft });
+  assert.equal(missing.isError, true);
+  assert.match(JSON.stringify(missing.content), /repositorio/);
+
+  const unknown = payload(await dev.callTool({ name: 'create_entry', arguments: { ...draft, repositorio: 'https://gitlab.test/sin-ficha.git' } }));
+  assert.equal(unknown.error?.code, 'NOT_FOUND');
+  assert.equal(unknown.error?.sugerencia, 'registrar_repositorio');
+  assert.match(String(unknown.error?.pista), /administrador/);
+});
+
 test('un error por MCP describe el hecho y trae la sugerencia con la herramienta a usar', async () => {
   const dev = await connect(tokens['dev']!);
   const duplicate = payload(
-    await dev.callTool({ name: 'create_entry', arguments: { project: 'ERP', tipo: 'modulo', titulo: 'Activos fijos', campos: { codigo_modulo: 'AFI' } } }),
+    await dev.callTool({
+      name: 'create_entry',
+      arguments: { project: 'ERP', repositorio: ERP_REPO, tipo: 'modulo', titulo: 'Activos fijos', campos: { codigo_modulo: 'AFI' } },
+    }),
   );
   assert.equal(duplicate.error?.code, 'POSSIBLE_DUPLICATE');
   assert.equal(duplicate.error?.message, 'Ya existe MOD-ERP-AFI');

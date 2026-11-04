@@ -7,7 +7,7 @@ import { projectIndexBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, projectSlugOf } from '../knowledge/layout.ts';
 import { assertValid, baseFrontmatter, projectOrThrow, requireRole, writeAndCommit, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
-import { byId, summary } from './summaries.ts';
+import { byId, repositoriesOf, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
 export interface ProjectInput {
@@ -99,7 +99,7 @@ export function listProjects(ctx: ServiceContext, actor: Actor) {
         return {
           ...summary(project),
           codigo: code,
-          repositorios: (project.frontmatter['repositorios'] as string[] | undefined) ?? [],
+          repositorios: repositoriesOf(project),
           modulos: index.list({ project: code, types: ['modulo'] }).length,
           documentos: index.list({ project: code, types: ['documento'] }).length,
           pendientes_de_verificacion: index.list({ project: code, verification: 'pendiente' }).length,
