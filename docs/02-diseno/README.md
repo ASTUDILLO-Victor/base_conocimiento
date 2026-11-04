@@ -74,8 +74,8 @@ fecha: 2026-10-28
 - Documentos: `kb doc registrar` / `kb doc actualizar`, por proyecto o por módulo (ADR-010).
 
 **Hoja de ruta (aprobada el 2026-10-29)**: correcciones (A), casos de uso compartidos (B), identidad
-de la CLI (C), calidad y documentación (D) y el panel de administración (F1 a F8, ADR-015), hechas;
-falta la prueba de humo final del panel (F9). En paralelo: pruebas reales, migración de Engram y
+de la CLI (C), calidad y documentación (D) y el panel de administración (F, ADR-015, con su prueba
+de humo en un vault de prueba), hechas. En paralelo: pruebas reales, migración de Engram y
 despliegue.
 
 **Decisión del usuario (2026-10-28)**: las fichas de módulos y opciones **no se generan desde el
@@ -100,4 +100,5 @@ carga del vault. La línea se conserva.
 - `kb migrate engram`: migración de prueba con conciliación, desde el respaldo cifrado (Engram y
   `docs-knowledge`).
 - Despliegue en el servidor real y retiro de Engram (Fase 5), con aprobación explícita.
-- Prueba de humo final del panel con el servidor local (F9).
+- Probar el panel con el servidor real ([`../04-panel-administracion.md`](../04-panel-administracion.md)
+  §9.2) cuando el administrador lo encienda en `kb-servidor/`: escribe en el vault real.

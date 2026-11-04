@@ -79,6 +79,9 @@ los problemas que listó el servicio y la «Referencia»: el `request_id` de la 
 la columna «Referencia» de la Auditoría cuando la solicitud llegó al servicio (un rechazo por el
 esquema de la API no se registra).
 
+Si el administrador sale de la página mientras se crea un proyecto o un módulo, el aviso de lo creado
+aparece igual, pero el panel no lo lleva de vuelta a lo creado.
+
 ## 4. Reglas que se ven en el panel
 
 Son del servicio, salvo la última (Usuarios); el panel adelanta algunas para avisar antes de enviar.
@@ -190,7 +193,7 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   loopback, los nombres con que se abre, también con `allowedOrigins` configurado y en `::1`, y las
   direcciones anunciadas); `test/admin-api.test.ts` (10: cada grupo de rutas, la
   auditoría con `client: panel` y el mismo `request_id` de la respuesta, subida cruda, 409, 413,
-  429, 404 en JSON y las páginas con su CSP); `test/web.test.ts` (33: los módulos de `web/` cargados
+  429, 404 en JSON y las páginas con su CSP); `test/web.test.ts` (34: los módulos de `web/` cargados
   en Node, las reglas de los formularios y que la API acepte lo que el panel envía).
 
 ## 8. Limitaciones conocidas
@@ -251,7 +254,7 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 | 8 | Entradas → buscar `Cuentas` → `MOD-PRB-CXC` → «Editar secciones», cambiar «Descripción» y guardar | Historial con dos versiones; «Ver cambios» muestra el diff; «Volver a esta versión» la restaura con un commit nuevo |
 | 9 | Verificación → `MOD-PRB-CXC` → «Verificada» | Sale de la cola |
 | 10 | Usuarios → «Nuevo usuario»: usuario `otra`, nombre `Otra Persona`, email `otra@localhost`, rol `admin`; «Copiar» el token y «Ya lo guardé» | El detalle del usuario; el token ya no se ve |
-| 11 | Crear una propuesta como `otra` (comando debajo de la tabla) y abrirla en Propuestas | Se puede aprobar; con un comentario, «Aprobar» la deja aprobada |
+| 11 | Crear una propuesta como `otra` (comando debajo de la tabla), abrirla en Propuestas, escribir un comentario y pulsar «Aprobar» | El panel pide confirmar («¿Aprobar la propuesta?»); al confirmar, queda «Aprobada» |
 | 12 | Crear otra propuesta con el token de `prueba` y abrirla | «Requiere otro revisor», sin «Aprobar» ni «Rechazar» |
 | 13 | Usuarios → `otra` → «Revocar» | Queda revocado; su token ya no entra al panel |
 | 14 | Auditoría | El recuadro «Cadena de auditoría» dice «Íntegra»; los registros del mes muestran el canal «Panel» y su referencia |
@@ -275,8 +278,9 @@ git -C "$humo\vault" log -5 --format="%h %an | %s | %(trailers:key=KB-Request-Id
 Remove-Item -Recurse -Force $humo
 ```
 
-`auditoria verificar` debe responder `Cadena íntegra: N registros`, como la pantalla de Auditoría;
-cada commit lleva el autor real y un `KB-Request-Id` igual a la referencia de su registro.
+`auditoria verificar` debe responder `Cadena íntegra: N registros`, como la pantalla de Auditoría.
+Cada commit, salvo el inicial de `kb init` (a nombre de `manualAuthor` y sin trailer), lleva el autor
+real y un `KB-Request-Id` igual a la referencia de su registro.
 
 ### 9.2 Con el servidor real
 
@@ -289,7 +293,7 @@ Con `"admin": { "enabled": true }` en `kb-servidor\kb.config.json`:
    con el token de otro usuario, por ejemplo el del compañero (una hecha con el token propio muestra
    «Requiere otro revisor»); la cadena de auditoría sigue íntegra, con el canal «Panel» en los
    registros nuevos, y `kb auditoria verificar` coincide.
-4. En `git log` del vault, cada commit tiene su autor real y el trailer `KB-Request-Id` igual al
-   `request_id` de su registro de auditoría.
+4. En `git log` del vault, cada commit nuevo tiene su autor real (el de una edición manual, el de
+   `manualAuthor`) y el trailer `KB-Request-Id` igual al `request_id` de su registro de auditoría.
 5. Desde otra máquina, cuando TI habilite el puerto del MCP: `http://<ip>:8788/admin/` no responde y
    `/mcp` sí.

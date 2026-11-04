@@ -13,8 +13,9 @@ fecha_decision: 2026-10-30
 # ADR-015 — Panel de administración web, apagado por defecto y solo en loopback
 
 > Las decisiones 1 a 6 se aprobaron con la hoja de ruta del 2026-10-29 (Fase F); la 7, el
-> 2026-10-30. Implementada en los pasos F1 a F7 del plan (desde `aaee9b6`), con dos arreglos en F8
-> (`d45548a` y `6eb98db`), y documentada en F8: [`docs/04-panel-administracion.md`](../../04-panel-administracion.md).
+> 2026-10-30. Implementada en los pasos F1 a F7 del plan (desde `aaee9b6`), documentada en F8
+> ([`docs/04-panel-administracion.md`](../../04-panel-administracion.md)) y probada de punta a punta
+> en F9; los arreglos de esos dos pasos son `d45548a`, `6eb98db` y `c0aa279`.
 
 ## Contexto
 El requerimiento no pide una interfaz, y su §6.3 prohíbe exponer por defecto las operaciones de
