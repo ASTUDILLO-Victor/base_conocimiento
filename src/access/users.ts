@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import * as z from 'zod/v4';
 import { USER_NAME } from '../knowledge/ids.ts';
 import { isRole, type Actor, type Role } from './roles.ts';
 
@@ -59,33 +60,88 @@ function sameHash(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+/**
+ * A record the store can trust, with room for keys of other versions. An `expires` that does not parse
+ * would never expire (`NaN <= now` is false), so such a record is kept aside and never authenticates.
+ */
+const recordSchema = z.looseObject({
+  user: z.string().regex(USER_NAME),
+  name: z.string(),
+  email: z.string(),
+  role: z.string().refine(isRole),
+  projects: z.array(z.string()),
+  tokenSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  created: z.string(),
+  expires: z.string().refine((value) => !Number.isNaN(Date.parse(value))),
+  active: z.boolean(),
+});
+
+function userOf(item: unknown): string | undefined {
+  return typeof item === 'object' && item !== null && typeof (item as { user?: unknown }).user === 'string' ? (item as { user: string }).user : undefined;
+}
+
 /** Users and token hashes live outside the vault, in the server configuration folder. */
 export class UserStore {
   private readonly file: string;
   private users: UserRecord[] = [];
+  /** Records the file holds that the store cannot trust; written back untouched, so nothing is lost. */
+  private unreadable: unknown[] = [];
   private stamp = '';
+  private problem: string | undefined;
 
   constructor(configDir: string) {
     this.file = path.join(configDir, 'usuarios.json');
   }
 
+  /** Reads the file; one it cannot read is an error that names it, never an empty list of users. */
   async load(): Promise<void> {
     this.stamp = await this.fileStamp();
+    let data: unknown;
     try {
-      const data = JSON.parse(await readFile(this.file, 'utf8')) as UserRecord[];
-      this.users = data.filter((record) => USER_NAME.test(record.user) && isRole(record.role));
+      data = JSON.parse(await readFile(this.file, 'utf8'));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      this.users = [];
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        this.users = [];
+        this.unreadable = [];
+        return;
+      }
+      throw new UserStoreError(`${this.file} no se puede leer: ${(error as Error).message}`);
     }
+    if (!Array.isArray(data)) throw new UserStoreError(`${this.file} no se puede leer: debe ser una lista de usuarios`);
+    const users: UserRecord[] = [];
+    const unreadable: unknown[] = [];
+    for (const item of data) {
+      const parsed = recordSchema.safeParse(item);
+      if (parsed.success) users.push(parsed.data as UserRecord);
+      else unreadable.push(item);
+    }
+    this.users = users;
+    this.unreadable = unreadable;
   }
 
   /**
    * Reloads when the file changed: the administrator creates and revokes users with the CLI while the
-   * server runs, and a revoked token must stop working at once, not at the next restart.
+   * server runs, and a revoked token must stop working at once, not at the next restart. A file that
+   * changed into something unreadable keeps the users known so far, and is read again only when it changes.
    */
   async refresh(): Promise<void> {
-    if ((await this.fileStamp()) !== this.stamp) await this.load();
+    if ((await this.fileStamp()) === this.stamp) return;
+    try {
+      await this.load();
+      this.problem = undefined;
+    } catch (error) {
+      this.problem = (error as Error).message;
+    }
+  }
+
+  /** The file cannot be read as it is now; the users loaded before it broke keep working. */
+  problems(): string[] {
+    return this.problem ? [this.problem] : [];
+  }
+
+  /** Records kept aside because the store cannot trust them; the administrator fixes them by hand. */
+  warnings(): string[] {
+    return this.unreadable.length ? [`${this.file}: ${this.unreadable.length} registro(s) ilegible(s), conservados sin cargar`] : [];
   }
 
   private async fileStamp(): Promise<string> {
@@ -101,7 +157,7 @@ export class UserStore {
   private async save(): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
     const temporary = `${this.file}.${randomBytes(4).toString('hex')}.tmp`;
-    await writeFile(temporary, JSON.stringify(this.users, null, 2), { encoding: 'utf8', mode: 0o600 });
+    await writeFile(temporary, JSON.stringify([...this.users, ...this.unreadable], null, 2), { encoding: 'utf8', mode: 0o600 });
     await rename(temporary, this.file);
     this.stamp = await this.fileStamp();
   }
@@ -117,6 +173,9 @@ export class UserStore {
     if (!USER_NAME.test(input.user)) throw new UserStoreError('usuario inválido: use minúsculas, números, punto, guion o guion bajo');
     if (!isRole(input.role)) throw new UserStoreError(`rol inválido: ${String(input.role)}`);
     if (await this.activeForWrite(input.user)) throw new UserStoreError(`el usuario ${input.user} ya existe y está activo`);
+    if (this.unreadable.some((item) => userOf(item) === input.user)) {
+      throw new UserStoreError(`el usuario ${input.user} figura en un registro ilegible de ${this.file}: corríjalo a mano`);
+    }
     const { token, tokenSha256 } = newToken();
     const expires = new Date(now.getTime() + input.validDays * 86_400_000);
     this.users = this.users.filter((record) => record.user !== input.user);

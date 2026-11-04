@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
-import type { NewUser } from '../src/access/users.ts';
+import { UserStore, type NewUser } from '../src/access/users.ts';
 import { firstAdmin } from '../src/cli/identity.ts';
 import { contentVersion } from '../src/vault/repository.ts';
 import { actor, ADMIN, createFixture, openService, unreliableGit, type Fixture } from './helpers.ts';
@@ -292,4 +292,54 @@ test('reparar la identidad nunca reasigna a un usuario registrado, activo o revo
   await assert.rejects(fx.service.repairIdentity(jefa, 'fantasma', 'jefa'), { code: 'NOT_FOUND' }, 'nada menciona a USR-fantasma');
   assert.equal(await fx.git.head(), head);
   assert.equal((await lastAudit())['code'], 'NOT_FOUND');
+});
+
+test('un usuarios.json con registros ilegibles los conserva sin cargarlos, y uno roto a mitad de servicio no deja a nadie afuera', async () => {
+  const file = path.join(fx.config.configDir, 'usuarios.json');
+  const { token } = await fx.service.createUser(ADMIN, {
+    user: 'dani',
+    name: 'Dani',
+    email: 'dani@test.local',
+    role: 'lector',
+    projects: ['*'],
+    validDays: 30,
+  });
+  const original = await readFile(file, 'utf8');
+  const records = JSON.parse(original) as Array<Record<string, unknown>>;
+
+  // An expiry edited by hand into something unreadable would never expire: the record is kept aside and cannot authenticate.
+  const eternal = { ...records[0], user: 'eterno', tokenSha256: 'a'.repeat(64), expires: 'ayer' };
+  await writeFile(file, JSON.stringify([...records, eternal, { user: 'sin-rol' }], null, 2));
+  await fx.users.refresh();
+  assert.equal(fx.users.find('eterno'), undefined);
+  assert.deepEqual(fx.users.problems(), []);
+  assert.deepEqual(fx.users.warnings(), [`${file}: 2 registro(s) ilegible(s), conservados sin cargar`]);
+  await assert.rejects(
+    fx.service.createUser(ADMIN, { user: 'eterno', name: 'Eterno', email: 'e@test.local', role: 'lector', projects: ['*'], validDays: 1 }),
+    /registro ilegible/,
+  );
+  await fx.service.createUser(ADMIN, { user: 'cata', name: 'Cata', email: 'cata@test.local', role: 'lector', projects: ['*'], validDays: 30 });
+  const saved = JSON.parse(await readFile(file, 'utf8')) as Array<Record<string, unknown>>;
+  assert.ok(
+    saved.some((record) => record['user'] === 'eterno' && record['expires'] === 'ayer'),
+    'guardar no borra el registro ilegible',
+  );
+  assert.ok(saved.some((record) => record['user'] === 'sin-rol'));
+  assert.ok(saved.some((record) => record['user'] === 'cata'));
+
+  // The file breaks while the server runs: the users known so far keep working until it changes again.
+  await writeFile(file, '{ "no": "es una lista"');
+  await fx.users.refresh();
+  assert.equal(fx.users.verify(token)?.user, 'dani', 'dani sigue entrando');
+  assert.match(fx.users.problems()[0] ?? '', /usuarios\.json no se puede leer/);
+  await assert.rejects(new UserStore(fx.config.configDir).load(), /usuarios\.json no se puede leer/, 'un proceso que arranca con el archivo así se detiene');
+  await writeFile(file, '{}');
+  await fx.users.refresh();
+  assert.match(fx.users.problems()[0] ?? '', /debe ser una lista de usuarios/);
+  assert.equal(fx.users.verify(token)?.user, 'dani');
+
+  await writeFile(file, JSON.stringify(saved, null, 2));
+  await fx.users.refresh();
+  assert.deepEqual(fx.users.problems(), []);
+  assert.equal(fx.users.find('cata')?.name, 'Cata');
 });

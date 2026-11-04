@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import * as z from 'zod/v4';
 
 export interface KbConfig {
   vaultDir: string;
@@ -59,6 +60,85 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
   admin: { enabled: false, host: '127.0.0.1', port: 8788 },
 };
 
+const text = z.string().min(1);
+const positiveInt = z.number().int().positive();
+const port = z.number().int().min(1).max(65535);
+
+/**
+ * What `kb.config.json` may say. Strict: the administrator edits this file by hand, and a misspelt key
+ * (`alowedHosts`) ignored in silence would switch a protection off without anyone noticing.
+ */
+const fileSchema = z.strictObject({
+  vaultDir: text.optional(),
+  host: text.optional(),
+  port: port.optional(),
+  allowedHosts: z.array(text).optional(),
+  allowedOrigins: z.array(text).optional(),
+  trustProxy: z.union([z.boolean(), z.string(), z.number()]).optional(),
+  tls: z.strictObject({ certFile: text, keyFile: text }).optional(),
+  manualAuthor: z.strictObject({ name: text.optional(), email: text.optional() }).optional(),
+  limits: z
+    .strictObject({
+      maxBodyBytes: positiveInt.optional(),
+      maxOperations: positiveInt.optional(),
+      requestsPerMinute: positiveInt.optional(),
+      requestsPerMinutePerIp: positiveInt.optional(),
+      maxRequestBytes: positiveInt.optional(),
+      maxDiffBytes: positiveInt.optional(),
+      maxDocumentBytes: positiveInt.optional(),
+    })
+    .optional(),
+  watchIntervalSeconds: positiveInt.optional(),
+  quietSeconds: z.number().int().min(0).optional(),
+  admin: z.strictObject({ enabled: z.boolean().optional(), host: text.optional(), port: port.optional() }).optional(),
+});
+
+type FileConfig = z.infer<typeof fileSchema>;
+
+const EXPECTED: Record<string, string> = {
+  string: 'un texto',
+  number: 'un número',
+  boolean: 'verdadero o falso',
+  array: 'una lista',
+  object: 'un objeto',
+};
+
+/** One issue as the administrator reads it: the key, then what it should have been. */
+function describeIssue(issue: z.core.$ZodIssue): string {
+  const where = issue.path.map(String).join('.');
+  switch (issue.code) {
+    case 'unrecognized_keys':
+      return issue.keys.map((key) => `${where ? `${where}.` : ''}${key}: clave desconocida`).join('; ');
+    case 'invalid_type':
+      return `${where}: debe ser ${EXPECTED[issue.expected] ?? issue.expected}`;
+    case 'too_small':
+      return issue.origin === 'string'
+        ? `${where}: no puede estar vacío`
+        : `${where}: debe ser un entero mayor que ${Number(issue.minimum) - (issue.inclusive ? 1 : 0)}`;
+    case 'too_big':
+      return `${where}: debe ser un entero hasta ${String(issue.maximum)}`;
+    case 'invalid_union':
+      return `${where}: debe ser verdadero o falso, un texto o un número`;
+    default:
+      return `${where || '(raíz)'}: ${issue.message}`;
+  }
+}
+
+/** The settings of the file, checked; every problem goes in one error, so one read of it is enough. */
+function parseFileConfig(fileConfig: unknown, file: string): FileConfig {
+  const parsed = fileSchema.safeParse(fileConfig);
+  if (parsed.success) return parsed.data;
+  throw new Error(`${file}: ${parsed.error.issues.map(describeIssue).join('; ')}`);
+}
+
+/** `KB_PORT` when set: a port, or an error that names the variable. */
+function parsePort(fromEnv: string | undefined, fromFile: number | undefined): number {
+  if (fromEnv === undefined) return fromFile ?? DEFAULTS.port;
+  const parsed = z.coerce.number().pipe(port).safeParse(fromEnv.trim());
+  if (!parsed.success) throw new Error(`KB_PORT: debe ser un entero entre 1 y 65535 (vale "${fromEnv}")`);
+  return parsed.data;
+}
+
 export function defaultConfigDir(): string {
   return process.env['KB_CONFIG_DIR'] ?? path.join(os.homedir(), '.kb-mcp');
 }
@@ -68,28 +148,46 @@ export async function loadConfig(configDir = defaultConfigDir()): Promise<KbConf
   return resolveConfig(await readConfigFile(configDir), configDir);
 }
 
-/** What `kb.config.json` says, as written; empty while the file does not exist. */
-export async function readConfigFile(configDir: string): Promise<Partial<KbConfig>> {
+/** What `kb.config.json` says, as written and unchecked; empty while the file does not exist. */
+export async function readConfigFile(configDir: string): Promise<Record<string, unknown>> {
+  const file = path.join(configDir, 'kb.config.json');
+  let raw: string;
   try {
-    return JSON.parse(await readFile(path.join(configDir, 'kb.config.json'), 'utf8')) as Partial<KbConfig>;
+    raw = await readFile(file, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     return {};
   }
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch (error) {
+    throw new SyntaxError(`${file}: ${(error as Error).message}`);
+  }
 }
 
-/** The file's settings over the defaults; environment variables override the vault path and port. */
-export function resolveConfig(fileConfig: Partial<KbConfig>, configDir: string): KbConfig {
-  const vaultDir = process.env['KB_VAULT'] ?? fileConfig.vaultDir;
-  if (!vaultDir) throw new Error(`Falta "vaultDir" en ${path.join(configDir, 'kb.config.json')} (o la variable KB_VAULT)`);
+/**
+ * The file's settings, checked, over the defaults; environment variables override the vault path and
+ * port. Paths in the file are relative to the configuration folder, never to where the server was
+ * started from (a scheduled task starts in `C:\Windows\System32`); `KB_VAULT` is relative to that cwd.
+ */
+export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig {
+  const resolvedConfigDir = path.resolve(configDir);
+  const file = path.join(resolvedConfigDir, 'kb.config.json');
+  const settings = parseFileConfig(fileConfig, file);
+  const envVault = process.env['KB_VAULT'];
+  const vaultDir =
+    envVault !== undefined ? path.resolve(envVault) : settings.vaultDir !== undefined ? path.resolve(resolvedConfigDir, settings.vaultDir) : undefined;
+  if (!vaultDir) throw new Error(`Falta "vaultDir" en ${file} (o la variable KB_VAULT)`);
+  const { tls, ...rest } = settings;
   return {
     ...DEFAULTS,
-    ...fileConfig,
-    limits: { ...DEFAULTS.limits, ...fileConfig.limits },
-    manualAuthor: { ...DEFAULTS.manualAuthor, ...fileConfig.manualAuthor },
-    admin: { ...DEFAULTS.admin, ...fileConfig.admin },
-    port: Number(process.env['KB_PORT'] ?? fileConfig.port ?? DEFAULTS.port),
-    vaultDir: path.resolve(vaultDir),
-    configDir: path.resolve(configDir),
+    ...rest,
+    limits: { ...DEFAULTS.limits, ...settings.limits },
+    manualAuthor: { ...DEFAULTS.manualAuthor, ...settings.manualAuthor },
+    admin: { ...DEFAULTS.admin, ...settings.admin },
+    ...(tls ? { tls: { certFile: path.resolve(resolvedConfigDir, tls.certFile), keyFile: path.resolve(resolvedConfigDir, tls.keyFile) } } : {}),
+    port: parsePort(process.env['KB_PORT'], settings.port),
+    vaultDir,
+    configDir: resolvedConfigDir,
   };
 }

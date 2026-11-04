@@ -69,4 +69,35 @@ test('un kb.config.json que no es JSON detiene la carga: nunca se toma como vac�
   await configWith('{ "vaultDir": ');
   await assert.rejects(readConfigFile(dir), SyntaxError);
   await assert.rejects(loadConfig(dir), SyntaxError);
+  await assert.rejects(loadConfig(dir), /kb\.config\.json/, 'y el error dice qué archivo es');
+});
+
+test('una clave mal escrita o un valor del tipo equivocado detienen la carga con todos los problemas en un solo mensaje', async () => {
+  await configWith({ vaultDir: path.join(dir, 'vault'), alowedHosts: ['kb'], limits: { maxBodyBytes: '200k', maxOperations: 0 }, admin: { enabled: 'si' } });
+  await assert.rejects(loadConfig(dir), (error: Error) => {
+    assert.match(error.message, /^.*kb\.config\.json: /);
+    for (const expected of [
+      'alowedHosts: clave desconocida',
+      'limits.maxBodyBytes: debe ser un número',
+      'limits.maxOperations: debe ser un entero mayor que 0',
+      'admin.enabled: debe ser verdadero o falso',
+    ]) {
+      assert.ok(error.message.includes(expected), `${expected} ∉ ${error.message}`);
+    }
+    return true;
+  });
+
+  await configWith({ vaultDir: path.join(dir, 'vault') });
+  process.env['KB_PORT'] = 'abc';
+  await assert.rejects(loadConfig(dir), /KB_PORT: debe ser un entero entre 1 y 65535/);
+  process.env['KB_PORT'] = '70000';
+  await assert.rejects(loadConfig(dir), /KB_PORT/);
+});
+
+test('las rutas relativas del archivo se resuelven contra su carpeta, no contra el directorio de trabajo', async () => {
+  await configWith({ vaultDir: 'vault', tls: { certFile: 'tls/fullchain.pem', keyFile: 'tls/privkey.pem' } });
+  const config = await loadConfig(dir);
+  assert.equal(config.vaultDir, path.join(path.resolve(dir), 'vault'));
+  assert.deepEqual(config.tls, { certFile: path.join(path.resolve(dir), 'tls', 'fullchain.pem'), keyFile: path.join(path.resolve(dir), 'tls', 'privkey.pem') });
+  assert.notEqual(config.vaultDir, path.resolve('vault'), 'el cwd no interviene');
 });

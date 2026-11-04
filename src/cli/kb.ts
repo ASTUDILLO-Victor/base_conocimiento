@@ -74,6 +74,7 @@ async function openService(config: KbConfig, users?: UserStore): Promise<Knowled
 async function openUsers(config: KbConfig): Promise<UserStore> {
   const users = new UserStore(config.configDir);
   await users.load();
+  for (const warning of users.warnings()) console.error(`[kb] ADVERTENCIA: ${warning}`);
   return users;
 }
 

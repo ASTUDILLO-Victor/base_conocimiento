@@ -303,6 +303,8 @@ Cuidados:
 | El panel dice «La sesión no es válida o venció» | El token pegado no es el correcto (por ejemplo, en cmd se copió el texto `%KB_TOKEN%` porque la ventana no ve la variable), o fue revocado o venció | Copiar otra vez desde una ventana nueva (Parte 7.2); si venció, renovarlo (Parte 2.2) |
 | El panel dice «Operación no permitida» al ingresar | El token es de un usuario que no es administrador | Usar el token de `vastudillo` |
 | Al levantar el servidor sale un error con la palabra `JSON` | Al editar `kb.config.json` faltó una coma, una comilla o una llave | Abrir el archivo (Parte 7.1, paso 2) y dejarlo igual al ejemplo del paso 3 |
+| Al levantar el servidor sale `kb.config.json: … clave desconocida` o `debe ser …` | Una clave mal escrita (p. ej. `alowedHosts`) o un valor del tipo equivocado. El servidor no ignora nada en silencio: una clave ignorada apagaría una protección sin aviso | Corregir la clave o el valor que nombra el mensaje. Las rutas relativas (`vaultDir`, `tls`) se toman desde la carpeta de la configuración, no desde donde se abrió la ventana |
+| Al levantar el servidor sale `usuarios.json no se puede leer` | El archivo de usuarios se editó a mano y quedó mal | Corregirlo. Si se rompe con el servidor encendido, los usuarios ya cargados siguen entrando y `/healthz` lo informa; un registro ilegible (p. ej. con `expires` que no es una fecha) se conserva en el archivo pero no autentica, y `kb usuarios listar` lo avisa |
 
 ---
 
