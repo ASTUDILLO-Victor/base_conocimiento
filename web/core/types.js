@@ -24,7 +24,14 @@
  *   pendientes_de_verificacion?: number,
  * }} ProjectSummary A project in the list, with how much it holds.
  * @typedef {{ path: string, message: string }} LoadProblem
- * @typedef {{ served_commit: string, entradas: number, problemas_de_carga: LoadProblem[], ultima_sincronizacion?: string }} VaultStatus
+ * @typedef {{
+ *   served_commit: string,
+ *   entradas: number,
+ *   problemas_de_carga: LoadProblem[],
+ *   ultima_sincronizacion?: string,
+ *   problemas: string[],
+ *   avisos: string[],
+ * }} VaultStatus What stops the server from working (git blocked, audit chain broken…) and what deserves a look, as texts.
  * @typedef {VaultStatus & {
  *   pendientes_de_verificacion: number,
  *   propuestas_pendientes: number,

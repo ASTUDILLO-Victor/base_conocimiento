@@ -93,7 +93,14 @@ autenticada.
   inverso, `trustProxy: true` para que el límite por dirección vea al cliente real. `allowedOrigins` se
   aplica siempre (por defecto, igual a `allowedHosts`).
 - **Servicio**: correr `kb serve` como servicio del sistema, con una cuenta sin privilegios que solo
-  tenga acceso a la carpeta del vault y a la de configuración.
+  tenga acceso a la carpeta del vault y a la de configuración. Se apaga en orden con `Ctrl+C`, SIGTERM
+  o al cerrar la ventana: termina la escritura en curso (con su línea de auditoría), cierra las
+  conexiones de los agentes y detiene el sondeo; si algo lo traba, sale por la fuerza a los 10 s.
+- **Salud**: `GET /healthz` (sin token) responde `{ ok, ultima_sincronizacion, problemas, avisos }` con
+  códigos estables y 503 mientras haya un problema (git bloqueado por un merge a medias o un
+  `index.lock` viejo, la cadena de auditoría rota, `usuarios.json` ilegible); los avisos (certificado o
+  tokens por vencer, tokens rechazados) no bajan `ok`. La consola y el estado del panel traen el detalle.
+  Un vault bloqueado se sigue sirviendo para leer; las escrituras responden `WRITE_FAILED` con la causa.
 - **Ediciones manuales**: lo que el administrador edite en Obsidian se commitea solo, con autor
   `manualAuthor`, cuando deja de cambiar: el servidor mira cada `watchIntervalSeconds` y confirma tras
   `quietSeconds` sin cambios. Una nota que quede rota sale de las búsquedas y aparece en los problemas

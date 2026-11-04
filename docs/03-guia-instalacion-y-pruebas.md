@@ -112,9 +112,21 @@ Debe mostrar `kb_...  (46 caracteres)`.
    ```text
    [kb] vault cargado: 9 entradas
    [kb] MCP escuchando en http://127.0.0.1:8787/mcp
+   [kb] Ctrl+C apaga el servidor en orden: termina la escritura en curso y cierra las conexiones.
    ```
+   Si antes de esas líneas aparece `[kb] AVISO: …` (un token o el certificado por vencer, una línea
+   cortada en la auditoría) o `[kb] PROBLEMA: …` (git no admite commits, la cadena de auditoría rota,
+   `usuarios.json` ilegible), el servidor arranca igual: los avisos se atienden cuando se pueda; un
+   problema hay que resolverlo, porque mientras dure las escrituras fallan.
 3. **No cerrar esta ventana** mientras se hagan pruebas: si se cierra, el servidor se apaga.
-   Para apagarlo a propósito: `Ctrl + C`.
+   Para apagarlo a propósito: `Ctrl + C`. Muestra `[kb] apagando (SIGINT)…`, termina la escritura que
+   esté en curso, y después `[kb] apagado`. Un segundo `Ctrl + C` lo corta en seco.
+4. Para saber desde otra ventana si funciona, sin token: `curl http://127.0.0.1:8787/healthz` responde
+   `{"ok":true,"ultima_sincronizacion":"…","problemas":[],"avisos":[]}`. Con un problema responde 503 y
+   `ok: false`, con códigos en `problemas` (`vault_bloqueado`, `sincronizacion_fallida`, `auditoria_rota`,
+   `usuarios_ilegibles`); los `avisos` (`certificado_por_vencer`, `tokens_por_vencer`, `tokens_rechazados`,
+   `auditoria_lineas_ilegibles`, `usuarios_registros_ilegibles`) no bajan `ok`. El detalle, con rutas, está
+   en el panel (Inicio) y en la consola del servidor.
 
 ---
 
@@ -294,7 +306,10 @@ Cuidados:
 | `claude mcp list` muestra `✘ Failed to connect` | El servidor está apagado | Levantarlo (Parte 3) |
 | Error 401 o `Needs authentication` | Claude Code no ve `KB_TOKEN`, o el token fue revocado o venció | Cerrar y abrir PowerShell y Claude Code; comprobar el token (Parte 2.3); si se perdió o venció, renovarlo (Parte 2.2) |
 | `claude mcp add` responde `error: missing required argument 'name'` | `--header` quedó antes del nombre y la URL | Poner `--header` al final (Parte 5) |
-| `EADDRINUSE` al levantar el servidor | Ya hay un servidor corriendo en otra ventana | Usar esa ventana o cerrarla con `Ctrl + C` |
+| Al levantar el servidor sale `el puerto ya está en uso; otro servidor corre ahí` | Ya hay un servidor corriendo en otra ventana | Usar esa ventana o cerrarla con `Ctrl + C` |
+| `/healthz` responde 503 con `vault_bloqueado`, y Claude recibe `WRITE_FAILED: El vault no admite escrituras: …` | Git no admite commits en el vault: un merge o rebase a medias, un `index.lock` de un git que se cortó (de más de un minuto), o una carpeta que git considera de otro usuario (se ve al crear el vault desde una PowerShell elevada y usarlo sin elevación, o con una cuenta de servicio) | Leer el detalle en la consola del servidor o en Inicio del panel: `git merge --abort` o `git rebase --abort` en la carpeta del vault; borrar `.git\index.lock` solo si ningún git corre; o ejecutar el `git config --global --add safe.directory …` que el mensaje trae. Las lecturas siguen funcionando mientras tanto, y el servidor se recupera solo al siguiente sondeo |
+| `/healthz` trae `tokens_rechazados`, y la consola dice `token rechazado desde <dirección>` | Alguien conecta con un token inválido, vencido o revocado: un compañero con el `KB_TOKEN` viejo, o alguien adivinando | Buscar en Auditoría del panel la herramienta `autenticar`: cada línea trae la dirección. Si es un compañero, renovarle el token (Parte 2.2) |
+| `/healthz` trae `tokens_por_vencer` o `certificado_por_vencer` | Un token vence en menos de 14 días, o el certificado en menos de 30 | La consola del servidor y el panel dicen cuáles. Renovar el token (Parte 2.2) y entregarlo en persona; pedir el certificado nuevo a TI, reemplazar los archivos de `kb-servidor\tls\` y reiniciar |
 | `El usuario vastudillo ya existe y está activo` | El usuario ya fue creado | Renovar su token (Parte 2.2) |
 | La CLI responde `no está registrado`, `está revocado` o `tiene el rol` | La CLI ejecuta cada comando como un administrador activo y toma el nombre de `--usuario`, de la variable `KB_USER` o de la cuenta de Windows | Ejecutar el comando con la cuenta de Windows del administrador, o agregar `--usuario vastudillo` |
 | Claude guarda en Engram en vez de en la kb | Engram sigue activo y Claude no usa la kb por su cuenta | Pedirlo de forma explícita: "registre en la kb…" |
