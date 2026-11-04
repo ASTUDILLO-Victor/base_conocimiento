@@ -6,7 +6,7 @@ import { AuditLog } from '../access/audit.ts';
 import { isRole, type Actor } from '../access/roles.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
 import { defaultConfigDir, loadConfig, readConfigFile, resolveConfig, type KbConfig } from '../config.ts';
-import { createHttpApp, listen, listenPanel, panelExposureIssue, panelHasOwnListener } from '../http/app.ts';
+import { createHttpApp, listen, listenPanel, mcpUrl, panelExposureIssue, panelUrl } from '../http/app.ts';
 import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
 import { KnowledgeService } from '../service/knowledge-service.ts';
@@ -286,16 +286,11 @@ async function main(): Promise<number> {
       onError: (error) => console.error('[kb] sincronización manual:', error),
     });
     scheduler.start();
-    console.error(`[kb] MCP escuchando en ${config.tls ? 'https' : 'http'}://${config.host}:${config.port}/mcp`);
+    console.error(`[kb] MCP escuchando en ${mcpUrl(config)}`);
     if (!config.tls && !['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
       console.error('[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost; use un proxy HTTPS o configure "tls".');
     }
-    if (config.admin.enabled) {
-      const where = panelHasOwnListener(config)
-        ? `http://${config.admin.host}:${config.admin.port}`
-        : `${config.tls ? 'https' : 'http'}://${config.host}:${config.port}`;
-      console.error(`[kb] Panel de administración en ${where}/admin/`);
-    }
+    if (config.admin.enabled) console.error(`[kb] Panel de administración en ${panelUrl(config)}`);
     await new Promise<void>((resolve) => server.on('close', () => resolve()));
     panel?.close();
     await scheduler.stop();

@@ -31,6 +31,29 @@ export function panelHasOwnListener(config: KbConfig): boolean {
   return config.admin.enabled && (config.admin.host !== config.host || config.admin.port !== config.port);
 }
 
+/** The panel's own listener uses TLS outside loopback, and only there (see `panelExposureIssue`). */
+function panelListenerUsesTls(config: KbConfig): boolean {
+  return !LOOPBACK.has(config.admin.host);
+}
+
+/** The start of an address as a browser takes it: an IPv6 host goes in brackets. */
+function origin(tls: boolean, host: string, port: number): string {
+  return `${tls ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}:${port}`;
+}
+
+/** Where the MCP endpoint answers, as `kb serve` announces it. */
+export function mcpUrl(config: KbConfig): string {
+  return `${origin(Boolean(config.tls), config.host, config.port)}/mcp`;
+}
+
+/** Where the panel answers, as `kb serve` announces it: its own listener, or the MCP endpoint's when it shares it. */
+export function panelUrl(config: KbConfig): string {
+  const listener = panelHasOwnListener(config)
+    ? origin(panelListenerUsesTls(config), config.admin.host, config.admin.port)
+    : origin(Boolean(config.tls), config.host, config.port);
+  return `${listener}/admin/`;
+}
+
 export function createHttpApp(service: KnowledgeService, users: UserStore, config: KbConfig, options: { webDir?: string } = {}): Express {
   const issue = panelExposureIssue(config);
   if (issue) throw new Error(issue);
@@ -83,6 +106,6 @@ export function listenPanel(app: Express, config: KbConfig): Server | undefined 
     markPanelRequest(req);
     app(req, res);
   };
-  const server = LOOPBACK.has(config.admin.host) ? createServer(handler) : createHttpsServer(tlsOptions(config), handler);
+  const server = panelListenerUsesTls(config) ? createHttpsServer(tlsOptions(config), handler) : createServer(handler);
   return server.listen(config.admin.port, config.admin.host);
 }

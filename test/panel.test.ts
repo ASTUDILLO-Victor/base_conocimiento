@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
-import { createHttpApp, listenPanel, panelExposureIssue, panelHasOwnListener } from '../src/http/app.ts';
+import { createHttpApp, listenPanel, mcpUrl, panelExposureIssue, panelHasOwnListener, panelUrl } from '../src/http/app.ts';
 import { actorFromAuth } from '../src/http/auth.ts';
 import { createFixture, type Fixture } from './helpers.ts';
 
@@ -93,6 +93,17 @@ test('fuera de loopback, el panel exige TLS: sin "tls" la aplicación no se arma
   for (const host of ['127.0.0.1', 'localhost', '::1']) assert.equal(panelExposureIssue(panelConfig({ host })), undefined, host);
   assert.equal(panelExposureIssue(panelConfig({ host: '0.0.0.0' }, { tls: { certFile: 'kb.crt', keyFile: 'kb.key' } })), undefined);
   assert.equal(panelExposureIssue({ ...fx.config, admin: { enabled: false, host: '0.0.0.0', port: 8788 } }), undefined, 'apagado no expone nada');
+});
+
+test('kb serve anuncia cada dirección como se abre: el panel fuera de loopback, por https', () => {
+  const tls = { certFile: 'kb.crt', keyFile: 'kb.key' };
+  assert.equal(panelUrl(panelConfig({ port: 8788 })), 'http://127.0.0.1:8788/admin/');
+  assert.equal(panelUrl(panelConfig({ host: '192.168.1.20', port: 8788 }, { tls })), 'https://192.168.1.20:8788/admin/');
+  assert.equal(panelUrl(panelConfig({ port: 8788 }, { tls })), 'http://127.0.0.1:8788/admin/', 'en loopback, su listener no usa TLS');
+  assert.equal(panelUrl(panelConfig({ port: 8787 }, { host: '127.0.0.1', tls })), 'https://127.0.0.1:8787/admin/', 'en el listener del MCP, como el MCP');
+  assert.equal(panelUrl(panelConfig({ host: '::1', port: 8788 })), 'http://[::1]:8788/admin/');
+  assert.equal(mcpUrl({ ...fx.config, host: '::', port: 8787, tls }), 'https://[::]:8787/mcp');
+  assert.equal(mcpUrl({ ...fx.config, host: '127.0.0.1', port: 8787 }), 'http://127.0.0.1:8787/mcp');
 });
 
 test('el mismo token presenta un agente por MCP y una persona en el panel (ADR-005)', async () => {
