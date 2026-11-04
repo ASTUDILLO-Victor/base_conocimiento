@@ -24,7 +24,8 @@ async function started(server: Server | undefined): Promise<string> {
   assert.ok(server, 'se esperaba un listener');
   servers.push(server);
   if (!server.listening) await new Promise<void>((resolve) => server.once('listening', () => resolve()));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const { address, family, port } = server.address() as AddressInfo;
+  return `http://${family === 'IPv6' ? `[${address}]` : address}:${port}`;
 }
 
 async function get(url: string, token?: string): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -93,6 +94,21 @@ test('fuera de loopback, el panel exige TLS: sin "tls" la aplicación no se arma
   for (const host of ['127.0.0.1', 'localhost', '::1']) assert.equal(panelExposureIssue(panelConfig({ host })), undefined, host);
   assert.equal(panelExposureIssue(panelConfig({ host: '0.0.0.0' }, { tls: { certFile: 'kb.crt', keyFile: 'kb.key' } })), undefined);
   assert.equal(panelExposureIssue({ ...fx.config, admin: { enabled: false, host: '0.0.0.0', port: 8788 } }), undefined, 'apagado no expone nada');
+});
+
+test('el panel acepta el nombre con que se abre aunque "allowedOrigins" no lo liste, y también en ::1', async () => {
+  const config = panelConfig({}, { allowedOrigins: ['kb.interno'] });
+  const panel = await started(listenPanel(createHttpApp(fx.service, users, config), config));
+  const reload = (origin: string) =>
+    fetch(`${panel}/api/admin/vault/reload`, { method: 'POST', headers: { authorization: `Bearer ${tokens['admin']}`, origin } });
+  assert.equal((await reload(panel)).status, 200, 'el navegador manda el origen de la página al cambiar algo');
+  assert.equal((await reload('http://localhost:8788')).status, 200);
+  assert.equal((await reload('http://malicioso.example')).status, 403, 'un origen ajeno sigue rechazado');
+
+  const v6 = panelConfig({ host: '::1' });
+  const v6Panel = await started(listenPanel(createHttpApp(fx.service, users, v6), v6));
+  assert.match(v6Panel, /^http:\/\/\[::1\]:\d+$/);
+  assert.equal((await get(`${v6Panel}/api/admin/me`, tokens['admin'])).status, 200, 'el SDK compara el Host [::1] entre corchetes');
 });
 
 test('kb serve anuncia cada dirección como se abre: el panel fuera de loopback, por https', () => {

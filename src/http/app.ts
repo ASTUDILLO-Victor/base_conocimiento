@@ -36,9 +36,14 @@ function panelListenerUsesTls(config: KbConfig): boolean {
   return !LOOPBACK.has(config.admin.host);
 }
 
-/** The start of an address as a browser takes it: an IPv6 host goes in brackets. */
+/** A host as it goes in an address, and as the SDK compares `Host` and `Origin`: an IPv6 one in brackets. */
+function urlHost(host: string): string {
+  return host.includes(':') ? `[${host}]` : host;
+}
+
+/** The start of an address as a browser takes it. */
 function origin(tls: boolean, host: string, port: number): string {
-  return `${tls ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}:${port}`;
+  return `${tls ? 'https' : 'http'}://${urlHost(host)}:${port}`;
 }
 
 /** Where the MCP endpoint answers, as `kb serve` announces it. */
@@ -57,13 +62,15 @@ export function panelUrl(config: KbConfig): string {
 export function createHttpApp(service: KnowledgeService, users: UserStore, config: KbConfig, options: { webDir?: string } = {}): Express {
   const issue = panelExposureIssue(config);
   if (issue) throw new Error(issue);
-  // The panel is opened from the server itself, by its loopback names.
-  const allowedHosts = config.admin.enabled ? [...new Set([...config.allowedHosts, config.admin.host, 'localhost', '127.0.0.1'])] : config.allowedHosts;
+  // The panel is opened from the server itself, by its loopback names: its requests carry the name in
+  // `Host` and, when they change something, in `Origin`, so both lists take it, even an `allowedOrigins` of the configuration.
+  const panelNames = config.admin.enabled ? ['localhost', '127.0.0.1', urlHost(config.admin.host)] : [];
+  const allowedHosts = [...new Set([...config.allowedHosts, ...panelNames])];
   const app = createMcpExpressApp({
     host: config.host,
     allowedHosts,
     // Checked for every bind, not only loopback: a browser page must never reach the server cross-site.
-    allowedOrigins: config.allowedOrigins ?? allowedHosts,
+    allowedOrigins: [...new Set([...(config.allowedOrigins ?? config.allowedHosts), ...panelNames])],
     jsonLimit: String(config.limits.maxRequestBytes),
   });
   if (config.trustProxy !== undefined) app.set('trust proxy', config.trustProxy);
