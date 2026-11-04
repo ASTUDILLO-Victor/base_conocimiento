@@ -6,11 +6,11 @@ import { AuditLog } from '../access/audit.ts';
 import { isRole, type Actor } from '../access/roles.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
 import { defaultConfigDir, loadConfig, readConfigFile, resolveConfig, type KbConfig } from '../config.ts';
-import { createHttpApp, listen, listenPanel, mcpUrl, panelExposureIssue, panelUrl } from '../http/app.ts';
+import { panelExposureIssue } from '../http/app.ts';
+import { onShutdownSignal, startServer } from '../http/lifecycle.ts';
 import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
 import { KnowledgeService } from '../service/knowledge-service.ts';
-import { SyncScheduler } from '../service/sync-scheduler.ts';
 import { cliOperator, firstAdmin, identitySources, needsFirstAdmin } from './identity.ts';
 import { describeError } from './texts.ts';
 import { initVault } from '../service/vault-init.ts';
@@ -54,8 +54,12 @@ function list(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
-/** `users` is passed when the caller also needs the store (the HTTP server verifies tokens with it). */
-async function openService(config: KbConfig, users?: UserStore): Promise<KnowledgeService> {
+/**
+ * `users` is passed when the caller also needs the store (the HTTP server verifies tokens with it).
+ * `sync: false` for a one-shot command: the edits made in Obsidian are the server's to commit, once
+ * they settle; a command only reports that they are there.
+ */
+async function openService(config: KbConfig, users?: UserStore, options: { sync?: boolean } = {}): Promise<KnowledgeService> {
   const audit = new AuditLog(config.configDir);
   await audit.load();
   const service = new KnowledgeService({
@@ -66,11 +70,17 @@ async function openService(config: KbConfig, users?: UserStore): Promise<Knowled
     audit,
     users: users ?? (await openUsers(config)),
   });
-  const { entries, problems, vaultProblem } = await service.start();
+  const { entries, problems, vaultProblem, temporariesRemoved } = await service.start(options);
   console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);
   if (vaultProblem) console.error(`[kb] ADVERTENCIA: el vault no admite escrituras hasta que alguien lo arregle: ${vaultProblem.detail}`);
+  if (temporariesRemoved) console.error(`[kb] ${temporariesRemoved} archivo(s) temporal(es) de escrituras cortadas eliminados`);
   for (const warning of audit.warnings()) console.error(`[kb] ADVERTENCIA: ${warning}`);
   for (const problem of audit.problems()) console.error(`[kb] PROBLEMA: ${problem}`);
+  if (options.sync === false && !vaultProblem) {
+    const pending = await service.pendingManualChanges();
+    if (pending.paths.length)
+      console.error(`[kb] ${pending.paths.length} archivo(s) editados a mano sin confirmar; el servidor los confirma cuando dejan de cambiar`);
+  }
   return service;
 }
 
@@ -85,7 +95,7 @@ async function openUsers(config: KbConfig): Promise<UserStore> {
 async function openAsOperator(config: KbConfig, option: string | undefined): Promise<{ service: KnowledgeService; operator: Actor }> {
   const users = await openUsers(config);
   const operator = cliOperator(users, identitySources(option));
-  return { service: await openService(config, users), operator };
+  return { service: await openService(config, users, { sync: false }), operator };
 }
 
 async function main(): Promise<number> {
@@ -218,13 +228,13 @@ async function main(): Promise<number> {
       };
       // Nobody can vouch for the first administrator yet: it registers itself.
       const operator = needsFirstAdmin(users) ? firstAdmin(input) : cliOperator(users, identitySources(values.usuario));
-      const service = await openService(config, users);
+      const service = await openService(config, users, { sync: false });
       const { token } = await service.createUser(operator, input);
       console.log(`Usuario ${argument} creado (${values.rol}). Token (se muestra UNA sola vez):\n\n${token}\n`);
       return 0;
     }
     const operator = cliOperator(users, identitySources(values.usuario));
-    const service = await openService(config, users);
+    const service = await openService(config, users, { sync: false });
     if (subcommand === 'listar') {
       const listed = await service.listUsers(operator);
       console.table(
@@ -281,26 +291,31 @@ async function main(): Promise<number> {
     if (exposure) throw new Error(exposure);
     const users = await openUsers(config);
     const service = await openService(config, users);
-    const app = createHttpApp(service, users, config);
-    const server = listen(app, config);
-    const panel = listenPanel(app, config);
-    const scheduler = new SyncScheduler(service, {
-      intervalMs: config.watchIntervalSeconds * 1000,
-      quietMs: config.quietSeconds * 1000,
+    const running = await startServer(service, users, config, {
       // The first failure and then one in ten: the scheduler already backs off, and the console must stay readable.
-      onError: (error, failures) => {
+      onSyncError: (error, failures) => {
         if (failures === 1 || failures % 10 === 0) console.error(`[kb] sincronización manual (fallo ${failures}):`, error);
       },
     });
-    scheduler.start();
-    console.error(`[kb] MCP escuchando en ${mcpUrl(config)}`);
+    const everywhere = ['0.0.0.0', '::'].includes(config.host) ? ` (todas las interfaces; nombres aceptados: ${config.allowedHosts.join(', ')})` : '';
+    console.error(`[kb] MCP escuchando en ${running.mcpUrl}${everywhere}`);
     if (!config.tls && !['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
       console.error('[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost; use un proxy HTTPS o configure "tls".');
     }
-    if (config.admin.enabled) console.error(`[kb] Panel de administración en ${panelUrl(config)}`);
-    await new Promise<void>((resolve) => server.on('close', () => resolve()));
-    panel?.close();
-    await scheduler.stop();
+    if (running.panelUrl) console.error(`[kb] Panel de administración en ${running.panelUrl}`);
+    console.error('[kb] Ctrl+C apaga el servidor en orden: termina la escritura en curso y cierra las conexiones.');
+    // The process ends with the first signal: the operation in flight finishes, then the listeners go.
+    await new Promise<void>((resolve) => {
+      onShutdownSignal(
+        async (signal) => {
+          console.error(`[kb] apagando (${signal})…`);
+          await running.stop();
+          console.error('[kb] apagado');
+          resolve();
+        },
+        { exit: (code) => process.exit(code) },
+      );
+    });
     return 0;
   }
 

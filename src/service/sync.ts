@@ -14,20 +14,42 @@ export interface PendingEdits {
   fingerprint: string;
 }
 
+export interface StartOptions {
+  /** Commit the manual edits pending since the last run (the server does); a one-shot process (the CLI) leaves them to the server. */
+  sync?: boolean;
+}
+
+export interface Started {
+  entries: number;
+  problems: LoadProblem[];
+  /** Why git refuses commits, when it does; the vault is served for reading anyway. */
+  vaultProblem?: GitProblem;
+  /** Temporary files of writes a dead process never finished, removed now. */
+  temporariesRemoved: number;
+}
+
 /**
  * Loads the vault: commits the manual edits pending since the last run, then builds the index. A vault
  * git refuses to commit in (a merge half done, a stale lock) is served anyway, for reading, and reported.
  */
-export async function start(ctx: ServiceContext): Promise<{ entries: number; problems: LoadProblem[]; vaultProblem?: GitProblem }> {
+export async function start(ctx: ServiceContext, options: StartOptions = {}): Promise<Started> {
   const problem = await ctx.deps.git.check();
   if (problem?.kind === 'no-repo') {
     throw new KbError('VAULT_NOT_INITIALIZED', `El vault ${ctx.deps.config.vaultDir} no está inicializado`, undefined, 'inicializar_vault');
   }
   await noteVaultProblem(ctx, problem);
-  if (!problem) await syncManualChanges(ctx);
+  const temporariesRemoved = await ctx.deps.repo.removeStaleTemporaries();
+  if (!problem && options.sync !== false) await syncManualChanges(ctx);
   await reload(ctx);
   ctx.state.startedAt = now(ctx).toISOString();
-  return { entries: ctx.deps.index.size(), problems: ctx.state.problems, ...(problem ? { vaultProblem: problem } : {}) };
+  return { entries: ctx.deps.index.size(), problems: ctx.state.problems, ...(problem ? { vaultProblem: problem } : {}), temporariesRemoved };
+}
+
+/** Resolves once no operation runs, the write lock is free and the audit trail is on disk: the moment a server can stop. */
+export async function idle(ctx: ServiceContext): Promise<void> {
+  await ctx.inflight.idle();
+  await ctx.mutex.run(async () => undefined);
+  await ctx.deps.audit.flush();
 }
 
 /** Keeps the state in step with what git says; the trail records when the vault gets blocked and when it is free again. */

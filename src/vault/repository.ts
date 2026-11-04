@@ -7,6 +7,8 @@ import { isEntryType, type Entry } from '../knowledge/types.ts';
 import { resolveInsideVault, toPosix } from './paths.ts';
 
 const SKIPPED_FOLDERS = new Set(['.git', '.obsidian', '.trash', 'node_modules', '_Sistema']);
+/** The name `writeAtomic` gives a temporary file: the target's name plus six random bytes. */
+const TEMPORARY = /\.[0-9a-f]{12}\.tmp$/;
 
 /** Notes that become entries: Markdown outside system folders (templates in `_Sistema/` are not entries). */
 export function isEntryPath(relative: string): boolean {
@@ -97,6 +99,28 @@ export class VaultRepository {
 
   async markdownFiles(): Promise<string[]> {
     return this.files((relative) => relative.endsWith('.md'));
+  }
+
+  /**
+   * Removes the temporary files `writeAtomic` leaves behind when the process dies between writing and
+   * renaming. Only old ones: a young one may belong to a write another process is finishing right now.
+   */
+  async removeStaleTemporaries(olderThanMs = 60_000, now = Date.now()): Promise<number> {
+    let removed = 0;
+    const walk = async (folder: string): Promise<void> => {
+      for (const item of await readdir(folder, { withFileTypes: true })) {
+        if (item.isSymbolicLink()) continue;
+        const full = path.join(folder, item.name);
+        if (item.isDirectory()) {
+          if (!SKIPPED_FOLDERS.has(item.name)) await walk(full);
+        } else if (item.isFile() && TEMPORARY.test(item.name) && now - (await lstat(full)).mtimeMs > olderThanMs) {
+          await rm(full, { force: true });
+          removed++;
+        }
+      }
+    };
+    await walk(this.root);
+    return removed;
   }
 
   /** Attachments: every non-Markdown file inside a `doc/` folder of a project or module. */

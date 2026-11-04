@@ -45,8 +45,13 @@ export class KnowledgeService {
 
   // ---------------------------------------------------------------- vault lifecycle and health
 
-  start() {
-    return sync.start(this.ctx);
+  start(options: sync.StartOptions = {}) {
+    return sync.start(this.ctx, options);
+  }
+
+  /** Resolves once nothing is in flight and the audit trail is written: what a server waits for before it stops. */
+  idle() {
+    return sync.idle(this.ctx);
   }
 
   reload() {

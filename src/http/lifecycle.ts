@@ -1,0 +1,105 @@
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { UserStore } from '../access/users.ts';
+import type { KbConfig } from '../config.ts';
+import type { KnowledgeService } from '../service/knowledge-service.ts';
+import { SyncScheduler, type SyncSchedulerOptions } from '../service/sync-scheduler.ts';
+import { createHttpApp, listen, listenPanel, mcpUrl, panelUrl } from './app.ts';
+
+/** The server as `kb serve` runs it: the listeners, the panel and the sync loop, started and stopped together. */
+
+export interface RunningServer {
+  /** Where the MCP endpoint answers; with port 0 in the configuration, the port the system chose. */
+  mcpUrl: string;
+  panelUrl?: string;
+  /**
+   * Stops accepting requests, lets the operations in flight finish (audit line included), then drops
+   * the connections that stay open on their own: the agents' event streams never close by themselves.
+   */
+  stop(): Promise<void>;
+}
+
+export interface StartServerOptions {
+  webDir?: string;
+  onSyncError?: SyncSchedulerOptions['onError'];
+}
+
+/** A failure to bind is one line the administrator can act on, not a stack trace. */
+function listening(server: Server, what: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    server.once('listening', () => resolve());
+    server.once('error', (error: NodeJS.ErrnoException) => {
+      reject(new Error(error.code === 'EADDRINUSE' ? `${what}: el puerto ya está en uso; otro servidor corre ahí` : `${what}: ${error.message}`));
+    });
+  });
+}
+
+function closed(server: Server): Promise<void> {
+  return new Promise((resolve) => server.close(() => resolve()));
+}
+
+export async function startServer(service: KnowledgeService, users: UserStore, config: KbConfig, options: StartServerOptions = {}): Promise<RunningServer> {
+  const app = createHttpApp(service, users, config, { webDir: options.webDir });
+  const server = listen(app, config);
+  await listening(server, `MCP en ${mcpUrl(config)}`);
+  const panel = listenPanel(app, config);
+  if (panel) {
+    try {
+      await listening(panel, `panel en ${panelUrl(config)}`);
+    } catch (error) {
+      server.close();
+      throw error;
+    }
+  }
+  const scheduler = new SyncScheduler(service, {
+    intervalMs: config.watchIntervalSeconds * 1000,
+    quietMs: config.quietSeconds * 1000,
+    onError: options.onSyncError,
+  });
+  scheduler.start();
+
+  const bound: KbConfig = {
+    ...config,
+    port: (server.address() as AddressInfo).port,
+    admin: { ...config.admin, ...(panel ? { port: (panel.address() as AddressInfo).port } : {}) },
+  };
+  return {
+    mcpUrl: mcpUrl(bound),
+    ...(config.admin.enabled ? { panelUrl: panelUrl(bound) } : {}),
+    async stop() {
+      await scheduler.stop();
+      const closing = [closed(server), ...(panel ? [closed(panel)] : [])];
+      await service.idle();
+      server.closeAllConnections();
+      panel?.closeAllConnections();
+      await Promise.all(closing);
+    },
+  };
+}
+
+const SIGNALS: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'];
+
+/**
+ * Runs `handler` on the first shutdown signal (Ctrl+C and Ctrl+Break on Windows, the console window
+ * closing, SIGTERM from a service manager) and forces the exit if it has not finished after `graceMs`.
+ * Once: a second signal gets the default treatment, an immediate end. Returns a function that unregisters.
+ */
+export function onShutdownSignal(handler: (signal: NodeJS.Signals) => Promise<void>, options: { exit: (code: number) => void; graceMs?: number }): () => void {
+  const listeners = SIGNALS.map((signal) => {
+    const listener = () => {
+      dispose();
+      const deadline = setTimeout(() => options.exit(1), options.graceMs ?? 10_000);
+      deadline.unref();
+      handler(signal).then(
+        () => clearTimeout(deadline),
+        () => options.exit(1),
+      );
+    };
+    return [signal, listener] as const;
+  });
+  const dispose = () => {
+    for (const [signal, listener] of listeners) process.off(signal, listener);
+  };
+  for (const [signal, listener] of listeners) process.on(signal, listener);
+  return dispose;
+}

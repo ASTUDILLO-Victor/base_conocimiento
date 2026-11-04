@@ -14,7 +14,10 @@ import type { KnowledgeIndex } from '../vault/search-index.ts';
 export type GitPort = Pick<LocalGit, 'check' | 'isRepository' | 'head' | 'commitPaths' | 'changedPaths' | 'log' | 'show' | 'diff' | 'isCommit'>;
 
 /** Vault files on disk: loading notes, reading and writing notes and attachments. */
-export type VaultPort = Pick<VaultRepository, 'loadAll' | 'attachmentFiles' | 'read' | 'readBytes' | 'stat' | 'writeAtomic' | 'remove'>;
+export type VaultPort = Pick<
+  VaultRepository,
+  'loadAll' | 'attachmentFiles' | 'read' | 'readBytes' | 'stat' | 'writeAtomic' | 'remove' | 'removeStaleTemporaries'
+>;
 
 /** What creating a new vault needs: an empty folder to write the skeleton in, and a repository to commit it. */
 export type VaultSetupPort = Pick<VaultRepository, 'root' | 'prepareEmptyRoot' | 'writeAtomic'>;
@@ -40,7 +43,7 @@ export type IndexPort = Pick<
 >;
 
 /** Append-only audit trail: the service appends to it and lets the administrator read and verify it. */
-export type AuditPort = Pick<AuditLog, 'record' | 'verify' | 'months' | 'read' | 'problems' | 'warnings'>;
+export type AuditPort = Pick<AuditLog, 'record' | 'verify' | 'months' | 'read' | 'problems' | 'warnings' | 'flush'>;
 
 /** Users and token hashes kept outside the vault: what the user use cases read and change. */
 export type UserPort = Pick<UserStore, 'refresh' | 'list' | 'create' | 'update' | 'renew' | 'revoke' | 'problems' | 'warnings'>;

@@ -226,3 +226,20 @@ test('serve no arranca con el panel fuera de loopback y sin TLS, y no confirma e
     await rm(pending);
   }
 });
+
+test('un comando de la CLI no confirma las ediciones pendientes de Obsidian: las avisa y se las deja al servidor', async () => {
+  const pending = path.join(vaultDir, '_Sistema', 'Politicas', 'Borrador.md');
+  await writeFile(pending, '# Borrador\n');
+  const head = await git('rev-parse', 'HEAD');
+  try {
+    // Earlier tests may have left other edits pending: those stay pending too.
+    const listed = await kb(['usuarios', 'listar'], JEFA);
+    assert.equal(listed.code, 0, listed.stderr);
+    assert.match(listed.stderr, /\d+ archivo\(s\) editados a mano sin confirmar/);
+    assert.match((await kb(['validar'], JEFA)).stderr, /\d+ archivo\(s\) editados a mano sin confirmar/);
+    assert.equal(await git('rev-parse', 'HEAD'), head, 'ningún commit');
+    assert.match(await git('status', '--porcelain'), /Borrador\.md/);
+  } finally {
+    await rm(pending);
+  }
+});

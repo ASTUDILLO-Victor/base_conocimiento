@@ -31,6 +31,8 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
       client: request.client ?? actor.client,
       request_id: request.requestId,
     };
+    // In flight until the audit line is written too: a server that stops waits for both.
+    ctx.inflight.enter();
     try {
       const result = await task();
       if (kind !== 'read' || result.restricted) {
@@ -40,6 +42,8 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
     } catch (error) {
       await ctx.deps.audit.record({ ...who, tool, ids: [], result: 'error', code: error instanceof KbError ? error.code : 'INTERNAL', served: ctx.state.head });
       throw error;
+    } finally {
+      ctx.inflight.leave();
     }
   });
 }

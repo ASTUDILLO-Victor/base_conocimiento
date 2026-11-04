@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { UserStore } from '../src/access/users.ts';
+import { onShutdownSignal, startServer } from '../src/http/lifecycle.ts';
+import type { GitPort } from '../src/service/ports.ts';
+import { actor, createFixture, openService, type Fixture } from './helpers.ts';
+
+/** The server as `kb serve` runs it: started on a free port, stopped in order. The real Ctrl+C cannot be sent from a test on Windows. */
+
+let fx: Fixture;
+let users: UserStore;
+let token: string;
+
+before(async () => {
+  fx = await createFixture();
+  users = new UserStore(fx.config.configDir);
+  await users.load();
+  token = await users.create({ user: 'dev1', name: 'Dev Uno', email: 'dev1@test.local', role: 'contribuidor', projects: ['*'], validDays: 30 });
+});
+
+after(async () => {
+  await fx.cleanup();
+});
+
+/** A git whose commits take a while, to catch the server stopping with a write in flight. */
+function slowGit(real: GitPort, ms: number): GitPort {
+  return {
+    check: () => real.check(),
+    isRepository: () => real.isRepository(),
+    head: () => real.head(),
+    changedPaths: () => real.changedPaths(),
+    log: (options) => real.log(options),
+    show: (commit, file) => real.show(commit, file),
+    diff: (from, to, file, maxBytes) => real.diff(from, to, file, maxBytes),
+    isCommit: (ref) => real.isCommit(ref),
+    commitPaths: async (...args) => {
+      await delay(ms);
+      return real.commitPaths(...args);
+    },
+  };
+}
+
+test('stop() deja terminar la escritura en curso con su línea de auditoría, corta las conexiones de los agentes y detiene el sondeo', async () => {
+  const service = await openService(fx, { git: slowGit(fx.git, 300) });
+  const running = await startServer(service, users, { ...fx.config, port: 0, watchIntervalSeconds: 0.05, quietSeconds: 0 });
+  assert.match(running.mcpUrl, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+  assert.equal(running.panelUrl, undefined, 'el panel está apagado en la configuración de prueba');
+  assert.equal((await fetch(new URL('/healthz', running.mcpUrl))).status, 200);
+
+  const client = new Client({ name: 'kb-test', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(running.mcpUrl), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+  assert.ok((await client.listTools()).tools.length > 0);
+  await delay(120);
+  const synced = service.status().ultima_sincronizacion;
+  assert.ok(synced, 'el sondeo corre');
+
+  let settled = false;
+  const writing = service
+    .create(actor('dev1', 'contribuidor'), { project: 'ERP', tipo: 'conocimiento', titulo: 'Nota que termina antes del apagado' })
+    .then((result) => {
+      settled = true;
+      return result;
+    });
+  await delay(30);
+  const started = Date.now();
+  await running.stop();
+  const took = Date.now() - started;
+  assert.ok(settled, 'el apagado esperó la escritura en curso');
+  assert.ok(took >= 200 && took < 5000, `tardó ${took} ms`);
+  const created = await writing;
+  assert.equal((await service.history(actor('admin', 'admin'), { id: created.id, limit: 1 })).commits[0]?.sha, created.commit);
+  const chain = await fx.audit.verify();
+  assert.ok(chain.ok);
+  assert.equal((await fx.audit.read(new Date().toISOString().slice(0, 7))).records[0]?.commit, created.commit, 'y su línea de auditoría está escrita');
+
+  await assert.rejects(fetch(new URL('/healthz', running.mcpUrl)), 'el puerto ya no responde');
+  const after = service.status().ultima_sincronizacion;
+  await delay(150);
+  assert.equal(service.status().ultima_sincronizacion, after, 'el sondeo no vuelve a correr');
+  await client.close().catch(() => undefined);
+});
+
+test('onShutdownSignal corre el apagado una sola vez con la primera señal, y fuerza la salida si no termina a tiempo', async () => {
+  const calls: string[] = [];
+  const exits: number[] = [];
+  const dispose = onShutdownSignal(
+    async (signal) => {
+      calls.push(signal);
+    },
+    { exit: (code) => exits.push(code), graceMs: 50 },
+  );
+  process.emit('SIGINT', 'SIGINT');
+  await delay(10);
+  process.emit('SIGINT', 'SIGINT');
+  await delay(80);
+  assert.deepEqual(calls, ['SIGINT'], 'la segunda señal ya no tiene quién la escuche');
+  assert.equal(exits.length, 0, 'un apagado que termina a tiempo no fuerza nada');
+  dispose();
+
+  const stuck = onShutdownSignal(() => new Promise(() => undefined), { exit: (code) => exits.push(code), graceMs: 30 });
+  process.emit('SIGTERM', 'SIGTERM');
+  await delay(80);
+  assert.deepEqual(exits, [1], 'un apagado colgado termina por la fuerza');
+  stuck();
+});

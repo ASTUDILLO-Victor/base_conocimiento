@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { actor, ADMIN, createFixture, openService } from './helpers.ts';
@@ -47,6 +47,28 @@ test('mover una nota a mano a otra carpeta la sigue sirviendo desde su ruta nuev
 
     assert.equal((await fresh.service.get(dev, { id: created.id })).ruta, `Proyectos/muranov2-erp/Modulos/tesoreria-nueva/${created.id}.md`);
     assert.deepEqual((await fresh.service.auditVault(ADMIN)).ids_duplicados, []);
+  } finally {
+    await fresh.cleanup();
+  }
+});
+
+test('al arrancar se borran los temporales viejos de escrituras cortadas; uno reciente puede ser de una escritura en curso', async () => {
+  const fresh = await createFixture();
+  try {
+    const folder = path.join(fresh.config.vaultDir, 'Proyectos', 'muranov2-erp');
+    const stale = path.join(folder, 'PRY-ERP.md.0123456789ab.tmp');
+    const young = path.join(folder, 'IDX-ERP.md.0123456789ab.tmp');
+    const other = path.join(folder, 'notas.tmp');
+    for (const file of [stale, young, other]) await writeFile(file, 'a medias');
+    const old = new Date(Date.now() - 5 * 60_000);
+    await utimes(stale, old, old);
+    await utimes(other, old, old);
+
+    await openService(fresh);
+    await assert.rejects(access(stale), 'el temporal viejo del servidor se fue');
+    await access(young);
+    await access(other);
+    assert.deepEqual(await fresh.git.changedPaths(), [], 'ningún temporal se confirma');
   } finally {
     await fresh.cleanup();
   }

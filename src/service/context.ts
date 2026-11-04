@@ -51,15 +51,39 @@ export interface ServiceState {
   syncError?: string;
 }
 
-/** Shared by every use case: the adapters, the write lock and the served state. */
+/** Counts the operations in flight, so a server can wait for the last one, audit line included, before it stops. */
+export class Inflight {
+  private count = 0;
+  private waiters: Array<() => void> = [];
+
+  enter(): void {
+    this.count++;
+  }
+
+  leave(): void {
+    this.count--;
+    if (this.count > 0) return;
+    const waiters = this.waiters;
+    this.waiters = [];
+    for (const wake of waiters) wake();
+  }
+
+  /** Resolves once nothing is running; at once when nothing is. */
+  idle(): Promise<void> {
+    return this.count === 0 ? Promise.resolve() : new Promise((resolve) => this.waiters.push(resolve));
+  }
+}
+
+/** Shared by every use case: the adapters, the write lock, the operations in flight and the served state. */
 export interface ServiceContext {
   readonly deps: ServiceDeps;
   readonly mutex: Mutex;
+  readonly inflight: Inflight;
   readonly state: ServiceState;
 }
 
 export function createContext(deps: ServiceDeps): ServiceContext {
-  return { deps, mutex: new Mutex(), state: { head: '', problems: [] } };
+  return { deps, mutex: new Mutex(), inflight: new Inflight(), state: { head: '', problems: [] } };
 }
 
 export function now(ctx: ServiceContext): Date {

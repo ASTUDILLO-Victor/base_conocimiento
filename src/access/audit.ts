@@ -165,6 +165,11 @@ export class AuditLog {
     return append;
   }
 
+  /** Resolves once every append queued so far is on disk (or has failed): what a server waits for before it stops. */
+  flush(): Promise<void> {
+    return this.queue;
+  }
+
   /** Months with records (`AAAA-MM`), newest first. */
   async months(): Promise<string[]> {
     const files = await readdir(this.dir).catch(() => [] as string[]);
