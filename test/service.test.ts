@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { appendFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { promisify } from 'node:util';
 import { KbError } from '../src/service/errors.ts';
 import { actor, ADMIN, createFixture, openService, unreliableGit, type Fixture } from './helpers.ts';
 
@@ -254,4 +256,62 @@ test('si el commit falla, el vault vuelve a su estado anterior y el error es WRI
 
   assert.equal(await fx.git.head(), head);
   assert.deepEqual(await fx.git.changedPaths(), []);
+});
+
+test('un merge a medias bloquea las escrituras, no las lecturas: el servidor arranca, lo informa, lo audita, y lo olvida cuando se resuelve', async () => {
+  const fresh = await createFixture();
+  const run = promisify(execFile);
+  const git = (args: string[]) =>
+    run('git', ['-c', 'user.name=Prueba', '-c', 'user.email=prueba@test.local', ...args], { cwd: fresh.config.vaultDir, windowsHide: true });
+  const vaultLines = async () => {
+    const dir = path.join(fresh.config.configDir, 'auditoria');
+    const text = (await Promise.all((await readdir(dir)).sort().map((file) => readFile(path.join(dir, file), 'utf8')))).join('');
+    return text
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => line['tool'] === 'vault');
+  };
+  try {
+    // The same file created on two branches: the merge stops with a conflict and leaves MERGE_HEAD behind.
+    const note = path.join(fresh.config.vaultDir, '_Sistema', 'Notas.md');
+    await git(['checkout', '-q', '-b', 'otra']);
+    await writeFile(note, 'rama otra\n');
+    await git(['add', '_Sistema/Notas.md']);
+    await git(['commit', '-qm', 'nota en otra']);
+    await git(['checkout', '-q', 'main']);
+    await writeFile(note, 'rama main\n');
+    await git(['add', '_Sistema/Notas.md']);
+    await git(['commit', '-qm', 'nota en main']);
+    await assert.rejects(git(['merge', 'otra']), 'el merge queda a medias');
+    assert.equal((await fresh.git.check())?.code, 'merge');
+
+    const service = await openService(fresh);
+    assert.match(service.status().problemas[0] ?? '', /merge pendiente/);
+    assert.deepEqual([service.probe().ok, service.probe().problemas], [false, ['vault_bloqueado']]);
+    assert.equal((await service.get(ADMIN, { id: 'PRY-ERP' })).id, 'PRY-ERP', 'leer sigue funcionando');
+    await assert.rejects(service.create(dev1, { project: 'ERP', tipo: 'conocimiento', titulo: 'Nota escrita durante el merge' }), {
+      code: 'WRITE_FAILED',
+      message: /El vault no admite escrituras: hay un merge pendiente/,
+      suggestion: 'avisar_administrador',
+    });
+    const report = await service.vaultStatus(ADMIN);
+    assert.equal(report.cambios_sin_commit, 0, 'el estado para el panel responde en vez de fallar');
+    assert.match(report.problemas[0] ?? '', /merge pendiente/);
+    const blocked = await vaultLines();
+    assert.deepEqual([blocked.at(-1)?.['result'], blocked.at(-1)?.['code'], blocked.at(-1)?.['client']], ['error', 'VAULT_BLOQUEADO', 'scheduler']);
+
+    await git(['merge', '--abort']);
+    assert.deepEqual(await service.pendingManualChanges(), { paths: [], fingerprint: '' });
+    assert.equal(service.probe().ok, true);
+    assert.deepEqual(service.status().problemas, []);
+    const freed = await vaultLines();
+    assert.equal(freed.length, blocked.length + 1, 'la recuperación se audita una vez');
+    assert.deepEqual([freed.at(-1)?.['result'], freed.at(-1)?.['code']], ['ok', undefined]);
+    assert.deepEqual(await service.pendingManualChanges(), { paths: [], fingerprint: '' });
+    assert.equal((await vaultLines()).length, freed.length, 'y no se repite mientras nada cambia');
+    assert.ok((await service.create(dev1, { project: 'ERP', tipo: 'conocimiento', titulo: 'Nota escrita después del merge' })).commit);
+  } finally {
+    await fresh.cleanup();
+  }
 });

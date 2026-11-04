@@ -98,6 +98,7 @@ export async function openService(fx: Fixture, overrides: Partial<ServiceDeps> =
 export function unreliableGit(real: GitPort): GitPort & { failNextCommit: boolean } {
   const port = {
     failNextCommit: false,
+    check: () => real.check(),
     isRepository: () => real.isRepository(),
     head: () => real.head(),
     changedPaths: () => real.changedPaths(),

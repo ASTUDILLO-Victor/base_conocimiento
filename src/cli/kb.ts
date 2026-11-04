@@ -66,8 +66,11 @@ async function openService(config: KbConfig, users?: UserStore): Promise<Knowled
     audit,
     users: users ?? (await openUsers(config)),
   });
-  const { entries, problems } = await service.start();
+  const { entries, problems, vaultProblem } = await service.start();
   console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);
+  if (vaultProblem) console.error(`[kb] ADVERTENCIA: el vault no admite escrituras hasta que alguien lo arregle: ${vaultProblem.detail}`);
+  for (const warning of audit.warnings()) console.error(`[kb] ADVERTENCIA: ${warning}`);
+  for (const problem of audit.problems()) console.error(`[kb] PROBLEMA: ${problem}`);
   return service;
 }
 
@@ -284,7 +287,10 @@ async function main(): Promise<number> {
     const scheduler = new SyncScheduler(service, {
       intervalMs: config.watchIntervalSeconds * 1000,
       quietMs: config.quietSeconds * 1000,
-      onError: (error) => console.error('[kb] sincronización manual:', error),
+      // The first failure and then one in ten: the scheduler already backs off, and the console must stay readable.
+      onError: (error, failures) => {
+        if (failures === 1 || failures % 10 === 0) console.error(`[kb] sincronización manual (fallo ${failures}):`, error);
+      },
     });
     scheduler.start();
     console.error(`[kb] MCP escuchando en ${mcpUrl(config)}`);

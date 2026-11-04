@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request, type IncomingHttpHeaders, type Server } from 'node:http';
 import { get as httpsGet } from 'node:https';
 import type { AddressInfo } from 'node:net';
@@ -351,14 +351,30 @@ test('un token inválido o revocado no puede conectarse', async () => {
   await assert.rejects(connect(tokens['lector']!));
 });
 
-test('/healthz responde sin token y sin datos del vault: solo si está vivo y cuándo sincronizó', async () => {
+test('/healthz responde sin token y sin datos del vault: si funciona y cuándo sincronizó, y 503 con un código cuando el vault está bloqueado', async () => {
   const response = await fetch(new URL('/healthz', url));
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const body = (await response.json()) as Record<string, unknown>;
-  assert.deepEqual(Object.keys(body).sort(), ['ok', 'ultima_sincronizacion']);
-  assert.equal(body['ok'], true);
+  assert.deepEqual(Object.keys(body).sort(), ['avisos', 'ok', 'problemas', 'ultima_sincronizacion']);
+  assert.deepEqual([body['ok'], body['problemas'], body['avisos']], [true, [], []]);
   assert.equal(body['ultima_sincronizacion'], fx.service.status().ultima_sincronizacion);
+
+  // A merge left half done: the next check for manual edits notices it, and the probe says so without describing the vault.
+  const mergeHead = path.join(fx.config.vaultDir, '.git', 'MERGE_HEAD');
+  await writeFile(mergeHead, `${await fx.git.head()}\n`);
+  try {
+    await fx.service.pendingManualChanges();
+    const blocked = await fetch(new URL('/healthz', url));
+    assert.equal(blocked.status, 503);
+    const report = (await blocked.json()) as Record<string, unknown>;
+    assert.deepEqual([report['ok'], report['problemas']], [false, ['vault_bloqueado']]);
+    assert.ok(!JSON.stringify(report).includes(fx.config.vaultDir), 'sin rutas ni detalles');
+  } finally {
+    await rm(mergeHead, { force: true });
+  }
+  await fx.service.pendingManualChanges();
+  assert.equal((await fetch(new URL('/healthz', url))).status, 200);
 });
 
 test('create_entry por MCP exige el repositorio en que trabaja el agente y rechaza uno que ningún proyecto declara', async () => {

@@ -51,7 +51,7 @@ Códigos:
 | `POSSIBLE_DUPLICATE` | `create_entry` encontró entradas muy similares y no se pasó `allow_similar` |
 | `SENSITIVE_CHANGE` | el cambio requiere `propose_change` (§5) |
 | `TOO_LARGE` | se superan los límites de tamaño (`acortar`) |
-| `WRITE_FAILED` | falló la escritura o el commit; el archivo quedó como estaba (`reintentar`) |
+| `WRITE_FAILED` | falló la escritura o el commit; el archivo quedó como estaba (`reintentar`). También mientras el vault no admite commits —un merge o rebase a medias, un `index.lock` de un git que se cortó, una carpeta que git considera de otro usuario—: «El vault no admite escrituras: …», sin tocar ningún archivo, con `avisar_administrador`; `/healthz` lo informa como `vault_bloqueado` |
 | `VAULT_NOT_INITIALIZED` | el vault no existe o no es un repositorio git (al arrancar el servidor o la CLI) |
 
 Fuera de las herramientas, el transporte HTTP responde 401 en el formato de OAuth (`error`,

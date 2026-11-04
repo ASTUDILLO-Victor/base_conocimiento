@@ -8,6 +8,7 @@ import type { Entry, EntryType, Frontmatter } from '../knowledge/types.ts';
 import { validateNote, type ValidationIssue } from '../knowledge/validation.ts';
 import { contributionsBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor } from '../knowledge/layout.ts';
+import type { GitProblem } from '../vault/git.ts';
 import { relativePathIssues } from '../vault/paths.ts';
 import { toEntry, type LoadProblem } from '../vault/repository.ts';
 import { KbError, type Suggestion } from './errors.ts';
@@ -44,6 +45,10 @@ export interface ServiceState {
   lastSync?: string;
   /** When `start()` loaded the vault (ISO 8601). */
   startedAt?: string;
+  /** Why git refuses commits right now (a merge half done, a stale lock…), as the last check found it. */
+  vaultProblem?: GitProblem;
+  /** Why the last attempt to commit manual edits failed; cleared by the next one that works. */
+  syncError?: string;
 }
 
 /** Shared by every use case: the adapters, the write lock and the served state. */
@@ -270,6 +275,9 @@ export async function writeAndCommit(
   operation: string,
   extra: Record<string, string> = {},
 ): Promise<string> {
+  // Checked now, not from the last tick: a merge half done or a stale lock fails every commit, and nothing must be written first.
+  const blocked = await ctx.deps.git.check();
+  if (blocked) throw new KbError('WRITE_FAILED', `El vault no admite escrituras: ${blocked.detail}`, undefined, 'avisar_administrador');
   const profile = await ensureProfile(ctx, actor, files);
   for (const file of files) {
     if (file.raw === undefined) await ctx.deps.repo.remove(file.path);

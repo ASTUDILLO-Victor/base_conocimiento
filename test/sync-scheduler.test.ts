@@ -146,6 +146,39 @@ test('el sondeo corre solo, una vuelta lenta nunca se superpone con la siguiente
   assert.equal(vault.calls, calls, 'después de stop() no hay más vueltas');
 });
 
+/** A vault whose check fails on demand, to watch the back-off between failures. */
+class FailingVault extends FakeVault {
+  fail = false;
+
+  override async pendingManualChanges(): Promise<PendingEdits> {
+    if (this.fail) throw new Error('git no responde (simulado)');
+    return super.pendingManualChanges();
+  }
+}
+
+test('tras un fallo, el sondeo salta 1, 2, 4… vueltas antes de reintentar, avisa cada fallo con su cuenta, y se recupera', async () => {
+  const vault = new FailingVault();
+  const failures: number[] = [];
+  const scheduler = new SyncScheduler(vault, { intervalMs: 10 * SECOND, quietMs: 0, now: () => 0, onError: (_error, count) => failures.push(count) });
+  const results: string[] = [];
+  vault.fail = true;
+  for (let i = 0; i < 11; i++) results.push(await scheduler.tick());
+  assert.deepEqual(results, ['failed', 'skipped', 'failed', 'skipped', 'skipped', 'failed', 'skipped', 'skipped', 'skipped', 'skipped', 'failed']);
+  assert.deepEqual(failures, [1, 2, 3, 4]);
+
+  vault.fail = false;
+  assert.deepEqual([await scheduler.tick(), await scheduler.tick()], ['skipped', 'skipped'], 'la espera en curso se respeta');
+  for (let i = 0; i < 6; i++) await scheduler.tick();
+  assert.equal(await scheduler.tick(), 'clean', 'después de 8 saltos vuelve a sondear');
+  vault.fail = true;
+  assert.deepEqual(
+    [await scheduler.tick(), await scheduler.tick(), await scheduler.tick()],
+    ['failed', 'skipped', 'failed'],
+    'un fallo nuevo empieza la cuenta de cero',
+  );
+  assert.deepEqual(failures.slice(4), [1, 2]);
+});
+
 test('un error en una vuelta se informa y el sondeo sigue', async () => {
   const vault = new SlowVault();
   vault.failFirst = true;

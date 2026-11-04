@@ -11,7 +11,7 @@ import type { KnowledgeIndex } from '../vault/search-index.ts';
  */
 
 /** Vault history: commits, log, diffs and the state of the working tree. */
-export type GitPort = Pick<LocalGit, 'isRepository' | 'head' | 'commitPaths' | 'changedPaths' | 'log' | 'show' | 'diff' | 'isCommit'>;
+export type GitPort = Pick<LocalGit, 'check' | 'isRepository' | 'head' | 'commitPaths' | 'changedPaths' | 'log' | 'show' | 'diff' | 'isCommit'>;
 
 /** Vault files on disk: loading notes, reading and writing notes and attachments. */
 export type VaultPort = Pick<VaultRepository, 'loadAll' | 'attachmentFiles' | 'read' | 'readBytes' | 'stat' | 'writeAtomic' | 'remove'>;
@@ -43,4 +43,4 @@ export type IndexPort = Pick<
 export type AuditPort = Pick<AuditLog, 'record' | 'verify' | 'months' | 'read' | 'problems' | 'warnings'>;
 
 /** Users and token hashes kept outside the vault: what the user use cases read and change. */
-export type UserPort = Pick<UserStore, 'refresh' | 'list' | 'create' | 'update' | 'renew' | 'revoke'>;
+export type UserPort = Pick<UserStore, 'refresh' | 'list' | 'create' | 'update' | 'renew' | 'revoke' | 'problems' | 'warnings'>;

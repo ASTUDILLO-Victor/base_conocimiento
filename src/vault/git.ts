@@ -1,11 +1,32 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const MAX_INLINE_PATHSPEC = 6000;
+/** An `index.lock` older than this was left by a git that died; a younger one is another git at work. */
+const STALE_LOCK_MS = 60_000;
+
+/**
+ * Why the vault cannot take commits. `no-repo`: the folder is missing or git does not know it.
+ * `blocked`: a repository in a state git refuses to commit in, until a person fixes it.
+ */
+export interface GitProblem {
+  kind: 'no-repo' | 'blocked';
+  code: 'propiedad' | 'merge' | 'rebase' | 'lock' | 'git';
+  detail: string;
+}
+
+/** Milliseconds since the file was last modified, or undefined when it does not exist. */
+async function ageOf(file: string, now: number): Promise<number | undefined> {
+  try {
+    return now - (await stat(file)).mtimeMs;
+  } catch {
+    return undefined;
+  }
+}
 
 export interface GitAuthor {
   name: string;
@@ -27,9 +48,12 @@ const RECORD = '\x1e';
 /** Thin wrapper over the git CLI; arguments are passed as an array, never through a shell. */
 export class LocalGit {
   readonly dir: string;
+  private readonly env: NodeJS.ProcessEnv;
 
-  constructor(dir: string) {
+  /** `env` adds to the process environment of every git call; tests use it to make git behave as another user. */
+  constructor(dir: string, env: NodeJS.ProcessEnv = {}) {
     this.dir = dir;
+    this.env = env;
   }
 
   private async git(args: string[], maxBuffer = 20 * 1024 * 1024): Promise<string> {
@@ -40,6 +64,7 @@ export class LocalGit {
       windowsHide: true,
       env: {
         ...process.env,
+        ...this.env,
         GIT_TERMINAL_PROMPT: '0',
         GIT_COMMITTER_NAME: 'kb-mcp',
         GIT_COMMITTER_EMAIL: 'kb-mcp@localhost',
@@ -54,12 +79,52 @@ export class LocalGit {
     await this.git(['config', 'core.safecrlf', 'false']);
   }
 
-  async isRepository(): Promise<boolean> {
+  /**
+   * Whether the vault can take commits right now. A merge or rebase left half done, a folder git
+   * considers another user's ("dubious ownership") or an `index.lock` of a git that died all make every
+   * commit fail; a person has to fix them. A young `index.lock` is another git at work and is not reported.
+   */
+  async check(now = Date.now()): Promise<GitProblem | undefined> {
     try {
-      return (await this.git(['rev-parse', '--is-inside-work-tree'])).trim() === 'true';
+      await access(this.dir);
     } catch {
-      return false;
+      return { kind: 'no-repo', code: 'git', detail: `no existe la carpeta ${this.dir}` };
     }
+    try {
+      if ((await this.git(['rev-parse', '--is-inside-work-tree'])).trim() !== 'true')
+        return { kind: 'no-repo', code: 'git', detail: 'no es un repositorio git' };
+    } catch (error) {
+      const stderr = String((error as { stderr?: unknown }).stderr ?? (error as Error).message).trim();
+      if (/not a git repository/i.test(stderr)) return { kind: 'no-repo', code: 'git', detail: stderr.split('\n')[0]! };
+      // git names the command that marks the folder as safe; the administrator needs it verbatim.
+      if (/dubious ownership/i.test(stderr)) return { kind: 'blocked', code: 'propiedad', detail: stderr.replace(/\s+/g, ' ') };
+      return { kind: 'blocked', code: 'git', detail: stderr.split('\n').slice(0, 3).join(' | ') };
+    }
+    const [merge, rebaseMerge, rebaseApply, lock] = (
+      await this.git(['rev-parse', '--git-path', 'MERGE_HEAD', '--git-path', 'rebase-merge', '--git-path', 'rebase-apply', '--git-path', 'index.lock'])
+    )
+      .split('\n')
+      .map((line) => path.resolve(this.dir, line.trim()));
+    if ((await ageOf(merge!, now)) !== undefined) {
+      return { kind: 'blocked', code: 'merge', detail: 'hay un merge pendiente en el vault: resuélvalo o abórtelo con "git merge --abort"' };
+    }
+    if ((await ageOf(rebaseMerge!, now)) !== undefined || (await ageOf(rebaseApply!, now)) !== undefined) {
+      return { kind: 'blocked', code: 'rebase', detail: 'hay un rebase pendiente en el vault: termínelo o abórtelo con "git rebase --abort"' };
+    }
+    const lockAge = await ageOf(lock!, now);
+    if (lockAge !== undefined && lockAge > STALE_LOCK_MS) {
+      return {
+        kind: 'blocked',
+        code: 'lock',
+        detail: `.git/index.lock lleva ${Math.round(lockAge / 60_000)} min: lo dejó un git que se cortó; si ningún git corre sobre el vault, bórrelo a mano`,
+      };
+    }
+    return undefined;
+  }
+
+  /** Whether the folder is a git repository, in whatever state. */
+  async isRepository(): Promise<boolean> {
+    return (await this.check())?.kind !== 'no-repo';
   }
 
   async head(): Promise<string> {

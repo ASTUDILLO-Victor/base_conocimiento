@@ -67,8 +67,11 @@ fecha: 2026-10-28
   solo desde la red interna o VPN**. Abrir el puerto requiere autorización.
 - Los desarrolladores **no tienen acceso al sistema de archivos del servidor**. Solo el
   administrador accede (escritorio remoto).
-- Endpoints: `/mcp` (Streamable HTTP con token) y `/healthz` (sin datos del vault: solo `ok` y la hora de
-  la última sincronización, para detectar si el sondeo de ediciones manuales se detuvo). Con el panel
+- Endpoints: `/mcp` (Streamable HTTP con token) y `/healthz` (sin datos del vault: `ok`, la hora de la
+  última sincronización, y `problemas` y `avisos` como códigos estables —`vault_bloqueado`,
+  `sincronizacion_fallida`, `auditoria_rota`, `usuarios_ilegibles`; `auditoria_lineas_ilegibles`,
+  `usuarios_registros_ilegibles`—; responde 503 mientras haya un problema, y una hora de sincronización
+  vieja delata un sondeo detenido o en espera tras fallos). Con el panel
   encendido, además, `/admin/` (sus páginas) y `/api/admin/` (su API), en un segundo listener en
   `127.0.0.1:8788`: por el puerto del MCP responden 404, así que abrir el puerto del MCP a la red no
   expone el panel.

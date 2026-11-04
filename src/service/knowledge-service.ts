@@ -69,6 +69,11 @@ export class KnowledgeService {
     return health.status(this.ctx);
   }
 
+  /** For `/healthz`: whether the server works, as codes, without describing the vault. */
+  probe() {
+    return health.probe(this.ctx);
+  }
+
   auditVault(actor: Actor) {
     return health.auditVault(this.ctx, actor);
   }

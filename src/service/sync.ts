@@ -1,4 +1,5 @@
 import type { Actor } from '../access/roles.ts';
+import type { GitProblem } from '../vault/git.ts';
 import { isEntryPath, readNote, type LoadProblem } from '../vault/repository.ts';
 import { now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
@@ -13,15 +14,41 @@ export interface PendingEdits {
   fingerprint: string;
 }
 
-/** Loads the vault: commits the manual edits pending since the last run, then builds the index. */
-export async function start(ctx: ServiceContext): Promise<{ entries: number; problems: LoadProblem[] }> {
-  if (!(await ctx.deps.git.isRepository())) {
+/**
+ * Loads the vault: commits the manual edits pending since the last run, then builds the index. A vault
+ * git refuses to commit in (a merge half done, a stale lock) is served anyway, for reading, and reported.
+ */
+export async function start(ctx: ServiceContext): Promise<{ entries: number; problems: LoadProblem[]; vaultProblem?: GitProblem }> {
+  const problem = await ctx.deps.git.check();
+  if (problem?.kind === 'no-repo') {
     throw new KbError('VAULT_NOT_INITIALIZED', `El vault ${ctx.deps.config.vaultDir} no está inicializado`, undefined, 'inicializar_vault');
   }
-  await syncManualChanges(ctx);
+  await noteVaultProblem(ctx, problem);
+  if (!problem) await syncManualChanges(ctx);
   await reload(ctx);
   ctx.state.startedAt = now(ctx).toISOString();
-  return { entries: ctx.deps.index.size(), problems: ctx.state.problems };
+  return { entries: ctx.deps.index.size(), problems: ctx.state.problems, ...(problem ? { vaultProblem: problem } : {}) };
+}
+
+/** Keeps the state in step with what git says; the trail records when the vault gets blocked and when it is free again. */
+async function noteVaultProblem(ctx: ServiceContext, problem: GitProblem | undefined): Promise<void> {
+  const before = ctx.state.vaultProblem;
+  if (before?.code === problem?.code && before?.detail === problem?.detail) return;
+  ctx.state.vaultProblem = problem;
+  await withRequest({ client: 'scheduler' }, (request) =>
+    ctx.deps.audit.record({
+      user: 'servidor',
+      role: 'admin',
+      authenticated: true,
+      client: request.client,
+      request_id: request.requestId,
+      tool: 'vault',
+      ids: [],
+      result: problem ? 'error' : 'ok',
+      ...(problem ? { code: 'VAULT_BLOQUEADO' } : {}),
+      served: ctx.state.head,
+    }),
+  );
 }
 
 /** Rebuilds the index from the files on disk and records the commit it was built from. */
@@ -43,6 +70,10 @@ async function followExternalCommits(ctx: ServiceContext): Promise<void> {
  */
 export function pendingManualChanges(ctx: ServiceContext): Promise<PendingEdits> {
   return ctx.mutex.run(async () => {
+    // Blocked is not an error: nothing is pending until a person frees the vault, and the probe says why.
+    const problem = await ctx.deps.git.check();
+    await noteVaultProblem(ctx, problem);
+    if (problem) return { paths: [], fingerprint: '' };
     await followExternalCommits(ctx);
     const paths = await ctx.deps.git.changedPaths();
     const marks = await Promise.all(
@@ -62,11 +93,40 @@ export function syncManualChanges(ctx: ServiceContext): Promise<string[]> {
     ctx.mutex.run(async () => {
       await followExternalCommits(ctx);
       const changed = await ctx.deps.git.changedPaths();
-      if (changed.length) await commitManualChanges(ctx, changed, request);
+      if (changed.length) {
+        try {
+          await commitManualChanges(ctx, changed, request);
+        } catch (error) {
+          // One line per streak of failures, and only for the scheduler: a sync asked for by a person is audited as that person's operation.
+          if (request.client === 'scheduler' && !ctx.state.syncError) {
+            await ctx.deps.audit.record({
+              user: 'servidor',
+              role: 'admin',
+              authenticated: true,
+              client: request.client,
+              request_id: request.requestId,
+              tool: 'edicion_manual',
+              ids: [],
+              result: 'error',
+              code: 'WRITE_FAILED',
+              served: ctx.state.head,
+            });
+          }
+          ctx.state.syncError = failureOf(error);
+          throw error;
+        }
+      }
+      ctx.state.syncError = undefined;
       ctx.state.lastSync = now(ctx).toISOString();
       return changed;
     }),
   );
+}
+
+/** What git said, in one line: its stderr explains the failure; the message alone repeats the command. */
+function failureOf(error: unknown): string {
+  const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
+  return (stderr || (error instanceof Error ? error.message : String(error))).split('\n').slice(0, 3).join(' | ');
 }
 
 async function commitManualChanges(ctx: ServiceContext, changed: string[], request: RequestContext): Promise<void> {

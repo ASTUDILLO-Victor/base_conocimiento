@@ -15,6 +15,18 @@ export interface VaultStatus {
   problemas_de_carga: LoadProblem[];
   /** When the last check for manual edits finished (ISO 8601); absent until the first one. */
   ultima_sincronizacion?: string;
+  /** What stops the server from working as it should: git blocked, manual edits that cannot be committed, a broken audit chain, an unreadable users file. */
+  problemas: string[];
+  /** What deserves a look without stopping anything: unreadable audit lines or user records. */
+  avisos: string[];
+}
+
+/** What a monitor learns without a token: whether the server works, as stable codes, never texts with paths. */
+export interface Probe {
+  ok: boolean;
+  ultima_sincronizacion?: string;
+  problemas: string[];
+  avisos: string[];
 }
 
 /** What the administrator sees of the vault: the served state, the pending work and the server itself. */
@@ -38,12 +50,36 @@ function pendingProposals(entries: Entry[]): string[] {
 
 /** Reads only the in-memory state, so a health probe can call it on every request. */
 export function status(ctx: ServiceContext): VaultStatus {
+  const { state, deps } = ctx;
   return {
-    served_commit: ctx.state.head,
-    entradas: ctx.deps.index.size(),
-    problemas_de_carga: ctx.state.problems.map((problem) => ({ ...problem })),
-    ...(ctx.state.lastSync ? { ultima_sincronizacion: ctx.state.lastSync } : {}),
+    served_commit: state.head,
+    entradas: deps.index.size(),
+    problemas_de_carga: state.problems.map((problem) => ({ ...problem })),
+    ...(state.lastSync ? { ultima_sincronizacion: state.lastSync } : {}),
+    problemas: [
+      ...(state.vaultProblem ? [`el vault no admite escrituras: ${state.vaultProblem.detail}`] : []),
+      ...(state.syncError ? [`las ediciones manuales no se pueden confirmar: ${state.syncError}`] : []),
+      ...deps.audit.problems(),
+      ...deps.users.problems(),
+    ],
+    avisos: [...deps.audit.warnings(), ...deps.users.warnings()],
   };
+}
+
+/** The same facts as `status()`, as codes: the probe answers without a token and must not describe the vault. */
+export function probe(ctx: ServiceContext): Probe {
+  const { state, deps } = ctx;
+  const problemas = [
+    ...(state.vaultProblem ? ['vault_bloqueado'] : []),
+    ...(state.syncError ? ['sincronizacion_fallida'] : []),
+    ...(deps.audit.problems().length ? ['auditoria_rota'] : []),
+    ...(deps.users.problems().length ? ['usuarios_ilegibles'] : []),
+  ];
+  const avisos = [
+    ...(deps.audit.warnings().length ? ['auditoria_lineas_ilegibles'] : []),
+    ...(deps.users.warnings().length ? ['usuarios_registros_ilegibles'] : []),
+  ];
+  return { ok: problemas.length === 0, ...(state.lastSync ? { ultima_sincronizacion: state.lastSync } : {}), problemas, avisos };
 }
 
 /** The served state plus the pending work, for the administrator. */
@@ -51,11 +87,13 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'estado_del_vault', 'read', async () => {
     requireRole(actor, 'admin');
     const entries = ctx.deps.index.all();
+    // A blocked vault may not even answer `git status`; the report says so in `problemas` instead of failing.
+    const pending = ctx.state.vaultProblem ? [] : await ctx.deps.git.changedPaths().catch(() => []);
     const report: VaultReport = {
       ...status(ctx),
       pendientes_de_verificacion: pendingVerification(entries),
       propuestas_pendientes: pendingProposals(entries).length,
-      cambios_sin_commit: (await ctx.deps.git.changedPaths()).length,
+      cambios_sin_commit: pending.length,
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
     };

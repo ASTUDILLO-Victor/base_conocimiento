@@ -77,10 +77,10 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
   app.use(baseHeaders);
 
   const verifier = createTokenVerifier(users);
-  // No token and no vault data: the probe only learns the server answers and the sync loop is alive.
+  // No token and no vault data: the probe learns whether the server works (503 when it does not) and why, as codes.
   app.get('/healthz', (_req, res) => {
-    const { ultima_sincronizacion } = service.status();
-    res.json({ ok: true, ...(ultima_sincronizacion ? { ultima_sincronizacion } : {}) });
+    const probe = service.probe();
+    res.status(probe.ok ? 200 : 503).json(probe);
   });
   app.all('/mcp', ...createMcpRoute(service, verifier, config));
   if (config.admin.enabled) {
