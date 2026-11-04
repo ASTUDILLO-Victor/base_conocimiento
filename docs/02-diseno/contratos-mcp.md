@@ -40,18 +40,18 @@ Códigos:
 
 | Código | Cuándo |
 |---|---|
-| `INVALID_ARGUMENT` | el argumento no cumple el esquema zod |
+| `INVALID_ARGUMENT` | el argumento no cumple el esquema zod o una regla del servicio; también cuando la ruta que sale del título no cabe en el vault o lleva un nombre que Windows reserva (`cambiar_titulo`) |
 | `NOT_FOUND` | ID inexistente; en `create_entry`, un `repositorio` que ningún proyecto declara (sugerencia `registrar_repositorio`) |
 | `WRONG_PROJECT` | `create_entry` con un `repositorio` que es de otro proyecto; `details.proyectos` trae los que el usuario puede ver; si no ve ninguno, viene vacío y con la sugerencia `pedir_acceso` (ADR-016) |
-| `AMBIGUOUS_ID` | dos archivos con el mismo ID (se reporta, nunca se elige uno) |
-| `FORBIDDEN` | el rol o el proyecto no están permitidos para este usuario |
-| `VERSION_CONFLICT` | `expected_version` ≠ versión actual; incluye la versión actual |
-| `VALIDATION_FAILED` | el resultado no cumple el esquema o las reglas del validador |
-| `SECRET_DETECTED` | el contenido coincide con un patrón de secreto (indica patrón y línea, nunca el valor) |
+| `AMBIGUOUS_ID` | dos archivos con el mismo ID (se reporta, nunca se elige uno; `avisar_administrador`) |
+| `FORBIDDEN` | el rol o el proyecto no están permitidos para este usuario (por proyecto, `pedir_acceso`) |
+| `VERSION_CONFLICT` | `expected_version` ≠ versión actual; incluye la versión actual (`releer`) |
+| `VALIDATION_FAILED` | el resultado no cumple el esquema o las reglas del validador; `details.problemas` lista campo y mensaje (`corregir_campos`). También cuando la nota en disco no se puede leer porque una edición a mano la rompió (`avisar_administrador`) |
+| `SECRET_DETECTED` | el contenido coincide con un patrón de secreto (indica patrón y línea, nunca el valor; `quitar_secretos`) |
 | `POSSIBLE_DUPLICATE` | `create_entry` encontró entradas muy similares y no se pasó `allow_similar` |
 | `SENSITIVE_CHANGE` | el cambio requiere `propose_change` (§5) |
-| `TOO_LARGE` | se superan los límites de tamaño |
-| `WRITE_FAILED` | falló la escritura o el commit; el archivo quedó como estaba |
+| `TOO_LARGE` | se superan los límites de tamaño (`acortar`) |
+| `WRITE_FAILED` | falló la escritura o el commit; el archivo quedó como estaba (`reintentar`) |
 | `VAULT_NOT_INITIALIZED` | el vault no existe o no es un repositorio git (al arrancar el servidor o la CLI) |
 
 Fuera de las herramientas, el transporte HTTP responde 401 en el formato de OAuth (`error`,

@@ -1,6 +1,6 @@
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
 import { codeSlug, MODULE_CODE, PROJECT_CODE, recordId, slugify } from '../knowledge/ids.ts';
-import { appendToSection, getSection, linkTarget, listSections, parseNote, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
+import { appendToSection, getSection, linkTarget, listSections, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { stripAccents } from '../knowledge/text.ts';
 import { buildBody } from '../knowledge/templates.ts';
@@ -11,6 +11,7 @@ import { contentVersion } from '../vault/repository.ts';
 import type { EntryFilter } from '../vault/search-index.ts';
 import {
   assertNotSensitive,
+  assertPathFits,
   assertSize,
   assertValid,
   assertVersion,
@@ -20,6 +21,7 @@ import {
   linkTo,
   motivoTrailer,
   now,
+  parseStoredNote,
   projectOrThrow,
   requireProject,
   requireRole,
@@ -471,6 +473,7 @@ export function createEntry(ctx: ServiceContext, actor: Actor, input: CreateInpu
     const sections = input.tipo === 'modulo' ? { ...moduleViews(projectSlug, folder, id), ...input.secciones } : input.secciones;
     const note: ParsedNote = { frontmatter, body: buildBody(input.tipo, title, sections) };
     const path = `${folder}/${fileNameFor(input.tipo, id, title)}`;
+    assertPathFits(path);
     assertValid(ctx, path, note);
     assertNotSensitive(undefined, note);
     const raw = serializeNote(note.frontmatter, note.body);
@@ -560,7 +563,7 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
       if (raw === undefined) throw new KbError('NOT_FOUND', `La entrada ${entry.id} ya no existe`);
       const current = contentVersion(raw);
       assertVersion(current, input.expected_version);
-      const previous = parseNote(raw);
+      const previous = parseStoredNote(entry.id, raw);
       const next = applyOperations(ctx, actor, previous, input.operaciones);
       if (serializeNote(next.frontmatter, next.body) === serializeNote(previous.frontmatter, previous.body)) {
         return { version: current, commit: undefined, sin_cambios: true };
@@ -592,7 +595,7 @@ export function restoreVersion(ctx: ServiceContext, actor: Actor, input: Restore
       } catch {
         throw new KbError('NOT_FOUND', `La entrada no existía en ${input.commit}`);
       }
-      const restored = parseNote(old);
+      const restored = parseStoredNote(entry.id, old);
       if (restored.frontmatter['id'] !== entry.id) throw new KbError('INVALID_ARGUMENT', 'La versión indicada corresponde a otra entrada');
       touch(ctx, actor, restored.frontmatter);
       assertValid(ctx, entry.path, restored);

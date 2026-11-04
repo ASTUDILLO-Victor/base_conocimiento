@@ -47,6 +47,18 @@ export const SUGGESTIONS = [
   'proponer_mover',
   /** The field links other entries: add the relation by ID instead of writing the field. */
   'usar_relacion',
+  /** Only an administrator can fix it (an ID in two files, a note the server cannot read): tell them. */
+  'avisar_administrador',
+  /** The entry breaks the schema or the vault rules: fix the fields `details.problemas` lists and retry. */
+  'corregir_campos',
+  /** The content carries a credential: remove it, keep the name of the variable, and retry. */
+  'quitar_secretos',
+  /** The content exceeds a size limit: shorten it or split it, and retry. */
+  'acortar',
+  /** The path derived from the title does not fit the vault: retry with a shorter or different title. */
+  'cambiar_titulo',
+  /** The write failed for a reason outside the content: retry, then tell the administrator. */
+  'reintentar',
 ] as const;
 
 export type Suggestion = (typeof SUGGESTIONS)[number];

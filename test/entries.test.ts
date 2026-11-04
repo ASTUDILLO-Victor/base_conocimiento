@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { isoDate } from '../src/knowledge/ids.ts';
+import { contentVersion } from '../src/vault/repository.ts';
 import { actor, ADMIN, createFixture, openService, type Fixture } from './helpers.ts';
 
 /** The entry use cases the other suites do not reach: validation, history, relations, limits, pagination and reading. */
@@ -362,4 +363,73 @@ test('el repositorio se reconoce en cualquier forma que git lo escriba, sin devo
   await fx.service.syncManualChanges();
   assert.equal((await fx.service.project(dev, { project: 'git@gitlab.viamatica.com:murano1/murano-v2/erp/muranov2_erp_asm.git' })).ficha.id, 'PRY-ASM');
   assert.equal((await fx.service.project(dev, { project: 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git' })).ficha.id, 'PRY-ERP');
+});
+
+test('cada error que el agente puede atender trae su sugerencia: acceso, validación, secretos, tamaño, ruta y nota ilegible', async () => {
+  const erpOnly = actor('dev4', 'contribuidor', ['ERP']);
+  await assert.rejects(fx.service.list(erpOnly, { project: 'ASM', limit: 10 }), { code: 'FORBIDDEN', suggestion: 'pedir_acceso' });
+  await assert.rejects(fx.service.create(dev, { project: 'ERP', tipo: 'fix', titulo: 'Fix sin módulo afectado', estado: 'resuelto' }), {
+    code: 'VALIDATION_FAILED',
+    suggestion: 'corregir_campos',
+  });
+  await assert.rejects(
+    fx.service.create(dev, {
+      project: 'ERP',
+      tipo: 'conocimiento',
+      titulo: 'Clave del servidor de pruebas',
+      secciones: { Descripción: 'password = SuperSecreta123' },
+    }),
+    { code: 'SECRET_DETECTED', suggestion: 'quitar_secretos' },
+  );
+  await assert.rejects(
+    fx.service.create(dev, {
+      project: 'ERP',
+      tipo: 'conocimiento',
+      titulo: 'Procedimiento interminable',
+      secciones: { Descripción: 'x'.repeat(200 * 1024 + 1) },
+    }),
+    { code: 'TOO_LARGE', suggestion: 'acortar' },
+  );
+
+  // The path comes from the title: a name Windows reserves, or one too long once the folders add up, is not an internal error.
+  await assert.rejects(fx.service.create(dev, { project: 'ERP', tipo: 'modulo', titulo: 'Nul', campos: { codigo_modulo: 'NUL' } }), {
+    code: 'INVALID_ARGUMENT',
+    message: /nombre reservado de Windows/,
+    suggestion: 'cambiar_titulo',
+  });
+  await fx.service.createProject(ADMIN, {
+    codigo: 'RRHH',
+    nombre: 'Sistema de gestión de recursos humanos y nómina de la empresa',
+    descripcion: 'Nómina de prueba',
+    tecnologias: [],
+    repositorios: [],
+  });
+  const payroll = await fx.service.create(dev, {
+    project: 'RRHH',
+    tipo: 'modulo',
+    titulo: 'Liquidación de haberes y cargas sociales del personal permanente',
+    campos: { codigo_modulo: 'LIQ' },
+  });
+  await assert.rejects(
+    fx.service.create(dev, { project: 'RRHH', tipo: 'opcion', titulo: 'Recálculo retroactivo de haberes por convenio colectivo vigente', modulo: payroll.id }),
+    { code: 'INVALID_ARGUMENT', message: /supera 180 caracteres/, suggestion: 'cambiar_titulo' },
+  );
+
+  // A note broken by hand on the server: the agent learns that an administrator has to fix it.
+  const file = path.join(fx.config.vaultDir, (await fx.service.get(dev, { id: ids['fix']! })).ruta);
+  const original = await readFile(file, 'utf8');
+  const broken = '# Sin frontmatter\n';
+  await writeFile(file, broken, 'utf8');
+  try {
+    await assert.rejects(
+      fx.service.update(dev, {
+        id: ids['fix']!,
+        expected_version: contentVersion(broken),
+        operaciones: [{ op: 'append_section', seccion: 'Pruebas', contenido: 'Probado.' }],
+      }),
+      { code: 'VALIDATION_FAILED', message: /no se puede leer/, suggestion: 'avisar_administrador' },
+    );
+  } finally {
+    await writeFile(file, original, 'utf8');
+  }
 });

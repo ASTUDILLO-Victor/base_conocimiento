@@ -1,7 +1,7 @@
 import { hasRole, type Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
 import { recordId } from '../knowledge/ids.ts';
-import { linkTarget, parseNote, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
+import { linkTarget, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { scanSecrets } from '../knowledge/secrets.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import type { EntryType, Frontmatter } from '../knowledge/types.ts';
@@ -15,6 +15,7 @@ import {
   entryOrThrow,
   linkTo,
   now,
+  parseStoredNote,
   projectOrThrow,
   requireProject,
   requireRole,
@@ -132,7 +133,7 @@ async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: Pars
     return removals;
   }
 
-  const current = parseNote(targetRaw);
+  const current = parseStoredNote(target.id, targetRaw);
   const next: ParsedNote = { frontmatter: structuredClone(current.frontmatter), body: current.body };
   if (kind === 'reemplazar_cuerpo') {
     const block = PROPOSED_BLOCK.exec(proposal.body);
@@ -165,7 +166,7 @@ export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
     const result = await ctx.mutex.run(async () => {
       const proposalRaw = await ctx.deps.repo.read(proposal.path);
       if (proposalRaw === undefined) throw new KbError('NOT_FOUND', `La propuesta ${proposal.id} ya no existe`);
-      const proposalNote = parseNote(proposalRaw);
+      const proposalNote = parseStoredNote(proposal.id, proposalRaw);
       const targetId = proposalNote.frontmatter['entrada'];
       const kind = proposalNote.frontmatter['tipo_cambio'] as ChangeKind;
       const changed = approve && typeof targetId === 'string' && kind !== 'otro' ? await approvedChanges(ctx, actor, proposalNote, targetId, kind) : [];

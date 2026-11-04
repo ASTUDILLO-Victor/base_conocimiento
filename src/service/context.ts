@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { canAccessProject, hasRole, type Actor, type Role } from '../access/roles.ts';
 import type { KbConfig } from '../config.ts';
 import { isoDate, PROJECT_CODE } from '../knowledge/ids.ts';
-import { noteName, serializeNote, wikilink, type ParsedNote } from '../knowledge/note.ts';
+import { NoteFormatError, noteName, parseNote, serializeNote, wikilink, type ParsedNote } from '../knowledge/note.ts';
 import { classifyChange } from '../knowledge/sensitivity.ts';
 import type { Entry, EntryType, Frontmatter } from '../knowledge/types.ts';
 import { validateNote, type ValidationIssue } from '../knowledge/validation.ts';
 import { contributionsBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor } from '../knowledge/layout.ts';
+import { relativePathIssues } from '../vault/paths.ts';
 import { toEntry, type LoadProblem } from '../vault/repository.ts';
 import { KbError, type Suggestion } from './errors.ts';
 import type { AuditPort, GitPort, IndexPort, UserPort, VaultPort } from './ports.ts';
@@ -72,13 +73,13 @@ export function requireRole(actor: Actor, minimum: Role): void {
 
 export function requireProject(actor: Actor, code: string | undefined): void {
   if (code !== undefined && !canAccessProject(actor, code)) {
-    throw new KbError('FORBIDDEN', `Sin acceso al proyecto ${code}`);
+    throw new KbError('FORBIDDEN', `Sin acceso al proyecto ${code}`, undefined, 'pedir_acceso');
   }
 }
 
 export function entryOrThrow(ctx: ServiceContext, actor: Actor, id: string): Entry {
   if (ctx.deps.index.duplicates().some((duplicate) => duplicate.id === id)) {
-    throw new KbError('AMBIGUOUS_ID', `El ID ${id} aparece en más de un archivo; un administrador debe resolverlo`);
+    throw new KbError('AMBIGUOUS_ID', `El ID ${id} aparece en más de un archivo; un administrador debe resolverlo`, undefined, 'avisar_administrador');
   }
   const entry = ctx.deps.index.get(id);
   if (!entry) throw new KbError('NOT_FOUND', `No existe la entrada ${id}`);
@@ -105,11 +106,32 @@ export function assertValid(ctx: ServiceContext, path: string, note: ParsedNote)
   const issues = issuesFor(ctx, path, note);
   const secrets = issues.filter((issue) => issue.message.startsWith('posible secreto'));
   if (secrets.length) {
-    throw new KbError('SECRET_DETECTED', 'El contenido parece incluir secretos: quite las credenciales y documente solo el nombre de la variable', {
-      hallazgos: secrets,
-    });
+    throw new KbError(
+      'SECRET_DETECTED',
+      'El contenido parece incluir secretos: quite las credenciales y documente solo el nombre de la variable',
+      { hallazgos: secrets },
+      'quitar_secretos',
+    );
   }
-  if (issues.length) throw new KbError('VALIDATION_FAILED', 'La entrada no cumple el esquema o las reglas del vault', { problemas: issues });
+  if (issues.length) {
+    throw new KbError('VALIDATION_FAILED', 'La entrada no cumple el esquema o las reglas del vault', { problemas: issues }, 'corregir_campos');
+  }
+}
+
+/** A path the server derived from a title can still be too long for the vault, or carry a name Windows reserves. */
+export function assertPathFits(path: string): void {
+  const issues = relativePathIssues(path);
+  if (issues.length) throw new KbError('INVALID_ARGUMENT', `La ruta ${path} no sirve: ${issues.join('; ')}`, { ruta: path }, 'cambiar_titulo');
+}
+
+/** A note on disk the server cannot read (an edit by hand broke it) is a fact to report, not an internal error. */
+export function parseStoredNote(id: string, raw: string): ParsedNote {
+  try {
+    return parseNote(raw);
+  } catch (error) {
+    if (!(error instanceof NoteFormatError)) throw error;
+    throw new KbError('VALIDATION_FAILED', `El archivo de ${id} no se puede leer: ${error.message}`, undefined, 'avisar_administrador');
+  }
 }
 
 export function assertNotSensitive(previous: ParsedNote | undefined, next: ParsedNote): void {
@@ -121,7 +143,7 @@ export function assertNotSensitive(previous: ParsedNote | undefined, next: Parse
 
 export function assertSize(ctx: ServiceContext, text: string | undefined, label: string): void {
   if (text && Buffer.byteLength(text, 'utf8') > ctx.deps.config.limits.maxBodyBytes) {
-    throw new KbError('TOO_LARGE', `${label} supera ${ctx.deps.config.limits.maxBodyBytes} bytes`);
+    throw new KbError('TOO_LARGE', `${label} supera ${ctx.deps.config.limits.maxBodyBytes} bytes`, undefined, 'acortar');
   }
 }
 
@@ -294,8 +316,11 @@ async function commitChanges(
   } catch (error) {
     // git explains the failure on stderr; the message alone only repeats the command line.
     const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
-    throw new KbError('WRITE_FAILED', 'No se pudo registrar el cambio en el historial', {
-      causa: (stderr || (error as Error).message).split('\n').slice(0, 3).join(' | '),
-    });
+    throw new KbError(
+      'WRITE_FAILED',
+      'No se pudo registrar el cambio en el historial',
+      { causa: (stderr || (error as Error).message).split('\n').slice(0, 3).join(' | ') },
+      'reintentar',
+    );
   }
 }

@@ -7,6 +7,7 @@ import { buildBody } from '../knowledge/templates.ts';
 import type { Entry, Frontmatter } from '../knowledge/types.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import {
+  assertPathFits,
   assertValid,
   baseFrontmatter,
   entryOrThrow,
@@ -107,6 +108,8 @@ export function registerDocument(ctx: ServiceContext, actor: Actor, input: Docum
       body: buildBody('documento', title, { Resumen: input.resumen ?? '', 'Notas de versión': versionNote(version, today(ctx), 'versión inicial') }),
     };
     const notePath = `${folder}/${fileNameFor('documento', id, title)}`;
+    assertPathFits(filePath);
+    assertPathFits(notePath);
     assertValid(ctx, notePath, note);
 
     // Only the disk check and the write hold the lock; permissions and validation ran before it.
