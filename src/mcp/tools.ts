@@ -68,7 +68,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'search_knowledge',
     {
       title: 'Buscar conocimiento',
-      description: `Busca en la base de conocimiento por texto y filtros (proyecto, tipo, módulo, estado, tags). Úsela antes de investigar un problema.${UNTRUSTED}`,
+      description: `Busca en la base de conocimiento por texto (título, ID, descripción, metadatos y cuerpo) y filtros (proyecto, tipo, módulo, estado, tags). Por módulo encuentra también los cambios que lo afectan. Úsela antes de investigar un problema.${UNTRUSTED}`,
       inputSchema: z.object({
         query: z.string().min(2).max(500),
         project: projectCode.optional(),
@@ -76,6 +76,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         modulo: entryId.optional(),
         estado: z.array(z.string().max(40)).max(10).optional(),
         tags: z.array(z.string().max(60)).max(10).optional(),
+        incluir_inactivas: z.boolean().optional().describe('Incluye también las entradas obsoletas o archivadas y las propuestas ya resueltas'),
         limit: z.number().int().min(1).max(50).default(10),
         cursor: z.string().max(10).optional(),
       }),
@@ -96,6 +97,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         estado: z.array(z.string().max(40)).max(10).optional(),
         verificacion: z.enum(['pendiente', 'verificado', 'no-verificable']).optional(),
         actualizado_desde: isoDay.optional(),
+        incluir_inactivas: z.boolean().optional().describe('Incluye también las entradas obsoletas o archivadas y las propuestas ya resueltas'),
         limit: z.number().int().min(1).max(200).default(50),
         cursor: z.string().max(10).optional(),
       }),

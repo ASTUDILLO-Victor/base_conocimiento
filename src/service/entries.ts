@@ -23,7 +23,6 @@ import {
   now,
   parseStoredNote,
   projectOrThrow,
-  requireProject,
   requireRole,
   today,
   touch,
@@ -161,6 +160,8 @@ export interface SearchInput {
   modulo?: string;
   estado?: string[];
   tags?: string[];
+  /** Also the obsolete or archived entries and the resolved proposals; a filter by `estado` includes them anyway. */
+  incluir_inactivas?: boolean;
   limit: number;
   cursor?: string;
 }
@@ -172,8 +173,21 @@ export interface ListInput {
   estado?: string[];
   verificacion?: string;
   actualizado_desde?: string;
+  incluir_inactivas?: boolean;
   limit: number;
   cursor?: string;
+}
+
+/** The filter both reads share: the project must exist and be visible, and what is no longer current stays out unless asked for. */
+function readFilter(ctx: ServiceContext, actor: Actor, input: SearchInput | ListInput): EntryFilter {
+  return {
+    projects: actor.projects,
+    project: input.project ? projectOrThrow(ctx, actor, input.project).projectCode : undefined,
+    types: input.tipo,
+    moduleId: input.modulo,
+    states: input.estado,
+    activeOnly: !input.estado?.length && !input.incluir_inactivas,
+  };
 }
 
 export interface GetInput {
@@ -228,15 +242,7 @@ function similarTo(ctx: ServiceContext, title: string, filter: EntryFilter): Sim
 
 export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: SearchInput) {
   return trackOperation(ctx, actor, 'search_knowledge', 'read', async () => {
-    if (input.project) requireProject(actor, input.project.toUpperCase());
-    const hits = ctx.deps.index.query(input.query, {
-      projects: actor.projects,
-      project: input.project?.toUpperCase(),
-      types: input.tipo,
-      moduleId: input.modulo,
-      states: input.estado,
-      tags: input.tags,
-    });
+    const hits = ctx.deps.index.query(input.query, { ...readFilter(ctx, actor, input), tags: input.tags });
     const { page, next_cursor } = paginate(hits, input.cursor, input.limit);
     return {
       value: {
@@ -252,16 +258,7 @@ export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: Search
 
 export function listEntries(ctx: ServiceContext, actor: Actor, input: ListInput) {
   return trackOperation(ctx, actor, 'list_entries', 'read', async () => {
-    if (input.project) requireProject(actor, input.project.toUpperCase());
-    const entries = ctx.deps.index.list({
-      projects: actor.projects,
-      project: input.project?.toUpperCase(),
-      types: input.tipo,
-      moduleId: input.modulo,
-      states: input.estado,
-      verification: input.verificacion,
-      updatedSince: input.actualizado_desde,
-    });
+    const entries = ctx.deps.index.list({ ...readFilter(ctx, actor, input), verification: input.verificacion, updatedSince: input.actualizado_desde });
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
     return { value: { total: entries.length, entries: page.map(summary), next_cursor } };
   });

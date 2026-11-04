@@ -41,7 +41,7 @@ Códigos:
 | Código | Cuándo |
 |---|---|
 | `INVALID_ARGUMENT` | el argumento no cumple el esquema zod o una regla del servicio; también cuando la ruta que sale del título no cabe en el vault o lleva un nombre que Windows reserva (`cambiar_titulo`) |
-| `NOT_FOUND` | ID inexistente; en `create_entry`, un `repositorio` que ningún proyecto declara (sugerencia `registrar_repositorio`) |
+| `NOT_FOUND` | ID o proyecto inexistente (también en `search_knowledge` y `list_entries`); en `create_entry`, un `repositorio` que ningún proyecto declara (sugerencia `registrar_repositorio`) |
 | `WRONG_PROJECT` | `create_entry` con un `repositorio` que es de otro proyecto; `details.proyectos` trae los que el usuario puede ver; si no ve ninguno, viene vacío y con la sugerencia `pedir_acceso` (ADR-016) |
 | `AMBIGUOUS_ID` | dos archivos con el mismo ID (se reporta, nunca se elige uno; `avisar_administrador`) |
 | `FORBIDDEN` | el rol o el proyecto no están permitidos para este usuario (por proyecto, `pedir_acceso`) |
@@ -65,8 +65,8 @@ venció, y con errores JSON-RPC 403 (`Host` u `Origin` no permitidos), 413 (cuer
 
 | Herramienta | Entrada | Salida |
 |---|---|---|
-| `search_knowledge` | `query`, `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `tags?[]`, `limit` = 10 (≤ 50), `cursor?` | `results[]`: `id, titulo, tipo, proyecto, modulo, fragmento, version, actualizado, score`; `next_cursor` |
-| `list_entries` | `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `verificacion?`, `actualizado_desde?`, `limit` = 50 (≤ 200), `cursor?` | solo metadatos |
+| `search_knowledge` | `query`, `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `tags?[]`, `incluir_inactivas?`, `limit` = 10 (≤ 50), `cursor?` | `results[]`: `id, titulo, tipo, proyecto, modulo, fragmento, version, actualizado, score`; `next_cursor` |
+| `list_entries` | `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `verificacion?`, `actualizado_desde?`, `incluir_inactivas?`, `limit` = 50 (≤ 200), `cursor?` | solo metadatos |
 | `get_entry` | `id`, `section?` | `id, ruta, version` (SHA-256), `frontmatter`, `body` o `section`, `sections[]`, `links: {out[], in[]}`, `truncated` |
 | `get_project` | `project` (código o URL de un repo de la ficha) | ficha, `modulos[]`, `cambios_recientes[]` (10), `decisiones_vigentes[]`, `documentos[]` |
 | `get_related` | `id`, `depth` = 1 (≤ 2) | `nodes[]`, `edges[]` (afecta, relacionados, reemplaza, wikilinks, backlinks) |
@@ -74,7 +74,12 @@ venció, y con errores JSON-RPC 403 (`Host` u `Origin` no permitidos), 413 (cuer
 | `validate_entry` | `{tipo, titulo?, frontmatter, body}` o `{id}` | `valid, errors[], warnings[], similar[]` — **sin efectos** |
 
 Búsqueda: MiniSearch (BM25 + prefijos + tolerancia a errores) con normalización de acentos y pesos
-`titulo` > `aliases` > `tags` > cuerpo; filtros sobre el frontmatter.
+ID > `titulo` > `aliases` > `tags` = `descripcion` = metadatos (`codigo_modulo`, `incidencia`,
+`commits`, `rutas_codigo`, `artefactos`) > cuerpo; filtros sobre el frontmatter. El filtro `modulo`
+trae lo que es del módulo por `modulo` y los cambios que lo afectan, directamente o a través de una de
+sus opciones. Un `project` que no existe responde `NOT_FOUND`. Sin `estado` ni `incluir_inactivas`,
+las dos lecturas dejan fuera las entradas `obsoleto` o `archivado` y las propuestas ya resueltas; el
+panel pide siempre todo.
 
 ## 4. Escritura (rol contribuidor o superior; "ask" en Claude Code)
 

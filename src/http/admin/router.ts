@@ -228,13 +228,14 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   // ---------------------------------------------------------------- entries
   router.get(
     '/entries',
-    route((req, actor) => service.list(actor, entriesQuery.parse(req.query))),
+    // The administrator sees everything, obsolete and archived entries included.
+    route((req, actor) => service.list(actor, { ...entriesQuery.parse(req.query), incluir_inactivas: true })),
   );
   router.get(
     '/entries/search',
     route((req, actor) => {
       const { q, ...filters } = searchQuery.parse(req.query);
-      return service.search(actor, { query: q, ...filters });
+      return service.search(actor, { query: q, ...filters, incluir_inactivas: true });
     }),
   );
   router.post(

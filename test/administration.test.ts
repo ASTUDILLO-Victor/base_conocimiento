@@ -102,7 +102,7 @@ test('el estado para el administrador suma el trabajo pendiente, los cambios sin
   await assert.rejects(fx.service.vaultStatus(dev), { code: 'FORBIDDEN' });
   const report = await fx.service.vaultStatus(ADMIN);
   assert.equal(report.served_commit, await fx.git.head());
-  assert.equal(report.entradas, (await fx.service.list(ADMIN, { limit: 200 })).total);
+  assert.equal(report.entradas, (await fx.service.list(ADMIN, { limit: 200, incluir_inactivas: true })).total, 'cuenta todo, también lo resuelto o archivado');
   assert.equal(report.propuestas_pendientes, 1);
   assert.ok(report.pendientes_de_verificacion > 0);
   assert.equal(report.vault_dir, fx.config.vaultDir);

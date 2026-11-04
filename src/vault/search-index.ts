@@ -7,11 +7,14 @@ export interface EntryFilter {
   projects?: ReadonlySet<string> | 'all';
   project?: string;
   types?: EntryType[];
+  /** A module: entries of it by `modulo`, and changes that affect it or one of its options. */
   moduleId?: string;
   states?: string[];
   verification?: string;
   tags?: string[];
   updatedSince?: string;
+  /** Leaves out what is no longer current: obsolete or archived entries and resolved proposals. */
+  activeOnly?: boolean;
 }
 
 export interface SearchHit {
@@ -22,11 +25,19 @@ export interface SearchHit {
 
 interface IndexedDocument {
   id: string;
+  /** The ID again, as searchable text: an agent that has one pastes it. */
+  code: string;
   title: string;
   aliases: string;
   tags: string;
+  descripcion: string;
+  /** Frontmatter an agent searches by: module code, incident, commits, code paths and artefacts. */
+  meta: string;
   body: string;
 }
+
+const INACTIVE_STATES = new Set(['obsoleto', 'archivado']);
+const RESOLVED_PROPOSALS = new Set(['aprobada', 'rechazada']);
 
 function normalizeTerm(term: string): string {
   return stripAccents(term).toLowerCase();
@@ -59,10 +70,10 @@ export class KnowledgeIndex {
 
   private static createSearch(): MiniSearch<IndexedDocument> {
     return new MiniSearch<IndexedDocument>({
-      fields: ['title', 'aliases', 'tags', 'body'],
+      fields: ['code', 'title', 'aliases', 'tags', 'descripcion', 'meta', 'body'],
       storeFields: [],
       processTerm: normalizeTerm,
-      searchOptions: { boost: { title: 4, aliases: 3, tags: 2 }, prefix: true, fuzzy: 0.2, combineWith: 'OR' },
+      searchOptions: { boost: { code: 5, title: 4, aliases: 3, tags: 2, descripcion: 2, meta: 2 }, prefix: true, fuzzy: 0.2, combineWith: 'OR' },
     });
   }
 
@@ -103,11 +114,15 @@ export class KnowledgeIndex {
     this.entries.set(entry.id, entry);
     this.names.set(entry.id.toLowerCase(), entry.id);
     this.names.set(linkKey(entry.path), entry.id);
+    const { frontmatter } = entry;
     const document: IndexedDocument = {
       id: entry.id,
+      code: entry.id,
       title: entry.title,
-      aliases: stringList(entry.frontmatter['aliases']).join(' '),
-      tags: stringList(entry.frontmatter['tags']).join(' '),
+      aliases: stringList(frontmatter['aliases']).join(' '),
+      tags: stringList(frontmatter['tags']).join(' '),
+      descripcion: typeof frontmatter['descripcion'] === 'string' ? frontmatter['descripcion'] : '',
+      meta: ['codigo_modulo', 'incidencia', 'commits', 'rutas_codigo', 'artefactos'].flatMap((field) => stringList(frontmatter[field])).join(' '),
       body: entry.body,
     };
     if (this.search.has(entry.id)) this.search.replace(document);
@@ -173,11 +188,33 @@ export class KnowledgeIndex {
     return this.entries.get(`PRY-${code}`);
   }
 
+  /** The module an entry belongs to, as an ID. */
+  private moduleOf(entry: Entry | undefined): string | undefined {
+    const link = entry?.moduleId;
+    return link ? this.resolveLink(link) : undefined;
+  }
+
+  /** Of the module by `modulo`, or a change that affects the module or one of its options. */
+  private belongsToModule(entry: Entry, moduleId: string): boolean {
+    if (this.moduleOf(entry) === moduleId) return true;
+    return stringList(entry.frontmatter['afecta']).some((link) => {
+      const target = this.resolveLink(linkTarget(link) ?? link);
+      return target !== undefined && (target === moduleId || this.moduleOf(this.entries.get(target)) === moduleId);
+    });
+  }
+
+  private isActive(entry: Entry): boolean {
+    const state = entry.frontmatter['estado'];
+    const proposal = entry.frontmatter['estado_propuesta'];
+    return !(typeof state === 'string' && INACTIVE_STATES.has(state)) && !(typeof proposal === 'string' && RESOLVED_PROPOSALS.has(proposal));
+  }
+
   matches(entry: Entry, filter: EntryFilter): boolean {
     if (filter.projects && filter.projects !== 'all' && !(entry.projectCode && filter.projects.has(entry.projectCode))) return false;
     if (filter.project && entry.projectCode !== filter.project) return false;
     if (filter.types?.length && !filter.types.includes(entry.type)) return false;
-    if (filter.moduleId && entry.moduleId !== filter.moduleId && linkTarget(entry.frontmatter['modulo']) !== filter.moduleId) return false;
+    if (filter.moduleId && !this.belongsToModule(entry, this.resolveLink(filter.moduleId) ?? filter.moduleId)) return false;
+    if (filter.activeOnly && !this.isActive(entry)) return false;
     if (filter.states?.length) {
       const states = [
         entry.frontmatter['estado'],
