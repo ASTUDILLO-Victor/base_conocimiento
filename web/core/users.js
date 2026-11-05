@@ -22,8 +22,11 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
 /** The longest validity of a token, in days, as the API takes it when it issues one. */
 export const MAX_DAYS = 3650;
-/** Addresses of the panel that a user's page would collide with (`#/usuarios/nuevo`). */
-const TAKEN_BY_THE_PANEL = new Set(['nuevo']);
+/**
+ * Names the system signs with (`RESERVED_USER_NAMES` in src/access/users.ts) and the page of the panel a
+ * user's address would collide with (`#/usuarios/nuevo`): the server rejects them too.
+ */
+export const RESERVED_USER_NAMES = new Set(['servidor', 'administrador', 'desconocido', 'scheduler', 'nuevo']);
 
 /**
  * The values of the form: empty for a new user (every project and 180 days, as the CLI does; the role
@@ -81,8 +84,8 @@ export function validateUser(values, check) {
   if (check.mode === 'create') {
     if (!USER_NAME.test(values.usuario)) {
       errors.usuario = 'Use de 2 a 40 caracteres: minúsculas, números, punto, guion o guion bajo, con una letra o un número al principio y al final.';
-    } else if (TAKEN_BY_THE_PANEL.has(values.usuario)) {
-      errors.usuario = `«${values.usuario}» es una página del panel: elija otro usuario.`;
+    } else if (RESERVED_USER_NAMES.has(values.usuario)) {
+      errors.usuario = `«${values.usuario}» está reservado por el sistema: elija otro usuario.`;
     }
   }
   const name = values.nombre.trim();

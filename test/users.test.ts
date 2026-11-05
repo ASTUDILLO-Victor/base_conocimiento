@@ -77,6 +77,9 @@ test('no se crea un usuario activo dos veces; los datos inválidos y los roles s
   await assert.rejects(fx.service.createUser(actor('rev1', 'revisor'), valid), { code: 'FORBIDDEN' });
   const wrongs = [
     { user: 'Beto Ruiz' },
+    { user: 'servidor' },
+    { user: 'desconocido' },
+    { user: 'nuevo' },
     { name: 'B' },
     { name: 'Beto <b>' },
     { email: 'beto' },
@@ -88,6 +91,12 @@ test('no se crea un usuario activo dos veces; los datos inválidos y los roles s
   for (const wrong of wrongs) {
     await assert.rejects(fx.service.createUser(ADMIN, { ...valid, ...wrong } as NewUser), { code: 'INVALID_ARGUMENT' }, JSON.stringify(wrong));
   }
+  await assert.rejects(
+    fx.service.createUser(ADMIN, { ...valid, user: 'scheduler' }),
+    { code: 'INVALID_ARGUMENT', details: { problemas: [{ campo: 'usuario', mensaje: 'Este nombre lo usa el sistema: elija otro usuario.' }] } },
+    'un nombre del sistema se rechaza nombrando el campo',
+  );
+  await assert.rejects(fx.users.create({ ...valid, user: 'administrador' }), /reservado por el sistema/, 'el store lo rechaza aunque no pase por el servicio');
   assert.equal(
     fx.users.list().some((user) => user.user === 'beto'),
     false,
@@ -290,6 +299,11 @@ test('reparar la identidad nunca reasigna a un usuario registrado, activo o revo
   await assert.rejects(fx.service.repairIdentity(jefa, 'Admin KB', 'jefa'), { code: 'INVALID_ARGUMENT' });
   await assert.rejects(fx.service.repairIdentity(jefa, 'admin', 'nadie'), { code: 'NOT_FOUND' });
   await assert.rejects(fx.service.repairIdentity(jefa, 'fantasma', 'jefa'), { code: 'NOT_FOUND' }, 'nada menciona a USR-fantasma');
+  await assert.rejects(
+    fx.service.repairIdentity(jefa, 'administrador', 'jefa'),
+    { code: 'NOT_FOUND' },
+    'un nombre reservado sirve como nombre a acreditar: solo que nada lo menciona',
+  );
   assert.equal(await fx.git.head(), head);
   assert.equal((await lastAudit())['code'], 'NOT_FOUND');
 });

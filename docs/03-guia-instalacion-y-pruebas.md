@@ -456,7 +456,9 @@ conecten los compañeros de Murano hace falta:
    ```powershell
    node src/cli/kb.ts usuarios crear jperez --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --nombre "Nombre Apellido" --email jperez@viamatica.com --rol contribuidor --proyectos ERP --dias 180
    ```
-   Entregarle el token por un canal seguro (nunca por chat ni por correo en claro).
+   Entregarle el token por un canal seguro (nunca por chat ni por correo en claro). El usuario es el
+   nombre de red de la persona; `servidor`, `administrador`, `desconocido`, `scheduler` y `nuevo` están
+   reservados y el comando los rechaza.
 5. Cada compañero hace la Parte 2.3 (con su token), la Parte 5 (con la URL del servidor en lugar de
    `127.0.0.1`) y la Parte 6.
 6. La máquina servidor debe quedar encendida con `kb serve` corriendo; para el piloto con el equipo

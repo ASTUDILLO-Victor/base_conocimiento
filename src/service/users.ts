@@ -1,5 +1,5 @@
 import { isRole, type Actor, type Role } from '../access/roles.ts';
-import { UserStoreError, type NewUser, type PublicUser, type UserPatch } from '../access/users.ts';
+import { RESERVED_USER_NAMES, UserStoreError, type NewUser, type PublicUser, type UserPatch } from '../access/users.ts';
 import { PROJECT_CODE, USER_NAME } from '../knowledge/ids.ts';
 import { parseNote, relink, serializeNote } from '../knowledge/note.ts';
 import {
@@ -34,6 +34,17 @@ function invalid(message: string): never {
 
 function checkUser(user: string): string {
   if (!USER_NAME.test(user)) invalid('Usuario inválido: use de 2 a 40 minúsculas, números, punto, guion o guion bajo');
+  return user;
+}
+
+/** The name of a user to register: valid, and not one the system signs with (`kb reparar identidad` still takes those as the name to credit). */
+function checkNewUser(user: string): string {
+  checkUser(user);
+  if (RESERVED_USER_NAMES.has(user)) {
+    throw new KbError('INVALID_ARGUMENT', `El nombre ${user} está reservado por el sistema`, {
+      problemas: [{ campo: 'usuario', mensaje: 'Este nombre lo usa el sistema: elija otro usuario.' }],
+    });
+  }
   return user;
 }
 
@@ -150,7 +161,7 @@ export function getUser(ctx: ServiceContext, actor: Actor, user: string) {
 export function createUser(ctx: ServiceContext, actor: Actor, input: NewUser) {
   return trackOperation(ctx, actor, 'crear_usuario', 'write', async () => {
     requireRole(actor, 'admin');
-    const user = checkUser(input.user);
+    const user = checkNewUser(input.user);
     const data: NewUser = {
       user,
       name: checkName(input.name),

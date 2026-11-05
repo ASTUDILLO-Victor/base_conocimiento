@@ -50,6 +50,14 @@ function newToken(): { token: string; tokenSha256: string } {
 
 export class UserStoreError extends Error {}
 
+/**
+ * Names the system signs with, never a registered user: `servidor` confirms the manual edits,
+ * `desconocido` is the rejected token and the migrated data, `scheduler` is the channel of the polling,
+ * `administrador` is the signature the CLI used before it ran as a real administrator (ADR-005), and
+ * `nuevo` is a page of the panel (`#/usuarios/nuevo`). The panel repeats the list in web/core/users.js.
+ */
+export const RESERVED_USER_NAMES: ReadonlySet<string> = new Set(['servidor', 'administrador', 'desconocido', 'scheduler', 'nuevo']);
+
 function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
@@ -171,6 +179,7 @@ export class UserStore {
   /** Returns the plaintext token once; only its hash is stored. */
   async create(input: NewUser, now = new Date()): Promise<string> {
     if (!USER_NAME.test(input.user)) throw new UserStoreError('usuario inválido: use minúsculas, números, punto, guion o guion bajo');
+    if (RESERVED_USER_NAMES.has(input.user)) throw new UserStoreError(`el nombre ${input.user} está reservado por el sistema`);
     if (!isRole(input.role)) throw new UserStoreError(`rol inválido: ${String(input.role)}`);
     if (await this.activeForWrite(input.user)) throw new UserStoreError(`el usuario ${input.user} ya existe y está activo`);
     if (this.unreadable.some((item) => userOf(item) === input.user)) {

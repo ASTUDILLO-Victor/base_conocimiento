@@ -49,7 +49,8 @@ ejecuta como un administrador activo de `usuarios.json`. El nombre sale de `--us
 la variable `KB_USER` o de la cuenta del sistema operativo, en ese orden; si no es un administrador
 activo, el comando falla sin tocar el vault. Mientras no haya ningún administrador,
 `kb usuarios crear <usuario> --rol admin` crea el primero, y su alta queda en la auditoría como no
-autenticada.
+autenticada. Los nombres `servidor`, `administrador`, `desconocido`, `scheduler` y `nuevo` son identidades
+del sistema o páginas del panel: `kb usuarios crear` y el panel los rechazan.
 
 `C:\kb\config\kb.config.json` (todos los campos salvo `vaultDir` son opcionales):
 

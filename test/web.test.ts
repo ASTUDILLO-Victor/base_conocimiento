@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { UserStore } from '../src/access/users.ts';
+import { RESERVED_USER_NAMES, UserStore } from '../src/access/users.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { inspectDocument, SUPPORTED_FORMATS, titleFromFileName } from '../src/knowledge/documents.ts';
 import { USER_NAME } from '../src/knowledge/ids.ts';
@@ -58,6 +58,7 @@ interface UserCheck {
 }
 interface UsersModule {
   USER_NAME: RegExp;
+  RESERVED_USER_NAMES: Set<string>;
   userValues(user?: PanelUser): UserValues;
   validateUser(values: UserValues, check: UserCheck): Record<string, string>;
   toNewUser(values: UserValues): Record<string, unknown>;
@@ -271,7 +272,9 @@ test('el formulario de usuarios aplica las reglas del servidor antes de enviar, 
   assert.deepEqual(Object.keys(wrong).sort(), ['dias', 'email', 'nombre', 'proyectos', 'rol', 'usuario']);
   assert.ok(users.validateUser({ ...valid, dias: '1.5' }, creating).dias, 'los días son enteros');
   assert.ok(users.validateUser({ ...valid, nombre: 'Ana\tPérez' }, creating).nombre, 'sin caracteres de control, como en el servidor');
+  assert.deepEqual([...users.RESERVED_USER_NAMES].sort(), [...RESERVED_USER_NAMES].sort(), 'los nombres reservados son los del servidor');
   assert.ok(users.validateUser({ ...valid, usuario: 'nuevo' }, creating).usuario, '«nuevo» es la página del alta');
+  assert.ok(users.validateUser({ ...valid, usuario: 'scheduler' }, creating).usuario, 'y «scheduler», una identidad del sistema');
 
   const user: PanelUser = {
     user: 'ana',
