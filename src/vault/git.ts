@@ -57,11 +57,16 @@ export class LocalGit {
   }
 
   private async git(args: string[], maxBuffer = 20 * 1024 * 1024): Promise<string> {
+    return (await this.gitBytes(args, maxBuffer)).toString('utf8');
+  }
+
+  private async gitBytes(args: string[], maxBuffer = 20 * 1024 * 1024): Promise<Buffer> {
     // core.longpaths: on Windows, git refuses paths over 260 characters (deep vault folder + module doc/).
     const { stdout } = await run('git', ['-c', 'core.quotepath=off', '-c', 'core.longpaths=true', ...args], {
       cwd: this.dir,
       maxBuffer,
       windowsHide: true,
+      encoding: 'buffer',
       env: {
         ...process.env,
         ...this.env,
@@ -215,6 +220,36 @@ export class LocalGit {
 
   async show(commit: string, path: string): Promise<string> {
     return this.git(['show', `${commit}:${path}`]);
+  }
+
+  /** The file as it was at `commit`, byte for byte: an attachment, or a note still to decode. */
+  async showBytes(commit: string, path: string): Promise<Buffer> {
+    return this.gitBytes(['show', `${commit}:${path}`]);
+  }
+
+  /**
+   * Commits that removed files, newest first, each with the paths it removed and its first parent (the
+   * last commit where those files still existed). `pathspecs` narrows both the commits and the paths
+   * listed; a renamed file is not a removed one.
+   */
+  async deletedPaths({ limit, pathspecs = [] }: { limit: number; pathspecs?: string[] }): Promise<Array<{ sha: string; parent: string; paths: string[] }>> {
+    const args = ['log', '--diff-filter=D', '--name-only', `--format=${RECORD}%H${FIELD}%P`, '-n', String(limit)];
+    if (pathspecs.length) args.push('--', ...pathspecs);
+    let output: string;
+    try {
+      output = await this.git(args);
+    } catch {
+      return [];
+    }
+    return output
+      .split(RECORD)
+      .map((record) => record.trim())
+      .filter(Boolean)
+      .map((record) => {
+        const [header, ...lines] = record.split('\n');
+        const [sha, parents] = header!.split(FIELD);
+        return { sha: sha!.trim(), parent: parents?.trim().split(' ')[0] ?? '', paths: lines.map((line) => line.trim()).filter(Boolean) };
+      });
   }
 
   async diff(from: string, to: string, path: string, maxBytes: number): Promise<{ diff: string; truncated: boolean }> {

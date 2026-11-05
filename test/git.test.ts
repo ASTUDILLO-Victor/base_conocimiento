@@ -137,3 +137,46 @@ test('bundle() produce un archivo del que git clona la misma historia; listTree(
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });
+
+test('deletedPaths() lista los commits que borraron archivos, del más nuevo al más viejo, con su padre; showBytes() devuelve el adjunto intacto', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-git-borrados-'));
+  try {
+    const git = new LocalGit(root);
+    await git.init();
+    const author = { name: 'Admin', email: 'admin@test.local' };
+    const note = 'Proyectos/erp/Modulos/cxc/doc/DOC-ERP-20261028-H6DY manual de usuario.md';
+    const attachment = 'Proyectos/erp/Modulos/cxc/doc/DOC-ERP-20261028-H6DY manual de usuario.pdf';
+    const other = 'Proyectos/erp/Modulos/cxc/MOD-ERP-CXC.md';
+    const bytes = Buffer.from([0x25, 0x50, 0x44, 0x46, 0x00, 0xff, 0xfe, 0x0d, 0x0a, 0x80]);
+    await mkdir(path.join(root, 'Proyectos', 'erp', 'Modulos', 'cxc', 'doc'), { recursive: true });
+    await writeFile(path.join(root, ...note.split('/')), '---\nid: DOC-ERP-20261028-H6DY\n---\n# Manual\n', 'utf8');
+    await writeFile(path.join(root, ...attachment.split('/')), bytes);
+    await writeFile(path.join(root, ...other.split('/')), '# Módulo\n', 'utf8');
+    const created = await git.commitPaths([note, attachment, other], 'kb(documento): alta', author);
+    assert.deepEqual(await git.deletedPaths({ limit: 10 }), [], 'todavía nada borrado');
+
+    await rm(path.join(root, ...other.split('/')));
+    const firstDeletion = await git.commitPaths([other], 'kb(eliminar): MOD-ERP-CXC', author);
+    await rm(path.join(root, ...note.split('/')));
+    await rm(path.join(root, ...attachment.split('/')));
+    const secondDeletion = await git.commitPaths([note, attachment], 'kb(eliminar): DOC-ERP-20261028-H6DY', author);
+
+    assert.deepEqual(await git.deletedPaths({ limit: 10 }), [
+      { sha: secondDeletion, parent: firstDeletion, paths: [note, attachment] },
+      { sha: firstDeletion, parent: created, paths: [other] },
+    ]);
+    assert.deepEqual(await git.deletedPaths({ limit: 10, pathspecs: [':(glob)**/MOD-ERP-CXC.md', ':(glob)**/MOD-ERP-CXC *'] }), [
+      { sha: firstDeletion, parent: created, paths: [other] },
+    ]);
+    assert.deepEqual(await git.deletedPaths({ limit: 10, pathspecs: [':(glob)**/DOC-ERP-20261028-H6DY.*', ':(glob)**/DOC-ERP-20261028-H6DY *'] }), [
+      { sha: secondDeletion, parent: firstDeletion, paths: [note, attachment] },
+    ]);
+    assert.deepEqual(await git.deletedPaths({ limit: 1 }), [{ sha: secondDeletion, parent: firstDeletion, paths: [note, attachment] }]);
+
+    assert.ok((await git.showBytes(firstDeletion, attachment)).equals(bytes), 'bytes idénticos, sin pasar por utf8');
+    assert.equal(await git.show(firstDeletion, note), '---\nid: DOC-ERP-20261028-H6DY\n---\n# Manual\n');
+    await assert.rejects(git.showBytes(secondDeletion, attachment), 'en el commit del borrado el archivo ya no está');
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});

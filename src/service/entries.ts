@@ -1,5 +1,6 @@
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
-import { codeSlug, MODULE_CODE, PROJECT_CODE, recordId, slugify } from '../knowledge/ids.ts';
+import { documentFilePath } from '../knowledge/documents.ts';
+import { codeSlug, MODULE_CODE, PROJECT_CODE, projectCodeFromId, recordId, slugify } from '../knowledge/ids.ts';
 import { appendToSection, getSection, linkTarget, listSections, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { stripAccents } from '../knowledge/text.ts';
@@ -23,12 +24,14 @@ import {
   now,
   parseStoredNote,
   projectOrThrow,
+  requireProject,
   requireRole,
   today,
   touch,
   userLink,
   writeAndCommit,
   type ServiceContext,
+  type VaultWrite,
 } from './context.ts';
 import { KbError } from './errors.ts';
 import { paginate, repositoriesOf, summary } from './summaries.ts';
@@ -223,8 +226,10 @@ export interface ValidateInput {
 
 export interface RestoreInput {
   id: string;
-  commit: string;
-  expected_version: string;
+  /** Required for an entry that exists; for a deleted one, absent means its last version before the deletion. */
+  commit?: string;
+  /** Required for an entry that exists (its optimistic lock); absent for a deleted one, which has no current version. */
+  expected_version?: string;
   motivo: string;
 }
 
@@ -345,11 +350,57 @@ export function getRelated(ctx: ServiceContext, actor: Actor, input: RelatedInpu
   });
 }
 
+/** The entry when the index has it; undefined when it does not. An ID in two files is still an error. */
+function liveEntry(ctx: ServiceContext, actor: Actor, id: string): Entry | undefined {
+  try {
+    return entryOrThrow(ctx, actor, id);
+  } catch (error) {
+    if (error instanceof KbError && error.code === 'NOT_FOUND') return undefined;
+    throw error;
+  }
+}
+
+/** Where an entry used to live, and the commit that removed it. */
+interface Deletion {
+  sha: string;
+  /** The last commit where the entry still existed. */
+  parent: string;
+  path: string;
+}
+
+/**
+ * The newest commit that removed the note of `id`, if the history has one. The note is `<ID>.md` or
+ * `<ID> <slug>.md`, and the globs say exactly that: `MOD-ERP-ROLES.md` is never the note of `MOD-ERP-ROL`.
+ */
+async function deletedEntry(ctx: ServiceContext, id: string): Promise<Deletion | undefined> {
+  const deletions = await ctx.deps.git.deletedPaths({ limit: 5, pathspecs: [`:(glob)**/${id}.md`, `:(glob)**/${id} *.md`] });
+  for (const deletion of deletions) {
+    const path = deletion.paths.find((file) => file.endsWith('.md'));
+    if (path && deletion.parent) return { sha: deletion.sha, parent: deletion.parent, path };
+  }
+  return undefined;
+}
+
+/** The project a stored note declares, or the one its id names; undefined when neither names one. */
+function projectOf(id: string, note: ParsedNote): string | undefined {
+  return projectCodeFromId(linkTarget(note.frontmatter['proyecto']) ?? id);
+}
+
 export function getChangeHistory(ctx: ServiceContext, actor: Actor, input: HistoryInput) {
   return trackOperation(ctx, actor, 'get_change_history', 'read', async () => {
     let path: string;
-    if (input.id) path = entryOrThrow(ctx, actor, input.id).path;
-    else if (input.project) path = `Proyectos/${projectSlugOf(projectOrThrow(ctx, actor, input.project))}/`;
+    let deletion: Deletion | undefined;
+    if (input.id) {
+      const live = liveEntry(ctx, actor, input.id);
+      if (live) path = live.path;
+      else {
+        // Deleted: its file still has a history, and whoever asks must have had access to its project.
+        deletion = await deletedEntry(ctx, input.id);
+        if (!deletion) throw new KbError('NOT_FOUND', `No existe la entrada ${input.id}`);
+        requireProject(actor, projectOf(input.id, parseStoredNote(input.id, await ctx.deps.git.show(deletion.parent, deletion.path))));
+        path = deletion.path;
+      }
+    } else if (input.project) path = `Proyectos/${projectSlugOf(projectOrThrow(ctx, actor, input.project))}/`;
     else throw new KbError('INVALID_ARGUMENT', 'Indique id o project');
     if (input.autor && !/^[\w.@ -]{2,60}$/.test(input.autor)) throw new KbError('INVALID_ARGUMENT', 'Filtro de autor inválido');
     const commits = await ctx.deps.git.log({ path, since: input.since, limit: input.limit, author: input.autor });
@@ -360,7 +411,14 @@ export function getChangeHistory(ctx: ServiceContext, actor: Actor, input: Histo
       if (!valid) throw new KbError('INVALID_ARGUMENT', 'from y to deben ser commits existentes');
       diff = await ctx.deps.git.diff(input.diff.from, input.diff.to, path, ctx.deps.config.limits.maxDiffBytes);
     }
-    return { value: { ruta: path, commits, ...(diff ? { diff } : {}) } };
+    return {
+      value: {
+        ruta: path,
+        ...(deletion ? { eliminada: true, eliminada_en: deletion.sha, ultima_version: deletion.parent } : {}),
+        commits,
+        ...(diff ? { diff } : {}),
+      },
+    };
   });
 }
 
@@ -582,34 +640,92 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
 export function restoreVersion(ctx: ServiceContext, actor: Actor, input: RestoreInput) {
   return trackOperation(ctx, actor, 'restore_version', 'write', async () => {
     requireRole(actor, 'admin');
-    const entry = entryOrThrow(ctx, actor, input.id);
-    if (!(await ctx.deps.git.isCommit(input.commit))) throw new KbError('INVALID_ARGUMENT', `${input.commit} no es un commit del historial`);
-    const result = await ctx.mutex.run(async () => {
-      const raw = await ctx.deps.repo.read(entry.path);
-      if (raw === undefined) throw new KbError('NOT_FOUND', `La entrada ${entry.id} ya no existe`);
-      assertVersion(contentVersion(raw), input.expected_version);
-      let old: string;
-      try {
-        old = await ctx.deps.git.show(input.commit, entry.path);
-      } catch {
-        throw new KbError('NOT_FOUND', `La entrada no existía en ${input.commit}`);
-      }
-      const restored = parseStoredNote(entry.id, old);
-      if (restored.frontmatter['id'] !== entry.id) throw new KbError('INVALID_ARGUMENT', 'La versión indicada corresponde a otra entrada');
-      touch(ctx, actor, restored.frontmatter);
-      assertValid(ctx, entry.path, restored);
-      const updated = serializeNote(restored.frontmatter, restored.body);
-      const files = [{ path: entry.path, raw: updated, before: raw }];
-      const commit = await writeAndCommit(
-        ctx,
-        actor,
-        files,
-        `kb(restaurar): ${entry.id} desde ${input.commit.slice(0, 8)}`,
-        'restaurar',
-        motivoTrailer(input.motivo),
-      );
-      return { commit, version: contentVersion(updated) };
-    });
-    return { value: { id: entry.id, ...result }, ids: [entry.id], commit: result.commit };
+    const live = liveEntry(ctx, actor, input.id);
+    if (live) return restoreLiveEntry(ctx, actor, live, input);
+    const deletion = await deletedEntry(ctx, input.id);
+    if (!deletion) throw new KbError('NOT_FOUND', `No existe la entrada ${input.id}`);
+    return restoreDeletedEntry(ctx, actor, deletion, input);
   });
+}
+
+/** An entry that exists goes back to a commit of its choice, under its optimistic lock. */
+async function restoreLiveEntry(ctx: ServiceContext, actor: Actor, entry: Entry, input: RestoreInput) {
+  const { commit, expected_version: expected } = input;
+  if (commit === undefined) throw new KbError('INVALID_ARGUMENT', `La entrada ${entry.id} existe: indique el commit cuyo contenido quiere restaurar`);
+  if (expected === undefined) {
+    throw new KbError('INVALID_ARGUMENT', `La entrada ${entry.id} existe: indique su versión actual para no pisar un cambio ajeno`, undefined, 'releer');
+  }
+  if (!(await ctx.deps.git.isCommit(commit))) throw new KbError('INVALID_ARGUMENT', `${commit} no es un commit del historial`);
+  const result = await ctx.mutex.run(async () => {
+    const raw = await ctx.deps.repo.read(entry.path);
+    if (raw === undefined) throw new KbError('NOT_FOUND', `La entrada ${entry.id} ya no existe`);
+    assertVersion(contentVersion(raw), expected);
+    let old: string;
+    try {
+      old = await ctx.deps.git.show(commit, entry.path);
+    } catch {
+      throw new KbError('NOT_FOUND', `La entrada no existía en ${commit}`);
+    }
+    const restored = parseStoredNote(entry.id, old);
+    if (restored.frontmatter['id'] !== entry.id) throw new KbError('INVALID_ARGUMENT', 'La versión indicada corresponde a otra entrada');
+    touch(ctx, actor, restored.frontmatter);
+    assertValid(ctx, entry.path, restored);
+    const updated = serializeNote(restored.frontmatter, restored.body);
+    const files = [{ path: entry.path, raw: updated, before: raw }];
+    const sha = await writeAndCommit(ctx, actor, files, `kb(restaurar): ${entry.id} desde ${commit.slice(0, 8)}`, 'restaurar', motivoTrailer(input.motivo));
+    return { commit: sha, version: contentVersion(updated) };
+  });
+  return { value: { id: entry.id, ruta: entry.path, ...result }, ids: [entry.id], commit: result.commit };
+}
+
+/**
+ * An entry the index no longer has comes back to its original path, from the commit asked for or from
+ * the last one where it existed, with the attachment that was removed alongside it. There is no current
+ * version to lock on; the path must be free.
+ */
+async function restoreDeletedEntry(ctx: ServiceContext, actor: Actor, deletion: Deletion, input: RestoreInput) {
+  const commit = input.commit ?? deletion.parent;
+  if (input.commit !== undefined && !(await ctx.deps.git.isCommit(input.commit))) {
+    throw new KbError('INVALID_ARGUMENT', `${input.commit} no es un commit del historial`);
+  }
+  const result = await ctx.mutex.run(async () => {
+    if ((await ctx.deps.repo.read(deletion.path)) !== undefined) {
+      throw new KbError(
+        'WRITE_FAILED',
+        `La ruta ${deletion.path} ya está ocupada por otro archivo; la entrada eliminada no se restaura encima`,
+        undefined,
+        'avisar_administrador',
+      );
+    }
+    let old: string;
+    try {
+      old = await ctx.deps.git.show(commit, deletion.path);
+    } catch {
+      throw new KbError('NOT_FOUND', `La entrada no existía en ${commit}`);
+    }
+    const restored = parseStoredNote(input.id, old);
+    if (restored.frontmatter['id'] !== input.id) throw new KbError('INVALID_ARGUMENT', 'La versión indicada corresponde a otra entrada');
+    requireProject(actor, projectOf(input.id, restored));
+    touch(ctx, actor, restored.frontmatter);
+    assertValid(ctx, deletion.path, restored);
+    const updated = serializeNote(restored.frontmatter, restored.body);
+    const files: VaultWrite[] = [{ path: deletion.path, raw: updated }];
+    // A document's attachment went with its note and comes back with it, byte for byte, from the same commit.
+    if (typeof restored.frontmatter['archivo'] === 'string' && restored.frontmatter['archivo']) {
+      const attachment = documentFilePath({ path: deletion.path, frontmatter: restored.frontmatter });
+      if ((await ctx.deps.repo.readBytes(attachment)) !== undefined) {
+        throw new KbError(
+          'WRITE_FAILED',
+          `La ruta ${attachment} ya está ocupada por otro archivo; el adjunto no se restaura encima`,
+          undefined,
+          'avisar_administrador',
+        );
+      }
+      const bytes = await ctx.deps.git.showBytes(commit, attachment).catch(() => undefined);
+      if (bytes) files.push({ path: attachment, raw: bytes });
+    }
+    const sha = await writeAndCommit(ctx, actor, files, `kb(restaurar): ${input.id} desde ${commit.slice(0, 8)}`, 'restaurar', motivoTrailer(input.motivo));
+    return { commit: sha, version: contentVersion(updated) };
+  });
+  return { value: { id: input.id, ruta: deletion.path, ...result }, ids: [input.id], commit: result.commit };
 }

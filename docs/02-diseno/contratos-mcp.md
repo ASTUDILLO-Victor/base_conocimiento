@@ -70,7 +70,7 @@ venció, y con errores JSON-RPC 403 (`Host` u `Origin` no permitidos), 413 (cuer
 | `get_entry` | `id`, `section?` | `id, ruta, version` (SHA-256), `frontmatter`, `body` o `section`, `sections[]`, `links: {out[], in[]}`, `truncated` |
 | `get_project` | `project` (código o URL de un repo de la ficha) | ficha, `modulos[]`, `cambios_recientes[]` (10), `decisiones_vigentes[]` (10, solo `estado_decision: aceptada`), `documentos[]`, `pendientes_de_verificacion` |
 | `get_related` | `id`, `depth` = 1 (≤ 2) | `nodes[]`, `edges[]` de `{from, to}`: todo enlace del frontmatter (afecta, relacionados, reemplaza, modulo…) o del cuerpo, en los dos sentidos (backlinks) |
-| `get_change_history` | `id` o `project`, `since?`, `autor?` (contribuciones de una persona), `limit` = 20, `diff?: {from, to}` | `ruta`, `commits[]`: `sha, date, author, email, subject, operation`; `diff: {diff, truncated}` acotado a `maxDiffBytes` (contenido no confiable, como toda lectura) |
+| `get_change_history` | `id` o `project`, `since?`, `autor?` (contribuciones de una persona), `limit` = 20, `diff?: {from, to}` | `ruta`, `commits[]`: `sha, date, author, email, subject, operation`; `diff: {diff, truncated}` acotado a `maxDiffBytes` (contenido no confiable, como toda lectura). Si el `id` fue eliminado, el historial es el de su archivo y trae `eliminada: true`, `eliminada_en` (commit del borrado) y `ultima_version` (commit anterior, el que `restore_version` usa por omisión) |
 | `validate_entry` | `{tipo, titulo?, frontmatter, body}` o `{id}` | `valid, errors[]` (`field`, `message`), `similar[]` — **sin efectos** |
 
 Búsqueda: MiniSearch (BM25 + prefijos + tolerancia a errores) con normalización de acentos y pesos
@@ -113,7 +113,7 @@ usuario pueda verla) y queda en la forma canónica. Así se quita una relación:
 |---|---|---|
 | `review_proposal` | revisor | `id` de la propuesta, `decision` (aprobar, rechazar), `comentario`. Al aprobar, aplica el cambio con verificación de versión y commit (`KB-Aprobado-por`); al rechazar, cierra la propuesta. Un revisor no aprueba sus propias propuestas |
 | `audit_vault` | admin | sin parámetros → informe sin cambios: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos (incluye secretos), documentos sin ficha, sin archivo o alterados, problemas de carga, cola de verificación y propuestas pendientes (`estructura-vault.md` §9) |
-| `restore_version` | admin | `id`, `commit`, `expected_version`, `motivo` → restaura como **commit nuevo** (nunca reescribe historial) |
+| `restore_version` | admin | `id`, `commit?`, `expected_version?`, `motivo` → restaura como **commit nuevo** (nunca reescribe historial). Entrada existente: `commit` y `expected_version` obligatorios (INVALID_ARGUMENT si faltan). Entrada **eliminada** (ya no está en el índice pero sí en el historial): se omite `expected_version`; sin `commit` vuelve la última versión antes del borrado, con `commit` la de ese commit; vuelve a su ruta original con el adjunto que se borró junto a ella; responde también `ruta` |
 
 La gestión de usuarios y tokens **no** se expone por MCP: se hace con la CLI del servidor
 (`kb usuarios …`) o con el panel de administración, solo en loopback

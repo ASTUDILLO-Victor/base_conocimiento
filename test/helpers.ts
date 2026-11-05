@@ -104,6 +104,8 @@ export function unreliableGit(real: GitPort): GitPort & { failNextCommit: boolea
     changedPaths: () => real.changedPaths(),
     log: (options: Parameters<GitPort['log']>[0]) => real.log(options),
     show: (commit: string, file: string) => real.show(commit, file),
+    showBytes: (commit: string, file: string) => real.showBytes(commit, file),
+    deletedPaths: (options: Parameters<GitPort['deletedPaths']>[0]) => real.deletedPaths(options),
     diff: (from: string, to: string, file: string, maxBytes: number) => real.diff(from, to, file, maxBytes),
     isCommit: (ref: string) => real.isCommit(ref),
     commitPaths: async (...args: Parameters<GitPort['commitPaths']>) => {

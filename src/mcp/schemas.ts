@@ -96,4 +96,11 @@ export const proposeInput = z.object({
 
 export const reviewInput = z.object({ id: entryId, decision: z.enum(['aprobar', 'rechazar']), comentario: z.string().min(3).max(2000) });
 
-export const restoreInput = z.object({ id: entryId, commit: commitSha, expected_version: version, motivo: z.string().min(5).max(500) });
+export const restoreInput = z.object({
+  id: entryId,
+  commit: commitSha
+    .optional()
+    .describe('Commit cuyo contenido se restaura. Si la entrada fue eliminada y se omite, vuelve su última versión antes del borrado'),
+  expected_version: version.optional().describe('Obligatorio si la entrada existe (su "version" actual); se omite si la entrada fue eliminada'),
+  motivo: z.string().min(5).max(500),
+});

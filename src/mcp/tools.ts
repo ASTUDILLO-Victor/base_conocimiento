@@ -252,7 +252,8 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       'restore_version',
       {
         title: 'Restaurar versión',
-        description: 'Restaura una entrada al contenido que tenía en un commit anterior. Crea un commit nuevo; no borra historial.',
+        description:
+          'Restaura una entrada al contenido que tenía en un commit anterior, o vuelve a crear una entrada eliminada (omita expected_version y, para su última versión, también commit). Crea un commit nuevo; no borra historial.',
         inputSchema: restoreInput,
         annotations: DESTRUCTIVE,
       },

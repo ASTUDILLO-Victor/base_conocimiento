@@ -4,7 +4,7 @@ import { WINDOWS_RESERVED } from './text.ts';
 import type { Entry } from './types.ts';
 
 /** Vault path of a document's attachment: `archivo` is relative to the folder that owns `doc/`. */
-export function documentFilePath(document: Entry): string {
+export function documentFilePath(document: Pick<Entry, 'path' | 'frontmatter'>): string {
   const noteFolder = document.path.slice(0, document.path.lastIndexOf('/'));
   return `${noteFolder}/${String(document.frontmatter['archivo'] ?? '').replace(/^doc\//, '')}`;
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { isoDate } from '../src/knowledge/ids.ts';
@@ -472,4 +472,102 @@ test('cada error que el agente puede atender trae su sugerencia: acceso, validac
   } finally {
     await writeFile(file, original, 'utf8');
   }
+});
+
+test('una entrada eliminada vuelve con restore_version sin expected_version, a su última versión o a un commit dado; una viva sigue exigiendo versión y commit', async () => {
+  const note = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Cierre mensual de cartera',
+    secciones: { Descripción: 'Primera versión del cierre.' },
+  });
+  const second = await fx.service.update(dev, {
+    id: note.id,
+    expected_version: note.version,
+    operaciones: [{ op: 'replace_section', seccion: 'Descripción', contenido: 'Segunda versión del cierre.' }],
+  });
+  const removal = await fx.service.propose(dev, { id: note.id, tipo_cambio: 'eliminar', expected_version: second.version, motivo: 'Ya no aplica.' });
+  await fx.service.review(reviewer, { id: removal.id, decision: 'aprobar', comentario: 'De acuerdo.' });
+  await assert.rejects(fx.service.get(ADMIN, { id: note.id }), { code: 'NOT_FOUND' });
+
+  // The history of a deleted entry is that of its file: where it died, and the last commit where it lived.
+  const history = await fx.service.history(ADMIN, { id: note.id, limit: 10 });
+  const [deletion, updated, created] = history.commits;
+  assert.equal(history.commits.length, 3);
+  assert.deepEqual([history.eliminada, history.eliminada_en], [true, deletion!.sha]);
+  assert.deepEqual([deletion!.operation, updated!.operation, created!.operation], ['aprobar-eliminar', 'actualizar', 'crear']);
+  // The last commit where it lived is the parent of the deletion (here, the one that filed the proposal), not a commit of the file itself.
+  assert.notEqual(history.ultima_version, updated!.sha);
+  assert.match(await fx.git.show(history.ultima_version!, history.ruta), /Segunda versión del cierre\./);
+  await assert.rejects(fx.git.show(history.eliminada_en!, history.ruta), 'en el commit del borrado el archivo ya no está');
+  await assert.rejects(fx.service.history(actor('ajeno', 'contribuidor', ['ASM']), { id: note.id, limit: 10 }), { code: 'FORBIDDEN' });
+
+  // A live entry keeps its optimistic lock: without the version or the commit nothing is written.
+  const head = await fx.git.head();
+  await assert.rejects(fx.service.restore(ADMIN, { id: ids['module']!, commit: head, motivo: 'prueba' }), { code: 'INVALID_ARGUMENT', suggestion: 'releer' });
+  await assert.rejects(fx.service.restore(ADMIN, { id: ids['module']!, expected_version: await versionOf(ids['module']!), motivo: 'prueba' }), {
+    code: 'INVALID_ARGUMENT',
+  });
+  assert.equal(await fx.git.head(), head);
+
+  // The original path must be free: a stray file there is never overwritten.
+  const stray = path.join(fx.config.vaultDir, ...history.ruta.split('/'));
+  await writeFile(stray, '# otro archivo\n', 'utf8');
+  await assert.rejects(fx.service.restore(ADMIN, { id: note.id, motivo: 'prueba' }), { code: 'WRITE_FAILED', suggestion: 'avisar_administrador' });
+  await rm(stray);
+  assert.equal(await fx.git.head(), head);
+
+  // Back to the last version before the deletion, in its original path, as a new commit.
+  const restored = await fx.service.restore(ADMIN, { id: note.id, motivo: 'Borrada por error.' });
+  assert.equal(restored.ruta, history.ruta);
+  const back = await fx.service.get(ADMIN, { id: note.id, section: 'Descripción' });
+  assert.equal((back as { section?: string }).section, 'Segunda versión del cierre.');
+  assert.equal(back.version, restored.version);
+  const afterwards = await fx.service.history(ADMIN, { id: note.id, limit: 1 });
+  assert.equal(afterwards.eliminada, undefined);
+  assert.equal(afterwards.commits[0]?.operation, 'restaurar');
+  assert.equal(afterwards.commits[0]?.subject, `kb(restaurar): ${note.id} desde ${history.ultima_version!.slice(0, 8)}`);
+
+  // Deleted again and brought back to an explicit commit: the first version.
+  const again = await fx.service.propose(dev, { id: note.id, tipo_cambio: 'eliminar', expected_version: back.version, motivo: 'Otra vez.' });
+  await fx.service.review(reviewer, { id: again.id, decision: 'aprobar', comentario: 'De acuerdo.' });
+  await fx.service.restore(ADMIN, { id: note.id, commit: created!.sha, motivo: 'La primera versión era la buena.' });
+  assert.equal(((await fx.service.get(ADMIN, { id: note.id, section: 'Descripción' })) as { section?: string }).section, 'Primera versión del cierre.');
+
+  // What never existed, or did not exist at that commit, stays NOT_FOUND; only an administrator restores.
+  await assert.rejects(fx.service.restore(ADMIN, { id: 'CON-ERP-20261105-NADA', motivo: 'prueba' }), { code: 'NOT_FOUND' });
+  await assert.rejects(fx.service.history(ADMIN, { id: 'CON-ERP-20261105-NADA', limit: 5 }), { code: 'NOT_FOUND' });
+  const third = await fx.service.propose(dev, { id: note.id, tipo_cambio: 'eliminar', expected_version: await versionOf(note.id), motivo: 'Y otra.' });
+  await fx.service.review(reviewer, { id: third.id, decision: 'aprobar', comentario: 'De acuerdo.' });
+  const initial = (await fx.service.history(ADMIN, { project: 'ERP', limit: 100 })).commits.at(-1)!;
+  await assert.rejects(fx.service.restore(ADMIN, { id: note.id, commit: initial.sha, motivo: 'prueba' }), { code: 'NOT_FOUND' });
+  await assert.rejects(fx.service.restore(dev, { id: note.id, motivo: 'prueba' }), { code: 'FORBIDDEN' });
+  await assert.rejects(fx.service.restore(actor('otro-admin', 'admin', ['ASM']), { id: note.id, motivo: 'prueba' }), {
+    code: 'FORBIDDEN',
+    message: /Sin acceso al proyecto ERP/,
+  });
+  await assert.rejects(fx.service.get(ADMIN, { id: note.id }), { code: 'NOT_FOUND' }, 'nadie la restauró');
+});
+
+test('un documento eliminado vuelve con su adjunto, byte por byte, desde el mismo commit', async () => {
+  const pdf = Buffer.from('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n', 'latin1');
+  const doc = await fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'manual-cartera.pdf', bytes: pdf, titulo: 'Manual de cartera' });
+  const attachment = path.join(fx.config.vaultDir, ...doc.archivo.split('/'));
+  assert.ok((await readFile(attachment)).equals(pdf));
+
+  const removal = await fx.service.propose(ADMIN, {
+    id: doc.id,
+    tipo_cambio: 'eliminar',
+    expected_version: await versionOf(doc.id),
+    motivo: 'Versión obsoleta.',
+  });
+  await fx.service.review(reviewer, { id: removal.id, decision: 'aprobar', comentario: 'De acuerdo.' });
+  await assert.rejects(fx.service.get(ADMIN, { id: doc.id }), { code: 'NOT_FOUND' });
+  await assert.rejects(readFile(attachment), 'el adjunto se fue con la ficha');
+
+  const restored = await fx.service.restore(ADMIN, { id: doc.id, motivo: 'Todavía se consulta.' });
+  assert.equal((await fx.service.get(ADMIN, { id: doc.id })).version, restored.version);
+  assert.ok((await readFile(attachment)).equals(pdf), 'el adjunto vuelve idéntico');
+  const report = await fx.service.auditVault(ADMIN);
+  assert.deepEqual([report.documentos_sin_archivo, report.documentos_modificados, report.adjuntos_sin_ficha], [[], [], []]);
 });
