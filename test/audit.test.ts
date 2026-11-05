@@ -212,3 +212,23 @@ test('la línea de auditoría y el commit de una operación llevan el mismo requ
     await fx.cleanup();
   }
 });
+
+test('head() es la huella del último registro legible en disco, y el valor génesis mientras no hay ninguno', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-audit-head-'));
+  try {
+    const log = new AuditLog(root);
+    await log.load();
+    assert.equal(await log.head(), '0'.repeat(64));
+    await log.record({ user: 'ana', role: 'admin', authenticated: true, tool: 'crear_usuario', ids: ['USR-ana'], result: 'ok' });
+    await log.record({ user: 'ana', role: 'admin', authenticated: true, tool: 'create_entry', ids: ['MOD-ERP-CXC'], result: 'ok' });
+    const [file] = (await readdir(path.join(root, 'auditoria'))).sort();
+    const lines = (await readFile(path.join(root, 'auditoria', file!), 'utf8')).trimEnd().split('\n');
+    const last = JSON.parse(lines.at(-1)!) as { hash: string };
+    assert.equal(await log.head(), last.hash);
+    await appendFile(path.join(root, 'auditoria', file!), '{"user":"ana","tool":"cor', 'utf8');
+    assert.equal(await log.head(), last.hash, 'una línea cortada no mueve la cabeza');
+    assert.equal(await new AuditLog(root).head(), last.hash, 'otro proceso lee la misma cabeza');
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { promisify } from 'node:util';
 import { LocalGit } from '../src/vault/git.ts';
+
+const run = promisify(execFile);
 
 test('un commit con rutas de más de 260 caracteres funciona aunque el vault esté en una carpeta profunda', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kb-git-largo-'));
@@ -79,6 +83,48 @@ test('check() distingue una carpeta sin git de un repositorio que no admite comm
     const ownership = await foreign.check();
     assert.deepEqual([ownership?.kind, ownership?.code], ['blocked', 'propiedad']);
     assert.match(ownership?.detail ?? '', /safe\.directory/, 'con el comando que git sugiere');
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('bundle() produce un archivo del que git clona la misma historia; listTree(), commitCount() y branch() leen el commit, no el disco', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-git-bundle-'));
+  try {
+    const vault = path.join(root, 'vault');
+    await mkdir(vault);
+    const git = new LocalGit(vault);
+    await git.init();
+    const files = ['Proyectos/muranov2-erp/PRY-ERP.md', 'Proyectos/muranov2-erp/Modulos/cxc/doc/DOC-ERP-20261028-H6DY manual de usuario.md'];
+    for (const file of files) {
+      await mkdir(path.dirname(path.join(vault, ...file.split('/'))), { recursive: true });
+      await writeFile(path.join(vault, ...file.split('/')), `# ${file}\n`, 'utf8');
+    }
+    const author = { name: 'Admin', email: 'admin@test.local' };
+    await git.commitPaths([files[0]!], 'kb(proyecto): PRY-ERP', author);
+    const head = await git.commitPaths([files[1]!], 'kb(documento): manual', author);
+    await writeFile(path.join(vault, 'sin-commit.md'), 'pendiente\n', 'utf8');
+
+    // git lists the tree in byte order of the path, whatever the order of the commits.
+    const tree = [...files].sort();
+    assert.deepEqual(await git.listTree(), tree, 'con el espacio del nombre intacto y sin el archivo sin commit');
+    assert.deepEqual(await git.listTree('HEAD~1'), [files[0]]);
+    assert.equal(await git.commitCount(), 2);
+    assert.equal(await git.branch(), 'main');
+
+    const bundle = path.join(root, 'vault.bundle');
+    await git.bundle(bundle);
+    // `bundle verify` needs a repository to check the bundle's prerequisites against.
+    await run('git', ['bundle', 'verify', bundle], { cwd: vault, windowsHide: true });
+    const clone = path.join(root, 'clon');
+    await run('git', ['clone', '--quiet', '-c', 'core.longpaths=true', bundle, clone], { cwd: root, windowsHide: true });
+    const restored = new LocalGit(clone);
+    assert.equal(await restored.head(), head);
+    assert.deepEqual(await restored.listTree(), tree);
+    assert.deepEqual(await restored.changedPaths(), [], 'lo editado sin commit no viaja en el bundle');
+    assert.equal(await restored.branch(), 'main');
+    await run('git', ['checkout', '--quiet', '--detach'], { cwd: clone, windowsHide: true });
+    assert.equal(await restored.branch(), '', 'con HEAD suelto no hay rama que nombrar');
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }

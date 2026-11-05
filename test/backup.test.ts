@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { test } from 'node:test';
+import { promisify } from 'node:util';
+import { BUNDLE_FILE, type BackupManifest, countEntries, createBackup, MANIFEST_FILE } from '../src/backup/respaldo.ts';
+import { ADMIN, createFixture, type Fixture } from './helpers.ts';
+
+const run = promisify(execFile);
+
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  return (await run('git', args, { cwd, windowsHide: true })).stdout.trim();
+}
+
+async function lastAuditHash(configDir: string): Promise<string> {
+  const dir = path.join(configDir, 'auditoria');
+  const [newest] = (await readdir(dir))
+    .filter((name) => name.endsWith('.jsonl'))
+    .sort()
+    .reverse();
+  const lines = (await readFile(path.join(dir, newest!), 'utf8')).trimEnd().split('\n');
+  return (JSON.parse(lines.at(-1)!) as { hash: string }).hash;
+}
+
+/** A fixture with a module, the configuration file the CLI writes, and one edit made by hand that nobody committed. */
+async function fixtureWithContent(): Promise<Fixture> {
+  const fx = await createFixture();
+  await fx.service.create(ADMIN, { project: 'ERP', tipo: 'modulo', titulo: 'Cuentas por Cobrar', campos: { codigo_modulo: 'CXC' }, origen: 'humano' });
+  await writeFile(path.join(fx.config.configDir, 'kb.config.json'), '{\n  "vaultDir": "../vault"\n}\n', 'utf8');
+  await writeFile(path.join(fx.config.vaultDir, 'README.md'), '# Editado a mano en Obsidian\n', 'utf8');
+  return fx;
+}
+
+test('countEntries cuenta una entrada por archivo <PREFIJO>-….md y deja fuera plantillas, índices del vault y prefijos desconocidos', () => {
+  const counts = countEntries([
+    'README.md',
+    'INDEX.md',
+    '_Sistema/Plantillas/fix.md',
+    '_Usuarios/ana/USR-ana.md',
+    '_Propuestas/PRP-ERP-20261104-AB12.md',
+    'Proyectos/muranov2-erp/PRY-ERP.md',
+    'Proyectos/muranov2-erp/IDX-ERP.md',
+    'Proyectos/muranov2-erp/Modulos/cuentas-por-cobrar/MOD-ERP-CXC.md',
+    'Proyectos/muranov2-erp/Modulos/cuentas-por-cobrar/doc/DOC-ERP-20261028-H6DY manual-de-usuario.md',
+    'Proyectos/muranov2-erp/Modulos/cuentas-por-cobrar/doc/DOC-ERP-20261028-H6DY manual-de-usuario.pdf',
+    'Proyectos/muranov2-erp/Cambios/Fixes/FIX-ERP-20261104-2619 rol-de-pagos.md',
+    'Proyectos/otro/XYZ-ERP-RARO.md',
+  ]);
+  assert.deepEqual(
+    Object.entries(counts).filter(([, count]) => count > 0),
+    [
+      ['PRY', 1],
+      ['IDX', 1],
+      ['MOD', 1],
+      ['FIX', 1],
+      ['DOC', 1],
+      ['USR', 1],
+      ['PRP', 1],
+    ],
+  );
+  assert.equal(counts['ONV'], 0, 'todo prefijo conocido aparece, aunque sea con cero');
+});
+
+test('el respaldo deja el bundle, la configuración, la auditoría y un manifiesto cuyos hashes, conteos y cabeza coinciden con lo copiado', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const destination = path.join(fx.root, 'respaldos');
+    const result = await createBackup({ config: fx.config, destination, now: new Date(2026, 10, 5, 13, 0) });
+    assert.equal(path.basename(result.folder), 'kb-respaldo-20261105-1300');
+    assert.deepEqual((await readdir(result.folder)).sort(), ['auditoria', 'config', MANIFEST_FILE, BUNDLE_FILE]);
+    const manifest = JSON.parse(await readFile(path.join(result.folder, MANIFEST_FILE), 'utf8')) as BackupManifest;
+    assert.deepEqual(manifest, result.manifest);
+    assert.deepEqual(result.removed, []);
+
+    // The bundle is complete and holds the same history as the vault.
+    await run('git', ['bundle', 'verify', path.join(result.folder, BUNDLE_FILE)], { cwd: fx.config.vaultDir, windowsHide: true });
+    assert.equal(manifest.commit, await fx.git.head());
+    assert.equal(manifest.rama, 'main');
+    assert.equal(manifest.commits, Number(await git(fx.config.vaultDir, 'rev-list', '--count', 'HEAD')));
+    assert.equal(manifest.pendientes_sin_confirmar, 1, 'el README editado a mano no tiene commit');
+    assert.equal(manifest.version, 1);
+    assert.match(manifest.kb_mcp, /^\d+\.\d+\.\d+$/);
+    assert.deepEqual(manifest.problemas, []);
+    assert.equal(manifest.origen.vaultDir, fx.config.vaultDir);
+
+    // Entries by type, at the commit: the project, its index, the module and the profile of the administrator who wrote them.
+    assert.deepEqual(
+      Object.entries(manifest.entradas).filter(([, count]) => count > 0),
+      [
+        ['PRY', 1],
+        ['IDX', 1],
+        ['MOD', 1],
+        ['USR', 1],
+      ],
+    );
+
+    // The configuration files that exist travel; usuarios.json was never written in this fixture.
+    assert.deepEqual(await readdir(path.join(result.folder, 'config')), ['kb.config.json']);
+    assert.equal(await readFile(path.join(result.folder, 'config', 'kb.config.json'), 'utf8'), '{\n  "vaultDir": "../vault"\n}\n');
+
+    // The audit log travels whole, verified on the copy, with the head of its chain.
+    const months = (await readdir(path.join(fx.config.configDir, 'auditoria'))).filter((name) => name.endsWith('.jsonl')).sort();
+    assert.ok(months.length >= 1);
+    assert.deepEqual(manifest.auditoria.archivos, months);
+    assert.deepEqual(await readdir(path.join(result.folder, 'auditoria')), months);
+    assert.equal(manifest.auditoria.registros, (await fx.audit.verify()).records);
+    assert.deepEqual(manifest.auditoria.saltadas, []);
+    assert.equal(manifest.auditoria.cabeza, await lastAuditHash(fx.config.configDir));
+    assert.equal(manifest.auditoria.cabeza, await lastAuditHash(result.folder));
+
+    // Every file is listed with its real size and hash; nothing else is in the folder.
+    assert.deepEqual(
+      manifest.archivos.map((file) => file.ruta),
+      [BUNDLE_FILE, 'config/kb.config.json', ...months.map((name) => `auditoria/${name}`)],
+    );
+    for (const file of manifest.archivos) {
+      const bytes = await readFile(path.join(result.folder, file.ruta));
+      assert.equal(bytes.length, file.bytes, file.ruta);
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), file.sha256, file.ruta);
+    }
+    assert.equal(
+      result.bytes,
+      manifest.archivos.reduce((total, file) => total + file.bytes, 0),
+    );
+    assert.equal(await fx.git.head(), manifest.commit, 'respaldar no escribe en el vault');
+    assert.deepEqual(await fx.git.changedPaths(), ['README.md'], 'ni confirma lo editado a mano');
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('una línea cortada en la auditoría no impide el respaldo: se salta, se informa y la cabeza es la del último registro legible', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const months = (await readdir(path.join(fx.config.configDir, 'auditoria'))).filter((name) => name.endsWith('.jsonl')).sort();
+    const newest = path.join(fx.config.configDir, 'auditoria', months.at(-1)!);
+    const expectedHead = await lastAuditHash(fx.config.configDir);
+    const lines = (await readFile(newest, 'utf8')).trimEnd().split('\n').length;
+    await appendFile(newest, '{"ts":"2026-11-05T02:00:00.000Z","user":"vastudillo","tool":"crear', 'utf8');
+
+    const { manifest } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos') });
+    assert.deepEqual(manifest.auditoria.saltadas, [`${months.at(-1)}:${lines + 1}`]);
+    assert.equal(manifest.auditoria.cabeza, expectedHead);
+    assert.equal(manifest.auditoria.registros, lines);
+    assert.deepEqual(manifest.problemas, []);
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('el respaldo se niega dentro del vault o de la configuración sin crear nada, y sin vault no hay respaldo', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    for (const inside of [fx.config.vaultDir, path.join(fx.config.vaultDir, 'respaldos'), fx.config.configDir, path.join(fx.config.configDir, 'auditoria')]) {
+      await assert.rejects(createBackup({ config: fx.config, destination: inside }), /no puede estar dentro de/);
+    }
+    assert.deepEqual(await fx.git.changedPaths(), ['README.md'], 'ninguna carpeta nueva dentro del vault');
+    await assert.rejects(createBackup({ config: fx.config, destination: path.join(fx.root, 'r'), keep: 0 }), /entero mayor que cero/);
+    await assert.rejects(createBackup({ config: fx.config, destination: path.join(fx.root, 'r'), keep: 1.5 }), /entero mayor que cero/);
+    assert.deepEqual(await readdir(fx.root).then((names) => names.filter((name) => name === 'r')), [], 'nada se creó');
+
+    const noVault = { ...fx.config, vaultDir: path.join(fx.root, 'no-existe') };
+    await assert.rejects(createBackup({ config: noVault, destination: path.join(fx.root, 'r') }), /No hay vault que respaldar/);
+
+    // A copy that fails halfway leaves nothing behind: a half backup would pass for a whole one.
+    await mkdir(path.join(fx.config.configDir, 'usuarios.json'));
+    await assert.rejects(createBackup({ config: fx.config, destination: path.join(fx.root, 'r') }), /EISDIR|usuarios\.json/);
+    assert.deepEqual(await readdir(path.join(fx.root, 'r')), [], 'la carpeta del respaldo a medias se borró');
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('un vault bloqueado por un merge a medias se respalda igual y el manifiesto lo dice', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    await writeFile(path.join(fx.config.vaultDir, '.git', 'MERGE_HEAD'), `${'a'.repeat(40)}\n`);
+    const { manifest, folder } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos') });
+    assert.equal(manifest.problemas.length, 1);
+    assert.match(manifest.problemas[0]!, /merge pendiente/);
+    assert.equal(manifest.commit, await fx.git.head());
+    await run('git', ['bundle', 'verify', path.join(folder, BUNDLE_FILE)], { cwd: fx.config.vaultDir, windowsHide: true });
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('--conservar deja los más nuevos y no toca otras carpetas; dos respaldos en el mismo minuto no se mezclan', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const destination = path.join(fx.root, 'respaldos');
+    await mkdir(path.join(destination, 'otra-cosa'), { recursive: true });
+    await writeFile(path.join(destination, 'notas.txt'), 'no es un respaldo\n');
+    const at = (minute: number) => new Date(2026, 10, 5, 13, minute);
+    const first = await createBackup({ config: fx.config, destination, now: at(0) });
+    const again = await createBackup({ config: fx.config, destination, now: at(0) });
+    assert.equal(path.basename(first.folder), 'kb-respaldo-20261105-1300');
+    assert.equal(path.basename(again.folder), 'kb-respaldo-20261105-1300-2');
+    const second = await createBackup({ config: fx.config, destination, now: at(1), keep: 5 });
+    assert.deepEqual(second.removed, [], 'con lugar de sobra no se borra nada');
+
+    const third = await createBackup({ config: fx.config, destination, now: at(2), keep: 2 });
+    assert.deepEqual(third.removed, ['kb-respaldo-20261105-1300-2', 'kb-respaldo-20261105-1300']);
+    assert.deepEqual((await readdir(destination)).sort(), ['kb-respaldo-20261105-1301', 'kb-respaldo-20261105-1302', 'notas.txt', 'otra-cosa']);
+
+    const alone = await createBackup({ config: fx.config, destination, now: at(3), keep: 1 });
+    assert.deepEqual(alone.removed, ['kb-respaldo-20261105-1302', 'kb-respaldo-20261105-1301']);
+    assert.deepEqual((await readdir(destination)).sort(), ['kb-respaldo-20261105-1303', 'notas.txt', 'otra-cosa']);
+  } finally {
+    await fx.cleanup();
+  }
+});

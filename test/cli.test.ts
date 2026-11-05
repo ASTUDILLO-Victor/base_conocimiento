@@ -183,6 +183,37 @@ test('validar sale con 0 si el vault está sano y con 1 si una edición manual d
   assert.deepEqual(JSON.parse(broken.stdout).enlaces_rotos, [{ id: 'PRY-ERP', enlaces: ['OPC-ERP-NO-EXISTE'] }]);
 });
 
+test('respaldo copia el vault, la configuración y la auditoría a una carpeta con fecha; --conservar borra los más viejos', async () => {
+  const destination = path.join(root, 'respaldos');
+  const made = await kb(['respaldo', destination]);
+  assert.equal(made.code, 0, made.stderr);
+  assert.match(
+    made.stdout,
+    /^Respaldo en .*kb-respaldo-\d{8}-\d{4}: \d+ commits \([0-9a-f]{8}\), \d+ entradas, auditoría \d+ registros \(cabeza [0-9a-f]{8}\), \d+,\d MB$/m,
+  );
+  const folder = /^Respaldo en (.+?): \d+ commits/m.exec(made.stdout)![1]!;
+  assert.deepEqual((await readdir(folder)).sort(), ['auditoria', 'config', 'manifiesto.json', 'vault.bundle']);
+  assert.deepEqual((await readdir(path.join(folder, 'config'))).sort(), ['kb.config.json', 'usuarios.json']);
+  const manifest = JSON.parse(await readFile(path.join(folder, 'manifiesto.json'), 'utf8')) as Record<string, unknown>;
+  assert.equal(manifest['commit'], await git('rev-parse', 'HEAD'));
+  assert.equal(manifest['pendientes_sin_confirmar'], 1, 'la edición manual de PRY-ERP.md de la prueba anterior sigue sin commit');
+  assert.match(made.stderr, /1 archivo\(s\) editados a mano sin confirmar/);
+  assert.equal((manifest['auditoria'] as { registros: number }).registros, (await auditLines()).length, 'respaldar no audita');
+  assert.ok(!(await readFile(path.join(folder, 'config', 'usuarios.json'), 'utf8')).includes('"token"'), 'viajan los hashes, nunca tokens');
+
+  const inside = await kb(['respaldo', path.join(vaultDir, 'respaldos')]);
+  assert.equal(inside.code, 1);
+  assert.match(inside.stderr, /no puede estar dentro de el vault/);
+  const bad = await kb(['respaldo', destination, '--conservar', 'muchos']);
+  assert.equal(bad.code, 1);
+  assert.match(bad.stderr, /entero mayor que cero/);
+
+  const kept = await kb(['respaldo', destination, '--conservar', '1']);
+  assert.equal(kept.code, 0, kept.stderr);
+  assert.match(kept.stderr, /respaldos anteriores eliminados: kb-respaldo-\d{8}-\d{4}/);
+  assert.equal((await readdir(destination)).length, 1, 'queda solo el más nuevo');
+});
+
 test('auditoria verificar sale con 0 si la cadena está íntegra y con 1 si alguien altera una línea', async () => {
   const intact = await kb(['auditoria', 'verificar']);
   assert.equal(intact.code, 0, intact.stderr);

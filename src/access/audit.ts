@@ -106,6 +106,11 @@ export class AuditLog {
     return this.found.saltadas.map((at) => `auditoría: ${at} es una línea cortada o ilegible; la cadena sigue desde la última legible`);
   }
 
+  /** The hash the next record chains from: the last readable record on disk, or the genesis value while there is none. */
+  async head(): Promise<string> {
+    return (await this.lastOnDisk()).hash;
+  }
+
   /** The last record on disk, newest file first: the server and the CLI append to the same log from different processes. */
   private async lastOnDisk(): Promise<Tail> {
     const files = (await readdir(this.dir))

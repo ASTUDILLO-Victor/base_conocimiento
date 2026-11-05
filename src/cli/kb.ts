@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { AuditLog } from '../access/audit.ts';
 import { isRole, type Actor } from '../access/roles.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
+import { createBackup } from '../backup/respaldo.ts';
 import { defaultConfigDir, loadConfig, readConfigFile, resolveConfig, type KbConfig } from '../config.ts';
 import { panelExposureIssue } from '../http/app.ts';
 import { onShutdownSignal, startServer } from '../http/lifecycle.ts';
@@ -41,6 +42,9 @@ Uso:
   kb serve                                           servidor MCP por HTTP(S)
   kb stdio --usuario <usuario>                       servidor MCP por stdio (desarrollo)
   kb auditoria verificar                             verifica la cadena de auditoría
+  kb respaldo <carpeta> [--conservar <n>]            copia el vault (bundle git), la configuración y la
+                                                     auditoría a una carpeta con fecha; --conservar deja
+                                                     solo los <n> respaldos más nuevos
 
 Identidad: proyecto, modulo, doc, usuarios, reparar y validar se ejecutan como un administrador activo,
 tomado de --usuario <usuario>, de la variable KB_USER o de la cuenta del sistema operativo, en ese
@@ -126,6 +130,7 @@ async function main(): Promise<number> {
       notas: { type: 'string' },
       de: { type: 'string' },
       a: { type: 'string' },
+      conservar: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -340,6 +345,24 @@ async function main(): Promise<number> {
     const skipped = result.saltadas.length ? `; ${result.saltadas.length} línea(s) ilegible(s) en ${result.saltadas.join(', ')}` : '';
     console.log(result.ok ? `Cadena íntegra: ${result.records} registros${skipped}` : `Cadena ROTA en ${result.brokenAt}${skipped}`);
     return result.ok ? 0 : 1;
+  }
+
+  if (command === 'respaldo') {
+    if (!subcommand) throw new Error('Uso: kb respaldo <carpeta> [--conservar <n>]');
+    const keep = values.conservar === undefined ? undefined : Number(values.conservar);
+    const { folder, manifest, bytes, removed } = await createBackup({ config, destination: subcommand, keep });
+    if (manifest.pendientes_sin_confirmar) {
+      console.error(`[kb] ${manifest.pendientes_sin_confirmar} archivo(s) editados a mano sin confirmar: el respaldo lleva solo lo confirmado`);
+    }
+    for (const skipped of manifest.auditoria.saltadas) console.error(`[kb] AVISO: auditoría ${skipped} es una línea cortada o ilegible`);
+    for (const problem of manifest.problemas) console.error(`[kb] PROBLEMA: ${problem}`);
+    if (removed.length) console.error(`[kb] respaldos anteriores eliminados: ${removed.join(', ')}`);
+    const entries = Object.values(manifest.entradas).reduce((total, count) => total + count, 0);
+    const size = `${(bytes / 1_048_576).toFixed(1).replace('.', ',')} MB`;
+    console.log(
+      `Respaldo en ${folder}: ${manifest.commits} commits (${manifest.commit.slice(0, 8)}), ${entries} entradas, auditoría ${manifest.auditoria.registros} registros (cabeza ${manifest.auditoria.cabeza.slice(0, 8)}), ${size}`,
+    );
+    return 0;
   }
 
   console.error(HELP);

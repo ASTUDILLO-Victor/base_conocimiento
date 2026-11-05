@@ -216,4 +216,25 @@ export class LocalGit {
       return false;
     }
   }
+
+  /** Every ref with every commit behind it, in one file git can clone from: what a backup carries. */
+  async bundle(file: string): Promise<void> {
+    await this.git(['bundle', 'create', file, '--all']);
+  }
+
+  /** The branch HEAD is on (`main` in a vault made by `kb init`); empty when HEAD is detached. */
+  async branch(): Promise<string> {
+    const name = (await this.git(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+    return name === 'HEAD' ? '' : name;
+  }
+
+  /** How many commits lead to `ref`. */
+  async commitCount(ref = 'HEAD'): Promise<number> {
+    return Number((await this.git(['rev-list', '--count', ref])).trim());
+  }
+
+  /** Every file committed at `ref`, as posix paths relative to the vault; the working tree is not consulted. */
+  async listTree(ref = 'HEAD'): Promise<string[]> {
+    return (await this.git(['ls-tree', '-r', '--name-only', '-z', ref])).split('\0').filter(Boolean);
+  }
 }
