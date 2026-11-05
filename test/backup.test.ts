@@ -5,6 +5,7 @@ import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promise
 import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { BackupCipher, ENCRYPTED_SUFFIX } from '../src/backup/cifrado.ts';
 import { BUNDLE_FILE, type BackupManifest, countEntries, createBackup, MANIFEST_FILE } from '../src/backup/respaldo.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 
@@ -208,6 +209,58 @@ test('--conservar deja los más nuevos y no toca otras carpetas; dos respaldos e
     const alone = await createBackup({ config: fx.config, destination, now: at(3), keep: 1 });
     assert.deepEqual(alone.removed, ['kb-respaldo-20261105-1302', 'kb-respaldo-20261105-1301']);
     assert.deepEqual((await readdir(destination)).sort(), ['kb-respaldo-20261105-1303', 'notas.txt', 'otra-cosa']);
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+/** Every file under `dir`, as posix paths relative to it. */
+async function filesUnder(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
+    .sort();
+}
+
+test('con clave, al destino llega cada archivo cifrado y nada en claro; el manifiesto queda legible con los hashes del contenido original', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const destination = path.join(fx.root, 'respaldos');
+    const tmpdir = path.join(fx.root, 'temporales');
+    const passphrase = 'clave de la prueba';
+    const { folder, manifest, bytes } = await createBackup({ config: fx.config, destination, passphrase, tmpdir });
+    assert.equal(manifest.cifrado, true);
+    assert.deepEqual(await filesUnder(folder), [MANIFEST_FILE, ...manifest.archivos.map((file) => `${file.ruta}${ENCRYPTED_SUFFIX}`)].sort());
+    assert.deepEqual(await readdir(tmpdir), [], 'la copia temporal en claro se borró');
+    assert.deepEqual(JSON.parse(await readFile(path.join(folder, MANIFEST_FILE), 'utf8')), manifest, 'el manifiesto no se cifra: no tiene secretos');
+
+    const cipher = new BackupCipher(passphrase);
+    const opened = path.join(fx.root, 'abierto');
+    for (const file of manifest.archivos) {
+      const back = path.join(opened, ...file.ruta.split('/'));
+      await mkdir(path.dirname(back), { recursive: true });
+      await cipher.decrypt(path.join(folder, `${file.ruta}${ENCRYPTED_SUFFIX}`), back);
+      const content = await readFile(back);
+      assert.equal(content.length, file.bytes, file.ruta);
+      assert.equal(createHash('sha256').update(content).digest('hex'), file.sha256, file.ruta);
+    }
+    assert.equal(
+      bytes,
+      manifest.archivos.reduce((total, file) => total + file.bytes, 0),
+      'el tamaño informado es el del contenido en claro',
+    );
+    await run('git', ['bundle', 'verify', path.join(opened, BUNDLE_FILE)], { cwd: fx.config.vaultDir, windowsHide: true });
+    await assert.rejects(
+      new BackupCipher('otra clave').decrypt(path.join(folder, `${BUNDLE_FILE}${ENCRYPTED_SUFFIX}`), path.join(fx.root, 'x.bundle')),
+      /la clave no corresponde/,
+    );
+
+    // A failure halfway removes the backup folder and the clear copy alike.
+    await mkdir(path.join(fx.config.configDir, 'usuarios.json'));
+    await assert.rejects(createBackup({ config: fx.config, destination, passphrase, tmpdir }), /EISDIR|usuarios\.json/);
+    assert.deepEqual(await readdir(tmpdir), []);
+    assert.deepEqual(await readdir(destination), [path.basename(folder)]);
   } finally {
     await fx.cleanup();
   }

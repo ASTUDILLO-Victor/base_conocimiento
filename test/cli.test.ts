@@ -212,6 +212,17 @@ test('respaldo copia el vault, la configuración y la auditoría a una carpeta c
   assert.equal(kept.code, 0, kept.stderr);
   assert.match(kept.stderr, /respaldos anteriores eliminados: kb-respaldo-\d{8}-\d{4}/);
   assert.equal((await readdir(destination)).length, 1, 'queda solo el más nuevo');
+
+  // Without the variable the backup is in clear and says so; with it, every file is `.enc` and the manifest stays readable.
+  assert.match(made.stderr, /AVISO: respaldo sin cifrar; defina la variable KB_RESPALDO_CLAVE/);
+  const sealed = await kb(['respaldo', destination], { KB_RESPALDO_CLAVE: 'una clave larga de prueba' });
+  assert.equal(sealed.code, 0, sealed.stderr);
+  assert.match(sealed.stdout, /\d+,\d MB, cifrado$/m);
+  assert.doesNotMatch(sealed.stderr, /sin cifrar/);
+  const sealedFolder = /^Respaldo en (.+?): \d+ commits/m.exec(sealed.stdout)![1]!;
+  assert.deepEqual((await readdir(sealedFolder)).sort(), ['auditoria', 'config', 'manifiesto.json', 'vault.bundle.enc']);
+  assert.deepEqual((await readdir(path.join(sealedFolder, 'config'))).sort(), ['kb.config.json.enc', 'usuarios.json.enc']);
+  assert.equal((JSON.parse(await readFile(path.join(sealedFolder, 'manifiesto.json'), 'utf8')) as { cifrado: boolean }).cifrado, true);
 });
 
 test('auditoria verificar sale con 0 si la cadena está íntegra y con 1 si alguien altera una línea', async () => {

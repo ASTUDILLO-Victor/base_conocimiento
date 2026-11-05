@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -8,6 +8,7 @@ import { AuditLog } from '../access/audit.ts';
 import type { KbConfig } from '../config.ts';
 import { ID_PREFIX } from '../knowledge/types.ts';
 import { LocalGit } from '../vault/git.ts';
+import { BackupCipher, ENCRYPTED_SUFFIX } from './cifrado.ts';
 
 export const BUNDLE_FILE = 'vault.bundle';
 export const MANIFEST_FILE = 'manifiesto.json';
@@ -19,8 +20,9 @@ const FOLDER_NAME = /^kb-respaldo-\d{8}-\d{4}(?:-\d+)?$/;
 const AUDIT_FILE = /^\d{4}-\d{2}\.jsonl$/;
 
 export interface BackupFile {
-  /** Posix path inside the backup folder. */
+  /** Posix path inside the backup folder; when the backup is encrypted the file on disk is `<ruta>.enc`. */
   ruta: string;
+  /** Size and hash of the content in clear. */
   bytes: number;
   sha256: string;
 }
@@ -30,6 +32,8 @@ export interface BackupManifest {
   version: 1;
   kb_mcp: string;
   creado: string;
+  /** Every file in `archivos` is stored as `<ruta>.enc`, AES-256-GCM under the passphrase of the environment. */
+  cifrado: boolean;
   origen: { vaultDir: string; configDir: string; equipo: string };
   commit: string;
   rama: string;
@@ -49,12 +53,17 @@ export interface BackupOptions {
   destination: string;
   /** Backups to keep in `destination`, newest first; nothing is removed when absent. */
   keep?: number;
+  /** Encrypts every file of the backup; absent, the backup is written in clear. */
+  passphrase?: string;
+  /** Where the clear copy is assembled before encryption; the system's temporary folder by default. */
+  tmpdir?: string;
   now?: Date;
 }
 
 export interface BackupResult {
   folder: string;
   manifest: BackupManifest;
+  /** Bytes of content in clear. */
   bytes: number;
   /** Older backups removed to honor `keep`. */
   removed: string[];
@@ -137,8 +146,11 @@ async function prune(destination: string, current: string, keep: number): Promis
  * only reads: the vault stays as it is, nothing is audited, and no administrator has to be identified,
  * so a scheduled task never stops backing up because a token expired. The chain is verified on the copy,
  * which may end in a line the server was still writing; such a line is skipped and reported.
+ *
+ * With a passphrase, nothing reaches the destination in clear (a synced folder keeps every file it
+ * ever sees): the copy is assembled in a temporary folder and only its encrypted form is written there.
  */
-export async function createBackup({ config, destination, keep, now = new Date() }: BackupOptions): Promise<BackupResult> {
+export async function createBackup({ config, destination, keep, passphrase, tmpdir = os.tmpdir(), now = new Date() }: BackupOptions): Promise<BackupResult> {
   const target = path.resolve(destination);
   for (const [what, folder] of [
     ['el vault', config.vaultDir],
@@ -153,30 +165,44 @@ export async function createBackup({ config, destination, keep, now = new Date()
 
   await mkdir(target, { recursive: true });
   const folder = await newFolder(target, now);
+  let staging = folder;
   try {
-    await git.bundle(path.join(folder, BUNDLE_FILE));
+    if (passphrase !== undefined) {
+      await mkdir(tmpdir, { recursive: true });
+      staging = await mkdtemp(path.join(tmpdir, 'kb-respaldo-'));
+    }
+    await git.bundle(path.join(staging, BUNDLE_FILE));
     const [commit, rama, commits, tree, pending] = await Promise.all([git.head(), git.branch(), git.commitCount(), git.listTree(), git.changedPaths()]);
 
-    await mkdir(path.join(folder, 'config'));
+    await mkdir(path.join(staging, 'config'));
     const copied: string[] = [];
     for (const name of CONFIG_FILES) {
       const source = path.join(config.configDir, name);
       if (!(await exists(source))) continue;
-      await copyFile(source, path.join(folder, 'config', name));
+      await copyFile(source, path.join(staging, 'config', name));
       copied.push(`config/${name}`);
     }
 
-    await mkdir(path.join(folder, 'auditoria'));
+    await mkdir(path.join(staging, 'auditoria'));
     const months = (await readdir(path.join(config.configDir, 'auditoria')).catch(() => [] as string[])).filter((name) => AUDIT_FILE.test(name)).sort();
-    for (const name of months) await copyFile(path.join(config.configDir, 'auditoria', name), path.join(folder, 'auditoria', name));
-    const audit = new AuditLog(folder);
+    for (const name of months) await copyFile(path.join(config.configDir, 'auditoria', name), path.join(staging, 'auditoria', name));
+    const audit = new AuditLog(staging);
     const verification = await audit.verify();
     const cabeza = await audit.head();
 
     const archivos: BackupFile[] = [];
     for (const ruta of [BUNDLE_FILE, ...copied, ...months.map((name) => `auditoria/${name}`)]) {
-      const file = path.join(folder, ruta);
+      const file = path.join(staging, ruta);
       archivos.push({ ruta, bytes: (await stat(file)).size, sha256: await sha256Of(file) });
+    }
+
+    if (passphrase !== undefined) {
+      const cipher = new BackupCipher(passphrase);
+      for (const { ruta } of archivos) {
+        const sealed = path.join(folder, `${ruta}${ENCRYPTED_SUFFIX}`);
+        await mkdir(path.dirname(sealed), { recursive: true });
+        await cipher.encrypt(path.join(staging, ruta), sealed);
+      }
     }
 
     const problemas = [
@@ -187,6 +213,7 @@ export async function createBackup({ config, destination, keep, now = new Date()
       version: 1,
       kb_mcp: await packageVersion(),
       creado: now.toISOString(),
+      cifrado: passphrase !== undefined,
       origen: { vaultDir: config.vaultDir, configDir: config.configDir, equipo: os.hostname() },
       commit,
       rama,
@@ -210,5 +237,7 @@ export async function createBackup({ config, destination, keep, now = new Date()
     // A backup cut short would look like a good one to whoever restores it.
     await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
     throw error;
+  } finally {
+    if (staging !== folder) await rm(staging, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
   }
 }

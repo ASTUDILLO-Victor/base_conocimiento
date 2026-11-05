@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { AuditLog } from '../access/audit.ts';
 import { isRole, type Actor } from '../access/roles.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
+import { PASSPHRASE_VARIABLE, passphraseFromEnvironment } from '../backup/cifrado.ts';
 import { createBackup } from '../backup/respaldo.ts';
 import { defaultConfigDir, loadConfig, readConfigFile, resolveConfig, type KbConfig } from '../config.ts';
 import { panelExposureIssue } from '../http/app.ts';
@@ -350,7 +351,9 @@ async function main(): Promise<number> {
   if (command === 'respaldo') {
     if (!subcommand) throw new Error('Uso: kb respaldo <carpeta> [--conservar <n>]');
     const keep = values.conservar === undefined ? undefined : Number(values.conservar);
-    const { folder, manifest, bytes, removed } = await createBackup({ config, destination: subcommand, keep });
+    const passphrase = passphraseFromEnvironment();
+    if (passphrase === undefined) console.error(`[kb] AVISO: respaldo sin cifrar; defina la variable ${PASSPHRASE_VARIABLE} para cifrarlo`);
+    const { folder, manifest, bytes, removed } = await createBackup({ config, destination: subcommand, keep, passphrase });
     if (manifest.pendientes_sin_confirmar) {
       console.error(`[kb] ${manifest.pendientes_sin_confirmar} archivo(s) editados a mano sin confirmar: el respaldo lleva solo lo confirmado`);
     }
@@ -360,7 +363,7 @@ async function main(): Promise<number> {
     const entries = Object.values(manifest.entradas).reduce((total, count) => total + count, 0);
     const size = `${(bytes / 1_048_576).toFixed(1).replace('.', ',')} MB`;
     console.log(
-      `Respaldo en ${folder}: ${manifest.commits} commits (${manifest.commit.slice(0, 8)}), ${entries} entradas, auditoría ${manifest.auditoria.registros} registros (cabeza ${manifest.auditoria.cabeza.slice(0, 8)}), ${size}`,
+      `Respaldo en ${folder}: ${manifest.commits} commits (${manifest.commit.slice(0, 8)}), ${entries} entradas, auditoría ${manifest.auditoria.registros} registros (cabeza ${manifest.auditoria.cabeza.slice(0, 8)}), ${size}${manifest.cifrado ? ', cifrado' : ''}`,
     );
     return 0;
   }
