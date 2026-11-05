@@ -138,6 +138,24 @@ test('un token vencido recibe 401, aunque el usuario siga activo', async () => {
   assert.equal((await raw(url, { headers: { authorization: `Bearer ${token}` } })).status, 401);
 });
 
+test('cada respuesta dice cuántos días le quedan al token, y avisa cuando son 14 o menos', async () => {
+  const dev = await connect(tokens['dev']!);
+  const found = payload(await dev.callTool({ name: 'get_entry', arguments: { id: 'PRY-ERP' } })) as Record<string, unknown>;
+  assert.equal(found['ok'], true);
+  assert.ok([29, 30].includes(found['expira_en_dias'] as number), String(found['expira_en_dias']));
+  assert.equal('aviso_token' in found, false, 'con 30 días no hay aviso');
+
+  const soon = await connect(
+    await users.create({ user: 'pronto', name: 'Pronto Vence', email: 'pronto@test.local', role: 'lector', projects: ['*'], validDays: 5 }),
+  );
+  const notice = payload(await soon.callTool({ name: 'get_entry', arguments: { id: 'PRY-ERP' } })) as Record<string, unknown>;
+  assert.ok([4, 5].includes(notice['expira_en_dias'] as number), String(notice['expira_en_dias']));
+  assert.match(String(notice['aviso_token']), /^Su token vence en [45] día\(s\): pida al administrador que lo renueve$/);
+  const failed = payload(await soon.callTool({ name: 'get_entry', arguments: { id: 'PRY-NADA' } })) as Record<string, unknown>;
+  assert.equal(failed['ok'], false);
+  assert.ok(typeof failed['expira_en_dias'] === 'number' && failed['aviso_token'], 'también en una respuesta de error');
+});
+
 test('un cuerpo que no es JSON recibe un 400 JSON-RPC, nunca un error interno', async () => {
   const response = await raw(url, { headers: { authorization: `Bearer ${tokens['dev']}` }, body: '{no es json' });
   assert.equal(response.status, 400);

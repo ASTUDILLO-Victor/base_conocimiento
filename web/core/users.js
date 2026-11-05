@@ -20,8 +20,8 @@ const NOT_IN_NAMES = /[\u0000-\u001f<>]/;
 const EMAIL = /^[^\s<>@]+@[^\s<>@]+$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
-/** The longest validity of a token, in days, as the API takes it when it issues one. */
-export const MAX_DAYS = 3650;
+/** The longest validity of a token, in days: the server's `MAX_TOKEN_DAYS` (src/access/users.ts), which rejects anything longer. */
+export const MAX_DAYS = 365;
 /**
  * Names the system signs with (`RESERVED_USER_NAMES` in src/access/users.ts) and the page of the panel a
  * user's address would collide with (`#/usuarios/nuevo`): the server rejects them too.

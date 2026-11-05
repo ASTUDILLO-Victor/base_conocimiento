@@ -29,7 +29,7 @@ Uso:
   kb proyecto crear --codigo ERP --nombre <nombre> --descripcion <texto>
                     [--slug <slug>] [--tecnologias a,b] [--repos url1,url2] [--familia <f>]
   kb usuarios crear <usuario> --nombre <n> --email <e> --rol <lector|contribuidor|revisor|admin>
-                    --proyectos <ERP,ASM|*> [--dias 180]
+                    --proyectos <ERP,ASM|*> [--dias 180]   vigencia del token: de 1 a 365 días
   kb usuarios renovar <usuario> [--dias 180]          token nuevo; el anterior deja de funcionar
   kb usuarios listar | kb usuarios revocar <usuario>
   kb modulo crear --proyecto ERP --codigo AFI --titulo <título> [--descripcion <texto>]

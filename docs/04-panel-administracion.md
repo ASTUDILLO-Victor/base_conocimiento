@@ -111,7 +111,8 @@ Son del servicio, salvo la última (Usuarios); el panel adelanta algunas para av
   porque el panel dejaría de funcionar antes de lo previsto; para cambiarlo, se renueva. La lista de
   proyectos nunca queda vacía (`*` = todos) y cada código debe ser un proyecto registrado: el servicio
   marca el campo `proyectos`. Al revocar, la ficha `USR-` pasa a `estado: archivado` y vuelve a
-  `vigente` si se crea al usuario de nuevo.
+  `vigente` si se crea al usuario de nuevo. La vigencia de un token va de 1 a 365 días, y una fecha de
+  vencimiento pasada la rechaza el servidor (campo `vence`), no solo el panel.
 
 ## 5. API `/api/admin`
 

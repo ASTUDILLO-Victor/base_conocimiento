@@ -20,6 +20,8 @@ export interface Actor {
   role: Role;
   projects: ReadonlySet<string> | 'all';
   authenticated: boolean;
+  /** When the token expires (ISO 8601); absent for the first administrator, who has no token yet. */
+  expires?: string;
   client?: string;
   /** True when an automated agent (MCP transport) acts on the user's behalf: its entries are recorded as `origen: ia`. */
   agent: boolean;

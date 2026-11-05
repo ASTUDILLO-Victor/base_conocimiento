@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import { ROLES } from '../../access/roles.ts';
+import { MAX_TOKEN_DAYS } from '../../access/users.ts';
 import { ENTRY_TYPES } from '../../knowledge/types.ts';
 import { commitSha, entryId, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 
@@ -26,7 +27,7 @@ function limit(max: number, fallback: number) {
 }
 
 const cursor = z.string().max(10).optional();
-const days = z.number().int().min(1).max(3650);
+const days = z.number().int().min(1).max(MAX_TOKEN_DAYS);
 
 // ---------------------------------------------------------------- users
 

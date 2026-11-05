@@ -36,6 +36,11 @@ herramientas; cuando hay algo que hacer, `sugerencia` lo dice como código estab
 otra vez con get_entry…»). La CLI convierte la misma sugerencia en su propio vocabulario; la API del
 panel la devuelve en `sugerencia`, y el panel muestra un título por código con el mensaje como detalle.
 
+Toda respuesta, con o sin error, trae además `expira_en_dias`: los días que le quedan al token con que
+se hizo la llamada. Cuando son 14 o menos, trae también `aviso_token` («Su token vence en N día(s):
+pida al administrador que lo renueve»): el agente se lo dice a la persona antes de que un 401 la deje
+afuera. Un token dura de 1 a 365 días (180 por omisión).
+
 Códigos:
 
 | Código | Cuándo |
@@ -144,6 +149,7 @@ de modificación de los archivos pendientes. Los commits de otro proceso (la CLI
 ## 8. Validaciones comunes a toda llamada
 
 1. Token `Bearer` válido, no revocado ni vencido (su SHA-256 contra el de `usuarios.json`); si no → HTTP 401.
+   La vigencia va de 1 a 365 días; la respuesta dice cuántos quedan (§2).
 2. Rol y proyecto permitidos.
 3. Esquema zod de los argumentos.
 4. Guarda de rutas: solo por ID; normalización + `realpath` dentro de la raíz; sin symlinks, UNC,

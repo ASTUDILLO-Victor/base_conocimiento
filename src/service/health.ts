@@ -51,6 +51,20 @@ function pendingProposals(entries: Entry[]): string[] {
 /** Days before a token expires from which the server warns: time enough to hand a new one in person. */
 export const TOKEN_NOTICE_DAYS = 14;
 
+/** Whole days from `now` to `date`; negative once it has passed. */
+export function daysUntil(date: Date, now: Date): number {
+  return Math.floor((date.getTime() - now.getTime()) / 86_400_000);
+}
+
+/** What a caller should know about its own token: the days it has left and, near the end, a notice to ask for a new one. */
+export function tokenNotice(expires: string | undefined, at: Date): { expira_en_dias?: number; aviso_token?: string } {
+  if (!expires) return {};
+  const days = daysUntil(new Date(expires), at);
+  if (days > TOKEN_NOTICE_DAYS) return { expira_en_dias: days };
+  const when = days <= 0 ? 'hoy' : `en ${days} día(s)`;
+  return { expira_en_dias: days, aviso_token: `Su token vence ${when}: pida al administrador que lo renueve` };
+}
+
 /** The tokens about to expire, named: the administrator renews them before anyone is cut off. */
 function expiringTokens(ctx: ServiceContext): string | undefined {
   const soon = ctx.deps.users.expiringSoon(TOKEN_NOTICE_DAYS, now(ctx));

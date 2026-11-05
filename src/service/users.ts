@@ -1,5 +1,5 @@
 import { isRole, type Actor, type Role } from '../access/roles.ts';
-import { RESERVED_USER_NAMES, UserStoreError, type NewUser, type PublicUser, type UserPatch } from '../access/users.ts';
+import { MAX_TOKEN_DAYS, RESERVED_USER_NAMES, UserStoreError, type NewUser, type PublicUser, type UserPatch } from '../access/users.ts';
 import { PROJECT_CODE, USER_NAME } from '../knowledge/ids.ts';
 import { parseNote, relink, serializeNote } from '../knowledge/note.ts';
 import {
@@ -84,14 +84,36 @@ function checkProjects(ctx: ServiceContext, projects: string[]): string[] {
   return codes;
 }
 
+/** The validity of a new token, in whole days: at least one, at most a year. */
 function checkDays(days: number): number {
-  if (!Number.isInteger(days) || days < 1) invalid('Los días de vigencia deben ser un número entero mayor que cero');
+  if (!Number.isInteger(days) || days < 1 || days > MAX_TOKEN_DAYS) {
+    invalidField(
+      'dias',
+      `Los días de vigencia deben ser un número entero de 1 a ${MAX_TOKEN_DAYS}`,
+      `Indique un número entero de días, de 1 a ${MAX_TOKEN_DAYS}.`,
+    );
+  }
   return days;
 }
 
-function checkExpires(expires: string): string {
+/** A new expiry: a date still to come, within a year. To cut the access, the user is revoked, never dated in the past. */
+function checkExpires(expires: string, at: Date): string {
   const time = Date.parse(expires);
-  if (Number.isNaN(time)) invalid(`Fecha de vencimiento inválida: ${expires}`);
+  if (Number.isNaN(time)) invalidField('vence', `Fecha de vencimiento inválida: ${expires}`, 'Indique una fecha.');
+  if (time <= at.getTime()) {
+    invalidField(
+      'vence',
+      'La fecha de vencimiento ya pasó: para quitar el acceso, revoque el usuario',
+      'La fecha ya pasó. Para quitarle el acceso, revoque el usuario.',
+    );
+  }
+  if (time > at.getTime() + MAX_TOKEN_DAYS * 86_400_000) {
+    invalidField(
+      'vence',
+      `La fecha de vencimiento supera el máximo de ${MAX_TOKEN_DAYS} días`,
+      `Elija una fecha dentro de los próximos ${MAX_TOKEN_DAYS} días.`,
+    );
+  }
   return new Date(time).toISOString();
 }
 
@@ -205,7 +227,7 @@ export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patc
       ...(patch.email !== undefined ? { email: checkEmail(patch.email) } : {}),
       ...(patch.role !== undefined ? { role: checkRole(patch.role) } : {}),
       ...(patch.projects !== undefined ? { projects: checkProjects(ctx, patch.projects) } : {}),
-      ...(patch.expires !== undefined ? { expires: checkExpires(patch.expires) } : {}),
+      ...(patch.expires !== undefined ? { expires: checkExpires(patch.expires, now(ctx)) } : {}),
     };
     if (!Object.keys(changes).length) invalid('Indique al menos un dato para cambiar');
     if (user === actor.user && changes.role !== undefined && changes.role !== 'admin') {

@@ -90,6 +90,7 @@ test('no se crea un usuario activo dos veces; los datos inválidos y los roles s
     { projects: ['ASM'] },
     { validDays: 0 },
     { validDays: 1.5 },
+    { validDays: 366 },
   ];
   for (const wrong of wrongs) {
     await assert.rejects(fx.service.createUser(ADMIN, { ...valid, ...wrong } as NewUser), { code: 'INVALID_ARGUMENT' }, JSON.stringify(wrong));
@@ -127,10 +128,11 @@ test('editar nombre y rol actualiza usuarios.json y la ficha; un cambio que no t
   assert.equal(await lastOperation('USR-ana'), 'editar-usuario');
 
   const head = await fx.git.head();
-  const changed = await fx.service.updateUser(ADMIN, 'ana', { email: 'ana.perez@test.local', projects: ['erp'], expires: '2027-01-31' });
+  const inHalfAYear = new Date(Date.now() + 180 * DAY).toISOString().slice(0, 10);
+  const changed = await fx.service.updateUser(ADMIN, 'ana', { email: 'ana.perez@test.local', projects: ['erp'], expires: inHalfAYear });
   assert.equal(changed.email, 'ana.perez@test.local');
   assert.deepEqual(changed.projects, ['ERP']);
-  assert.equal(changed.expires, '2027-01-31T00:00:00.000Z');
+  assert.equal(changed.expires, `${inHalfAYear}T00:00:00.000Z`);
   assert.equal(await fx.git.head(), head);
   const line = await lastAudit();
   assert.deepEqual([line['tool'], line['ids'], line['commit']], ['editar_usuario', ['USR-ana'], undefined]);
@@ -140,6 +142,22 @@ test('editar nombre y rol actualiza usuarios.json y la ficha; un cambio que no t
   await assert.rejects(fx.service.updateUser(ADMIN, 'ana', { expires: 'el mes que viene' }), { code: 'INVALID_ARGUMENT' });
   await assert.rejects(fx.service.updateUser(ADMIN, 'ana', { projects: [] }), { code: 'INVALID_ARGUMENT' }, 'editar tampoco deja sin proyectos');
   await assert.rejects(fx.service.updateUser(ADMIN, 'ana', { projects: ['ASM'] }), { code: 'INVALID_ARGUMENT' }, 'ni da un proyecto que no existe');
+  await assert.rejects(
+    fx.service.updateUser(ADMIN, 'ana', { expires: '2020-01-01' }),
+    { code: 'INVALID_ARGUMENT', details: { problemas: [{ campo: 'vence', mensaje: 'La fecha ya pasó. Para quitarle el acceso, revoque el usuario.' }] } },
+    'una fecha pasada no es una forma de revocar',
+  );
+  await assert.rejects(
+    fx.service.updateUser(ADMIN, 'ana', { expires: new Date(Date.now() + 400 * DAY).toISOString() }),
+    { code: 'INVALID_ARGUMENT', details: { problemas: [{ campo: 'vence', mensaje: 'Elija una fecha dentro de los próximos 365 días.' }] } },
+    'ni más de un año',
+  );
+  await assert.rejects(
+    fx.service.renewToken(ADMIN, 'ana', 366),
+    { code: 'INVALID_ARGUMENT', details: { problemas: [{ campo: 'dias', mensaje: 'Indique un número entero de días, de 1 a 365.' }] } },
+    'renovar tiene el mismo tope',
+  );
+  assert.equal((await fx.service.getUser(ADMIN, 'ana')).expires, `${inHalfAYear}T00:00:00.000Z`, 'nada de eso cambió el vencimiento');
   assert.deepEqual((await fx.service.getUser(ADMIN, 'ana')).projects, ['ERP']);
   await assert.rejects(fx.service.updateUser(ADMIN, 'nadie', { name: 'Nadie Nunca' }), { code: 'NOT_FOUND' });
 });

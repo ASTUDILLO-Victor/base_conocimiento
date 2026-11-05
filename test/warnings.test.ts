@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { certificateWarning } from '../src/http/warnings.ts';
+import { daysUntil, tokenNotice } from '../src/service/health.ts';
 import { RejectedTokens } from '../src/service/rejected-tokens.ts';
-import { certificateWarning, daysUntil } from '../src/http/warnings.ts';
 
 const DAY = 86_400_000;
 const now = new Date('2026-11-04T12:00:00.000Z');
@@ -18,6 +19,15 @@ test('el certificado avisa desde 30 días antes de vencer, con la fecha y los d�
   assert.match(certificateWarning(at(0.5), now) ?? '', /\(0 día\(s\)\)/);
   assert.equal(certificateWarning(at(-1), now), 'el certificado TLS venció el 2026-11-03: los clientes lo rechazan; instale el nuevo y reinicie el servidor');
   assert.equal(daysUntil(new Date('2027-01-28T00:00:00.000Z'), now), 84);
+});
+
+test('el aviso del token dice los días que quedan y, desde 14, pide renovarlo; sin vencimiento no dice nada', () => {
+  const at = (days: number) => new Date(now.getTime() + days * DAY).toISOString();
+  assert.deepEqual(tokenNotice(undefined, now), {}, 'el primer administrador todavía no tiene token');
+  assert.deepEqual(tokenNotice(at(30), now), { expira_en_dias: 30 });
+  assert.deepEqual(tokenNotice(at(15), now), { expira_en_dias: 15 }, 'con 15 días todavía no avisa');
+  assert.deepEqual(tokenNotice(at(14), now), { expira_en_dias: 14, aviso_token: 'Su token vence en 14 día(s): pida al administrador que lo renueve' });
+  assert.deepEqual(tokenNotice(at(0.5), now), { expira_en_dias: 0, aviso_token: 'Su token vence hoy: pida al administrador que lo renueve' });
 });
 
 test('los tokens rechazados se cuentan por dirección durante una hora y se auditan una vez por dirección y minuto', () => {

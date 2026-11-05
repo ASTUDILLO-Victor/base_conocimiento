@@ -149,6 +149,14 @@ test('crear un usuario devuelve su token una sola vez; la auditoría lo atribuye
     json: { usuario: 'beto', nombre: 'Beto Ruiz', email: 'beto@test.local', rol: 'lector', proyectos: ['ZZZ'], dias: 30 },
   });
   assert.deepEqual([unknown.status, unknown.body.error.details.problemas], [400, [{ campo: 'proyectos', mensaje: 'No hay un proyecto ZZZ.' }]]);
+  const tooLong = await call('POST', '/api/admin/users', {
+    json: { usuario: 'beto', nombre: 'Beto Ruiz', email: 'beto@test.local', rol: 'lector', proyectos: ['ERP'], dias: 3650 },
+  });
+  assert.equal(tooLong.status, 400);
+  assert.ok(
+    tooLong.body.error.details.problemas.some((problem: { campo: string }) => problem.campo === 'dias'),
+    'un token dura un año como mucho',
+  );
   const invalid = await call('POST', '/api/admin/users', { json: { usuario: 'beto', rol: 'superusuario' } });
   assert.deepEqual([invalid.status, invalid.body.error.code], [400, 'INVALID_ARGUMENT']);
   assert.ok(invalid.body.error.details.problemas.some((problem: { campo: string }) => problem.campo === 'rol'));
@@ -159,6 +167,9 @@ test('editar, renovar el token y revocar un usuario', async () => {
   const edited = await call('PATCH', '/api/admin/users/ana', { json: { rol: 'revisor', nombre: 'Ana María Pérez' } });
   assert.deepEqual([edited.status, edited.body.data.role, edited.body.data.name], [200, 'revisor', 'Ana María Pérez']);
   assert.equal((await call('PATCH', '/api/admin/users/ana', { json: { inventado: 1 } })).status, 400);
+  const past = await call('PATCH', '/api/admin/users/ana', { json: { vence: '2020-01-01' } });
+  assert.deepEqual([past.status, past.body.error.details.problemas[0].campo], [400, 'vence'], 'el servidor rechaza una fecha pasada, no solo el panel');
+  assert.equal((await call('POST', '/api/admin/users/ana/renew', { json: { dias: 400 } })).status, 400);
 
   const renewed = await call('POST', '/api/admin/users/ana/renew', { json: { dias: 10 } });
   assert.equal(renewed.status, 200);

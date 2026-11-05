@@ -5,6 +5,7 @@ import { hasRole, type Actor } from '../access/roles.ts';
 import { SECTIONS } from '../knowledge/templates.ts';
 import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../knowledge/types.ts';
 import { KbError } from '../service/errors.ts';
+import { tokenNotice } from '../service/health.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
 import {
   commitSha,
@@ -44,19 +45,21 @@ function toResult(payload: Record<string, unknown>, isError = false): ToolResult
   };
 }
 
-async function execute(service: KnowledgeService, task: () => Promise<unknown>): Promise<ToolResult> {
+/** Every answer, with or without an error, says how many days the caller's token has left (and warns near the end). */
+async function execute(service: KnowledgeService, actor: Actor, task: () => Promise<unknown>): Promise<ToolResult> {
+  const token = tokenNotice(actor.expires, service.now());
   try {
     const data = await task();
-    return toResult({ ok: true, served_commit: service.servedCommit(), data });
+    return toResult({ ok: true, served_commit: service.servedCommit(), ...token, data });
   } catch (error) {
     if (error instanceof KbError) {
       // The service states the fact; the hint names the tools to use next.
       const hint = error.suggestion ? HINTS[error.suggestion] : undefined;
       const suggestion = error.suggestion ? { sugerencia: error.suggestion, ...(hint ? { pista: hint } : {}) } : {};
-      return toResult({ ok: false, error: { code: error.code, message: error.message, details: error.details ?? null, ...suggestion } }, true);
+      return toResult({ ok: false, ...token, error: { code: error.code, message: error.message, details: error.details ?? null, ...suggestion } }, true);
     }
     console.error('[kb-mcp] error interno:', error);
-    return toResult({ ok: false, error: { code: 'INTERNAL', message: 'Error interno del servidor' } }, true);
+    return toResult({ ok: false, ...token, error: { code: 'INTERNAL', message: 'Error interno del servidor' } }, true);
   }
 }
 
@@ -82,7 +85,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       }),
       annotations: READ,
     },
-    async (input) => execute(service, () => service.search(actor, input)),
+    async (input) => execute(service, actor, () => service.search(actor, input)),
   );
 
   server.registerTool(
@@ -103,7 +106,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       }),
       annotations: READ,
     },
-    async (input) => execute(service, () => service.list(actor, input)),
+    async (input) => execute(service, actor, () => service.list(actor, input)),
   );
 
   server.registerTool(
@@ -114,7 +117,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       inputSchema: z.object({ id: entryId, section: z.string().min(1).max(120).optional() }),
       annotations: READ,
     },
-    async (input) => execute(service, () => service.get(actor, input)),
+    async (input) => execute(service, actor, () => service.get(actor, input)),
   );
 
   server.registerTool(
@@ -125,7 +128,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       inputSchema: z.object({ project: z.string().min(2).max(300) }),
       annotations: READ,
     },
-    async (input) => execute(service, () => service.project(actor, input)),
+    async (input) => execute(service, actor, () => service.project(actor, input)),
   );
 
   server.registerTool(
@@ -136,7 +139,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       inputSchema: z.object({ id: entryId, depth: z.number().int().min(1).max(2).default(1) }),
       annotations: READ,
     },
-    async (input) => execute(service, () => service.related(actor, input)),
+    async (input) => execute(service, actor, () => service.related(actor, input)),
   );
 
   server.registerTool(
@@ -154,7 +157,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       }),
       annotations: READ,
     },
-    async (input) => execute(service, () => service.history(actor, input)),
+    async (input) => execute(service, actor, () => service.history(actor, input)),
   );
 
   server.registerTool(
@@ -171,7 +174,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       }),
       annotations: READ,
     },
-    async (input) => execute(service, () => service.validate(actor, input)),
+    async (input) => execute(service, actor, () => service.validate(actor, input)),
   );
 
   if (hasRole(actor.role, 'contribuidor')) {
@@ -192,7 +195,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         inputSchema: createEntryToolInput,
         annotations: ADDITIVE,
       },
-      async (input) => execute(service, () => service.create(actor, input)),
+      async (input) => execute(service, actor, () => service.create(actor, input)),
     );
 
     server.registerTool(
@@ -205,7 +208,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         // replace_section rewrites what a section had: not an additive change, even if the history keeps it.
         annotations: DESTRUCTIVE,
       },
-      async (input) => execute(service, () => service.update(actor, input)),
+      async (input) => execute(service, actor, () => service.update(actor, input)),
     );
 
     server.registerTool(
@@ -217,7 +220,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         inputSchema: proposeInput,
         annotations: ADDITIVE,
       },
-      async (input) => execute(service, () => service.propose(actor, input)),
+      async (input) => execute(service, actor, () => service.propose(actor, input)),
     );
   }
 
@@ -231,7 +234,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         inputSchema: reviewInput,
         annotations: DESTRUCTIVE,
       },
-      async (input) => execute(service, () => service.review(actor, input)),
+      async (input) => execute(service, actor, () => service.review(actor, input)),
     );
   }
 
@@ -245,7 +248,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         inputSchema: z.object({}),
         annotations: READ,
       },
-      async () => execute(service, () => service.auditVault(actor)),
+      async () => execute(service, actor, () => service.auditVault(actor)),
     );
 
     server.registerTool(
@@ -257,7 +260,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         inputSchema: restoreInput,
         annotations: DESTRUCTIVE,
       },
-      async (input) => execute(service, () => service.restore(actor, input)),
+      async (input) => execute(service, actor, () => service.restore(actor, input)),
     );
   }
 

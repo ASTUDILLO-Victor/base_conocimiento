@@ -1,7 +1,7 @@
 import type { Actor } from '../access/roles.ts';
 import type { NewUser, UserPatch } from '../access/users.ts';
 import * as auditTrail from './audit-trail.ts';
-import { createContext, type ServiceContext, type ServiceDeps } from './context.ts';
+import { createContext, now, type ServiceContext, type ServiceDeps } from './context.ts';
 import * as documents from './documents.ts';
 import * as entries from './entries.ts';
 import * as health from './health.ts';
@@ -69,6 +69,11 @@ export class KnowledgeService {
 
   servedCommit(): string {
     return this.ctx.state.head;
+  }
+
+  /** The service's clock, the one its dates come from (a test may replace it). */
+  now(): Date {
+    return now(this.ctx);
   }
 
   status() {

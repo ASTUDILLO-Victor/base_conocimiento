@@ -1,10 +1,10 @@
 import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { KbConfig } from '../config.ts';
+import { daysUntil } from '../service/health.ts';
 
 /** What the administrator should hear before it hurts: the TLS certificate about to expire. */
 
-const DAY_MS = 86_400_000;
 /** Days before the expiry from which the server warns; Let's Encrypt renews at 30. */
 export const CERTIFICATE_NOTICE_DAYS = 30;
 
@@ -18,11 +18,6 @@ export function readCertificate(config: KbConfig): CertificateInfo | undefined {
   if (!config.tls) return undefined;
   const certificate = new X509Certificate(readFileSync(config.tls.certFile));
   return { subject: certificate.subject, expiresAt: certificate.validToDate };
-}
-
-/** Whole days from `now` to `date`; negative once it has passed. */
-export function daysUntil(date: Date, now: Date): number {
-  return Math.floor((date.getTime() - now.getTime()) / DAY_MS);
 }
 
 /** What to say about a certificate that is about to expire, or has; nothing while it has more than 30 days. */

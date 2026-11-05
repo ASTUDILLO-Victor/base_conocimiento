@@ -78,6 +78,8 @@ Token nuevo de vastudillo (se muestra UNA sola vez; el anterior ya no funciona):
 
 kb_AbCdEf...(46 caracteres en total)
 ```
+`--dias` acepta de 1 a 365. Cuando a un token le quedan 14 días o menos, cada respuesta del servidor a
+Claude Code trae `aviso_token`: es el momento de renovarlo, antes de que el 401 deje afuera a la persona.
 **Copiar el token completo** (empieza con `kb_`): seleccionarlo con el mouse y presionar Enter, o
 clic derecho → Copiar. No pegarlo en chats, correos ni documentos.
 

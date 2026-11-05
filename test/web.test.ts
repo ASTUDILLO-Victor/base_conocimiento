@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { RESERVED_USER_NAMES, UserStore } from '../src/access/users.ts';
+import { MAX_TOKEN_DAYS, RESERVED_USER_NAMES, UserStore } from '../src/access/users.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { inspectDocument, SUPPORTED_FORMATS, titleFromFileName } from '../src/knowledge/documents.ts';
 import { USER_NAME } from '../src/knowledge/ids.ts';
@@ -59,6 +59,7 @@ interface UserCheck {
 interface UsersModule {
   USER_NAME: RegExp;
   RESERVED_USER_NAMES: Set<string>;
+  MAX_DAYS: number;
   userValues(user?: PanelUser): UserValues;
   validateUser(values: UserValues, check: UserCheck): Record<string, string>;
   toNewUser(values: UserValues): Record<string, unknown>;
@@ -263,12 +264,13 @@ test('el estado de un usuario en el panel coincide con el servidor: el token dej
 test('el formulario de usuarios aplica las reglas del servidor antes de enviar, y las suyas para no dejar al administrador sin acceso', async () => {
   const users = await webModule<UsersModule>('core/users.js');
   assert.equal(users.USER_NAME.source, USER_NAME.source, 'el patrón de usuario es el de src/knowledge/ids.ts');
+  assert.equal(users.MAX_DAYS, MAX_TOKEN_DAYS, 'el tope de días de un token es el del servidor');
   const empty = users.userValues();
   assert.deepEqual([empty.rol, empty.todos, empty.dias], ['', false, '180'], 'el rol y los proyectos se eligen; 180 días, como en la CLI');
-  const creating: UserCheck = { mode: 'create', roles: ROLES, initial: empty, today: '2026-10-30', latest: '2036-10-27', self: false };
+  const creating: UserCheck = { mode: 'create', roles: ROLES, initial: empty, today: '2026-10-30', latest: '2027-10-30', self: false };
   const valid = { ...empty, usuario: 'ana.perez', nombre: 'Ana Pérez', email: 'ana@test.local', rol: 'contribuidor', todos: true };
   assert.deepEqual(users.validateUser(valid, creating), {});
-  const wrong = users.validateUser({ ...valid, usuario: 'Ana', nombre: 'A<', email: 'ana', rol: '', todos: false, dias: '3651' }, creating);
+  const wrong = users.validateUser({ ...valid, usuario: 'Ana', nombre: 'A<', email: 'ana', rol: '', todos: false, dias: '366' }, creating);
   assert.deepEqual(Object.keys(wrong).sort(), ['dias', 'email', 'nombre', 'proyectos', 'rol', 'usuario']);
   assert.ok(users.validateUser({ ...valid, dias: '1.5' }, creating).dias, 'los días son enteros');
   assert.ok(users.validateUser({ ...valid, nombre: 'Ana\tPérez' }, creating).nombre, 'sin caracteres de control, como en el servidor');
@@ -287,12 +289,12 @@ test('el formulario de usuarios aplica las reglas del servidor antes de enviar, 
     active: true,
   };
   const current = users.userValues(user);
-  const editing: UserCheck = { mode: 'edit', roles: ROLES, initial: current, today: '2026-10-30', latest: '2036-10-27', self: false };
+  const editing: UserCheck = { mode: 'edit', roles: ROLES, initial: current, today: '2026-10-30', latest: '2027-10-30', self: false };
   assert.deepEqual(users.validateUser({ ...current, nombre: 'Ana María' }, editing), {}, 'un usuario vencido se puede renombrar sin tocar el vencimiento');
   assert.deepEqual(Object.keys(users.validateUser({ ...current, vence: '2026-10-29' }, editing)), ['vence'], 'una fecha nueva no puede haber pasado');
   assert.deepEqual(users.validateUser({ ...current, vence: '2026-10-30' }, editing), {}, 'hoy sí: vence al terminar el día');
-  assert.deepEqual(users.validateUser({ ...current, vence: '2036-10-27' }, editing), {});
-  assert.deepEqual(Object.keys(users.validateUser({ ...current, vence: '2036-10-28' }, editing)), ['vence'], 'ni pasar del tope con que se emite un token');
+  assert.deepEqual(users.validateUser({ ...current, vence: '2027-10-30' }, editing), {});
+  assert.deepEqual(Object.keys(users.validateUser({ ...current, vence: '2027-10-31' }, editing)), ['vence'], 'ni pasar del tope con que se emite un token');
 
   const mine = users.userValues({ ...user, expires: '2027-04-26T12:00:00.000Z' });
   const own: UserCheck = { ...editing, initial: mine, self: true };

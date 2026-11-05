@@ -50,6 +50,9 @@ function newToken(): { token: string; tokenSha256: string } {
 
 export class UserStoreError extends Error {}
 
+/** The longest validity of a token, in days: a year, so every token gets renewed by hand at least that often. The panel repeats it in web/core/users.js. */
+export const MAX_TOKEN_DAYS = 365;
+
 /**
  * Names the system signs with, never a registered user: `servidor` confirms the manual edits,
  * `desconocido` is the rejected token and the migrated data, `scheduler` is the channel of the polling,
@@ -273,6 +276,7 @@ export class UserStore {
       role: record.role,
       projects: record.projects.includes('*') ? 'all' : new Set(record.projects),
       authenticated,
+      expires: record.expires,
       client,
       agent,
     };
