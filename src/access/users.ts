@@ -10,7 +10,7 @@ export interface UserRecord {
   name: string;
   email: string;
   role: Role;
-  /** Project codes, or ["*"] for all projects. */
+  /** Project codes, or ["*"] for all projects; an empty list lets the user into none. */
   projects: string[];
   tokenSha256: string;
   created: string;
@@ -147,9 +147,17 @@ export class UserStore {
     return this.problem ? [this.problem] : [];
   }
 
-  /** Records kept aside because the store cannot trust them; the administrator fixes them by hand. */
+  /** Records kept aside because the store cannot trust them, and active users no project lets in; the administrator fixes them by hand. */
   warnings(): string[] {
-    return this.unreadable.length ? [`${this.file}: ${this.unreadable.length} registro(s) ilegible(s), conservados sin cargar`] : [];
+    const warnings: string[] = [];
+    if (this.unreadable.length) warnings.push(`${this.file}: ${this.unreadable.length} registro(s) ilegible(s), conservados sin cargar`);
+    const lockedOut = this.users.filter((record) => record.active && record.projects.length === 0);
+    if (lockedOut.length) {
+      warnings.push(
+        `${this.file}: ${lockedOut.length} usuario(s) activo(s) sin proyectos, que no acceden a ninguno: ${lockedOut.map((record) => record.user).join(', ')}`,
+      );
+    }
+    return warnings;
   }
 
   private async fileStamp(): Promise<string> {
@@ -193,7 +201,7 @@ export class UserStore {
       name: input.name,
       email: input.email,
       role: input.role,
-      projects: input.projects.length ? input.projects : ['*'],
+      projects: input.projects,
       tokenSha256,
       created: now.toISOString(),
       expires: expires.toISOString(),
@@ -210,7 +218,7 @@ export class UserStore {
     if (patch.name !== undefined) record.name = patch.name;
     if (patch.email !== undefined) record.email = patch.email;
     if (patch.role !== undefined) record.role = patch.role;
-    if (patch.projects !== undefined) record.projects = patch.projects.length ? patch.projects : ['*'];
+    if (patch.projects !== undefined) record.projects = patch.projects;
     if (patch.expires !== undefined) record.expires = new Date(patch.expires).toISOString();
     await this.save();
     return toPublic(record);

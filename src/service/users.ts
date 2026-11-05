@@ -37,14 +37,16 @@ function checkUser(user: string): string {
   return user;
 }
 
+/** A problem with one value of the request, named as the field the API and the panel take (`details.problemas`). */
+function invalidField(campo: string, message: string, mensaje: string): never {
+  throw new KbError('INVALID_ARGUMENT', message, { problemas: [{ campo, mensaje }] });
+}
+
 /** The name of a user to register: valid, and not one the system signs with (`kb reparar identidad` still takes those as the name to credit). */
 function checkNewUser(user: string): string {
   checkUser(user);
-  if (RESERVED_USER_NAMES.has(user)) {
-    throw new KbError('INVALID_ARGUMENT', `El nombre ${user} está reservado por el sistema`, {
-      problemas: [{ campo: 'usuario', mensaje: 'Este nombre lo usa el sistema: elija otro usuario.' }],
-    });
-  }
+  if (RESERVED_USER_NAMES.has(user))
+    invalidField('usuario', `El nombre ${user} está reservado por el sistema`, 'Este nombre lo usa el sistema: elija otro usuario.');
   return user;
 }
 
@@ -65,11 +67,20 @@ function checkRole(role: unknown): Role {
   return role;
 }
 
-/** Project codes in upper case; `*` (or an empty list) means every project. */
-function checkProjects(projects: string[]): string[] {
+/**
+ * Project codes in upper case: `*` means every project, any other must be a registered project. An
+ * empty list is refused rather than read as "all": it would let the user into nothing.
+ */
+function checkProjects(ctx: ServiceContext, projects: string[]): string[] {
   const codes = [...new Set(projects.map((project) => project.trim().toUpperCase()).filter(Boolean))];
+  if (!codes.length) invalidField('proyectos', 'Indique al menos un proyecto, o * para todos', 'Elija al menos un proyecto, o * para todos.');
   if (codes.includes('*')) return ['*'];
-  for (const code of codes) if (!PROJECT_CODE.test(code)) invalid(`Código de proyecto inválido: ${code}`);
+  for (const code of codes) {
+    if (!PROJECT_CODE.test(code)) invalidField('proyectos', `Código de proyecto inválido: ${code}`, `El código ${code} es inválido.`);
+    if (!ctx.deps.index.projectEntry(code)) {
+      invalidField('proyectos', `El proyecto ${code} no está registrado en la base de conocimiento`, `No hay un proyecto ${code}.`);
+    }
+  }
   return codes;
 }
 
@@ -100,7 +111,7 @@ function findUser(ctx: ServiceContext, user: string, activeOnly: boolean): Publi
   return found;
 }
 
-/** What the subject's USR note needs: the note and its contributions view when missing, or its name and role brought up to date. */
+/** What the subject's USR note needs: the note and its contributions view when missing, or its name, role and state brought up to date. */
 async function profileChanges(ctx: ServiceContext, actor: Actor, subject: ProfileSubject): Promise<VaultWrite[]> {
   const path = profilePath(subject.user);
   const raw = await ctx.deps.repo.read(path);
@@ -115,10 +126,12 @@ async function profileChanges(ctx: ServiceContext, actor: Actor, subject: Profil
   }
   const note = parseNote(raw);
   const current = note.frontmatter;
-  if (current['nombre'] === subject.name && current['rol'] === subject.role) return [];
+  const state = subject.active === false ? 'archivado' : 'vigente';
+  if (current['nombre'] === subject.name && current['rol'] === subject.role && current['estado'] === state) return [];
   const next = structuredClone(current);
   next['nombre'] = subject.name;
   next['rol'] = subject.role;
+  next['estado'] = state;
   if (current['titulo'] !== subject.name) {
     // The previous name stays as an alias, so searches and links by it still find the person.
     next['titulo'] = subject.name;
@@ -137,7 +150,8 @@ async function profileChanges(ctx: ServiceContext, actor: Actor, subject: Profil
 async function commitProfile(ctx: ServiceContext, actor: Actor, subject: ProfileSubject, operation: string): Promise<string | undefined> {
   const files = await profileChanges(ctx, actor, subject);
   if (!files.length) return undefined;
-  return writeAndCommit(ctx, actor, files, `kb(usuario): USR-${subject.user} ${subject.name}`, operation);
+  const summary = subject.active === false ? `USR-${subject.user} revocado` : `USR-${subject.user} ${subject.name}`;
+  return writeAndCommit(ctx, actor, files, `kb(usuario): ${summary}`, operation);
 }
 
 export function listUsers(ctx: ServiceContext, actor: Actor) {
@@ -157,7 +171,7 @@ export function getUser(ctx: ServiceContext, actor: Actor, user: string) {
   });
 }
 
-/** Creates the user (or reactivates a revoked one) and returns its token once. */
+/** Creates the user (or reactivates a revoked one, whose note comes back as current) and returns its token once. */
 export function createUser(ctx: ServiceContext, actor: Actor, input: NewUser) {
   return trackOperation(ctx, actor, 'crear_usuario', 'write', async () => {
     requireRole(actor, 'admin');
@@ -167,7 +181,7 @@ export function createUser(ctx: ServiceContext, actor: Actor, input: NewUser) {
       name: checkName(input.name),
       email: checkEmail(input.email),
       role: checkRole(input.role),
-      projects: checkProjects(input.projects),
+      projects: checkProjects(ctx, input.projects),
       validDays: checkDays(input.validDays),
     };
     return ctx.mutex.run(async () => {
@@ -190,7 +204,7 @@ export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patc
       ...(patch.name !== undefined ? { name: checkName(patch.name) } : {}),
       ...(patch.email !== undefined ? { email: checkEmail(patch.email) } : {}),
       ...(patch.role !== undefined ? { role: checkRole(patch.role) } : {}),
-      ...(patch.projects !== undefined ? { projects: checkProjects(patch.projects) } : {}),
+      ...(patch.projects !== undefined ? { projects: checkProjects(ctx, patch.projects) } : {}),
       ...(patch.expires !== undefined ? { expires: checkExpires(patch.expires) } : {}),
     };
     if (!Object.keys(changes).length) invalid('Indique al menos un dato para cambiar');
@@ -279,16 +293,20 @@ export function repairIdentity(ctx: ServiceContext, actor: Actor, from: string, 
   });
 }
 
-/** Revokes an active user; its USR note stays, as the author of what it wrote. An administrator cannot revoke itself. */
+/**
+ * Revokes an active user: its token stops working and its USR note stays, archived, as the author of
+ * what it wrote. The vault goes first, as when creating. An administrator cannot revoke itself.
+ */
 export function revokeUser(ctx: ServiceContext, actor: Actor, user: string) {
   return trackOperation(ctx, actor, 'revocar_usuario', 'write', async () => {
     requireRole(actor, 'admin');
     if (user === actor.user) throw new KbError('FORBIDDEN', 'Un administrador no puede revocar su propio usuario');
     return ctx.mutex.run(async () => {
       await ctx.deps.users.refresh();
-      findUser(ctx, user, true);
+      const current = findUser(ctx, user, true);
+      const commit = await commitProfile(ctx, actor, { user, name: current.name, role: current.role, active: false }, 'revocar-usuario');
       await inStore(() => ctx.deps.users.revoke(user));
-      return { value: findUser(ctx, user, false), ids: [`USR-${user}`] };
+      return { value: findUser(ctx, user, false), ids: [`USR-${user}`], commit };
     });
   });
 }

@@ -264,9 +264,9 @@ test('el formulario de usuarios aplica las reglas del servidor antes de enviar, 
   const users = await webModule<UsersModule>('core/users.js');
   assert.equal(users.USER_NAME.source, USER_NAME.source, 'el patrón de usuario es el de src/knowledge/ids.ts');
   const empty = users.userValues();
-  assert.deepEqual([empty.rol, empty.todos, empty.dias], ['', true, '180'], 'el rol se elige; todos los proyectos y 180 días, como en la CLI');
+  assert.deepEqual([empty.rol, empty.todos, empty.dias], ['', false, '180'], 'el rol y los proyectos se eligen; 180 días, como en la CLI');
   const creating: UserCheck = { mode: 'create', roles: ROLES, initial: empty, today: '2026-10-30', latest: '2036-10-27', self: false };
-  const valid = { ...empty, usuario: 'ana.perez', nombre: 'Ana Pérez', email: 'ana@test.local', rol: 'contribuidor' };
+  const valid = { ...empty, usuario: 'ana.perez', nombre: 'Ana Pérez', email: 'ana@test.local', rol: 'contribuidor', todos: true };
   assert.deepEqual(users.validateUser(valid, creating), {});
   const wrong = users.validateUser({ ...valid, usuario: 'Ana', nombre: 'A<', email: 'ana', rol: '', todos: false, dias: '3651' }, creating);
   assert.deepEqual(Object.keys(wrong).sort(), ['dias', 'email', 'nombre', 'proyectos', 'rol', 'usuario']);
@@ -352,7 +352,10 @@ test('lo que envía el formulario de usuarios lo acepta la API, y sus problemas 
 
 test('si el servicio rechaza la ficha del usuario, el aviso dice por qué', async () => {
   const { ApiError, describeError } = await webModule<ErrorsModule>('core/errors.js');
-  assert.equal((await callApi('POST', '/users', { usuario: 'clave', nombre: 'Usuario Clave', email: 'clave@test.local', rol: 'lector' })).status, 201);
+  assert.equal(
+    (await callApi('POST', '/users', { usuario: 'clave', nombre: 'Usuario Clave', email: 'clave@test.local', rol: 'lector', proyectos: ['*'] })).status,
+    201,
+  );
   // An AWS key as the new name: the USR note would carry a secret, and the service rejects it with its findings.
   const answer = await callApi('PATCH', '/users/clave', { nombre: 'AKIAIOSFODNN7EXAMPLE' });
   assert.equal(answer.status, 422, JSON.stringify(answer.body));

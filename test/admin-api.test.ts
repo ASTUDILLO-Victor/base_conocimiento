@@ -133,8 +133,22 @@ test('crear un usuario devuelve su token una sola vez; la auditoría lo atribuye
   const shown = await call('GET', '/api/admin/users/ana');
   assert.equal(JSON.stringify(shown.body).includes(token), false, 'ni vuelve a mostrarse');
 
-  const duplicate = await call('POST', '/api/admin/users', { json: { usuario: 'ana', nombre: 'Ana Pérez', email: 'ana@test.local', rol: 'lector' } });
+  const duplicate = await call('POST', '/api/admin/users', {
+    json: { usuario: 'ana', nombre: 'Ana Pérez', email: 'ana@test.local', rol: 'lector', proyectos: ['*'] },
+  });
   assert.deepEqual([duplicate.status, duplicate.body.error.code], [409, 'POSSIBLE_DUPLICATE']);
+  const noProjects = await call('POST', '/api/admin/users', {
+    json: { usuario: 'beto', nombre: 'Beto Ruiz', email: 'beto@test.local', rol: 'lector', dias: 30 },
+  });
+  assert.deepEqual([noProjects.status, noProjects.body.error.code], [400, 'INVALID_ARGUMENT']);
+  assert.ok(
+    noProjects.body.error.details.problemas.some((problem: { campo: string }) => problem.campo === 'proyectos'),
+    'sin proyectos no se crea nadie',
+  );
+  const unknown = await call('POST', '/api/admin/users', {
+    json: { usuario: 'beto', nombre: 'Beto Ruiz', email: 'beto@test.local', rol: 'lector', proyectos: ['ZZZ'], dias: 30 },
+  });
+  assert.deepEqual([unknown.status, unknown.body.error.details.problemas], [400, [{ campo: 'proyectos', mensaje: 'No hay un proyecto ZZZ.' }]]);
   const invalid = await call('POST', '/api/admin/users', { json: { usuario: 'beto', rol: 'superusuario' } });
   assert.deepEqual([invalid.status, invalid.body.error.code], [400, 'INVALID_ARGUMENT']);
   assert.ok(invalid.body.error.details.problemas.some((problem: { campo: string }) => problem.campo === 'rol'));
@@ -154,6 +168,7 @@ test('editar, renovar el token y revocar un usuario', async () => {
 
   const revoked = await call('DELETE', '/api/admin/users/ana');
   assert.deepEqual([revoked.status, revoked.body.data.active], [200, false]);
+  assert.ok((await auditLines()).findLast((record) => record['tool'] === 'revocar_usuario')?.['commit'], 'revocar archiva la ficha en un commit');
   assert.equal((await call('DELETE', '/api/admin/users/jefa')).status, 403, 'un administrador no se revoca a sí mismo');
 });
 

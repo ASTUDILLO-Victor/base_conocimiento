@@ -206,7 +206,7 @@ export function UserDetailPage({ params }) {
               id="revocar"
               open=${dialog === 'revoke'}
               title=${`¿Revocar a ${data.name}?`}
-              description=${`El token de ${data.name} deja de funcionar al instante. La ficha USR-${data.user} se conserva: figura como autora de lo que escribió.`}
+              description=${`El token de ${data.name} deja de funcionar al instante. La ficha USR-${data.user} queda archivada: sigue como autora de lo que escribió.`}
               confirmLabel="Revocar"
               tone="danger"
               busy=${revoke.busy}

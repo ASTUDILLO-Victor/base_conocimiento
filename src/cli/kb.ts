@@ -29,7 +29,7 @@ Uso:
   kb proyecto crear --codigo ERP --nombre <nombre> --descripcion <texto>
                     [--slug <slug>] [--tecnologias a,b] [--repos url1,url2] [--familia <f>]
   kb usuarios crear <usuario> --nombre <n> --email <e> --rol <lector|contribuidor|revisor|admin>
-                    [--proyectos ERP,ASM|*] [--dias 180]
+                    --proyectos <ERP,ASM|*> [--dias 180]
   kb usuarios renovar <usuario> [--dias 180]          token nuevo; el anterior deja de funcionar
   kb usuarios listar | kb usuarios revocar <usuario>
   kb modulo crear --proyecto ERP --codigo AFI --titulo <título> [--descripcion <texto>]
@@ -272,7 +272,7 @@ async function main(): Promise<number> {
         name: values.nombre ?? argument,
         email: values.email ?? `${argument}@localhost`,
         role: values.rol,
-        projects: values.proyectos ? list(values.proyectos) : ['*'],
+        projects: list(values.proyectos),
         validDays: Number(values.dias ?? 180),
       };
       // Nobody can vouch for the first administrator yet: it registers itself.
@@ -305,7 +305,7 @@ async function main(): Promise<number> {
       return 0;
     }
     await service.revokeUser(operator, argument);
-    console.log(`Usuario ${argument} revocado`);
+    console.log(`Usuario ${argument} revocado; su ficha USR-${argument} queda archivada`);
     return 0;
   }
 

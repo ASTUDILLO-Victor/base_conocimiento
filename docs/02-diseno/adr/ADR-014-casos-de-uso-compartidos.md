@@ -62,7 +62,8 @@ se saltaría la auditoría, como la CLI.
    código con el mensaje del servidor como detalle.
 8. **Usuarios en el mismo núcleo** (`users.ts`, solo admin): crear, editar, renovar el token y
    revocar se auditan. Al crear un usuario o cambiar su nombre o su rol se escribe su ficha
-   `USR-<usuario>` en el vault; al revocarlo, la ficha se conserva. El token no llega a la auditoría.
+   `USR-<usuario>` en el vault; al revocarlo, la ficha se conserva con `estado: archivado` y vuelve a
+   `vigente` si se lo crea de nuevo. El token no llega a la auditoría.
 
 Quedan fuera del servicio, a propósito: `kb init` (todavía no hay vault; usa `vault-init.ts` con sus
 propios puertos), la identificación en cada canal (token en HTTP, `--usuario` en stdio) y

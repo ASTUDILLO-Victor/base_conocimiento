@@ -245,11 +245,12 @@ export interface VaultWrite {
   before?: string | Uint8Array;
 }
 
-/** Who a USR profile describes. */
+/** Who a USR profile describes; `active: false` is a revoked user, whose note stays archived. */
 export interface ProfileSubject {
   user: string;
   name: string;
   role: Role;
+  active?: boolean;
 }
 
 export function profilePath(user: string): string {
@@ -264,6 +265,7 @@ export function contributionsPath(user: string): string {
 export function profileFiles(ctx: ServiceContext, author: Actor, subject: ProfileSubject): Array<{ path: string; raw: string }> {
   const frontmatter: Frontmatter = {
     ...baseFrontmatter(ctx, author, 'usuario', `USR-${subject.user}`, subject.name, undefined, 'humano'),
+    estado: subject.active === false ? 'archivado' : 'vigente',
     usuario: subject.user,
     nombre: subject.name,
     rol: subject.role,

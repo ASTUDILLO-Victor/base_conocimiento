@@ -62,7 +62,9 @@ export function needsFirstAdmin(users: Pick<UserStore, 'list'>): boolean {
 /** The administrator running the command, as the actor of its operations. */
 export function cliOperator(users: Pick<UserStore, 'list'>, sources: IdentitySources): Actor {
   if (needsFirstAdmin(users)) {
-    throw new Error('Todavía no hay ningún administrador. Cree el primero con "kb usuarios crear <usuario> --rol admin --nombre <nombre> --email <correo>".');
+    throw new Error(
+      'Todavía no hay ningún administrador. Cree el primero con "kb usuarios crear <usuario> --rol admin --nombre <nombre> --email <correo> --proyectos *".',
+    );
   }
   const claim = claimedUser(sources);
   if (!claim) throw new Error(`No se pudo saber quién ejecuta el comando. ${HOW_TO_CHOOSE}`);

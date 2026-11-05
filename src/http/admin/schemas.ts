@@ -35,7 +35,7 @@ export const newUserBody = z.object({
   nombre: z.string().max(120),
   email: z.string().max(200),
   rol: z.enum(ROLES),
-  proyectos: z.array(z.string().max(8)).max(50).default(['*']),
+  proyectos: z.array(z.string().max(8)).min(1).max(50),
   dias: days.default(180),
 });
 

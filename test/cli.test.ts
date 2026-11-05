@@ -105,7 +105,11 @@ test('sin administradores solo se crea el primero, que se registra a sí mismo; 
   assert.equal(before.code, 1);
   assert.match(before.stderr, /Todavía no hay ningún administrador/);
 
-  const first = await kb(['usuarios', 'crear', 'jefa', '--rol', 'admin', '--nombre', 'Jefa de Sistemas', '--email', 'jefa@test.local']);
+  const noProjects = await kb(['usuarios', 'crear', 'jefa', '--rol', 'admin', '--nombre', 'Jefa de Sistemas', '--email', 'jefa@test.local']);
+  assert.equal(noProjects.code, 1);
+  assert.match(noProjects.stderr, /Indique al menos un proyecto, o \* para todos/);
+
+  const first = await kb(['usuarios', 'crear', 'jefa', '--rol', 'admin', '--nombre', 'Jefa de Sistemas', '--email', 'jefa@test.local', '--proyectos', '*']);
   assert.equal(first.code, 0, first.stderr);
   const token = /kb_[\w-]{43}/.exec(first.stdout)?.[0];
   assert.ok(token, first.stdout);
@@ -159,7 +163,14 @@ test('la CLI nunca adivina quién la usa: un nombre desconocido, revocado o sin 
   assert.match(listed.stdout, /ana/);
   assert.match(listed.stdout, /jefa/);
 
-  assert.equal((await kb(['usuarios', 'revocar', 'ana'], JEFA)).code, 0);
+  assert.equal(await git('rev-parse', 'HEAD'), head, 'ningún comando rechazado escribió en el vault');
+
+  const revocation = await kb(['usuarios', 'revocar', 'ana'], JEFA);
+  assert.equal(revocation.code, 0, revocation.stderr);
+  assert.match(revocation.stdout, /Usuario ana revocado; su ficha USR-ana queda archivada/);
+  assert.match(await readFile(path.join(vaultDir, '_Usuarios', 'ana', 'USR-ana.md'), 'utf8'), /^estado: archivado$/m);
+  const archived = await git('rev-parse', 'HEAD');
+  assert.notEqual(archived, head, 'revocar archiva la ficha en un commit');
   const revoked = await kb(['usuarios', 'listar'], { KB_USER: 'ana' });
   assert.equal(revoked.code, 1);
   assert.match(revoked.stderr, /"ana", tomado de la variable KB_USER, está revocado/);
@@ -167,7 +178,7 @@ test('la CLI nunca adivina quién la usa: un nombre desconocido, revocado o sin 
   assert.equal(self.code, 1);
   assert.match(self.stderr, /^\[FORBIDDEN\] Un administrador no puede revocar su propio usuario/m);
 
-  assert.equal(await git('rev-parse', 'HEAD'), head, 'ningún comando rechazado escribió en el vault');
+  assert.equal(await git('rev-parse', 'HEAD'), archived, 'un comando rechazado después tampoco escribió');
 });
 
 test('validar sale con 0 si el vault está sano y con 1 si una edición manual deja un enlace roto', async () => {

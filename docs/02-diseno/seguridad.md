@@ -24,7 +24,8 @@ Los desarrolladores **no tienen acceso al sistema de archivos del servidor**: su
 ## 2. Roles y matriz de permisos
 
 Los roles se definen por usuario en la configuración de `kb-mcp` (fuera del vault), junto con los
-proyectos permitidos (`*` = todos).
+proyectos permitidos (`*` = todos; una lista vacía no abre ninguno, y cada código debe ser un proyecto
+registrado).
 
 | Operación | Lector | Contribuidor | Revisor | Admin |
 |---|---|---|---|---|

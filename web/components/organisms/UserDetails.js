@@ -17,8 +17,8 @@ export function UserDetails({ user, self }) {
   let note = null;
   if (!user.active) {
     note = html`<p class="kb-muted">
-      Este usuario está revocado y su token no funciona. Para darle acceso otra vez, <${Link} to="/usuarios/nuevo">créelo de nuevo<//> con el mismo
-      usuario: recibe un token nuevo.
+      Este usuario está revocado y su token no funciona; su ficha en el vault queda archivada y sigue como autora de lo que escribió. Para darle
+      acceso otra vez, <${Link} to="/usuarios/nuevo">créelo de nuevo<//> con el mismo usuario: recibe un token nuevo y la ficha vuelve a estar vigente.
     </p>`;
   } else if (self) {
     note = html`<p class="kb-muted">Es su propio usuario: no puede revocarlo ni quitarse el rol de administrador. Si renueva el token, el panel sigue con el nuevo.</p>`;

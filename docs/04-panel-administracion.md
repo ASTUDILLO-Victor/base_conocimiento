@@ -108,7 +108,10 @@ Son del servicio, salvo la última (Usuarios); el panel adelanta algunas para av
   `kb doc registrar`; el panel los revisa antes de enviar el archivo y propone el mismo título.
 - **Usuarios**: el servicio impide que un administrador se quite el rol `admin` o revoque su propio
   usuario. Además, solo el panel (la API lo acepta) impide adelantar el vencimiento del propio token,
-  porque el panel dejaría de funcionar antes de lo previsto; para cambiarlo, se renueva.
+  porque el panel dejaría de funcionar antes de lo previsto; para cambiarlo, se renueva. La lista de
+  proyectos nunca queda vacía (`*` = todos) y cada código debe ser un proyecto registrado: el servicio
+  marca el campo `proyectos`. Al revocar, la ficha `USR-` pasa a `estado: archivado` y vuelve a
+  `vigente` si se crea al usuario de nuevo.
 
 ## 5. API `/api/admin`
 
@@ -144,7 +147,7 @@ Las listas de una query van separadas por comas (`tipo=fix,modulo`); `limit` y `
 |---|---|
 | Sesión y vault | `GET /me` · `GET /config` (límites, formatos, roles, tipos, secciones) · `GET /status` · `GET /health` (el informe de `kb validar`) · `POST /vault/sync` · `POST /vault/reload` |
 | Auditoría | `GET /audit/verify` · `GET /audit/months` · `GET /audit/events?month=AAAA-MM&user&tool&result&limit&cursor` |
-| Usuarios | `GET /users` · `POST /users` → 201 `{ usuario, token }` · `GET /users/:user` · `PATCH /users/:user` (`nombre`, `email`, `rol`, `proyectos`, `vence`) · `POST /users/:user/renew` `{ dias }` → `{ usuario, token }` · `DELETE /users/:user` (revoca; la ficha `USR-` queda) |
+| Usuarios | `GET /users` · `POST /users` → 201 `{ usuario, token }` · `GET /users/:user` · `PATCH /users/:user` (`nombre`, `email`, `rol`, `proyectos`, `vence`) · `POST /users/:user/renew` `{ dias }` → `{ usuario, token }` · `DELETE /users/:user` (revoca; la ficha `USR-` queda archivada) |
 | Proyectos y módulos | `GET /projects` · `POST /projects` → 201 · `GET /projects/:codigo` · `GET /projects/:codigo/modules` · `POST /projects/:codigo/modules` (`codigo`, `titulo`, `descripcion`) → 201 · `GET /projects/:codigo/history?since&autor&limit` (los commits de la carpeta del proyecto, sin diff) |
 | Documentos | `GET /documents?project&modulo&limit&cursor` · `POST /documents?project&fileName&modulo&titulo&resumen&version&fecha_documento` → 201 · `POST /documents/:id/versions?fileName&version&notas` · `GET /documents/:id` · `GET /documents/:id/archivo` (descarga como adjunto; `X-Kb-Integro: true` si el sha256 coincide con la ficha) |
 | Entradas | `GET /entries?project&tipo&modulo&estado&verificacion&actualizado_desde&limit&cursor` · `GET /entries/search?q&…` · `POST /entries` → 201 (el cuerpo de `create_entry`) · `GET /entries/:id?section` · `PATCH /entries/:id` `{ expected_version, operaciones[], motivo? }` · `GET /entries/:id/related?depth` · `GET /entries/:id/history?since&autor&limit&from&to` · `POST /entries/:id/restore` `{ commit, expected_version, motivo }` · `POST /entries/:id/validate` |
@@ -233,7 +236,7 @@ Después, crear el administrador de prueba (su token se muestra una sola vez) y 
 en esa misma ventana:
 
 ```powershell
-node src/cli/kb.ts usuarios crear prueba --config "$humo\config" --nombre "Administrador de prueba" --email prueba@localhost --rol admin --dias 1
+node src/cli/kb.ts usuarios crear prueba --config "$humo\config" --nombre "Administrador de prueba" --email prueba@localhost --rol admin --proyectos * --dias 1
 node src/cli/kb.ts serve --config "$humo\config"
 ```
 

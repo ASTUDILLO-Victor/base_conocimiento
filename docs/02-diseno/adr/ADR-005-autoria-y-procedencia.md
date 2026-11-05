@@ -85,6 +85,8 @@ declarar el `origen` de lo que creaba, por ejemplo `humano` para un texto que ha
   el historial y la auditoría se cruzan por `request_id`.
 - (+) Lo que escribió un agente se distingue de lo que escribió una persona, diga lo que diga el agente.
 - (+) Contribuciones por usuario consultables (`get_change_history`, vista `Contribuciones.md`).
+- (+) La ficha de un usuario revocado queda con `estado: archivado` y sigue siendo la autora de lo que
+  escribió; vuelve a `vigente` si se lo crea de nuevo.
 - (−) En la CLI, quien tiene acceso al servidor puede actuar con el nombre de otro administrador. Se
   mitiga con una cuenta del sistema operativo por administrador.
 - (−) Las ediciones manuales quedan a nombre del servidor, no de una persona: si varias personas

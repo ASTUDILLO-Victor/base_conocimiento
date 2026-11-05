@@ -29,7 +29,7 @@ node src/cli/kb.ts init --vault C:\kb\BaseConocimiento --config C:\kb\config
 
 # 3. Primer administrador, con el mismo nombre que su cuenta del sistema (el token se muestra UNA sola vez)
 node src/cli/kb.ts usuarios crear mlopez --config C:\kb\config --nombre "Nombre Apellido" `
-  --email mlopez@empresa --rol admin --dias 180
+  --email mlopez@empresa --rol admin --proyectos * --dias 180
 
 # 4. Primer proyecto
 node src/cli/kb.ts proyecto crear --config C:\kb\config --codigo ERP --nombre muranov2_erp `

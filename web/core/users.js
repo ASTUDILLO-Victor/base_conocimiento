@@ -29,13 +29,13 @@ export const MAX_DAYS = 3650;
 export const RESERVED_USER_NAMES = new Set(['servidor', 'administrador', 'desconocido', 'scheduler', 'nuevo']);
 
 /**
- * The values of the form: empty for a new user (every project and 180 days, as the CLI does; the role
- * has no default, it is chosen), or those of `user` to edit it.
+ * The values of the form: empty for a new user (180 days, as the CLI does; the role and the projects
+ * have no default, they are chosen), or those of `user` to edit it.
  * @param {PanelUser} [user]
  * @returns {UserValues}
  */
 export function userValues(user) {
-  if (!user) return { usuario: '', nombre: '', email: '', rol: '', todos: true, proyectos: [], dias: '180', vence: '' };
+  if (!user) return { usuario: '', nombre: '', email: '', rol: '', todos: false, proyectos: [], dias: '180', vence: '' };
   const todos = user.projects.includes('*');
   return {
     usuario: user.user,

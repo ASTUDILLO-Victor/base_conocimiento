@@ -36,7 +36,7 @@ Todos los comandos se escriben en **PowerShell** (menú Inicio → escribir `Pow
 4. Crear el usuario administrador. Es el primero, así que se crea sin identidad. Desde ahí, la CLI
    ejecuta cada comando como `vastudillo`, porque coincide con la cuenta de Windows:
    ```powershell
-   node src/cli/kb.ts usuarios crear vastudillo --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --nombre "Victor Astudillo" --email vastudillo@viamatica.com --rol admin --dias 180
+   node src/cli/kb.ts usuarios crear vastudillo --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor --nombre "Victor Astudillo" --email vastudillo@viamatica.com --rol admin --proyectos * --dias 180
    ```
    La pantalla muestra el token una sola vez: guardarlo como indica la Parte 2.3.
 5. Crear el proyecto:

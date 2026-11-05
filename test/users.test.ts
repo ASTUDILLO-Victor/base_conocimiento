@@ -4,6 +4,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
+import { canAccessProject } from '../src/access/roles.ts';
 import { UserStore, type NewUser } from '../src/access/users.ts';
 import { firstAdmin } from '../src/cli/identity.ts';
 import { contentVersion } from '../src/vault/repository.ts';
@@ -72,7 +73,7 @@ test('crear un usuario devuelve su token una sola vez, crea su ficha con el admi
 });
 
 test('no se crea un usuario activo dos veces; los datos inválidos y los roles sin permiso se rechazan', async () => {
-  const valid: NewUser = { user: 'beto', name: 'Beto Ruiz', email: 'beto@test.local', role: 'lector', projects: [], validDays: 30 };
+  const valid: NewUser = { user: 'beto', name: 'Beto Ruiz', email: 'beto@test.local', role: 'lector', projects: ['*'], validDays: 30 };
   await assert.rejects(fx.service.createUser(ADMIN, { ...valid, user: 'ana' }), { code: 'POSSIBLE_DUPLICATE' });
   await assert.rejects(fx.service.createUser(actor('rev1', 'revisor'), valid), { code: 'FORBIDDEN' });
   const wrongs = [
@@ -85,6 +86,8 @@ test('no se crea un usuario activo dos veces; los datos inválidos y los roles s
     { email: 'beto' },
     { role: 'superusuario' },
     { projects: ['ERP-1'] },
+    { projects: [] },
+    { projects: ['ASM'] },
     { validDays: 0 },
     { validDays: 1.5 },
   ];
@@ -97,6 +100,16 @@ test('no se crea un usuario activo dos veces; los datos inválidos y los roles s
     'un nombre del sistema se rechaza nombrando el campo',
   );
   await assert.rejects(fx.users.create({ ...valid, user: 'administrador' }), /reservado por el sistema/, 'el store lo rechaza aunque no pase por el servicio');
+  await assert.rejects(
+    fx.service.createUser(ADMIN, { ...valid, projects: [] }),
+    { code: 'INVALID_ARGUMENT', details: { problemas: [{ campo: 'proyectos', mensaje: 'Elija al menos un proyecto, o * para todos.' }] } },
+    'sin proyectos no hay acceso a nada: se rechaza nombrando el campo',
+  );
+  await assert.rejects(
+    fx.service.createUser(ADMIN, { ...valid, projects: ['ASM'] }),
+    { code: 'INVALID_ARGUMENT', details: { problemas: [{ campo: 'proyectos', mensaje: 'No hay un proyecto ASM.' }] } },
+    'un proyecto que no está en el vault se rechaza nombrando el campo',
+  );
   assert.equal(
     fx.users.list().some((user) => user.user === 'beto'),
     false,
@@ -114,9 +127,9 @@ test('editar nombre y rol actualiza usuarios.json y la ficha; un cambio que no t
   assert.equal(await lastOperation('USR-ana'), 'editar-usuario');
 
   const head = await fx.git.head();
-  const changed = await fx.service.updateUser(ADMIN, 'ana', { email: 'ana.perez@test.local', projects: ['ERP', 'asm'], expires: '2027-01-31' });
+  const changed = await fx.service.updateUser(ADMIN, 'ana', { email: 'ana.perez@test.local', projects: ['erp'], expires: '2027-01-31' });
   assert.equal(changed.email, 'ana.perez@test.local');
-  assert.deepEqual(changed.projects, ['ERP', 'ASM']);
+  assert.deepEqual(changed.projects, ['ERP']);
   assert.equal(changed.expires, '2027-01-31T00:00:00.000Z');
   assert.equal(await fx.git.head(), head);
   const line = await lastAudit();
@@ -125,6 +138,9 @@ test('editar nombre y rol actualiza usuarios.json y la ficha; un cambio que no t
 
   await assert.rejects(fx.service.updateUser(ADMIN, 'ana', {}), { code: 'INVALID_ARGUMENT' });
   await assert.rejects(fx.service.updateUser(ADMIN, 'ana', { expires: 'el mes que viene' }), { code: 'INVALID_ARGUMENT' });
+  await assert.rejects(fx.service.updateUser(ADMIN, 'ana', { projects: [] }), { code: 'INVALID_ARGUMENT' }, 'editar tampoco deja sin proyectos');
+  await assert.rejects(fx.service.updateUser(ADMIN, 'ana', { projects: ['ASM'] }), { code: 'INVALID_ARGUMENT' }, 'ni da un proyecto que no existe');
+  assert.deepEqual((await fx.service.getUser(ADMIN, 'ana')).projects, ['ERP']);
   await assert.rejects(fx.service.updateUser(ADMIN, 'nadie', { name: 'Nadie Nunca' }), { code: 'NOT_FOUND' });
 });
 
@@ -142,7 +158,7 @@ test('renovar entrega un token nuevo y el anterior deja de servir', async () => 
 });
 
 test('un administrador no puede revocarse ni quitarse el rol, pero sí cambiar su nombre', async () => {
-  await fx.service.createUser(ADMIN, { user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: [], validDays: 30 });
+  await fx.service.createUser(ADMIN, { user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 });
   const me = actor('jefa', 'admin');
   await assert.rejects(fx.service.revokeUser(me, 'jefa'), { code: 'FORBIDDEN' });
   await assert.rejects(fx.service.updateUser(me, 'jefa', { role: 'revisor' }), { code: 'FORBIDDEN' });
@@ -151,12 +167,21 @@ test('un administrador no puede revocarse ni quitarse el rol, pero sí cambiar s
   assert.equal((await fx.service.get(ADMIN, { id: 'USR-jefa' })).frontmatter['actualizado_por'], '[[USR-jefa]]');
 });
 
-test('revocar corta el acceso y deja la ficha; un revocado se puede volver a crear con la misma ficha', async () => {
+test('revocar corta el acceso y archiva la ficha; un revocado se puede volver a crear y su ficha vuelve a estar vigente', async () => {
   const revoked = await fx.service.revokeUser(ADMIN, 'ana');
   assert.equal(revoked.active, false);
   assert.equal(fx.users.verify(tokens['ana']!), undefined);
-  assert.equal((await fx.service.get(ADMIN, { id: 'USR-ana' })).frontmatter['usuario'], 'ana');
-  assert.equal((await lastAudit())['tool'], 'revocar_usuario');
+  const archived = await fx.service.get(ADMIN, { id: 'USR-ana' });
+  assert.deepEqual(
+    [archived.frontmatter['usuario'], archived.frontmatter['estado'], archived.frontmatter['actualizado_por']],
+    ['ana', 'archivado', '[[USR-admin]]'],
+    'la ficha queda, archivada',
+  );
+  assert.equal(await lastOperation('USR-ana'), 'revocar-usuario');
+  const line = await lastAudit();
+  assert.deepEqual([line['tool'], line['ids'], line['commit']], ['revocar_usuario', ['USR-ana'], await fx.git.head()]);
+  const { stdout: subject } = await run('git', ['log', '-1', '--format=%s'], { cwd: fx.config.vaultDir, windowsHide: true });
+  assert.equal(subject.trim(), 'kb(usuario): USR-ana revocado');
   await assert.rejects(fx.service.revokeUser(ADMIN, 'ana'), { code: 'NOT_FOUND' });
   await assert.rejects(fx.service.renewToken(ADMIN, 'ana', 30), { code: 'NOT_FOUND' });
   assert.equal((await fx.service.getUser(ADMIN, 'ana')).active, false);
@@ -179,13 +204,15 @@ test('revocar corta el acceso y deja la ficha; un revocado se puede volver a cre
   });
   assert.equal(again.usuario.active, true);
   assert.equal(fx.users.verify(again.token)?.user, 'ana');
-  assert.equal(await fx.git.head(), head, 'la ficha ya tenía ese nombre y rol: no hay commit');
+  assert.notEqual(await fx.git.head(), head, 'la ficha vuelve a estar vigente: hay commit');
+  assert.equal((await fx.service.get(ADMIN, { id: 'USR-ana' })).frontmatter['estado'], 'vigente');
+  assert.equal(await lastOperation('USR-ana'), 'crear-usuario');
 });
 
 test('si falla el commit de la ficha, el usuario no se crea y basta con reintentar', async () => {
   const git = unreliableGit(fx.git);
   const service = await openService(fx, { git });
-  const input: NewUser = { user: 'caro', name: 'Carolina Vera', email: 'caro@test.local', role: 'lector', projects: [], validDays: 30 };
+  const input: NewUser = { user: 'caro', name: 'Carolina Vera', email: 'caro@test.local', role: 'lector', projects: ['*'], validDays: 30 };
 
   git.failNextCommit = true;
   await assert.rejects(service.createUser(ADMIN, input), { code: 'WRITE_FAILED' });
@@ -205,7 +232,7 @@ test('el primer administrador se registra a sí mismo: su ficha se escribe una s
   const fresh = await createFixture();
   try {
     // The name arrives as typed on the command line; the service trims it.
-    const input: NewUser = { user: 'vastudillo', name: '  Victor Astudillo ', email: 'vastudillo@test.local', role: 'admin', projects: [], validDays: 30 };
+    const input: NewUser = { user: 'vastudillo', name: '  Victor Astudillo ', email: 'vastudillo@test.local', role: 'admin', projects: ['*'], validDays: 30 };
     const { usuario } = await fresh.service.createUser(firstAdmin(input), input);
     assert.equal(usuario.name, 'Victor Astudillo');
 
@@ -244,7 +271,7 @@ test('reparar la identidad acredita a un usuario registrado lo firmado con un no
       name: 'Victor Astudillo',
       email: 'vastudillo@test.local',
       role: 'admin',
-      projects: [],
+      projects: ['*'],
       validDays: 30,
     });
     const me = actor('vastudillo', 'admin');
@@ -356,6 +383,20 @@ test('un usuarios.json con registros ilegibles los conserva sin cargarlos, y uno
   await fx.users.refresh();
   assert.deepEqual(fx.users.problems(), []);
   assert.equal(fx.users.find('cata')?.name, 'Cata');
+});
+
+test('una lista de proyectos vacía que llega al store sin pasar por el servicio no abre ningún proyecto, y el store lo avisa', async () => {
+  const before = fx.users.warnings();
+  await fx.users.create({ user: 'nadie', name: 'Nadie Nunca', email: 'nadie@test.local', role: 'lector', projects: [], validDays: 1 });
+  assert.deepEqual(fx.users.find('nadie')?.projects, [], 'el store guarda la lista tal cual: vacía no es «todos»');
+  assert.equal(canAccessProject(UserStore.toActor(fx.users.find('nadie')!, true), 'ERP'), false);
+  assert.ok(
+    fx.users.warnings().some((warning) => warning.includes('1 usuario(s) activo(s) sin proyectos') && warning.endsWith(': nadie')),
+    fx.users.warnings().join('\n'),
+  );
+  assert.deepEqual((await fx.users.update('nadie', { projects: [] })).projects, [], 'editar tampoco la convierte en «todos»');
+  await fx.users.revoke('nadie');
+  assert.deepEqual(fx.users.warnings(), before, 'un revocado sin proyectos no es un aviso');
 });
 
 test('los tokens que vencen en menos de 14 días se listan con nombre, y el estado del vault los avisa', async () => {
