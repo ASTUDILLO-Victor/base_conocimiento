@@ -102,7 +102,7 @@ test('dos actualizaciones sobre la misma versión: la segunda recibe VERSION_CON
   assert.equal((current as { section?: string }).section, 'Probado en QA con 30 facturas rebotadas.');
 });
 
-test('borrar gran parte de una nota o verificarla sin ser revisor no está permitido', async () => {
+test('borrar gran parte de una nota, o verificarla sin ser revisor o siendo el agente de uno, no está permitido', async () => {
   const note = await fx.service.create(dev1, {
     project: 'ERP',
     tipo: 'conocimiento',
@@ -122,6 +122,15 @@ test('borrar gran parte de una nota o verificarla sin ser revisor no está permi
   await assert.rejects(
     fx.service.update(dev2, { id: note.id, expected_version: note.version, operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }] }),
     { code: 'FORBIDDEN' },
+  );
+  await assert.rejects(
+    fx.service.update(actor('rev1', 'revisor', 'all', true), {
+      id: note.id,
+      expected_version: note.version,
+      operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }],
+    }),
+    { code: 'FORBIDDEN', suggestion: 'revisar_como_persona' },
+    'el agente de un revisor tampoco verifica',
   );
   const verified = await fx.service.update(reviewer1, {
     id: note.id,

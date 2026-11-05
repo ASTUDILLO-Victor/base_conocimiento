@@ -98,7 +98,7 @@ fecha: 2026-10-28
 2. El desarrollador guarda el token en una variable de entorno de usuario o en el Administrador de credenciales de Windows.
 3. Registra el servidor en Claude Code (scope de usuario), con transporte HTTP y cabecera
    `Authorization: Bearer <token>`. No instala nada más.
-4. Permisos `ask` para `create_entry`, `update_entry`, `propose_change`, `review_proposal` y `restore_version`.
+4. Permisos `ask` para `create_entry`, `update_entry`, `propose_change` y `restore_version`.
 5. Regla en los `CLAUDE.md` de los repos (reemplaza las de Engram): consultar la KB antes de
    investigar y registrar lo resuelto al cerrar cada tarea.
 

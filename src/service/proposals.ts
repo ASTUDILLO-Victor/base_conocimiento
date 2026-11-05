@@ -17,6 +17,7 @@ import {
   now,
   parseStoredNote,
   projectOrThrow,
+  requirePerson,
   requireProject,
   requireRole,
   today,
@@ -152,10 +153,11 @@ async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: Pars
   return [{ path: target.path, raw: serializeNote(next.frontmatter, next.body), before: targetRaw }];
 }
 
-/** Approves or rejects a pending proposal; approving applies it in the same commit. Never by its own author. */
+/** Approves or rejects a pending proposal; approving applies it in the same commit. Never by its own author, never by an agent. */
 export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
   return trackOperation(ctx, actor, 'review_proposal', 'write', async () => {
     requireRole(actor, 'revisor');
+    requirePerson(actor);
     const proposal = entryOrThrow(ctx, actor, input.id);
     if (proposal.type !== 'propuesta') throw new KbError('INVALID_ARGUMENT', `${input.id} no es una propuesta`);
     if (proposal.frontmatter['estado_propuesta'] !== 'pendiente') throw new KbError('INVALID_ARGUMENT', 'La propuesta ya fue resuelta');

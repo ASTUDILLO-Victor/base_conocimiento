@@ -136,7 +136,7 @@ del sistema o páginas del panel: `kb usuarios crear` y el panel los rechazan.
    ```json
    {
      "permissions": {
-       "ask": ["mcp__kb__create_entry", "mcp__kb__update_entry", "mcp__kb__propose_change", "mcp__kb__review_proposal", "mcp__kb__restore_version"]
+       "ask": ["mcp__kb__create_entry", "mcp__kb__update_entry", "mcp__kb__propose_change", "mcp__kb__restore_version"]
      }
    }
    ```

@@ -35,7 +35,9 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
   acortar: 'Resuma el contenido o repártalo en varias secciones o entradas, y repita create_entry o update_entry.',
   cambiar_titulo: 'Repita create_entry con un título más corto o distinto.',
   reintentar: 'Repita la misma llamada (create_entry, update_entry…); si vuelve a fallar, avise al administrador.',
-  rechazar_y_proponer: 'Rechace esta propuesta con review_proposal y pida una nueva sobre la versión actual de la entrada.',
+  rechazar_y_proponer:
+    'Pida al revisor que rechace esta propuesta desde el panel de administración y haga una propuesta nueva con propose_change sobre la versión actual de la entrada.',
+  revisar_como_persona: 'Un agente no verifica ni aprueba: pida a la persona que lo haga en el panel de administración; para lo demás siga con update_entry.',
   proponer_mover: 'Use propose_change con tipo_cambio=mover y el módulo de destino en destino_modulo.',
   usar_relacion: 'Use la operación add_relation de update_entry, con el campo y el ID de destino en destino_id.',
 };

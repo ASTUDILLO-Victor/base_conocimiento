@@ -23,8 +23,8 @@ base se estanca; si nada se revisa, se degrada.
   `verificacion: pendiente`. La verificación es asíncrona (cola en Bases).
 - **Sensible → propuesta**: eliminar, renombrar o mover, quitar más del 20 % del cuerpo,
   reemplazarlo entero, contenido no `interna` o banderas de cumplimiento en `true`. Se crea una nota
-  `PRP-…` en `_Propuestas/` y un revisor la aprueba o rechaza con `review_proposal` (o el
-  administrador desde el servidor con `kb propuestas`).
+  `PRP-…` en `_Propuestas/` y un revisor la aprueba o rechaza en persona desde el panel de
+  administración (ADR-018; hasta el 2026-11-05 existía la herramienta MCP `review_proposal`).
 - Nunca vía MCP: `_Sistema/`, `.obsidian/`, la configuración del servidor ni la gestión de usuarios.
 - **Roles** (definidos en la configuración del servidor): lector, contribuidor, revisor y admin.
   Las herramientas se registran **por sesión según el rol**: un lector no ve las de escritura.

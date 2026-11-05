@@ -194,6 +194,30 @@ test('rechazar deja la entrada como estaba, registra la resolución y no se pued
   });
 });
 
+test('un agente que actúa por un revisor no aprueba ni rechaza: la propuesta sigue pendiente y nada se escribe', async () => {
+  const note = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Reintentos del servicio de correo',
+    secciones: { Descripción: 'Tres reintentos con espera exponencial.' },
+  });
+  const proposal = await fx.service.propose(dev, { id: note.id, tipo_cambio: 'eliminar', expected_version: note.version, motivo: 'Ya no aplica.' });
+  const head = await fx.git.head();
+  await assert.rejects(fx.service.review(actor('rev1', 'revisor', 'all', true), { id: proposal.id, decision: 'aprobar', comentario: 'Aprobada.' }), {
+    code: 'FORBIDDEN',
+    suggestion: 'revisar_como_persona',
+  });
+  await assert.rejects(
+    fx.service.review(actor('jefa', 'admin', 'all', true), { id: proposal.id, decision: 'rechazar', comentario: 'Rechazada.' }),
+    { code: 'FORBIDDEN' },
+    'tampoco el agente de un administrador',
+  );
+  assert.equal((await fx.service.get(dev, { id: proposal.id })).frontmatter['estado_propuesta'], 'pendiente');
+  assert.equal(await fx.git.head(), head);
+  const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'rechazar', comentario: 'Sigue vigente.' });
+  assert.equal(result.estado, 'rechazada', 'la misma persona, sin agente, sí revisa');
+});
+
 test('si la entrada cambió después de la propuesta, aprobarla da VERSION_CONFLICT y no escribe nada', async () => {
   const note = await fx.service.create(dev, {
     project: 'ERP',

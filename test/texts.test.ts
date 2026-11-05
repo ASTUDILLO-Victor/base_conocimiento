@@ -18,7 +18,6 @@ const TOOLS = [
   'create_entry',
   'update_entry',
   'propose_change',
-  'review_proposal',
   'audit_vault',
   'restore_version',
 ];

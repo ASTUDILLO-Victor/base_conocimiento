@@ -32,8 +32,8 @@ registrado).
 | Buscar, leer, ver relaciones e historial | ✔ | ✔ | ✔ | ✔ |
 | Crear entrada / completar secciones o campos / relacionar | — | ✔ publicación inmediata | ✔ | ✔ |
 | Proponer un cambio sensible | — | ✔ | ✔ | ✔ |
-| Aprobar o rechazar propuestas (no las propias) | — | — | ✔ | ✔ |
-| Marcar `verificado` | — | — | ✔ | ✔ |
+| Aprobar o rechazar propuestas (no las propias; en persona, desde el panel: nunca por MCP, ADR-018) | — | — | ✔ | ✔ |
+| Marcar `verificado` (en persona, desde el panel) | — | — | ✔ | ✔ |
 | Auditar el vault, restaurar versiones | — | — | — | ✔ (MCP o panel) |
 | Reasignar lo firmado con un nombre que nunca fue usuario (`kb reparar identidad`) | — | — | — | ✔ (CLI) |
 | Crear proyectos, cargar documentos en `doc/` | — | — | — | ✔ (CLI o panel) |
@@ -58,7 +58,7 @@ registrado).
 | E1 | Escalada de privilegios vía MCP | herramientas registradas por rol; usuarios, `_Sistema/` y la configuración fuera del MCP | bajo |
 | E2 | Acceso al panel de administración desde la red o con un token sin rol `admin` | apagado por defecto; encendido, un listener propio en loopback (por el puerto del MCP, 404); fuera de loopback exige TLS y una aprobación aparte (`kb serve` no arranca sin `tls`); cada ruta exige el token de un administrador activo (401 o 403); límite por dirección IP antes de mirar el token | bajo |
 | A1 | Prompt injection indirecta | descripciones de las herramientas, "ask" para escribir, lo sensible solo por propuesta; nada se ejecuta desde notas | medio |
-| A2 | Alucinación guardada como hecho | el servidor fija `origen: ia` en todo lo que crea un agente (las herramientas no aceptan `origen` y nadie lo cambia después); `verificacion: pendiente`; solo un revisor marca `verificado`; cola de revisión | medio |
+| A2 | Alucinación guardada como hecho | el servidor fija `origen: ia` en todo lo que crea un agente (las herramientas no aceptan `origen` y nadie lo cambia después); `verificacion: pendiente`; solo un revisor, en persona y nunca su agente (ADR-018), marca `verificado`; cola de revisión | medio |
 | A3 | Duplicación masiva | `POSSIBLE_DUPLICATE`, `audit_vault` de duplicados | bajo |
 | A4 | Contenido de una nota (por ejemplo, escrito por un agente) que se ejecuta en el navegador del administrador | el panel muestra el contenido como texto, nunca como HTML; CSP sin scripts en línea salvo el import map (por su hash), sin `unsafe-inline` ni conexiones a otros orígenes (`connect-src 'self'`); los documentos se descargan como adjunto, con `nosniff` | bajo |
 

@@ -24,6 +24,7 @@ import {
   now,
   parseStoredNote,
   projectOrThrow,
+  requirePerson,
   requireProject,
   requireRole,
   today,
@@ -571,6 +572,7 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
         }
         if (campo === 'verificacion') {
           requireRole(actor, 'revisor');
+          requirePerson(actor);
           if (valor === 'verificado') {
             frontmatter['verificado_por'] = userLink(actor);
             frontmatter['fecha_verificacion'] = today(ctx);

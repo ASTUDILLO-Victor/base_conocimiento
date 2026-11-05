@@ -102,6 +102,13 @@ export function requireRole(actor: Actor, minimum: Role): void {
   if (!hasRole(actor.role, minimum)) throw new KbError('FORBIDDEN', `Esta operación requiere el rol "${minimum}"`);
 }
 
+/** Verifying an entry and reviewing a proposal are acts of a person: an agent acting on a reviewer's behalf is refused (ADR-018). */
+export function requirePerson(actor: Actor): void {
+  if (actor.agent) {
+    throw new KbError('FORBIDDEN', 'Verificar y aprobar lo hace una persona, no un agente que actúa en su nombre', undefined, 'revisar_como_persona');
+  }
+}
+
 export function requireProject(actor: Actor, code: string | undefined): void {
   if (code !== undefined && !canAccessProject(actor, code)) {
     throw new KbError('FORBIDDEN', `Sin acceso al proyecto ${code}`, undefined, 'pedir_acceso');

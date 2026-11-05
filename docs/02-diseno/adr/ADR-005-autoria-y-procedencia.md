@@ -68,9 +68,9 @@ declarar el `origen` de lo que creaba, por ejemplo `humano` para un texto que ha
    - Lo migrado llevará `origen: migracion-engram` o `migracion-docs` y `creado_por: desconocido`
      (`mapeo-engram.md`): nunca se atribuye a una persona.
 5. **Verificación**: toda nota nace con `verificacion: pendiente`. Solo un revisor o un
-   administrador marca `verificado`, y queda en `verificado_por`.
-6. **Revisiones**: al aprobar o rechazar, `review_proposal` registra al revisor en el trailer
-   `KB-Aprobado-por` y en `revisado_por` de la propuesta.
+   administrador, en persona y nunca su agente (ADR-018), marca `verificado`, y queda en `verificado_por`.
+6. **Revisiones**: al aprobar o rechazar (en persona, desde el panel; ADR-018), el servicio registra
+   al revisor en el trailer `KB-Aprobado-por` y en `revisado_por` de la propuesta.
 7. **Ediciones manuales en el servidor** (Obsidian): el sondeo las confirma con el autor
    configurado en `manualAuthor` y la operación `manual`, y la auditoría las registra como
    `user: servidor`, `tool: edicion_manual`, `client: scheduler`.

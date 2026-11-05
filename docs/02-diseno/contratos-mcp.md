@@ -98,7 +98,7 @@ Salida de escritura: `id, ruta, version, commit, similar[]`.
 
 **Campos protegidos**: `id`, `tipo`, `proyecto`, `origen`, `creado`, `creado_por` y `engram_*` no
 cambian con `update_entry`; tampoco los que mantiene el servidor (`actualizado`, `actualizado_por`,
-`verificado_por`, `fecha_verificacion`, `aliases`) ni `opcion`. `verificacion: verificado` solo lo fija un revisor,
+`verificado_por`, `fecha_verificacion`, `aliases`) ni `opcion`. `verificacion: verificado` solo lo fija un revisor en persona (desde el panel, nunca por MCP: ADR-018),
 y el servidor escribe `verificado_por` y `fecha_verificacion`. Los campos que enlazan entradas no se
 escriben como texto libre con `set_field`: `titulo` va por propuesta de renombre y `modulo` por
 propuesta de mover (`proponer_mover`); `afecta`, `relacionados` y `reemplaza` aceptan solo una lista
@@ -116,9 +116,14 @@ usuario pueda verla) y queda en la forma canónica. Así se quita una relación:
 
 | Herramienta | Rol | Efecto |
 |---|---|---|
-| `review_proposal` | revisor | `id` de la propuesta, `decision` (aprobar, rechazar), `comentario`. Al aprobar, aplica el cambio con verificación de versión y commit (`KB-Aprobado-por`); al rechazar, cierra la propuesta. Un revisor no aprueba sus propias propuestas |
 | `audit_vault` | admin | sin parámetros → informe sin cambios: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos (incluye secretos), documentos sin ficha, sin archivo o alterados, problemas de carga, cola de verificación y propuestas pendientes (`estructura-vault.md` §9) |
 | `restore_version` | admin | `id`, `commit?`, `expected_version?`, `motivo` → restaura como **commit nuevo** (nunca reescribe historial). Entrada existente: `commit` y `expected_version` obligatorios (INVALID_ARGUMENT si faltan). Entrada **eliminada** (ya no está en el índice pero sí en el historial): se omite `expected_version`; sin `commit` vuelve la última versión antes del borrado, con `commit` la de ese commit; vuelve a su ruta original con el adjunto que se borró junto a ella; responde también `ruta` |
+
+La revisión de propuestas y la verificación de entradas son actos de una persona (ADR-018): no hay
+herramienta MCP para revisar, y `update_entry` con `verificacion` desde un agente responde `FORBIDDEN`
+con la sugerencia `revisar_como_persona`. Se revisa y se verifica desde el panel de administración,
+con los mismos casos de uso (al aprobar, el cambio se aplica con verificación de versión y commit
+`KB-Aprobado-por`; al rechazar, la propuesta se cierra; un revisor no aprueba sus propias propuestas).
 
 La gestión de usuarios y tokens **no** se expone por MCP: se hace con la CLI del servidor
 (`kb usuarios …`) o con el panel de administración, solo en loopback
@@ -165,7 +170,7 @@ de modificación de los archivos pendientes. Los commits de otro proceso (la CLI
 
 - **Claude Code**: servidor MCP `kb` por HTTP en el scope de usuario, con la cabecera
   `Authorization: Bearer <token>` (desde una variable de entorno) y permisos `ask` para
-  `create_entry`, `update_entry`, `propose_change`, `review_proposal` y `restore_version`.
+  `create_entry`, `update_entry`, `propose_change` y `restore_version`.
 - **Reglas para el agente**: las mismas en las instrucciones del servidor y en el bloque para el
   `CLAUDE.md` de cada repo (`RULES` en `src/mcp/texts.ts`): identificar el proyecto con `get_project` y
   la URL del repositorio, buscar con `search_knowledge` o `get_project` antes de investigar y registrar

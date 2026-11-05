@@ -59,6 +59,8 @@ export const SUGGESTIONS = [
   'cambiar_titulo',
   /** The write failed for a reason outside the content: retry, then tell the administrator. */
   'reintentar',
+  /** Verifying and approving are acts of a person, never of an agent acting for one: ask them to do it in the panel. */
+  'revisar_como_persona',
 ] as const;
 
 export type Suggestion = (typeof SUGGESTIONS)[number];

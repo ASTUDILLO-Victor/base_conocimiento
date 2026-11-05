@@ -105,16 +105,41 @@ test('al conectarse, el agente recibe la versión de package.json y las reglas d
   for (const rule of RULES) assert.ok(client.getInstructions()?.includes(rule), rule);
 });
 
-test('un revisor suma la revisión de propuestas y un administrador, además, auditar y restaurar por MCP', async () => {
+test('un revisor por MCP no revisa ni verifica (eso lo hace una persona); un administrador suma auditar y restaurar', async () => {
   const reviewer = await connect(
     await users.create({ user: 'rev1', name: 'Revisor Uno', email: 'rev1@test.local', role: 'revisor', projects: ['*'], validDays: 30 }),
   );
   const reviewerTools = (await reviewer.listTools()).tools.map((tool) => tool.name);
-  assert.ok(reviewerTools.includes('review_proposal'));
-  assert.ok(!reviewerTools.includes('audit_vault') && !reviewerTools.includes('restore_version'));
+  assert.ok(!reviewerTools.includes('review_proposal'), 'no hay herramienta MCP para revisar');
+  assert.ok(reviewerTools.includes('propose_change') && !reviewerTools.includes('audit_vault') && !reviewerTools.includes('restore_version'));
+  const created = payload(
+    await reviewer.callTool({
+      name: 'create_entry',
+      arguments: {
+        project: 'ERP',
+        repositorio: 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git',
+        tipo: 'conocimiento',
+        titulo: 'Reintentos del servicio de correo',
+        secciones: { Descripción: 'Tres reintentos con espera exponencial.' },
+      },
+    }),
+  );
+  assert.equal(created.ok, true, JSON.stringify(created.error));
+  const verify = payload(
+    await reviewer.callTool({
+      name: 'update_entry',
+      arguments: {
+        id: created.data.id,
+        expected_version: created.data.version,
+        operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }],
+      },
+    }),
+  );
+  assert.deepEqual([verify.error?.code, verify.error?.sugerencia], ['FORBIDDEN', 'revisar_como_persona']);
+  assert.match(verify.error?.pista ?? '', /panel de administración/);
 
   const admin = await connect(await users.create({ user: 'jefa', name: 'Jefa', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 }));
-  assert.equal((await admin.listTools()).tools.length, 13);
+  assert.equal((await admin.listTools()).tools.length, 12, 'sin review_proposal');
   const restoreSchema = (await admin.listTools()).tools.find((tool) => tool.name === 'restore_version')?.inputSchema as { required?: string[] };
   assert.deepEqual(restoreSchema.required?.sort(), ['id', 'motivo'], 'commit y expected_version son opcionales: una entrada eliminada no tiene versión actual');
   const report = payload(await admin.callTool({ name: 'audit_vault', arguments: {} }));

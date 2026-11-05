@@ -16,7 +16,6 @@ import {
   projectCode,
   proposeInput,
   restoreInput,
-  reviewInput,
   sectionContent,
   updateEntryInput,
 } from './schemas.ts';
@@ -216,7 +215,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       {
         title: 'Proponer cambio sensible',
         description:
-          'Propone un cambio que requiere revisión (eliminar, reemplazar el cuerpo, renombrar, mover de módulo u otro). Queda pendiente hasta que un revisor lo apruebe.',
+          'Propone un cambio que requiere revisión (eliminar, reemplazar el cuerpo, renombrar, mover de módulo u otro). Queda pendiente hasta que un revisor lo apruebe desde el panel de administración.',
         inputSchema: proposeInput,
         annotations: ADDITIVE,
       },
@@ -224,19 +223,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     );
   }
 
-  if (hasRole(actor.role, 'revisor')) {
-    server.registerTool(
-      'review_proposal',
-      {
-        title: 'Revisar propuesta',
-        description:
-          'Aprueba o rechaza una propuesta pendiente (PRP-…). Al aprobar, el cambio se aplica con verificación de versión. No se pueden revisar propuestas propias.',
-        inputSchema: reviewInput,
-        annotations: DESTRUCTIVE,
-      },
-      async (input) => execute(service, actor, () => service.review(actor, input)),
-    );
-  }
+  // Reviewing a proposal and verifying an entry are acts of a person (ADR-018): no tool exposes them to an agent.
 
   if (hasRole(actor.role, 'admin')) {
     server.registerTool(
