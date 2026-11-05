@@ -187,14 +187,16 @@ token queda en la pestaña (`sessionStorage`) y se borra con «Salir» o al cerr
 | Auditar el vault | `node src/cli/kb.ts validar --config C:\kb\config` (código 1 si hay problemas) |
 | Verificar la auditoría | `node src/cli/kb.ts auditoria verificar --config C:\kb\config` |
 | Probar un despliegue | `$env:KB_URL="https://kb.interno:8787/mcp"; $env:KB_TOKEN="kb_..."; node scripts/prueba-humo.ts ERP` |
-| Respaldo | `git -C C:\kb\BaseConocimiento bundle create D:\respaldos\kb-AAAAMMDD.bundle --all` + copia de `C:\kb\config` |
+| Respaldo (cifrado si existe `KB_RESPALDO_CLAVE`; a diario, por tarea programada) | `node src/cli/kb.ts respaldo D:\respaldos --conservar 30 --config C:\kb\config` |
+| Restaurar un respaldo en carpetas nuevas y compararlo con su manifiesto (simulacro mensual) | `node src/cli/kb.ts restaurar D:\respaldos\kb-respaldo-20261105-1300 --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config` |
 | Crear un módulo | `node src/cli/kb.ts modulo crear --config C:\kb\config --proyecto ERP --codigo AFI --titulo "Activos Fijos"` |
 | Agregar un documento | `node src/cli/kb.ts doc registrar "C:\docs\Plan de pruebas.xlsx" --config C:\kb\config --proyecto ERP --modulo AFI` |
 | Versión nueva de un documento | `node src/cli/kb.ts doc actualizar DOC-ERP-20261028-7K3Q "C:\docs\Plan de pruebas v2.xlsx" --config C:\kb\config --notas "Agrega casos de baja"` |
 
 Con el panel encendido, también se hacen desde ahí las tareas de usuarios, proyectos, módulos y
 documentos, la auditoría del vault (Salud) y la verificación de la cadena (Auditoría). Acreditar una
-identidad, probar un despliegue y el respaldo siguen en la línea de comandos.
+identidad, probar un despliegue, respaldar y restaurar siguen en la línea de comandos (la clave de
+cifrado, la tarea programada y el simulacro: guía, Parte 8).
 
 ## Documentos (`doc/`)
 

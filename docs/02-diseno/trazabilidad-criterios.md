@@ -27,7 +27,7 @@ fecha: 2026-10-28
 | 11 | Conflictos detectados sin sobrescritura | `expected_version` + mutex (ADR-008) | 4 | dos actualizaciones con la misma versión base → la segunda recibe `VERSION_CONFLICT` |
 | 12 | Operaciones peligrosas restringidas + recuperación | sin borrado directo; propuesta + revisor; `restore_version` por commit nuevo | 4 | pruebas de rechazo; restauración verificada |
 | 13 | Instalación reproducible | runbooks de servidor, administrador y desarrollador | 3–5 | instalación desde cero siguiendo el runbook |
-| 14 | Respaldo, restauración y control de acceso probados | `git bundle` nocturno + simulacro; tokens y roles | 1 (Engram) / 5 | simulacro de Engram **hecho** (F1); simulacro del vault en F5 |
+| 14 | Respaldo, restauración y control de acceso probados | `kb respaldo` diario y cifrado + `kb restaurar` con comparación contra el manifiesto (guía, Parte 8); tokens y roles | 1 (Engram) / 5 | simulacro de Engram **hecho** (F1); simulacro del vault **hecho** el 2026-11-05: respaldo cifrado del servidor encendido, restaurado en carpeta aparte con las 13 comparaciones iguales, `kb validar` sin problemas, servidor levantado sobre la copia en el puerto 18787 y prueba de humo por MCP |
 
 ## 2. Requisitos de seguridad (§7)
 

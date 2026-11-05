@@ -108,12 +108,18 @@ OpenCode, si sigue en uso, se conecta igual.
 
 | Qué | Cómo | Frecuencia |
 |---|---|---|
-| Vault + historial | `git bundle create --all` + sha256 hacia la ubicación de respaldo | nocturna (tarea programada) |
-| Configuración de `kb-mcp` (usuarios, política) | copia cifrada | nocturna |
-| Auditoría | copia del JSONL + cabeza de la cadena de hash | nocturna |
-| Simulacro | restaurar el bundle en una carpeta limpia, `kb validar`, comparar conteos y levantar `kb-mcp` sobre la copia | mensual y antes del retiro de Engram |
+| Vault + historial | `kb respaldo <carpeta>`: `git bundle create --all` del vault, con su sha256 en `manifiesto.json` | diaria (tarea programada «KB respaldo», 13:00) |
+| Configuración de `kb-mcp` (`kb.config.json`, `usuarios.json`) | en el mismo respaldo; `tls/` no viaja (la clave privada se queda en el servidor) | diaria |
+| Auditoría | copia de los JSONL; la cadena se verifica sobre la copia y su cabeza queda en el manifiesto | diaria |
+| Cifrado | cada archivo como `<nombre>.enc`: `KBR1` · sal (16) · iv (12) · AES-256-GCM · etiqueta (16); clave scrypt(`KB_RESPALDO_CLAVE`, sal, N=2^15); una sal por respaldo, un iv por archivo. El manifiesto va en claro (conteos, hashes, rutas). La copia en claro se arma en una carpeta temporal: al destino, que puede estar sincronizado, nunca llega nada sin cifrar | siempre que la variable exista |
+| Simulacro | `kb restaurar <respaldo> --vault <nueva> --config <nueva>`: sha256 de cada archivo contra el manifiesto, clon del bundle sin remoto, comparación de commit, commits, entradas por tipo y auditoría (registros y cabeza); después `kb validar` y `kb serve` sobre la copia en otro puerto | mensual y antes del retiro de Engram |
+| Entrada eliminada | `restore_version` sin `expected_version`: vuelve del historial a su ruta original, con su adjunto | cuando haga falta |
 
-El servidor es un punto único: **el respaldo fuera del servidor es obligatorio**.
+El servidor es un punto único: **el respaldo fuera del servidor es obligatorio**. Destino de prueba:
+la carpeta `OneDrive\Respaldos-KB` del administrador; en el servidor real, la ubicación que defina TI
+(decisión 3 del [`README`](README.md)). La clave de cifrado vive en el gestor de contraseñas del
+administrador y en la variable de entorno de su cuenta: sin ella el respaldo no se abre. Pasos:
+[`../03-guia-instalacion-y-pruebas.md`](../03-guia-instalacion-y-pruebas.md), Parte 8.
 
 ## 7. Disponibilidad y mantenimiento
 

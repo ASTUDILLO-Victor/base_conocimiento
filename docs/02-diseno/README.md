@@ -39,7 +39,8 @@ fecha: 2026-10-28
 - **Administrador**: Obsidian y la CLI `kb` en el servidor y, si lo enciende, un panel web que solo
   responde en el propio servidor (ADR-015).
 - **Engram** se retira: conocimiento → vault vía MCP; memoria personal → memoria nativa de Claude Code.
-- **Respaldo** nocturno fuera del servidor (`git bundle` + configuración + auditoría).
+- **Respaldo** diario fuera del servidor con `kb respaldo` (bundle, configuración y auditoría, cifrados)
+  y simulacro mensual con `kb restaurar` (guía, Parte 8).
 
 ## 3. Decisiones
 
@@ -53,15 +54,19 @@ fecha: 2026-10-28
 | 6 | Confirmar que este requerimiento reemplaza al spec previo ("no reemplazar Engram") | propuesto: sí (ADR-011) |
 | 7 | Revisores (personas reales) | pendiente |
 
-## 4. Avance (2026-11-04)
+## 4. Avance (2026-11-05)
 
 **Hecho en esta máquina, que hace de servidor**:
+- Respaldo y restauración: `kb respaldo` (bundle, configuración y auditoría cifrados, con manifiesto) y
+  `kb restaurar` (verifica cada archivo y compara la copia con el manifiesto); `restore_version`
+  recupera una entrada eliminada; tarea programada diaria y simulacro mensual (guía, Parte 8).
 - `kb-mcp` v0.1.0: 13 herramientas MCP por rol; HTTP con token, límites por dirección IP y por usuario
   y `Host`/`Origin` verificados; stdio de desarrollo; auditoría encadenada con el mismo `request_id`
   que el commit; sondeo de ediciones manuales con período de calma.
 - CLI `kb`: `init`, `proyecto crear`, `modulo crear`, `doc registrar|actualizar`,
-  `usuarios crear|listar|revocar|renovar`, `reparar identidad`, `validar`, `serve`, `stdio` y
-  `auditoria verificar`. Cada comando corre como un administrador activo registrado (ADR-005).
+  `usuarios crear|listar|revocar|renovar`, `reparar identidad`, `validar`, `serve`, `stdio`,
+  `auditoria verificar`, `respaldo` y `restaurar`. Los que escriben en el vault corren como un
+  administrador activo registrado (ADR-005); respaldar y restaurar solo leen y no lo exigen.
 - La CLI, el MCP y el panel llaman a los mismos casos de uso (ADR-014).
 - Panel de administración (ADR-015): apagado por defecto y, encendido, solo en `127.0.0.1:8788`.
   Inicio, Proyectos y Módulos, Documentos, Entradas, Propuestas, Verificación, Usuarios, Auditoría y

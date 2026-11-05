@@ -299,6 +299,122 @@ Cuidados:
 
 ---
 
+## Parte 8. Respaldo y restauración
+
+El vault vive solo en el servidor. `kb respaldo` copia a una carpeta fuera de él, cifrado, todo lo que
+hace falta para volver a levantarlo en otra máquina; `kb restaurar` reconstruye una copia y comprueba
+que coincide con lo respaldado. Una tarea programada respalda a diario y un simulacro mensual prueba
+que el respaldo sirve. Qué lleva un respaldo y cómo se cifra:
+[`02-diseno/arquitectura-despliegue.md`](02-diseno/arquitectura-despliegue.md) §6.
+
+### 8.1 La clave de cifrado (una sola vez)
+
+1. Elegir una frase larga (veinte caracteres o más) y guardarla en el gestor de contraseñas. **Sin
+   esa clave el respaldo no se abre.** El simulacro mensual confirma que sigue a mano.
+2. Guardarla como variable de entorno del usuario de Windows, en una PowerShell sin elevar. `Read-Host`
+   la pide aparte, para que no quede en el historial de comandos:
+   ```powershell
+   [Environment]::SetEnvironmentVariable('KB_RESPALDO_CLAVE', (Read-Host 'Clave del respaldo'), 'User')
+   ```
+   Las ventanas nuevas la ven; las abiertas, no.
+3. Sin la variable, `kb respaldo` igual hace la copia, en claro, y avisa `respaldo sin cifrar`.
+
+### 8.2 Respaldar a mano
+
+Con el servidor encendido o apagado, en una ventana nueva de PowerShell:
+
+```powershell
+cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
+node src/cli/kb.ts respaldo C:\Users\vastudillo\OneDrive\Respaldos-KB --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor
+```
+
+Resultado esperado, en una línea:
+
+```text
+Respaldo en C:\Users\vastudillo\OneDrive\Respaldos-KB\kb-respaldo-20261105-1300: 40 commits (664f91df), 23 entradas, auditoría 44 registros (cabeza 6822facf), 4,6 MB, cifrado
+```
+
+Queda una carpeta `kb-respaldo-AAAAMMDD-HHMM` con `vault.bundle.enc` (todos los commits del vault),
+`config\kb.config.json.enc`, `config\usuarios.json.enc`, `auditoria\*.jsonl.enc` y `manifiesto.json`,
+que va en claro porque no tiene secretos: el commit, los conteos por tipo, el sha256 de cada archivo
+y la cabeza de la cadena de auditoría. La carpeta `tls\` no viaja: la clave privada se queda en el
+servidor y TI reemite el certificado. Las ediciones hechas en Obsidian sin confirmar no entran
+(aviso `editados a mano sin confirmar`): el bundle lleva solo commits. Con `--conservar 30` se borran
+los respaldos más viejos dejando 30; sin la opción no se borra nada.
+
+### 8.3 La tarea programada (todos los días a las 13:00)
+
+Una sola vez, en PowerShell sin elevar. La tarea corre con la cuenta del administrador mientras tiene
+la sesión abierta (esta PC se apaga de noche) y, si a las 13:00 estaba apagada, corre al volver a
+entrar. La salida va a `respaldo.log`, dentro de la carpeta de respaldos.
+
+```powershell
+$carpeta = 'C:\Users\vastudillo\OneDrive\Respaldos-KB'
+$accion = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c node src/cli/kb.ts respaldo $carpeta --conservar 30 --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor >> $carpeta\respaldo.log 2>&1" -WorkingDirectory 'C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp'
+$disparador = New-ScheduledTaskTrigger -Daily -At 13:00
+$ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+$cuenta = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive
+Register-ScheduledTask -TaskName 'KB respaldo' -Action $accion -Trigger $disparador -Settings $ajustes -Principal $cuenta
+```
+
+Comprobar que corrió (`LastTaskResult` igual a 0 es correcto):
+
+```powershell
+Get-ScheduledTaskInfo -TaskName 'KB respaldo' | Select-Object LastRunTime, LastTaskResult, NextRunTime
+```
+
+Probarla sin esperar a las 13:00: `Start-ScheduledTask -TaskName 'KB respaldo'`. Quitarla:
+`Unregister-ScheduledTask -TaskName 'KB respaldo' -Confirm:$false`. En el servidor real la tarea va
+con `-LogonType Password` o como servicio, porque nadie tiene la sesión abierta.
+
+### 8.4 Simulacro mensual: restaurar en una carpeta aparte y levantar el servidor sobre la copia
+
+1. Restaurar el respaldo más nuevo en carpetas nuevas. Nada se escribe sobre el vault en uso: si la
+   carpeta tiene algo, el comando se niega.
+   ```powershell
+   cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
+   $respaldo = Get-ChildItem C:\Users\vastudillo\OneDrive\Respaldos-KB -Directory -Filter 'kb-respaldo-*' | Sort-Object Name | Select-Object -Last 1
+   node src/cli/kb.ts restaurar $respaldo.FullName --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config
+   ```
+   Muestra una tabla esperado/encontrado (commit, commits, entradas por tipo, registros y cabeza de
+   la auditoría) y termina con `Restauración completa` (salida 0). `Restauración con DIFERENCIAS`
+   (salida 1) significa que el respaldo no coincide con su manifiesto: no usar esa copia, probar el
+   respaldo anterior y revisar el servidor. Si responde `El respaldo está cifrado: defina la variable
+   KB_RESPALDO_CLAVE`, la ventana no tiene la clave (8.1).
+2. Auditar la copia: `node src/cli/kb.ts validar --config C:\Temp\kb-simulacro\config` sale con 0.
+3. Levantar el servidor sobre la copia, en otro puerto y sin panel: en
+   `C:\Temp\kb-simulacro\config\kb.config.json` cambiar `"port": 8787` por `"port": 18787` y, dentro
+   de `admin`, `"enabled": true` por `"enabled": false`; después
+   `node src/cli/kb.ts serve --config C:\Temp\kb-simulacro\config`. Anuncia
+   `MCP escuchando en https://kb-murano.viamatica.com:18787/mcp`.
+4. Desde otra ventana, la prueba de humo contra la copia (el token del administrador sirve: los
+   usuarios viajan en el respaldo):
+   ```powershell
+   $env:KB_URL = 'https://kb-murano.viamatica.com:18787/mcp'
+   node scripts/prueba-humo.ts ERP
+   ```
+5. `Ctrl + C` en la ventana del servidor de la copia y borrar `C:\Temp\kb-simulacro`.
+6. Anotar la fecha y el resultado en el criterio 14 de
+   [`02-diseno/trazabilidad-criterios.md`](02-diseno/trazabilidad-criterios.md).
+
+### 8.5 Recuperar una entrada eliminada
+
+Una propuesta de eliminación aprobada borra el archivo con un commit: el contenido sigue en el
+historial del vault. Solo un administrador la trae de vuelta:
+
+- **Por Claude Code** (con el MCP `kb`): «Con la kb, muestre el historial de `FIX-ERP-20261104-2619`»
+  responde `eliminada: true`, el commit del borrado y `ultima_version`; después «Restaure
+  `FIX-ERP-20261104-2619`; motivo: …». Claude llama a `restore_version` sin `expected_version` y, sin
+  `commit`, vuelve la última versión antes del borrado, a su ruta original y con su adjunto si era un
+  documento. Con `commit`, vuelve la versión de ese commit.
+- **Por la API del panel**: `POST /api/admin/entries/<ID>/restore` con `{"motivo": "…"}`. La pantalla
+  Entradas no lista lo eliminado.
+
+Una entrada que existe sigue pidiendo `commit` y `expected_version`: en el panel, Entradas → la
+entrada → Historial → «Volver a esta versión».
+
+---
+
 ## Problemas comunes
 
 | Síntoma | Causa | Solución |
@@ -320,6 +436,11 @@ Cuidados:
 | Al levantar el servidor sale un error con la palabra `JSON` | Al editar `kb.config.json` faltó una coma, una comilla o una llave | Abrir el archivo (Parte 7.1, paso 2) y dejarlo igual al ejemplo del paso 3 |
 | Al levantar el servidor sale `kb.config.json: … clave desconocida` o `debe ser …` | Una clave mal escrita (p. ej. `alowedHosts`) o un valor del tipo equivocado. El servidor no ignora nada en silencio: una clave ignorada apagaría una protección sin aviso | Corregir la clave o el valor que nombra el mensaje. Las rutas relativas (`vaultDir`, `tls`) se toman desde la carpeta de la configuración, no desde donde se abrió la ventana |
 | Al levantar el servidor sale `usuarios.json no se puede leer` | El archivo de usuarios se editó a mano y quedó mal | Corregirlo. Si se rompe con el servidor encendido, los usuarios ya cargados siguen entrando y `/healthz` lo informa; un registro ilegible (p. ej. con `expires` que no es una fecha) se conserva en el archivo pero no autentica, y `kb usuarios listar` lo avisa |
+| `kb restaurar` responde `El respaldo está cifrado: defina la variable KB_RESPALDO_CLAVE` | La ventana no tiene la clave | Guardarla como variable del usuario (Parte 8.1) y abrir una ventana nueva |
+| `kb restaurar` responde `la clave no corresponde o el archivo fue alterado` | `KB_RESPALDO_CLAVE` es distinta de la usada al respaldar, o un archivo `.enc` cambió | Comprobar la clave en el gestor de contraseñas; probar con el respaldo anterior |
+| `kb restaurar` responde `el contenido no coincide con el manifiesto (sha256 distinto)` | Un archivo del respaldo se dañó o fue alterado después de hacerlo | No usar esa copia; probar el respaldo anterior y revisar el disco de destino |
+| La tarea `KB respaldo` no deja carpetas nuevas | La PC estaba apagada a las 13:00 y no volvió a encenderse ese día, o el comando falló | `Get-ScheduledTaskInfo -TaskName 'KB respaldo'`: `LastTaskResult` 0 es correcto; con otro valor, leer `respaldo.log` en la carpeta de respaldos y correr el comando a mano (Parte 8.2) |
+| Al abrir la copia restaurada con otro git sale `Filename too long` | Windows corta las rutas en 260 caracteres | En esa carpeta, `git config core.longpaths true` (`kb restaurar` ya lo deja puesto) |
 
 ---
 
