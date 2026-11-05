@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -223,6 +223,57 @@ test('respaldo copia el vault, la configuración y la auditoría a una carpeta c
   assert.deepEqual((await readdir(sealedFolder)).sort(), ['auditoria', 'config', 'manifiesto.json', 'vault.bundle.enc']);
   assert.deepEqual((await readdir(path.join(sealedFolder, 'config'))).sort(), ['kb.config.json.enc', 'usuarios.json.enc']);
   assert.equal((JSON.parse(await readFile(path.join(sealedFolder, 'manifiesto.json'), 'utf8')) as { cifrado: boolean }).cifrado, true);
+});
+
+test('restaurar reconstruye el vault y la configuración en carpetas nuevas, compara con el manifiesto y no necesita la configuración del servidor', async () => {
+  const destination = path.join(root, 'respaldos');
+  const withFile = async (file: string): Promise<string> => {
+    for (const name of await readdir(destination)) {
+      if (
+        await stat(path.join(destination, name, file)).then(
+          () => true,
+          () => false,
+        )
+      )
+        return path.join(destination, name);
+    }
+    return assert.fail(`no hay un respaldo con ${file}`);
+  };
+  const clear = await withFile('vault.bundle');
+  const sealed = await withFile('vault.bundle.enc');
+  const copy = path.join(root, 'restaurado');
+
+  const restored = await kb(['restaurar', clear, '--vault', path.join(copy, 'vault'), '--config', path.join(copy, 'config')], {
+    KB_CONFIG_DIR: path.join(root, 'no-existe'),
+  });
+  assert.equal(restored.code, 0, restored.stderr);
+  assert.match(restored.stdout, /^Restauración completa: \d+ commits \([0-9a-f]{8}\), \d+ entradas en .*; configuración en /m);
+  assert.match(restored.stdout, /auditoría: cabeza/);
+  assert.match(restored.stdout, /kb validar --config/);
+  assert.equal((await run('git', ['rev-parse', 'HEAD'], { cwd: path.join(copy, 'vault'), windowsHide: true })).stdout.trim(), await git('rev-parse', 'HEAD'));
+  const validated = await kb(['validar', '--config', path.join(copy, 'config')], JEFA);
+  assert.equal(validated.code, 0, validated.stderr);
+  assert.deepEqual(JSON.parse(validated.stdout).enlaces_rotos, [], 'la edición manual con el enlace roto no viajó: el respaldo lleva solo lo confirmado');
+
+  const occupied = await kb(['restaurar', clear, '--vault', path.join(copy, 'vault')]);
+  assert.equal(occupied.code, 1);
+  assert.match(occupied.stderr, /no está vacía/);
+
+  const locked = await kb(['restaurar', sealed, '--vault', path.join(root, 'r2')]);
+  assert.equal(locked.code, 1);
+  assert.match(locked.stderr, /está cifrado: defina la variable KB_RESPALDO_CLAVE/);
+  const opened = await kb(['restaurar', sealed, '--vault', path.join(root, 'r2')], { KB_RESPALDO_CLAVE: 'una clave larga de prueba' });
+  assert.equal(opened.code, 0, opened.stderr);
+  assert.match(opened.stdout, /^Restauración completa: /m);
+
+  const lying = path.join(root, 'otro-commit');
+  await cp(clear, lying, { recursive: true });
+  const manifestFile = path.join(lying, 'manifiesto.json');
+  await writeFile(manifestFile, (await readFile(manifestFile, 'utf8')).replace(/"commits": \d+/, '"commits": 999'));
+  const differs = await kb(['restaurar', lying, '--vault', path.join(root, 'r3')]);
+  assert.equal(differs.code, 1);
+  assert.match(differs.stdout, /^Restauración con DIFERENCIAS en commits: /m);
+  assert.match(differs.stdout, /999/);
 });
 
 test('auditoria verificar sale con 0 si la cadena está íntegra y con 1 si alguien altera una línea', async () => {

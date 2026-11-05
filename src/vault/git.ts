@@ -80,6 +80,22 @@ export class LocalGit {
   }
 
   /**
+   * A repository cloned from a bundle, left as `init()` leaves one: no remote (a bundle is not a place
+   * to push to), line endings untouched, and long paths allowed for whoever opens it without this
+   * wrapper. `dir` does not exist yet or holds nothing; its parent folder must exist.
+   */
+  static async cloneBundle(bundle: string, dir: string, env: NodeJS.ProcessEnv = {}): Promise<LocalGit> {
+    const target = path.resolve(dir);
+    // `clone -c` writes each setting into the new repository and already applies it to the first checkout:
+    // with a global autocrlf=true, a checkout before the setting would leave every file "modified".
+    const settings = ['core.longpaths=true', 'core.autocrlf=false', 'core.safecrlf=false'].flatMap((setting) => ['-c', setting]);
+    await new LocalGit(path.dirname(target), env).git(['clone', '--quiet', ...settings, bundle, target]);
+    const git = new LocalGit(target, env);
+    await git.git(['remote', 'remove', 'origin']);
+    return git;
+  }
+
+  /**
    * Whether the vault can take commits right now. A merge or rebase left half done, a folder git
    * considers another user's ("dubious ownership") or an `index.lock` of a git that died all make every
    * commit fail; a person has to fix them. A young `index.lock` is another git at work and is not reported.

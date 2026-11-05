@@ -1,13 +1,11 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { pipeline } from 'node:stream/promises';
 import { AuditLog } from '../access/audit.ts';
 import type { KbConfig } from '../config.ts';
 import { ID_PREFIX } from '../knowledge/types.ts';
 import { LocalGit } from '../vault/git.ts';
+import { exists, isInside, sha256Of } from './archivos.ts';
 import { BackupCipher, ENCRYPTED_SUFFIX } from './cifrado.ts';
 
 export const BUNDLE_FILE = 'vault.bundle';
@@ -71,27 +69,9 @@ export interface BackupResult {
 
 export class BackupError extends Error {}
 
-function isInside(folder: string, parent: string): boolean {
-  const relative = path.relative(path.resolve(parent), path.resolve(folder));
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-}
-
 function stamp(now: Date): string {
   const two = (value: number) => String(value).padStart(2, '0');
   return `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`;
-}
-
-async function exists(file: string): Promise<boolean> {
-  return stat(file).then(
-    () => true,
-    () => false,
-  );
-}
-
-async function sha256Of(file: string): Promise<string> {
-  const hash = createHash('sha256');
-  await pipeline(createReadStream(file), hash);
-  return hash.digest('hex');
 }
 
 async function packageVersion(): Promise<string> {

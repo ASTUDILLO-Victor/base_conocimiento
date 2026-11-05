@@ -117,8 +117,16 @@ test('bundle() produce un archivo del que git clona la misma historia; listTree(
     // `bundle verify` needs a repository to check the bundle's prerequisites against.
     await run('git', ['bundle', 'verify', bundle], { cwd: vault, windowsHide: true });
     const clone = path.join(root, 'clon');
-    await run('git', ['clone', '--quiet', '-c', 'core.longpaths=true', bundle, clone], { cwd: root, windowsHide: true });
-    const restored = new LocalGit(clone);
+    const restored = await LocalGit.cloneBundle(bundle, clone);
+    assert.equal(restored.dir, clone);
+    assert.equal((await run('git', ['remote'], { cwd: clone, windowsHide: true })).stdout.trim(), '', 'el clon no apunta al bundle como remoto');
+    for (const [key, value] of [
+      ['core.longpaths', 'true'],
+      ['core.autocrlf', 'false'],
+      ['core.safecrlf', 'false'],
+    ]) {
+      assert.equal((await run('git', ['config', key!], { cwd: clone, windowsHide: true })).stdout.trim(), value, key);
+    }
     assert.equal(await restored.head(), head);
     assert.deepEqual(await restored.listTree(), tree);
     assert.deepEqual(await restored.changedPaths(), [], 'lo editado sin commit no viaja en el bundle');

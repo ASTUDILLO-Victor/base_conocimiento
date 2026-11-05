@@ -7,6 +7,7 @@ import { isRole, type Actor } from '../access/roles.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
 import { PASSPHRASE_VARIABLE, passphraseFromEnvironment } from '../backup/cifrado.ts';
 import { createBackup } from '../backup/respaldo.ts';
+import { restoreBackup } from '../backup/restaurar.ts';
 import { defaultConfigDir, loadConfig, readConfigFile, resolveConfig, type KbConfig } from '../config.ts';
 import { panelExposureIssue } from '../http/app.ts';
 import { onShutdownSignal, startServer } from '../http/lifecycle.ts';
@@ -46,6 +47,10 @@ Uso:
   kb respaldo <carpeta> [--conservar <n>]            copia el vault (bundle git), la configuración y la
                                                      auditoría a una carpeta con fecha; --conservar deja
                                                      solo los <n> respaldos más nuevos
+  kb restaurar <respaldo> --vault <carpeta nueva> [--config <carpeta nueva>]
+                                                     reconstruye el vault (y la configuración) desde una
+                                                     carpeta kb-respaldo-… o un archivo .bundle, en carpetas
+                                                     vacías, y compara el resultado con el manifiesto
 
 Identidad: proyecto, modulo, doc, usuarios, reparar y validar se ejecutan como un administrador activo,
 tomado de --usuario <usuario>, de la variable KB_USER o de la cuenta del sistema operativo, en ese
@@ -153,6 +158,43 @@ async function main(): Promise<number> {
     await mkdir(configDir, { recursive: true });
     await writeFile(configFile, `${JSON.stringify(fileConfig, null, 2)}\n`, 'utf8');
     console.log(`Vault creado en ${vaultDir} (commit ${commit.slice(0, 8)}). Configuración: ${configFile}`);
+    return 0;
+  }
+
+  if (command === 'restaurar') {
+    // Before the configuration is read: a restore builds a copy somewhere else and never touches the server's own.
+    if (!subcommand || !values.vault)
+      throw new Error('Uso: kb restaurar <carpeta kb-respaldo-… o archivo .bundle> --vault <carpeta nueva> [--config <carpeta nueva>]');
+    const result = await restoreBackup({
+      source: subcommand,
+      vaultDir: values.vault,
+      ...(values.config ? { configDir: values.config } : {}),
+      passphrase: passphraseFromEnvironment(),
+    });
+    if (result.comparaciones.length) {
+      const short = (value: string) => (/^[0-9a-f]{40,64}$/.test(value) ? `${value.slice(0, 12)}…` : value);
+      console.table(
+        result.comparaciones.map(({ campo, esperado, encontrado, coincide }) => ({
+          campo,
+          esperado: short(esperado),
+          encontrado: short(encontrado),
+          coincide: coincide ? 'sí' : 'NO',
+        })),
+      );
+    }
+    const entries = Object.values(result.entradas).reduce((total, count) => total + count, 0);
+    const where = `${result.commits} commits (${result.commit.slice(0, 8)}), ${entries} entradas en ${result.vaultDir}${result.configDir ? `; configuración en ${result.configDir}` : ''}`;
+    if (!result.ok) {
+      const failed = result.comparaciones.filter((comparison) => !comparison.coincide).map((comparison) => comparison.campo);
+      console.log(`Restauración con DIFERENCIAS en ${failed.join(', ')}: ${where}. Revise el respaldo antes de usar la copia.`);
+      return 1;
+    }
+    console.log(`Restauración completa${result.manifest ? '' : ' (sin manifiesto: sin comparaciones)'}: ${where}`);
+    if (result.configDir) {
+      console.log(
+        `Después: "kb validar --config ${result.configDir}" y, para probar el servidor sobre la copia en otro puerto, "kb serve --config ${result.configDir}" con la variable KB_PORT (por ejemplo 18787).`,
+      );
+    }
     return 0;
   }
 
