@@ -77,7 +77,7 @@ Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb s
 
 | Sección | Dirección | Rol | Qué permite |
 |---|---|---|---|
-| Inicio | `#/` | admin | Seis indicadores (entradas, propuestas pendientes, pendientes de verificación, ediciones sin confirmar, notas que no cargaron y commit servido), un resumen de la salud, los datos de la sesión y los del servidor. «Sincronizar» confirma ya las ediciones hechas en Obsidian, sin esperar el período de calma; «Recargar» vuelve a leer el vault, como al reiniciar el servidor |
+| Inicio | `#/` | admin | Los problemas y avisos del servidor (los mismos que su consola), seis indicadores (entradas, propuestas pendientes, pendientes de verificación (lo que muestra la cola de Verificación), ediciones sin confirmar, notas que no cargaron y commit servido), «Trabajo pendiente» (los tokens que vencen en 14 días o menos, cada uno con su usuario para renovarlo, y los archivos editados sin confirmar), un resumen de la salud, los datos de la sesión y los del servidor. El estado se actualiza solo cada minuto mientras la pestaña está a la vista; «Actualizar» vuelve a pedir también la salud, que lee todos los adjuntos. «Sincronizar» confirma ya las ediciones hechas en Obsidian, sin esperar el período de calma; «Recargar» vuelve a leer el vault, como al reiniciar el servidor |
 | Proyectos | `#/proyectos` | admin | Lista y alta de proyectos. Cada proyecto tiene las pestañas Ficha («Editar la ficha»), Módulos («Nuevo módulo»), Documentos («Registrar documento») e Historial (los commits de su carpeta) |
 | Documentos | `#/documentos` | admin | Lista por proyecto y módulo, y «Registrar documento»: arrastrar o elegir el archivo, ver el progreso del envío y cancelarlo mientras viaja. En cada documento, «Descargar» y «Nueva versión» |
 | Entradas | `#/entradas` | revisor | Buscar con texto o filtrar por proyecto, tipo y verificación. Cada entrada tiene las pestañas Contenido, Ficha, Enlaces e Historial, y los botones «Editar campos», «Editar secciones» y «Validar». En el historial, «Ver cambios» muestra el diff y, solo para el administrador, «Volver a esta versión» la restaura con un commit nuevo |
@@ -177,7 +177,7 @@ Las listas de una query van separadas por comas (`tipo=fix,modulo`); `limit` y `
 
 | Recurso | Rutas |
 |---|---|
-| Sesión y vault | `GET /me` · `GET /config` (límites, formatos, roles, tipos, secciones) · `GET /status` · `GET /health` (el informe de `kb validar`) · `POST /vault/sync` · `POST /vault/reload` |
+| Sesión y vault | `GET /me` · `GET /config` (límites, formatos, roles, tipos, secciones) · `GET /status` (con `problemas`, `avisos`, `tokens_por_vencer` y `archivos_sin_commit`) · `GET /health` (el informe de `kb validar`) · `POST /vault/sync` · `POST /vault/reload` |
 | Auditoría | `GET /audit/verify` · `GET /audit/months` · `GET /audit/events?month=AAAA-MM&user&tool&result&limit&cursor` |
 | Usuarios | `GET /users` · `POST /users` → 201 `{ usuario, token }` · `GET /users/:user` · `PATCH /users/:user` (`nombre`, `email`, `rol`, `proyectos`, `vence`) · `POST /users/:user/renew` `{ dias }` → `{ usuario, token }` · `DELETE /users/:user` (revoca; la ficha `USR-` queda archivada) |
 | Proyectos y módulos | `GET /projects` · `POST /projects` → 201 · `GET /projects/:codigo` · `GET /projects/:codigo/modules` · `POST /projects/:codigo/modules` (`codigo`, `titulo`, `descripcion`) → 201 · `GET /projects/:codigo/history?since&autor&limit` (los commits de la carpeta del proyecto, sin diff) |
@@ -237,8 +237,6 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
 
 ## 8. Limitaciones conocidas
 
-- «Pendientes de verificación», en Inicio, cuenta también fichas de usuario, propuestas e índices,
-  que la cola de Verificación no muestra; el indicador lo aclara.
 - La API acepta `POST /entries` y `POST /proposals`, pero el panel solo crea proyectos, módulos y
   documentos: todavía no ofrece crear las demás entradas (fix, decisión, opción…) ni propuestas. Una
   propuesta creada por la API queda con `origen: ia` aunque la cree una persona: el servicio lo fija
@@ -283,7 +281,8 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 |---|---|---|
 | 1 | Abrir `http://127.0.0.1:18787/admin/` | 404 («No existe»): por el puerto del MCP el panel no existe |
 | 2 | Abrir `http://127.0.0.1:18788/admin/`, pegar `kb_falso` e «Ingresar» | «La sesión no es válida o venció» |
-| 3 | Pegar el token de `prueba` e «Ingresar» | «Sesión iniciada como Administrador de prueba» e Inicio con sus seis indicadores; arriba, «Su token vence hoy.» con «Renovar el token», que abre `prueba` en Usuarios |
+| 3 | Pegar el token de `prueba` e «Ingresar» | «Sesión iniciada como Administrador de prueba» e Inicio con sus seis indicadores; arriba, «Su token vence hoy.» con «Renovar el token», que abre `prueba` en Usuarios; en Inicio, «Avisos del servidor» y, en «Trabajo pendiente», `prueba` entre los tokens por vencer |
+| 3b | En el Bloc de notas, agregar una línea al final de `$humo\vault\INDEX.md` y guardar; en Inicio, «Actualizar» y después «Sincronizar» | `INDEX.md` aparece en «Archivos sin confirmar» (pasados unos 20 segundos sin cambios, el período de calma, el servidor la confirma solo: si ya no figura, repetir más rápido); «Sincronizar» → «Ediciones confirmadas» y sale de la lista |
 | 4 | Proyectos → «Nuevo proyecto»: código `PRB`, nombre `proyecto-prueba` y una descripción de al menos 10 caracteres | Antes de crear, la pista de «Carpeta en el vault (opcional)» propone `proyecto-prueba`; después, la ficha de `PRY-PRB` |
 | 5 | Otro proyecto, con código `PRC` y el mismo nombre | Rechazado: «Carpeta en el vault (opcional)» avisa «Esa carpeta ya es de PRB: elija otra.» |
 | 6 | En `PRB`, pestaña Módulos → «Nuevo módulo»: código `CXC`, título `Cuentas por Cobrar` | Se crea `MOD-PRB-CXC` |

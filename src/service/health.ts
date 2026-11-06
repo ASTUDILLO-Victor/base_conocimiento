@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
-import type { Entry } from '../knowledge/types.ts';
+import { type Entry, VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import type { LoadProblem } from '../vault/repository.ts';
 import { issuesFor, now, requireRole, type ServiceContext } from './context.ts';
 import { trackOperation } from './tracking.ts';
@@ -35,13 +35,18 @@ export interface VaultReport extends VaultStatus {
   propuestas_pendientes: number;
   /** Files edited on the server and not committed yet (they wait for the quiet period). */
   cambios_sin_commit: number;
+  /** Those files, vault-relative. */
+  archivos_sin_commit: string[];
+  /** Active users whose token expires within `TOKEN_NOTICE_DAYS`, to renew before anyone is cut off. */
+  tokens_por_vencer: Array<{ user: string; name: string; expires: string }>;
   vault_dir: string;
   /** When this server loaded the vault (ISO 8601). */
   iniciado?: string;
 }
 
+/** The knowledge that waits for a reviewer: users, proposals and indexes are not checked by anyone. */
 function pendingVerification(entries: Entry[]): number {
-  return entries.filter((entry) => entry.frontmatter['verificacion'] === 'pendiente').length;
+  return entries.filter((entry) => VERIFIABLE_TYPES.includes(entry.type) && entry.frontmatter['verificacion'] === 'pendiente').length;
 }
 
 function pendingProposals(entries: Entry[]): string[] {
@@ -129,6 +134,8 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       pendientes_de_verificacion: pendingVerification(entries),
       propuestas_pendientes: pendingProposals(entries).length,
       cambios_sin_commit: pending.length,
+      archivos_sin_commit: pending,
+      tokens_por_vencer: ctx.deps.users.expiringSoon(TOKEN_NOTICE_DAYS, now(ctx)).map(({ user, name, expires }) => ({ user, name, expires })),
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
     };

@@ -2,7 +2,7 @@ import type { Actor } from '../access/roles.ts';
 import { PROJECT_CODE, slugify } from '../knowledge/ids.ts';
 import { serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { buildBody } from '../knowledge/templates.ts';
-import type { Frontmatter } from '../knowledge/types.ts';
+import { type Frontmatter, VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import { projectIndexBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, projectSlugOf } from '../knowledge/layout.ts';
 import { assertValid, baseFrontmatter, projectOrThrow, requireRole, writeAndCommit, type ServiceContext } from './context.ts';
@@ -102,7 +102,7 @@ export function listProjects(ctx: ServiceContext, actor: Actor) {
           repositorios: repositoriesOf(project),
           modulos: index.list({ project: code, types: ['modulo'] }).length,
           documentos: index.list({ project: code, types: ['documento'] }).length,
-          pendientes_de_verificacion: index.list({ project: code, verification: 'pendiente' }).length,
+          pendientes_de_verificacion: index.list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'pendiente' }).length,
         };
       }),
     };

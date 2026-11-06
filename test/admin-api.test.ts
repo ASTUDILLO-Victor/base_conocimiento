@@ -334,6 +334,8 @@ test('un revisor entra al panel: ve su registro, revisa lo ajeno y verifica; lo 
 test('estado, salud, sincronizar, recargar y la auditoría paginada', async () => {
   const status = await call('GET', '/api/admin/status');
   assert.equal(status.body.data.served_commit, status.body.served_commit);
+  assert.ok(Array.isArray(status.body.data.tokens_por_vencer), 'Inicio lista los tokens por vencer');
+  assert.equal(status.body.data.archivos_sin_commit.length, status.body.data.cambios_sin_commit, 'y los archivos sin confirmar');
   assert.equal(typeof (await call('GET', '/api/admin/health')).body.data.entradas, 'number');
   assert.deepEqual((await call('POST', '/api/admin/vault/sync')).body.data, { confirmados: [] });
   assert.equal((await call('POST', '/api/admin/vault/reload')).status, 200);

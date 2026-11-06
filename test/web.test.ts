@@ -1354,11 +1354,11 @@ test('la cola de verificación trae solo el conocimiento pendiente, y el veredic
     verdictBody(entry: { version: string }, verdict: string): unknown;
     VERIFIABLE_TYPES: string[];
   }>('pages/VerificationPage.js');
-  const { ENTRY_TYPES } = await import('../src/knowledge/types.ts');
+  const server = await import('../src/knowledge/types.ts');
   assert.deepEqual(
     [...VERIFIABLE_TYPES].sort(),
-    ENTRY_TYPES.filter((type) => !['usuario', 'propuesta', 'indice'].includes(type)).sort(),
-    'todo tipo nuevo de conocimiento entra en la cola',
+    [...server.VERIFIABLE_TYPES].sort(),
+    'la cola trae lo mismo que cuenta Inicio: todo tipo nuevo de conocimiento entra en las dos',
   );
   await createFix();
   await createFix();

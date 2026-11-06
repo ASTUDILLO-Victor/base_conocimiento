@@ -59,6 +59,9 @@ export type AgentCreatableType = (typeof AGENT_CREATABLE_TYPES)[number];
 
 export const CHANGE_TYPES: ReadonlySet<EntryType> = new Set<EntryType>(['fix', 'funcionalidad', 'opcion-nueva']);
 
+/** The knowledge a reviewer checks. Users, proposals and the generated indexes are born `verificacion: pendiente` too, but nobody verifies them. */
+export const VERIFIABLE_TYPES: readonly EntryType[] = ENTRY_TYPES.filter((type) => type !== 'usuario' && type !== 'propuesta' && type !== 'indice');
+
 /** The states of a change and of a decision; `policy/frontmatter.schema.json` lists the same values. */
 export const CHANGE_STATES = ['reportado', 'en-analisis', 'resuelto', 'verificado', 'descartado'] as const;
 export const DECISION_STATES = ['propuesta', 'aceptada', 'reemplazada', 'rechazada'] as const;

@@ -5,7 +5,7 @@ import { appendToSection, getSection, linkTarget, listSections, replaceSection, 
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { stripAccents } from '../knowledge/text.ts';
 import { buildBody } from '../knowledge/templates.ts';
-import { CHANGE_TYPES, STATE_FIELD, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
+import { CHANGE_TYPES, STATE_FIELD, VERIFIABLE_TYPES, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
 import { moduleViews } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
@@ -319,7 +319,7 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
         // A proposed, replaced or rejected decision is not one to follow.
         decisiones_vigentes: listOf(['decision'], 10, (entry) => entry.frontmatter['estado_decision'] === 'aceptada'),
         documentos: listOf(['documento'], 50),
-        pendientes_de_verificacion: ctx.deps.index.list({ project: code, verification: 'pendiente' }).length,
+        pendientes_de_verificacion: ctx.deps.index.list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'pendiente' }).length,
       },
     };
   });

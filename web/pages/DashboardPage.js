@@ -6,12 +6,15 @@ import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { KeyValueList } from '../components/molecules/KeyValueList.js';
 import { UserStatus } from '../components/molecules/UserStatus.js';
+import { ExpiringTokens } from '../components/organisms/ExpiringTokens.js';
 import { HealthSummary } from '../components/organisms/HealthSummary.js';
+import { ServerNotices } from '../components/organisms/ServerNotices.js';
+import { UncommittedFiles } from '../components/organisms/UncommittedFiles.js';
 import { VaultOverview } from '../components/organisms/VaultOverview.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
 import { formatDate, formatDateTime, plural, projectsLabel, roleLabel, shortSha } from '../core/format.js';
-import { html } from '../core/html.js';
+import { html, useEffect, useState } from '../core/html.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useSession } from '../hooks/useSession.js';
@@ -24,17 +27,42 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {import('../core/types.js').SyncResult} SyncResult
  */
 
-/** The start page: the vault in figures, its health, the server with its maintenance, and the session. */
+/** How often Inicio asks for the state of the vault again, while the tab is on screen. */
+const REFRESH_MS = 60_000;
+
+/**
+ * The start page: what the server reports about itself, the vault in figures, the work that waits
+ * (tokens to renew, edits to commit), its health, the server with its maintenance, and the session.
+ */
 export function DashboardPage() {
   const session = useSession();
   /** @type {import('../hooks/useApi.js').ApiState<VaultReport>} */
   const status = useApi('/status');
   /** @type {import('../hooks/useApi.js').ApiState<HealthData>} */
   const health = useApi('/health');
+  // A failed reload drops the data of `useApi`: the last report stays on screen under the error.
+  const [lastReport, setLastReport] = useState(/** @type {VaultReport | undefined} */ (undefined));
+  useEffect(() => {
+    if (status.data) setLastReport(status.data);
+  }, [status.data]);
   const refresh = () => {
     status.reload();
     health.reload();
   };
+
+  // The state follows the server every minute while the tab is visible, and at once when it comes back
+  // to it. The health report reads every attachment again: it waits for «Actualizar».
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === 'visible') status.reload();
+    };
+    const timer = setInterval(again, REFRESH_MS);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [status.reload]);
 
   const sync = useAction(async () => {
     const result = /** @type {SyncResult} */ (await api.post('/vault/sync'));
@@ -57,11 +85,37 @@ export function DashboardPage() {
     refresh();
   });
 
-  const report = status.data;
+  const report = status.data ?? lastReport;
   const user = session?.user;
-  return html`<${PageTemplate} title="Inicio">
+  const tokens = report?.tokens_por_vencer ?? [];
+  const files = report?.archivos_sin_commit ?? [];
+  // Busy only with the health report: the state reloads on its own every minute, without a click.
+  const actions = html`<${Button} variant="secondary" busy=${health.loading} onClick=${refresh}>Actualizar<//>`;
+  return html`<${PageTemplate} title="Inicio" actions=${actions}>
     ${status.error ? html`<${ErrorBanner} ...${status.error} onRetry=${status.reload} />` : null}
+    ${report ? html`<${ServerNotices} problems=${report.problemas} warnings=${report.avisos} />` : null}
     ${report ? html`<${VaultOverview} report=${report} />` : status.loading ? html`<${Spinner} label="Cargando el estado del vault" />` : null}
+    ${
+      tokens.length || files.length
+        ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-pendiente">
+            <${Heading} level=${2} id="inicio-pendiente">Trabajo pendiente<//>
+            ${
+              tokens.length
+                ? html`<${Heading} level=${3}>Tokens por vencer<//>
+                    <p class="kb-muted">Renueve cada uno desde su usuario: el token anterior deja de funcionar en ese momento, así que entregue el nuevo en persona.</p>
+                    <${ExpiringTokens} tokens=${tokens} />`
+                : null
+            }
+            ${
+              files.length
+                ? html`<${Heading} level=${3}>Archivos sin confirmar<//>
+                    <p class="kb-muted">Editados en el servidor (Obsidian) y todavía sin commit: se confirman solos tras el período de calma, o ya con «Sincronizar».</p>
+                    <${UncommittedFiles} files=${files} />`
+                : null
+            }
+          </section>`
+        : null
+    }
     <div class="kb-grid">
       ${
         health.data

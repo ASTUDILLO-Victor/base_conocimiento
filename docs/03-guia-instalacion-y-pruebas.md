@@ -141,7 +141,7 @@ Debe mostrar `kb_...  (46 caracteres)`.
    ```
 2. Resultado esperado:
    ```text
-   Herramientas disponibles (13): search_knowledge, list_entries, get_entry, ...
+   Herramientas disponibles (12): search_knowledge, list_entries, get_entry, ...
    Proyecto PRY-ERP "muranov2_erp" — commit servido xxxxxxxx
    Módulos: 3 · cambios recientes: 0 · pendientes de verificación: N
    ```
@@ -267,13 +267,16 @@ El comando no muestra nada: el token queda copiado, listo para pegar con `Ctrl +
    en el campo, pegar con `Ctrl + V` y hacer clic en **Ingresar**.
 4. Resultado esperado: el aviso «Sesión iniciada como Victor Astudillo», el menú lateral y la página
    **Inicio**, con seis recuadros: Entradas, Propuestas pendientes, Pendientes de verificación,
-   Ediciones sin confirmar, Notas que no cargaron y Commit servido.
+   Ediciones sin confirmar, Notas que no cargaron y Commit servido. Arriba aparecen los problemas y
+   avisos del servidor, si los hay, y debajo «Trabajo pendiente» cuando hay tokens por vencer o
+   archivos editados sin confirmar. Inicio se actualiza solo cada minuto mientras la pestaña está a la
+   vista; **Actualizar** vuelve a revisar también la salud.
 
 ### 7.4 Usarlo
 
 | Para… | Ir a |
 |---|---|
-| Ver el estado del vault y confirmar ya las ediciones hechas en Obsidian | Inicio → **Sincronizar** |
+| Ver el estado del vault y los tokens por vencer, y confirmar ya las ediciones hechas en Obsidian | Inicio → **Sincronizar** |
 | Crear un proyecto o un módulo | Proyectos → **Nuevo proyecto**; en un proyecto, pestaña Módulos → **Nuevo módulo** |
 | Cargar un documento o una versión nueva | Documentos → **Registrar documento**; en un documento, **Nueva versión** |
 | Buscar, corregir o restaurar una entrada | Entradas |

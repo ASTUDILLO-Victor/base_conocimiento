@@ -36,6 +36,8 @@
  *   pendientes_de_verificacion: number,
  *   propuestas_pendientes: number,
  *   cambios_sin_commit: number,
+ *   archivos_sin_commit: string[],
+ *   tokens_por_vencer: Array<{ user: string, name: string, expires: string }>,
  *   vault_dir: string,
  *   iniciado?: string,
  * }} VaultReport

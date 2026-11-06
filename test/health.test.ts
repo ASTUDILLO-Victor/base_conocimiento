@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { appendFile, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { VERIFIABLE_TYPES } from '../src/knowledge/types.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
 import { ADMIN, createFixture, openService, type Fixture } from './helpers.ts';
 
@@ -73,6 +74,41 @@ test('una nota sin frontmatter en Proyectos/ es un problema tanto al sincronizar
   await rm(vault(loose));
   await service.syncManualChanges();
   assert.deepEqual(service.status().problemas_de_carga, []);
+});
+
+test('los pendientes de verificación cuentan solo lo que un revisor verifica, y el estado lista los tokens por vencer y los archivos sin confirmar', async () => {
+  // The users' expiry is measured from the real clock: the service's must agree with it here.
+  clock = new Date();
+  const pending = (await service.list(ADMIN, { verificacion: 'pendiente', incluir_inactivas: true, limit: 1000 })).entries;
+  assert.ok(
+    pending.some((entry) => entry.tipo === 'indice'),
+    'el índice del proyecto nace pendiente',
+  );
+  const knowledge = pending.filter((entry) => VERIFIABLE_TYPES.includes(entry.tipo));
+  assert.ok(knowledge.length > 0 && knowledge.length < pending.length);
+  const report = await service.vaultStatus(ADMIN);
+  assert.equal(report.pendientes_de_verificacion, knowledge.length);
+  assert.equal((await service.auditVault(ADMIN)).pendientes_de_verificacion, knowledge.length, 'kb validar dice lo mismo');
+  const erp = knowledge.filter((entry) => entry.proyecto === 'ERP').length;
+  assert.equal((await service.project(ADMIN, { project: 'ERP' })).pendientes_de_verificacion, erp, 'get_project también');
+  assert.equal((await service.listProjects(ADMIN)).find((project) => project.codigo === 'ERP')?.pendientes_de_verificacion, erp, 'y la lista de proyectos');
+
+  await fx.users.create({ user: 'pronto', name: 'Vence Pronto', email: 'pronto@test.local', role: 'lector', projects: ['*'], validDays: 5 });
+  await fx.users.create({ user: 'holgado', name: 'Vence Después', email: 'holgado@test.local', role: 'lector', projects: ['*'], validDays: 30 });
+  const expiring = (await service.vaultStatus(ADMIN)).tokens_por_vencer;
+  assert.deepEqual(
+    expiring.map((token) => [token.user, token.name, Object.keys(token).sort().join()]),
+    [['pronto', 'Vence Pronto', 'expires,name,user']],
+    'solo el que vence en 14 días o menos, sin nada más del usuario',
+  );
+
+  const project = await service.get(ADMIN, { id: 'PRY-ERP' });
+  await appendFile(vault(project.ruta), '\nEditado en Obsidian, sin confirmar.\n', 'utf8');
+  const edited = await service.vaultStatus(ADMIN);
+  assert.deepEqual(edited.archivos_sin_commit, [project.ruta]);
+  assert.equal(edited.cambios_sin_commit, 1);
+  await service.sync(ADMIN);
+  assert.deepEqual((await service.vaultStatus(ADMIN)).archivos_sin_commit, []);
 });
 
 test('una nota que se rompe a mano deja de servirse hasta que se corrige, como tras un reinicio', async () => {

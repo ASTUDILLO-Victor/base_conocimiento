@@ -24,7 +24,6 @@ export function VaultOverview({ report }) {
       label="Pendientes de verificación"
       value=${report.pendientes_de_verificacion}
       tone=${toneFor(report.pendientes_de_verificacion, 'warn')}
-      hint=${report.pendientes_de_verificacion ? 'Cuenta también usuarios, propuestas e índices, que la cola no muestra.' : undefined}
       to="/verificacion"
     />
     <${StatTile}
