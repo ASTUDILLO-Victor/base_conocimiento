@@ -589,6 +589,14 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
           throw new KbError('SENSITIVE_CHANGE', 'Cambiar el título es un cambio sensible: necesita una propuesta de renombre', undefined, 'proponer_renombrar');
         if (campo === 'modulo')
           throw new KbError('SENSITIVE_CHANGE', 'Cambiar el módulo es un cambio sensible: necesita una propuesta de mover', undefined, 'proponer_mover');
+        // Any other move to or from a retired state is caught by the sensitivity check, with the general suggestion.
+        if (campo === 'estado' && valor === 'archivado')
+          throw new KbError(
+            'SENSITIVE_CHANGE',
+            'Archivar una entrada es un cambio sensible: necesita una propuesta de archivar',
+            undefined,
+            'proponer_archivar',
+          );
         // A list of links gets the checks of add_relation (existence, access, canonical form); this is how a relation is removed.
         if (RELATION_FIELDS.has(campo) && valor !== null) {
           if (!Array.isArray(valor)) {

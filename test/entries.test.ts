@@ -268,7 +268,7 @@ test('list_entries pagina con cursor y filtra por estado, verificación y fecha;
   );
 });
 
-test('por módulo se encuentran también los cambios que lo afectan; un proyecto inexistente es un error; lo obsoleto queda fuera salvo que se pida', async () => {
+test('por módulo se encuentran también los cambios que lo afectan; un proyecto inexistente es un error; lo archivado queda fuera salvo que se pida', async () => {
   const has = (list: { entries?: Array<{ id: string }>; results?: Array<{ id: string }> }, id: string) =>
     (list.entries ?? list.results ?? []).some((entry) => entry.id === id);
   const byModule = await fx.service.list(dev, { modulo: ids['module']!, limit: 50 });
@@ -285,21 +285,25 @@ test('por módulo se encuentran también los cambios que lo afectan; un proyecto
   await assert.rejects(fx.service.search(dev, { query: 'anticipo', project: 'ZZZ', limit: 5 }), { code: 'NOT_FOUND' });
   await assert.rejects(fx.service.list(dev, { project: 'no vale', limit: 5 }), { code: 'INVALID_ARGUMENT' });
 
-  const setState = async (valor: string) =>
-    fx.service.update(dev, {
-      id: ids['option']!,
-      expected_version: await versionOf(ids['option']!),
-      operaciones: [{ op: 'set_field', campo: 'estado', valor }],
-    });
-  await setState('obsoleto');
+  // Retiring an entry goes through a proposal (ADR-007); the administrator brings it back from the history.
+  const option = ids['option']!;
+  const before = await fx.git.head();
+  const proposal = await fx.service.propose(dev, {
+    id: option,
+    tipo_cambio: 'archivar',
+    expected_version: await versionOf(option),
+    motivo: 'Opción retirada.',
+  });
+  await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Retirada.' });
   try {
-    assert.ok(!has(await fx.service.list(dev, { project: 'ERP', limit: 50 }), ids['option']!), 'una opción obsoleta no aparece');
-    assert.ok(!has(await fx.service.search(dev, { query: 'anticipos', limit: 10 }), ids['option']!), 'tampoco al buscar');
-    assert.ok(has(await fx.service.list(dev, { project: 'ERP', estado: ['obsoleto'], limit: 50 }), ids['option']!), 'salvo que se pida por estado');
-    assert.ok(has(await fx.service.list(dev, { project: 'ERP', incluir_inactivas: true, limit: 50 }), ids['option']!), 'o se pidan todas, como hace el panel');
+    assert.ok(!has(await fx.service.list(dev, { project: 'ERP', limit: 50 }), option), 'una opción archivada no aparece');
+    assert.ok(!has(await fx.service.search(dev, { query: 'anticipos', limit: 10 }), option), 'tampoco al buscar');
+    assert.ok(has(await fx.service.list(dev, { project: 'ERP', estado: ['archivado'], limit: 50 }), option), 'salvo que se pida por estado');
+    assert.ok(has(await fx.service.list(dev, { project: 'ERP', incluir_inactivas: true, limit: 50 }), option), 'o se pidan todas, como hace el panel');
   } finally {
-    await setState('vigente');
+    await fx.service.restore(ADMIN, { id: option, commit: before, expected_version: await versionOf(option), motivo: 'Vuelve a usarse.' });
   }
+  assert.equal((await fx.service.get(dev, { id: option })).frontmatter['estado'], 'vigente');
 });
 
 test('get_entry corta un cuerpo muy largo y lo marca como truncado; get_related llega a dos niveles', async () => {

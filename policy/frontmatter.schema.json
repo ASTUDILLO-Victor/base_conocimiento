@@ -190,7 +190,7 @@
           "id": { "$ref": "#/$defs/idRegistro", "pattern": "^PRP-" },
           "estado_propuesta": { "enum": ["pendiente", "aprobada", "rechazada"] },
           "entrada": { "type": "string" },
-          "tipo_cambio": { "enum": ["crear", "eliminar", "reemplazar_cuerpo", "renombrar", "mover", "otro"] },
+          "tipo_cambio": { "enum": ["crear", "eliminar", "archivar", "reemplazar_cuerpo", "renombrar", "mover", "otro"] },
           "version_base": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
           "tipo_entrada": { "type": "string" },
           "origen_propuesto": { "enum": ["humano", "ia"] },

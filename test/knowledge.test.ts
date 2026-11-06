@@ -145,6 +145,15 @@ test('quitar más del 20 % del contenido o marcar datos sensibles es un cambio s
   assert.equal(classifyChange(previous, { frontmatter: previous.frontmatter, body: long.split('\n').slice(0, 5).join('\n') }).sensitive, true);
   assert.equal(classifyChange(undefined, { frontmatter: { confidencialidad: 'restringida' }, body: '' }).sensitive, true);
   assert.equal(classifyChange(undefined, { frontmatter: { datos_pago: true }, body: '' }).sensitive, true);
+
+  // Retiring an entry, or bringing it back, is as sensitive as deleting it; the other states stay free.
+  const state = (before: string, after: string) =>
+    classifyChange({ frontmatter: { estado: before }, body: long }, { frontmatter: { estado: after }, body: long });
+  assert.deepEqual(state('vigente', 'archivado').reasons, ['estado "vigente" → "archivado"']);
+  assert.equal(state('vigente', 'obsoleto').sensitive, true);
+  assert.equal(state('archivado', 'vigente').sensitive, true);
+  assert.equal(state('archivado', 'archivado').sensitive, false);
+  assert.equal(state('vigente', 'borrador').sensitive, false);
 });
 
 test('el esquema acepta un fix válido y exige vincularlo a un módulo u opción', () => {

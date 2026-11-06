@@ -29,7 +29,13 @@ base se estanca; si nada se revisa, se degrada.
   sensible no se publica (`SENSITIVE_CHANGE` con `proponer_crear`) sino que se propone con
   `tipo_cambio: crear`; al aprobarla, el revisor la escribe a nombre de quien la propuso. Lo no
   sensible no se propone: se crea directamente (`crear_directamente`), para que la revisión
-  voluntaria no estanque la base.
+  voluntaria no estanque la base. El mismo día entró **archivar** a la lista de lo sensible
+  (`tipo_cambio: archivar`; cambiar `estado` hacia o desde `archivado` u `obsoleto` por `set_field`
+  responde `SENSITIVE_CHANGE`): retirar una entrada tiene el mismo control que borrarla, y se
+  revierte con `restore_version`. Al proponer `eliminar`, la respuesta y la propuesta nombran las
+  entradas que la enlazan y sugieren archivar; al aprobar, la resolución deja constancia de los
+  enlaces rotos. Y `mover` mueve de carpeta una opción o un documento, con su adjunto, sin cambiar
+  nombre ni ID.
 - Nunca vía MCP: `_Sistema/`, `.obsidian/`, la configuración del servidor ni la gestión de usuarios.
 - **Roles** (definidos en la configuración del servidor): lector, contribuidor, revisor y admin.
   Las herramientas se registran **por sesión según el rol**: un lector no ve las de escritura.

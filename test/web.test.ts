@@ -1218,6 +1218,35 @@ test('una propuesta de crear muestra la entrada tal como la guardó el servidor,
   );
 });
 
+test('una propuesta de archivar se acepta por la API y, aprobada, deja la entrada archivada pero visible en el panel', async () => {
+  const { changeLabel } = await webModule<ProposalsModule>('core/proposals.js');
+  assert.equal(changeLabel('archivar'), 'Archivar la entrada');
+  const id = await createFix();
+  const entry = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
+  const made = await callApi('POST', '/proposals', { id, tipo_cambio: 'archivar', expected_version: entry.version, motivo: 'Ya no aplica.' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+
+  const store = new UserStore(fx.config.configDir);
+  await store.load();
+  const other = await store.create({
+    user: 'cuarta.admin',
+    name: 'Cuarta Administradora',
+    email: 'cuarta@test.local',
+    role: 'admin',
+    projects: ['*'],
+    validDays: 30,
+  });
+  const approved = await callAs(other, 'POST', `/proposals/${(made.body.data as { id: string }).id}/review`, { decision: 'aprobar', comentario: 'Retirada.' });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  const after = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
+  assert.equal(after.frontmatter['estado'], 'archivado');
+  const listed = (await callApi('GET', '/entries?tipo=fix&limit=200')).body.data as { entries: Array<{ id: string }> };
+  assert.ok(
+    listed.entries.some((row) => row.id === id),
+    'el panel pide todo, también lo archivado',
+  );
+});
+
 test('el diff entre el contenido actual y el propuesto marca cada línea como lo lee DiffView', async () => {
   const { lineDiff } = await webModule<ProposalsModule>('core/proposals.js');
   const { diffLines } = await webModule<{ diffLines(diff: string): Array<{ text: string; kind: string }> }>('components/organisms/DiffView.js');

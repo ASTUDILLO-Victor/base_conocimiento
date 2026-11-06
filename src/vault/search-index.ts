@@ -1,7 +1,7 @@
 import MiniSearch from 'minisearch';
 import { linkKey, linkTarget } from '../knowledge/note.ts';
 import { stripAccents } from '../knowledge/text.ts';
-import type { Entry, EntryType } from '../knowledge/types.ts';
+import { INACTIVE_STATES, type Entry, type EntryType } from '../knowledge/types.ts';
 
 export interface EntryFilter {
   projects?: ReadonlySet<string> | 'all';
@@ -36,7 +36,6 @@ interface IndexedDocument {
   body: string;
 }
 
-const INACTIVE_STATES = new Set(['obsoleto', 'archivado']);
 const RESOLVED_PROPOSALS = new Set(['aprobada', 'rechazada']);
 
 function normalizeTerm(term: string): string {

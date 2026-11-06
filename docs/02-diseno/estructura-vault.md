@@ -100,7 +100,10 @@ BaseConocimiento/
 - Las entidades (proyecto, módulo, opción) tienen ID semántico: dos personas que crean "la misma
   opción" chocan a propósito, porque es un duplicado real.
 - **El ID es inmutable.** El nombre de archivo se fija al crear (`<ID>` o `<ID> <slug>`), y si cambia
-  el título **no se renombra**: el título vive en `titulo` y `aliases`.
+  el título **no se renombra**: el título vive en `titulo` y `aliases`. Mover una opción o un documento
+  a otro módulo (propuesta `mover`) cambia su carpeta, nunca su nombre ni su ID: los enlaces resuelven
+  por nombre y las vistas Bases del módulo nuevo filtran por carpeta. El ID de una opción sigue
+  nombrando el módulo en que nació (`OPC-<PRY>-<MOD>-…`); es un dato histórico.
 - Enlaces: `[[<archivo>|Título legible]]`. El autocompletado de Obsidian busca por `aliases`.
 
 ## 5. Metadatos (frontmatter YAML)
@@ -117,7 +120,7 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 | `titulo` | sí | ≤ 120 caracteres |
 | `aliases` | sí | incluye el título |
 | `proyecto` | sí (salvo usuario) | enlace a la ficha |
-| `estado` | sí | `borrador`, `vigente`, `obsoleto`, `archivado` (los cambios tienen su propio ciclo, ver abajo) |
+| `estado` | sí | `borrador`, `vigente`, `obsoleto`, `archivado` (los cambios tienen su propio ciclo, ver abajo). `archivado` es un retiro reversible: se llega por la propuesta `archivar`, la entrada sale de las lecturas por omisión y sigue en el vault; `restore_version` la trae de vuelta. Entrar o salir de `archivado` u `obsoleto` es un cambio sensible |
 | `origen` | sí | `humano`, `ia`, `codigo`, `migracion-engram`, `migracion-docs` |
 | `verificacion` | sí | `pendiente`, `verificado`, `no-verificable` |
 | `verificado_por`, `fecha_verificacion` | si `verificado` | enlace `USR-…` (persona, nunca IA) y fecha; los escribe el servidor |
@@ -143,7 +146,7 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 | opcion-nueva | `opcion` (enlace a OPC), `modulo`, `roles[]`, `responsable`, `fecha_creacion` + cumplimiento | Propósito · Dependencias · Archivos relacionados (el comportamiento vive en la ficha OPC) |
 | documento | `archivo` (ruta relativa en `doc/`), `formato`, `version`, `sha256`, `tamano_bytes`, `fecha_documento`, `afecta[]` | Resumen · Notas de versión |
 | usuario | `usuario` (el mismo de `usuarios.json`), `nombre`, `rol`; los proyectos permitidos viven solo en `usuarios.json` | — |
-| propuesta | `estado_propuesta` (pendiente, aprobada, rechazada), `entrada`, `tipo_cambio` (crear, eliminar, reemplazar_cuerpo, renombrar, mover, otro), `version_base`, `solicitante`, `revisado_por`, `fecha_revision`; en `crear`: `tipo_entrada`, `origen_propuesto`, `titulo_propuesto`, y `entrada` recién al aprobarla | Motivo · Cambio propuesto (en `crear`, la entrada como JSON en un bloque ````json`) · Resolución |
+| propuesta | `estado_propuesta` (pendiente, aprobada, rechazada), `entrada`, `tipo_cambio` (crear, eliminar, archivar, reemplazar_cuerpo, renombrar, mover, otro), `version_base`, `solicitante`, `revisado_por`, `fecha_revision`; en `crear`: `tipo_entrada`, `origen_propuesto`, `titulo_propuesto`, y `entrada` recién al aprobarla | Motivo · Cambio propuesto (en `crear`, la entrada como JSON en un bloque ````json`) · Resolución |
 
 **Cumplimiento** (reutilizado de las specs de hipocampo): `datos_personales`, `datos_pago`,
 `toca_autenticacion`, `toca_multitenencia` (booleanos). Si alguno es `true`, el cambio es

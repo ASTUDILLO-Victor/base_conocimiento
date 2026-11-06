@@ -1,4 +1,5 @@
 import type { ParsedNote } from './note.ts';
+import { INACTIVE_STATES } from './types.ts';
 
 export const COMPLIANCE_FLAGS = ['datos_personales', 'datos_pago', 'toca_autenticacion', 'toca_multitenencia'] as const;
 
@@ -43,6 +44,12 @@ export function classifyChange(previous: ParsedNote | undefined, next: ParsedNot
     if (next.frontmatter[flag] === true) reasons.push(`bandera de cumplimiento "${flag}"`);
   }
   if (previous) {
+    // Retiring an entry (or bringing it back) has the same control as deleting it; the other states stay free.
+    const before = previous.frontmatter['estado'];
+    const after = next.frontmatter['estado'];
+    if (before !== after && (INACTIVE_STATES.has(String(before)) || INACTIVE_STATES.has(String(after)))) {
+      reasons.push(`estado "${String(before)}" → "${String(after)}"`);
+    }
     const removed = removedCharacters(previous.body, next.body);
     const base = Math.max(
       previous.body.split('\n').reduce((total, line) => total + line.trim().length, 0),

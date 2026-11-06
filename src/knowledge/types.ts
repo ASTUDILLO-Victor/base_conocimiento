@@ -64,8 +64,11 @@ export const CHANGE_STATES = ['reportado', 'en-analisis', 'resuelto', 'verificad
 export const DECISION_STATES = ['propuesta', 'aceptada', 'reemplazada', 'rechazada'] as const;
 
 /** What a proposal asks for; `policy/frontmatter.schema.json` lists the same values. */
-export const CHANGE_KINDS = ['crear', 'eliminar', 'reemplazar_cuerpo', 'renombrar', 'mover', 'otro'] as const;
+export const CHANGE_KINDS = ['crear', 'eliminar', 'archivar', 'reemplazar_cuerpo', 'renombrar', 'mover', 'otro'] as const;
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
+
+/** States that take an entry out of the current reading: entering or leaving one is a retirement, as sensitive as a deletion. */
+export const INACTIVE_STATES: ReadonlySet<string> = new Set(['obsoleto', 'archivado']);
 
 /** The frontmatter field that holds the state, for the types that have one. */
 export const STATE_FIELD: Partial<Record<EntryType, 'estado_cambio' | 'estado_decision'>> = {

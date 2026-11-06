@@ -4,7 +4,7 @@ import * as z from 'zod/v4';
 import { hasRole, type Actor } from '../access/roles.ts';
 import { SECTIONS } from '../knowledge/templates.ts';
 import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../knowledge/types.ts';
-import { KbError } from '../service/errors.ts';
+import { KbError, type Suggestion } from '../service/errors.ts';
 import { tokenNotice } from '../service/health.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
 import {
@@ -44,11 +44,18 @@ function toResult(payload: Record<string, unknown>, isError = false): ToolResult
   };
 }
 
+/** A result that points at what to do next (`sugerencia`) gets the hint in the words of the tools, as an error does. */
+function withHint(data: unknown): unknown {
+  if (!data || typeof data !== 'object' || !('sugerencia' in data)) return data;
+  const hint = HINTS[(data as { sugerencia: Suggestion }).sugerencia];
+  return hint ? { ...data, pista: hint } : data;
+}
+
 /** Every answer, with or without an error, says how many days the caller's token has left (and warns near the end). */
 async function execute(service: KnowledgeService, actor: Actor, task: () => Promise<unknown>): Promise<ToolResult> {
   const token = tokenNotice(actor.expires, service.now());
   try {
-    const data = await task();
+    const data = withHint(await task());
     return toResult({ ok: true, served_commit: service.servedCommit(), ...token, data });
   } catch (error) {
     if (error instanceof KbError) {

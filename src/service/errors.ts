@@ -31,6 +31,10 @@ export const SUGGESTIONS = [
   'proponer_crear',
   /** The entry is not sensitive: create it directly, it is published at once. */
   'crear_directamente',
+  /** Retiring an entry needs a reviewer: propose to archive it. */
+  'proponer_archivar',
+  /** Other entries link to this one: archiving keeps their links; deleting breaks them. */
+  'archivar_en_vez_de_eliminar',
   /** The entry changed since it was read: read it again and reapply the change. */
   'releer',
   /** The entry changed since the proposal was made: reject it and propose again over the current version. */

@@ -105,7 +105,28 @@ function ProposedChange({ proposal, target }) {
     ${rename ? html`<p class="kb-muted">El archivo conserva su nombre, que empieza con el ID; el título anterior queda como alias.</p>` : null}`;
   }
   if (kind === 'eliminar') {
-    return html`<p class="kb-banner kb-banner--warn">Al aprobarla, la entrada se borra del vault; si es un documento, también su archivo. El historial de git conserva los dos.</p>`;
+    const incoming = target?.links.in ?? [];
+    return html`<p class="kb-banner kb-banner--warn">Al aprobarla, la entrada se borra del vault; si es un documento, también su archivo. El historial de git conserva los dos.</p>
+      ${
+        incoming.length
+          ? html`<p class="kb-banner kb-banner--warn">
+                ${incoming.length === 1 ? 'Una entrada enlaza' : `${incoming.length} entradas enlazan`} a esta: al eliminarla, sus enlaces quedan rotos. Una
+                propuesta de archivar la retira sin romperlos.
+              </p>
+              <p>${refs(incoming)}</p>`
+          : null
+      }`;
+  }
+  if (kind === 'archivar') {
+    return html`<div class="kb-card">
+        <${KeyValueList}
+          items=${[...(target ? [{ label: 'Estado actual', value: fieldValue('estado', target.frontmatter['estado']) }] : []), { label: 'Estado nuevo', value: 'archivado' }]}
+        />
+      </div>
+      <p class="kb-muted">
+        Al aprobarla, la entrada sale de las búsquedas y de las listas por omisión; sigue en el vault, en el panel y en el historial, y «Volver a esta
+        versión» la recupera.
+      </p>`;
   }
   return html`<pre class="kb-body">${sectionText(proposal, 'Cambio propuesto') || '—'}</pre>
     <p class="kb-muted">Este cambio no se aplica solo: aprobar la propuesta deja constancia de la decisión.</p>`;

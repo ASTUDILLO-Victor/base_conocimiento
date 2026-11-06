@@ -75,9 +75,16 @@ async function lastOperation(id: string): Promise<string | undefined> {
   return (await fx.service.history(ADMIN, { id, limit: 1 })).commits[0]?.operation;
 }
 
+/** The paths a commit touched, a moved file counted twice (old and new); the reviewer's profile, written on their first write, is not one of them. */
 async function filesOf(commit: string): Promise<string[]> {
-  const { stdout } = await run('git', ['-c', 'core.quotepath=off', 'show', '--name-only', '--format=', commit], { cwd: fx.config.vaultDir, windowsHide: true });
-  return stdout.split('\n').filter(Boolean).sort();
+  const { stdout } = await run('git', ['-c', 'core.quotepath=off', 'show', '--name-only', '--no-renames', '--format=', commit], {
+    cwd: fx.config.vaultDir,
+    windowsHide: true,
+  });
+  return stdout
+    .split('\n')
+    .filter((file) => file && !file.startsWith('_Usuarios/'))
+    .sort();
 }
 
 test('aprobar reemplazar_cuerpo deja en la nota el contenido propuesto, con sus bloques de código', async () => {
@@ -146,10 +153,16 @@ test('aprobar mover cambia el módulo de una opción y la lista bajo el módulo 
     expected_version: option.version,
     motivo: 'Los depósitos se registran en Bancos.',
   });
-  await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Correcto.' });
+  const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Correcto.' });
 
   const after = await fx.service.get(dev, { id: option.id });
   assert.equal(after.frontmatter['modulo'], '[[MOD-ERP-BAN|Bancos]]');
+  // The file moves to the folder of its new module, keeping its name and its ID: links still resolve.
+  assert.equal(after.ruta, 'Proyectos/muranov2-erp/Modulos/bancos/Opciones/OPC-ERP-CAJ-DEPOSITOS.md');
+  assert.equal(result.ruta_nueva, after.ruta);
+  assert.deepEqual(await filesOf(result.commit), [option.ruta, after.ruta, proposal.ruta].sort(), 'la ruta vieja, la nueva y la propuesta en un commit');
+  assert.equal((await fx.service.auditVault(ADMIN)).enlaces_rotos.length, 0);
+  assert.equal((await fx.git.changedPaths()).length, 0);
   const underBanks = await fx.service.list(dev, { tipo: ['opcion'], modulo: banks.id, limit: 10 });
   assert.deepEqual(
     underBanks.entries.map((entry) => entry.id),
@@ -158,6 +171,130 @@ test('aprobar mover cambia el módulo de una opción y la lista bajo el módulo 
   const underCash = await fx.service.list(dev, { tipo: ['opcion'], modulo: cash.id, limit: 10 });
   assert.deepEqual(underCash.entries, []);
   assert.equal(await lastOperation(option.id), 'aprobar-mover');
+});
+
+test('mover un documento lleva la nota y el adjunto; una nota sin carpeta por módulo solo cambia el campo; otro proyecto o un módulo no se mueven', async () => {
+  const treasury = await fx.service.create(dev, { project: 'ERP', tipo: 'modulo', titulo: 'Tesorería', campos: { codigo_modulo: 'TES' } });
+  const payroll = await fx.service.create(dev, { project: 'ERP', tipo: 'modulo', titulo: 'Nómina', campos: { codigo_modulo: 'NOM' } });
+  const document = await fx.service.registerDocument(ADMIN, {
+    project: 'ERP',
+    modulo: treasury.id,
+    fileName: 'Arqueo.pdf',
+    bytes: PDF,
+    resumen: 'Arqueo diario.',
+  });
+  const before = await fx.service.get(dev, { id: document.id });
+  const moved = await fx.service.propose(dev, {
+    id: document.id,
+    tipo_cambio: 'mover',
+    destino_modulo: payroll.id,
+    expected_version: before.version,
+    motivo: 'Lo usa nómina.',
+  });
+  const result = await fx.service.review(reviewer, { id: moved.id, decision: 'aprobar', comentario: 'Correcto.' });
+  const after = await fx.service.get(dev, { id: document.id });
+  assert.equal(after.ruta, `Proyectos/muranov2-erp/Modulos/nomina/doc/${before.ruta.split('/').pop()}`);
+  assert.equal(after.frontmatter['archivo'], 'doc/Arqueo.pdf', 'el campo no cambia: el adjunto sigue junto a la nota');
+  const read = await fx.service.readDocument(ADMIN, { id: document.id });
+  assert.ok(read.integro && Buffer.from(read.bytes).equals(PDF), 'el adjunto se lee desde la carpeta nueva, intacto');
+  const files = await filesOf(result.commit);
+  assert.equal(files.length, 5, `nota y adjunto viejos y nuevos, más la propuesta: ${files.join(', ')}`);
+  assert.ok(files.includes(document.archivo) && files.includes('Proyectos/muranov2-erp/Modulos/nomina/doc/Arqueo.pdf'));
+  const report = await fx.service.auditVault(ADMIN);
+  assert.deepEqual([report.adjuntos_sin_ficha.length, report.documentos_sin_archivo.length, report.enlaces_rotos.length], [0, 0, 0]);
+
+  // A fix lives under Cambios/ whatever its module: only the field changes, and there is no new path.
+  const fix = await fx.service.create(dev, { project: 'ERP', tipo: 'fix', titulo: 'Pago duplicado en nómina', afecta: [treasury.id], modulo: treasury.id });
+  const refiled = await fx.service.propose(dev, {
+    id: fix.id,
+    tipo_cambio: 'mover',
+    destino_modulo: payroll.id,
+    expected_version: fix.version,
+    motivo: 'Es de nómina.',
+  });
+  const kept = await fx.service.review(reviewer, { id: refiled.id, decision: 'aprobar', comentario: 'Correcto.' });
+  assert.equal(kept.ruta_nueva, undefined);
+  const fixAfter = await fx.service.get(dev, { id: fix.id });
+  assert.deepEqual([fixAfter.ruta, fixAfter.frontmatter['modulo']], [fix.ruta, '[[MOD-ERP-NOM|Nómina]]']);
+
+  await fx.service.createProject(ADMIN, { codigo: 'ASM', nombre: 'asm', descripcion: 'Otro proyecto', tecnologias: ['PHP'], repositorios: [] });
+  const foreign = await fx.service.create(dev, { project: 'ASM', tipo: 'modulo', titulo: 'Contabilidad', campos: { codigo_modulo: 'CON' } });
+  await assert.rejects(
+    fx.service.propose(dev, { id: fix.id, tipo_cambio: 'mover', destino_modulo: foreign.id, expected_version: fixAfter.version, motivo: 'A otro proyecto.' }),
+    { code: 'INVALID_ARGUMENT', message: 'El módulo de destino es de otro proyecto' },
+  );
+  await assert.rejects(
+    fx.service.propose(dev, { id: treasury.id, tipo_cambio: 'mover', destino_modulo: payroll.id, expected_version: treasury.version, motivo: 'Un módulo.' }),
+    { code: 'INVALID_ARGUMENT', message: 'Un módulo no se mueve a otro módulo' },
+  );
+  assert.equal((await fx.git.changedPaths()).length, 0);
+});
+
+test('eliminar una entrada enlazada avisa al proponer, deja constancia de los enlaces rotos al aprobar y la auditoría los lista', async () => {
+  const target = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Tabla de retenciones vigente' });
+  const source = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Cálculo de retenciones en compras', relacionados: [target.id] });
+  const alone = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Nota sin enlaces entrantes' });
+
+  const plain = await fx.service.propose(dev, { id: alone.id, tipo_cambio: 'eliminar', expected_version: alone.version, motivo: 'Sobra.' });
+  assert.deepEqual([plain.enlaces_entrantes, plain.sugerencia], [[], undefined], 'sin enlaces entrantes no hay aviso');
+
+  const proposal = await fx.service.propose(dev, { id: target.id, tipo_cambio: 'eliminar', expected_version: target.version, motivo: 'La tabla cambió.' });
+  assert.deepEqual([proposal.enlaces_entrantes, proposal.sugerencia], [[source.id], 'archivar_en_vez_de_eliminar']);
+  assert.match(String(proposal.aviso), /^1 entrada\(s\) enlazan a esta/);
+  const change = (await fx.service.get(dev, { id: proposal.id, section: 'Cambio propuesto' })) as { section?: string };
+  assert.match(String(change.section), new RegExp(`Enlaces entrantes que quedan rotos: \`${source.id}\``));
+  assert.deepEqual((await fx.service.get(dev, { id: target.id })).links.in, [source.id], 'la propuesta no es un enlace entrante más');
+
+  const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Se reemplaza por la circular nueva.' });
+  assert.deepEqual(result.enlaces_rotos, [source.id]);
+  const resolution = (await fx.service.get(dev, { id: proposal.id, section: 'Resolución' })) as { section?: string };
+  assert.match(String(resolution.section), new RegExp(`Enlaces que quedaron rotos: \`${source.id}\`\\.$`));
+  await assert.rejects(fx.service.get(dev, { id: target.id }), { code: 'NOT_FOUND' });
+  const report = await fx.service.auditVault(ADMIN);
+  assert.ok(
+    report.enlaces_rotos.some((item) => item.id === source.id),
+    JSON.stringify(report.enlaces_rotos),
+  );
+});
+
+test('archivar es una propuesta: cambiar estado hacia o desde archivado u obsoleto sin ella es sensible, y la entrada archivada sale de las lecturas', async () => {
+  const note = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Procedimiento de cierre anual anterior' });
+  const archive = { op: 'set_field' as const, campo: 'estado', valor: 'archivado' };
+  await assert.rejects(fx.service.update(dev, { id: note.id, expected_version: note.version, operaciones: [archive] }), {
+    code: 'SENSITIVE_CHANGE',
+    suggestion: 'proponer_archivar',
+  });
+  await assert.rejects(fx.service.update(dev, { id: note.id, expected_version: note.version, operaciones: [{ ...archive, valor: 'obsoleto' }] }), {
+    code: 'SENSITIVE_CHANGE',
+    suggestion: 'proponer',
+  });
+  const draft = await fx.service.update(dev, { id: note.id, expected_version: note.version, operaciones: [{ ...archive, valor: 'borrador' }] });
+  assert.equal(draft.sin_cambios, false, 'los demás estados siguen libres');
+
+  const proposal = await fx.service.propose(dev, { id: note.id, tipo_cambio: 'archivar', expected_version: draft.version, motivo: 'Ya no se usa.' });
+  const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Retirada.' });
+  const after = await fx.service.get(dev, { id: note.id });
+  assert.deepEqual([after.frontmatter['estado'], after.frontmatter['actualizado_por'], result.entrada], ['archivado', '[[USR-rev1]]', note.id]);
+  assert.equal(await lastOperation(note.id), 'aprobar-archivar');
+  const current = await fx.service.list(dev, { tipo: ['conocimiento'], limit: 100 });
+  assert.ok(!current.entries.some((entry) => entry.id === note.id), 'fuera de las listas por omisión');
+  const all = await fx.service.list(dev, { tipo: ['conocimiento'], incluir_inactivas: true, limit: 100 });
+  assert.ok(
+    all.entries.some((entry) => entry.id === note.id),
+    'sigue en el vault',
+  );
+
+  await assert.rejects(fx.service.update(dev, { id: note.id, expected_version: after.version, operaciones: [{ ...archive, valor: 'vigente' }] }), {
+    code: 'SENSITIVE_CHANGE',
+  });
+  await assert.rejects(fx.service.propose(dev, { id: note.id, tipo_cambio: 'archivar', expected_version: after.version, motivo: 'Otra vez.' }), {
+    code: 'INVALID_ARGUMENT',
+    message: 'La entrada ya está archivada',
+  });
+  // Retiring is reversible: the administrator brings back the version before the archive.
+  const restored = await fx.service.restore(ADMIN, { id: note.id, commit: String(draft.commit), expected_version: after.version, motivo: 'Vuelve a usarse.' });
+  assert.equal((await fx.service.get(dev, { id: note.id })).frontmatter['estado'], 'borrador');
+  assert.ok(restored.commit);
 });
 
 test('una propuesta "otro" sin entrada se resuelve sin tocar ninguna nota', async () => {

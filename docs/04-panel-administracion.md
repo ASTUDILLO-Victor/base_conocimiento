@@ -71,7 +71,7 @@ Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb s
 | Proyectos | `#/proyectos` | admin | Lista y alta de proyectos. Cada proyecto tiene las pestañas Ficha («Editar la ficha»), Módulos («Nuevo módulo»), Documentos («Registrar documento») e Historial (los commits de su carpeta) |
 | Documentos | `#/documentos` | admin | Lista por proyecto y módulo, y «Registrar documento»: arrastrar o elegir el archivo, ver el progreso del envío y cancelarlo mientras viaja. En cada documento, «Descargar» y «Nueva versión» |
 | Entradas | `#/entradas` | revisor | Buscar con texto o filtrar por proyecto, tipo y verificación. Cada entrada tiene las pestañas Contenido, Ficha, Enlaces e Historial, y los botones «Editar campos», «Editar secciones» y «Validar». En el historial, «Ver cambios» muestra el diff y, solo para el administrador, «Volver a esta versión» la restaura con un commit nuevo |
-| Propuestas | `#/propuestas` | revisor | Pendientes, aprobadas, rechazadas o todas. En cada una, la entrada afectada, el diff entre el contenido actual y el propuesto (o, en «Crear una entrada», la entrada que se crearía: tipo, título, campos y secciones), y «Aprobar» o «Rechazar» con un comentario |
+| Propuestas | `#/propuestas` | revisor | Pendientes, aprobadas, rechazadas o todas. En cada una, la entrada afectada, el diff entre el contenido actual y el propuesto (en «Crear una entrada», la entrada que se crearía: tipo, título, campos y secciones; en «Eliminar la entrada», las entradas que la enlazan y quedarían con enlaces rotos; en «Archivar la entrada», el estado actual y el nuevo), y «Aprobar» o «Rechazar» con un comentario |
 | Verificación | `#/verificacion` | revisor | La cola del conocimiento con `verificacion: pendiente`, con «Verificada» y «No verificable» |
 | Usuarios | `#/usuarios` | admin | Lista; alta, que muestra el token una sola vez con «Copiar» y «Ya lo guardé»; «Editar», «Renovar token» y «Revocar» |
 | Auditoría | `#/auditoria` | admin | La integridad de la cadena (la misma comprobación que `kb auditoria verificar`) y los registros de cada mes, de a 50, con filtros por usuario, operación y resultado. Cada registro muestra su canal y su referencia (`request_id`) |
@@ -103,7 +103,9 @@ Son del servicio, salvo la última (Usuarios); el panel adelanta algunas para av
   con los motivos. Sin otro revisor, ese cambio se hace en Obsidian. Crear una nota así tampoco se
   publica: llega como propuesta «Crear una entrada», y al aprobarla el panel la escribe a nombre de
   quien la propuso y la enlaza en «Entrada». Una nota restringida que ya existe tampoco se verifica
-  desde el panel (marcarla es una edición sobre contenido sensible): queda para Obsidian.
+  desde el panel (marcarla es una edición sobre contenido sensible): queda para Obsidian. Poner
+  `estado` en `archivado` u `obsoleto`, o sacarlo de ahí, también necesita propuesta («Archivar la
+  entrada» para archivar); «Volver a esta versión» revierte un archivo.
 - **Revisar y verificar lo hace una persona** (ADR-018): el panel presenta a quien entra como persona
   (`agent: false`), por eso puede aprobar y marcar `verificado`; por MCP, que actúa como agente, el
   servidor lo rechaza. El revisor edita campos y secciones como un contribuidor; restaurar una
@@ -218,7 +220,7 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   abre, también con `allowedOrigins` configurado y en `::1`, y las direcciones anunciadas);
   `test/admin-api.test.ts` (11: cada grupo de rutas, la auditoría con `client: panel` y el mismo
   `request_id` de la respuesta, subida cruda, 409, 413, 429, 404 en JSON, el revisor que revisa y
-  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (36: los módulos de
+  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (37: los módulos de
   `web/` cargados en Node, las rutas y el menú por rol, las reglas de los formularios y que la API
   acepte lo que el panel envía).
 
@@ -280,6 +282,7 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 | 10 | Usuarios → «Nuevo usuario»: usuario `otra`, nombre `Otra Persona`, email `otra@localhost`, rol `revisor`, marcar «Todos los proyectos»; «Copiar» el token y «Ya lo guardé» | El detalle del usuario; el token ya no se ve |
 | 11 | Crear una propuesta como `otra` (comando debajo de la tabla), abrirla en Propuestas, escribir un comentario y pulsar «Aprobar» | El panel pide confirmar («¿Aprobar la propuesta?»); al confirmar, queda «Aprobada» |
 | 11b | Crear como `otra` una propuesta «Crear una entrada» (segundo comando debajo de la tabla) y abrirla; comentar y «Aprobar» | «Cambio: Crear una entrada», «Entrada: Se crea al aprobarla», el tipo, el título y la sección propuesta; el diálogo dice «Se crea la entrada «Credenciales del ambiente de pruebas»…»; al confirmar, «Entrada» enlaza la `CON-PRB-…` recién creada, con `creado_por` de `otra` |
+| 11c | Crear como `otra` una propuesta «Archivar la entrada» sobre la `CON-PRB-…` del paso 11b (tercer comando debajo de la tabla), abrirla, comentar y «Aprobar» | «Cambio: Archivar la entrada», «Estado actual: vigente» y «Estado nuevo: archivado»; al confirmar, queda «Aprobada» y la entrada muestra `archivado` en su ficha |
 | 12 | Crear otra propuesta con el token de `prueba` y abrirla | «Requiere otro revisor», sin «Aprobar» ni «Rechazar» |
 | 13 | «Salir» y entrar con el token de `otra` | «Sesión iniciada como Otra Persona» y la página Propuestas; el menú tiene solo Entradas, Propuestas y Verificación; escribir `#/usuarios` al final de la dirección da «Página no encontrada» |
 | 14 | Abrir la propuesta del paso 12, comentar y «Aprobar» | Queda «Aprobada»: la revisó otra persona. En Entradas → `MOD-PRB-CXC` → Historial no hay «Volver a esta versión» |
@@ -301,6 +304,13 @@ La propuesta del paso 11b, con el mismo `$token` de `otra`:
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:18788/api/admin/proposals -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body '{"project":"PRB","tipo_cambio":"crear","nueva_entrada":{"tipo":"conocimiento","titulo":"Credenciales del ambiente de pruebas","campos":{"confidencialidad":"restringida"},"secciones":{"Descripción":"Se piden a infraestructura por ticket; nunca se escriben en la base."}},"motivo":"Dejar dicho dónde se piden, sin publicarlo a todos"}'
+```
+
+La del paso 11c, con el ID `CON-PRB-…` que enlazó la propuesta anterior al aprobarse:
+
+```powershell
+$id = Read-Host 'ID de la entrada creada'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:18788/api/admin/proposals -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body "{`"id`":`"$id`",`"tipo_cambio`":`"archivar`",`"motivo`":`"Ya no se usa en la prueba de humo`"}"
 ```
 
 Al final, en la ventana del servidor, apagarlo con `Ctrl + C` y, en esa misma ventana, comparar con

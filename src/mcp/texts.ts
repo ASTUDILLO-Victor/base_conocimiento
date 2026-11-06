@@ -27,6 +27,10 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
   proponer_crear:
     'Use propose_change con tipo_cambio=crear, el proyecto en project y, en nueva_entrada, los mismos datos que daría a create_entry (sin project): un revisor la aprueba desde el panel de administración y la entrada queda creada a su nombre.',
   crear_directamente: 'La entrada no es sensible: créela con create_entry, que la publica al instante.',
+  proponer_archivar:
+    'Use propose_change con tipo_cambio=archivar: al aprobarse, la entrada sale de las búsquedas y de las listas, y sigue en el vault y en el historial.',
+  archivar_en_vez_de_eliminar:
+    'Otras entradas enlazan a esta y sus enlaces quedan rotos al eliminarla: si basta con retirarla, use propose_change con tipo_cambio=archivar en lugar de eliminar.',
   releer: 'Lea la entrada otra vez con get_entry y vuelva a aplicar el cambio con la "version" nueva.',
   usar_proyecto_del_repositorio: 'Repita create_entry con project igual al proyecto del repositorio (details.proyectos).',
   registrar_repositorio:

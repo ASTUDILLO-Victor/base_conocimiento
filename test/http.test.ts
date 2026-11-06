@@ -201,6 +201,36 @@ test('propose_change con crear lleva la entrada en nueva_entrada, con repositori
   assert.doesNotMatch(String(stored.body), /repositorio/, 'el repositorio se comprueba al proponer, no se guarda');
 });
 
+test('por MCP, proponer eliminar una entrada enlazada trae la pista de archivar, y archivar por set_field manda a proponerlo', async () => {
+  const dev = await connect(tokens['dev']!);
+  const base = { project: 'ERP', repositorio: ERP_REPO, tipo: 'conocimiento' };
+  const target = payload(await dev.callTool({ name: 'create_entry', arguments: { ...base, titulo: 'Catálogo de cuentas contables vigente' } }));
+  assert.equal(target.ok, true, JSON.stringify(target.error));
+  const source = payload(
+    await dev.callTool({ name: 'create_entry', arguments: { ...base, titulo: 'Asientos automáticos de ventas', relacionados: [target.data.id] } }),
+  );
+  assert.equal(source.ok, true, JSON.stringify(source.error));
+
+  const proposed = payload(
+    await dev.callTool({
+      name: 'propose_change',
+      arguments: { id: target.data.id, tipo_cambio: 'eliminar', expected_version: target.data.version, motivo: 'Se reemplaza por el catálogo nuevo.' },
+    }),
+  );
+  assert.equal(proposed.ok, true, JSON.stringify(proposed.error));
+  assert.deepEqual([proposed.data.enlaces_entrantes, proposed.data.sugerencia], [[source.data.id], 'archivar_en_vez_de_eliminar']);
+  assert.match(String(proposed.data.pista), /tipo_cambio=archivar/);
+
+  const archived = payload(
+    await dev.callTool({
+      name: 'update_entry',
+      arguments: { id: target.data.id, expected_version: target.data.version, operaciones: [{ op: 'set_field', campo: 'estado', valor: 'archivado' }] },
+    }),
+  );
+  assert.deepEqual([archived.error?.code, archived.error?.sugerencia], ['SENSITIVE_CHANGE', 'proponer_archivar']);
+  assert.match(archived.error?.pista ?? '', /tipo_cambio=archivar/);
+});
+
 test('un token vencido recibe 401, aunque el usuario siga activo', async () => {
   const token = await users.create({ user: 'vencida', name: 'Usuaria Vencida', email: 'vencida@test.local', role: 'lector', projects: ['*'], validDays: 30 });
   assert.equal((await raw(url, { headers: { authorization: `Bearer ${token}` } })).status, 200);

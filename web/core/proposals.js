@@ -10,6 +10,7 @@ import { linkedId } from './entries.js';
 const CHANGE_LABELS = {
   crear: 'Crear una entrada',
   eliminar: 'Eliminar la entrada',
+  archivar: 'Archivar la entrada',
   reemplazar_cuerpo: 'Reemplazar el contenido',
   renombrar: 'Renombrar',
   mover: 'Mover a otro módulo',
