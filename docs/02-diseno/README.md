@@ -53,11 +53,18 @@ fecha: 2026-10-28
 | 4 | Tabla de normalización de proyectos de Engram (`mapeo-engram.md` §3) | pendiente — necesaria para la migración |
 | 5 | Proyecto piloto | propuesto: `muranov2-erp` |
 | 6 | Confirmar que este requerimiento reemplaza al spec previo ("no reemplazar Engram") | propuesto: sí (ADR-011) |
-| 7 | Revisores (personas reales) | pendiente |
+| 7 | Revisores (personas reales) | **resuelta** (2026-11-05): revisa el administrador; un segundo revisor entra al panel con su propio token cuando haga falta (ADR-018) |
 
-## 4. Avance (2026-11-05)
+## 4. Avance (2026-11-06)
 
 **Hecho en esta máquina, que hace de servidor**:
+- Gobierno (Fase J, 2026-11-06): nombres de usuario reservados; una lista de proyectos vacía es
+  ningún proyecto y cada código debe existir; el token vence a lo sumo en un año y cada respuesta MCP
+  dice cuántos días le quedan (`expira_en_dias`, `aviso_token`); revisar y verificar son actos de una
+  persona, nunca de un agente, y el revisor entra al panel con su token (ADR-018); el contenido
+  sensible se crea por propuesta (`crear`) y se retira por propuesta (`archivar`: cambiar `estado`
+  hacia o desde `archivado` u `obsoleto` es sensible); eliminar nombra las entradas que enlazan a esa
+  y sugiere archivar; mover lleva el archivo (y el adjunto de un documento) al módulo de destino.
 - Respaldo y restauración: `kb respaldo` (bundle, configuración y auditoría cifrados, con manifiesto) y
   `kb restaurar` (verifica cada archivo y compara la copia con el manifiesto); `restore_version`
   recupera una entrada eliminada; tarea programada diaria y simulacro mensual (guía, Parte 8).
@@ -79,10 +86,12 @@ fecha: 2026-10-28
   prueba; configuración del servidor en `kb-servidor/`.
 - Documentos: `kb doc registrar` / `kb doc actualizar`, por proyecto o por módulo (ADR-010).
 
-**Hoja de ruta (aprobada el 2026-10-29)**: correcciones (A), casos de uso compartidos (B), identidad
-de la CLI (C), calidad y documentación (D) y el panel de administración (F, ADR-015, con su prueba
-de humo en un vault de prueba), hechas. En paralelo: pruebas reales, migración de Engram y
-despliegue.
+**Hoja de ruta (aprobada el 2026-10-29; inventario de lo que faltaba, el 2026-11-04)**: correcciones
+(A), casos de uso compartidos (B), identidad de la CLI (C), calidad y documentación (D), el panel de
+administración (F, ADR-015, con su prueba de humo en un vault de prueba), correcciones para los
+desarrolladores (G, ADR-016 y ADR-017), robustez del servidor (H), respaldo (I) y gobierno (J,
+ADR-018), hechas. Siguen el panel (K: nueva entrada y nueva propuesta desde el panel, auditoría
+exportable) y la migración y el retiro de Engram (L). En paralelo: pruebas reales y despliegue.
 
 **Decisión del usuario (2026-10-28)**: las fichas de módulos y opciones **no se generan desde el
 código**; las crean los desarrolladores por MCP a medida que trabajan (base orgánica).
