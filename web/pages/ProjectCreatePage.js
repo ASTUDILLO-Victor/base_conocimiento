@@ -39,6 +39,7 @@ export function ProjectCreatePage() {
   return html`<${PageTemplate} title="Nuevo proyecto" back=${BACK}>
     <${ProjectForm}
       initial=${projectValues()}
+      draftKey="proyecto-nuevo"
       busy=${create.busy}
       error=${create.failure?.error ?? null}
       fieldErrors=${create.failure?.fields}

@@ -25,6 +25,7 @@ import { html, useState } from '../core/html.js';
 import { hasRole } from '../core/roles.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
+import { useDraft } from '../hooks/useDraft.js';
 import { useFocusLater } from '../hooks/useFocusLater.js';
 import { useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
@@ -105,7 +106,8 @@ export function EntryDetailPage({ params }) {
   const admin = hasRole(session?.user.role ?? '', 'admin');
   /** @type {import('../hooks/useApi.js').ApiState<EntryDetail>} */
   const entry = useApi(known ? path : null);
-  const [mode, setMode] = useState(/** @type {Mode} */ (EDIT_MODES[params['editar'] ?? ''] ?? 'view'));
+  // The mode is a draft too: after a 401, signing in again goes back to the form that was open.
+  const [mode, setMode] = useDraft(`entrada:${id}:modo`, /** @type {Mode} */ (EDIT_MODES[params['editar'] ?? ''] ?? 'view'));
   const [tab, setTab] = useState('contenido');
   /** @type {import('../hooks/useApi.js').ApiState<EntryHistory>} */
   const history = useApi(known && tab === 'historial' ? `${path}/history?limit=${HISTORY_SIZE}` : null);
@@ -215,11 +217,27 @@ export function EntryDetailPage({ params }) {
   const elsewhere = data ? managedAt(data, admin) : undefined;
 
   let content = entry.loading && !data ? html`<${Spinner} label="Cargando la entrada" />` : null;
+  // The version names the drafts: one typed over another version would undo what changed since.
+  const draftKey = data ? `entrada:${id}@${data.version}` : '';
   if (data && shown === 'fields') {
-    content = html`<${FieldsForm} fields=${editableFields(type, data.frontmatter)} busy=${save.busy} error=${save.failure?.error ?? null} onSubmit=${save.submit} onCancel=${cancel} />`;
+    content = html`<${FieldsForm}
+      fields=${editableFields(type, data.frontmatter)}
+      draftKey=${`${draftKey}#campos`}
+      busy=${save.busy}
+      error=${save.failure?.error ?? null}
+      onSubmit=${save.submit}
+      onCancel=${cancel}
+    />`;
   } else if (data && shown === 'sections') {
     content = sections.length
-      ? html`<${SectionForm} sections=${sections} busy=${save.busy} error=${save.failure?.error ?? null} onSubmit=${save.submit} onCancel=${cancel} />`
+      ? html`<${SectionForm}
+          sections=${sections}
+          draftKey=${`${draftKey}#secciones`}
+          busy=${save.busy}
+          error=${save.failure?.error ?? null}
+          onSubmit=${save.submit}
+          onCancel=${cancel}
+        />`
       : html`<${EmptyState} title="Esta nota no tiene secciones que se puedan editar aquí."><${Button} variant="secondary" onClick=${cancel}>Volver<//><//>`;
   } else if (data) {
     let panel = html`<${EntryBody} body=${data.body} truncated=${data.truncated} />`;

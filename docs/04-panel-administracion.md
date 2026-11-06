@@ -56,7 +56,17 @@ Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb s
    «Salir» antes de cerrarla.
 
 - Un token de un lector o de un contribuidor no entra («El panel es para revisores y
-  administradores»). Si el token deja de valer (revocado o vencido), el panel vuelve a pedirlo.
+  administradores»).
+- Si el token deja de valer a mitad del trabajo (vencido, renovado o revocado: el servidor responde
+  401), el panel vuelve a pedirlo con el aviso «La sesión terminó». Al ingresar la misma persona,
+  vuelve a la página donde estaba, con lo escrito en los formularios (campos y secciones de una
+  entrada, el comentario de una propuesta, un proyecto, un módulo o un usuario nuevos). Lo escrito
+  vive solo en la memoria de la pestaña: recargarla, «Salir» o el ingreso de otra persona lo
+  descartan, y nunca va al almacenamiento del navegador. Una subida de documento en curso se pierde.
+- Desde 14 días antes de que venza el token de la sesión (los mismos que cuenta el servidor para
+  `aviso_token` del MCP), un aviso arriba de cada página lo dice: «Su token vence en N día(s)». El
+  administrador tiene ahí «Renovar el token», que abre su usuario; un revisor se lo pide al
+  administrador.
 - Si el servidor no responde (por ejemplo, mientras se reinicia), el panel conserva el token: cada
   pantalla muestra «No se pudo conectar con el servidor» con «Reintentar». Si pasa al abrir o
   recargar el panel, ofrece «Reintentar» o «Ingresar con otro token».
@@ -209,7 +219,7 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
 | `src/http/app.ts` | La aplicación HTTP: `/healthz`, `/mcp` y, si el panel está encendido, `/api/admin` y `/admin`; el listener propio del panel y las direcciones que anuncia `kb serve` |
 | `src/http/auth.ts`, `middleware.ts`, `errors.ts` | Token y actor por canal, revisores y administradores en el panel (`requirePanelAccess`); límites, cabeceras, listener del panel y contexto de solicitud; errores de la API con su estado HTTP |
 | `src/http/admin/` | `router.ts` (una ruta por caso de uso), `schemas.ts` (zod de cuerpos y queries) y `static.ts` (páginas, CSP y Preact y htm desde `node_modules`) |
-| `web/` | El frontend, sin build: `index.html` con el import map, `app.js` (sesión y marco), `routes.js` (la tabla de rutas con el rol de cada una, que también arma el menú del rol y dice dónde empieza su sesión), `core/` (`html.js` es el único que importa Preact y htm; `api.js`, `router.js`, `errors.js`, `roles.js` (los roles en el orden del servidor) y las reglas de cada tema), `hooks/`, `components/` (átomos, moléculas, organismos y plantillas: reciben datos por props y no llaman a la API), `pages/` (los contenedores: con `app.js`, lo único que pide datos o cambios a la API, con `core/api.js` o con los hooks `useApi`, `useUpload` y `useSession`) y `styles/` |
+| `web/` | El frontend, sin build: `index.html` con el import map, `app.js` (sesión y marco), `routes.js` (la tabla de rutas con el rol de cada una, que también arma el menú del rol y dice dónde empieza su sesión), `core/` (`html.js` es el único que importa Preact y htm; `api.js`, `router.js`, `errors.js`, `roles.js` (los roles en el orden del servidor), `session.js` (el fin de la sesión por un 401 y el aviso del vencimiento del propio token) y las reglas de cada tema), `hooks/` (`useDraft` conserva lo escrito en un formulario si la sesión termina), `components/` (átomos, moléculas, organismos y plantillas: reciben datos por props y no llaman a la API), `pages/` (los contenedores: con `app.js`, lo único que pide datos o cambios a la API, con `core/api.js` o con los hooks `useApi`, `useUpload` y `useSession`) y `styles/` |
 
 - El frontend se escribe en JavaScript con `// @ts-check` y JSDoc; `npm run typecheck` lo revisa con
   `tsconfig.web.json`.
@@ -220,9 +230,10 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   abre, también con `allowedOrigins` configurado y en `::1`, y las direcciones anunciadas);
   `test/admin-api.test.ts` (11: cada grupo de rutas, la auditoría con `client: panel` y el mismo
   `request_id` de la respuesta, subida cruda, 409, 413, 429, 404 en JSON, el revisor que revisa y
-  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (37: los módulos de
-  `web/` cargados en Node, las rutas y el menú por rol, las reglas de los formularios y que la API
-  acepte lo que el panel envía).
+  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (39: los módulos de
+  `web/` cargados en Node, las rutas y el menú por rol, las reglas de los formularios, que la API
+  acepte lo que el panel envía, y el fin de la sesión por un 401 con sus borradores y el aviso del
+  vencimiento del propio token).
 
 ## 8. Limitaciones conocidas
 
@@ -272,7 +283,7 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 |---|---|---|
 | 1 | Abrir `http://127.0.0.1:18787/admin/` | 404 («No existe»): por el puerto del MCP el panel no existe |
 | 2 | Abrir `http://127.0.0.1:18788/admin/`, pegar `kb_falso` e «Ingresar» | «La sesión no es válida o venció» |
-| 3 | Pegar el token de `prueba` e «Ingresar» | «Sesión iniciada como Administrador de prueba» e Inicio con sus seis indicadores |
+| 3 | Pegar el token de `prueba` e «Ingresar» | «Sesión iniciada como Administrador de prueba» e Inicio con sus seis indicadores; arriba, «Su token vence hoy.» con «Renovar el token», que abre `prueba` en Usuarios |
 | 4 | Proyectos → «Nuevo proyecto»: código `PRB`, nombre `proyecto-prueba` y una descripción de al menos 10 caracteres | Antes de crear, la pista de «Carpeta en el vault (opcional)» propone `proyecto-prueba`; después, la ficha de `PRY-PRB` |
 | 5 | Otro proyecto, con código `PRC` y el mismo nombre | Rechazado: «Carpeta en el vault (opcional)» avisa «Esa carpeta ya es de PRB: elija otra.» |
 | 6 | En `PRB`, pestaña Módulos → «Nuevo módulo»: código `CXC`, título `Cuentas por Cobrar` | Se crea `MOD-PRB-CXC` |
@@ -284,8 +295,9 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 | 11b | Crear como `otra` una propuesta «Crear una entrada» (segundo comando debajo de la tabla) y abrirla; comentar y «Aprobar» | «Cambio: Crear una entrada», «Entrada: Se crea al aprobarla», el tipo, el título y la sección propuesta; el diálogo dice «Se crea la entrada «Credenciales del ambiente de pruebas»…»; al confirmar, «Entrada» enlaza la `CON-PRB-…` recién creada, con `creado_por` de `otra` |
 | 11c | Crear como `otra` una propuesta «Archivar la entrada» sobre la `CON-PRB-…` del paso 11b (tercer comando debajo de la tabla), abrirla, comentar y «Aprobar» | «Cambio: Archivar la entrada», «Estado actual: vigente» y «Estado nuevo: archivado»; al confirmar, queda «Aprobada» y la entrada muestra `archivado` en su ficha |
 | 12 | Crear otra propuesta con el token de `prueba` y abrirla | «Requiere otro revisor», sin «Aprobar» ni «Rechazar» |
-| 13 | «Salir» y entrar con el token de `otra` | «Sesión iniciada como Otra Persona» y la página Propuestas; el menú tiene solo Entradas, Propuestas y Verificación; escribir `#/usuarios` al final de la dirección da «Página no encontrada» |
+| 13 | «Salir» y entrar con el token de `otra` | «Sesión iniciada como Otra Persona» y la página Propuestas, sin aviso de vencimiento; el menú tiene solo Entradas, Propuestas y Verificación; escribir `#/usuarios` al final de la dirección da «Página no encontrada» |
 | 14 | Abrir la propuesta del paso 12, comentar y «Aprobar» | Queda «Aprobada»: la revisó otra persona. En Entradas → `MOD-PRB-CXC` → Historial no hay «Volver a esta versión» |
+| 14b | En `MOD-PRB-CXC`, «Editar campos»: escribir `src/cxc/cobros.php` en «Rutas del código» y un motivo, sin guardar. En otra pestaña, entrar con el token de `prueba`, Usuarios → `otra` → «Renovar token» y copiar el token nuevo. En la primera pestaña, «Guardar cambios»; pegar el token nuevo e «Ingresar» | Al guardar, el login con «La sesión terminó»; al ingresar, vuelve a «Editar Cuentas por Cobrar» con la ruta y el motivo escritos; «Guardar cambios» → «Cambios guardados». Usar este token nuevo de `otra` en el resto de la prueba |
 | 15 | «Salir» y entrar otra vez con el token de `prueba` | Inicio |
 | 16 | Usuarios → `otra` → «Revocar» | Queda revocado; su token ya no entra al panel |
 | 17 | Auditoría | El recuadro «Cadena de auditoría» dice «Íntegra»; los registros del mes muestran el canal «Panel» y su referencia, también los de `otra` |

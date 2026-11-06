@@ -59,6 +59,7 @@ export function UserCreatePage() {
     content = html`<${UserForm}
       mode="create"
       initial=${userValues()}
+      draftKey="usuario-nuevo"
       roles=${form.roles}
       projects=${form.projects}
       busy=${create.busy}

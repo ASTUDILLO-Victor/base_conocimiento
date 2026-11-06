@@ -924,25 +924,107 @@ test('lo que la API rechazaría por la dirección se rechaza antes de subir el a
   assert.deepEqual(Object.keys(documents.validateVersion({ version: '', notas: '“'.repeat(2000) }, file, limits, '1')), ['notas']);
 });
 
-test('si el token deja de valer, la sesión termina sin preguntar antes de salir de la página', async () => {
+interface SignIn {
+  reason: 'expired';
+  returnTo: string;
+  user?: string;
+}
+interface PanelStore {
+  appStore: { get(): { session: unknown; signIn: SignIn | null }; set(update: object): void };
+}
+interface DraftsModule {
+  draftOr<T>(key: string, initial: T): T;
+  keepDraft(key: string, value: unknown): void;
+  leaveDraft(key: string): void;
+  discardDrafts(): void;
+}
+
+test('si el token deja de valer, la sesión termina sin preguntar antes de salir de la página, y la misma persona vuelve a donde estaba con lo escrito', async () => {
   const { api } = await webModule<{ api: { get(path: string): Promise<unknown> } }>('core/api.js');
   const { mayLeave, setLeaveGuard } = await webModule<{ mayLeave(): boolean; setLeaveGuard(guard: (() => boolean) | null): void }>('core/router.js');
-  const { appStore } = await webModule<{ appStore: { get(): { session: unknown }; set(update: object): void } }>('core/state.js');
+  const { appStore } = await webModule<PanelStore>('core/state.js');
+  const drafts = await webModule<DraftsModule>('hooks/useDraft.js');
+  const { signOut } = await webModule<{ signOut(): void }>('hooks/useSession.js');
+  const { returnFor } = await webModule<{ returnFor(user: { user: string; role: string }, signIn: SignIn | null): string | undefined }>('routes.js');
   const saved = { fetch: globalThis.fetch, location: (globalThis as { location?: unknown }).location };
   globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, error: { code: 'UNAUTHORIZED' } }), { status: 401 });
   Object.assign(globalThis, { location: { hash: '#/documentos/nuevo' } });
   try {
-    appStore.set({ session: { token: 'kb_viejo', user: {} } });
+    appStore.set({ session: { token: 'kb_viejo', user: { user: 'jefa', role: 'admin' } } });
     setLeaveGuard(() => false);
+    drafts.keepDraft('modulo-nuevo:ERP', { codigo: 'CXC' });
     await assert.rejects(api.get('/me'), { status: 401 });
     assert.equal(mayLeave(), true, 'la página que pedía confirmación ya no la pide');
     assert.equal((globalThis as unknown as { location: { hash: string } }).location.hash, '/login');
     assert.equal(appStore.get().session, null);
+    const ended = appStore.get().signIn;
+    assert.deepEqual(ended, { reason: 'expired', returnTo: '/documentos/nuevo', user: 'jefa' });
+    // The form leaves the screen with the session already gone.
+    drafts.leaveDraft('modulo-nuevo:ERP');
+    assert.deepEqual(drafts.draftOr('modulo-nuevo:ERP', {}), { codigo: 'CXC' }, 'lo escrito espera a la próxima sesión');
+
+    assert.equal(returnFor({ user: 'jefa', role: 'admin' }, ended), '/documentos/nuevo');
+    assert.equal(returnFor({ user: 'otra', role: 'admin' }, ended), undefined, 'otra persona empieza en su inicio');
+    assert.equal(returnFor({ user: 'jefa', role: 'revisor' }, ended), undefined, 'ni vuelve a una página que su rol ya no alcanza');
+    assert.equal(returnFor({ user: 'jefa', role: 'admin' }, null), undefined);
+    assert.equal(
+      returnFor({ user: 'otra', role: 'revisor' }, { reason: 'expired', returnTo: '/entradas/MOD-ERP-CXC?editar=campos' }),
+      '/entradas/MOD-ERP-CXC?editar=campos',
+      'si el token guardado falló al recargar la pestaña, no se sabe de quién era: vuelve quien alcance la página, con su query',
+    );
+
+    signOut();
+    assert.equal(appStore.get().signIn, null, '«Salir» no deja a dónde volver');
+    assert.equal(drafts.draftOr('modulo-nuevo:ERP', 'nada'), 'nada', 'ni lo escrito');
   } finally {
     globalThis.fetch = saved.fetch;
     Object.assign(globalThis, { location: saved.location });
     setLeaveGuard(null);
+    appStore.set({ session: null, signIn: null });
+    drafts.discardDrafts();
   }
+});
+
+test('un borrador sobrevive solo al fin de la sesión: salir del formulario de otra manera lo descarta, y dos formularios no se mezclan', async () => {
+  const { appStore } = await webModule<PanelStore>('core/state.js');
+  const drafts = await webModule<DraftsModule>('hooks/useDraft.js');
+  try {
+    appStore.set({ session: { token: 'kb_vigente', user: { user: 'jefa', role: 'admin' } } });
+    drafts.keepDraft('entrada:MOD-ERP-CXC@abc#campos:motivo', 'Corrijo la severidad');
+    drafts.keepDraft('propuesta:PRP-ERP-20261106-0001', 'Aprobada: el cambio es correcto');
+    assert.equal(drafts.draftOr('entrada:MOD-ERP-CXC@abc#campos:motivo', ''), 'Corrijo la severidad');
+    assert.equal(drafts.draftOr('entrada:MOD-ERP-CXC@otra#campos:motivo', ''), '', 'el de otra versión de la nota no se lee');
+    // Saving, cancelling or going to another page, with the session alive.
+    drafts.leaveDraft('entrada:MOD-ERP-CXC@abc#campos:motivo');
+    assert.equal(drafts.draftOr('entrada:MOD-ERP-CXC@abc#campos:motivo', 'vacío'), 'vacío');
+    assert.equal(drafts.draftOr('propuesta:PRP-ERP-20261106-0001', ''), 'Aprobada: el cambio es correcto', 'el otro formulario conserva lo suyo');
+    appStore.set({ session: null });
+    drafts.leaveDraft('propuesta:PRP-ERP-20261106-0001');
+    assert.equal(drafts.draftOr('propuesta:PRP-ERP-20261106-0001', ''), 'Aprobada: el cambio es correcto');
+    drafts.discardDrafts();
+    assert.equal(drafts.draftOr('propuesta:PRP-ERP-20261106-0001', 'vacío'), 'vacío');
+  } finally {
+    appStore.set({ session: null });
+    drafts.discardDrafts();
+  }
+});
+
+test('el aviso del vencimiento del propio token cuenta los días como el servidor para el MCP', async () => {
+  const { tokenNotice, TOKEN_NOTICE_DAYS } = await webModule<{
+    tokenNotice(expires: string | undefined, now: number): string | undefined;
+    TOKEN_NOTICE_DAYS: number;
+  }>('core/session.js');
+  const server = await import('../src/service/health.ts');
+  assert.equal(TOKEN_NOTICE_DAYS, server.TOKEN_NOTICE_DAYS);
+  const now = Date.parse('2026-11-06T15:00:00.000Z');
+  for (const days of [0, 0.5, 1, 1.5, 14, 14.9, 15, 200]) {
+    const expires = new Date(now + days * DAY_MS).toISOString();
+    // The server adds what to do («pida al administrador…»); the panel says it its own way, by role.
+    const expected = server.tokenNotice(expires, new Date(now)).aviso_token?.split(':')[0];
+    assert.equal(tokenNotice(expires, now), expected, `${days} días`);
+  }
+  assert.equal(tokenNotice(new Date(now + 3 * DAY_MS).toISOString(), now), 'Su token vence en 3 día(s)');
+  assert.equal(tokenNotice(undefined, now), undefined);
 });
 
 // ---------------------------------------------------------------- projects and modules (F7)

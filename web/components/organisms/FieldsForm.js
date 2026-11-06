@@ -1,6 +1,7 @@
 // @ts-check
 import { ENTRY_ID, fieldDraft, fieldLabel, fieldOperations, fieldProblems, linkAlias, linkedId, RELATIONS } from '../../core/entries.js';
 import { html, useState } from '../../core/html.js';
+import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { useLeaveGuard } from '../../hooks/useLeaveGuard.js';
 import { Button } from '../atoms/Button.js';
@@ -33,20 +34,23 @@ const controlId = (name) => `campo-${name}`;
 /**
  * The fields of a note, to change them: each with the control of its kind, an empty one removes the
  * field, and only what changed is sent (one `set_field` each). It can also add a relation by ID. The
- * title, the ID and what the server fills are not here: they are not changed this way.
+ * title, the ID and what the server fills are not here: they are not changed this way. What is typed
+ * survives the end of the session under `draftKey`, which names the version of the note: a draft of
+ * another version is not read, since it would undo what changed since.
  * @param {{
  *   fields: EditableField[],
+ *   draftKey: string,
  *   busy: boolean,
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
  *   onSubmit: (change: EntryChange) => void,
  *   onCancel: () => void,
  * }} props
  */
-export function FieldsForm({ fields, busy, error, onSubmit, onCancel }) {
+export function FieldsForm({ fields, draftKey, busy, error, onSubmit, onCancel }) {
   const [initial] = useState(() => /** @type {Record<string, FieldDraft>} */ (Object.fromEntries(fields.map((field) => [field.name, fieldDraft(field)]))));
-  const [drafts, setDrafts] = useState(initial);
-  const [relation, setRelation] = useState({ campo: RELATIONS[0] ?? 'afecta', destino: '' });
-  const [motivo, setMotivo] = useState('');
+  const [drafts, setDrafts] = useDraft(`${draftKey}:valores`, initial);
+  const [relation, setRelation] = useDraft(`${draftKey}:relacion`, { campo: RELATIONS[0] ?? 'afecta', destino: '' });
+  const [motivo, setMotivo] = useDraft(`${draftKey}:motivo`, '');
   const [problems, setProblems] = useState(/** @type {Record<string, string | undefined>} */ ({}));
   const focusLater = useFocusLater();
   useLeaveGuard(fieldOperations(fields, initial, drafts).length > 0 || relation.destino.trim() !== '', LEAVE);

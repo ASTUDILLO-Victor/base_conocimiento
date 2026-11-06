@@ -91,6 +91,7 @@ export function ProposalDetailPage({ params }) {
       </div>`;
     } else if (open) {
       decision = html`<${ReviewForm}
+        draftKey=${`propuesta:${id}`}
         busy=${review.busy}
         warning=${stale ? STALE : undefined}
         onDecide=${(/** @type {Decision} */ choice, /** @type {string} */ comment) => setPending({ decision: choice, comment })}

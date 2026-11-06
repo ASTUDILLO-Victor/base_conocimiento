@@ -6,16 +6,45 @@ import { ToastStack } from './components/molecules/ToastStack.js';
 import { AppShell } from './components/templates/AppShell.js';
 import { ApiError, describeError } from './core/errors.js';
 import { html, render, useEffect, useState } from './core/html.js';
+import { hasRole } from './core/roles.js';
 import { mayLeave, navigate, useRoute } from './core/router.js';
+import { expireSession, tokenNotice } from './core/session.js';
+import { appStore } from './core/state.js';
+import { discardDrafts } from './hooks/useDraft.js';
 import { savedToken, signIn, signOut, useSession } from './hooks/useSession.js';
 import { dismissToast, useToasts } from './hooks/useToast.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { NotFoundPage } from './pages/NotFoundPage.js';
-import { homeFor, navFor, resolveRoute } from './routes.js';
+import { homeFor, navFor, resolveRoute, returnFor } from './routes.js';
 
 /** An answer about the token itself: it is invalid, expired or revoked, or it is not a reviewer's nor an administrator's. @param {unknown} error */
 function rejectsToken(error) {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
+/**
+ * Where a new session starts: back where the previous one ended on its own, for the same person, with
+ * what its forms held; otherwise at the home of the role, and without those drafts.
+ * @param {import('./core/state.js').PanelUser} user
+ */
+function startPage(user) {
+  const back = returnFor(user, appStore.get().signIn);
+  appStore.set({ signIn: null });
+  if (!back) discardDrafts();
+  return back ?? homeFor(user.role);
+}
+
+/**
+ * The notice on top of every page while the token of the session is about to expire: the administrator
+ * renews it from its user, a reviewer asks for it.
+ * @param {import('./core/state.js').PanelUser} user
+ */
+function expiryNotice(user) {
+  const text = tokenNotice(user.expires, Date.now());
+  if (!text) return undefined;
+  return hasRole(user.role, 'admin')
+    ? { text: `${text}.`, action: { to: `/usuarios/${user.user}`, label: 'Renovar el token' } }
+    : { text: `${text}: pida al administrador que lo renueve.` };
 }
 
 function App() {
@@ -27,7 +56,8 @@ function App() {
   const [restoreError, setRestoreError] = useState(/** @type {ReturnType<typeof describeError> | null} */ (null));
 
   // Only an answer about the token ends the session; without the server (restarting, unreachable) the
-  // token stays, and the administrator retries instead of pasting it again.
+  // token stays, and the administrator retries instead of pasting it again. A token that stopped
+  // working says so at the login, and signing in goes back to the page that was open.
   const restore = () => {
     setRestoreError(null);
     signIn(savedToken()).then(
@@ -37,7 +67,8 @@ function App() {
           setRestoreError(describeError(error));
           return;
         }
-        signOut();
+        if (error.status === 401) expireSession();
+        else signOut();
         setRestoring(false);
       },
     );
@@ -54,7 +85,7 @@ function App() {
   useEffect(() => {
     if (restoring) return;
     if (!session && path !== '/login') navigate('/login');
-    if (session && path === '/login') navigate(homeFor(session.user.role));
+    if (session && path === '/login') navigate(startPage(session.user));
   }, [restoring, session, path]);
 
   const notices = html`<${ToastStack} toasts=${toasts} onDismiss=${dismissToast} />`;
@@ -78,7 +109,14 @@ function App() {
     if (mayLeave()) signOut();
   };
   // Keyed by the address: going to another user starts a fresh page, without the previous one's data or token.
-  return html`<${AppShell} nav=${navFor(role)} current=${path} userName=${session.user.name} userId=${session.user.user} onSignOut=${leave}>
+  return html`<${AppShell}
+      nav=${navFor(role)}
+      current=${path}
+      userName=${session.user.name}
+      userId=${session.user.user}
+      notice=${expiryNotice(session.user)}
+      onSignOut=${leave}
+    >
       <${Page} key=${path} params=${found?.params ?? {}} />
     <//>
     ${notices}`;

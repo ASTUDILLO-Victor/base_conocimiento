@@ -5,11 +5,12 @@ import { createStore } from './store.js';
  * @typedef {import('./types.js').PanelUser} PanelUser
  * @typedef {{ token: string, user: PanelUser }} Session
  * @typedef {{ id: number, kind: 'ok' | 'error', title: string, detail?: string, reference?: string }} Toast
- * @typedef {{ session: Session | null, toasts: Toast[] }} PanelState
+ * @typedef {{ reason: 'expired', returnTo: string, user?: string }} SignIn Why the login is on screen: the session ended on `returnTo`, while `user` was signed in.
+ * @typedef {{ session: Session | null, signIn: SignIn | null, toasts: Toast[] }} PanelState
  */
 
-/** The state several parts of the panel share: who is signed in and the notices on screen. */
-export const appStore = createStore(/** @type {PanelState} */ ({ session: null, toasts: [] }));
+/** The state several parts of the panel share: who is signed in, why the login asks again, and the notices on screen. */
+export const appStore = createStore(/** @type {PanelState} */ ({ session: null, signIn: null, toasts: [] }));
 
 /** The token lives in this tab only: closing it signs the administrator out. */
 export const TOKEN_KEY = 'kb.panel.token';

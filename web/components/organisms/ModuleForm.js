@@ -1,6 +1,7 @@
 // @ts-check
 import { html, useEffect, useState } from '../../core/html.js';
 import { validateModule } from '../../core/projects.js';
+import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { Button } from '../atoms/Button.js';
 import { Input } from '../atoms/Input.js';
@@ -21,9 +22,11 @@ const NO_ERRORS = {};
 /**
  * The form of a new module of `project`: its code (the module's ID is MOD-<project>-<code>), its title
  * and what it does. If the server finds modules with a very similar title, they are listed to open one.
+ * What is typed survives the end of the session under `draftKey`.
  * @param {{
  *   project: string,
  *   initial: ModuleValues,
+ *   draftKey: string,
  *   busy: boolean,
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
  *   fieldErrors?: Record<string, string>,
@@ -33,8 +36,8 @@ const NO_ERRORS = {};
  *   onCancel: () => void,
  * }} props
  */
-export function ModuleForm({ project, initial, busy, error, fieldErrors = NO_ERRORS, similar = [], maxBodyBytes, onSubmit, onCancel }) {
-  const [values, setValues] = useState(initial);
+export function ModuleForm({ project, initial, draftKey, busy, error, fieldErrors = NO_ERRORS, similar = [], maxBodyBytes, onSubmit, onCancel }) {
+  const [values, setValues] = useDraft(draftKey, initial);
   const [errors, setErrors] = useState(/** @type {ModuleErrors} */ ({}));
   const focusLater = useFocusLater();
 

@@ -63,6 +63,7 @@ export function ModuleCreatePage({ params }) {
     <${ModuleForm}
       project=${project}
       initial=${moduleValues()}
+      draftKey=${`modulo-nuevo:${project}`}
       busy=${create.busy}
       error=${create.failure?.error ?? null}
       fieldErrors=${create.failure?.fields}

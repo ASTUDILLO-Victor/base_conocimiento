@@ -59,10 +59,19 @@
 /* ---------------------------------------------------------------- shell */
 .kb-shell {
   display: grid;
-  grid-template-areas: "header header" "nav main";
+  grid-template-areas: "header header" "notice notice" "nav main";
   grid-template-columns: var(--kb-nav-width) 1fr;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto 1fr;
   min-height: 100vh;
+}
+
+/* Across the frame, under the header (the row has no height without a notice); two classes, so it
+   wins over the frame of a banner, defined further down. */
+.kb-shell__notice.kb-banner {
+  border-radius: 0;
+  border-width: 0 0 1px;
+  grid-area: notice;
+  padding-inline: var(--kb-space-6);
 }
 
 .kb-shell__header {

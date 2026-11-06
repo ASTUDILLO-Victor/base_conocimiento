@@ -1,6 +1,7 @@
 // @ts-check
 import { html, useState } from '../../core/html.js';
 import { commentProblem, MAX_COMMENT } from '../../core/proposals.js';
+import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { Button } from '../atoms/Button.js';
 import { Heading } from '../atoms/Heading.js';
@@ -11,11 +12,12 @@ import { Field } from '../molecules/Field.js';
 
 /**
  * The decision on a proposal: a comment, which stays in the proposal, and «Aprobar» (applies the change
- * in the same commit) or «Rechazar». The page asks for confirmation before sending it.
- * @param {{ busy: boolean, warning?: string, onDecide: (decision: Decision, comment: string) => void }} props
+ * in the same commit) or «Rechazar». The page asks for confirmation before sending it. The comment
+ * survives the end of the session under `draftKey`.
+ * @param {{ draftKey: string, busy: boolean, warning?: string, onDecide: (decision: Decision, comment: string) => void }} props
  */
-export function ReviewForm({ busy, warning, onDecide }) {
-  const [comment, setComment] = useState('');
+export function ReviewForm({ draftKey, busy, warning, onDecide }) {
+  const [comment, setComment] = useDraft(draftKey, '');
   const [problem, setProblem] = useState('');
   const focusLater = useFocusLater();
   const decide = (/** @type {Decision} */ decision) => {

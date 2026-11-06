@@ -1,6 +1,7 @@
 // @ts-check
 import { html, useEffect, useState } from '../../core/html.js';
 import { MAX_PROJECT_NAME, slugify, validateProject } from '../../core/projects.js';
+import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { Button } from '../atoms/Button.js';
 import { Input } from '../atoms/Input.js';
@@ -20,9 +21,11 @@ const NO_ERRORS = {};
 /**
  * The form of a new project: its code (which starts every ID of the project and cannot change), its
  * name and description, the folder of the vault, the technologies and the repositories that identify
- * it (an agent finds the project by the URL of its repository).
+ * it (an agent finds the project by the URL of its repository). What is typed survives the end of the
+ * session under `draftKey`.
  * @param {{
  *   initial: ProjectValues,
+ *   draftKey: string,
  *   busy: boolean,
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
  *   fieldErrors?: Record<string, string>,
@@ -30,8 +33,8 @@ const NO_ERRORS = {};
  *   onCancel: () => void,
  * }} props
  */
-export function ProjectForm({ initial, busy, error, fieldErrors = NO_ERRORS, onSubmit, onCancel }) {
-  const [values, setValues] = useState(initial);
+export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_ERRORS, onSubmit, onCancel }) {
+  const [values, setValues] = useDraft(draftKey, initial);
   const [errors, setErrors] = useState(/** @type {ProjectErrors} */ ({}));
   const focusLater = useFocusLater();
 

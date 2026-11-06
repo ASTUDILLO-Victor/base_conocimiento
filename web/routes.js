@@ -72,6 +72,19 @@ export function homeFor(role) {
 }
 
 /**
+ * The page to go back to after signing in, when the previous session ended on its own (a 401) on it:
+ * only for the same person (unknown when the saved token failed on reloading the tab) and while
+ * their role still reaches it. Undefined otherwise: then the session starts at the home of the role.
+ * @param {{ user: string, role: string }} user
+ * @param {import('./core/state.js').SignIn | null} signIn
+ * @returns {string | undefined}
+ */
+export function returnFor(user, signIn) {
+  if (!signIn || (signIn.user !== undefined && signIn.user !== user.user)) return undefined;
+  return resolveRoute(signIn.returnTo, user.role) ? signIn.returnTo : undefined;
+}
+
+/**
  * The page of `path` and its parameters, or undefined if no route matches or the role does not reach
  * it. The values of the query (`?proyecto=ERP`) come in the parameters too; those of the path win.
  * @param {string} path

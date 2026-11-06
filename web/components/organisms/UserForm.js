@@ -2,6 +2,7 @@
 import { formatDateTime, roleLabel } from '../../core/format.js';
 import { html, useEffect, useState } from '../../core/html.js';
 import { expiryLimits, MAX_DAYS, validateUser } from '../../core/users.js';
+import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { Button } from '../atoms/Button.js';
 import { Checkbox } from '../atoms/Checkbox.js';
@@ -27,10 +28,12 @@ const NO_ERRORS = {};
  * The form of a user, to create it or to edit it. It keeps what is typed, checks it before calling
  * `onSubmit` and shows next to each control the problems it found or the server found (`fieldErrors`).
  * To edit, `expires` is the current expiry; `self` says it is the administrator's own user, which
- * cannot lose its role nor expire earlier.
+ * cannot lose its role nor expire earlier. With `draftKey` (a new user), what is typed survives the end
+ * of the session; an edit starts again from the user as the server has it.
  * @param {{
  *   mode: 'create' | 'edit',
  *   initial: UserValues,
+ *   draftKey?: string,
  *   roles: string[],
  *   projects: ProjectSummary[],
  *   expires?: string,
@@ -42,8 +45,8 @@ const NO_ERRORS = {};
  *   onCancel: () => void,
  * }} props
  */
-export function UserForm({ mode, initial, roles, projects, expires, self = false, busy, error, fieldErrors = NO_ERRORS, onSubmit, onCancel }) {
-  const [values, setValues] = useState(initial);
+export function UserForm({ mode, initial, draftKey, roles, projects, expires, self = false, busy, error, fieldErrors = NO_ERRORS, onSubmit, onCancel }) {
+  const [values, setValues] = useDraft(draftKey, initial);
   const [errors, setErrors] = useState(/** @type {UserErrors} */ ({}));
   const focusLater = useFocusLater();
   const limits = expiryLimits(new Date());

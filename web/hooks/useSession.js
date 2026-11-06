@@ -3,6 +3,7 @@ import { request } from '../core/api.js';
 import { navigate } from '../core/router.js';
 import { appStore, TOKEN_KEY } from '../core/state.js';
 import { useStore } from '../core/store.js';
+import { discardDrafts } from './useDraft.js';
 
 /** @typedef {import('../core/state.js').PanelUser} PanelUser */
 
@@ -41,9 +42,11 @@ export function updateSession(changes) {
   appStore.set({ session: next });
 }
 
+/** «Salir»: on purpose, so nothing waits for the next session (neither the page nor what the forms held). */
 export function signOut() {
   withStorage((storage) => storage.removeItem(TOKEN_KEY));
-  appStore.set({ session: null });
+  appStore.set({ session: null, signIn: null });
+  discardDrafts();
   navigate('/login');
 }
 
@@ -58,4 +61,9 @@ export function savedToken() {
 
 export function useSession() {
   return useStore(appStore, (state) => state.session);
+}
+
+/** Why the login is on screen, when the previous session ended on its own (a 401). */
+export function useSignIn() {
+  return useStore(appStore, (state) => state.signIn);
 }

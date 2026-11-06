@@ -1,26 +1,11 @@
 // @ts-check
 import { ApiError } from './errors.js';
-import { navigate, setLeaveGuard } from './router.js';
-import { appStore, TOKEN_KEY } from './state.js';
+import { expireSession } from './session.js';
+import { appStore } from './state.js';
 
 /** The administration API: every request carries the token of the session, and answers `{ ok, data }`. */
 
 const BASE = '/api/admin';
-
-/**
- * A 401 means the token stopped being valid: the session ends and the panel goes back to the login,
- * without asking first: what the page held (an upload on its way) cannot go on without a session.
- */
-function endSession() {
-  try {
-    sessionStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // Storage may be unavailable (private window); the session in memory is enough.
-  }
-  setLeaveGuard(null);
-  appStore.set({ session: null });
-  navigate('/login');
-}
 
 /** @param {string} [token] */
 function bearer(token) {
@@ -28,8 +13,8 @@ function bearer(token) {
 }
 
 /**
- * The data of an answer of the API, or the error it carries. A 401 ends the session, unless the token
- * was the caller's own (the login checks one before keeping it).
+ * The data of an answer of the API, or the error it carries. A 401 ends the session (`expireSession`),
+ * unless the token was the caller's own (the login checks one before keeping it).
  * @param {number} status
  * @param {string} statusText
  * @param {any} payload
@@ -37,7 +22,7 @@ function bearer(token) {
  */
 function settle(status, statusText, payload, sessionToken) {
   if (status === 401) {
-    if (sessionToken) endSession();
+    if (sessionToken) expireSession();
     throw new ApiError(401, 'UNAUTHORIZED', 'El token no es válido, venció o fue revocado');
   }
   // Node refuses a request line over 16 KB before the API sees it, without a body of its own.

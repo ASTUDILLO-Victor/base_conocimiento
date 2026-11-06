@@ -1,6 +1,7 @@
 // @ts-check
 import { MAX_SECTION, sectionOperations } from '../../core/entries.js';
 import { html, useState } from '../../core/html.js';
+import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { useLeaveGuard } from '../../hooks/useLeaveGuard.js';
 import { Button } from '../atoms/Button.js';
@@ -19,21 +20,24 @@ import { LEAVE, MAX_REASON } from './FieldsForm.js';
 /**
  * The sections of a note, to rewrite them in Markdown. Each one keeps what was typed while another is
  * chosen, and «Guardar cambios» saves every section that changed in one commit (`sectionOperations`).
- * A section's subsections are not part of its text: they stay as they are.
+ * A section's subsections are not part of its text: they stay as they are. What is typed survives the
+ * end of the session under `draftKey`, which names the version of the note, as in `FieldsForm`.
  * @param {{
  *   sections: BodySection[],
+ *   draftKey: string,
  *   busy: boolean,
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
  *   onSubmit: (change: EntryChange) => void,
  *   onCancel: () => void,
  * }} props
  */
-export function SectionForm({ sections, busy, error, onSubmit, onCancel }) {
-  const [chosen, setChosen] = useState(sections[0]?.title ?? '');
-  const [drafts, setDrafts] = useState(
-    () => /** @type {Record<string, string>} */ (Object.fromEntries(sections.map((section) => [section.title, section.content]))),
+export function SectionForm({ sections, draftKey, busy, error, onSubmit, onCancel }) {
+  const [chosen, setChosen] = useDraft(`${draftKey}:elegida`, sections[0]?.title ?? '');
+  const [drafts, setDrafts] = useDraft(
+    `${draftKey}:textos`,
+    /** @type {Record<string, string>} */ (Object.fromEntries(sections.map((section) => [section.title, section.content]))),
   );
-  const [motivo, setMotivo] = useState('');
+  const [motivo, setMotivo] = useDraft(`${draftKey}:motivo`, '');
   const [problems, setProblems] = useState(/** @type {{ contenido?: string, motivo?: string }} */ ({}));
   const focusLater = useFocusLater();
   const changed = sections.filter((section) => drafts[section.title] !== section.content);
