@@ -40,6 +40,14 @@ before(async () => {
   await users.load();
   tokens['admin'] = await users.create({ user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 });
   tokens['reader'] = await users.create({ user: 'lector1', name: 'Lector Uno', email: 'lector1@test.local', role: 'lector', projects: ['*'], validDays: 30 });
+  tokens['reviewer'] = await users.create({
+    user: 'revisora',
+    name: 'Revisora Uno',
+    email: 'revisora@test.local',
+    role: 'revisor',
+    projects: ['*'],
+    validDays: 30,
+  });
 });
 
 after(async () => {
@@ -56,7 +64,7 @@ test('con el panel apagado (el valor por defecto) no hay /api/admin y el MCP sig
   assert.equal((await get(`${base}/mcp`)).status, 401);
 });
 
-test('con su propio listener, el panel responde solo ahí: token de administrador, 401 sin token y 403 a otro rol', async () => {
+test('con su propio listener, el panel responde solo ahí: token de administrador o de revisor, 401 sin token y 403 a otro rol', async () => {
   const config = panelConfig({});
   assert.equal(panelHasOwnListener(config), true);
   const app = createHttpApp(fx.service, users, config);
@@ -71,7 +79,19 @@ test('con su propio listener, el panel responde solo ahí: token de administrado
   assert.equal(me.body['served_commit'], await fx.git.head());
   assert.equal((await get(`${panel}/api/admin/me`)).status, 401);
   const reader = await get(`${panel}/api/admin/me`, tokens['reader']);
-  assert.deepEqual([reader.status, (reader.body['error'] as { code: string }).code], [403, 'FORBIDDEN']);
+  assert.deepEqual(
+    [reader.status, reader.body['error']],
+    [403, { code: 'FORBIDDEN', message: 'El panel es para revisores y administradores' }],
+    'un lector o un contribuidor no entran',
+  );
+
+  // A reviewer enters (ADR-018); the administrator's routes are refused by the service, not by the door.
+  const reviewer = await get(`${panel}/api/admin/me`, tokens['reviewer']);
+  assert.deepEqual([reviewer.status, (reviewer.body['data'] as { role: string }).role], [200, 'revisor']);
+  for (const route of ['/users', '/status', '/audit/verify']) {
+    const refused = await get(`${panel}/api/admin${route}`, tokens['reviewer']);
+    assert.deepEqual([refused.status, (refused.body['error'] as { code: string }).code], [403, 'FORBIDDEN'], `${route} es del administrador`);
+  }
 
   assert.equal((await get(`${mcp}/api/admin/me`, tokens['admin'])).status, 404, 'por el puerto del MCP el panel no existe');
 });

@@ -10,8 +10,9 @@ import { navigate } from '../core/router.js';
 import { signIn } from '../hooks/useSession.js';
 import { useTitle } from '../hooks/useTitle.js';
 import { showToast } from '../hooks/useToast.js';
+import { homeFor } from '../routes.js';
 
-/** Signing in with the token of an administrator; the server decides whether it is one. */
+/** Signing in with the token of a reviewer or an administrator; the server decides whether it is one (ADR-018). */
 export function LoginPage() {
   useTitle('Ingresar');
   const [token, setToken] = useState('');
@@ -26,7 +27,7 @@ export function LoginPage() {
     try {
       const user = await signIn(token.trim());
       showToast({ kind: 'ok', title: `Sesión iniciada como ${user.name}` });
-      navigate('/');
+      navigate(homeFor(user.role));
     } catch (failure) {
       setError(describeError(failure));
       setBusy(false);
@@ -38,7 +39,7 @@ export function LoginPage() {
       <${Heading}>Panel de administración<//>
       <p class="kb-muted">Base de conocimiento</p>
       ${error ? html`<${ErrorBanner} ...${error} />` : null}
-      <${Field} id="token" label="Token de administrador" hint="Pegue el token que recibió al crear su usuario. Se guarda solo en esta pestaña.">
+      <${Field} id="token" label="Token de administrador o de revisor" hint="Pegue el token que recibió al crear su usuario. Se guarda solo en esta pestaña.">
         <${Input} id="token" type="password" value=${token} onInput=${setToken} autocomplete="off" describedBy="token-hint" required autofocus />
       <//>
       <${Button} type="submit" busy=${busy} disabled=${token.trim() === ''}>Ingresar<//>

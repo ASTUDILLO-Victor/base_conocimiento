@@ -85,8 +85,8 @@ export function ProposalDetailPage({ params }) {
       decision = html`<div class="kb-banner kb-banner--warn" role="note">
         <p class="kb-banner__title">Requiere otro revisor</p>
         <p class="kb-banner__detail">
-          Usted hizo esta propuesta, y nadie aprueba ni rechaza las suyas. Debe revisarla otra persona con rol de revisor o de administrador; mientras haya
-          un solo administrador, haga el cambio en Obsidian.
+          Usted hizo esta propuesta, y nadie aprueba ni rechaza las suyas. Debe revisarla otra persona con rol de revisor o de administrador, que entra a
+          este panel con su propio token.
         </p>
       </div>`;
     } else if (open) {

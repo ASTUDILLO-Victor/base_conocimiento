@@ -275,6 +275,62 @@ test('propuestas: una propia requiere otro revisor; la de otra persona se aprueb
   );
 });
 
+test('un revisor entra al panel: ve su registro, revisa lo ajeno y verifica; lo del administrador le responde 403 desde el servicio', async () => {
+  tokens['revisora'] = await users.create({
+    user: 'revisora',
+    name: 'Revisora Uno',
+    email: 'revisora@test.local',
+    role: 'revisor',
+    projects: ['*'],
+    validDays: 30,
+  });
+  const asReviewer = (method: string, url: string, json?: unknown) => call(method, url, { token: tokens['revisora'], ...(json === undefined ? {} : { json }) });
+
+  const me = await asReviewer('GET', '/api/admin/me');
+  assert.deepEqual([me.status, me.body.data.user, me.body.data.role], [200, 'revisora', 'revisor'], JSON.stringify(me.body));
+  assert.equal((await asReviewer('GET', '/api/admin/users/revisora')).status, 200, 'su propio registro');
+  assert.equal((await asReviewer('GET', '/api/admin/users/jefa')).status, 403, 'el de otra persona, no');
+
+  const theirs = await fx.service.propose(actor('dev1', 'contribuidor'), { project: 'ERP', tipo_cambio: 'otro', motivo: 'Renombrar la vista de cobranza' });
+  const pending = await asReviewer('GET', '/api/admin/proposals?estado=pendiente');
+  assert.ok(
+    pending.body.data.propuestas.some((proposal: { id: string }) => proposal.id === theirs.id),
+    've las propuestas pendientes',
+  );
+  const rejected = await asReviewer('POST', `/api/admin/proposals/${theirs.id}/review`, { decision: 'rechazar', comentario: 'Falta el detalle.' });
+  assert.deepEqual([rejected.status, rejected.body.data.estado], [200, 'rechazada'], JSON.stringify(rejected.body));
+  assert.equal((await asReviewer('GET', `/api/admin/proposals/${theirs.id}`)).body.data.frontmatter.revisado_por, '[[USR-revisora]]');
+
+  const created = await call('POST', '/api/admin/projects/ERP/modules', { json: { codigo: 'TES', titulo: 'Tesorería' } });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const id = created.body.data.id as string;
+  const current = await asReviewer('GET', `/api/admin/entries/${id}`);
+  const verified = await asReviewer('PATCH', `/api/admin/entries/${id}`, {
+    expected_version: current.body.data.version,
+    operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }],
+  });
+  assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  assert.equal((await asReviewer('GET', `/api/admin/entries/${id}`)).body.data.frontmatter.verificado_por, '[[USR-revisora]]', 'una persona, en el panel');
+
+  const uploaded = await call('POST', '/api/admin/documents?project=ERP&fileName=Permisos.pdf', { bytes: PDF('Prueba de permisos del revisor') });
+  assert.equal(uploaded.status, 201, JSON.stringify(uploaded.body));
+  const document = uploaded.body.data.id as string;
+  const restore = { commit: me.body.served_commit, expected_version: verified.body.data.version, motivo: 'Prueba de permisos' };
+  const refused: Array<[string, string, unknown?]> = [
+    ['GET', '/api/admin/users'],
+    ['GET', '/api/admin/status'],
+    ['GET', '/api/admin/health'],
+    ['POST', '/api/admin/vault/sync'],
+    ['GET', '/api/admin/audit/verify'],
+    ['GET', `/api/admin/documents/${document}/archivo`],
+    ['POST', `/api/admin/entries/${id}/restore`, restore],
+  ];
+  for (const [method, url, json] of refused) {
+    const answer = await asReviewer(method, url, json);
+    assert.deepEqual([answer.status, answer.body.error.code], [403, 'FORBIDDEN'], `${method} ${url} es del administrador`);
+  }
+});
+
 test('estado, salud, sincronizar, recargar y la auditoría paginada', async () => {
   const status = await call('GET', '/api/admin/status');
   assert.equal(status.body.data.served_commit, status.body.served_commit);

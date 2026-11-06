@@ -263,8 +263,8 @@ El comando no muestra nada: el token queda copiado, listo para pegar con `Ctrl +
 
 1. Abrir **Microsoft Edge** (o Chrome) en esta máquina.
 2. En la barra de direcciones, escribir `http://127.0.0.1:8788/admin/` y presionar Enter.
-3. Aparece «Panel de administración» con el campo «Token de administrador». Hacer clic en el campo,
-   pegar con `Ctrl + V` y hacer clic en **Ingresar**.
+3. Aparece «Panel de administración» con el campo «Token de administrador o de revisor». Hacer clic
+   en el campo, pegar con `Ctrl + V` y hacer clic en **Ingresar**.
 4. Resultado esperado: el aviso «Sesión iniciada como Victor Astudillo», el menú lateral y la página
    **Inicio**, con seis recuadros: Entradas, Propuestas pendientes, Pendientes de verificación,
    Ediciones sin confirmar, Notas que no cargaron y Commit servido.
@@ -289,7 +289,12 @@ Cuidados:
   Code que usa el token anterior: guardar el nuevo en `KB_TOKEN` (Parte 2.3) y cerrar y abrir Claude
   Code. El panel sigue funcionando con el nuevo.
 - Una propuesta hecha por uno mismo no se aprueba en el panel («Requiere otro revisor»): la aprueba otro
-  administrador, o el cambio se hace a mano en Obsidian.
+  revisor o administrador con su propio token, o el cambio se hace a mano en Obsidian.
+- **Un revisor también entra al panel** (ADR-018): un usuario con rol `revisor` (Usuarios → «Nuevo
+  usuario», o `kb usuarios crear … --rol revisor`) pega su token en la misma pantalla y ve solo
+  Entradas, Propuestas y Verificación. Puede aprobar o rechazar las propuestas de los demás, marcar
+  como verificado y editar campos y secciones; no ve Usuarios, Auditoría ni Salud, y no restaura
+  versiones. Por MCP, su Claude Code no revisa ni verifica: eso lo hace la persona, aquí.
 
 ### 7.5 Salir y apagarlo
 

@@ -11,11 +11,9 @@ import { savedToken, signIn, signOut, useSession } from './hooks/useSession.js';
 import { dismissToast, useToasts } from './hooks/useToast.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { NotFoundPage } from './pages/NotFoundPage.js';
-import { resolveRoute, ROUTES } from './routes.js';
+import { homeFor, navFor, resolveRoute } from './routes.js';
 
-const NAV = ROUTES.flatMap((route) => (route.label ? [{ path: route.pattern, label: route.label }] : []));
-
-/** An answer about the token itself: it is invalid, expired or revoked, or it is not an administrator's. @param {unknown} error */
+/** An answer about the token itself: it is invalid, expired or revoked, or it is not a reviewer's nor an administrator's. @param {unknown} error */
 function rejectsToken(error) {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
@@ -56,7 +54,7 @@ function App() {
   useEffect(() => {
     if (restoring) return;
     if (!session && path !== '/login') navigate('/login');
-    if (session && path === '/login') navigate('/');
+    if (session && path === '/login') navigate(homeFor(session.user.role));
   }, [restoring, session, path]);
 
   const notices = html`<${ToastStack} toasts=${toasts} onDismiss=${dismissToast} />`;
@@ -71,14 +69,16 @@ function App() {
   if (restoring) return html`<main class="kb-center"><${Spinner} label="Verificando la sesión" /></main>`;
   if (!session) return html`<${LoginPage} />${notices}`;
 
-  const found = resolveRoute(path);
+  // The menu and the pages follow the role of the session: a reviewer sees only what is theirs (ADR-018).
+  const role = session.user.role;
+  const found = resolveRoute(path, role);
   const Page = found?.page ?? NotFoundPage;
   // «Salir» asks first too when the page on screen holds something that would be lost.
   const leave = () => {
     if (mayLeave()) signOut();
   };
   // Keyed by the address: going to another user starts a fresh page, without the previous one's data or token.
-  return html`<${AppShell} nav=${NAV} current=${path} userName=${session.user.name} userId=${session.user.user} onSignOut=${leave}>
+  return html`<${AppShell} nav=${navFor(role)} current=${path} userName=${session.user.name} userId=${session.user.user} onSignOut=${leave}>
       <${Page} key=${path} params=${found?.params ?? {}} />
     <//>
     ${notices}`;

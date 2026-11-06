@@ -2,9 +2,11 @@
 
 El panel es la pantalla web del administrador de la base de conocimiento: usuarios y tokens,
 proyectos y módulos, documentos, entradas, propuestas, verificación, auditoría y salud del vault.
-Corre dentro de `kb serve`, viene **apagado** y, encendido, responde **solo en el propio servidor**
-(`http://127.0.0.1:8788/admin/`). La decisión y sus alternativas están en
-[ADR-015](02-diseno/adr/ADR-015-panel-de-administracion.md).
+Un **revisor** entra con su propio token y ve solo Entradas, Propuestas y Verificación
+([ADR-018](02-diseno/adr/ADR-018-revision-de-personas.md)): revisar y verificar son actos de una
+persona, y el panel es el único lugar donde se hacen. Corre dentro de `kb serve`, viene **apagado**
+y, encendido, responde **solo en el propio servidor** (`http://127.0.0.1:8788/admin/`). La decisión
+y sus alternativas están en [ADR-015](02-diseno/adr/ADR-015-panel-de-administracion.md).
 
 El panel no tiene reglas propias, salvo un resguardo en Usuarios (§4): cada pantalla llama a los
 mismos casos de uso que la CLI y el MCP
@@ -45,15 +47,16 @@ Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb s
 ## 2. Entrar y salir
 
 1. Abrir la dirección en un navegador **del servidor**, por ejemplo Edge o Chrome por escritorio remoto.
-2. Pegar el token de un **administrador activo** en «Token de administrador» y pulsar «Ingresar». El
-   panel lo comprueba con `GET /api/admin/me`.
+2. Pegar el token de un **administrador o revisor activo** en «Token de administrador o de revisor» y
+   pulsar «Ingresar». El panel lo comprueba con `GET /api/admin/me`. El administrador entra a Inicio;
+   el revisor, a Propuestas.
 3. El token queda en el `sessionStorage` de esa pestaña: no viaja en cookies, otras pestañas no lo
    ven y se borra al cerrarla. «Salir» también lo borra. Duplicar la pestaña copia el token, y el
    navegador puede devolverlo al reabrir una pestaña cerrada: para borrarlo con certeza, usar
    «Salir» antes de cerrarla.
 
-- Un token de alguien sin rol `admin` no entra. Si el token deja de valer (revocado o vencido), el
-  panel vuelve a pedirlo.
+- Un token de un lector o de un contribuidor no entra («El panel es para revisores y
+  administradores»). Si el token deja de valer (revocado o vencido), el panel vuelve a pedirlo.
 - Si el servidor no responde (por ejemplo, mientras se reinicia), el panel conserva el token: cada
   pantalla muestra «No se pudo conectar con el servidor» con «Reintentar». Si pasa al abrir o
   recargar el panel, ofrece «Reintentar» o «Ingresar con otro token».
@@ -62,17 +65,21 @@ Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb s
 
 ## 3. Secciones
 
-| Sección | Dirección | Qué permite |
-|---|---|---|
-| Inicio | `#/` | Seis indicadores (entradas, propuestas pendientes, pendientes de verificación, ediciones sin confirmar, notas que no cargaron y commit servido), un resumen de la salud, los datos de la sesión y los del servidor. «Sincronizar» confirma ya las ediciones hechas en Obsidian, sin esperar el período de calma; «Recargar» vuelve a leer el vault, como al reiniciar el servidor |
-| Proyectos | `#/proyectos` | Lista y alta de proyectos. Cada proyecto tiene las pestañas Ficha («Editar la ficha»), Módulos («Nuevo módulo»), Documentos («Registrar documento») e Historial (los commits de su carpeta) |
-| Documentos | `#/documentos` | Lista por proyecto y módulo, y «Registrar documento»: arrastrar o elegir el archivo, ver el progreso del envío y cancelarlo mientras viaja. En cada documento, «Descargar» y «Nueva versión» |
-| Entradas | `#/entradas` | Buscar con texto o filtrar por proyecto, tipo y verificación. Cada entrada tiene las pestañas Contenido, Ficha, Enlaces e Historial, y los botones «Editar campos», «Editar secciones» y «Validar». En el historial, «Ver cambios» muestra el diff y «Volver a esta versión» la restaura con un commit nuevo |
-| Propuestas | `#/propuestas` | Pendientes, aprobadas, rechazadas o todas. En cada una, la entrada afectada, el diff entre el contenido actual y el propuesto, y «Aprobar» o «Rechazar» con un comentario |
-| Verificación | `#/verificacion` | La cola del conocimiento con `verificacion: pendiente`, con «Verificada» y «No verificable» |
-| Usuarios | `#/usuarios` | Lista; alta, que muestra el token una sola vez con «Copiar» y «Ya lo guardé»; «Editar», «Renovar token» y «Revocar» |
-| Auditoría | `#/auditoria` | La integridad de la cadena (la misma comprobación que `kb auditoria verificar`) y los registros de cada mes, de a 50, con filtros por usuario, operación y resultado. Cada registro muestra su canal y su referencia (`request_id`) |
-| Salud | `#/salud` | El mismo informe que `kb validar`: problemas, avisos y trabajo pendiente |
+| Sección | Dirección | Rol | Qué permite |
+|---|---|---|---|
+| Inicio | `#/` | admin | Seis indicadores (entradas, propuestas pendientes, pendientes de verificación, ediciones sin confirmar, notas que no cargaron y commit servido), un resumen de la salud, los datos de la sesión y los del servidor. «Sincronizar» confirma ya las ediciones hechas en Obsidian, sin esperar el período de calma; «Recargar» vuelve a leer el vault, como al reiniciar el servidor |
+| Proyectos | `#/proyectos` | admin | Lista y alta de proyectos. Cada proyecto tiene las pestañas Ficha («Editar la ficha»), Módulos («Nuevo módulo»), Documentos («Registrar documento») e Historial (los commits de su carpeta) |
+| Documentos | `#/documentos` | admin | Lista por proyecto y módulo, y «Registrar documento»: arrastrar o elegir el archivo, ver el progreso del envío y cancelarlo mientras viaja. En cada documento, «Descargar» y «Nueva versión» |
+| Entradas | `#/entradas` | revisor | Buscar con texto o filtrar por proyecto, tipo y verificación. Cada entrada tiene las pestañas Contenido, Ficha, Enlaces e Historial, y los botones «Editar campos», «Editar secciones» y «Validar». En el historial, «Ver cambios» muestra el diff y, solo para el administrador, «Volver a esta versión» la restaura con un commit nuevo |
+| Propuestas | `#/propuestas` | revisor | Pendientes, aprobadas, rechazadas o todas. En cada una, la entrada afectada, el diff entre el contenido actual y el propuesto, y «Aprobar» o «Rechazar» con un comentario |
+| Verificación | `#/verificacion` | revisor | La cola del conocimiento con `verificacion: pendiente`, con «Verificada» y «No verificable» |
+| Usuarios | `#/usuarios` | admin | Lista; alta, que muestra el token una sola vez con «Copiar» y «Ya lo guardé»; «Editar», «Renovar token» y «Revocar» |
+| Auditoría | `#/auditoria` | admin | La integridad de la cadena (la misma comprobación que `kb auditoria verificar`) y los registros de cada mes, de a 50, con filtros por usuario, operación y resultado. Cada registro muestra su canal y su referencia (`request_id`) |
+| Salud | `#/salud` | admin | El mismo informe que `kb validar`: problemas, avisos y trabajo pendiente |
+
+El menú muestra solo las secciones del rol de la sesión (`web/routes.js` lleva el rol de cada
+página), y una dirección de otro rol responde «Página no encontrada». Es solo lo que se muestra: el
+servicio rechaza con 403 cualquier operación del administrador que pida un revisor (§5).
 
 Un error muestra un título por código (`web/core/errors.js`), el mensaje del servidor como detalle,
 los problemas que listó el servicio y la «Referencia»: el `request_id` de la solicitud, que figura en
@@ -87,12 +94,17 @@ aparece igual, pero el panel no lo lleva de vuelta a lo creado.
 Son del servicio, salvo la última (Usuarios); el panel adelanta algunas para avisar antes de enviar.
 
 - **Sin autorrevisión** (ADR-007; ADR-015, decisión 7): en una propuesta propia, el panel muestra
-  «Requiere otro revisor» en lugar de «Aprobar» y «Rechazar». Mientras haya un solo administrador,
-  renombrar, mover o eliminar se hace en Obsidian y queda en el historial como edición manual.
+  «Requiere otro revisor» en lugar de «Aprobar» y «Rechazar»: la revisa otro revisor o administrador
+  con su propio token. Mientras no haya otro revisor, renombrar, mover o eliminar se hace en Obsidian
+  y queda en el historial como edición manual.
 - **Cambios sensibles** (`contratos-mcp.md` §5): quitar más del 20 % del cuerpo de una nota (y al
   menos 200 caracteres), o editar una nota con `confidencialidad` distinta de `interna` o con una
   bandera de cumplimiento, responde «El cambio necesita una propuesta», también a un administrador,
-  con los motivos. Con un solo administrador, ese cambio se hace en Obsidian.
+  con los motivos. Sin otro revisor, ese cambio se hace en Obsidian.
+- **Revisar y verificar lo hace una persona** (ADR-018): el panel presenta a quien entra como persona
+  (`agent: false`), por eso puede aprobar y marcar `verificado`; por MCP, que actúa como agente, el
+  servidor lo rechaza. El revisor edita campos y secciones como un contribuidor; restaurar una
+  versión, y todo lo que no está en sus tres secciones, exige `admin` en el servicio.
 - **Campos**: «Editar campos» ofrece solo los que el servidor deja cambiar. Dejar vacío un campo de
   texto, número, fecha u opción lo quita de la nota; una lista vaciada queda como lista vacía. Al
   marcar `verificado`, el servidor escribe `verificado_por` y `fecha_verificacion`.
@@ -118,9 +130,13 @@ Son del servicio, salvo la última (Usuarios); el panel adelanta algunas para av
 
 Cada ruta pasa por la misma cadena: el listener del panel (si no, 404) → el límite por dirección IP,
 antes de mirar el token (`requestsPerMinutePerIp`; si no, 429 con `Retry-After`) → el token
-`Authorization: Bearer` (si no, 401) → el rol `admin` (si no, 403) → un contexto de solicitud, cuyo
-`request_id` vuelve en la cabecera `X-Request-Id` y llega a la auditoría y al trailer
-`KB-Request-Id` del commit. Antes de esa cadena, el servidor ya revisó `Host` y `Origin` (403) y leyó
+`Authorization: Bearer` (si no, 401) → el rol `revisor` o `admin` (si no, 403 «El panel es para
+revisores y administradores») → un contexto de solicitud, cuyo `request_id` vuelve en la cabecera
+`X-Request-Id` y llega a la auditoría y al trailer `KB-Request-Id` del commit. Esa puerta solo
+distingue quién entra: cada ruta administrativa (usuarios, estado y salud, sincronizar y recargar,
+auditoría, subir o descargar documentos, restaurar) exige `admin` en el servicio, nunca solo en el
+router, y responde 403 a un revisor. `GET /me` y `GET /users/:user` sobre el propio usuario responden
+a cualquier rol. Antes de esa cadena, el servidor ya revisó `Host` y `Origin` (403) y leyó
 el cuerpo JSON (400 si está mal formado, 413 si supera el límite). El panel no tiene un límite por
 usuario: `requestsPerMinute` es del MCP.
 
@@ -162,8 +178,9 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
 
 - **Exposición**: apagado por defecto; encendido, un listener propio en loopback, y por el puerto del
   MCP las rutas del panel responden 404. Fuera de loopback exige TLS (`kb serve` no arranca sin él).
-- **Identidad**: el token de un administrador activo, con el mismo verificador del MCP. Sin cookies,
-  y por eso sin CSRF; sin CORS. El actor del panel es una persona (`client: panel`, `agent: false`).
+- **Identidad**: el token de un administrador o de un revisor activo, con el mismo verificador del
+  MCP; lo administrativo lo exige el servicio (§5). Sin cookies, y por eso sin CSRF; sin CORS. El
+  actor del panel es una persona (`client: panel`, `agent: false`).
 - **Navegador**: la validación de `Host` y de `Origin` del servidor vale también para el panel.
 - **Cabeceras de `/admin/*`**: `Content-Security-Policy: default-src 'none'; script-src 'self'
   'sha256-<hash del import map>'; style-src 'self'; img-src 'self' data:; connect-src 'self';
@@ -185,20 +202,22 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
 | Dónde | Qué |
 |---|---|
 | `src/http/app.ts` | La aplicación HTTP: `/healthz`, `/mcp` y, si el panel está encendido, `/api/admin` y `/admin`; el listener propio del panel y las direcciones que anuncia `kb serve` |
-| `src/http/auth.ts`, `middleware.ts`, `errors.ts` | Token y actor por canal, solo administradores en el panel; límites, cabeceras, listener del panel y contexto de solicitud; errores de la API con su estado HTTP |
+| `src/http/auth.ts`, `middleware.ts`, `errors.ts` | Token y actor por canal, revisores y administradores en el panel (`requirePanelAccess`); límites, cabeceras, listener del panel y contexto de solicitud; errores de la API con su estado HTTP |
 | `src/http/admin/` | `router.ts` (una ruta por caso de uso), `schemas.ts` (zod de cuerpos y queries) y `static.ts` (páginas, CSP y Preact y htm desde `node_modules`) |
-| `web/` | El frontend, sin build: `index.html` con el import map, `app.js` (sesión y marco), `routes.js` (la tabla de rutas, que también arma el menú), `core/` (`html.js` es el único que importa Preact y htm; `api.js`, `router.js`, `errors.js` y las reglas de cada tema), `hooks/`, `components/` (átomos, moléculas, organismos y plantillas: reciben datos por props y no llaman a la API), `pages/` (los contenedores: con `app.js`, lo único que pide datos o cambios a la API, con `core/api.js` o con los hooks `useApi`, `useUpload` y `useSession`) y `styles/` |
+| `web/` | El frontend, sin build: `index.html` con el import map, `app.js` (sesión y marco), `routes.js` (la tabla de rutas con el rol de cada una, que también arma el menú del rol y dice dónde empieza su sesión), `core/` (`html.js` es el único que importa Preact y htm; `api.js`, `router.js`, `errors.js`, `roles.js` (los roles en el orden del servidor) y las reglas de cada tema), `hooks/`, `components/` (átomos, moléculas, organismos y plantillas: reciben datos por props y no llaman a la API), `pages/` (los contenedores: con `app.js`, lo único que pide datos o cambios a la API, con `core/api.js` o con los hooks `useApi`, `useUpload` y `useSession`) y `styles/` |
 
 - El frontend se escribe en JavaScript con `// @ts-check` y JSDoc; `npm run typecheck` lo revisa con
   `tsconfig.web.json`.
 - `kb serve` sirve `web/` tal cual: un cambio en `web/` se ve al recargar la página, pero uno en
   `src/` exige reiniciar `kb serve`.
-- Pruebas: `test/panel.test.ts` (7: listener propio, acceso solo para administradores, TLS fuera de
-  loopback, los nombres con que se abre, también con `allowedOrigins` configurado y en `::1`, y las
-  direcciones anunciadas); `test/admin-api.test.ts` (10: cada grupo de rutas, la
-  auditoría con `client: panel` y el mismo `request_id` de la respuesta, subida cruda, 409, 413,
-  429, 404 en JSON y las páginas con su CSP); `test/web.test.ts` (34: los módulos de `web/` cargados
-  en Node, las reglas de los formularios y que la API acepte lo que el panel envía).
+- Pruebas: `test/panel.test.ts` (7: listener propio, acceso para administradores y revisores con 403
+  a los demás roles y a las rutas del administrador, TLS fuera de loopback, los nombres con que se
+  abre, también con `allowedOrigins` configurado y en `::1`, y las direcciones anunciadas);
+  `test/admin-api.test.ts` (11: cada grupo de rutas, la auditoría con `client: panel` y el mismo
+  `request_id` de la respuesta, subida cruda, 409, 413, 429, 404 en JSON, el revisor que revisa y
+  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (35: los módulos de
+  `web/` cargados en Node, las rutas y el menú por rol, las reglas de los formularios y que la API
+  acepte lo que el panel envía).
 
 ## 8. Limitaciones conocidas
 
@@ -255,14 +274,17 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 | 7 | Documentos → «Registrar documento»: un PDF, proyecto `PRB`, módulo «CXC · Cuentas por Cobrar» | Progreso del envío y el detalle del documento; «Descargar» baja el mismo archivo; «Nueva versión» con otro PDF sube la versión |
 | 8 | Entradas → buscar `Cuentas` → `MOD-PRB-CXC` → «Editar secciones», cambiar «Descripción» y guardar | Historial con dos versiones; «Ver cambios» muestra el diff; «Volver a esta versión» la restaura con un commit nuevo |
 | 9 | Verificación → `MOD-PRB-CXC` → «Verificada» | Sale de la cola |
-| 10 | Usuarios → «Nuevo usuario»: usuario `otra`, nombre `Otra Persona`, email `otra@localhost`, rol `admin`; «Copiar» el token y «Ya lo guardé» | El detalle del usuario; el token ya no se ve |
+| 10 | Usuarios → «Nuevo usuario»: usuario `otra`, nombre `Otra Persona`, email `otra@localhost`, rol `revisor`, marcar «Todos los proyectos»; «Copiar» el token y «Ya lo guardé» | El detalle del usuario; el token ya no se ve |
 | 11 | Crear una propuesta como `otra` (comando debajo de la tabla), abrirla en Propuestas, escribir un comentario y pulsar «Aprobar» | El panel pide confirmar («¿Aprobar la propuesta?»); al confirmar, queda «Aprobada» |
 | 12 | Crear otra propuesta con el token de `prueba` y abrirla | «Requiere otro revisor», sin «Aprobar» ni «Rechazar» |
-| 13 | Usuarios → `otra` → «Revocar» | Queda revocado; su token ya no entra al panel |
-| 14 | Auditoría | El recuadro «Cadena de auditoría» dice «Íntegra»; los registros del mes muestran el canal «Panel» y su referencia |
-| 15 | Salud | Sin problemas; en el trabajo pendiente, la propuesta del paso 12 y lo que espera verificación |
-| 16 | «Salir» | Pide el token |
-| 17 | Entrar otra vez, cerrar la pestaña y abrir el panel en una pestaña nueva | Pide el token otra vez |
+| 13 | «Salir» y entrar con el token de `otra` | «Sesión iniciada como Otra Persona» y la página Propuestas; el menú tiene solo Entradas, Propuestas y Verificación; escribir `#/usuarios` al final de la dirección da «Página no encontrada» |
+| 14 | Abrir la propuesta del paso 12, comentar y «Aprobar» | Queda «Aprobada»: la revisó otra persona. En Entradas → `MOD-PRB-CXC` → Historial no hay «Volver a esta versión» |
+| 15 | «Salir» y entrar otra vez con el token de `prueba` | Inicio |
+| 16 | Usuarios → `otra` → «Revocar» | Queda revocado; su token ya no entra al panel |
+| 17 | Auditoría | El recuadro «Cadena de auditoría» dice «Íntegra»; los registros del mes muestran el canal «Panel» y su referencia, también los de `otra` |
+| 18 | Salud | Sin problemas; en el trabajo pendiente, lo que espera verificación |
+| 19 | «Salir» | Pide el token |
+| 20 | Entrar otra vez, cerrar la pestaña y abrir el panel en una pestaña nueva | Pide el token otra vez |
 
 La propuesta del paso 11 (el 12 es igual, con el token de `prueba`), en otra ventana de PowerShell:
 

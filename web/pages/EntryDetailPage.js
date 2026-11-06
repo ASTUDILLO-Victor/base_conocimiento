@@ -22,9 +22,11 @@ import { editableFields, editableSections, ENTRY_ID, isEditable, notEditedBecaus
 import { ApiError } from '../core/errors.js';
 import { formatDateTime, shortSha } from '../core/format.js';
 import { html, useState } from '../core/html.js';
+import { hasRole } from '../core/roles.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useFocusLater } from '../hooks/useFocusLater.js';
+import { useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
 
@@ -63,26 +65,35 @@ function explain(error, failure) {
   if (error.code === 'SENSITIVE_CHANGE') {
     return {
       ...failure,
-      error: { ...failure.error, detail: 'Debe aprobarlo otro revisor. Mientras haya un solo administrador, haga este cambio en Obsidian.' },
+      error: {
+        ...failure.error,
+        detail: 'Necesita una propuesta que apruebe otro revisor o administrador. Mientras no haya otro revisor, haga este cambio en Obsidian.',
+      },
     };
   }
   return failure;
 }
 
-/** Another page of the panel for notes of some types, where they are managed. @param {EntryDetail} entry */
-function managedAt(entry) {
+/**
+ * Another page of the panel for notes of some types, where they are managed; a reviewer reaches only
+ * the proposals.
+ * @param {EntryDetail} entry
+ * @param {boolean} admin
+ */
+function managedAt(entry, admin) {
   const { tipo, usuario, codigo } = entry.frontmatter;
+  if (tipo === 'propuesta') return { to: `/propuestas/${entry.id}`, label: 'Revisar la propuesta' };
+  if (!admin) return undefined;
   if (tipo === 'usuario' && typeof usuario === 'string') return { to: `/usuarios/${usuario}`, label: 'Abrir el usuario' };
   if (tipo === 'documento') return { to: `/documentos/${entry.id}`, label: 'Abrir el documento' };
-  if (tipo === 'propuesta') return { to: `/propuestas/${entry.id}`, label: 'Revisar la propuesta' };
   if (tipo === 'proyecto' && typeof codigo === 'string') return { to: `/proyectos/${codigo}`, label: 'Abrir el proyecto' };
   return undefined;
 }
 
 /**
- * One entry of the vault: its content, its fields, its links and its history. The administrator can
- * change its fields and its sections, check it against the rules, see what each commit changed and
- * bring back an earlier version.
+ * One entry of the vault: its content, its fields, its links and its history. A reviewer or an
+ * administrator can change its fields and its sections, check it against the rules and see what each
+ * commit changed; only the administrator brings back an earlier version (the server refuses the rest).
  * @param {{ params: Record<string, string> }} props
  */
 export function EntryDetailPage({ params }) {
@@ -90,6 +101,8 @@ export function EntryDetailPage({ params }) {
   // Only a valid ID goes into the API path: the browser would take '..' as a step up.
   const known = ENTRY_ID.test(id);
   const path = `/entries/${id}`;
+  const session = useSession();
+  const admin = hasRole(session?.user.role ?? '', 'admin');
   /** @type {import('../hooks/useApi.js').ApiState<EntryDetail>} */
   const entry = useApi(known ? path : null);
   const [mode, setMode] = useState(/** @type {Mode} */ (EDIT_MODES[params['editar'] ?? ''] ?? 'view'));
@@ -199,7 +212,7 @@ export function EntryDetailPage({ params }) {
   // `?editar=` asks for a form; a note the panel does not edit shows as it is.
   const shown = data && !editable ? 'view' : mode;
   const sections = data && !data.truncated ? editableSections(data.body) : [];
-  const elsewhere = data ? managedAt(data) : undefined;
+  const elsewhere = data ? managedAt(data, admin) : undefined;
 
   let content = entry.loading && !data ? html`<${Spinner} label="Cargando la entrada" />` : null;
   if (data && shown === 'fields') {
@@ -216,7 +229,7 @@ export function EntryDetailPage({ params }) {
       panel = html`${history.error ? html`<${ErrorBanner} ...${history.error} onRetry=${history.reload} />` : null}
         ${
           history.data
-            ? html`<${HistoryList} commits=${history.data.commits} shown=${diff?.sha} onShowDiff=${showDiff.run} onRestore=${openRestore} />
+            ? html`<${HistoryList} commits=${history.data.commits} shown=${diff?.sha} onShowDiff=${showDiff.run} onRestore=${admin ? openRestore : undefined} />
                 ${history.data.commits.length === HISTORY_SIZE ? html`<p class="kb-muted kb-note">Se muestran los ${HISTORY_SIZE} commits más recientes.</p>` : null}`
             : history.loading
               ? html`<${Spinner} label="Cargando el historial" />`

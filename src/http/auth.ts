@@ -1,7 +1,7 @@
 import type { OAuthTokenVerifier } from '@modelcontextprotocol/express';
 import { OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
 import type { RequestHandler } from 'express';
-import type { Actor } from '../access/roles.ts';
+import { type Actor, hasRole } from '../access/roles.ts';
 import { UserStore, type PublicUser } from '../access/users.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { rejectedTokens } from './middleware.ts';
@@ -58,11 +58,15 @@ export function watchRejectedTokens(service: KnowledgeService, channel: TokenCha
   });
 }
 
-/** After the token check, the panel admits administrators only; their actor goes in `res.locals.actor`. */
-export const requirePanelAdmin: RequestHandler = (req, res, next) => {
+/**
+ * After the token check, the panel admits reviewers and administrators (ADR-018); their actor goes in
+ * `res.locals.actor`. This only opens the door: what is the administrator's (users, health, audit
+ * trail, documents, restoring) is refused by the service, never by the router alone.
+ */
+export const requirePanelAccess: RequestHandler = (req, res, next) => {
   const actor = actorFromAuth(req.auth, 'panel');
-  if (actor?.role !== 'admin') {
-    res.status(403).json({ ok: false, error: { code: 'FORBIDDEN', message: 'El panel es solo para administradores' } });
+  if (!actor || !hasRole(actor.role, 'revisor')) {
+    res.status(403).json({ ok: false, error: { code: 'FORBIDDEN', message: 'El panel es para revisores y administradores' } });
     return;
   }
   res.locals['actor'] = actor;

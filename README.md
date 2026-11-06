@@ -84,7 +84,7 @@ del sistema o páginas del panel: `kb usuarios crear` y el panel los rechazan.
   `KB_USER` dice qué administrador ejecuta la CLI. `KB_URL` y `KB_TOKEN` son solo de `scripts/prueba-humo.ts`.
 - **Panel de administración** (ADR-015): `admin.enabled` lo activa (viene apagado). Con los valores por
   defecto responde en su propio listener, `admin.host`:`admin.port`, en loopback
-  (`http://127.0.0.1:8788/admin/`, con el token de un administrador), y por el puerto del MCP no existe;
+  (`http://127.0.0.1:8788/admin/`, con el token de un administrador o de un revisor), y por el puerto del MCP no existe;
   solo comparte el listener del MCP si se le dan el mismo host y puerto. `kb serve` no arranca si
   `admin.host` queda fuera de loopback sin `tls`. Ver [Panel de administración](#panel-de-administración).
 - **Red**: escuchar solo en la red interna o VPN, siempre con TLS (`tls` o un proxy inverso HTTPS).
@@ -165,13 +165,16 @@ comprueba que no se separen:
 ## Panel de administración
 
 Pantalla web para el administrador: usuarios y tokens, proyectos y módulos, documentos, entradas,
-propuestas, verificación, auditoría y salud del vault. Usa los mismos casos de uso que la CLI y el
-MCP (ADR-014): aplica las mismas reglas, y cada cambio queda en el historial a nombre del
-administrador y en la auditoría con el canal `panel`.
+propuestas, verificación, auditoría y salud del vault. Un revisor entra con su propio token y ve solo
+Entradas, Propuestas y Verificación: aprobar una propuesta y marcar `verificado` se hacen aquí, en
+persona, nunca por MCP (ADR-018). Usa los mismos casos de uso que la CLI y el MCP (ADR-014): aplica
+las mismas reglas, y cada cambio queda en el historial a nombre de quien lo hizo y en la auditoría
+con el canal `panel`.
 
 1. En `kb.config.json`, agregar `"admin": { "enabled": true }` (viene apagado).
 2. Reiniciar `kb serve`: aparece `[kb] Panel de administración en http://127.0.0.1:8788/admin/`.
-3. Abrir esa dirección en un navegador **del servidor** y pegar el token de un administrador activo.
+3. Abrir esa dirección en un navegador **del servidor** y pegar el token de un administrador o de un
+   revisor activo.
 
 Responde solo en loopback: desde otra máquina no se alcanza, y por el puerto del MCP responde 404. El
 token queda en la pestaña (`sessionStorage`) y se borra con «Salir» o al cerrarla. Cada pantalla, la API

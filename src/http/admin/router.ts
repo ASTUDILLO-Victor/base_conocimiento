@@ -8,7 +8,7 @@ import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../../knowledge/types.ts';
 import { createEntryInput, proposeInput, restoreInput, reviewInput, updateEntryInput } from '../../mcp/schemas.ts';
 import { KbError } from '../../service/errors.ts';
 import type { KnowledgeService } from '../../service/knowledge-service.ts';
-import { requirePanelAdmin, watchRejectedTokens } from '../auth.ts';
+import { requirePanelAccess, watchRejectedTokens } from '../auth.ts';
 import { apiNotFound } from '../errors.ts';
 import { LIMITED, panelGate, panelRequestContext, rateLimit } from '../middleware.ts';
 import {
@@ -32,8 +32,9 @@ import {
 
 /**
  * `/api/admin`: the administration panel's API (ADR-015). Every route goes through the same chain (the
- * panel's listener, a limit per address before authentication, the token, the administrator role and
- * a request context) and calls one use case of the facade: the rules live in the service (ADR-014).
+ * panel's listener, a limit per address before authentication, the token, a reviewer's or
+ * administrator's role and a request context) and calls one use case of the facade: the rules live in
+ * the service (ADR-014), which is what keeps a reviewer out of the administrator's routes.
  */
 export function createAdminRouter(service: KnowledgeService, verifier: OAuthTokenVerifier, config: KbConfig, ownListener: boolean): Router {
   const router = Router();
@@ -46,7 +47,7 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     ),
     watchRejectedTokens(service, 'panel'),
     requireBearerAuth({ verifier }),
-    requirePanelAdmin,
+    requirePanelAccess,
     panelRequestContext,
   );
 
@@ -229,7 +230,7 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   // ---------------------------------------------------------------- entries
   router.get(
     '/entries',
-    // The administrator sees everything, obsolete and archived entries included.
+    // The panel shows everything, obsolete and archived entries included.
     route((req, actor) => service.list(actor, { ...entriesQuery.parse(req.query), incluir_inactivas: true })),
   );
   router.get(

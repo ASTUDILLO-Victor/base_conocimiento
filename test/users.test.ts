@@ -175,6 +175,15 @@ test('renovar entrega un token nuevo y el anterior deja de servir', async () => 
   assert.ok(!(await auditText()).includes(token));
 });
 
+test('cualquiera ve su propio registro (la sesión del panel empieza ahí), y solo un administrador el de los demás', async () => {
+  const ana = actor('ana', 'contribuidor', ['ERP']);
+  const seen = await fx.service.getUser(ana, 'ana');
+  assert.deepEqual([seen.user, seen.role], ['ana', 'revisor'], 'lo que dice el registro (editado arriba), no el actor');
+  await assert.rejects(fx.service.getUser(ana, 'admin'), { code: 'FORBIDDEN' });
+  await assert.rejects(fx.service.getUser(ana, 'ANA'), { code: 'FORBIDDEN' }, 'el nombre se compara tal cual: ante la duda, no');
+  await assert.rejects(fx.service.listUsers(ana), { code: 'FORBIDDEN' });
+});
+
 test('un administrador no puede revocarse ni quitarse el rol, pero sí cambiar su nombre', async () => {
   await fx.service.createUser(ADMIN, { user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 });
   const me = actor('jefa', 'admin');

@@ -184,10 +184,10 @@ export function listUsers(ctx: ServiceContext, actor: Actor) {
   });
 }
 
-/** Any user, active or revoked. */
+/** Any user, active or revoked. Everyone may see their own record: the panel's session starts there (ADR-018). */
 export function getUser(ctx: ServiceContext, actor: Actor, user: string) {
   return trackOperation(ctx, actor, 'ver_usuario', 'read', async () => {
-    requireRole(actor, 'admin');
+    if (user !== actor.user) requireRole(actor, 'admin');
     await ctx.deps.users.refresh();
     return { value: findUser(ctx, user, false) };
   });

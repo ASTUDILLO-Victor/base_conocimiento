@@ -34,6 +34,8 @@ pantalla. Por ADR-014, la CLI, el MCP y el panel llaman a los mismos casos de us
    (`Authorization: Bearer`), sin cookies (no hay CSRF) y sin CORS. El actor lleva `client: 'panel'`
    y `agent: false` (ADR-005): lo que crea queda con `origen: humano` y la auditoría lo distingue del
    MCP y de la CLI. El navegador guarda el token en `sessionStorage`, que se borra al cerrar la pestaña.
+   *Ampliada por ADR-018 (2026-11-06): también entra un revisor, que ve Entradas, Propuestas y
+   Verificación; lo administrativo sigue exigiendo `admin` en el servicio.*
 3. **Backend en `src/http/`**, el adaptador HTTP compartido (`app`, `auth`, `middleware`, `errors` y
    `admin/`, con el router `/api/admin`, sus esquemas zod y los estáticos); `src/mcp/` queda como
    adaptador del protocolo MCP. Las rutas llaman a `KnowledgeService` (ADR-014) y a lecturas nuevas:

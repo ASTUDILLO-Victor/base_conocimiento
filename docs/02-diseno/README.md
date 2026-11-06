@@ -37,7 +37,8 @@ fecha: 2026-10-28
   (`verificacion: pendiente`); lo sensible queda como **propuesta** hasta que un revisor la apruebe.
 - **Roles**: lector, contribuidor, revisor y admin, por usuario y proyecto, en la configuración del servidor.
 - **Administrador**: Obsidian y la CLI `kb` en el servidor y, si lo enciende, un panel web que solo
-  responde en el propio servidor (ADR-015).
+  responde en el propio servidor (ADR-015); un revisor entra al panel para aprobar y verificar
+  (ADR-018).
 - **Engram** se retira: conocimiento → vault vía MCP; memoria personal → memoria nativa de Claude Code.
 - **Respaldo** diario fuera del servidor con `kb respaldo` (bundle, configuración y auditoría, cifrados)
   y simulacro mensual con `kb restaurar` (guía, Parte 8).

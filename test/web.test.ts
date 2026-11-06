@@ -7,6 +7,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { hasRole as serverHasRole, ROLES as SERVER_ROLES } from '../src/access/roles.ts';
 import { MAX_TOKEN_DAYS, RESERVED_USER_NAMES, UserStore } from '../src/access/users.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { inspectDocument, SUPPORTED_FORMATS, titleFromFileName } from '../src/knowledge/documents.ts';
@@ -183,22 +184,25 @@ test('htm/preact funciona con la Preact instalada', async () => {
 
 test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe sus parámetros y el menú sigue el orden de la tabla', async () => {
   const { resolveRoute, ROUTES } = await webModule<{
-    resolveRoute(path: string): { page: unknown; params: Record<string, string> } | undefined;
-    ROUTES: Array<{ pattern: string; label?: string }>;
+    resolveRoute(path: string, role: string): { page: unknown; params: Record<string, string> } | undefined;
+    ROUTES: Array<{ pattern: string; label?: string; role: string }>;
   }>('routes.js');
   const { UserCreatePage } = await webModule<{ UserCreatePage: unknown }>('pages/UserCreatePage.js');
   const { UserDetailPage } = await webModule<{ UserDetailPage: unknown }>('pages/UserDetailPage.js');
-  assert.equal(resolveRoute('/usuarios/nuevo')?.page, UserCreatePage);
-  assert.deepEqual([resolveRoute('/usuarios/ana.perez')?.page, resolveRoute('/usuarios/ana.perez')?.params], [UserDetailPage, { user: 'ana.perez' }]);
-  assert.equal(resolveRoute('/no-existe'), undefined);
+  assert.equal(resolveRoute('/usuarios/nuevo', 'admin')?.page, UserCreatePage);
+  assert.deepEqual(
+    [resolveRoute('/usuarios/ana.perez', 'admin')?.page, resolveRoute('/usuarios/ana.perez', 'admin')?.params],
+    [UserDetailPage, { user: 'ana.perez' }],
+  );
+  assert.equal(resolveRoute('/no-existe', 'admin'), undefined);
   assert.deepEqual(
     ROUTES.filter((route) => route.label).map((route) => route.label),
     ['Inicio', 'Proyectos', 'Documentos', 'Entradas', 'Propuestas', 'Verificación', 'Usuarios', 'Auditoría', 'Salud'],
   );
   const { DocumentRegisterPage } = await webModule<{ DocumentRegisterPage: unknown }>('pages/DocumentRegisterPage.js');
-  assert.equal(resolveRoute('/documentos/nuevo?proyecto=ERP')?.page, DocumentRegisterPage, '/documentos/nuevo es el alta y no un documento');
+  assert.equal(resolveRoute('/documentos/nuevo?proyecto=ERP', 'admin')?.page, DocumentRegisterPage, '/documentos/nuevo es el alta y no un documento');
   const { EntryDetailPage } = await webModule<{ EntryDetailPage: unknown }>('pages/EntryDetailPage.js');
-  const entry = resolveRoute('/entradas/MOD-ERP-CXC?editar=campos&id=OTRA');
+  const entry = resolveRoute('/entradas/MOD-ERP-CXC?editar=campos&id=OTRA', 'admin');
   assert.equal(entry?.page, EntryDetailPage);
   assert.deepEqual(entry?.params, { id: 'MOD-ERP-CXC', editar: 'campos' }, 'la query llega en los parámetros, y los de la ruta ganan');
 
@@ -210,6 +214,43 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
   assert.equal(address, '/documentos/nuevo?proyecto=ERP&titulo=Manual+%26+gu%C3%ADa', 'solo los valores con contenido');
   assert.deepEqual(queryOf(decodeURI(address)), { proyecto: 'ERP', titulo: 'Manual & guía' }, 'sobrevive al decodeURI del router');
   assert.equal(withQuery('/entradas', {}), '/entradas');
+});
+
+test('el revisor entra al panel y ve Entradas, Propuestas y Verificación; el resto no existe para él, y los roles se ordenan como en el servidor', async () => {
+  const roles = await webModule<{ ROLE_LEVEL: Record<string, number>; hasRole(role: string, minimum: string): boolean }>('core/roles.js');
+  assert.deepEqual(Object.keys(roles.ROLE_LEVEL), [...SERVER_ROLES], 'los mismos roles, en el mismo orden');
+  for (const role of SERVER_ROLES) {
+    for (const minimum of SERVER_ROLES) assert.equal(roles.hasRole(role, minimum), serverHasRole(role, minimum), `${role} alcanza ${minimum}`);
+  }
+  assert.equal(roles.hasRole('superusuario', 'lector'), false, 'un rol desconocido no alcanza nada');
+
+  const { resolveRoute, ROUTES, navFor, homeFor } = await webModule<{
+    resolveRoute(path: string, role: string): { page: unknown; params: Record<string, string> } | undefined;
+    ROUTES: Array<{ pattern: string; label?: string; role: string }>;
+    navFor(role: string): Array<{ path: string; label: string }>;
+    homeFor(role: string): string;
+  }>('routes.js');
+  const { ProposalDetailPage } = await webModule<{ ProposalDetailPage: unknown }>('pages/ProposalDetailPage.js');
+  assert.deepEqual(
+    navFor('admin').map((item) => item.label),
+    ROUTES.filter((route) => route.label).map((route) => route.label),
+    'el administrador ve todo el menú',
+  );
+  assert.deepEqual(
+    navFor('revisor').map((item) => item.path),
+    ['/entradas', '/propuestas', '/verificacion'],
+  );
+  assert.deepEqual(navFor('contribuidor'), [], 'quien no entra al panel no tiene menú');
+  assert.deepEqual([homeFor('admin'), homeFor('revisor')], ['/', '/propuestas']);
+  assert.equal(resolveRoute('/propuestas/PRP-ERP-20261106-0001', 'revisor')?.page, ProposalDetailPage);
+  for (const path of ['/', '/usuarios', '/usuarios/ana.perez', '/documentos/DOC-ERP-1', '/proyectos/ERP', '/auditoria', '/salud']) {
+    assert.equal(resolveRoute(path, 'revisor'), undefined, `${path} es del administrador`);
+    assert.notEqual(resolveRoute(path, 'admin'), undefined);
+  }
+  assert.ok(
+    ROUTES.every((route) => route.role === 'admin' || route.role === 'revisor'),
+    'ninguna página del panel es para un lector o un contribuidor',
+  );
 });
 
 test('la respuesta de un formulario no saca de su página a quien ya se fue a otra', async () => {
@@ -978,12 +1019,14 @@ test('el formulario de proyectos aplica las reglas del servidor, y lo que envía
     'el aviso lista el módulo que ya tiene ese código',
   );
 
-  const { resolveRoute } = await webModule<{ resolveRoute(path: string): { page: unknown; params: Record<string, string> } | undefined }>('routes.js');
+  const { resolveRoute } = await webModule<{ resolveRoute(path: string, role: string): { page: unknown; params: Record<string, string> } | undefined }>(
+    'routes.js',
+  );
   const { ProjectCreatePage } = await webModule<{ ProjectCreatePage: unknown }>('pages/ProjectCreatePage.js');
   const { ModuleCreatePage } = await webModule<{ ModuleCreatePage: unknown }>('pages/ModuleCreatePage.js');
-  assert.equal(resolveRoute('/proyectos/nuevo')?.page, ProjectCreatePage, '/proyectos/nuevo es el alta y no un proyecto');
+  assert.equal(resolveRoute('/proyectos/nuevo', 'admin')?.page, ProjectCreatePage, '/proyectos/nuevo es el alta y no un proyecto');
   assert.deepEqual(
-    [resolveRoute('/proyectos/CRM/modulos/nuevo')?.page, resolveRoute('/proyectos/CRM/modulos/nuevo')?.params],
+    [resolveRoute('/proyectos/CRM/modulos/nuevo', 'admin')?.page, resolveRoute('/proyectos/CRM/modulos/nuevo', 'admin')?.params],
     [ModuleCreatePage, { codigo: 'CRM' }],
   );
 });

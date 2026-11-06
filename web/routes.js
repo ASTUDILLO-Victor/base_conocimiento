@@ -1,4 +1,5 @@
 // @ts-check
+import { hasRole } from './core/roles.js';
 import { match, queryOf } from './core/router.js';
 import { AuditPage } from './pages/AuditPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
@@ -21,46 +22,66 @@ import { VerificationPage } from './pages/VerificationPage.js';
 
 /**
  * @typedef {(props: { params: Record<string, string> }) => any} Page
- * @typedef {{ pattern: string, label?: string, page: Page }} Route
+ * @typedef {import('./core/roles.js').Role} Role
+ * @typedef {{ pattern: string, label?: string, page: Page, role: Role }} Route
  */
 
 /**
- * The pages behind the session. Those with a label appear in the side navigation, in this order. The
- * first pattern that matches wins: `/usuarios/nuevo` goes before `/usuarios/:user`, and the form does
- * not accept «nuevo» as a user name.
+ * The pages behind the session, each with the role it takes: a reviewer sees Entradas, Propuestas
+ * and Verificación (ADR-018); the rest is the administrator's. Those with a label appear in the side
+ * navigation, in this order. The first pattern that matches wins: `/usuarios/nuevo` goes before
+ * `/usuarios/:user`, and the form does not accept «nuevo» as a user name.
  * @type {Route[]}
  */
 export const ROUTES = [
-  { pattern: '/', label: 'Inicio', page: DashboardPage },
-  { pattern: '/proyectos', label: 'Proyectos', page: ProjectsPage },
-  { pattern: '/proyectos/nuevo', page: ProjectCreatePage },
-  { pattern: '/proyectos/:codigo', page: ProjectDetailPage },
-  { pattern: '/proyectos/:codigo/modulos/nuevo', page: ModuleCreatePage },
-  { pattern: '/documentos', label: 'Documentos', page: DocumentsPage },
-  { pattern: '/documentos/nuevo', page: DocumentRegisterPage },
-  { pattern: '/documentos/:id', page: DocumentDetailPage },
-  { pattern: '/entradas', label: 'Entradas', page: EntriesPage },
-  { pattern: '/entradas/:id', page: EntryDetailPage },
-  { pattern: '/propuestas', label: 'Propuestas', page: ProposalsPage },
-  { pattern: '/propuestas/:id', page: ProposalDetailPage },
-  { pattern: '/verificacion', label: 'Verificación', page: VerificationPage },
-  { pattern: '/usuarios', label: 'Usuarios', page: UsersPage },
-  { pattern: '/usuarios/nuevo', page: UserCreatePage },
-  { pattern: '/usuarios/:user', page: UserDetailPage },
-  { pattern: '/auditoria', label: 'Auditoría', page: AuditPage },
-  { pattern: '/salud', label: 'Salud', page: HealthPage },
+  { pattern: '/', label: 'Inicio', page: DashboardPage, role: 'admin' },
+  { pattern: '/proyectos', label: 'Proyectos', page: ProjectsPage, role: 'admin' },
+  { pattern: '/proyectos/nuevo', page: ProjectCreatePage, role: 'admin' },
+  { pattern: '/proyectos/:codigo', page: ProjectDetailPage, role: 'admin' },
+  { pattern: '/proyectos/:codigo/modulos/nuevo', page: ModuleCreatePage, role: 'admin' },
+  { pattern: '/documentos', label: 'Documentos', page: DocumentsPage, role: 'admin' },
+  { pattern: '/documentos/nuevo', page: DocumentRegisterPage, role: 'admin' },
+  { pattern: '/documentos/:id', page: DocumentDetailPage, role: 'admin' },
+  { pattern: '/entradas', label: 'Entradas', page: EntriesPage, role: 'revisor' },
+  { pattern: '/entradas/:id', page: EntryDetailPage, role: 'revisor' },
+  { pattern: '/propuestas', label: 'Propuestas', page: ProposalsPage, role: 'revisor' },
+  { pattern: '/propuestas/:id', page: ProposalDetailPage, role: 'revisor' },
+  { pattern: '/verificacion', label: 'Verificación', page: VerificationPage, role: 'revisor' },
+  { pattern: '/usuarios', label: 'Usuarios', page: UsersPage, role: 'admin' },
+  { pattern: '/usuarios/nuevo', page: UserCreatePage, role: 'admin' },
+  { pattern: '/usuarios/:user', page: UserDetailPage, role: 'admin' },
+  { pattern: '/auditoria', label: 'Auditoría', page: AuditPage, role: 'admin' },
+  { pattern: '/salud', label: 'Salud', page: HealthPage, role: 'admin' },
 ];
 
 /**
- * The page of `path` and its parameters, or undefined if no route matches. The values of the query
- * (`?proyecto=ERP`) come in the parameters too; those of the path win.
+ * The side navigation of a role: the labelled routes it reaches, in the order of the table.
+ * @param {string} role
+ * @returns {Array<{ path: string, label: string }>}
+ */
+export function navFor(role) {
+  return ROUTES.flatMap((route) => (route.label && hasRole(role, route.role) ? [{ path: route.pattern, label: route.label }] : []));
+}
+
+/**
+ * Where a session starts: the administrator at Inicio, a reviewer at the proposals.
+ * @param {string} role
+ */
+export function homeFor(role) {
+  return hasRole(role, 'admin') ? '/' : '/propuestas';
+}
+
+/**
+ * The page of `path` and its parameters, or undefined if no route matches or the role does not reach
+ * it. The values of the query (`?proyecto=ERP`) come in the parameters too; those of the path win.
  * @param {string} path
+ * @param {string} role
  * @returns {{ page: Page, params: Record<string, string> } | undefined}
  */
-export function resolveRoute(path) {
+export function resolveRoute(path, role) {
   for (const route of ROUTES) {
     const params = match(route.pattern, path);
-    if (params) return { page: route.page, params: { ...queryOf(path), ...params } };
+    if (params) return hasRole(role, route.role) ? { page: route.page, params: { ...queryOf(path), ...params } } : undefined;
   }
   return undefined;
 }
