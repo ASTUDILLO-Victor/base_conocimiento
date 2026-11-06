@@ -27,6 +27,10 @@ export const SUGGESTIONS = [
   'proponer',
   /** Changing the title needs a reviewer: propose a rename. */
   'proponer_renombrar',
+  /** The new entry carries sensitive content: propose its creation, a reviewer writes it. */
+  'proponer_crear',
+  /** The entry is not sensitive: create it directly, it is published at once. */
+  'crear_directamente',
   /** The entry changed since it was read: read it again and reapply the change. */
   'releer',
   /** The entry changed since the proposal was made: reject it and propose again over the current version. */

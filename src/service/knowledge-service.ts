@@ -30,7 +30,7 @@ export type {
 } from './entries.ts';
 export type { ProjectInput } from './projects.ts';
 export type { VaultReport } from './health.ts';
-export type { ChangeKind, ProposalQuery, ProposalState, ProposeInput, ReviewInput } from './proposals.ts';
+export type { ChangeKind, NewEntryInput, ProposalQuery, ProposalState, ProposeInput, ReviewInput } from './proposals.ts';
 
 /**
  * Entry point to the use cases of the knowledge base. Each method delegates to the module that

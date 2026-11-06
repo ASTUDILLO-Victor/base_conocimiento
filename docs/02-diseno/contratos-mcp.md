@@ -54,7 +54,7 @@ Códigos:
 | `VALIDATION_FAILED` | el resultado no cumple el esquema o las reglas del validador; `details.problemas` lista campo y mensaje (`corregir_campos`). También cuando la nota en disco no se puede leer porque una edición a mano la rompió (`avisar_administrador`) |
 | `SECRET_DETECTED` | el contenido coincide con un patrón de secreto (indica patrón y línea, nunca el valor; `quitar_secretos`) |
 | `POSSIBLE_DUPLICATE` | `create_entry` encontró entradas muy similares y no se pasó `allow_similar` |
-| `SENSITIVE_CHANGE` | el cambio requiere `propose_change` (§5) |
+| `SENSITIVE_CHANGE` | el cambio requiere `propose_change` (§5); en `create_entry`, con la sugerencia `proponer_crear` |
 | `TOO_LARGE` | se superan los límites de tamaño (`acortar`) |
 | `WRITE_FAILED` | falló la escritura o el commit; el archivo quedó como estaba (`reintentar`). También mientras el vault no admite commits —un merge o rebase a medias, un `index.lock` de un git que se cortó, una carpeta que git considera de otro usuario—: «El vault no admite escrituras: …», sin tocar ningún archivo, con `avisar_administrador`; `/healthz` lo informa como `vault_bloqueado` |
 | `VAULT_NOT_INITIALIZED` | el vault no existe o no es un repositorio git (al arrancar el servidor o la CLI) |
@@ -92,7 +92,7 @@ panel pide siempre todo.
 |---|---|---|
 | `create_entry` | `project`, `repositorio` (URL del remoto git en que trabaja el agente), `tipo`, `estado` (obligatorio en fix, funcionalidad y decisión: el estado real, en el vocabulario de su tipo; ADR-017), `titulo`, `campos?`, `secciones?` (por título), `modulo?`, `afecta?` (obligatorio en fix y funcionalidad), `relacionados?`, `allow_similar` = false | comprueba que `repositorio` esté en los `repositorios` de la ficha del proyecto (si no, `WRONG_PROJECT` o `NOT_FOUND`; ADR-016), genera ID, ruta y nota desde la plantilla (`origen: ia`, `verificacion: pendiente`, `creado_por` = usuario), valida, escanea secretos y busca similares (top 5). Si hay similares fuertes y `allow_similar` es false → `POSSIBLE_DUPLICATE` con los candidatos. Si no → **publica** (escritura + commit) |
 | `update_entry` | `id`, `expected_version`, `operaciones[]`, `motivo?` | operaciones: `set_field {campo, valor}`, `replace_section {seccion, contenido}`, `append_section {seccion, contenido}`, `add_relation {campo: afecta \| relacionados \| reemplaza, destino_id}` → publica |
-| `propose_change` | `id?` o `project?`, `tipo_cambio` (eliminar, reemplazar_cuerpo, renombrar, mover, otro), `expected_version?`, `contenido_propuesto?`, `nuevo_titulo?` (renombrar), `destino_modulo?` (mover), `motivo` | crea `PRP-…` en `_Propuestas/` (`estado: pendiente`); no toca la entrada |
+| `propose_change` | `id?` o `project?`, `tipo_cambio` (crear, eliminar, reemplazar_cuerpo, renombrar, mover, otro), `expected_version?`, `contenido_propuesto?`, `nuevo_titulo?` (renombrar), `destino_modulo?` (mover), `nueva_entrada?` (crear: los mismos datos de `create_entry` sin `project`; `project` obligatorio y sin `id`), `motivo` | crea `PRP-…` en `_Propuestas/` (`estado: pendiente`); no toca la entrada. Con `crear`, compone la entrada como `create_entry` (acceso, `repositorio`, duplicados, esquema, secretos) y la guarda en la propuesta; si no es sensible responde `INVALID_ARGUMENT` con `crear_directamente` |
 
 Salida de escritura: `id, ruta, version, commit, similar[]`.
 
@@ -109,7 +109,12 @@ usuario pueda verla) y queda en la forma canónica. Así se quita una relación:
 
 - Eliminar, renombrar o mover una entrada.
 - Quitar más del 20 % del cuerpo o reemplazarlo entero.
-- Notas con `confidencialidad` distinta de `interna`, o banderas de cumplimiento en `true`.
+- Notas con `confidencialidad` distinta de `interna`, o banderas de cumplimiento en `true`. También
+  al crearlas: `create_entry` responde `SENSITIVE_CHANGE` con la sugerencia `proponer_crear`, y la
+  entrada se propone con `tipo_cambio: crear`, `project` y `nueva_entrada`. Al aprobarla, el revisor
+  la escribe a nombre de quien la propuso (`creado_por` = solicitante, `actualizado_por` = revisor,
+  `origen` = el del solicitante, `verificacion: pendiente`); el ID de registro lleva la fecha de la
+  aprobación, y la propuesta queda con `entrada: <id>`.
 - Prohibido incluso como propuesta: `_Sistema/`, `.obsidian/` y la configuración del servidor.
 
 ## 6. Revisión y administración
@@ -123,7 +128,8 @@ La revisión de propuestas y la verificación de entradas son actos de una perso
 herramienta MCP para revisar, y `update_entry` con `verificacion` desde un agente responde `FORBIDDEN`
 con la sugerencia `revisar_como_persona`. Se revisa y se verifica desde el panel de administración,
 con los mismos casos de uso (al aprobar, el cambio se aplica con verificación de versión y commit
-`KB-Aprobado-por`; al rechazar, la propuesta se cierra; un revisor no aprueba sus propias propuestas).
+`KB-Aprobado-por`, y una propuesta `crear` escribe la entrada nueva en ese mismo commit; al rechazar,
+la propuesta se cierra; un revisor no aprueba sus propias propuestas).
 
 La gestión de usuarios y tokens **no** se expone por MCP: se hace con la CLI del servidor
 (`kb usuarios …`) o con el panel de administración, solo en loopback

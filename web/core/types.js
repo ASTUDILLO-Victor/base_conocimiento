@@ -125,6 +125,8 @@
  *   estado_propuesta?: string,
  *   tipo_cambio?: string,
  *   entrada?: string,
+ *   tipo_entrada?: string,
+ *   titulo_propuesto?: string,
  *   solicitante?: string,
  *   revisado_por?: string,
  * }} ProposalSummary

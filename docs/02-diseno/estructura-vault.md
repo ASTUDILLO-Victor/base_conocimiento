@@ -143,7 +143,7 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 | opcion-nueva | `opcion` (enlace a OPC), `modulo`, `roles[]`, `responsable`, `fecha_creacion` + cumplimiento | Propósito · Dependencias · Archivos relacionados (el comportamiento vive en la ficha OPC) |
 | documento | `archivo` (ruta relativa en `doc/`), `formato`, `version`, `sha256`, `tamano_bytes`, `fecha_documento`, `afecta[]` | Resumen · Notas de versión |
 | usuario | `usuario` (el mismo de `usuarios.json`), `nombre`, `rol`; los proyectos permitidos viven solo en `usuarios.json` | — |
-| propuesta | `estado_propuesta` (pendiente, aprobada, rechazada), `entrada`, `tipo_cambio`, `version_base`, `solicitante`, `revisado_por`, `fecha_revision` | Motivo · Cambio propuesto · Resolución |
+| propuesta | `estado_propuesta` (pendiente, aprobada, rechazada), `entrada`, `tipo_cambio` (crear, eliminar, reemplazar_cuerpo, renombrar, mover, otro), `version_base`, `solicitante`, `revisado_por`, `fecha_revision`; en `crear`: `tipo_entrada`, `origen_propuesto`, `titulo_propuesto`, y `entrada` recién al aprobarla | Motivo · Cambio propuesto (en `crear`, la entrada como JSON en un bloque ````json`) · Resolución |
 
 **Cumplimiento** (reutilizado de las specs de hipocampo): `datos_personales`, `datos_pago`,
 `toca_autenticacion`, `toca_multitenencia` (booleanos). Si alguno es `true`, el cambio es

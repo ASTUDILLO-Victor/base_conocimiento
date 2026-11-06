@@ -63,6 +63,10 @@ export const CHANGE_TYPES: ReadonlySet<EntryType> = new Set<EntryType>(['fix', '
 export const CHANGE_STATES = ['reportado', 'en-analisis', 'resuelto', 'verificado', 'descartado'] as const;
 export const DECISION_STATES = ['propuesta', 'aceptada', 'reemplazada', 'rechazada'] as const;
 
+/** What a proposal asks for; `policy/frontmatter.schema.json` lists the same values. */
+export const CHANGE_KINDS = ['crear', 'eliminar', 'reemplazar_cuerpo', 'renombrar', 'mover', 'otro'] as const;
+export type ChangeKind = (typeof CHANGE_KINDS)[number];
+
 /** The frontmatter field that holds the state, for the types that have one. */
 export const STATE_FIELD: Partial<Record<EntryType, 'estado_cambio' | 'estado_decision'>> = {
   fix: 'estado_cambio',

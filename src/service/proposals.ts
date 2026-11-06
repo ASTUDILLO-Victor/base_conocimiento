@@ -1,10 +1,11 @@
 import { hasRole, type Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
-import { recordId } from '../knowledge/ids.ts';
+import { projectCodeFromId, recordId } from '../knowledge/ids.ts';
 import { linkTarget, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { scanSecrets } from '../knowledge/secrets.ts';
+import { classifyChange } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
-import type { EntryType, Frontmatter } from '../knowledge/types.ts';
+import { AGENT_CREATABLE_TYPES, type ChangeKind, type EntryType, type Frontmatter } from '../knowledge/types.ts';
 import { fileNameFor, folderFor } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
 import {
@@ -27,11 +28,15 @@ import {
   type ServiceContext,
   type VaultWrite,
 } from './context.ts';
+import { assertPathFree, composeEntry, originOf, type CreateInput } from './entries.ts';
 import { KbError } from './errors.ts';
 import { byId, paginate, proposalSummary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
-export type ChangeKind = 'eliminar' | 'reemplazar_cuerpo' | 'renombrar' | 'mover' | 'otro';
+export type { ChangeKind } from '../knowledge/types.ts';
+
+/** The entry a `crear` proposal asks for: what a creation takes, minus the project, which the proposal names. */
+export type NewEntryInput = Omit<CreateInput, 'project'>;
 
 export interface ProposeInput {
   id?: string;
@@ -41,6 +46,7 @@ export interface ProposeInput {
   contenido_propuesto?: string;
   nuevo_titulo?: string;
   destino_modulo?: string;
+  nueva_entrada?: NewEntryInput;
   motivo: string;
 }
 
@@ -54,13 +60,42 @@ export interface ReviewInput {
 const NOT_PROPOSABLE: ReadonlySet<EntryType> = new Set(['proyecto', 'indice', 'usuario', 'propuesta']);
 /** The proposed body travels in a four-backtick fence, so it may hold ``` blocks of its own. */
 const PROPOSED_BLOCK = /````markdown\n([\s\S]*?)\n````/;
+/** The entry a `crear` proposal asks for travels as JSON in a four-backtick fence; `web/core/proposals.js` reads the same block. */
+const PROPOSED_ENTRY = /````json\n([\s\S]*?)\n````/;
+
+/** What a `crear` proposal keeps of the entry it asks for. */
+interface Draft {
+  tipo: string;
+  title: string;
+  origin: 'ia' | 'humano';
+  entry: NewEntryInput;
+}
+
+/**
+ * The entry a `crear` proposal asks for, composed now so what could not be created is refused when it
+ * is proposed, not when it is approved. What is not sensitive is not proposed: it is created directly.
+ */
+function draftOf(ctx: ServiceContext, actor: Actor, code: string, input: ProposeInput): Draft {
+  if (!input.nueva_entrada) throw new KbError('INVALID_ARGUMENT', 'Falta nueva_entrada');
+  const origin = originOf(actor, input.nueva_entrada);
+  const composed = composeEntry(ctx, actor, { ...input.nueva_entrada, project: code }, origin);
+  if (!classifyChange(undefined, composed.note).sensitive) {
+    throw new KbError('INVALID_ARGUMENT', 'La entrada no es sensible: no necesita propuesta', undefined, 'crear_directamente');
+  }
+  // The repository is checked now, against the writer's context; the reviewer who approves is not in it.
+  const entry: NewEntryInput = { ...input.nueva_entrada };
+  delete entry.repositorio;
+  return { tipo: input.nueva_entrada.tipo, title: composed.title, origin, entry };
+}
 
 /** Records a change that needs a reviewer (ADR-007): it is written as a PRP note, nothing else changes yet. */
 export function propose(ctx: ServiceContext, actor: Actor, input: ProposeInput) {
   return trackOperation(ctx, actor, 'propose_change', 'write', async () => {
     requireRole(actor, 'contribuidor');
+    const creation = input.tipo_cambio === 'crear';
+    if (creation && input.id) throw new KbError('INVALID_ARGUMENT', 'Una propuesta de crear no lleva id: la entrada todavía no existe');
     const entry = input.id ? entryOrThrow(ctx, actor, input.id) : undefined;
-    if (!entry && input.tipo_cambio !== 'otro') throw new KbError('INVALID_ARGUMENT', 'Este tipo de cambio requiere el id de la entrada');
+    if (!entry && !creation && input.tipo_cambio !== 'otro') throw new KbError('INVALID_ARGUMENT', 'Este tipo de cambio requiere el id de la entrada');
     if (entry && NOT_PROPOSABLE.has(entry.type) && !hasRole(actor.role, 'admin')) {
       throw new KbError('FORBIDDEN', `Las entradas de tipo ${entry.type} las administra el administrador`);
     }
@@ -74,17 +109,19 @@ export function propose(ctx: ServiceContext, actor: Actor, input: ProposeInput) 
       if (!input.destino_modulo) throw new KbError('INVALID_ARGUMENT', 'Falta destino_modulo');
       linkTo(ctx, actor, input.destino_modulo, ['modulo']);
     }
+    const draft = creation ? draftOf(ctx, actor, code, input) : undefined;
     assertSize(ctx, input.contenido_propuesto, 'El contenido propuesto');
     if (scanSecrets(`${input.contenido_propuesto ?? ''}\n${input.motivo}`).length) {
       throw new KbError('SECRET_DETECTED', 'La propuesta parece incluir secretos');
     }
 
     const id = recordId('propuesta', code, now(ctx));
-    const title = `Propuesta: ${input.tipo_cambio} ${entry?.title ?? ''}`.trim().slice(0, 120);
+    const title = `Propuesta: ${input.tipo_cambio} ${entry?.title ?? draft?.title ?? ''}`.trim().slice(0, 120);
     const proposed: string[] = [];
     if (input.nuevo_titulo) proposed.push(`Nuevo título: ${input.nuevo_titulo}`);
     if (input.destino_modulo) proposed.push(`Módulo destino: ${input.destino_modulo}`);
     if (input.contenido_propuesto) proposed.push(`\`\`\`\`markdown\n${input.contenido_propuesto.trim()}\n\`\`\`\``);
+    if (draft) proposed.push(`Tipo: ${draft.tipo}\nTítulo: ${draft.title}`, `\`\`\`\`json\n${JSON.stringify(draft.entry, null, 2)}\n\`\`\`\``);
     const frontmatter: Frontmatter = {
       ...baseFrontmatter(ctx, actor, 'propuesta', id, title, code, 'ia'),
       estado_propuesta: 'pendiente',
@@ -93,6 +130,7 @@ export function propose(ctx: ServiceContext, actor: Actor, input: ProposeInput) 
       ...(entry ? { entrada: entry.id, version_base: input.expected_version ?? entry.version } : {}),
       ...(input.nuevo_titulo ? { nuevo_titulo: input.nuevo_titulo } : {}),
       ...(input.destino_modulo ? { destino_modulo: input.destino_modulo } : {}),
+      ...(draft ? { tipo_entrada: draft.tipo, origen_propuesto: draft.origin, titulo_propuesto: draft.title } : {}),
     };
     const note: ParsedNote = {
       frontmatter,
@@ -153,6 +191,38 @@ async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: Pars
   return [{ path: target.path, raw: serializeNote(next.frontmatter, next.body), before: targetRaw }];
 }
 
+/** The entry a `crear` proposal asks for, as its body keeps it; a block edited by hand into something else is refused. */
+function proposedEntry(proposal: ParsedNote): NewEntryInput {
+  const block = PROPOSED_ENTRY.exec(proposal.body);
+  let parsed: unknown;
+  try {
+    parsed = block ? JSON.parse(block[1]!) : undefined;
+  } catch {
+    parsed = undefined;
+  }
+  const entry = parsed as Partial<NewEntryInput> | undefined;
+  const known = (AGENT_CREATABLE_TYPES as readonly string[]).includes(String(entry?.tipo));
+  if (!entry || typeof entry !== 'object' || typeof entry.titulo !== 'string' || !known) {
+    throw new KbError('INVALID_ARGUMENT', 'La propuesta no contiene la entrada a crear');
+  }
+  return entry as NewEntryInput;
+}
+
+/**
+ * What approving a `crear` proposal writes: the entry, composed again today by the reviewer and credited
+ * to whoever asked for it (a record ID carries the date of the approval). Its path must still be free.
+ */
+async function approvedCreation(ctx: ServiceContext, actor: Actor, proposal: ParsedNote): Promise<{ id: string; writes: VaultWrite[] }> {
+  const entry = proposedEntry(proposal);
+  const code = projectCodeFromId(linkTarget(proposal.frontmatter['proyecto']) ?? '');
+  const requester = linkTarget(proposal.frontmatter['solicitante'])?.replace(/^USR-/, '');
+  if (!code || !requester) throw new KbError('INVALID_ARGUMENT', 'La propuesta no dice el proyecto o el solicitante');
+  const origin = proposal.frontmatter['origen_propuesto'] === 'ia' ? 'ia' : 'humano';
+  const composed = composeEntry(ctx, actor, { ...entry, project: code }, origin, { user: requester });
+  await assertPathFree(ctx, composed.path);
+  return { id: composed.id, writes: [{ path: composed.path, raw: serializeNote(composed.note.frontmatter, composed.note.body) }] };
+}
+
 /** Approves or rejects a pending proposal; approving applies it in the same commit. Never by its own author, never by an agent. */
 export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
   return trackOperation(ctx, actor, 'review_proposal', 'write', async () => {
@@ -169,9 +239,19 @@ export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
       const proposalRaw = await ctx.deps.repo.read(proposal.path);
       if (proposalRaw === undefined) throw new KbError('NOT_FOUND', `La propuesta ${proposal.id} ya no existe`);
       const proposalNote = parseStoredNote(proposal.id, proposalRaw);
-      const targetId = proposalNote.frontmatter['entrada'];
       const kind = proposalNote.frontmatter['tipo_cambio'] as ChangeKind;
-      const changed = approve && typeof targetId === 'string' && kind !== 'otro' ? await approvedChanges(ctx, actor, proposalNote, targetId, kind) : [];
+      const targetId = proposalNote.frontmatter['entrada'];
+      let entryId = typeof targetId === 'string' ? targetId : undefined;
+      let changed: VaultWrite[] = [];
+      if (approve && kind === 'crear') {
+        // The entry is born now: the proposal records which one, as a deletion records which one went.
+        const creation = await approvedCreation(ctx, actor, proposalNote);
+        entryId = creation.id;
+        changed = creation.writes;
+        proposalNote.frontmatter['entrada'] = creation.id;
+      } else if (approve && entryId && kind !== 'otro') {
+        changed = await approvedChanges(ctx, actor, proposalNote, entryId, kind);
+      }
 
       const estado = approve ? 'aprobada' : 'rechazada';
       proposalNote.frontmatter['estado_propuesta'] = estado;
@@ -188,11 +268,11 @@ export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
       const commit = await writeAndCommit(ctx, actor, changed, `kb(revisar): ${proposal.id} ${estado}`, approve ? `aprobar-${kind}` : 'rechazar', {
         'KB-Aprobado-por': actor.user,
       });
-      return { commit, estado, entrada: targetId };
+      return { commit, estado, entrada: entryId };
     });
     return {
       value: { id: proposal.id, ...result },
-      ids: [proposal.id, ...(typeof result.entrada === 'string' ? [result.entrada] : [])],
+      ids: [proposal.id, ...(result.entrada ? [result.entrada] : [])],
       commit: result.commit,
     };
   });

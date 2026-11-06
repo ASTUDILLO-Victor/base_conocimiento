@@ -1,7 +1,7 @@
 // @ts-check
-import { bodySections } from '../../core/entries.js';
+import { bodySections, fieldLabel, typeLabel } from '../../core/entries.js';
 import { html } from '../../core/html.js';
-import { changeLabel, lineDiff, proposedContent } from '../../core/proposals.js';
+import { changeLabel, lineDiff, proposedContent, proposedEntry } from '../../core/proposals.js';
 import { EntryRef } from '../atoms/EntryRef.js';
 import { Heading } from '../atoms/Heading.js';
 import { KeyValueList } from '../molecules/KeyValueList.js';
@@ -17,15 +17,53 @@ function sectionText(proposal, title) {
   return text && text !== '_Pendiente._' ? text : '';
 }
 
+/** Links to entries by ID. @param {string[]} ids */
+function refs(ids) {
+  return html`<span class="kb-refs">${ids.map((id) => html`<span key=${id}><${EntryRef} id=${id} /></span>`)}</span>`;
+}
+
+/**
+ * The entry a `crear` proposal would create, as the server keeps it: its type, title, relations and
+ * fields, then each section as text. The server writes it again on approval, so what shows here is
+ * what will exist, except the ID and the dates, which approving assigns.
+ * @param {{ proposal: EntryDetail }} props
+ */
+function ProposedEntry({ proposal }) {
+  const entry = proposedEntry(proposal.body);
+  if (!entry) {
+    return html`<p class="kb-banner kb-banner--warn">La propuesta no trae la entrada a crear: el servidor no podrá aplicarla.</p>`;
+  }
+  const items = [
+    { label: 'Tipo', value: typeLabel(entry.tipo) },
+    { label: 'Título', value: entry.titulo },
+    { label: 'Origen', value: fieldValue('origen', proposal.frontmatter['origen_propuesto']) },
+    ...(entry.estado ? [{ label: 'Estado', value: entry.estado }] : []),
+    ...(entry.modulo ? [{ label: 'Módulo', value: html`<${EntryRef} id=${entry.modulo} />` }] : []),
+    ...(entry.afecta?.length ? [{ label: 'Afecta a', value: refs(entry.afecta) }] : []),
+    ...(entry.relacionados?.length ? [{ label: 'Relacionados', value: refs(entry.relacionados) }] : []),
+    ...Object.entries(entry.campos ?? {}).map(([name, value]) => ({ label: fieldLabel(name), value: fieldValue(name, value) })),
+  ];
+  return html`<div class="kb-card"><${KeyValueList} items=${items} /></div>
+    ${Object.entries(entry.secciones ?? {}).map(
+      ([title, text]) => html`<section class="kb-stack kb-stack--tight" key=${title}>
+        <${Heading} level=${3}>${title}<//>
+        <pre class="kb-body">${text}</pre>
+      </section>`,
+    )}
+    <p class="kb-muted">Al aprobarla, la entrada se crea a nombre de quien la propuso, con verificación pendiente; el ID y las fechas se asignan en ese momento.</p>`;
+}
+
 /**
  * What the proposal would change on its entry, as approving it applies it: the new content against the
- * current one, the new title or module beside the current one, or that the entry goes away. Without
- * `target` (a resolved proposal, whose entry already changed or is gone) only what was proposed shows.
+ * current one, the new title or module beside the current one, that the entry goes away, or the entry
+ * it would create. Without `target` (a resolved proposal, whose entry already changed or is gone) only
+ * what was proposed shows.
  * @param {{ proposal: EntryDetail, target: EntryDetail | undefined }} props
  */
 function ProposedChange({ proposal, target }) {
   const { frontmatter } = proposal;
   const kind = frontmatter['tipo_cambio'];
+  if (kind === 'crear') return html`<${ProposedEntry} proposal=${proposal} />`;
   if (kind === 'reemplazar_cuerpo') {
     // The API cuts a very long note: the proposed block may be incomplete or missing, while the server
     // applies the whole file. Showing it would misstate what approving does.
@@ -82,12 +120,15 @@ export function ProposalDetails({ proposal, target }) {
   const { frontmatter } = proposal;
   const resolution = sectionText(proposal, 'Resolución');
   const open = frontmatter['estado_propuesta'] === 'pendiente';
+  let entry = html`—`;
+  if (typeof frontmatter['entrada'] === 'string') entry = html`<${EntryRef} id=${frontmatter['entrada']} />`;
+  else if (frontmatter['tipo_cambio'] === 'crear') entry = html`<span class="kb-muted">${open ? 'Se crea al aprobarla' : 'No se creó'}</span>`;
   return html`<div class="kb-card">
       <${KeyValueList}
         items=${[
           { label: 'Cambio', value: changeLabel(frontmatter['tipo_cambio']) },
           { label: 'Estado', value: html`<${ProposalState} value=${frontmatter['estado_propuesta']} />` },
-          { label: 'Entrada', value: typeof frontmatter['entrada'] === 'string' ? html`<${EntryRef} id=${frontmatter['entrada']} />` : '—' },
+          { label: 'Entrada', value: entry },
           { label: 'Solicitante', value: fieldValue('solicitante', frontmatter['solicitante']) },
           { label: 'Creada', value: fieldValue('creado', frontmatter['creado']) },
           ...(frontmatter['revisado_por']

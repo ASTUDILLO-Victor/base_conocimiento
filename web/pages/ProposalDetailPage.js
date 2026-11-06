@@ -107,6 +107,12 @@ export function ProposalDetailPage({ params }) {
 
   const kind = data?.frontmatter['tipo_cambio'];
   const approving = pending?.decision === 'aprobar';
+  let effect = 'La propuesta queda rechazada con su comentario; la entrada no cambia.';
+  if (approving && kind === 'crear') {
+    effect = `Se crea la entrada «${String(data?.frontmatter['titulo_propuesto'] ?? '')}» a nombre de quien la propuso, en el mismo commit, con su comentario.`;
+  } else if (approving) {
+    effect = `Se aplica el cambio («${changeLabel(kind)}») sobre ${entryId || 'la entrada'} en el mismo commit, con su comentario.`;
+  }
   return html`<${PageTemplate} title=${data ? String(data.frontmatter['titulo'] ?? id) : id} back=${BACK}>
     ${proposal.error ? html`<${ErrorBanner} ...${proposal.error} onRetry=${proposal.reload} />` : null}
     ${content}
@@ -114,11 +120,7 @@ export function ProposalDetailPage({ params }) {
       id="revisar"
       open=${pending !== null}
       title=${approving ? '¿Aprobar la propuesta?' : '¿Rechazar la propuesta?'}
-      description=${
-        approving
-          ? `Se aplica el cambio («${changeLabel(kind)}») sobre ${entryId || 'la entrada'} en el mismo commit, con su comentario.`
-          : 'La propuesta queda rechazada con su comentario; la entrada no cambia.'
-      }
+      description=${effect}
       confirmLabel=${approving ? 'Aprobar' : 'Rechazar'}
       tone=${approving ? 'primary' : 'danger'}
       busy=${review.busy}

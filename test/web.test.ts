@@ -577,8 +577,8 @@ test('los valores de cada campo con lista cerrada son los del esquema, y el pane
   const { FIELD_OPTIONS } = await webModule<EntriesModule>('core/entries.js');
   const schema = JSON.parse(await readFile(fileURLToPath(new URL('../policy/frontmatter.schema.json', import.meta.url)), 'utf8')) as Record<string, unknown>;
   const enums = schemaEnums(schema);
-  // These the server sets or another page manages: the type, the origin, a proposal's state and kind, a user's role.
-  const managed = new Set(['tipo', 'origen', 'estado_propuesta', 'tipo_cambio', 'rol']);
+  // These the server sets or another page manages: the type, the origin, a proposal's state, kind and proposed origin, a user's role.
+  const managed = new Set(['tipo', 'origen', 'estado_propuesta', 'tipo_cambio', 'origen_propuesto', 'rol']);
   assert.deepEqual(Object.keys(FIELD_OPTIONS).sort(), [...enums.keys()].filter((name) => !managed.has(name)).sort());
   for (const [name, values] of Object.entries(FIELD_OPTIONS)) assert.deepEqual(values, enums.get(name), name);
 });
@@ -1071,7 +1071,9 @@ test('un proyecto que el servidor rechaza por su carpeta o su nombre lo marca en
 // ---------------------------------------------------------------- proposals and verification (F7)
 
 interface ProposalsModule {
+  changeLabel(kind: unknown): string;
   proposedContent(body: string): string | undefined;
+  proposedEntry(body: string): Record<string, unknown> | undefined;
   isOwnProposal(frontmatter: Record<string, unknown>, user: string): boolean;
   entryChangedSince(frontmatter: Record<string, unknown>, version: string | undefined): boolean;
   commentProblem(text: string): string | undefined;
@@ -1165,6 +1167,57 @@ test('una propuesta «otro» no avisa que la entrada cambió (el servidor no lo 
   assert.equal(offsetWithin(50, 50, 0), 0);
 });
 
+test('una propuesta de crear muestra la entrada tal como la guardó el servidor, y al aprobarla enlaza la entrada creada', async () => {
+  const { changeLabel, proposedEntry, entryChangedSince } = await webModule<ProposalsModule>('core/proposals.js');
+  assert.equal(changeLabel('crear'), 'Crear una entrada');
+  assert.equal(entryChangedSince({ tipo_cambio: 'crear', version_base: 'a'.repeat(64) }, 'b'.repeat(64)), false, 'todavía no hay entrada que cambie');
+  assert.equal(proposedEntry('# Sin bloque\n\n## Cambio propuesto\n\ncrear'), undefined);
+  assert.equal(proposedEntry('````json\n{no es json}\n````'), undefined);
+  assert.equal(proposedEntry('````json\n{"tipo": "fix"}\n````'), undefined, 'sin título no es una entrada');
+
+  const nueva_entrada = {
+    tipo: 'conocimiento',
+    titulo: 'Claves de prueba del SRI',
+    campos: { confidencialidad: 'restringida' },
+    secciones: { Descripción: 'Se piden a infraestructura; nunca se guardan aquí.' },
+  };
+  const made = await callApi('POST', '/proposals', { project: 'ERP', tipo_cambio: 'crear', nueva_entrada, motivo: 'Documentar el circuito.' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const proposalId = (made.body.data as { id: string }).id;
+  const proposal = (await callApi('GET', `/proposals/${proposalId}`)).body.data as EntryData;
+  assert.deepEqual(proposedEntry(proposal.body), nueva_entrada, 'lo que el panel muestra es lo que el servidor guardó');
+  assert.equal(proposal.frontmatter['entrada'], undefined);
+  const listed = (await callApi('GET', '/proposals?estado=pendiente')).body.data as { propuestas: Array<{ id: string; titulo_propuesto?: string }> };
+  assert.equal(
+    listed.propuestas.find((row) => row.id === proposalId)?.titulo_propuesto,
+    nueva_entrada.titulo,
+    'la tabla muestra el título en vez de la entrada',
+  );
+
+  const store = new UserStore(fx.config.configDir);
+  await store.load();
+  const other = await store.create({
+    user: 'tercera.admin',
+    name: 'Tercera Administradora',
+    email: 'tercera@test.local',
+    role: 'admin',
+    projects: ['*'],
+    validDays: 30,
+  });
+  const approved = await callAs(other, 'POST', `/proposals/${proposalId}/review`, { decision: 'aprobar', comentario: 'De acuerdo.' });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  const entryId = (approved.body.data as { entrada: string }).entrada;
+  assert.match(entryId, /^CON-ERP-/);
+  const after = (await callApi('GET', `/proposals/${proposalId}`)).body.data as EntryData;
+  assert.equal(after.frontmatter['entrada'], entryId, 'la propuesta enlaza la entrada creada');
+  const created = (await callApi('GET', `/entries/${entryId}`)).body.data as EntryData;
+  assert.deepEqual(
+    [created.frontmatter['creado_por'], created.frontmatter['actualizado_por'], created.frontmatter['origen'], created.frontmatter['confidencialidad']],
+    ['[[USR-jefa]]', '[[USR-tercera.admin]]', 'humano', 'restringida'],
+    'a nombre de quien la propuso desde el panel, escrita por quien la aprobó',
+  );
+});
+
 test('el diff entre el contenido actual y el propuesto marca cada línea como lo lee DiffView', async () => {
   const { lineDiff } = await webModule<ProposalsModule>('core/proposals.js');
   const { diffLines } = await webModule<{ diffLines(diff: string): Array<{ text: string; kind: string }> }>('components/organisms/DiffView.js');
@@ -1197,10 +1250,12 @@ test('la cola de verificación trae solo el conocimiento pendiente, y el veredic
     'todo tipo nuevo de conocimiento entra en la cola',
   );
   await createFix();
-  const queue = await callApi('GET', verificationPath({ proyecto: 'ERP', tipo: '' }, 0));
+  await createFix();
+  // Only fixes: a restricted note another test left in the queue cannot be verified from the panel (every edit on it is sensitive).
+  const queue = await callApi('GET', verificationPath({ proyecto: 'ERP', tipo: 'fix' }, 0));
   assert.equal(queue.status, 200, JSON.stringify(queue.body));
   const entries = (queue.body.data as { entries: Array<{ id: string; tipo: string; verificacion: string; version: string }> }).entries;
-  assert.ok(entries.length > 0);
+  assert.ok(entries.length > 1);
   assert.ok(entries.every((entry) => VERIFIABLE_TYPES.includes(entry.tipo) && entry.verificacion === 'pendiente'));
 
   const [first, second] = entries;

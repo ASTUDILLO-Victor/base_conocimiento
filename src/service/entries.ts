@@ -31,6 +31,7 @@ import {
   touch,
   userLink,
   writeAndCommit,
+  type Author,
   type ServiceContext,
   type VaultWrite,
 } from './context.ts';
@@ -443,101 +444,131 @@ export function validateEntry(ctx: ServiceContext, actor: Actor, input: Validate
 
 // ---------------------------------------------------------------- writes
 
+/** An agent (MCP) always records `ia`; a person through the CLI or the panel records `humano` unless stated. */
+export function originOf(actor: Actor, input: Pick<CreateInput, 'origen'>): 'ia' | 'humano' {
+  return actor.agent ? 'ia' : (input.origen ?? 'humano');
+}
+
+/** A new entry as `createEntry` would write it: its ID, its path, its note and the similar entries found. */
+export interface ComposedEntry {
+  id: string;
+  path: string;
+  title: string;
+  note: ParsedNote;
+  similar: SimilarEntry[];
+}
+
+/**
+ * Everything `createEntry` settles before writing: the project and the repository, the fields, the ID
+ * and the path, the duplicates, the frontmatter and the body, and that the note fits the schema and
+ * carries no secret. Nothing is written, and whether the content is sensitive is not asked here: a
+ * proposal of creation composes the entry at both ends, to validate it when it is made and to write
+ * it when it is approved, by the reviewer (`actor`) and credited to whoever asked (`author`).
+ */
+export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInput, origin: string, author: Author = actor): ComposedEntry {
+  const project = projectOrThrow(ctx, actor, input.project);
+  if (input.repositorio !== undefined) assertRepositoryOf(ctx, actor, project, input.repositorio);
+  const code = project.projectCode!;
+  const projectSlug = projectSlugOf(project);
+  const title = input.titulo.trim();
+  const fields = { ...(input.campos ?? {}) };
+  for (const field of Object.keys(fields)) {
+    if (isProtectedField(field) || MANAGED_FIELDS.has(field) || field === 'verificacion' || field === 'titulo') {
+      throw new KbError('INVALID_ARGUMENT', `El campo "${field}" lo administra el servidor`);
+    }
+    if (RELATION_FIELDS.has(field)) {
+      throw new KbError('INVALID_ARGUMENT', `Use el parámetro "${field}" (con IDs) en lugar de campos.${field}`);
+    }
+  }
+  if (input.estado !== undefined) {
+    const stateField = STATE_FIELD[input.tipo];
+    if (!stateField) throw new KbError('INVALID_ARGUMENT', `Las entradas de tipo ${input.tipo} no tienen estado`);
+    fields[stateField] = input.estado;
+  }
+  for (const text of Object.values(input.secciones ?? {})) assertSize(ctx, text, 'Una sección');
+
+  let id: string;
+  let folder: string;
+  let moduleLink: string | undefined;
+  if (input.tipo === 'modulo') {
+    const moduleCode = String(fields['codigo_modulo'] ?? '').toUpperCase();
+    if (!MODULE_CODE.test(moduleCode)) throw new KbError('INVALID_ARGUMENT', 'El código del módulo debe tener de 2 a 8 letras o números');
+    fields['codigo_modulo'] = moduleCode;
+    id = `MOD-${code}-${moduleCode}`;
+    folder = folderFor({ type: 'modulo', projectSlug, moduleFolder: slugify(title) });
+  } else if (input.tipo === 'opcion') {
+    if (!input.modulo) throw new KbError('INVALID_ARGUMENT', 'Una opción requiere el módulo (modulo: MOD-…)');
+    const moduleEntry = entryOrThrow(ctx, actor, input.modulo);
+    if (moduleEntry.type !== 'modulo' || moduleEntry.projectCode !== code) {
+      throw new KbError('INVALID_ARGUMENT', `${input.modulo} no es un módulo del proyecto ${code}`);
+    }
+    id = `OPC-${code}-${String(moduleEntry.frontmatter['codigo_modulo'])}-${codeSlug(title)}`;
+    folder = folderFor({ type: 'opcion', projectSlug, moduleFolder: moduleFolderOf(moduleEntry) });
+    moduleLink = linkTo(ctx, actor, moduleEntry.id, ['modulo']);
+  } else if (input.tipo === 'arquitectura') {
+    id = `ARQ-${code}-${codeSlug(title)}`;
+    folder = folderFor({ type: 'arquitectura', projectSlug });
+  } else {
+    id = recordId(input.tipo, code, now(ctx));
+    folder = folderFor({ type: input.tipo, projectSlug });
+  }
+  if (ctx.deps.index.get(id)) {
+    throw new KbError(
+      'POSSIBLE_DUPLICATE',
+      `Ya existe ${id}`,
+      { similar: [{ id, titulo: ctx.deps.index.get(id)!.title, similitud: 1 }] },
+      'actualizar_existente',
+    );
+  }
+
+  const similar = similarTo(ctx, title, { projects: actor.projects, project: code, types: [input.tipo] });
+  if (!input.allow_similar && similar.some((candidate) => candidate.similitud >= 0.6)) {
+    throw new KbError('POSSIBLE_DUPLICATE', 'Hay entradas muy similares a esta', { similar }, 'actualizar_o_permitir_similares');
+  }
+
+  const frontmatter = { ...baseFrontmatter(ctx, actor, input.tipo, id, title, code, origin, author), ...fields };
+  if (moduleLink) frontmatter['modulo'] = moduleLink;
+  else if (input.modulo) frontmatter['modulo'] = linkTo(ctx, actor, input.modulo, ['modulo']);
+  if (input.afecta?.length) frontmatter['afecta'] = input.afecta.map((target) => linkTo(ctx, actor, target));
+  if (input.relacionados?.length) frontmatter['relacionados'] = input.relacionados.map((target) => linkTo(ctx, actor, target));
+  if (CHANGE_TYPES.has(input.tipo)) {
+    frontmatter['responsable'] ??= userLink(author);
+    if (input.tipo !== 'opcion-nueva') frontmatter['estado_cambio'] ??= 'resuelto';
+  }
+  if (input.tipo === 'opcion-nueva') {
+    const option = String(fields['opcion'] ?? '');
+    if (!option) throw new KbError('INVALID_ARGUMENT', 'Una opción nueva requiere campos.opcion (OPC-…)');
+    const optionEntry = entryOrThrow(ctx, actor, option);
+    frontmatter['opcion'] = linkTo(ctx, actor, option, ['opcion']);
+    frontmatter['modulo'] ??= optionEntry.frontmatter['modulo'];
+    frontmatter['fecha_creacion'] ??= today(ctx);
+  }
+  if (input.tipo === 'decision') frontmatter['estado_decision'] ??= 'aceptada';
+  if (input.tipo === 'conocimiento') frontmatter['subtipo'] ??= 'hallazgo';
+
+  const sections = input.tipo === 'modulo' ? { ...moduleViews(projectSlug, folder, id), ...input.secciones } : input.secciones;
+  const note: ParsedNote = { frontmatter, body: buildBody(input.tipo, title, sections) };
+  const path = `${folder}/${fileNameFor(input.tipo, id, title)}`;
+  assertPathFits(path);
+  assertValid(ctx, path, note);
+  return { id, path, title, note, similar };
+}
+
+/** The index may lag behind the disk: the path of a new entry must be free there too. Called under the write lock. */
+export async function assertPathFree(ctx: ServiceContext, path: string): Promise<void> {
+  if ((await ctx.deps.repo.read(path)) !== undefined) throw new KbError('POSSIBLE_DUPLICATE', `Ya existe el archivo ${path}`);
+}
+
 export function createEntry(ctx: ServiceContext, actor: Actor, input: CreateInput) {
   return trackOperation(ctx, actor, 'create_entry', 'write', async () => {
     requireRole(actor, 'contribuidor');
-    const project = projectOrThrow(ctx, actor, input.project);
-    if (input.repositorio !== undefined) assertRepositoryOf(ctx, actor, project, input.repositorio);
-    const code = project.projectCode!;
-    const projectSlug = projectSlugOf(project);
-    const title = input.titulo.trim();
-    const fields = { ...(input.campos ?? {}) };
-    for (const field of Object.keys(fields)) {
-      if (isProtectedField(field) || MANAGED_FIELDS.has(field) || field === 'verificacion' || field === 'titulo') {
-        throw new KbError('INVALID_ARGUMENT', `El campo "${field}" lo administra el servidor`);
-      }
-      if (RELATION_FIELDS.has(field)) {
-        throw new KbError('INVALID_ARGUMENT', `Use el parámetro "${field}" (con IDs) en lugar de campos.${field}`);
-      }
-    }
-    if (input.estado !== undefined) {
-      const stateField = STATE_FIELD[input.tipo];
-      if (!stateField) throw new KbError('INVALID_ARGUMENT', `Las entradas de tipo ${input.tipo} no tienen estado`);
-      fields[stateField] = input.estado;
-    }
-    for (const text of Object.values(input.secciones ?? {})) assertSize(ctx, text, 'Una sección');
-
-    let id: string;
-    let folder: string;
-    let moduleLink: string | undefined;
-    if (input.tipo === 'modulo') {
-      const moduleCode = String(fields['codigo_modulo'] ?? '').toUpperCase();
-      if (!MODULE_CODE.test(moduleCode)) throw new KbError('INVALID_ARGUMENT', 'El código del módulo debe tener de 2 a 8 letras o números');
-      fields['codigo_modulo'] = moduleCode;
-      id = `MOD-${code}-${moduleCode}`;
-      folder = folderFor({ type: 'modulo', projectSlug, moduleFolder: slugify(title) });
-    } else if (input.tipo === 'opcion') {
-      if (!input.modulo) throw new KbError('INVALID_ARGUMENT', 'Una opción requiere el módulo (modulo: MOD-…)');
-      const moduleEntry = entryOrThrow(ctx, actor, input.modulo);
-      if (moduleEntry.type !== 'modulo' || moduleEntry.projectCode !== code) {
-        throw new KbError('INVALID_ARGUMENT', `${input.modulo} no es un módulo del proyecto ${code}`);
-      }
-      id = `OPC-${code}-${String(moduleEntry.frontmatter['codigo_modulo'])}-${codeSlug(title)}`;
-      folder = folderFor({ type: 'opcion', projectSlug, moduleFolder: moduleFolderOf(moduleEntry) });
-      moduleLink = linkTo(ctx, actor, moduleEntry.id, ['modulo']);
-    } else if (input.tipo === 'arquitectura') {
-      id = `ARQ-${code}-${codeSlug(title)}`;
-      folder = folderFor({ type: 'arquitectura', projectSlug });
-    } else {
-      id = recordId(input.tipo, code, now(ctx));
-      folder = folderFor({ type: input.tipo, projectSlug });
-    }
-    if (ctx.deps.index.get(id)) {
-      throw new KbError(
-        'POSSIBLE_DUPLICATE',
-        `Ya existe ${id}`,
-        { similar: [{ id, titulo: ctx.deps.index.get(id)!.title, similitud: 1 }] },
-        'actualizar_existente',
-      );
-    }
-
-    const similar = similarTo(ctx, title, { projects: actor.projects, project: code, types: [input.tipo] });
-    if (!input.allow_similar && similar.some((candidate) => candidate.similitud >= 0.6)) {
-      throw new KbError('POSSIBLE_DUPLICATE', 'Hay entradas muy similares a esta', { similar }, 'actualizar_o_permitir_similares');
-    }
-
-    // An agent (MCP) always records `ia`; a person through the CLI or the panel records `humano` unless stated.
-    const origin = actor.agent ? 'ia' : (input.origen ?? 'humano');
-    const frontmatter = { ...baseFrontmatter(ctx, actor, input.tipo, id, title, code, origin), ...fields };
-    if (moduleLink) frontmatter['modulo'] = moduleLink;
-    else if (input.modulo) frontmatter['modulo'] = linkTo(ctx, actor, input.modulo, ['modulo']);
-    if (input.afecta?.length) frontmatter['afecta'] = input.afecta.map((target) => linkTo(ctx, actor, target));
-    if (input.relacionados?.length) frontmatter['relacionados'] = input.relacionados.map((target) => linkTo(ctx, actor, target));
-    if (CHANGE_TYPES.has(input.tipo)) {
-      frontmatter['responsable'] ??= userLink(actor);
-      if (input.tipo !== 'opcion-nueva') frontmatter['estado_cambio'] ??= 'resuelto';
-    }
-    if (input.tipo === 'opcion-nueva') {
-      const option = String(fields['opcion'] ?? '');
-      if (!option) throw new KbError('INVALID_ARGUMENT', 'Una opción nueva requiere campos.opcion (OPC-…)');
-      const optionEntry = entryOrThrow(ctx, actor, option);
-      frontmatter['opcion'] = linkTo(ctx, actor, option, ['opcion']);
-      frontmatter['modulo'] ??= optionEntry.frontmatter['modulo'];
-      frontmatter['fecha_creacion'] ??= today(ctx);
-    }
-    if (input.tipo === 'decision') frontmatter['estado_decision'] ??= 'aceptada';
-    if (input.tipo === 'conocimiento') frontmatter['subtipo'] ??= 'hallazgo';
-
-    const sections = input.tipo === 'modulo' ? { ...moduleViews(projectSlug, folder, id), ...input.secciones } : input.secciones;
-    const note: ParsedNote = { frontmatter, body: buildBody(input.tipo, title, sections) };
-    const path = `${folder}/${fileNameFor(input.tipo, id, title)}`;
-    assertPathFits(path);
-    assertValid(ctx, path, note);
-    assertNotSensitive(undefined, note);
+    const { id, path, title, note, similar } = composeEntry(ctx, actor, input, originOf(actor, input));
+    // Sensitive content is not published by whoever writes it: it is proposed, and a reviewer creates it (ADR-007).
+    assertNotSensitive(undefined, note, 'proponer_crear');
     const raw = serializeNote(note.frontmatter, note.body);
 
     const commit = await ctx.mutex.run(async () => {
-      if ((await ctx.deps.repo.read(path)) !== undefined) throw new KbError('POSSIBLE_DUPLICATE', `Ya existe el archivo ${path}`);
+      await assertPathFree(ctx, path);
       return writeAndCommit(ctx, actor, [{ path, raw }], `kb(crear): ${id} ${title}`, 'crear');
     });
     return { value: { id, ruta: path, version: contentVersion(raw), commit, similar }, ids: [id], commit };

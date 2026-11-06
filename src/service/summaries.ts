@@ -35,7 +35,7 @@ export function documentSummary(entry: Entry) {
   };
 }
 
-/** A proposal in a listing: what it changes and where it stands. */
+/** A proposal in a listing: what it changes (or what it would create) and where it stands. */
 export function proposalSummary(entry: Entry) {
   const { frontmatter } = entry;
   return {
@@ -43,6 +43,8 @@ export function proposalSummary(entry: Entry) {
     estado_propuesta: frontmatter['estado_propuesta'],
     tipo_cambio: frontmatter['tipo_cambio'],
     entrada: frontmatter['entrada'],
+    tipo_entrada: frontmatter['tipo_entrada'],
+    titulo_propuesto: frontmatter['titulo_propuesto'],
     solicitante: frontmatter['solicitante'],
     revisado_por: frontmatter['revisado_por'],
   };

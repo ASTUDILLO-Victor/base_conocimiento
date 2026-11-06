@@ -24,6 +24,9 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
     'Actualice una de las entradas similares con update_entry; si de verdad es distinta, repita create_entry con allow_similar=true.',
   proponer: 'Use propose_change para que lo revise un revisor.',
   proponer_renombrar: 'Use propose_change con tipo_cambio=renombrar.',
+  proponer_crear:
+    'Use propose_change con tipo_cambio=crear, el proyecto en project y, en nueva_entrada, los mismos datos que daría a create_entry (sin project): un revisor la aprueba desde el panel de administración y la entrada queda creada a su nombre.',
+  crear_directamente: 'La entrada no es sensible: créela con create_entry, que la publica al instante.',
   releer: 'Lea la entrada otra vez con get_entry y vuelva a aplicar el cambio con la "version" nueva.',
   usar_proyecto_del_repositorio: 'Repita create_entry con project igual al proyecto del repositorio (details.proyectos).',
   registrar_repositorio:

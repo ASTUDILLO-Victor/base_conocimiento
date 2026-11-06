@@ -8,6 +8,7 @@ import { linkedId } from './entries.js';
  */
 
 const CHANGE_LABELS = {
+  crear: 'Crear una entrada',
   eliminar: 'Eliminar la entrada',
   reemplazar_cuerpo: 'Reemplazar el contenido',
   renombrar: 'Renombrar',
@@ -22,6 +23,8 @@ export function changeLabel(kind) {
 
 /** The proposed body travels in a four-backtick fence, so it may hold ``` blocks of its own. */
 const PROPOSED_BLOCK = /````markdown\n([\s\S]*?)\n````/;
+/** The entry a `crear` proposal asks for travels as JSON in a four-backtick fence, as the server wrote it. */
+const PROPOSED_ENTRY = /````json\n([\s\S]*?)\n````/;
 export const MIN_COMMENT = 3;
 export const MAX_COMMENT = 2000;
 
@@ -32,6 +35,37 @@ export const MAX_COMMENT = 2000;
 export function proposedContent(body) {
   const block = PROPOSED_BLOCK.exec(body);
   return block ? `${(block[1] ?? '').trim()}\n` : undefined;
+}
+
+/**
+ * @typedef {{
+ *   tipo: string,
+ *   titulo: string,
+ *   campos?: Record<string, unknown>,
+ *   secciones?: Record<string, string>,
+ *   modulo?: string,
+ *   afecta?: string[],
+ *   relacionados?: string[],
+ *   estado?: string,
+ *   allow_similar?: boolean,
+ * }} ProposedEntry The entry a `crear` proposal asks for: what create_entry takes, without the project.
+ */
+
+/**
+ * The entry a `crear` proposal would create, as its body keeps it; undefined when the block is missing
+ * or is not an entry (the server refuses to apply it then).
+ * @param {string} body The body of the proposal.
+ * @returns {ProposedEntry | undefined}
+ */
+export function proposedEntry(body) {
+  const block = PROPOSED_ENTRY.exec(body);
+  if (!block) return undefined;
+  try {
+    const parsed = JSON.parse(block[1] ?? '');
+    return parsed && typeof parsed === 'object' && typeof parsed.tipo === 'string' && typeof parsed.titulo === 'string' ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -46,12 +80,12 @@ export function isOwnProposal(frontmatter, user) {
 /**
  * Whether the entry changed since the proposal was made, so approving it would fail: the reviewer would
  * be approving a change on a version nobody saw. «Otro cambio» changes nothing on approval, and the
- * server does not check it.
+ * server does not check it; «Crear una entrada» has no entry yet.
  * @param {Record<string, unknown>} frontmatter
  * @param {string | undefined} currentVersion
  */
 export function entryChangedSince(frontmatter, currentVersion) {
-  if (frontmatter['tipo_cambio'] === 'otro') return false;
+  if (frontmatter['tipo_cambio'] === 'otro' || frontmatter['tipo_cambio'] === 'crear') return false;
   return typeof frontmatter['version_base'] === 'string' && currentVersion !== undefined && frontmatter['version_base'] !== currentVersion;
 }
 

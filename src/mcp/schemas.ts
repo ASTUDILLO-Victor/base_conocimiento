@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { AGENT_CREATABLE_TYPES, CHANGE_STATES, DECISION_STATES, ENTRY_TYPES, STATE_FIELD } from '../knowledge/types.ts';
+import { AGENT_CREATABLE_TYPES, CHANGE_KINDS, CHANGE_STATES, DECISION_STATES, ENTRY_TYPES, STATE_FIELD, type AgentCreatableType } from '../knowledge/types.ts';
 
 /** The argument primitives the MCP tools and the administration API both validate. */
 
@@ -41,30 +41,38 @@ export const createEntryInput = z.object({
  * states how far a change or a decision got: without that, the server would record every fix as
  * resolved. The panel picks the project by hand and does not create changes.
  */
-export const createEntryToolInput = createEntryInput
-  .extend({
-    repositorio: z
-      .string()
-      .min(5)
-      .max(300)
-      .describe('URL del remoto git del repositorio en que trabaja: la que da `git remote get-url origin` (si incluye un token, quítelo)'),
-    estado: z
-      .enum([...CHANGE_STATES, ...DECISION_STATES])
-      .optional()
-      .describe(
-        'Estado real de lo que registra; obligatorio en fix, funcionalidad y decisión. Fix o funcionalidad: reportado (sin arreglo), en-analisis (en curso, sin commit o sin probar), resuelto (con commit y pruebas), verificado (confirmado por QA o por el usuario) o descartado. Decisión: propuesta, aceptada, reemplazada o rechazada.',
-      ),
-  })
-  .superRefine((input, ctx) => {
-    const field = STATE_FIELD[input.tipo];
-    if (!field) return;
-    const allowed: readonly string[] = field === 'estado_cambio' ? CHANGE_STATES : DECISION_STATES;
-    if (input.estado === undefined) {
-      ctx.addIssue({ code: 'custom', path: ['estado'], message: `Indique estado (${allowed.join(', ')}): el estado real de lo que registra` });
-    } else if (!allowed.includes(input.estado)) {
-      ctx.addIssue({ code: 'custom', path: ['estado'], message: `Para ${input.tipo}, estado debe ser ${allowed.join(', ')}` });
-    }
-  });
+const repositoryField = z
+  .string()
+  .min(5)
+  .max(300)
+  .describe('URL del remoto git del repositorio en que trabaja: la que da `git remote get-url origin` (si incluye un token, quítelo)');
+const stateField = z
+  .enum([...CHANGE_STATES, ...DECISION_STATES])
+  .optional()
+  .describe(
+    'Estado real de lo que registra; obligatorio en fix, funcionalidad y decisión. Fix o funcionalidad: reportado (sin arreglo), en-analisis (en curso, sin commit o sin probar), resuelto (con commit y pruebas), verificado (confirmado por QA o por el usuario) o descartado. Decisión: propuesta, aceptada, reemplazada o rechazada.',
+  );
+
+/** A change or a decision states its real state, in the vocabulary of its type. `.omit` and `.extend` drop refinements: each schema adds this one itself. */
+function stateCheck(input: { tipo: AgentCreatableType; estado?: string | undefined }, ctx: z.core.$RefinementCtx): void {
+  const field = STATE_FIELD[input.tipo];
+  if (!field) return;
+  const allowed: readonly string[] = field === 'estado_cambio' ? CHANGE_STATES : DECISION_STATES;
+  if (input.estado === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['estado'], message: `Indique estado (${allowed.join(', ')}): el estado real de lo que registra` });
+  } else if (!allowed.includes(input.estado)) {
+    ctx.addIssue({ code: 'custom', path: ['estado'], message: `Para ${input.tipo}, estado debe ser ${allowed.join(', ')}` });
+  }
+}
+
+export const createEntryToolInput = createEntryInput.extend({ repositorio: repositoryField, estado: stateField }).superRefine(stateCheck);
+
+/**
+ * The entry a `crear` proposal asks for: what a creation takes, without the project (the proposal names
+ * it). The agent gives its repository as in create_entry; a person in the panel has none.
+ */
+const newEntryInput = createEntryInput.omit({ project: true }).extend({ repositorio: repositoryField.optional(), estado: stateField }).superRefine(stateCheck);
+const newEntryToolInput = createEntryInput.omit({ project: true }).extend({ repositorio: repositoryField, estado: stateField }).superRefine(stateCheck);
 
 export const updateEntryInput = z.object({
   id: entryId,
@@ -83,16 +91,36 @@ export const updateEntryInput = z.object({
   motivo: z.string().max(500).optional(),
 });
 
-export const proposeInput = z.object({
-  id: entryId.optional(),
-  project: projectCode.optional(),
-  tipo_cambio: z.enum(['eliminar', 'reemplazar_cuerpo', 'renombrar', 'mover', 'otro']),
-  expected_version: version.optional(),
-  contenido_propuesto: sectionContent.optional(),
-  nuevo_titulo: z.string().min(5).max(120).optional(),
-  destino_modulo: entryId.optional(),
-  motivo: z.string().min(5).max(2000),
-});
+/** A proposal; `crear` names the project and brings the entry, and has no `id` because the entry does not exist yet. */
+function proposeSchema<T extends z.ZodType>(entry: T) {
+  return z
+    .object({
+      id: entryId.optional(),
+      project: projectCode.optional(),
+      tipo_cambio: z
+        .enum(CHANGE_KINDS)
+        .describe(
+          'crear (una entrada con contenido sensible: confidencialidad restringida o una bandera de cumplimiento), eliminar, reemplazar_cuerpo, renombrar, mover u otro',
+        ),
+      expected_version: version.optional(),
+      contenido_propuesto: sectionContent.optional(),
+      nuevo_titulo: z.string().min(5).max(120).optional(),
+      destino_modulo: entryId.optional(),
+      nueva_entrada: entry.optional().describe('Para crear: la entrada, con los mismos datos de create_entry sin project'),
+      motivo: z.string().min(5).max(2000),
+    })
+    .superRefine((input, ctx) => {
+      if (input.tipo_cambio !== 'crear') return;
+      if (input.id !== undefined) ctx.addIssue({ code: 'custom', path: ['id'], message: 'Una propuesta de crear no lleva id: la entrada todavía no existe' });
+      if (input.project === undefined) ctx.addIssue({ code: 'custom', path: ['project'], message: 'Indique project: el proyecto donde se crea la entrada' });
+      if (input.nueva_entrada === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['nueva_entrada'], message: 'Indique nueva_entrada: la entrada a crear, con los datos de create_entry' });
+      }
+    });
+}
+
+export const proposeInput = proposeSchema(newEntryInput);
+export const proposeToolInput = proposeSchema(newEntryToolInput);
 
 export const reviewInput = z.object({ id: entryId, decision: z.enum(['aprobar', 'rechazar']), comentario: z.string().min(3).max(2000) });
 

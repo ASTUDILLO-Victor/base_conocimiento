@@ -25,6 +25,11 @@ base se estanca; si nada se revisa, se degrada.
   reemplazarlo entero, contenido no `interna` o banderas de cumplimiento en `true`. Se crea una nota
   `PRP-…` en `_Propuestas/` y un revisor la aprueba o rechaza en persona desde el panel de
   administración (ADR-018; hasta el 2026-11-05 existía la herramienta MCP `review_proposal`).
+  Desde el 2026-11-06 el camino está completo también para crear: una entrada nueva con contenido
+  sensible no se publica (`SENSITIVE_CHANGE` con `proponer_crear`) sino que se propone con
+  `tipo_cambio: crear`; al aprobarla, el revisor la escribe a nombre de quien la propuso. Lo no
+  sensible no se propone: se crea directamente (`crear_directamente`), para que la revisión
+  voluntaria no estanque la base.
 - Nunca vía MCP: `_Sistema/`, `.obsidian/`, la configuración del servidor ni la gestión de usuarios.
 - **Roles** (definidos en la configuración del servidor): lector, contribuidor, revisor y admin.
   Las herramientas se registran **por sesión según el rol**: un lector no ve las de escritura.

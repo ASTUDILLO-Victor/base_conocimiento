@@ -6,7 +6,7 @@ import { appendToSection, extractLinks, getSection, parseNote, relink, replaceSe
 import { scanSecrets } from '../src/knowledge/secrets.ts';
 import { classifyChange } from '../src/knowledge/sensitivity.ts';
 import { buildBody } from '../src/knowledge/templates.ts';
-import { CHANGE_STATES, DECISION_STATES } from '../src/knowledge/types.ts';
+import { CHANGE_KINDS, CHANGE_STATES, DECISION_STATES } from '../src/knowledge/types.ts';
 import { validateFrontmatter, validateNote } from '../src/knowledge/validation.ts';
 
 const validFix = {
@@ -37,7 +37,7 @@ test('los IDs de registro siguen prefijo-proyecto-fecha-sufijo', () => {
   assert.equal(deterministicSuffix('maquina:42'), deterministicSuffix('maquina:42'));
 });
 
-test('los estados que el servidor ofrece al agente son los del esquema', async () => {
+test('los estados y los tipos de cambio que el servidor ofrece al agente son los del esquema', async () => {
   type Rule = { if?: { properties?: { tipo?: { const?: string } } }; then?: { properties?: Record<string, { enum?: string[] }> } };
   const schema = JSON.parse(await readFile(new URL('../policy/frontmatter.schema.json', import.meta.url), 'utf8')) as {
     allOf: Rule[];
@@ -46,6 +46,8 @@ test('los estados que el servidor ofrece al agente son los del esquema', async (
   assert.deepEqual([...CHANGE_STATES], schema.$defs.estadoCambio.enum);
   const decision = schema.allOf.find((rule) => rule.if?.properties?.tipo?.const === 'decision');
   assert.deepEqual([...DECISION_STATES], decision?.then?.properties?.['estado_decision']?.enum);
+  const proposal = schema.allOf.find((rule) => rule.if?.properties?.tipo?.const === 'propuesta');
+  assert.deepEqual([...CHANGE_KINDS], proposal?.then?.properties?.['tipo_cambio']?.enum, 'una propuesta con un tipo que el esquema no lista no se escribe');
 });
 
 test('los slugs quitan acentos y caracteres especiales', () => {

@@ -169,6 +169,65 @@ test('una propuesta "otro" sin entrada se resuelve sin tocar ninguna nota', asyn
   assert.equal(await lastOperation(proposal.id), 'aprobar-otro');
 });
 
+test('crear contenido sensible no se publica: se propone, y al aprobarla otra persona la entrada nace a nombre de quien la pidió', async () => {
+  const draft = {
+    project: 'ERP',
+    tipo: 'conocimiento' as const,
+    titulo: 'Cuentas de prueba del gateway de pagos',
+    campos: { confidencialidad: 'restringida', subtipo: 'configuracion' },
+    secciones: { Descripción: 'Las cuentas de prueba se piden a tesorería; nunca se escriben aquí.' },
+  };
+  await assert.rejects(fx.service.create(dev, draft), { code: 'SENSITIVE_CHANGE', suggestion: 'proponer_crear' });
+
+  const { project, ...nueva_entrada } = draft;
+  const agent = actor('dev1', 'contribuidor', 'all', true);
+  const proposal = await fx.service.propose(agent, {
+    project,
+    tipo_cambio: 'crear',
+    nueva_entrada,
+    motivo: 'Documentar dónde se piden las cuentas de prueba.',
+  });
+  const stored = await fx.service.get(dev, { id: proposal.id });
+  assert.deepEqual(
+    [stored.frontmatter['tipo_entrada'], stored.frontmatter['origen_propuesto'], stored.frontmatter['titulo_propuesto'], stored.frontmatter['entrada']],
+    ['conocimiento', 'ia', draft.titulo, undefined],
+  );
+  const knowledge = await fx.service.list(dev, { tipo: ['conocimiento'], limit: 100 });
+  assert.ok(!knowledge.entries.some((entry) => entry.titulo === draft.titulo), 'nada se creó al proponer');
+
+  const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Correcto: solo dice dónde pedirlas.' });
+  const created = await fx.service.get(dev, { id: String(result.entrada) });
+  assert.match(created.id, /^CON-ERP-/);
+  assert.deepEqual(
+    ['creado_por', 'actualizado_por', 'origen', 'confidencialidad', 'verificacion', 'subtipo'].map((field) => created.frontmatter[field]),
+    ['[[USR-dev1]]', '[[USR-rev1]]', 'ia', 'restringida', 'pendiente', 'configuracion'],
+  );
+  assert.match(String(created.body), /nunca se escriben aquí/);
+  assert.equal((await fx.service.get(dev, { id: proposal.id })).frontmatter['entrada'], created.id, 'la propuesta dice qué entrada creó');
+  assert.equal(await lastOperation(created.id), 'aprobar-crear');
+  assert.deepEqual(await filesOf(result.commit), [created.ruta, proposal.ruta].sort(), 'la nota nueva y la propuesta, en un mismo commit');
+});
+
+test('una propuesta de crear se rechaza al proponerla si la entrada no es sensible, lleva id, le falta el proyecto o trae secretos', async () => {
+  const plain = { tipo: 'conocimiento' as const, titulo: 'Convención de nombres de ramas', secciones: { Descripción: 'feature/, fix/ y release/.' } };
+  await assert.rejects(fx.service.propose(dev, { project: 'ERP', tipo_cambio: 'crear', nueva_entrada: plain, motivo: 'Dejar escrita la convención.' }), {
+    code: 'INVALID_ARGUMENT',
+    suggestion: 'crear_directamente',
+  });
+  const sensitive = { ...plain, campos: { datos_pago: true } };
+  await assert.rejects(
+    fx.service.propose(dev, { id: 'PRY-ERP', project: 'ERP', tipo_cambio: 'crear', nueva_entrada: sensitive, motivo: 'Con id de otra entrada.' }),
+    { code: 'INVALID_ARGUMENT' },
+  );
+  await assert.rejects(fx.service.propose(dev, { tipo_cambio: 'crear', nueva_entrada: sensitive, motivo: 'Sin proyecto.' }), { code: 'INVALID_ARGUMENT' });
+  await assert.rejects(fx.service.propose(dev, { project: 'ERP', tipo_cambio: 'crear', motivo: 'Sin la entrada.' }), { code: 'INVALID_ARGUMENT' });
+  const leaky = { ...sensitive, secciones: { Descripción: 'Entrar con password=SuperSecreta123 al ambiente de pruebas.' } };
+  await assert.rejects(fx.service.propose(dev, { project: 'ERP', tipo_cambio: 'crear', nueva_entrada: leaky, motivo: 'Con un secreto.' }), {
+    code: 'SECRET_DETECTED',
+  });
+  assert.deepEqual(await fx.git.changedPaths(), []);
+});
+
 test('rechazar deja la entrada como estaba, registra la resolución y no se puede resolver otra vez', async () => {
   const note = await fx.service.create(dev, {
     project: 'ERP',

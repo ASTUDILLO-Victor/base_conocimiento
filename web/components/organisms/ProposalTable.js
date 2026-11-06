@@ -14,7 +14,16 @@ import { DataTable } from './DataTable.js';
 const COLUMNS = [
   { key: 'id', label: 'ID', nowrap: true, render: (row) => html`<${Link} to=${`/propuestas/${row.id}`}><code>${row.id}</code><//>` },
   { key: 'cambio', label: 'Cambio', nowrap: true, render: (row) => changeLabel(row.tipo_cambio) },
-  { key: 'entrada', label: 'Entrada', nowrap: true, render: (row) => (row.entrada ? html`<${EntryRef} id=${row.entrada} />` : '—') },
+  {
+    key: 'entrada',
+    label: 'Entrada',
+    nowrap: true,
+    // A proposal of creation has no entry until it is approved: its title says what it would create.
+    render: (row) => {
+      if (row.entrada) return html`<${EntryRef} id=${row.entrada} />`;
+      return row.titulo_propuesto ? html`<span class="kb-muted">${row.titulo_propuesto}</span>` : '—';
+    },
+  },
   {
     key: 'solicitante',
     label: 'Solicitante',

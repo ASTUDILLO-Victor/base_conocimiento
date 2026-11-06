@@ -172,10 +172,11 @@ export function parseStoredNote(id: string, raw: string): ParsedNote {
   }
 }
 
-export function assertNotSensitive(previous: ParsedNote | undefined, next: ParsedNote): void {
+/** A sensitive change (ADR-007) is refused with the way to propose it: in general, or the creation of a new entry. */
+export function assertNotSensitive(previous: ParsedNote | undefined, next: ParsedNote, suggestion: Suggestion = 'proponer'): void {
   const sensitivity = classifyChange(previous, next);
   if (sensitivity.sensitive) {
-    throw new KbError('SENSITIVE_CHANGE', 'Cambio sensible: necesita una propuesta que apruebe un revisor', { motivos: sensitivity.reasons }, 'proponer');
+    throw new KbError('SENSITIVE_CHANGE', 'Cambio sensible: necesita una propuesta que apruebe un revisor', { motivos: sensitivity.reasons }, suggestion);
   }
 }
 
@@ -192,8 +193,11 @@ export function assertVersion(current: string, expected: string, message = 'La e
 
 // ---------------------------------------------------------------- notes
 
-export function userLink(actor: Actor): string {
-  return wikilink(`USR-${actor.user}`);
+/** Who writes, or is credited with, a note: an actor, or just the user a stored link names. */
+export type Author = Pick<Actor, 'user'>;
+
+export function userLink(author: Author): string {
+  return wikilink(`USR-${author.user}`);
 }
 
 export function linkTo(ctx: ServiceContext, actor: Actor, id: string, expectedTypes?: EntryType[]): string {
@@ -204,6 +208,10 @@ export function linkTo(ctx: ServiceContext, actor: Actor, id: string, expectedTy
   return wikilink(noteName(target.path), target.title);
 }
 
+/**
+ * The fields every note starts with. `author` is credited with the creation when it is not the actor
+ * writing it: an approved proposal of creation is written by the reviewer for whoever asked for it.
+ */
 export function baseFrontmatter(
   ctx: ServiceContext,
   actor: Actor,
@@ -212,6 +220,7 @@ export function baseFrontmatter(
   title: string,
   projectCode: string | undefined,
   origin: string,
+  author: Author = actor,
 ): Frontmatter {
   const date = today(ctx);
   return {
@@ -226,7 +235,7 @@ export function baseFrontmatter(
     confidencialidad: 'interna',
     creado: date,
     actualizado: date,
-    creado_por: userLink(actor),
+    creado_por: userLink(author),
     actualizado_por: userLink(actor),
   };
 }

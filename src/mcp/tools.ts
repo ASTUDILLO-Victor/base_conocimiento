@@ -14,7 +14,7 @@ import {
   entryTypes,
   isoDay,
   projectCode,
-  proposeInput,
+  proposeToolInput,
   restoreInput,
   sectionContent,
   updateEntryInput,
@@ -214,9 +214,12 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       'propose_change',
       {
         title: 'Proponer cambio sensible',
-        description:
-          'Propone un cambio que requiere revisión (eliminar, reemplazar el cuerpo, renombrar, mover de módulo u otro). Queda pendiente hasta que un revisor lo apruebe desde el panel de administración.',
-        inputSchema: proposeInput,
+        description: [
+          'Propone un cambio que requiere revisión: crear una entrada con contenido sensible, eliminar, reemplazar el cuerpo, renombrar, mover de módulo u otro.',
+          'Para crear (cuando create_entry respondió SENSITIVE_CHANGE), pase el proyecto en project y la entrada en nueva_entrada, con los mismos datos de create_entry; la entrada se crea a su nombre al aprobarse.',
+          'Queda pendiente hasta que un revisor lo apruebe desde el panel de administración.',
+        ].join(' '),
+        inputSchema: proposeToolInput,
         annotations: ADDITIVE,
       },
       async (input) => execute(service, actor, () => service.propose(actor, input)),

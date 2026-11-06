@@ -13,7 +13,7 @@ import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listen } from '../src/http/app.ts';
 import { RULES } from '../src/mcp/texts.ts';
-import { createFixture, type Fixture } from './helpers.ts';
+import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 
 let fx: Fixture;
 let server: Server;
@@ -154,6 +154,51 @@ test('un revisor por MCP no revisa ni verifica (eso lo hace una persona); un adm
   );
   assert.equal(restore.error?.code, 'VERSION_CONFLICT');
   assert.equal(await fx.git.head(), head);
+});
+
+test('propose_change con crear lleva la entrada en nueva_entrada, con repositorio y estado como create_entry', async () => {
+  const dev = await connect(tokens['dev']!);
+  const nueva_entrada = {
+    repositorio: ERP_REPO,
+    tipo: 'decision',
+    titulo: 'Proveedor del gateway de pagos',
+    campos: { confidencialidad: 'restringida' },
+    secciones: { Decisión: 'Se contrata el proveedor X; las condiciones del contrato son confidenciales.' },
+  };
+  const motivo = 'Dejar registrada la decisión sin publicar el contrato.';
+  const noState = await dev.callTool({ name: 'propose_change', arguments: { project: 'ERP', tipo_cambio: 'crear', nueva_entrada, motivo } });
+  assert.equal(noState.isError, true);
+  assert.match(JSON.stringify(noState.content), /Indique estado \(propuesta, aceptada, reemplazada, rechazada\)/);
+  // The schema refuses these before the service does (a schema error carries no structured content).
+  const noEntry = await dev.callTool({ name: 'propose_change', arguments: { project: 'ERP', tipo_cambio: 'crear', motivo } });
+  assert.deepEqual([noEntry.isError, noEntry.structuredContent], [true, undefined]);
+  assert.match(JSON.stringify(noEntry.content), /Indique nueva_entrada/);
+  const withId = await dev.callTool({
+    name: 'propose_change',
+    arguments: { id: 'PRY-ERP', project: 'ERP', tipo_cambio: 'crear', nueva_entrada: { ...nueva_entrada, estado: 'aceptada' }, motivo },
+  });
+  assert.deepEqual([withId.isError, withId.structuredContent], [true, undefined]);
+  assert.match(JSON.stringify(withId.content), /no lleva id/);
+
+  const direct = payload(await dev.callTool({ name: 'create_entry', arguments: { project: 'ERP', ...nueva_entrada, estado: 'aceptada' } }));
+  assert.deepEqual([direct.error?.code, direct.error?.sugerencia], ['SENSITIVE_CHANGE', 'proponer_crear']);
+  assert.match(direct.error?.pista ?? '', /propose_change con tipo_cambio=crear/);
+
+  const proposed = payload(
+    await dev.callTool({
+      name: 'propose_change',
+      arguments: { project: 'ERP', tipo_cambio: 'crear', nueva_entrada: { ...nueva_entrada, estado: 'aceptada' }, motivo },
+    }),
+  );
+  assert.equal(proposed.ok, true, JSON.stringify(proposed.error));
+  assert.match(proposed.data.id, /^PRP-ERP-/);
+  const stored = await fx.service.get(ADMIN, { id: proposed.data.id });
+  assert.deepEqual(
+    [stored.frontmatter['tipo_entrada'], stored.frontmatter['origen_propuesto'], stored.frontmatter['estado_propuesta']],
+    ['decision', 'ia', 'pendiente'],
+  );
+  assert.match(String(stored.body), /"estado": "aceptada"/);
+  assert.doesNotMatch(String(stored.body), /repositorio/, 'el repositorio se comprueba al proponer, no se guarda');
 });
 
 test('un token vencido recibe 401, aunque el usuario siga activo', async () => {
