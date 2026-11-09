@@ -109,8 +109,8 @@ export function VerificationPage() {
   const actions = {
     label: 'Revisión',
     render: (/** @type {EntrySummary} */ entry) => html`<span class="kb-actions">
-      <${Button} variant="secondary" ...${state(entry, 'verificado')} onClick=${() => judge.run(entry, 'verificado')}>Verificada<//>
-      <${Button} variant="ghost" ...${state(entry, 'no-verificable')} onClick=${() => judge.run(entry, 'no-verificable')}>No verificable<//>
+      <${Button} variant="secondary" size="sm" ...${state(entry, 'verificado')} onClick=${() => judge.run(entry, 'verificado')}>Verificada<//>
+      <${Button} variant="ghost" size="sm" ...${state(entry, 'no-verificable')} onClick=${() => judge.run(entry, 'no-verificable')}>No verificable<//>
     </span>`,
   };
   return html`<${PageTemplate} title="Verificación">
@@ -118,7 +118,7 @@ export function VerificationPage() {
       Entradas que un revisor todavía no verificó: proyectos, módulos, opciones, cambios, decisiones, conocimiento y documentos. Ábralas para revisarlas
       antes de marcarlas.
     </p>
-    <div class="kb-filters" role="group" aria-label="Filtrar la cola">
+    <div class="kb-card kb-filters" role="group" aria-label="Filtrar la cola">
       <${Field} id="verificacion-proyecto" label="Proyecto">
         <${Select}
           id="verificacion-proyecto"

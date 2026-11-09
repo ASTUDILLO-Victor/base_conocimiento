@@ -51,7 +51,7 @@ export function ProposalsPage() {
   const apply = (/** @type {ProposalFilters} */ next) => setView({ filters: next, offset: 0 });
 
   return html`<${PageTemplate} title="Propuestas">
-    <div class="kb-filters" role="group" aria-label="Filtrar las propuestas">
+    <div class="kb-card kb-filters" role="group" aria-label="Filtrar las propuestas">
       <${Field} id="propuestas-estado" label="Estado">
         <${Select} id="propuestas-estado" value=${filters.estado} onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })} options=${STATES} />
       <//>

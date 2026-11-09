@@ -253,8 +253,9 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   abre, también con `allowedOrigins` configurado y en `::1`, y las direcciones anunciadas);
   `test/admin-api.test.ts` (13: cada grupo de rutas, la auditoría con `client: panel` y el mismo
   `request_id` de la respuesta, la búsqueda de una referencia sin mes y la exportación JSONL, `POST /entries` con estado, subida cruda, 409, 413, 429, 404 en JSON, el revisor que revisa y
-  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (45: los módulos de
-  `web/` cargados en Node, las rutas y el menú por rol, las reglas de los formularios, que la API
+  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (47: los módulos de
+  `web/` cargados en Node, las rutas y el menú por rol con sus grupos, el buscador y los contadores
+  del marco, los estados con punto y texto, las reglas de los formularios, que la API
   acepte lo que el panel envía, el fin de la sesión por un 401 con sus borradores y el aviso del
   vencimiento del propio token, las propuestas desde una entrada, el reemplazo de secciones igual
   que el servidor y las entradas nuevas de cada tipo, también la propuesta de una sensible);

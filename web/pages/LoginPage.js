@@ -36,6 +36,10 @@ export function LoginPage() {
   };
 
   return html`<main class="kb-login">
+    <p class="kb-login__brand">
+      <span class="kb-login__brand-name">Viamatica</span>
+      <span class="kb-login__product">Base de conocimiento</span>
+    </p>
     <form class="kb-card kb-login__card" onSubmit=${submit}>
       <${Heading}>Panel de administración<//>
       <p class="kb-muted">Base de conocimiento</p>

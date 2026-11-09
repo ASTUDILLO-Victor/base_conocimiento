@@ -116,7 +116,7 @@ export function EntriesPage({ params = {} }) {
   const searching = filters.q !== '';
   const create = html`<${Link} to=${withQuery('/entradas/nueva', { proyecto: filters.proyecto })} variant="secondary">Nueva entrada<//>`;
   return html`<${PageTemplate} title="Entradas" actions=${create}>
-    <form class="kb-filters" role="search" aria-label="Buscar entradas" onSubmit=${submit}>
+    <form class="kb-card kb-filters" role="search" aria-label="Buscar entradas" onSubmit=${submit}>
       <${Field} id="entradas-texto" label="Buscar" error=${textError}>
         <${Input}
           id="entradas-texto"

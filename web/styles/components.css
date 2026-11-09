@@ -382,7 +382,7 @@
 }
 
 .kb-summary {
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-radius-control);
   font-weight: 600;
   padding: var(--kb-space-3) var(--kb-space-4);
 }
@@ -397,22 +397,30 @@
   color: var(--kb-danger);
 }
 
+/* title-1 for the page, title-2 for a card, title-3 inside it. */
 .kb-heading--1 {
   font-size: var(--kb-size-xl);
+  font-weight: 700;
+  line-height: var(--kb-leading-xl);
 }
 
 .kb-heading--2 {
   font-size: var(--kb-size-lg);
+  font-weight: 600;
+  line-height: var(--kb-leading-lg);
 }
 
 .kb-heading--3 {
-  font-size: var(--kb-size-md);
+  font-size: var(--kb-size-title-3);
+  font-weight: 600;
+  line-height: var(--kb-leading-title-3);
 }
 
 .kb-card {
   background: var(--kb-surface);
   border: 1px solid var(--kb-border);
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-radius-card);
+  box-shadow: var(--kb-shadow-sm);
   padding: var(--kb-space-6);
 }
 
@@ -433,71 +441,113 @@
 }
 
 /* ---------------------------------------------------------------- figures */
+/* StatCards: at most four in a row. */
 .kb-tiles {
   display: grid;
   gap: var(--kb-space-4);
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(12rem, calc((100% - 3 * var(--kb-space-4)) / 4)), 1fr));
 }
 
 .kb-tile {
+  align-content: start;
   background: var(--kb-surface);
   border: 1px solid var(--kb-border);
-  border-radius: var(--kb-radius);
-  border-top-width: 4px;
+  border-radius: var(--kb-radius-card);
+  box-shadow: var(--kb-shadow-sm);
   color: var(--kb-text);
   display: grid;
-  gap: var(--kb-space-1);
-  padding: var(--kb-space-4);
+  gap: var(--kb-space-2);
+  padding: var(--kb-space-5);
+  position: relative;
   text-decoration: none;
 }
 
-.kb-tile--ok {
-  border-top-color: var(--kb-ok);
+/* The tone of a figure: a dot in the corner; the label and the hint say what it means. */
+.kb-tile--ok::after,
+.kb-tile--warn::after,
+.kb-tile--danger::after {
+  border-radius: var(--kb-radius-pill);
+  content: "";
+  height: 0.625rem;
+  position: absolute;
+  right: var(--kb-space-5);
+  top: var(--kb-space-5);
+  width: 0.625rem;
 }
 
-.kb-tile--warn {
-  border-top-color: var(--kb-warn);
+.kb-tile--ok::after {
+  background: var(--kb-ok);
 }
 
-.kb-tile--danger {
-  border-top-color: var(--kb-danger);
+.kb-tile--warn::after {
+  background: var(--kb-warn);
+}
+
+.kb-tile--danger::after {
+  background: var(--kb-danger);
 }
 
 a.kb-tile:hover {
-  background: var(--kb-accent-soft);
+  border-color: var(--kb-control-border);
+  box-shadow: var(--kb-shadow-md);
 }
 
-.kb-tile__label,
-.kb-tile__hint {
+.kb-tile__label {
   color: var(--kb-muted);
   font-size: var(--kb-size-sm);
+  line-height: var(--kb-leading-sm);
+  padding-right: var(--kb-space-6);
+}
+
+.kb-tile__hint {
+  color: var(--kb-muted);
+  font-size: var(--kb-size-caption);
+  line-height: var(--kb-leading-caption);
 }
 
 .kb-tile__value {
-  font-size: var(--kb-size-xl);
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: var(--kb-size-metric);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: var(--kb-leading-metric);
 }
 
 .kb-tile__value code {
   font-size: var(--kb-size-lg);
 }
 
+/* Badge: 24 px, six tones. */
 .kb-badge {
+  align-items: center;
   border: 1px solid transparent;
-  border-radius: 999px;
-  display: inline-block;
-  font-size: var(--kb-size-sm);
-  font-weight: 600;
-  line-height: 1.5;
+  border-radius: var(--kb-radius-badge);
+  display: inline-flex;
+  font-size: var(--kb-size-caption);
+  font-weight: 500;
+  gap: var(--kb-space-1);
+  line-height: var(--kb-leading-caption);
+  min-height: 1.5rem;
   padding: 0 var(--kb-space-2);
   white-space: nowrap;
 }
 
+.kb-badge__dot {
+  background: currentcolor;
+  border-radius: var(--kb-radius-pill);
+  flex: none;
+  height: 0.375rem;
+  width: 0.375rem;
+}
+
 .kb-badge--neutral {
-  background: var(--kb-bg);
+  background: var(--kb-sunken);
   border-color: var(--kb-border);
   color: var(--kb-muted);
+}
+
+.kb-badge--info {
+  background: var(--kb-accent-soft);
+  color: var(--kb-accent);
 }
 
 .kb-badge--ok {
@@ -513,6 +563,11 @@ a.kb-tile:hover {
 .kb-badge--danger {
   background: var(--kb-danger-soft);
   color: var(--kb-danger);
+}
+
+.kb-badge--brand {
+  background: var(--kb-navy-900);
+  color: var(--kb-on-navy);
 }
 
 .kb-counts {
@@ -544,28 +599,50 @@ a.kb-tile:hover {
 .kb-table-wrap {
   background: var(--kb-surface);
   border: 1px solid var(--kb-border);
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-radius-card);
+  box-shadow: var(--kb-shadow-sm);
   overflow-x: auto;
 }
 
 .kb-table {
   border-collapse: collapse;
-  font-size: var(--kb-size-sm);
+  font-size: var(--kb-size-md);
+  line-height: var(--kb-leading-md);
   width: 100%;
 }
 
 .kb-table th,
 .kb-table td {
   border-bottom: 1px solid var(--kb-border);
-  padding: var(--kb-space-2) var(--kb-space-3);
+  padding: var(--kb-space-3);
   text-align: left;
-  vertical-align: top;
 }
 
+/* The header on surface-sunken, in overline: the names of the columns. */
 .kb-table th {
-  background: var(--kb-bg);
+  background: var(--kb-sunken);
   color: var(--kb-muted);
-  font-weight: 600;
+  font-size: var(--kb-size-overline);
+  font-weight: 700;
+  letter-spacing: var(--kb-tracking-overline);
+  line-height: var(--kb-leading-overline);
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+/* Rows of 56 px at least; a cell of several lines grows. */
+.kb-table td {
+  height: 3.5rem;
+  vertical-align: middle;
+}
+
+/* The actions of a row stay on one line: the table scrolls sideways before they pile up. */
+.kb-table td .kb-actions {
+  flex-wrap: nowrap;
+}
+
+.kb-table tbody tr:hover {
+  background: var(--kb-bg);
 }
 
 .kb-table tbody tr:last-child td {
@@ -629,9 +706,9 @@ a.kb-tile:hover {
 }
 
 .kb-finding code {
-  background: var(--kb-bg);
+  background: var(--kb-sunken);
   border: 1px solid var(--kb-border);
-  border-radius: 4px;
+  border-radius: var(--kb-radius-badge);
   padding: 0 var(--kb-space-1);
 }
 
@@ -678,13 +755,18 @@ a.kb-tile:hover {
 }
 
 .kb-tab {
+  align-items: center;
   background: none;
   border: 0;
-  border-bottom: 3px solid transparent;
+  border-bottom: 2px solid transparent;
   color: var(--kb-muted);
   cursor: pointer;
+  display: inline-flex;
   font: inherit;
+  font-weight: 600;
+  gap: var(--kb-space-2);
   margin-bottom: -1px;
+  min-height: 2.5rem;
   padding: var(--kb-space-2) var(--kb-space-3);
 }
 
@@ -694,15 +776,31 @@ a.kb-tile:hover {
 
 .kb-tab[aria-selected="true"] {
   border-bottom-color: var(--kb-accent);
-  color: var(--kb-text);
-  font-weight: 600;
+  color: var(--kb-accent);
+}
+
+/* How many items the tab holds. */
+.kb-tab__count {
+  background: var(--kb-sunken);
+  border-radius: var(--kb-radius-badge);
+  color: var(--kb-muted);
+  font-size: var(--kb-size-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: var(--kb-leading-caption);
+  padding: 2px var(--kb-space-2);
+}
+
+.kb-tab[aria-selected="true"] .kb-tab__count {
+  background: var(--kb-accent-soft);
+  color: var(--kb-accent);
 }
 
 /* A note as it is written: Markdown read as text, with its lines. */
 .kb-body {
   background: var(--kb-surface);
   border: 1px solid var(--kb-border);
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-radius-control);
   font-family: var(--kb-mono);
   font-size: var(--kb-size-sm);
   margin: 0;
@@ -724,7 +822,7 @@ a.kb-tile:hover {
 .kb-diff__text {
   background: var(--kb-surface);
   border: 1px solid var(--kb-border);
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-radius-control);
   font-family: var(--kb-mono);
   font-size: var(--kb-size-sm);
   margin: 0;
@@ -756,26 +854,53 @@ a.kb-tile:hover {
 }
 
 .kb-empty {
-  border: 1px dashed var(--kb-border);
-  border-radius: var(--kb-radius);
-  padding: var(--kb-space-6);
+  background: var(--kb-surface);
+  border: 1px dashed var(--kb-control-border);
+  border-radius: var(--kb-radius-card);
+  color: var(--kb-muted);
+  padding: var(--kb-space-8) var(--kb-space-6);
   text-align: center;
 }
 
 .kb-empty__title {
+  color: var(--kb-text);
   font-weight: 600;
   margin: 0 0 var(--kb-space-2);
 }
 
 /* ---------------------------------------------------------------- login */
+/* The brand block: the card on the navy, the name above it. */
 .kb-login {
+  align-content: center;
+  background: var(--kb-navy-900);
   display: grid;
+  gap: var(--kb-space-6);
+  justify-items: center;
   min-height: 100vh;
   padding: var(--kb-space-4);
-  place-items: center;
+}
+
+.kb-login__brand {
+  display: grid;
+  margin: 0;
+  text-align: center;
+}
+
+.kb-login__brand-name {
+  color: var(--kb-on-navy);
+  font-size: var(--kb-size-display);
+  font-weight: 700;
+  line-height: var(--kb-leading-display);
+}
+
+.kb-login__product {
+  color: var(--kb-on-navy-muted);
+  font-size: var(--kb-size-md);
+  line-height: var(--kb-leading-md);
 }
 
 .kb-login__card {
+  box-shadow: var(--kb-shadow-lg);
   display: grid;
   gap: var(--kb-space-4);
   max-width: 28rem;
@@ -797,29 +922,44 @@ a.kb-tile:hover {
 }
 
 .kb-field__label {
+  font-size: var(--kb-size-sm);
   font-weight: 600;
+  line-height: var(--kb-leading-sm);
 }
 
 .kb-field__hint {
   color: var(--kb-muted);
   font-size: var(--kb-size-sm);
+  line-height: var(--kb-leading-sm);
   margin: 0;
 }
 
 .kb-field__error {
   color: var(--kb-danger);
   font-size: var(--kb-size-sm);
+  line-height: var(--kb-leading-sm);
   margin: 0;
 }
 
+/* TextField and Select: 40 px, radius 10; on cards (on the page, line-control does not reach 3:1). */
 .kb-input {
   background: var(--kb-surface);
   border: 1px solid var(--kb-control-border);
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-radius-control);
   color: var(--kb-text);
   font: inherit;
+  min-height: 2.5rem;
   padding: var(--kb-space-2) var(--kb-space-3);
   width: 100%;
+}
+
+.kb-input::placeholder {
+  color: var(--kb-subtle);
+  opacity: 1;
+}
+
+.kb-input:hover:not(:disabled) {
+  border-color: var(--kb-muted);
 }
 
 .kb-input[aria-invalid="true"] {
@@ -900,7 +1040,7 @@ a.kb-tile:hover {
 .kb-drop {
   align-items: center;
   border: 2px dashed var(--kb-control-border);
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-radius-control);
   display: flex;
   flex-wrap: wrap;
   gap: var(--kb-space-2) var(--kb-space-4);
@@ -950,10 +1090,30 @@ a.kb-tile:hover {
   grid-column: 1 / -1;
 }
 
+/* ProgressBar: 6 px, a pill on surface-sunken. */
 .kb-progress__bar {
-  accent-color: var(--kb-accent);
-  height: 0.75rem;
+  appearance: none;
+  background: var(--kb-sunken);
+  border: 0;
+  border-radius: var(--kb-radius-pill);
+  height: 0.375rem;
+  overflow: hidden;
   width: 100%;
+}
+
+.kb-progress__bar::-webkit-progress-bar {
+  background: var(--kb-sunken);
+  border-radius: var(--kb-radius-pill);
+}
+
+.kb-progress__bar::-webkit-progress-value {
+  background: var(--kb-accent);
+  border-radius: var(--kb-radius-pill);
+}
+
+.kb-progress__bar::-moz-progress-bar {
+  background: var(--kb-accent);
+  border-radius: var(--kb-radius-pill);
 }
 
 .kb-progress__text {
@@ -988,17 +1148,25 @@ a.kb-tile:hover {
   font-size: var(--kb-size-sm);
 }
 
+/* Button: 40 px (md) or 32 px (sm), radius 10; one primary per view. */
 .kb-button {
   align-items: center;
   border: 1px solid transparent;
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-radius-control);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
   font-weight: 600;
   gap: var(--kb-space-2);
   justify-content: center;
+  min-height: 2.5rem;
   padding: var(--kb-space-2) var(--kb-space-4);
+}
+
+.kb-button--sm {
+  font-size: var(--kb-size-sm);
+  min-height: 2rem;
+  padding: var(--kb-space-1) var(--kb-space-3);
 }
 
 .kb-button:disabled {
@@ -1017,10 +1185,18 @@ a.kb-tile:hover {
   color: var(--kb-accent-text);
 }
 
+.kb-button--primary:hover:not(:disabled) {
+  background: var(--kb-accent-hover);
+}
+
 .kb-button--secondary {
   background: var(--kb-surface);
-  border-color: var(--kb-border);
+  border-color: var(--kb-control-border);
   color: var(--kb-text);
+}
+
+.kb-button--secondary:hover:not(:disabled) {
+  background: var(--kb-bg);
 }
 
 .kb-button--danger {
@@ -1028,9 +1204,17 @@ a.kb-tile:hover {
   color: var(--kb-accent-text);
 }
 
+.kb-button--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--kb-danger) 85%, var(--kb-text));
+}
+
 .kb-button--ghost {
   background: transparent;
   color: var(--kb-accent);
+}
+
+.kb-button--ghost:hover:not(:disabled) {
+  background: var(--kb-accent-soft);
 }
 
 /* «Salir» on the navy of the side navigation: white text, the navy of the active section under the pointer. */
@@ -1051,7 +1235,8 @@ a.kb-button {
 .kb-dialog {
   background: var(--kb-surface);
   border: 1px solid var(--kb-border);
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-radius-modal);
+  box-shadow: var(--kb-shadow-lg);
   color: var(--kb-text);
   max-width: 32rem;
   padding: var(--kb-space-6);
@@ -1079,7 +1264,7 @@ a.kb-button {
 
 /* ---------------------------------------------------------------- feedback */
 .kb-banner {
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-radius-control);
   padding: var(--kb-space-3) var(--kb-space-4);
 }
 
@@ -1131,7 +1316,8 @@ a.kb-button {
   background: var(--kb-surface);
   border: 1px solid var(--kb-border);
   border-left-width: 4px;
-  border-radius: var(--kb-radius);
+  border-radius: var(--kb-radius-control);
+  box-shadow: var(--kb-shadow-md);
   display: flex;
   gap: var(--kb-space-3);
   padding: var(--kb-space-3);

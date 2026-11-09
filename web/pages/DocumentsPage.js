@@ -58,7 +58,7 @@ export function DocumentsPage() {
   ];
   const register = html`<${Link} to=${withQuery('/documentos/nuevo', { proyecto: filters.proyecto, modulo: filters.modulo })} variant="primary">Registrar documento<//>`;
   return html`<${PageTemplate} title="Documentos" actions=${register}>
-    <div class="kb-filters" role="group" aria-label="Filtrar los documentos">
+    <div class="kb-card kb-filters" role="group" aria-label="Filtrar los documentos">
       <${Field} id="documentos-proyecto" label="Proyecto">
         <${Select}
           id="documentos-proyecto"

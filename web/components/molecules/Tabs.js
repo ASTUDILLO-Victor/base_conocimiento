@@ -4,11 +4,11 @@ import { html } from '../../core/html.js';
 /**
  * Parts of a page shown one at a time. Only the chosen tab is in the tab order: the arrows move
  * between the tabs and show each one, Home and End go to the first and the last, and Tab goes on to
- * the panel.
+ * the panel. A tab may carry how many items it holds (`count`), next to its name.
  * @param {{
  *   id: string,
  *   label: string,
- *   tabs: Array<{ key: string, label: string }>,
+ *   tabs: Array<{ key: string, label: string, count?: number }>,
  *   current: string,
  *   onChange: (key: string) => void,
  *   children: import('preact').ComponentChildren,
@@ -40,7 +40,7 @@ export function Tabs({ id, label, tabs, current, onChange, children }) {
           tabindex=${tab.key === current ? '0' : '-1'}
           onClick=${() => onChange(tab.key)}
         >
-          ${tab.label}
+          ${tab.label}${tab.count === undefined ? null : html` <span class="kb-tab__count">${tab.count}</span>`}
         </button>`,
       )}
     </div>

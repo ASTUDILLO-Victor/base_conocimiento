@@ -86,7 +86,7 @@ export function AuditPage({ params }) {
     const span = byReference ? undefined : monthSpan(shownMonth);
     const found = events.data?.meses ?? [];
     const total = events.data?.total ?? 0;
-    records = html`<form class="kb-filters" role="search" aria-label="Filtrar los registros" onSubmit=${submit}>
+    records = html`<form class="kb-card kb-filters" role="search" aria-label="Filtrar los registros" onSubmit=${submit}>
         <${Field} id="auditoria-mes" label="Mes">
           <${Select}
             id="auditoria-mes"

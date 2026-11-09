@@ -319,6 +319,81 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
   assert.equal(openingView(remembered, undefined), remembered);
 });
 
+/** A node of htm/preact as the components return it, without rendering it. */
+interface VNode {
+  type: unknown;
+  props: Record<string, unknown> & { children?: unknown };
+}
+
+/** The nodes under `node` (itself included), depth first. */
+function nodesOf(node: unknown): VNode[] {
+  if (Array.isArray(node)) return node.flatMap(nodesOf);
+  if (!node || typeof node !== 'object' || !('props' in node)) return [];
+  const vnode = node as VNode;
+  return [vnode, ...nodesOf(vnode.props.children)];
+}
+
+test('los componentes del sistema de diseño: los estados llevan punto y texto, las pestañas su contador y el botón de una fila es chico', async () => {
+  const { Badge } = await webModule<{ Badge(props: { tone?: string; dot?: boolean; children: unknown }): VNode }>('components/atoms/Badge.js');
+  const state = Badge({ tone: 'ok', dot: true, children: 'Activo' });
+  assert.equal(state.props.class, 'kb-badge kb-badge--ok');
+  const dots = nodesOf(state).filter((node) => node.props.class === 'kb-badge__dot');
+  assert.deepEqual(
+    dots.map((dot) => dot.props['aria-hidden']),
+    ['true'],
+    'un punto, que el lector de pantalla salta: el estado lo dice el texto',
+  );
+  assert.equal(
+    nodesOf(Badge({ tone: 'info', children: 'ERP' })).filter((node) => node.props.class === 'kb-badge__dot').length,
+    0,
+    'una etiqueta que no es un estado va sin punto',
+  );
+
+  const { VerificationBadge } = await webModule<{ VerificationBadge(props: { value: unknown }): VNode }>('components/molecules/VerificationBadge.js');
+  const { ProposalState } = await webModule<{ ProposalState(props: { value: unknown }): VNode }>('components/molecules/ProposalState.js');
+  const { UserStatus } = await webModule<{ UserStatus(props: { user: { active: boolean; expires: string } }): VNode }>('components/molecules/UserStatus.js');
+  for (const shown of [
+    VerificationBadge({ value: 'pendiente' }),
+    ProposalState({ value: 'aprobada' }),
+    UserStatus({ user: { active: false, expires: '2027-01-01T00:00:00Z' } }),
+  ]) {
+    assert.equal(shown.type, Badge);
+    assert.equal(shown.props.dot, true, `${String(shown.props.children)} lleva punto`);
+  }
+
+  const { Tabs } = await webModule<{
+    Tabs(props: {
+      id: string;
+      label: string;
+      tabs: Array<{ key: string; label: string; count?: number }>;
+      current: string;
+      onChange(key: string): void;
+      children: unknown;
+    }): VNode;
+  }>('components/molecules/Tabs.js');
+  const tabs = Tabs({
+    id: 'p',
+    label: 'Estado',
+    tabs: [
+      { key: 'todos', label: 'Todos', count: 5 },
+      { key: 'otros', label: 'Otros' },
+    ],
+    current: 'todos',
+    onChange: () => {},
+    children: null,
+  });
+  const counts = nodesOf(tabs).filter((node) => node.props.class === 'kb-tab__count');
+  assert.deepEqual(
+    counts.map((count) => count.props.children),
+    [5],
+    'el contador va solo en la pestaña que lo trae',
+  );
+
+  const { Button } = await webModule<{ Button(props: { variant?: string; size?: string; children: unknown }): VNode }>('components/atoms/Button.js');
+  assert.equal(Button({ variant: 'secondary', size: 'sm', children: 'Verificada' }).props.class, 'kb-button kb-button--secondary kb-button--sm');
+  assert.equal(Button({ children: 'Guardar' }).props.class, 'kb-button kb-button--primary');
+});
+
 test('la respuesta de un formulario no saca de su página a quien ya se fue a otra', async () => {
   const { navigateFrom } = await webModule<{ navigateFrom(from: string, path: string): void }>('core/router.js');
   const saved = (globalThis as { location?: unknown }).location;

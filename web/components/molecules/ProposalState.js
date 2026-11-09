@@ -12,5 +12,5 @@ const LOOK = {
 /** Where a proposal stands (`estado_propuesta`). @param {{ value: unknown }} props */
 export function ProposalState({ value }) {
   const look = typeof value === 'string' ? LOOK[value] : undefined;
-  return look ? html`<${Badge} tone=${look.tone}>${look.label}<//>` : String(value ?? '—');
+  return look ? html`<${Badge} tone=${look.tone} dot>${look.label}<//>` : String(value ?? '—');
 }

@@ -12,6 +12,6 @@ const LOOK = {
 /** Whether a reviewer checked an entry (`verificacion`). @param {{ value: unknown }} props */
 export function VerificationBadge({ value }) {
   const look = typeof value === 'string' ? LOOK[value] : undefined;
-  if (look) return html`<${Badge} tone=${look.tone}>${look.label}<//>`;
+  if (look) return html`<${Badge} tone=${look.tone} dot>${look.label}<//>`;
   return typeof value === 'string' && value ? value : '—';
 }

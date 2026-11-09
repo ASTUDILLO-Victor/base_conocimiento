@@ -31,5 +31,5 @@ export function userStatus(user, now) {
 /** @param {{ user: { active: boolean, expires: string }, now?: number }} props */
 export function UserStatus({ user, now = Date.now() }) {
   const { tone, label } = LOOK[userStatus(user, now)];
-  return html`<${Badge} tone=${tone}>${label}<//>`;
+  return html`<${Badge} tone=${tone} dot>${label}<//>`;
 }
