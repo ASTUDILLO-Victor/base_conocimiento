@@ -91,6 +91,13 @@ El menú muestra solo las secciones del rol de la sesión (`web/routes.js` lleva
 página), y una dirección de otro rol responde «Página no encontrada». Es solo lo que se muestra: el
 servicio rechaza con 403 cualquier operación del administrador que pida un revisor (§5).
 
+El marco sigue el sistema de diseño de Viamatica: la barra lateral marina agrupa las secciones
+(Inicio; Gestión: Proyectos, Documentos y Entradas; Revisión: Propuestas y Verificación; Sistema:
+Usuarios, Auditoría y Salud), con quien inició la sesión y «Salir» al pie. Al administrador le
+muestra, junto a Propuestas y Verificación, cuántas esperan (de `/status`, cada minuto y al cambiar
+de página). La barra superior busca en las entradas: lleva a `#/entradas?q=<texto>`, que el revisor
+también usa.
+
 Un error muestra un título por código (`web/core/errors.js`), el mensaje del servidor como detalle,
 los problemas que listó el servicio y la «Referencia»: el `request_id` de la solicitud, que figura en
 la columna «Referencia» de la Auditoría cuando la solicitud llegó al servicio (un rechazo por el
@@ -317,7 +324,8 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 | 8c | En `MOD-PRB-CXC`, «Editar campos», «Estado» en `archivado` y «Guardar cambios»; en el aviso, «Proponer este cambio»; después, «Cancelar» | «El cambio necesita una propuesta» con el botón; el formulario abre con «Archivar la entrada» y «Estado actual: vigente»; «Cancelar» vuelve a la entrada sin crear ninguna propuesta |
 | 8d | Entradas → «Nueva entrada»: proyecto PRB, tipo «Fix», título «Cobro duplicado al reintentar», «Afecta» `MOD-PRB-CXC`, «Estado» `en-analisis`, texto en «Problema» → «Crear la entrada» | Abre `FIX-PRB-…` con su título; en Ficha, `estado_cambio: en-analisis` |
 | 8e | «Nueva entrada» de tipo «Conocimiento», título «Accesos a la base de QA», «Confidencialidad» `restringida` → «Crear la entrada»; en el aviso, «Proponer la creación», un motivo y «Proponer» | «El cambio necesita una propuesta»; después, la propuesta `PRP-PRB-…` con «Requiere otro revisor» y la entrada que se crearía |
-| 9 | Verificación → `MOD-PRB-CXC` → «Verificada» | Sale de la cola |
+| 8f | En la barra superior, buscar `MOD-PRB-CXC` y Enter | Entradas con «Buscar» lleno y el módulo en los resultados (`#/entradas?q=MOD-PRB-CXC`) |
+| 9 | Verificación (en el menú, con cuántas esperan) → `MOD-PRB-CXC` → «Verificada» | Sale de la cola |
 | 10 | Usuarios → «Nuevo usuario»: usuario `otra`, nombre `Otra Persona`, email `otra@localhost`, rol `revisor`, marcar «Todos los proyectos»; «Copiar» el token y «Ya lo guardé» | El detalle del usuario; el token ya no se ve |
 | 11 | Crear una propuesta como `otra` (comando debajo de la tabla), abrirla en Propuestas, escribir un comentario y pulsar «Aprobar» | El panel pide confirmar («¿Aprobar la propuesta?»); al confirmar, queda «Aprobada» |
 | 11b | Crear como `otra` una propuesta «Crear una entrada» (segundo comando debajo de la tabla) y abrirla; comentar y «Aprobar» | «Cambio: Crear una entrada», «Entrada: Se crea al aprobarla», el tipo, el título y la sección propuesta; el diálogo dice «Se crea la entrada «Credenciales del ambiente de pruebas»…»; al confirmar, «Entrada» enlaza la `CON-PRB-…` recién creada, con `creado_por` de `otra` |

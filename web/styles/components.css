@@ -57,85 +57,270 @@
 }
 
 /* ---------------------------------------------------------------- shell */
+/* The navy side navigation down the whole height; on its right, the top bar, the notice and the page.
+   The column is navy to the foot of a long page too: the navigation itself stays at the height of the
+   window, fixed while the page scrolls. */
 .kb-shell {
+  background: linear-gradient(to right, var(--kb-navy-900) var(--kb-nav-width), transparent var(--kb-nav-width));
   display: grid;
-  grid-template-areas: "header header" "notice notice" "nav main";
-  grid-template-columns: var(--kb-nav-width) 1fr;
-  grid-template-rows: auto auto 1fr;
+  grid-template-areas: "side topbar" "side notice" "side main";
+  grid-template-columns: var(--kb-nav-width) minmax(0, 1fr);
+  grid-template-rows: var(--kb-topbar-height) auto 1fr;
   min-height: 100vh;
 }
 
-/* Across the frame, under the header (the row has no height without a notice); two classes, so it
-   wins over the frame of a banner, defined further down. */
-.kb-shell__notice.kb-banner {
-  border-radius: 0;
-  border-width: 0 0 1px;
-  grid-area: notice;
-  padding-inline: var(--kb-space-6);
+.kb-icon {
+  flex: none;
 }
 
-.kb-shell__header {
-  align-items: center;
-  background: var(--kb-surface);
-  border-bottom: 1px solid var(--kb-border);
+.kb-shell__side {
+  background: var(--kb-navy-900);
+  color: var(--kb-on-navy-muted);
   display: flex;
-  gap: var(--kb-space-4);
-  grid-area: header;
-  justify-content: space-between;
-  padding: var(--kb-space-3) var(--kb-space-6);
+  flex-direction: column;
+  gap: var(--kb-space-6);
+  grid-area: side;
+  height: 100vh;
+  overflow-y: auto;
+  padding: var(--kb-space-5) var(--kb-space-3) var(--kb-space-4);
+  position: sticky;
+  top: 0;
+}
+
+/* On the navy the focus is white: the blue of the system does not show there. */
+.kb-shell__side :focus-visible {
+  outline-color: var(--kb-on-navy);
 }
 
 .kb-shell__brand {
-  font-weight: 600;
+  display: grid;
   margin: 0;
+  padding: 0 var(--kb-space-3);
+}
+
+.kb-shell__brand-name {
+  color: var(--kb-on-navy);
+  font-size: var(--kb-size-lg);
+  font-weight: 700;
+  line-height: var(--kb-leading-lg);
 }
 
 .kb-shell__product {
-  color: var(--kb-muted);
-  font-weight: 400;
-  margin-left: var(--kb-space-2);
-}
-
-.kb-shell__user {
-  align-items: center;
-  display: flex;
-  gap: var(--kb-space-3);
+  color: var(--kb-on-navy-muted);
+  font-size: var(--kb-size-caption);
+  line-height: var(--kb-leading-caption);
 }
 
 .kb-shell__nav {
-  background: var(--kb-surface);
-  border-right: 1px solid var(--kb-border);
-  grid-area: nav;
-  padding: var(--kb-space-4) var(--kb-space-2);
+  align-content: start;
+  display: grid;
+  flex: 1;
+  gap: var(--kb-space-5);
+}
+
+.kb-shell__group-name {
+  color: var(--kb-on-navy-muted);
+  font-size: var(--kb-size-overline);
+  font-weight: 700;
+  letter-spacing: var(--kb-tracking-overline);
+  line-height: var(--kb-leading-overline);
+  margin: 0 0 var(--kb-space-2);
+  padding: 0 var(--kb-space-3);
+  text-transform: uppercase;
 }
 
 .kb-shell__nav ul {
+  display: grid;
+  gap: var(--kb-space-1);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
 .kb-shell__link {
-  border-radius: var(--kb-radius);
-  color: var(--kb-text);
-  display: block;
+  align-items: center;
+  border-radius: var(--kb-radius-control);
+  color: var(--kb-on-navy-muted);
+  display: flex;
+  gap: var(--kb-space-3);
+  min-height: 2.5rem;
   padding: var(--kb-space-2) var(--kb-space-3);
+  position: relative;
   text-decoration: none;
 }
 
 .kb-shell__link:hover {
-  background: var(--kb-accent-soft);
+  background: var(--kb-navy-800);
+  color: var(--kb-on-navy);
 }
 
+/* The section on screen: a lighter navy and the cyan strip on its left edge. */
 .kb-shell__link[aria-current="page"] {
-  background: var(--kb-accent-soft);
-  color: var(--kb-accent);
+  background: var(--kb-nav-active);
+  color: var(--kb-on-navy);
   font-weight: 600;
+}
+
+.kb-shell__link[aria-current="page"]::before {
+  background: var(--kb-cyan);
+  border-radius: var(--kb-radius-pill);
+  content: "";
+  inset: var(--kb-space-2) auto var(--kb-space-2) 0;
+  position: absolute;
+  width: 3px;
+}
+
+.kb-shell__label {
+  flex: 1;
+}
+
+/* What waits in the section. */
+.kb-shell__count {
+  background: var(--kb-nav-active);
+  border-radius: var(--kb-radius-pill);
+  color: var(--kb-on-navy);
+  font-size: var(--kb-size-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: var(--kb-leading-caption);
+  min-width: 1.5rem;
+  padding: 2px var(--kb-space-2);
+  text-align: center;
+}
+
+.kb-shell__link[aria-current="page"] .kb-shell__count {
+  background: var(--kb-navy-900);
+}
+
+.kb-shell__user {
+  align-items: center;
+  background: var(--kb-navy-800);
+  border-radius: var(--kb-radius-card);
+  display: flex;
+  gap: var(--kb-space-3);
+  padding: var(--kb-space-3);
+}
+
+.kb-shell__avatar {
+  align-items: center;
+  background: var(--kb-nav-active);
+  border-radius: var(--kb-radius-pill);
+  color: var(--kb-on-navy);
+  display: inline-flex;
+  flex: none;
+  font-size: var(--kb-size-caption);
+  font-weight: 700;
+  height: 2rem;
+  justify-content: center;
+  width: 2rem;
+}
+
+.kb-shell__who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.kb-shell__name,
+.kb-shell__role {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-shell__name {
+  color: var(--kb-on-navy);
+  font-size: var(--kb-size-sm);
+  font-weight: 600;
+  line-height: var(--kb-leading-sm);
+}
+
+.kb-shell__role {
+  color: var(--kb-on-navy-muted);
+  font-size: var(--kb-size-caption);
+  line-height: var(--kb-leading-caption);
+}
+
+.kb-shell__topbar {
+  align-items: center;
+  background: var(--kb-surface);
+  border-bottom: 1px solid var(--kb-border);
+  display: flex;
+  gap: var(--kb-space-4);
+  grid-area: topbar;
+  padding: 0 var(--kb-space-8);
+}
+
+/* The field of the search on the white bar, with the magnifier inside its edge. */
+.kb-shell__search {
+  align-items: center;
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-control-border);
+  border-radius: var(--kb-radius-control);
+  color: var(--kb-subtle);
+  display: flex;
+  gap: var(--kb-space-2);
+  height: 2.5rem;
+  max-width: 26rem;
+  padding: 0 var(--kb-space-3);
+  width: 100%;
+}
+
+.kb-shell__search:focus-within {
+  outline: 2px solid var(--kb-focus);
+  outline-offset: 2px;
+}
+
+/* The focus shows on the whole field (above), not on the text box inside it. */
+.kb-shell__search-input {
+  background: transparent;
+  border: 0;
+  color: var(--kb-text);
+  flex: 1;
+  font: inherit;
+  min-width: 0;
+  outline: none;
+}
+
+.kb-shell__search-input::placeholder {
+  color: var(--kb-subtle);
+  opacity: 1;
+}
+
+/* Across the content, under the top bar (the row has no height without a notice); two classes, so it
+   wins over the frame of a banner, defined further down. */
+.kb-shell__notice.kb-banner {
+  border-radius: 0;
+  border-width: 0 0 1px;
+  grid-area: notice;
+  padding-inline: var(--kb-space-8);
 }
 
 .kb-shell__main {
   grid-area: main;
-  padding: var(--kb-space-6) var(--kb-space-8);
+  min-width: 0;
+  padding: var(--kb-space-8);
+}
+
+/* On a narrow screen the navigation goes on top, at its own height, and the page under it. */
+@media (max-width: 56rem) {
+  .kb-shell {
+    background: none;
+    grid-template-areas: "side" "topbar" "notice" "main";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto var(--kb-topbar-height) auto 1fr;
+  }
+
+  .kb-shell__side {
+    height: auto;
+    position: static;
+  }
+
+  .kb-shell__topbar,
+  .kb-shell__notice.kb-banner,
+  .kb-shell__main {
+    padding-inline: var(--kb-space-4);
+  }
 }
 
 /* ---------------------------------------------------------------- page content */
@@ -846,6 +1031,16 @@ a.kb-tile:hover {
 .kb-button--ghost {
   background: transparent;
   color: var(--kb-accent);
+}
+
+/* «Salir» on the navy of the side navigation: white text, the navy of the active section under the pointer. */
+.kb-shell__user .kb-button--ghost {
+  color: var(--kb-on-navy);
+  padding-inline: var(--kb-space-2);
+}
+
+.kb-shell__user .kb-button--ghost:hover {
+  background: var(--kb-nav-active);
 }
 
 a.kb-button {

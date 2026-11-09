@@ -5,17 +5,23 @@ import { ErrorBanner } from './components/molecules/ErrorBanner.js';
 import { ToastStack } from './components/molecules/ToastStack.js';
 import { AppShell } from './components/templates/AppShell.js';
 import { ApiError, describeError } from './core/errors.js';
-import { html, render, useEffect, useState } from './core/html.js';
+import { roleLabel } from './core/format.js';
+import { html, render, useEffect, useRef, useState } from './core/html.js';
 import { hasRole } from './core/roles.js';
 import { mayLeave, navigate, useRoute } from './core/router.js';
 import { expireSession, tokenNotice } from './core/session.js';
+import { navCounts, searchPath } from './core/shell.js';
 import { appStore } from './core/state.js';
+import { useApi } from './hooks/useApi.js';
 import { discardDrafts } from './hooks/useDraft.js';
 import { savedToken, signIn, signOut, useSession } from './hooks/useSession.js';
 import { dismissToast, useToasts } from './hooks/useToast.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { NotFoundPage } from './pages/NotFoundPage.js';
-import { homeFor, navFor, resolveRoute, returnFor } from './routes.js';
+import { homeFor, navGroups, resolveRoute, returnFor } from './routes.js';
+
+/** How often the side navigation asks again what waits in Propuestas and Verificación, as Inicio does. */
+const COUNTS_REFRESH_MS = 60_000;
 
 /** An answer about the token itself: it is invalid, expired or revoked, or it is not a reviewer's nor an administrator's. @param {unknown} error */
 function rejectsToken(error) {
@@ -88,6 +94,31 @@ function App() {
     if (session && path === '/login') navigate(startPage(session.user));
   }, [restoring, session, path]);
 
+  // What waits in Propuestas and Verificación, next to them in the navigation: the state of the vault is
+  // the administrator's (a reviewer gets a 403), and it follows the server every minute, on coming back
+  // to the tab and on going to another page.
+  const admin = Boolean(session && hasRole(session.user.role, 'admin'));
+  /** @type {import('./hooks/useApi.js').ApiState<import('./core/types.js').VaultReport>} */
+  const status = useApi(admin ? '/status' : null);
+  useEffect(() => {
+    if (!admin) return undefined;
+    const again = () => {
+      if (document.visibilityState === 'visible') status.reload();
+    };
+    const timer = setInterval(again, COUNTS_REFRESH_MS);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [admin, status.reload]);
+  const shownPath = useRef(path);
+  useEffect(() => {
+    if (shownPath.current === path) return;
+    shownPath.current = path;
+    if (admin) status.reload();
+  }, [path]);
+
   const notices = html`<${ToastStack} toasts=${toasts} onDismiss=${dismissToast} />`;
   if (restoring && restoreError) {
     return html`<main class="kb-login">
@@ -110,11 +141,14 @@ function App() {
   };
   // Keyed by the address: going to another user starts a fresh page, without the previous one's data or token.
   return html`<${AppShell}
-      nav=${navFor(role)}
+      groups=${navGroups(role)}
+      counts=${admin ? navCounts(status.data) : {}}
       current=${path}
       userName=${session.user.name}
       userId=${session.user.user}
+      roleName=${roleLabel(role)}
       notice=${expiryNotice(session.user)}
+      onSearch=${(/** @type {string} */ text) => navigate(searchPath(text))}
       onSignOut=${leave}
     >
       <${Page} key=${path} params=${found?.params ?? {}} />

@@ -60,14 +60,32 @@ function hasFilters(filters) {
   return Object.values(filters).some(Boolean);
 }
 
+const SHORT_TEXT = 'Escriba al menos 2 caracteres, o deje el campo vacío para ver la lista.';
+
+/**
+ * What Entradas opens with: what the tab remembered, unless the address brings a text to search (the
+ * search of the top bar), which starts a new search with that text alone. A text of one character
+ * cannot be searched: the page keeps what it had.
+ * @param {{ filters: EntryFilters, offset: number }} remembered
+ * @param {string | undefined} q
+ * @returns {{ filters: EntryFilters, offset: number }}
+ */
+export function openingView(remembered, q) {
+  const text = q?.trim() ?? '';
+  return text.length >= 2 ? { filters: { ...NO_FILTERS, q: text }, offset: 0 } : remembered;
+}
+
 /**
  * Every entry the vault serves: a search by text, or the list with filters, in pages. The selects apply
- * as soon as they change; the text, with «Buscar» or Enter. The filters stay while the tab is open.
+ * as soon as they change; the text, with «Buscar» or Enter. The filters stay while the tab is open. The
+ * search of the top bar arrives as `?q=`.
+ * @param {{ params?: Record<string, string> }} props
  */
-export function EntriesPage() {
-  const [view, setView] = useRemembered('entradas', { filters: NO_FILTERS, offset: 0 });
-  const [text, setText] = useState(view.filters.q);
-  const [textError, setTextError] = useState('');
+export function EntriesPage({ params = {} }) {
+  const [view, setView] = useRemembered('entradas', { filters: NO_FILTERS, offset: 0 }, (remembered) => openingView(remembered, params.q));
+  const short = (params.q?.trim() ?? '').length === 1;
+  const [text, setText] = useState(short ? (params.q?.trim() ?? '') : view.filters.q);
+  const [textError, setTextError] = useState(short ? SHORT_TEXT : '');
   /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
   const projects = useApi('/projects');
   /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
@@ -82,7 +100,7 @@ export function EntriesPage() {
     event.preventDefault();
     const q = text.trim();
     if (q.length === 1) {
-      setTextError('Escriba al menos 2 caracteres, o deje el campo vacío para ver la lista.');
+      setTextError(SHORT_TEXT);
       return;
     }
     apply({ ...filters, q });

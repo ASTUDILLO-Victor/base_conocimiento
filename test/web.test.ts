@@ -254,6 +254,71 @@ test('el revisor entra al panel y ve Entradas, Propuestas y Verificación; el re
   );
 });
 
+test('el marco: el menú en sus grupos por rol con un ícono por sección, lo que espera en Propuestas y Verificación, las iniciales y el buscador que lleva a Entradas', async () => {
+  type NavItem = { path: string; label: string; group?: string; icon?: string };
+  const { navGroups, navFor, resolveRoute } = await webModule<{
+    navGroups(role: string): Array<{ group?: string; items: NavItem[] }>;
+    navFor(role: string): NavItem[];
+    resolveRoute(path: string, role: string): { page: unknown; params: Record<string, string> } | undefined;
+  }>('routes.js');
+  const shape = (role: string) => navGroups(role).map(({ group, items }) => [group, items.map((item) => item.label)]);
+  assert.deepEqual(shape('admin'), [
+    [undefined, ['Inicio']],
+    ['Gestión', ['Proyectos', 'Documentos', 'Entradas']],
+    ['Revisión', ['Propuestas', 'Verificación']],
+    ['Sistema', ['Usuarios', 'Auditoría', 'Salud']],
+  ]);
+  assert.deepEqual(shape('revisor'), [
+    ['Gestión', ['Entradas']],
+    ['Revisión', ['Propuestas', 'Verificación']],
+  ]);
+  assert.deepEqual(navGroups('contribuidor'), []);
+
+  const { Icon } = await webModule<{ Icon(props: { name: string }): { props: { children: unknown } } }>('components/atoms/Icon.js');
+  for (const item of navFor('admin')) {
+    assert.ok(item.icon, `${item.label} lleva ícono`);
+    assert.ok(Icon({ name: item.icon }).props.children, `el ícono ${item.icon} existe`);
+  }
+  assert.ok(Icon({ name: 'buscar' }).props.children);
+
+  const shell = await webModule<{
+    initials(name: string, user?: string): string;
+    navCounts(status: Record<string, number> | undefined): Record<string, { value: number; text: string }>;
+    searchPath(text: string): string;
+  }>('core/shell.js');
+  assert.deepEqual(
+    [shell.initials('Administrador de prueba'), shell.initials('María Fernanda López'), shell.initials('  ana  '), shell.initials('', 'vastudillo')],
+    ['AD', 'MF', 'A', 'V'],
+  );
+  assert.deepEqual(shell.navCounts({ propuestas_pendientes: 2, pendientes_de_verificacion: 1, entradas: 40 }), {
+    '/propuestas': { value: 2, text: '2 pendientes' },
+    '/verificacion': { value: 1, text: '1 por verificar' },
+  });
+  assert.deepEqual(
+    shell.navCounts({ propuestas_pendientes: 1, pendientes_de_verificacion: 0 }),
+    { '/propuestas': { value: 1, text: '1 pendiente' } },
+    'lo que está en cero no se muestra',
+  );
+  assert.deepEqual(shell.navCounts(undefined), {});
+
+  assert.equal(shell.searchPath('  cobro duplicado '), '/entradas?q=cobro+duplicado');
+  assert.equal(shell.searchPath('   '), '/entradas', 'sin texto, la lista');
+  const { EntriesPage, openingView } = await webModule<{
+    EntriesPage: unknown;
+    openingView(remembered: { filters: Record<string, string>; offset: number }, q: string | undefined): { filters: Record<string, string>; offset: number };
+  }>('pages/EntriesPage.js');
+  const found = resolveRoute(decodeURI(shell.searchPath('cobro duplicado')), 'revisor');
+  assert.deepEqual([found?.page, found?.params], [EntriesPage, { q: 'cobro duplicado' }], 'el revisor también busca desde la barra');
+  const remembered = { filters: { q: '', proyecto: 'ERP', tipo: 'fix', verificacion: 'pendiente' }, offset: 50 };
+  assert.deepEqual(
+    openingView(remembered, ' anticipo '),
+    { filters: { q: 'anticipo', proyecto: '', tipo: '', verificacion: '' }, offset: 0 },
+    'una búsqueda nueva, sin los filtros de antes',
+  );
+  assert.equal(openingView(remembered, 'a'), remembered, 'un carácter no se busca');
+  assert.equal(openingView(remembered, undefined), remembered);
+});
+
 test('la respuesta de un formulario no saca de su página a quien ya se fue a otra', async () => {
   const { navigateFrom } = await webModule<{ navigateFrom(from: string, path: string): void }>('core/router.js');
   const saved = (globalThis as { location?: unknown }).location;
