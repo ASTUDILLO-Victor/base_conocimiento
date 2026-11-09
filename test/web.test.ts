@@ -12,6 +12,7 @@ import { MAX_TOKEN_DAYS, RESERVED_USER_NAMES, UserStore } from '../src/access/us
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { inspectDocument, SUPPORTED_FORMATS, titleFromFileName } from '../src/knowledge/documents.ts';
 import { USER_NAME } from '../src/knowledge/ids.ts';
+import { AGENT_CREATABLE_TYPES, STATE_FIELD } from '../src/knowledge/types.ts';
 import { getSection, replaceSection } from '../src/knowledge/note.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 
@@ -1641,4 +1642,148 @@ test('lo que envía el panel para proponer cada cambio lo acepta la API, una per
   const approved = await callAs(other, 'POST', `/proposals/${replaced.id}/review`, { decision: 'aprobar', comentario: 'De acuerdo.' });
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
   assert.equal((await read(id)).data.body, values.contenido_propuesto);
+});
+
+type NewEntryValues = {
+  proyecto: string;
+  tipo: string;
+  titulo: string;
+  modulo: string;
+  opcion: string;
+  estado: string;
+  afecta: string;
+  relacionados: string;
+  campos: Record<string, unknown>;
+  secciones: Record<string, string>;
+  allow_similar: boolean;
+};
+interface NewEntryModule {
+  entryTypes(creatable: string[]): string[];
+  typeNeeds(type: string): { modulo: string; estado?: string; afecta: boolean; opcion: boolean };
+  entryValues(proyecto: string, tipo: string, modulo?: string): NewEntryValues;
+  withType(values: NewEntryValues, tipo: string): NewEntryValues;
+  validateNewEntry(values: NewEntryValues, context: { types: string[]; sections: string[]; maxBodyBytes?: number }): Record<string, string>;
+  toNewEntry(values: NewEntryValues, sections: string[]): Record<string, unknown> & { project: string };
+  toNewEntryProposal(values: NewEntryValues, sections: string[], motivo: string): Record<string, unknown> & { nueva_entrada: Record<string, unknown> };
+  formFieldOf(path: string): string;
+}
+type PanelConfigData = { tipos_creables: string[]; secciones: Record<string, string[]>; limites: { maxBodyBytes: number } };
+
+test('lo que envía el panel para crear cada tipo de entrada lo acepta la API, con el estado que elige la persona', async () => {
+  const entries = await webModule<NewEntryModule>('core/new-entry.js');
+  const config = (await callApi('GET', '/config')).body.data as PanelConfigData;
+  const types = entries.entryTypes(config.tipos_creables);
+  await ensureModule('CXC', 'Cuentas por cobrar');
+  const create = async (values: NewEntryValues) => {
+    const sections = config.secciones[values.tipo] ?? [];
+    assert.deepEqual(entries.validateNewEntry(values, { types, sections, maxBodyBytes: config.limites.maxBodyBytes }), {}, JSON.stringify(values));
+    const made = await callApi('POST', '/entries', entries.toNewEntry(values, sections));
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const id = (made.body.data as { id: string }).id;
+    return (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
+  };
+  const stamp = Date.now();
+
+  const fixValues = {
+    ...entries.entryValues('ERP', 'fix', 'MOD-ERP-CXC'),
+    titulo: `Nota de crédito sin impuesto ${stamp}`,
+    estado: 'reportado',
+    allow_similar: true,
+  };
+  fixValues.campos = { ...fixValues.campos, severidad: 'alta', commits: 'a1b2c3d\n' };
+  fixValues.secciones = { Problema: 'La nota de crédito sale sin el IVA.', Lecciones: '  ' };
+  const fix = await create(fixValues);
+  assert.deepEqual(
+    [fix.id.slice(0, 8), fix.frontmatter['estado_cambio'], fix.frontmatter['severidad'], fix.frontmatter['commits'], fix.frontmatter['origen']],
+    ['FIX-ERP-', 'reportado', 'alta', ['a1b2c3d'], 'humano'],
+  );
+  assert.ok(
+    (fix.frontmatter['afecta'] as string[]).some((link) => link.includes('MOD-ERP-CXC')),
+    'el módulo elegido queda en afecta',
+  );
+  assert.ok(fix.body.includes('La nota de crédito sale sin el IVA.'));
+
+  const decision = await create({ ...entries.entryValues('ERP', 'decision'), titulo: `Cobrar por lotes nocturnos ${stamp}`, allow_similar: true });
+  assert.equal(decision.frontmatter['estado_decision'], 'aceptada', 'el estado preseleccionado es la omisión del servidor');
+  const knowledge = await create({ ...entries.entryValues('ERP', 'conocimiento'), titulo: `El banco corta a las 18 horas ${stamp}`, allow_similar: true });
+  assert.deepEqual([knowledge.id.slice(0, 4), knowledge.frontmatter['subtipo'], knowledge.frontmatter['confidencialidad']], ['CON-', 'hallazgo', 'interna']);
+  const architecture = await create({ ...entries.entryValues('ERP', 'arquitectura'), titulo: `Cola de cobros ${stamp}`, allow_similar: true });
+  assert.equal(architecture.id.slice(0, 8), 'ARQ-ERP-');
+  const option = await create({ ...entries.entryValues('ERP', 'opcion', 'MOD-ERP-CXC'), titulo: `Cobro por lotes ${stamp}`, allow_similar: true });
+  assert.equal(option.id.slice(0, 12), 'OPC-ERP-CXC-');
+  const added = await create({
+    ...entries.entryValues('ERP', 'opcion-nueva'),
+    titulo: `Opción de cobro por lotes ${stamp}`,
+    opcion: option.id,
+    afecta: option.id,
+    allow_similar: true,
+  });
+  assert.equal(added.frontmatter['modulo'], option.frontmatter['modulo'], 'la opción nueva toma el módulo de la opción');
+  assert.deepEqual(entries.toNewEntry(entries.entryValues('ERP', 'conocimiento'), []).estado, undefined, 'sin estado donde el tipo no lo tiene');
+
+  const withState = await callApi('POST', '/entries', { project: 'ERP', tipo: 'conocimiento', titulo: `Con estado ${stamp}`, estado: 'resuelto' });
+  assert.equal(withState.status, 400, 'la API rechaza un estado en un tipo que no lo tiene');
+});
+
+test('una entrada nueva que el servidor rechaza: el panel la marca antes o en su campo, y una sensible se propone y se muestra igual', async () => {
+  const entries = await webModule<NewEntryModule>('core/new-entry.js');
+  const { ApiError, fieldErrors } = await webModule<ErrorsModule>('core/errors.js');
+  const { explainNewEntry } = await webModule<{
+    explainNewEntry(error: unknown, failure: { error: unknown; fields: Record<string, string>; similar: unknown[] }): { fields: Record<string, string> };
+  }>('pages/EntryCreatePage.js');
+  const { proposedEntry } = await webModule<ProposalsModule>('core/proposals.js');
+  const config = (await callApi('GET', '/config')).body.data as PanelConfigData;
+  const types = entries.entryTypes(config.tipos_creables);
+  const check = (values: NewEntryValues) => entries.validateNewEntry(values, { types, sections: config.secciones[values.tipo] ?? [] });
+
+  // A fix without what it affects: the panel marks it; the vault refuses it, and the problem goes to the same field.
+  const orphan = { ...entries.entryValues('ERP', 'fix'), titulo: 'Factura sin impuesto en notas' };
+  assert.ok(check(orphan)['afecta']);
+  const refused = await callApi('POST', '/entries', entries.toNewEntry(orphan, []));
+  assert.equal(refused.status, 422, JSON.stringify(refused.body));
+  const error = new ApiError(422, 'VALIDATION_FAILED', 'No cumple', refused.body.error?.details);
+  assert.ok(explainNewEntry(error, { error: {}, fields: fieldErrors(error), similar: [] }).fields['afecta']);
+
+  assert.ok(check({ ...entries.entryValues('ERP', 'fix'), titulo: 'Cort' })['titulo']);
+  assert.ok(check({ ...entries.entryValues('ERP', 'opcion'), titulo: 'Opción sin módulo' })['modulo']);
+  assert.ok(check({ ...entries.entryValues('ERP', 'opcion-nueva'), titulo: 'Opción nueva mal', opcion: 'MOD-ERP-CXC', afecta: 'MOD-ERP-CXC' })['opcion']);
+  assert.ok(check({ ...entries.entryValues('ERP', 'decision'), titulo: 'Decisión sin estado', estado: '' })['estado']);
+  assert.ok(check({ ...entries.entryValues('ERP', 'conocimiento'), titulo: 'Relación mal escrita', relacionados: 'no es un id' })['relacionados']);
+  assert.deepEqual(entries.withType({ ...entries.entryValues('ERP', 'fix'), titulo: 'Se conserva' }, 'decision').estado, 'aceptada');
+  assert.equal(entries.withType({ ...entries.entryValues('ERP', 'fix'), titulo: 'Se conserva' }, 'decision').titulo, 'Se conserva');
+  assert.deepEqual(['campos.severidad', 'afecta.0', 'estado_cambio', 'titulo'].map(entries.formFieldOf), ['severidad', 'afecta', 'estado', 'titulo']);
+
+  // A restricted entry is not published: the panel offers to propose it, with the same entry.
+  const secret = { ...entries.entryValues('ERP', 'conocimiento'), titulo: `Accesos a la base de QA ${Date.now()}`, allow_similar: true };
+  secret.campos = { ...secret.campos, confidencialidad: 'restringida' };
+  secret.secciones = { Descripción: 'Se piden a infraestructura por ticket.' };
+  const sections = config.secciones['conocimiento'] ?? [];
+  const sensitive = await callApi('POST', '/entries', entries.toNewEntry(secret, sections));
+  assert.equal(sensitive.status, 422);
+  assert.equal((sensitive.body.error as { code?: string; sugerencia?: string } | undefined)?.sugerencia, 'proponer_crear');
+  const body = entries.toNewEntryProposal(secret, sections, '  Solo para el equipo de infraestructura.  ');
+  const made = await callApi('POST', '/proposals', body);
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const proposal = (await callApi('GET', `/proposals/${(made.body.data as { id: string }).id}`)).body.data as EntryData;
+  assert.deepEqual(proposedEntry(proposal.body), body.nueva_entrada, 'la propuesta muestra la entrada que armó el panel');
+  assert.equal(proposal.frontmatter['origen'], 'humano');
+});
+
+test('la página de una entrada nueva está antes que la de una entrada, también para un revisor, y el panel ofrece los tipos y estados del servidor', async () => {
+  const entries = await webModule<NewEntryModule>('core/new-entry.js');
+  const { resolveRoute } = await webModule<{
+    resolveRoute(path: string, role: string): { page: { name: string }; params: Record<string, string> } | undefined;
+  }>('routes.js');
+  const created = resolveRoute('/entradas/nueva?proyecto=ERP&tipo=fix', 'revisor');
+  assert.deepEqual([created?.page.name, created?.params['proyecto'], created?.params['tipo']], ['EntryCreatePage', 'ERP', 'fix']);
+  assert.equal(resolveRoute('/entradas/MOD-ERP-CXC', 'revisor')?.page.name, 'EntryDetailPage');
+
+  const config = (await callApi('GET', '/config')).body.data as PanelConfigData;
+  const types = entries.entryTypes(config.tipos_creables);
+  assert.deepEqual(
+    types,
+    AGENT_CREATABLE_TYPES.filter((type) => type !== 'modulo'),
+    'todo lo creable menos los módulos, que tienen su página',
+  );
+  for (const type of types) assert.equal(entries.typeNeeds(type).estado, STATE_FIELD[type as keyof typeof STATE_FIELD], type);
 });

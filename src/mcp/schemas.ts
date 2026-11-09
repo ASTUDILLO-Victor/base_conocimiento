@@ -19,6 +19,14 @@ export const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const fieldValue = z.union([z.string().max(2000), z.number(), z.boolean(), z.array(z.string().max(500)).max(50), z.null()]);
 export const sectionContent = z.string().max(200_000);
 
+/** How far a change or a decision got. Optional in the API, where the panel preselects the default; the MCP tool requires it (`stateCheck`). */
+const stateField = z
+  .enum([...CHANGE_STATES, ...DECISION_STATES])
+  .optional()
+  .describe(
+    'Estado real de lo que registra; obligatorio en fix, funcionalidad y decisión. Fix o funcionalidad: reportado (sin arreglo), en-analisis (en curso, sin commit o sin probar), resuelto (con commit y pruebas), verificado (confirmado por QA o por el usuario) o descartado. Decisión: propuesta, aceptada, reemplazada o rechazada.',
+  );
+
 /** The bodies of the writes, shared by the MCP tools and the administration API. */
 
 export const createEntryInput = z.object({
@@ -34,24 +42,19 @@ export const createEntryInput = z.object({
   afecta: z.array(entryId).max(30).optional(),
   relacionados: z.array(entryId).max(30).optional(),
   allow_similar: z.boolean().optional(),
+  estado: stateField,
 });
 
 /**
  * The agent always writes from a repository (the server checks that it belongs to the project) and
  * states how far a change or a decision got: without that, the server would record every fix as
- * resolved. The panel picks the project by hand and does not create changes.
+ * resolved. The panel picks the project by hand, and offers the state with the default preselected.
  */
 const repositoryField = z
   .string()
   .min(5)
   .max(300)
   .describe('URL del remoto git del repositorio en que trabaja: la que da `git remote get-url origin` (si incluye un token, quítelo)');
-const stateField = z
-  .enum([...CHANGE_STATES, ...DECISION_STATES])
-  .optional()
-  .describe(
-    'Estado real de lo que registra; obligatorio en fix, funcionalidad y decisión. Fix o funcionalidad: reportado (sin arreglo), en-analisis (en curso, sin commit o sin probar), resuelto (con commit y pruebas), verificado (confirmado por QA o por el usuario) o descartado. Decisión: propuesta, aceptada, reemplazada o rechazada.',
-  );
 
 /** A change or a decision states its real state, in the vocabulary of its type. `.omit` and `.extend` drop refinements: each schema adds this one itself. */
 function stateCheck(input: { tipo: AgentCreatableType; estado?: string | undefined }, ctx: z.core.$RefinementCtx): void {
@@ -65,14 +68,14 @@ function stateCheck(input: { tipo: AgentCreatableType; estado?: string | undefin
   }
 }
 
-export const createEntryToolInput = createEntryInput.extend({ repositorio: repositoryField, estado: stateField }).superRefine(stateCheck);
+export const createEntryToolInput = createEntryInput.extend({ repositorio: repositoryField }).superRefine(stateCheck);
 
 /**
  * The entry a `crear` proposal asks for: what a creation takes, without the project (the proposal names
  * it). The agent gives its repository as in create_entry; a person in the panel has none.
  */
-const newEntryInput = createEntryInput.omit({ project: true }).extend({ repositorio: repositoryField.optional(), estado: stateField }).superRefine(stateCheck);
-const newEntryToolInput = createEntryInput.omit({ project: true }).extend({ repositorio: repositoryField, estado: stateField }).superRefine(stateCheck);
+const newEntryInput = createEntryInput.omit({ project: true }).extend({ repositorio: repositoryField.optional() }).superRefine(stateCheck);
+const newEntryToolInput = createEntryInput.omit({ project: true }).extend({ repositorio: repositoryField }).superRefine(stateCheck);
 
 export const updateEntryInput = z.object({
   id: entryId,

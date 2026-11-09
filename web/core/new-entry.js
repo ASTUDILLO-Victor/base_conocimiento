@@ -1,0 +1,236 @@
+// @ts-check
+import { editableFields, ENTRY_ID, fieldDraft, fieldProblems, MAX_SECTION } from './entries.js';
+import { PROJECT_CODE } from './projects.js';
+
+/**
+ * A new entry from the panel: what each type asks for, what is wrong before sending it, and the body
+ * of `POST /entries` or, when the server finds it sensitive, of a proposal to create it. The rules
+ * repeat the server's (src/service/entries.ts, `composeEntry`, and policy/frontmatter.schema.json):
+ * the server has the last word.
+ *
+ * @typedef {import('./entries.js').EditableField} EditableField
+ * @typedef {import('./entries.js').FieldDraft} FieldDraft
+ * @typedef {{
+ *   proyecto: string,
+ *   tipo: string,
+ *   titulo: string,
+ *   modulo: string,
+ *   opcion: string,
+ *   estado: string,
+ *   afecta: string,
+ *   relacionados: string,
+ *   campos: Record<string, FieldDraft>,
+ *   secciones: Record<string, string>,
+ *   allow_similar: boolean,
+ * }} NewEntryValues What the form holds: lists of IDs as text, one per line.
+ * @typedef {{ modulo: 'required' | 'optional' | 'none', estado?: 'estado_cambio' | 'estado_decision', afecta: boolean, opcion: boolean }} TypeNeeds
+ */
+
+export const MIN_TITLE = 5;
+export const MAX_TITLE = 120;
+export const MAX_LINKS = 30;
+
+/** The field `estado` goes to for each type that has one (`STATE_FIELD` in src/knowledge/types.ts). */
+const STATE_FIELD = /** @type {Record<string, 'estado_cambio' | 'estado_decision'>} */ ({
+  fix: 'estado_cambio',
+  funcionalidad: 'estado_cambio',
+  decision: 'estado_decision',
+});
+/** The values of each state, and what the server records when nobody says (ADR-017). */
+export const STATES = {
+  estado_cambio: ['reportado', 'en-analisis', 'resuelto', 'verificado', 'descartado'],
+  estado_decision: ['propuesta', 'aceptada', 'reemplazada', 'rechazada'],
+};
+const DEFAULT_STATE = { estado_cambio: 'resuelto', estado_decision: 'aceptada' };
+/** A change links at least one module or option (`cambioVinculado` in the schema). */
+const LINKED = ['fix', 'funcionalidad', 'opcion-nueva'];
+/** What a new note of each type starts with in the fields the server fills when nobody says. */
+const FIELD_DEFAULTS = /** @type {Record<string, Record<string, string>>} */ ({ conocimiento: { subtipo: 'hallazgo' } });
+
+/**
+ * The types the panel creates: those the server lets an author create, except modules, which have
+ * their own page under the project.
+ * @param {string[]} creatable `tipos_creables` of `GET /config`.
+ */
+export function entryTypes(creatable) {
+  return creatable.filter((type) => type !== 'modulo');
+}
+
+/**
+ * What a new entry of `type` asks for: an option needs its module, a new option takes it from the
+ * option it names, a change or a decision states how far it got, and a change names what it affects.
+ * @param {string} type
+ * @returns {TypeNeeds}
+ */
+export function typeNeeds(type) {
+  return {
+    modulo: type === 'opcion' ? 'required' : type === 'opcion-nueva' ? 'none' : 'optional',
+    ...(STATE_FIELD[type] ? { estado: STATE_FIELD[type] } : {}),
+    afecta: LINKED.includes(type),
+    opcion: type === 'opcion-nueva',
+  };
+}
+
+/**
+ * The fields of the type a new entry offers, with the same controls as «Editar campos»:
+ * confidentiality (internal unless chosen), the type's own fields and the tags.
+ * @param {string} type
+ * @returns {EditableField[]}
+ */
+export function newEntryFields(type) {
+  return editableFields(type, { confidencialidad: 'interna', ...(FIELD_DEFAULTS[type] ?? {}) });
+}
+
+/**
+ * A new entry of `tipo`, in `proyecto` and, if given, `modulo`, with the defaults of its type.
+ * @param {string} proyecto
+ * @param {string} tipo
+ * @param {string} [modulo]
+ * @returns {NewEntryValues}
+ */
+export function entryValues(proyecto, tipo, modulo = '') {
+  const state = typeNeeds(tipo).estado;
+  return {
+    proyecto,
+    tipo,
+    titulo: '',
+    modulo,
+    opcion: '',
+    estado: state ? DEFAULT_STATE[state] : '',
+    // A change in a module affects it: the list starts with it.
+    afecta: LINKED.includes(tipo) ? modulo : '',
+    relacionados: '',
+    campos: Object.fromEntries(newEntryFields(tipo).map((field) => [field.name, fieldDraft(field)])),
+    secciones: {},
+    allow_similar: false,
+  };
+}
+
+/**
+ * The same entry as another type: its state and fields start again from that type's; the rest stays.
+ * @param {NewEntryValues} values
+ * @param {string} tipo
+ * @returns {NewEntryValues}
+ */
+export function withType(values, tipo) {
+  const fresh = entryValues(values.proyecto, tipo);
+  return { ...values, tipo, estado: fresh.estado, campos: fresh.campos };
+}
+
+/** The IDs of a list typed one per line, without blanks. @param {string} text */
+export function idsOf(text) {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/** What is wrong with a list of IDs, if anything. @param {string[]} ids */
+function linksProblem(ids) {
+  if (ids.length > MAX_LINKS) return `Escriba hasta ${MAX_LINKS} IDs.`;
+  const wrong = ids.find((id) => !ENTRY_ID.test(id));
+  return wrong ? `«${wrong}» no es el ID de una entrada: escriba uno por línea, como MOD-ERP-CXC.` : undefined;
+}
+
+/**
+ * What is wrong with a new entry before it is sent, by field (`campos` by the name of each field;
+ * `secciones` for the text of any section): the same limits and requirements the server checks.
+ * @param {NewEntryValues} values
+ * @param {{ types: string[], sections: string[], maxBodyBytes?: number }} context
+ * @returns {Record<string, string>}
+ */
+export function validateNewEntry(values, { types, sections, maxBodyBytes }) {
+  /** @type {Record<string, string>} */
+  const problems = {};
+  const needs = typeNeeds(values.tipo);
+  if (!PROJECT_CODE.test(values.proyecto)) problems['proyecto'] = 'Elija el proyecto.';
+  if (!types.includes(values.tipo)) problems['tipo'] = 'Elija el tipo de entrada.';
+  const title = values.titulo.trim();
+  if (title.length < MIN_TITLE || title.length > MAX_TITLE) problems['titulo'] = `Escriba un título de ${MIN_TITLE} a ${MAX_TITLE} caracteres.`;
+  if (needs.modulo === 'required' && !values.modulo) problems['modulo'] = 'Elija el módulo: una opción pertenece a uno.';
+  const option = values.opcion.trim();
+  if (needs.opcion && !(option.startsWith('OPC-') && ENTRY_ID.test(option))) problems['opcion'] = 'Escriba el ID de la opción, como OPC-ERP-CXC-ANTICIPOS.';
+  if (needs.estado && !STATES[needs.estado].includes(values.estado)) problems['estado'] = 'Elija el estado.';
+  const affects = idsOf(values.afecta);
+  const affectsProblem = linksProblem(affects);
+  if (affectsProblem) problems['afecta'] = affectsProblem;
+  else if (needs.afecta && !affects.length) problems['afecta'] = 'Escriba al menos un módulo u opción que afecta, como MOD-ERP-CXC.';
+  const relatedProblem = linksProblem(idsOf(values.relacionados));
+  if (relatedProblem) problems['relacionados'] = relatedProblem;
+  Object.assign(problems, fieldProblems(newEntryFields(values.tipo), values.campos));
+  for (const name of sections) {
+    const text = values.secciones[name] ?? '';
+    const tooLong = text.length > MAX_SECTION || (maxBodyBytes !== undefined && new TextEncoder().encode(text).length > maxBodyBytes);
+    if (tooLong) {
+      problems['secciones'] = `«${name}» es demasiado larga: acórtela.`;
+      break;
+    }
+  }
+  return problems;
+}
+
+/** What a field of the form sends: nothing when it is empty. @param {EditableField} field @param {FieldDraft | undefined} draft */
+function sent(field, draft) {
+  if (draft === undefined || typeof draft === 'boolean' || Array.isArray(draft)) return draft;
+  if (field.kind === 'list') {
+    const items = idsOf(draft);
+    return items.length ? items : undefined;
+  }
+  return draft.trim() || undefined;
+}
+
+/**
+ * The body of `POST /entries`: only what has a value, the state of a change or a decision, and the
+ * sections of the type that were written.
+ * @param {NewEntryValues} values
+ * @param {string[]} sections The sections of the type, in order.
+ */
+export function toNewEntry(values, sections) {
+  const needs = typeNeeds(values.tipo);
+  /** @type {Record<string, unknown>} */
+  const campos = {};
+  for (const field of newEntryFields(values.tipo)) {
+    const value = sent(field, values.campos[field.name]);
+    if (value !== undefined) campos[field.name] = value;
+  }
+  if (needs.opcion) campos['opcion'] = values.opcion.trim();
+  const secciones = Object.fromEntries(sections.flatMap((name) => (values.secciones[name]?.trim() ? [[name, values.secciones[name]]] : [])));
+  const afecta = idsOf(values.afecta);
+  const relacionados = idsOf(values.relacionados);
+  return {
+    project: values.proyecto,
+    tipo: values.tipo,
+    titulo: values.titulo.trim(),
+    ...(needs.modulo !== 'none' && values.modulo ? { modulo: values.modulo } : {}),
+    ...(needs.estado ? { estado: values.estado } : {}),
+    ...(afecta.length ? { afecta } : {}),
+    ...(relacionados.length ? { relacionados } : {}),
+    ...(Object.keys(campos).length ? { campos } : {}),
+    ...(Object.keys(secciones).length ? { secciones } : {}),
+    ...(values.allow_similar ? { allow_similar: true } : {}),
+  };
+}
+
+/**
+ * The body of `POST /proposals` that asks to create the entry, when the server answers that it is
+ * sensitive (`proponer_crear`): the same entry, without the project, which the proposal names.
+ * @param {NewEntryValues} values
+ * @param {string[]} sections
+ * @param {string} motivo
+ */
+export function toNewEntryProposal(values, sections, motivo) {
+  const { project, ...entry } = toNewEntry(values, sections);
+  return { project, tipo_cambio: 'crear', nueva_entrada: entry, motivo: motivo.trim() };
+}
+
+/**
+ * The field of the form a problem of the server is about: `campos.severidad` → `severidad`,
+ * `afecta.0` → `afecta`, and the state field of the type → `estado`.
+ * @param {string} path
+ */
+export function formFieldOf(path) {
+  const [first = '', second = ''] = path.split('.');
+  if (first === 'campos' && second) return second;
+  if (first === 'estado_cambio' || first === 'estado_decision') return 'estado';
+  return first;
+}

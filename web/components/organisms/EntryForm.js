@@ -1,0 +1,313 @@
+// @ts-check
+import { typeLabel } from '../../core/entries.js';
+import { html, useEffect, useState } from '../../core/html.js';
+import { MAX_TITLE, newEntryFields, STATES, typeNeeds, validateNewEntry, withType } from '../../core/new-entry.js';
+import { useDraft } from '../../hooks/useDraft.js';
+import { useFocusLater } from '../../hooks/useFocusLater.js';
+import { useLeaveGuard } from '../../hooks/useLeaveGuard.js';
+import { Button } from '../atoms/Button.js';
+import { Checkbox } from '../atoms/Checkbox.js';
+import { Input } from '../atoms/Input.js';
+import { Select } from '../atoms/Select.js';
+import { Textarea } from '../atoms/Textarea.js';
+import { ErrorBanner } from '../molecules/ErrorBanner.js';
+import { Field } from '../molecules/Field.js';
+import { SimilarEntries } from '../molecules/SimilarEntries.js';
+import { LEAVE } from './FieldsForm.js';
+
+/**
+ * @typedef {import('../../core/new-entry.js').NewEntryValues} NewEntryValues
+ * @typedef {import('../../core/entries.js').EditableField} EditableField
+ * @typedef {import('../../core/entries.js').FieldDraft} FieldDraft
+ * @typedef {import('../../core/types.js').ProjectSummary} ProjectSummary
+ * @typedef {import('../../core/types.js').ModuleSummary} ModuleSummary
+ */
+
+/** @type {Record<string, string>} */
+const NO_ERRORS = {};
+const STATE_HINTS = {
+  estado_cambio:
+    'Lo que se sabe hoy: reportado (sin arreglo), en-analisis (en curso o sin probar), resuelto (con commit y pruebas), verificado (confirmado por QA) o descartado.',
+  estado_decision: 'Propuesta (en discusión), aceptada, reemplazada por otra o rechazada.',
+};
+
+/** The id of the control of a part of the form; the fields of the type go under their own name. @param {string} name */
+const controlId = (name) =>
+  ['proyecto', 'tipo', 'titulo', 'modulo', 'opcion', 'estado', 'afecta', 'relacionados'].includes(name) ? `entrada-${name}` : `entrada-campo-${name}`;
+
+/**
+ * A new entry of a project: its type, title, module, state, what it affects, the fields of its type
+ * and the text of its sections. The server names it, checks it and publishes it; if it finds entries
+ * with a very similar title, they are listed, and the entry can still be created. What is typed
+ * survives the end of the session under `draftKey`.
+ * @param {{
+ *   initial: NewEntryValues,
+ *   draftKey: string,
+ *   projects: ProjectSummary[],
+ *   modules: ModuleSummary[] | undefined,
+ *   types: string[],
+ *   sectionsOf: Record<string, string[]>,
+ *   maxBodyBytes?: number,
+ *   busy: boolean,
+ *   error: { title: string, detail?: string, problems?: string[], requestId?: string, action?: { label: string, onClick: () => void } } | null,
+ *   fieldErrors?: Record<string, string>,
+ *   similar?: Array<{ id: string, titulo: string }>,
+ *   onProjectChange: (code: string) => void,
+ *   onSubmit: (values: NewEntryValues) => void,
+ *   onCancel: () => void,
+ * }} props
+ */
+export function EntryForm({
+  initial,
+  draftKey,
+  projects,
+  modules,
+  types,
+  sectionsOf,
+  maxBodyBytes,
+  busy,
+  error,
+  fieldErrors = NO_ERRORS,
+  similar = [],
+  onProjectChange,
+  onSubmit,
+  onCancel,
+}) {
+  const [values, setValues] = useDraft(`${draftKey}:valores`, initial);
+  const [section, setSection] = useDraft(`${draftKey}:seccion`, '');
+  const [errors, setErrors] = useState(/** @type {Record<string, string | undefined>} */ ({}));
+  const focusLater = useFocusLater();
+  useLeaveGuard(JSON.stringify(values) !== JSON.stringify(initial), LEAVE);
+
+  useEffect(() => {
+    if (Object.keys(fieldErrors).length) setErrors((current) => ({ ...current, ...fieldErrors }));
+  }, [fieldErrors]);
+
+  const needs = typeNeeds(values.tipo);
+  const fields = values.tipo ? newEntryFields(values.tipo) : [];
+  const sections = sectionsOf[values.tipo] ?? [];
+  const shownSection = sections.includes(section) ? section : (sections[0] ?? '');
+
+  /** @param {string} name */
+  const clear = (name) => setErrors((current) => (current[name] ? { ...current, [name]: undefined } : current));
+  /** @template {keyof NewEntryValues} K @param {K} name @param {NewEntryValues[K]} value */
+  const change = (name, value) => {
+    setValues((current) => (name === 'tipo' ? withType(current, String(value)) : { ...current, [name]: value }));
+    clear(name);
+    if (name === 'proyecto') {
+      setValues((current) => ({ ...current, modulo: '' }));
+      onProjectChange(String(value));
+    }
+  };
+  /** @param {string} name @param {FieldDraft} value */
+  const changeField = (name, value) => {
+    setValues((current) => ({ ...current, campos: { ...current.campos, [name]: value } }));
+    clear(name);
+  };
+
+  const submit = (/** @type {Event} */ event) => {
+    event.preventDefault();
+    if (busy) return;
+    const found = validateNewEntry(values, { types, sections, maxBodyBytes });
+    setErrors(found);
+    const order = ['proyecto', 'tipo', 'titulo', 'modulo', 'opcion', 'estado', 'afecta', 'relacionados', ...fields.map((field) => field.name)];
+    const first = order.find((name) => found[name]);
+    if (first) focusLater(controlId(first));
+    else if (found['secciones']) focusLater('entrada-seccion-contenido');
+    else onSubmit(values);
+  };
+
+  /** @param {string} name @param {boolean} [hint] */
+  const describedBy = (name, hint = false) =>
+    [hint ? `${controlId(name)}-hint` : '', errors[name] ? `${controlId(name)}-error` : ''].filter(Boolean).join(' ') || undefined;
+
+  /** @param {EditableField} field */
+  const control = (field) => {
+    const id = controlId(field.name);
+    const draft = values.campos[field.name];
+    const text = typeof draft === 'string' ? draft : '';
+    const onInput = (/** @type {string} */ value) => changeField(field.name, value);
+    const invalid = Boolean(errors[field.name]);
+    let input;
+    if (field.kind === 'choice') {
+      const options = (field.options ?? []).map((value) => ({ value, label: value || '(sin valor)' }));
+      input = html`<${Select} id=${id} value=${text} onChange=${onInput} options=${options} invalid=${invalid} describedBy=${describedBy(field.name)} />`;
+    } else if (field.kind === 'list' || field.kind === 'longtext') {
+      input = html`<${Textarea} id=${id} value=${text} onInput=${onInput} rows=${3} invalid=${invalid} describedBy=${describedBy(field.name, field.kind === 'list')} />`;
+    } else {
+      input = html`<${Input}
+        id=${id}
+        value=${text}
+        onInput=${onInput}
+        placeholder=${field.kind === 'date' ? 'AAAA-MM-DD' : undefined}
+        autocomplete="off"
+        invalid=${invalid}
+        describedBy=${describedBy(field.name)}
+      />`;
+    }
+    // Confidentiality and the subtype start with a value; the rest of the type's fields may stay empty.
+    const label = field.value === undefined ? `${field.label} (opcional)` : field.label;
+    return html`<${Field} key=${field.name} id=${id} label=${label} hint=${field.kind === 'list' ? 'Uno por línea.' : undefined} error=${errors[field.name]}>
+      ${input}
+    <//>`;
+  };
+
+  /** @param {'afecta' | 'relacionados'} name @param {string} label @param {boolean} required */
+  const links = (name, label, required) => html`<${Field}
+    id=${controlId(name)}
+    label=${required ? label : `${label} (opcional)`}
+    hint="Un ID por línea, como MOD-ERP-CXC."
+    error=${errors[name]}
+  >
+    <${Textarea}
+      id=${controlId(name)}
+      value=${values[name]}
+      onInput=${(/** @type {string} */ value) => change(name, value)}
+      rows=${2}
+      invalid=${Boolean(errors[name])}
+      describedBy=${describedBy(name, true)}
+    />
+  <//>`;
+
+  const moduleOptions = [
+    {
+      value: '',
+      label: !values.proyecto
+        ? 'Elija primero el proyecto'
+        : !modules
+          ? 'Cargando los módulos…'
+          : needs.modulo === 'required'
+            ? 'Elija el módulo'
+            : 'Ninguno: es del proyecto',
+    },
+    ...(modules ?? []).map((module) => ({ value: module.id, label: `${module.codigo_modulo ?? module.id} · ${module.titulo}` })),
+  ];
+  const written = (/** @type {string} */ name) => Boolean(values.secciones[name]?.trim());
+
+  return html`<form class="kb-card kb-form kb-form--wide" onSubmit=${submit} noValidate>
+    ${error ? html`<${ErrorBanner} ...${error} />` : null}
+    <${SimilarEntries} label="Entradas parecidas" items=${similar} />
+    ${
+      similar.length || values.allow_similar
+        ? html`<${Checkbox}
+            id="entrada-parecidas"
+            checked=${values.allow_similar}
+            onChange=${(/** @type {boolean} */ checked) => change('allow_similar', checked)}
+            label="Crearla aunque haya entradas parecidas"
+          />`
+        : null
+    }
+    <${Field} id="entrada-proyecto" label="Proyecto" error=${errors['proyecto']}>
+      <${Select}
+        id="entrada-proyecto"
+        value=${values.proyecto}
+        onChange=${(/** @type {string} */ value) => change('proyecto', value)}
+        options=${[{ value: '', label: 'Elija el proyecto' }, ...projects.map((project) => ({ value: project.codigo, label: `${project.codigo} · ${project.titulo}` }))]}
+        invalid=${Boolean(errors['proyecto'])}
+        describedBy=${describedBy('proyecto')}
+      />
+    <//>
+    <${Field} id="entrada-tipo" label="Tipo" error=${errors['tipo']}>
+      <${Select}
+        id="entrada-tipo"
+        value=${values.tipo}
+        onChange=${(/** @type {string} */ value) => change('tipo', value)}
+        options=${[...(values.tipo ? [] : [{ value: '', label: 'Elija el tipo' }]), ...types.map((type) => ({ value: type, label: typeLabel(type) }))]}
+        invalid=${Boolean(errors['tipo'])}
+        describedBy=${describedBy('tipo')}
+      />
+    <//>
+    <${Field} id="entrada-titulo" label="Título" error=${errors['titulo']}>
+      <${Input}
+        id="entrada-titulo"
+        value=${values.titulo}
+        onInput=${(/** @type {string} */ value) => change('titulo', value)}
+        maxLength=${MAX_TITLE}
+        autocomplete="off"
+        invalid=${Boolean(errors['titulo'])}
+        describedBy=${describedBy('titulo')}
+      />
+    <//>
+    ${
+      values.tipo && needs.modulo !== 'none'
+        ? html`<${Field} id="entrada-modulo" label=${needs.modulo === 'required' ? 'Módulo' : 'Módulo (opcional)'} error=${errors['modulo']}>
+            <${Select}
+              id="entrada-modulo"
+              value=${values.modulo}
+              onChange=${(/** @type {string} */ value) => change('modulo', value)}
+              options=${moduleOptions}
+              invalid=${Boolean(errors['modulo'])}
+              describedBy=${describedBy('modulo')}
+            />
+          <//>`
+        : null
+    }
+    ${
+      needs.opcion
+        ? html`<${Field} id="entrada-opcion" label="Opción" hint="El ID de la opción que se agrega; la nota toma su módulo." error=${errors['opcion']}>
+            <${Input}
+              id="entrada-opcion"
+              value=${values.opcion}
+              onInput=${(/** @type {string} */ value) => change('opcion', value)}
+              placeholder="OPC-ERP-CXC-ANTICIPOS"
+              maxLength=${90}
+              autocomplete="off"
+              invalid=${Boolean(errors['opcion'])}
+              describedBy=${describedBy('opcion', true)}
+            />
+          <//>`
+        : null
+    }
+    ${
+      needs.estado
+        ? html`<${Field} id="entrada-estado" label="Estado" hint=${STATE_HINTS[needs.estado]} error=${errors['estado']}>
+            <${Select}
+              id="entrada-estado"
+              value=${values.estado}
+              onChange=${(/** @type {string} */ value) => change('estado', value)}
+              options=${STATES[needs.estado].map((value) => ({ value, label: value }))}
+              invalid=${Boolean(errors['estado'])}
+              describedBy=${describedBy('estado', true)}
+            />
+          <//>`
+        : null
+    }
+    ${values.tipo ? links('afecta', 'Afecta', needs.afecta) : null} ${values.tipo ? links('relacionados', 'Relacionados', false) : null}
+    ${fields.map(control)}
+    ${
+      sections.length
+        ? html`<fieldset class="kb-field kb-fieldset">
+            <legend class="kb-field__label">Secciones</legend>
+            <${Field} id="entrada-seccion" label="Sección" hint="Las que quedan vacías se completan después.">
+              <${Select}
+                id="entrada-seccion"
+                value=${shownSection}
+                onChange=${setSection}
+                options=${sections.map((name) => ({ value: name, label: written(name) ? `${name} (con texto)` : name }))}
+                describedBy="entrada-seccion-hint"
+              />
+            <//>
+            <${Field} id="entrada-seccion-contenido" label=${`Contenido de «${shownSection}»`} hint="En Markdown." error=${errors['secciones']}>
+              <${Textarea}
+                key=${shownSection}
+                id="entrada-seccion-contenido"
+                value=${values.secciones[shownSection] ?? ''}
+                onInput=${(/** @type {string} */ value) => {
+                  setValues((current) => ({ ...current, secciones: { ...current.secciones, [shownSection]: value } }));
+                  clear('secciones');
+                }}
+                rows=${10}
+                code
+                invalid=${Boolean(errors['secciones'])}
+                describedBy=${['entrada-seccion-contenido-hint', errors['secciones'] ? 'entrada-seccion-contenido-error' : ''].filter(Boolean).join(' ')}
+              />
+            <//>
+          </fieldset>`
+        : null
+    }
+    <div class="kb-actions">
+      <${Button} type="submit" busy=${busy}>Crear la entrada<//>
+      <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
+    </div>
+  </form>`;
+}

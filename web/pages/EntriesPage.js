@@ -1,6 +1,7 @@
 // @ts-check
 import { Button } from '../components/atoms/Button.js';
 import { Input } from '../components/atoms/Input.js';
+import { Link } from '../components/atoms/Link.js';
 import { Select } from '../components/atoms/Select.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
@@ -11,6 +12,7 @@ import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { projectOptions, typeOptions } from '../core/options.js';
+import { withQuery } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
 import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
@@ -94,7 +96,8 @@ export function EntriesPage() {
 
   const rows = list.data ? (list.data.results ?? list.data.entries ?? []) : [];
   const searching = filters.q !== '';
-  return html`<${PageTemplate} title="Entradas">
+  const create = html`<${Link} to=${withQuery('/entradas/nueva', { proyecto: filters.proyecto })} variant="secondary">Nueva entrada<//>`;
+  return html`<${PageTemplate} title="Entradas" actions=${create}>
     <form class="kb-filters" role="search" aria-label="Buscar entradas" onSubmit=${submit}>
       <${Field} id="entradas-texto" label="Buscar" error=${textError}>
         <${Input}

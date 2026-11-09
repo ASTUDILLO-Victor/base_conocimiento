@@ -35,6 +35,8 @@ hecho y deja de investigar.
    (`STATE_FIELD` en `knowledge/types.ts`) y conserva la omisión anterior solo para quien no lo pasa:
    el panel y la CLI, que no crean cambios. Las constantes del servidor y el esquema de `policy/`
    listan los mismos valores; una prueba lo comprueba.
+   _Desde la Fase K (2026-11-09), el panel crea cambios y decisiones («Nueva entrada»): la API admite
+   `estado` como opcional, y el formulario lo ofrece con la omisión elegida, así lo declara la persona._
 3. **Los textos para el agente lo acompañan**: la descripción de `estado` explica cada valor, la de
    `create_entry` dice que un fix sin commit o sin probar es `en-analisis`, y la regla de cierre
    (`RULES`, repetida en el bloque del `CLAUDE.md` del README) pide el estado real.

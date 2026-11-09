@@ -7,6 +7,7 @@ import { DocumentDetailPage } from './pages/DocumentDetailPage.js';
 import { DocumentRegisterPage } from './pages/DocumentRegisterPage.js';
 import { DocumentsPage } from './pages/DocumentsPage.js';
 import { EntriesPage } from './pages/EntriesPage.js';
+import { EntryCreatePage } from './pages/EntryCreatePage.js';
 import { EntryDetailPage } from './pages/EntryDetailPage.js';
 import { HealthPage } from './pages/HealthPage.js';
 import { ModuleCreatePage } from './pages/ModuleCreatePage.js';
@@ -30,7 +31,8 @@ import { VerificationPage } from './pages/VerificationPage.js';
  * The pages behind the session, each with the role it takes: a reviewer sees Entradas, Propuestas
  * and Verificación (ADR-018); the rest is the administrator's. Those with a label appear in the side
  * navigation, in this order. The first pattern that matches wins: `/usuarios/nuevo` goes before
- * `/usuarios/:user`, and the form does not accept «nuevo» as a user name.
+ * `/usuarios/:user`, and the form does not accept «nuevo» as a user name; `/entradas/nueva` goes before
+ * `/entradas/:id` (no entry ID is «nueva»).
  * @type {Route[]}
  */
 export const ROUTES = [
@@ -43,6 +45,7 @@ export const ROUTES = [
   { pattern: '/documentos/nuevo', page: DocumentRegisterPage, role: 'admin' },
   { pattern: '/documentos/:id', page: DocumentDetailPage, role: 'admin' },
   { pattern: '/entradas', label: 'Entradas', page: EntriesPage, role: 'revisor' },
+  { pattern: '/entradas/nueva', page: EntryCreatePage, role: 'revisor' },
   { pattern: '/entradas/:id', page: EntryDetailPage, role: 'revisor' },
   { pattern: '/propuestas', label: 'Propuestas', page: ProposalsPage, role: 'revisor' },
   { pattern: '/propuestas/:id', page: ProposalDetailPage, role: 'revisor' },

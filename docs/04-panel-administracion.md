@@ -80,7 +80,7 @@ Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb s
 | Inicio | `#/` | admin | Los problemas y avisos del servidor (los mismos que su consola), seis indicadores (entradas, propuestas pendientes, pendientes de verificación (lo que muestra la cola de Verificación), ediciones sin confirmar, notas que no cargaron y commit servido), «Trabajo pendiente» (los tokens que vencen en 14 días o menos, cada uno con su usuario para renovarlo, y los archivos editados sin confirmar), un resumen de la salud, los datos de la sesión y los del servidor. El estado se actualiza solo cada minuto mientras la pestaña está a la vista; «Actualizar» vuelve a pedir también la salud, que lee todos los adjuntos. «Sincronizar» confirma ya las ediciones hechas en Obsidian, sin esperar el período de calma; «Recargar» vuelve a leer el vault, como al reiniciar el servidor |
 | Proyectos | `#/proyectos` | admin | Lista y alta de proyectos. Cada proyecto tiene las pestañas Ficha («Editar la ficha»), Módulos («Nuevo módulo»), Documentos («Registrar documento») e Historial (los commits de su carpeta) |
 | Documentos | `#/documentos` | admin | Lista por proyecto y módulo, y «Registrar documento»: arrastrar o elegir el archivo, ver el progreso del envío y cancelarlo mientras viaja. En cada documento, «Descargar» y «Nueva versión» |
-| Entradas | `#/entradas` | revisor | Buscar con texto o filtrar por proyecto, tipo y verificación. Cada entrada tiene las pestañas Contenido, Ficha, Enlaces e Historial, y los botones «Editar campos», «Editar secciones», «Proponer un cambio» y «Validar». «Proponer un cambio» ofrece renombrar, mover a otro módulo del proyecto, archivar, eliminar, reemplazar el contenido u otro cambio, siempre con un motivo, y abre la propuesta creada (sobre proyectos, índices, usuarios y propuestas propone solo el administrador). En el historial, «Ver cambios» muestra el diff y, solo para el administrador, «Volver a esta versión» la restaura con un commit nuevo |
+| Entradas | `#/entradas` | revisor | Buscar con texto o filtrar por proyecto, tipo y verificación. «Nueva entrada» (también en la pestaña Módulos de un proyecto) crea un fix, una funcionalidad, una decisión, conocimiento, arquitectura, una opción o una opción nueva: proyecto, tipo, título, módulo, estado (en fix, funcionalidad y decisión, con la omisión del servidor elegida), lo que afecta, los campos del tipo y el texto de cada sección; `#/entradas/nueva?proyecto=ERP&tipo=fix&modulo=MOD-ERP-CXC` la abre con eso elegido. Los módulos se crean en su proyecto. Cada entrada tiene las pestañas Contenido, Ficha, Enlaces e Historial, y los botones «Editar campos», «Editar secciones», «Proponer un cambio» y «Validar». «Proponer un cambio» ofrece renombrar, mover a otro módulo del proyecto, archivar, eliminar, reemplazar el contenido u otro cambio, siempre con un motivo, y abre la propuesta creada (sobre proyectos, índices, usuarios y propuestas propone solo el administrador). En el historial, «Ver cambios» muestra el diff y, solo para el administrador, «Volver a esta versión» la restaura con un commit nuevo |
 | Propuestas | `#/propuestas` | revisor | Pendientes, aprobadas, rechazadas o todas: las de Claude Code y las hechas en el panel desde una entrada. En cada una, la entrada afectada, el diff entre el contenido actual y el propuesto (en «Crear una entrada», la entrada que se crearía: tipo, título, campos y secciones; en «Eliminar la entrada», las entradas que la enlazan y quedarían con enlaces rotos; en «Archivar la entrada», el estado actual y el nuevo), y «Aprobar» o «Rechazar» con un comentario |
 | Verificación | `#/verificacion` | revisor | La cola del conocimiento con `verificacion: pendiente`, con «Verificada» y «No verificable» |
 | Usuarios | `#/usuarios` | admin | Lista; alta, que muestra el token una sola vez con «Copiar» y «Ya lo guardé»; «Editar», «Renovar token» y «Revocar» |
@@ -132,6 +132,14 @@ Son del servicio, salvo la última (Usuarios); el panel adelanta algunas para av
   marcar `verificado`, el servidor escribe `verificado_por` y `fecha_verificacion`.
 - **Origen**: lo que crea el panel queda con `origen: humano`, también una propuesta; lo que crea un
   agente por MCP, con `origen: ia`.
+- **Entrada nueva**: el estado lo declara la persona (ADR-017); el formulario lo ofrece con la
+  omisión del servidor elegida (`resuelto` en un cambio, `aceptada` en una decisión). Un fix, una
+  funcionalidad o una opción nueva afectan al menos un módulo u opción; una opción pide su módulo, y
+  una opción nueva, la opción que agrega (de ella toma el módulo). Si el servidor encuentra entradas
+  con un título muy parecido, las lista y se puede crear igual («Crearla aunque haya entradas
+  parecidas»). Una entrada restringida o con una bandera de cumplimiento no se publica: el aviso
+  ofrece «Proponer la creación», con un motivo, y la entrada nace al aprobarla otro revisor o
+  administrador, a nombre de quien la propuso.
 - **Proyectos**: el código tiene de 2 a 8 caracteres `[A-Z0-9]` y no se repite. Cada proyecto
   tiene **su propia carpeta** `Proyectos/<carpeta>/`, en minúsculas sin tilde, números y guiones:
   sale del nombre (recortada a 50 caracteres) o se indica (hasta 60), y no puede ser la de otro
@@ -189,7 +197,7 @@ Las listas de una query van separadas por comas (`tipo=fix,modulo`); `limit` y `
 | Usuarios | `GET /users` · `POST /users` → 201 `{ usuario, token }` · `GET /users/:user` · `PATCH /users/:user` (`nombre`, `email`, `rol`, `proyectos`, `vence`) · `POST /users/:user/renew` `{ dias }` → `{ usuario, token }` · `DELETE /users/:user` (revoca; la ficha `USR-` queda archivada) |
 | Proyectos y módulos | `GET /projects` · `POST /projects` → 201 · `GET /projects/:codigo` · `GET /projects/:codigo/modules` · `POST /projects/:codigo/modules` (`codigo`, `titulo`, `descripcion`) → 201 · `GET /projects/:codigo/history?since&autor&limit` (los commits de la carpeta del proyecto, sin diff) |
 | Documentos | `GET /documents?project&modulo&limit&cursor` · `POST /documents?project&fileName&modulo&titulo&resumen&version&fecha_documento` → 201 · `POST /documents/:id/versions?fileName&version&notas` · `GET /documents/:id` · `GET /documents/:id/archivo` (descarga como adjunto; `X-Kb-Integro: true` si el sha256 coincide con la ficha) |
-| Entradas | `GET /entries?project&tipo&modulo&estado&verificacion&actualizado_desde&limit&cursor` · `GET /entries/search?q&…` · `POST /entries` → 201 (el cuerpo de `create_entry`) · `GET /entries/:id?section` · `PATCH /entries/:id` `{ expected_version, operaciones[], motivo? }` · `GET /entries/:id/related?depth` · `GET /entries/:id/history?since&autor&limit&from&to` · `POST /entries/:id/restore` `{ commit, expected_version, motivo }` · `POST /entries/:id/validate` |
+| Entradas | `GET /entries?project&tipo&modulo&estado&verificacion&actualizado_desde&limit&cursor` · `GET /entries/search?q&…` · `POST /entries` → 201 (el cuerpo de `create_entry`, sin `repositorio`; `estado` es opcional y, en un tipo sin estado, 400) · `GET /entries/:id?section` · `PATCH /entries/:id` `{ expected_version, operaciones[], motivo? }` · `GET /entries/:id/related?depth` · `GET /entries/:id/history?since&autor&limit&from&to` · `POST /entries/:id/restore` `{ commit, expected_version, motivo }` · `POST /entries/:id/validate` |
 | Propuestas | `GET /proposals?estado&project&limit&cursor` · `POST /proposals` → 201 (el cuerpo de `propose_change`, sin `repositorio`; la propuesta de una persona queda con `origen: humano`) · `GET /proposals/:id` · `POST /proposals/:id/review` `{ decision, comentario }` |
 
 En una subida, el archivo viaja como cuerpo crudo (`Content-Type: application/octet-stream`) y el resto
@@ -235,18 +243,19 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
 - Pruebas: `test/panel.test.ts` (7: listener propio, acceso para administradores y revisores con 403
   a los demás roles y a las rutas del administrador, TLS fuera de loopback, los nombres con que se
   abre, también con `allowedOrigins` configurado y en `::1`, y las direcciones anunciadas);
-  `test/admin-api.test.ts` (12: cada grupo de rutas, la auditoría con `client: panel` y el mismo
-  `request_id` de la respuesta, la búsqueda de una referencia sin mes y la exportación JSONL, subida cruda, 409, 413, 429, 404 en JSON, el revisor que revisa y
-  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (42: los módulos de
+  `test/admin-api.test.ts` (13: cada grupo de rutas, la auditoría con `client: panel` y el mismo
+  `request_id` de la respuesta, la búsqueda de una referencia sin mes y la exportación JSONL, `POST /entries` con estado, subida cruda, 409, 413, 429, 404 en JSON, el revisor que revisa y
+  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (45: los módulos de
   `web/` cargados en Node, las rutas y el menú por rol, las reglas de los formularios, que la API
   acepte lo que el panel envía, el fin de la sesión por un 401 con sus borradores y el aviso del
-  vencimiento del propio token, las propuestas desde una entrada y el reemplazo de secciones igual
-  que el servidor).
+  vencimiento del propio token, las propuestas desde una entrada, el reemplazo de secciones igual
+  que el servidor y las entradas nuevas de cada tipo, también la propuesta de una sensible).
 
 ## 8. Limitaciones conocidas
 
-- La API acepta `POST /entries`, pero el panel solo crea proyectos, módulos y documentos: todavía no
-  ofrece crear las demás entradas (fix, decisión, opción…).
+- «Nueva entrada» no ofrece las banderas de cumplimiento (`datos_personales`, `datos_pago`,
+  `toca_autenticacion`, `toca_multitenencia`) ni `reemplaza`: las banderas se ponen en Obsidian o por
+  MCP (en `campos`), y `reemplaza`, después, con «Agregar una relación» de «Editar campos».
 - Una propuesta «Otro cambio» no cambia ninguna nota al aprobarla: un cambio sensible de campos (por
   ejemplo, `confidencialidad`) lo hace después, en Obsidian, quien la aprobó.
 - Dos módulos con el mismo título (posible por MCP con `allow_similar`) comparten la carpeta
@@ -302,6 +311,8 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 | 8 | Entradas → buscar `Cuentas` → `MOD-PRB-CXC` → «Editar secciones», cambiar «Descripción» y guardar | Historial con dos versiones; «Ver cambios» muestra el diff; «Volver a esta versión» la restaura con un commit nuevo |
 | 8b | Entradas → el documento del paso 7 (`DOC-PRB-…`) → «Proponer un cambio» → «Renombrar», título «Manual de cobranzas» y un motivo → «Enviar la propuesta» | Abre la propuesta `PRP-PRB-…` con «Requiere otro revisor»; el documento sigue con su título |
 | 8c | En `MOD-PRB-CXC`, «Editar campos», «Estado» en `archivado` y «Guardar cambios»; en el aviso, «Proponer este cambio»; después, «Cancelar» | «El cambio necesita una propuesta» con el botón; el formulario abre con «Archivar la entrada» y «Estado actual: vigente»; «Cancelar» vuelve a la entrada sin crear ninguna propuesta |
+| 8d | Entradas → «Nueva entrada»: proyecto PRB, tipo «Fix», título «Cobro duplicado al reintentar», «Afecta» `MOD-PRB-CXC`, «Estado» `en-analisis`, texto en «Problema» → «Crear la entrada» | Abre `FIX-PRB-…` con su título; en Ficha, `estado_cambio: en-analisis` |
+| 8e | «Nueva entrada» de tipo «Conocimiento», título «Accesos a la base de QA», «Confidencialidad» `restringida` → «Crear la entrada»; en el aviso, «Proponer la creación», un motivo y «Proponer» | «El cambio necesita una propuesta»; después, la propuesta `PRP-PRB-…` con «Requiere otro revisor» y la entrada que se crearía |
 | 9 | Verificación → `MOD-PRB-CXC` → «Verificada» | Sale de la cola |
 | 10 | Usuarios → «Nuevo usuario»: usuario `otra`, nombre `Otra Persona`, email `otra@localhost`, rol `revisor`, marcar «Todos los proyectos»; «Copiar» el token y «Ya lo guardé» | El detalle del usuario; el token ya no se ve |
 | 11 | Crear una propuesta como `otra` (comando debajo de la tabla), abrirla en Propuestas, escribir un comentario y pulsar «Aprobar» | El panel pide confirmar («¿Aprobar la propuesta?»); al confirmar, queda «Aprobada» |
@@ -312,6 +323,7 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 | 14 | Abrir la propuesta del paso 12, comentar y «Aprobar» | Queda «Aprobada»: la revisó otra persona. En Entradas → `MOD-PRB-CXC` → Historial no hay «Volver a esta versión» |
 | 14b | En `MOD-PRB-CXC`, «Editar campos»: escribir `src/cxc/cobros.php` en «Rutas del código» y un motivo, sin guardar. En otra pestaña, entrar con el token de `prueba`, Usuarios → `otra` → «Renovar token» y copiar el token nuevo. En la primera pestaña, «Guardar cambios»; pegar el token nuevo e «Ingresar» | Al guardar, el login con «La sesión terminó»; al ingresar, vuelve a «Editar Cuentas por Cobrar» con la ruta y el motivo escritos; «Guardar cambios» → «Cambios guardados». Usar este token nuevo de `otra` en el resto de la prueba |
 | 14c | Como `otra`, abrir la propuesta «Renombrar» del paso 8b, comentar y «Aprobar» | Queda «Aprobada»; el documento se llama «Manual de cobranzas» |
+| 14d | Como `otra`, abrir la propuesta del paso 8e, comentar y «Aprobar» | Queda «Aprobada» y enlaza la `CON-PRB-…` creada, «Accesos a la base de QA», `restringida` |
 | 15 | «Salir» y entrar otra vez con el token de `prueba` | Inicio |
 | 16 | Usuarios → `otra` → «Revocar» | Queda revocado; su token ya no entra al panel |
 | 17 | Auditoría | El recuadro «Cadena de auditoría» dice «Íntegra»; hay registros de `otra`. Canal «Panel»: todas las líneas dicen «Panel». Pegar «Referencia: <la de la primera línea>» en «Referencia» y «Filtrar»: solo las líneas de esa referencia, el mes deshabilitado y «La referencia está en …». «Exportar» baja `auditoria-<referencia>.jsonl` con una línea por registro; «Quitar los filtros» ofrece «Exportar el mes (JSONL)» |

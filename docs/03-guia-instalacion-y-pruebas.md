@@ -280,6 +280,7 @@ El comando no muestra nada: el token queda copiado, listo para pegar con `Ctrl +
 | Crear un proyecto o un módulo | Proyectos → **Nuevo proyecto**; en un proyecto, pestaña Módulos → **Nuevo módulo** |
 | Cargar un documento o una versión nueva | Documentos → **Registrar documento**; en un documento, **Nueva versión** |
 | Buscar, corregir o restaurar una entrada | Entradas |
+| Registrar a mano un fix, una decisión, conocimiento u otra entrada | Entradas → **Nueva entrada** |
 | Aprobar o rechazar lo que propuso un desarrollador | Propuestas |
 | Renombrar, mover, archivar o eliminar una entrada (lo aprueba otro revisor) | Entradas → la entrada → **Proponer un cambio** |
 | Marcar como verificado lo que registraron los agentes | Verificación |

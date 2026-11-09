@@ -170,7 +170,8 @@ Entradas, Propuestas y Verificación: aprobar una propuesta y marcar `verificado
 persona, nunca por MCP (ADR-018). Usa los mismos casos de uso que la CLI y el MCP (ADR-014): aplica
 las mismas reglas, y cada cambio queda en el historial a nombre de quien lo hizo y en la auditoría
 con el canal `panel`. Lo que necesita otro revisor (renombrar, mover, archivar, eliminar, un cambio
-sensible) se propone desde la entrada, con «Proponer un cambio».
+sensible) se propone desde la entrada, con «Proponer un cambio»; una entrada nueva se crea con «Nueva
+entrada», y si es restringida, se propone.
 
 1. En `kb.config.json`, agregar `"admin": { "enabled": true }` (viene apagado).
 2. Reiniciar `kb serve`: aparece `[kb] Panel de administración en http://127.0.0.1:8788/admin/`.

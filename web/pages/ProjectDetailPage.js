@@ -70,7 +70,10 @@ export function ProjectDetailPage({ params }) {
   let panel = null;
   if (data && tab === 'ficha') panel = html`<${ProjectFacts} overview=${data} />`;
   if (tab === 'modulos') {
-    panel = html`<div class="kb-actions"><${Link} to=${`/proyectos/${code}/modulos/nuevo`} variant="secondary">Nuevo módulo<//></div>
+    panel = html`<div class="kb-actions">
+        <${Link} to=${`/proyectos/${code}/modulos/nuevo`} variant="secondary">Nuevo módulo<//>
+        <${Link} to=${withQuery('/entradas/nueva', { proyecto: code })} variant="secondary">Nueva entrada<//>
+      </div>
       ${part(modules, 'Cargando los módulos', (list) => html`<${ModuleTable} modules=${list} />`)}`;
   }
   if (tab === 'documentos') {

@@ -426,3 +426,21 @@ test('las páginas del panel: CSP con el hash del import map, nada fuera de web/
   assert.equal((await call('GET', '/admin/vendor/no-instalado/x.js', { token: null })).status, 404);
   assert.equal((await call('GET', '/admin/', { token: null, base: mcp })).status, 404);
 });
+
+test('POST /entries acepta el estado de un cambio o una decisión, y lo rechaza en un tipo que no lo tiene', async () => {
+  const modules = await call('GET', '/api/admin/projects/ERP/modules');
+  let module = (modules.body.data as Array<{ id: string }>)[0]?.id;
+  if (!module) {
+    const made = await call('POST', '/api/admin/projects/ERP/modules', { json: { codigo: 'EST', titulo: 'Módulo de estados' } });
+    module = made.body.data.id as string;
+  }
+  const fix = await call('POST', '/api/admin/entries', {
+    json: { project: 'ERP', tipo: 'fix', titulo: 'Cobro que queda en análisis', afecta: [module], estado: 'en-analisis', allow_similar: true },
+  });
+  assert.equal(fix.status, 201, JSON.stringify(fix.body));
+  assert.equal((await call('GET', `/api/admin/entries/${fix.body.data.id}`)).body.data.frontmatter.estado_cambio, 'en-analisis');
+  const knowledge = await call('POST', '/api/admin/entries', {
+    json: { project: 'ERP', tipo: 'conocimiento', titulo: 'Un hallazgo con estado', estado: 'resuelto' },
+  });
+  assert.equal(knowledge.status, 400, JSON.stringify(knowledge.body));
+});
