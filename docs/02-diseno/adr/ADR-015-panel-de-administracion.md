@@ -55,6 +55,9 @@ pantalla. Por ADR-014, la CLI, el MCP y el panel llaman a los mismos casos de us
    2026-10-30). Nadie aprueba sus propias propuestas. El panel muestra «requiere otro revisor» en
    una propuesta propia en vez del botón de aprobar. Mientras haya un solo administrador, renombrar,
    mover o eliminar se hace en Obsidian, y queda en el historial como edición manual.
+   _Desde la Fase K (2026-11-09), el panel también propone desde la entrada («Proponer un cambio», y
+   «Proponer este cambio» cuando un cambio es sensible): la propuesta espera a otro revisor; sin él,
+   sigue valiendo Obsidian._
 
 ## Consecuencias
 - (+) Sin exposición nueva por defecto: con el panel apagado, el servidor se comporta como hoy;

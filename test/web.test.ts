@@ -1411,3 +1411,234 @@ test('la cola de verificación trae solo el conocimiento pendiente, y el veredic
   assert.equal(proposalsPath({ estado: '', proyecto: '' }, 0), '/proposals?limit=50');
   assert.equal((await callApi('GET', proposalsPath({ estado: 'aprobada', proyecto: 'ERP' }, 0))).status, 200);
 });
+
+type ProposalValues = { tipo: string; nuevo_titulo: string; destino_modulo: string; contenido_propuesto: string; motivo: string };
+type ProposalTarget = { id: string; version: string; title: string; module?: string; body: string };
+type Operation = Record<string, unknown> & { op: string };
+interface ProposeModule {
+  NO_PROPOSAL: ProposalValues;
+  PROPOSABLE_KINDS: string[];
+  allowedKinds(frontmatter: Record<string, unknown>, role: string, truncated?: boolean): string[];
+  kindFor(suggestion: string | undefined, operations: Operation[]): string | undefined;
+  proposalFromChange(kind: string, change: { operaciones: Operation[]; motivo: string }, body: string): ProposalValues;
+  validateProposal(values: ProposalValues, target: ProposalTarget): Record<string, string>;
+  proposalBody(values: ProposalValues, target: ProposalTarget): Record<string, unknown>;
+}
+interface SectionsModule {
+  replaceSection(body: string, title: string, content: string): string;
+  applySections(body: string, operations: Operation[]): string;
+  sectionOperations(sections: Array<{ title: string; level: number; content: string }>, drafts: Record<string, string>): Operation[];
+  editableSections(body: string): Array<{ title: string; level: number; content: string }>;
+  projectCodeOf(frontmatter: Record<string, unknown>): string | undefined;
+  linkedId(value: unknown): string | undefined;
+}
+
+/** A module of ERP by its code, created the first time a test asks for it. */
+async function ensureModule(code: string, titulo: string): Promise<string> {
+  const id = `MOD-ERP-${code}`;
+  if (!(await fx.service.listModules(ADMIN, { project: 'ERP' })).some((module) => module.id === id)) {
+    await fx.service.create(ADMIN, { project: 'ERP', tipo: 'modulo', titulo, campos: { codigo_modulo: code } });
+  }
+  return id;
+}
+
+test('el panel reemplaza una sección como el servidor: la elige igual, conserva sus subsecciones y los bloques de código, y agrega la que falta', async () => {
+  const entries = await webModule<SectionsModule>('core/entries.js');
+  const id = await createFix();
+  const fixBody = ((await callApi('GET', `/entries/${id}`)).body.data as EntryData).body;
+  const bodies = [
+    fixBody,
+    '# Título\n\n## Contexto\n\nAntes.\n\n### Pruebas\n\nAnidada.\n\n## Pruebas\n\nLa de nivel dos.\n\n```\n## Pruebas\n```\n',
+    '# Título\n\n## Solución\n\n\n\nCon líneas en blanco de más.\n\n```js\nconst a = 1;\n\n\nconst b = 2;\n```\n\n## Lecciones\n\n_Pendiente._\n',
+    '# Sólo el título\n',
+  ];
+  const changes: Array<[string, string]> = [
+    ['Problema', 'Otro problema.\n\n- con una lista'],
+    ['Causa raíz', ''],
+    ['pruebas', 'Reemplazada por el nombre sin mayúsculas.'],
+    ['Solucion', 'Sin tilde también la encuentra.'],
+    ['Lecciones', '```sql\nSELECT 1;\n```'],
+    ['Sección nueva', 'Se agrega al final.'],
+    ['Título', 'El título nunca es una sección.'],
+  ];
+  for (const body of bodies) {
+    for (const [title, content] of changes)
+      assert.equal(entries.replaceSection(body, title, content), replaceSection(body, title, content), `${title} en ${body.slice(0, 30)}`);
+  }
+
+  // Several sections at once, in the order the panel sends them: the server's result.
+  const sections = entries.editableSections(fixBody);
+  const operations = entries.sectionOperations(sections, {
+    Problema: 'Nuevo problema.\n\n### Solución\n\nUn encabezado que agrega el texto.',
+    Pruebas: 'Probado en QA.',
+  });
+  const expected = operations.reduce((body, operation) => replaceSection(body, String(operation['seccion']), String(operation['contenido'])), fixBody);
+  assert.equal(entries.applySections(fixBody, operations), expected);
+  assert.equal(entries.projectCodeOf({ proyecto: '[[PRY-ERP|ERP]]' }), 'ERP');
+  assert.equal(entries.projectCodeOf({}), undefined);
+});
+
+test('qué se puede proponer sobre una entrada, y qué propuesta arma el panel con un cambio que el servidor pidió proponer', async () => {
+  const proposals = await webModule<ProposeModule>('core/proposals.js');
+  const { api } = await webModule<{ api: { patch(path: string, json: unknown): Promise<unknown> } }>('core/api.js');
+  const { appStore } = await webModule<PanelStore>('core/state.js');
+  const { ApiError } = await webModule<{ ApiError: new (...args: unknown[]) => Error & { suggestion?: string } }>('core/errors.js');
+
+  const all = proposals.PROPOSABLE_KINDS;
+  assert.deepEqual(proposals.allowedKinds({ tipo: 'usuario' }, 'revisor'), [], 'lo que administra el administrador');
+  assert.deepEqual(
+    proposals.allowedKinds({ tipo: 'proyecto' }, 'admin'),
+    all.filter((kind) => kind !== 'mover'),
+  );
+  assert.deepEqual(
+    proposals.allowedKinds({ tipo: 'fix', estado: 'archivado' }, 'revisor'),
+    all.filter((kind) => kind !== 'archivar'),
+  );
+  assert.deepEqual(
+    proposals.allowedKinds({ tipo: 'modulo' }, 'revisor'),
+    all.filter((kind) => kind !== 'mover'),
+  );
+  assert.deepEqual(
+    proposals.allowedKinds({ tipo: 'fix' }, 'revisor', true),
+    all.filter((kind) => kind !== 'reemplazar_cuerpo'),
+    'con el cuerpo cortado',
+  );
+
+  // The suggestion reaches the panel: archiving by its field is refused, and the proposal is «archivar».
+  const id = await createFix();
+  const entry = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
+  const change = { operaciones: [{ op: 'set_field', campo: 'estado', valor: 'archivado' }], motivo: 'Ya no aplica.' };
+  const saved = globalThis.fetch;
+  globalThis.fetch = (input, init) => saved(`${panel}${String(input)}`, init);
+  appStore.set({ session: { token: adminToken, user: { user: 'jefa', role: 'admin' } } });
+  try {
+    const refused = await api.patch(`/entries/${id}`, { expected_version: entry.version, ...change }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    assert.ok(refused instanceof ApiError, String(refused));
+    assert.equal(refused.suggestion, 'proponer_archivar');
+    assert.equal(proposals.kindFor(refused.suggestion, change.operaciones), 'archivar');
+  } finally {
+    globalThis.fetch = saved;
+    appStore.set({ session: null, signIn: null });
+  }
+  assert.deepEqual(proposals.proposalFromChange('archivar', change, entry.body), { ...proposals.NO_PROPOSAL, tipo: 'archivar', motivo: 'Ya no aplica.' });
+
+  const sectionChange = { operaciones: [{ op: 'replace_section', seccion: 'Pruebas', contenido: 'Probado.' }], motivo: '' };
+  assert.equal(proposals.kindFor('proponer', sectionChange.operaciones), 'reemplazar_cuerpo');
+  assert.equal(
+    proposals.proposalFromChange('reemplazar_cuerpo', sectionChange, entry.body).contenido_propuesto,
+    replaceSection(entry.body, 'Pruebas', 'Probado.'),
+  );
+  const fieldChange = { operaciones: [{ op: 'set_field', campo: 'confidencialidad', valor: 'interna' }], motivo: 'Ya no tiene datos del cliente.' };
+  assert.equal(proposals.kindFor('proponer', fieldChange.operaciones), 'otro');
+  assert.equal(
+    proposals.proposalFromChange('otro', fieldChange, entry.body).motivo,
+    'Cambios pedidos: confidencialidad: interna. Ya no tiene datos del cliente.',
+    'el motivo de «otro» dice qué cambiar: aprobarla no cambia la nota',
+  );
+  assert.equal(
+    proposals.proposalFromChange('mover', { operaciones: [{ op: 'set_field', campo: 'modulo', valor: '[[MOD-ERP-BAN]]' }], motivo: '' }, '').destino_modulo,
+    'MOD-ERP-BAN',
+  );
+  assert.equal(proposals.kindFor('releer', []), undefined, 'otra sugerencia no es una propuesta');
+});
+
+test('lo que envía el panel para proponer cada cambio lo acepta la API, una persona queda como origen humano, y el cuerpo que calcula es el que queda al aprobarlo', async () => {
+  const proposals = await webModule<ProposeModule>('core/proposals.js');
+  const entries = await webModule<SectionsModule>('core/entries.js');
+  const store = new UserStore(fx.config.configDir);
+  await store.load();
+  const other = await store.create({
+    user: 'aprueba.admin',
+    name: 'Otro Administrador',
+    email: 'aprueba@test.local',
+    role: 'admin',
+    projects: ['*'],
+    validDays: 30,
+  });
+
+  const id = await createFix();
+  const read = async (entryId: string) => {
+    const data = (await callApi('GET', `/entries/${entryId}`)).body.data as EntryData;
+    return {
+      data,
+      target: {
+        id: data.id,
+        version: data.version,
+        title: String(data.frontmatter['titulo']),
+        module: entries.linkedId(data.frontmatter['modulo']),
+        body: data.body,
+      },
+    };
+  };
+  const { target } = await read(id);
+  const propose = async (values: ProposalValues, on = target) => {
+    assert.deepEqual(proposals.validateProposal(values, on), {}, JSON.stringify(values));
+    const made = await callApi('POST', '/proposals', proposals.proposalBody(values, on));
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    return made.body.data as { id: string; enlaces_entrantes?: string[]; sugerencia?: string };
+  };
+
+  const renamed = await propose({
+    ...proposals.NO_PROPOSAL,
+    tipo: 'renombrar',
+    nuevo_titulo: 'Cobro duplicado al reintentar el pago',
+    motivo: 'El título no decía qué se reintenta.',
+  });
+  const stored = (await callApi('GET', `/proposals/${renamed.id}`)).body.data as EntryData;
+  assert.deepEqual([stored.frontmatter['nuevo_titulo'], stored.frontmatter['origen']], ['Cobro duplicado al reintentar el pago', 'humano']);
+  await propose({ ...proposals.NO_PROPOSAL, tipo: 'archivar', motivo: 'Lo reemplaza un fix más completo.' });
+  await propose({ ...proposals.NO_PROPOSAL, tipo: 'otro', motivo: 'Cambios pedidos: confidencialidad: restringida.' });
+
+  const short = { ...proposals.NO_PROPOSAL, tipo: 'otro', motivo: 'Algo' };
+  assert.ok(proposals.validateProposal(short, target)['motivo'], 'el panel lo marca antes de enviarlo');
+  const refused = await callApi('POST', '/proposals', proposals.proposalBody(short, target));
+  assert.equal(refused.status, 400);
+  const problems = refused.body.error?.details as { problemas?: Array<{ campo: string }> } | undefined;
+  assert.equal(problems?.problemas?.[0]?.campo, 'motivo', 'y la API, en el mismo campo');
+  assert.ok(
+    proposals.validateProposal({ ...proposals.NO_PROPOSAL, tipo: 'renombrar', nuevo_titulo: target.title, motivo: 'Sin cambios.' }, target)['nuevo_titulo'],
+  );
+
+  // Moving an option to another module of its project.
+  await ensureModule('CXC', 'Cuentas por cobrar');
+  const banks = await ensureModule('BAN', 'Bancos');
+  const option = await fx.service.create(ADMIN, {
+    project: 'ERP',
+    tipo: 'opcion',
+    titulo: `Conciliación de anticipos ${Date.now()}`,
+    modulo: 'MOD-ERP-CXC',
+    secciones: { 'Descripción funcional': 'Concilia los anticipos con el banco.' },
+  });
+  const onOption = (await read(option.id)).target;
+  assert.equal(onOption.module, 'MOD-ERP-CXC');
+  assert.ok(
+    proposals.validateProposal({ ...proposals.NO_PROPOSAL, tipo: 'mover', destino_modulo: 'MOD-ERP-CXC', motivo: 'Mismo módulo.' }, onOption)['destino_modulo'],
+  );
+  await propose({ ...proposals.NO_PROPOSAL, tipo: 'mover', destino_modulo: banks, motivo: 'La conciliación es de Bancos.' }, onOption);
+
+  // Deleting an entry another one links to: the server warns, and suggests archiving.
+  const linking = await fx.service.create(ADMIN, {
+    project: 'ERP',
+    tipo: 'fix',
+    estado: 'resuelto',
+    titulo: `Cobro triple ${Date.now()}`,
+    afecta: ['MOD-ERP-CXC'],
+    relacionados: [id],
+    allow_similar: true,
+  });
+  const deleted = await propose({ ...proposals.NO_PROPOSAL, tipo: 'eliminar', motivo: 'Duplicado de otro fix.' });
+  assert.deepEqual([deleted.enlaces_entrantes, deleted.sugerencia], [[linking.id], 'archivar_en_vez_de_eliminar']);
+
+  // Replacing the body with the sections the server refused: approved by someone else, it is what the panel computed.
+  const operations = entries.sectionOperations(entries.editableSections(target.body), {
+    Problema: 'El cobro se registraba dos veces.\n\n```sql\nSELECT 1;\n```',
+  });
+  const values = proposals.proposalFromChange('reemplazar_cuerpo', { operaciones: operations, motivo: 'Agregar la consulta.' }, target.body);
+  const replaced = await propose(values);
+  const approved = await callAs(other, 'POST', `/proposals/${replaced.id}/review`, { decision: 'aprobar', comentario: 'De acuerdo.' });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  assert.equal((await read(id)).data.body, values.contenido_propuesto);
+});

@@ -58,10 +58,9 @@ declarar el `origen` de lo que creaba, por ejemplo `humano` para un texto que ha
    - Lo que crea una persona (CLI, panel) queda con `origen: humano`, salvo que el caso de uso
      declare otra cosa. Proyectos, índices, documentos y fichas de usuario son siempre `humano`:
      solo los crea el administrador.
-   - Las propuestas son `ia` en todos los canales: el servicio lo fija al proponer. La API del panel
-     acepta `POST /proposals`, y lo que propone una persona por ahí también queda como `ia`; el panel
-     no ofrece proponer. Es una limitación conocida (`docs/04-panel-administracion.md` §8): si el
-     panel llega a proponer, debe seguir la misma regla que las entradas.
+   - Las propuestas siguen la misma regla que las entradas: la de un agente es `ia`; la de una
+     persona, desde el panel, `humano` (desde la Fase K, 2026-11-09; antes eran `ia` en todos los
+     canales). En una propuesta de crear, `origen_propuesto` es el de la entrada que se pide.
    - `origen`, `creado` y `creado_por` son campos protegidos: ningún caso de uso los cambia después
      de crear la nota (`update_entry` los rechaza y ninguna propuesta los toca). Solo el
      administrador puede corregirlos a mano en Obsidian, y esa edición queda en el historial.

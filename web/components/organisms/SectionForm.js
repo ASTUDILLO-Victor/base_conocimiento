@@ -26,7 +26,7 @@ import { LEAVE, MAX_REASON } from './FieldsForm.js';
  *   sections: BodySection[],
  *   draftKey: string,
  *   busy: boolean,
- *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
+ *   error: { title: string, detail?: string, problems?: string[], requestId?: string, action?: { label: string, onClick: () => void } } | null,
  *   onSubmit: (change: EntryChange) => void,
  *   onCancel: () => void,
  * }} props

@@ -281,6 +281,7 @@ El comando no muestra nada: el token queda copiado, listo para pegar con `Ctrl +
 | Cargar un documento o una versión nueva | Documentos → **Registrar documento**; en un documento, **Nueva versión** |
 | Buscar, corregir o restaurar una entrada | Entradas |
 | Aprobar o rechazar lo que propuso un desarrollador | Propuestas |
+| Renombrar, mover, archivar o eliminar una entrada (lo aprueba otro revisor) | Entradas → la entrada → **Proponer un cambio** |
 | Marcar como verificado lo que registraron los agentes | Verificación |
 | Crear el usuario de un compañero, renovar o revocar un token | Usuarios |
 | Ver quién hizo qué y si la auditoría está íntegra; buscar la «Referencia» de un error; exportar un mes en JSONL | Auditoría |
@@ -293,6 +294,8 @@ Cuidados:
   Code. El panel sigue funcionando con el nuevo.
 - Una propuesta hecha por uno mismo no se aprueba en el panel («Requiere otro revisor»): la aprueba otro
   revisor o administrador con su propio token, o el cambio se hace a mano en Obsidian.
+- Si «Guardar cambios» responde **«El cambio necesita una propuesta»**, el botón **«Proponer este
+  cambio»** la arma con lo que se quiso guardar; se completa el motivo y se envía.
 - **Un revisor también entra al panel** (ADR-018): un usuario con rol `revisor` (Usuarios → «Nuevo
   usuario», o `kb usuarios crear … --rol revisor`) pega su token en la misma pantalla y ve solo
   Entradas, Propuestas y Verificación. Puede aprobar o rechazar las propuestas de los demás, marcar

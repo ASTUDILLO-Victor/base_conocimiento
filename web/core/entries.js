@@ -211,6 +211,15 @@ export function linkAlias(value) {
   return typeof value === 'string' ? WIKILINK.exec(value.trim())?.[2]?.trim() || undefined : undefined;
 }
 
+/**
+ * The code of the project an entry belongs to, from its `proyecto` link (`[[PRY-ERP]]` → `ERP`).
+ * @param {Record<string, unknown>} frontmatter
+ */
+export function projectCodeOf(frontmatter) {
+  const id = linkedId(frontmatter['proyecto']);
+  return id?.startsWith('PRY-') ? id.slice(4) : undefined;
+}
+
 /** Why the panel does not edit notes of `type`, or undefined when it does. @param {string} type */
 export function notEditedBecause(type) {
   return NOT_EDITED[/** @type {keyof typeof NOT_EDITED} */ (type)];
@@ -349,6 +358,30 @@ export function fieldOperations(fields, initial, drafts) {
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const FENCE = /^(`{3,}|~{3,})/;
 
+/**
+ * The headings of a body, by line: those inside a code block do not count.
+ * @param {string[]} lines
+ * @returns {Array<{ title: string, level: number, line: number }>}
+ */
+function headingsOf(lines) {
+  /** @type {Array<{ title: string, level: number, line: number }>} */
+  const headings = [];
+  /** @type {string | undefined} */
+  let fence;
+  lines.forEach((line, index) => {
+    const marker = FENCE.exec(line.trim())?.[1];
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = undefined;
+      return;
+    }
+    if (fence) return;
+    const heading = HEADING.exec(line);
+    if (heading) headings.push({ title: heading[2] ?? '', level: heading[1]?.length ?? 1, line: index });
+  });
+  return headings;
+}
+
 /** @param {string} title */
 function normalizeTitle(title) {
   return title
@@ -366,21 +399,7 @@ function normalizeTitle(title) {
  */
 export function bodySections(body) {
   const all = body.split('\n');
-  /** @type {Array<{ title: string, level: number, line: number }>} */
-  const headings = [];
-  /** @type {string | undefined} */
-  let fence;
-  all.forEach((line, index) => {
-    const marker = FENCE.exec(line.trim())?.[1];
-    if (marker) {
-      if (!fence) fence = marker;
-      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = undefined;
-      return;
-    }
-    if (fence) return;
-    const heading = HEADING.exec(line);
-    if (heading) headings.push({ title: heading[2] ?? '', level: heading[1]?.length ?? 1, line: index });
-  });
+  const headings = headingsOf(all);
   return headings.map((heading, index) => ({
     title: heading.title,
     level: heading.level,
@@ -419,4 +438,52 @@ export function sectionOperations(sections, drafts) {
     .filter((section) => drafts[section.title] !== undefined && drafts[section.title] !== section.content)
     .reverse()
     .map((section) => ({ op: /** @type {const} */ ('replace_section'), seccion: section.title, contenido: drafts[section.title] ?? '' }));
+}
+
+/**
+ * The section a name refers to, as the server finds it: never the title (level 1), the shallowest
+ * heading with that name and the first in the note among those. `own` is the line where its own text
+ * stops: its first subsection, or the next heading of the same level or higher.
+ * @param {string[]} lines
+ * @param {string} title
+ */
+function findSection(lines, title) {
+  const headings = headingsOf(lines);
+  const wanted = normalizeTitle(title);
+  const found = headings.filter((heading) => heading.level > 1 && normalizeTitle(heading.title) === wanted).sort((a, b) => a.level - b.level)[0];
+  if (!found) return undefined;
+  const after = headings.filter((heading) => heading.line > found.line);
+  const end = after.find((heading) => heading.level <= found.level)?.line ?? lines.length;
+  const own = after.find((heading) => heading.line < end)?.line ?? end;
+  return { line: found.line, own };
+}
+
+/**
+ * The body with `content` as the whole own text of the section `title` (its subsections stay), as
+ * `replace_section` leaves it on the server (src/knowledge/note.ts): only that section's lines change,
+ * with a blank line on each side; a section that does not exist is added at the end.
+ * @param {string} body
+ * @param {string} title
+ * @param {string} content
+ */
+export function replaceSection(body, title, content) {
+  const lines = body.split('\n');
+  const section = findSection(lines, title);
+  const text = content.trim();
+  if (!section) return `${[body.trim(), `## ${title.trim()}`, text].filter(Boolean).join('\n\n')}\n`;
+  lines.splice(section.line + 1, section.own - section.line - 1, ...(text ? ['', text, ''] : ['']));
+  return `${lines.join('\n').trim()}\n`;
+}
+
+/**
+ * The body as the server would leave it after the `replace_section` operations, in their order: what a
+ * proposal to replace the body carries when the change could not be saved directly.
+ * @param {string} body
+ * @param {EntryOperation[]} operations
+ */
+export function applySections(body, operations) {
+  return operations.reduce(
+    (current, operation) => (operation.op === 'replace_section' ? replaceSection(current, operation.seccion, operation.contenido) : current),
+    body,
+  );
 }

@@ -133,5 +133,7 @@
  *   revisado_por?: string,
  * }} ProposalSummary
  * @typedef {{ total: number, propuestas: ProposalSummary[], next_cursor?: string }} ProposalList
+ * @typedef {{ id: string, ruta: string, estado: string, commit: string, enlaces_entrantes?: string[], aviso?: string, sugerencia?: string }} ProposalCreated
+ *   A proposal just made; deleting a linked entry also brings the entries that link to it and a notice.
  */
 export {};

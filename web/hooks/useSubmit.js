@@ -1,9 +1,14 @@
 // @ts-check
-import { describeError, fieldErrors, similarEntries } from '../core/errors.js';
+import { ApiError, describeError, fieldErrors, similarEntries } from '../core/errors.js';
 import { useState } from '../core/html.js';
 
 /**
- * @typedef {{ error: ReturnType<typeof describeError>, fields: Record<string, string>, similar: Array<{ id: string, titulo: string }> }} Failure
+ * @typedef {{
+ *   error: ReturnType<typeof describeError>,
+ *   fields: Record<string, string>,
+ *   similar: Array<{ id: string, titulo: string }>,
+ *   suggestion?: string,
+ * }} Failure The error for the form; `suggestion` is what the server proposes doing instead (`sugerencia`).
  */
 
 /**
@@ -25,7 +30,10 @@ export function useSubmit(send, explain = (_error, failure) => failure) {
     try {
       return await send(...args);
     } catch (error) {
-      setFailure(explain(error, { error: describeError(error), fields: fieldErrors(error), similar: similarEntries(error) }));
+      const suggestion = error instanceof ApiError ? error.suggestion : undefined;
+      setFailure(
+        explain(error, { error: describeError(error), fields: fieldErrors(error), similar: similarEntries(error), ...(suggestion ? { suggestion } : {}) }),
+      );
       return undefined;
     } finally {
       setBusy(false);

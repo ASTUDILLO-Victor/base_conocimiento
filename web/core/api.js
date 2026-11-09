@@ -29,7 +29,7 @@ function settle(status, statusText, payload, sessionToken) {
   if (status === 431) throw new ApiError(431, 'TOO_LARGE', 'La dirección de la solicitud es demasiado larga: acorte los textos que la acompañan');
   if (status < 200 || status > 299 || !payload?.ok) {
     const error = payload?.error ?? {};
-    throw new ApiError(status, error.code ?? 'INTERNAL', error.message ?? statusText, error.details, error.request_id);
+    throw new ApiError(status, error.code ?? 'INTERNAL', error.message ?? statusText, error.details, error.request_id, error.sugerencia);
   }
   return payload.data;
 }

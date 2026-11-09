@@ -159,7 +159,8 @@ export function propose(ctx: ServiceContext, actor: Actor, input: ProposeInput) 
     if (input.contenido_propuesto) proposed.push(`\`\`\`\`markdown\n${input.contenido_propuesto.trim()}\n\`\`\`\``);
     if (draft) proposed.push(`Tipo: ${draft.tipo}\nTítulo: ${draft.title}`, `\`\`\`\`json\n${JSON.stringify(draft.entry, null, 2)}\n\`\`\`\``);
     const frontmatter: Frontmatter = {
-      ...baseFrontmatter(ctx, actor, 'propuesta', id, title, code, 'ia'),
+      // A person's proposal is theirs (from the panel); an agent's is `ia`, as for any entry (ADR-005).
+      ...baseFrontmatter(ctx, actor, 'propuesta', id, title, code, originOf(actor, {})),
       estado_propuesta: 'pendiente',
       tipo_cambio: input.tipo_cambio,
       solicitante: userLink(actor),

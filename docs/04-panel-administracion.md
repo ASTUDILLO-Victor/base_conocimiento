@@ -80,8 +80,8 @@ Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb s
 | Inicio | `#/` | admin | Los problemas y avisos del servidor (los mismos que su consola), seis indicadores (entradas, propuestas pendientes, pendientes de verificación (lo que muestra la cola de Verificación), ediciones sin confirmar, notas que no cargaron y commit servido), «Trabajo pendiente» (los tokens que vencen en 14 días o menos, cada uno con su usuario para renovarlo, y los archivos editados sin confirmar), un resumen de la salud, los datos de la sesión y los del servidor. El estado se actualiza solo cada minuto mientras la pestaña está a la vista; «Actualizar» vuelve a pedir también la salud, que lee todos los adjuntos. «Sincronizar» confirma ya las ediciones hechas en Obsidian, sin esperar el período de calma; «Recargar» vuelve a leer el vault, como al reiniciar el servidor |
 | Proyectos | `#/proyectos` | admin | Lista y alta de proyectos. Cada proyecto tiene las pestañas Ficha («Editar la ficha»), Módulos («Nuevo módulo»), Documentos («Registrar documento») e Historial (los commits de su carpeta) |
 | Documentos | `#/documentos` | admin | Lista por proyecto y módulo, y «Registrar documento»: arrastrar o elegir el archivo, ver el progreso del envío y cancelarlo mientras viaja. En cada documento, «Descargar» y «Nueva versión» |
-| Entradas | `#/entradas` | revisor | Buscar con texto o filtrar por proyecto, tipo y verificación. Cada entrada tiene las pestañas Contenido, Ficha, Enlaces e Historial, y los botones «Editar campos», «Editar secciones» y «Validar». En el historial, «Ver cambios» muestra el diff y, solo para el administrador, «Volver a esta versión» la restaura con un commit nuevo |
-| Propuestas | `#/propuestas` | revisor | Pendientes, aprobadas, rechazadas o todas. En cada una, la entrada afectada, el diff entre el contenido actual y el propuesto (en «Crear una entrada», la entrada que se crearía: tipo, título, campos y secciones; en «Eliminar la entrada», las entradas que la enlazan y quedarían con enlaces rotos; en «Archivar la entrada», el estado actual y el nuevo), y «Aprobar» o «Rechazar» con un comentario |
+| Entradas | `#/entradas` | revisor | Buscar con texto o filtrar por proyecto, tipo y verificación. Cada entrada tiene las pestañas Contenido, Ficha, Enlaces e Historial, y los botones «Editar campos», «Editar secciones», «Proponer un cambio» y «Validar». «Proponer un cambio» ofrece renombrar, mover a otro módulo del proyecto, archivar, eliminar, reemplazar el contenido u otro cambio, siempre con un motivo, y abre la propuesta creada (sobre proyectos, índices, usuarios y propuestas propone solo el administrador). En el historial, «Ver cambios» muestra el diff y, solo para el administrador, «Volver a esta versión» la restaura con un commit nuevo |
+| Propuestas | `#/propuestas` | revisor | Pendientes, aprobadas, rechazadas o todas: las de Claude Code y las hechas en el panel desde una entrada. En cada una, la entrada afectada, el diff entre el contenido actual y el propuesto (en «Crear una entrada», la entrada que se crearía: tipo, título, campos y secciones; en «Eliminar la entrada», las entradas que la enlazan y quedarían con enlaces rotos; en «Archivar la entrada», el estado actual y el nuevo), y «Aprobar» o «Rechazar» con un comentario |
 | Verificación | `#/verificacion` | revisor | La cola del conocimiento con `verificacion: pendiente`, con «Verificada» y «No verificable» |
 | Usuarios | `#/usuarios` | admin | Lista; alta, que muestra el token una sola vez con «Copiar» y «Ya lo guardé»; «Editar», «Renovar token» y «Revocar» |
 | Auditoría | `#/auditoria` | admin | La integridad de la cadena (la misma comprobación que `kb auditoria verificar`) y los registros de cada mes, de a 50, con filtros por usuario, operación, canal y resultado. El filtro «Referencia» busca un `request_id` en todos los meses (acepta el texto «Referencia: …» de un aviso tal como se copió). «Exportar» baja en JSONL lo que eligen los filtros; sin filtros, las líneas del archivo del mes tal cual, verificables por su huella. Cada registro muestra su canal y su referencia; `#/auditoria?referencia=<id>` abre la página con ese filtro |
@@ -107,12 +107,17 @@ Son del servicio, salvo la última (Usuarios); el panel adelanta algunas para av
 
 - **Sin autorrevisión** (ADR-007; ADR-015, decisión 7): en una propuesta propia, el panel muestra
   «Requiere otro revisor» en lugar de «Aprobar» y «Rechazar»: la revisa otro revisor o administrador
-  con su propio token. Mientras no haya otro revisor, renombrar, mover o eliminar se hace en Obsidian
-  y queda en el historial como edición manual.
+  con su propio token. Renombrar, mover, archivar, eliminar o reemplazar el contenido se propone desde
+  la entrada («Proponer un cambio»); si no hay otro revisor, se hace en Obsidian y queda en el
+  historial como edición manual.
 - **Cambios sensibles** (`contratos-mcp.md` §5): quitar más del 20 % del cuerpo de una nota (y al
   menos 200 caracteres), o editar una nota con `confidencialidad` distinta de `interna` o con una
   bandera de cumplimiento, responde «El cambio necesita una propuesta», también a un administrador,
-  con los motivos. Sin otro revisor, ese cambio se hace en Obsidian. Crear una nota así tampoco se
+  con los motivos y el botón «Proponer este cambio», que abre la propuesta con lo que se quiso guardar:
+  un cambio de secciones pasa a «Reemplazar el contenido» con la nota como hubiera quedado (el panel
+  aplica las secciones igual que el servidor), `estado: archivado` a «Archivar la entrada», y otro
+  campo a «Otro cambio» con los cambios escritos en el motivo. Aprobar «Otro cambio» no cambia
+  ninguna nota: quien la aprueba hace el cambio en Obsidian. Crear una nota así tampoco se
   publica: llega como propuesta «Crear una entrada», y al aprobarla el panel la escribe a nombre de
   quien la propuso y la enlaza en «Entrada». Una nota restringida que ya existe tampoco se verifica
   desde el panel (marcarla es una edición sobre contenido sensible): queda para Obsidian. Poner
@@ -125,8 +130,8 @@ Son del servicio, salvo la última (Usuarios); el panel adelanta algunas para av
 - **Campos**: «Editar campos» ofrece solo los que el servidor deja cambiar. Dejar vacío un campo de
   texto, número, fecha u opción lo quita de la nota; una lista vaciada queda como lista vacía. Al
   marcar `verificado`, el servidor escribe `verificado_por` y `fecha_verificacion`.
-- **Origen**: lo que crea el panel queda con `origen: humano`; lo que crea un agente por MCP, con
-  `origen: ia`.
+- **Origen**: lo que crea el panel queda con `origen: humano`, también una propuesta; lo que crea un
+  agente por MCP, con `origen: ia`.
 - **Proyectos**: el código tiene de 2 a 8 caracteres `[A-Z0-9]` y no se repite. Cada proyecto
   tiene **su propia carpeta** `Proyectos/<carpeta>/`, en minúsculas sin tilde, números y guiones:
   sale del nombre (recortada a 50 caracteres) o se indica (hasta 60), y no puede ser la de otro
@@ -185,7 +190,7 @@ Las listas de una query van separadas por comas (`tipo=fix,modulo`); `limit` y `
 | Proyectos y módulos | `GET /projects` · `POST /projects` → 201 · `GET /projects/:codigo` · `GET /projects/:codigo/modules` · `POST /projects/:codigo/modules` (`codigo`, `titulo`, `descripcion`) → 201 · `GET /projects/:codigo/history?since&autor&limit` (los commits de la carpeta del proyecto, sin diff) |
 | Documentos | `GET /documents?project&modulo&limit&cursor` · `POST /documents?project&fileName&modulo&titulo&resumen&version&fecha_documento` → 201 · `POST /documents/:id/versions?fileName&version&notas` · `GET /documents/:id` · `GET /documents/:id/archivo` (descarga como adjunto; `X-Kb-Integro: true` si el sha256 coincide con la ficha) |
 | Entradas | `GET /entries?project&tipo&modulo&estado&verificacion&actualizado_desde&limit&cursor` · `GET /entries/search?q&…` · `POST /entries` → 201 (el cuerpo de `create_entry`) · `GET /entries/:id?section` · `PATCH /entries/:id` `{ expected_version, operaciones[], motivo? }` · `GET /entries/:id/related?depth` · `GET /entries/:id/history?since&autor&limit&from&to` · `POST /entries/:id/restore` `{ commit, expected_version, motivo }` · `POST /entries/:id/validate` |
-| Propuestas | `GET /proposals?estado&project&limit&cursor` · `POST /proposals` → 201 (el cuerpo de `propose_change`) · `GET /proposals/:id` · `POST /proposals/:id/review` `{ decision, comentario }` |
+| Propuestas | `GET /proposals?estado&project&limit&cursor` · `POST /proposals` → 201 (el cuerpo de `propose_change`, sin `repositorio`; la propuesta de una persona queda con `origen: humano`) · `GET /proposals/:id` · `POST /proposals/:id/review` `{ decision, comentario }` |
 
 En una subida, el archivo viaja como cuerpo crudo (`Content-Type: application/octet-stream`) y el resto
 de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del resto de la API,
@@ -232,17 +237,18 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   abre, también con `allowedOrigins` configurado y en `::1`, y las direcciones anunciadas);
   `test/admin-api.test.ts` (12: cada grupo de rutas, la auditoría con `client: panel` y el mismo
   `request_id` de la respuesta, la búsqueda de una referencia sin mes y la exportación JSONL, subida cruda, 409, 413, 429, 404 en JSON, el revisor que revisa y
-  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (39: los módulos de
+  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (42: los módulos de
   `web/` cargados en Node, las rutas y el menú por rol, las reglas de los formularios, que la API
-  acepte lo que el panel envía, y el fin de la sesión por un 401 con sus borradores y el aviso del
-  vencimiento del propio token).
+  acepte lo que el panel envía, el fin de la sesión por un 401 con sus borradores y el aviso del
+  vencimiento del propio token, las propuestas desde una entrada y el reemplazo de secciones igual
+  que el servidor).
 
 ## 8. Limitaciones conocidas
 
-- La API acepta `POST /entries` y `POST /proposals`, pero el panel solo crea proyectos, módulos y
-  documentos: todavía no ofrece crear las demás entradas (fix, decisión, opción…) ni propuestas. Una
-  propuesta creada por la API queda con `origen: ia` aunque la cree una persona: el servicio lo fija
-  así para toda propuesta.
+- La API acepta `POST /entries`, pero el panel solo crea proyectos, módulos y documentos: todavía no
+  ofrece crear las demás entradas (fix, decisión, opción…).
+- Una propuesta «Otro cambio» no cambia ninguna nota al aprobarla: un cambio sensible de campos (por
+  ejemplo, `confidencialidad`) lo hace después, en Obsidian, quien la aprobó.
 - Dos módulos con el mismo título (posible por MCP con `allow_similar`) comparten la carpeta
   `Modulos/<slug>/`, con sus vistas y documentos.
 - La «Referencia» de un aviso de error es texto, no un enlace: para ver sus registros se copia al
@@ -294,6 +300,8 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 | 6 | En `PRB`, pestaña Módulos → «Nuevo módulo»: código `CXC`, título `Cuentas por Cobrar` | Se crea `MOD-PRB-CXC` |
 | 7 | Documentos → «Registrar documento»: un PDF, proyecto `PRB`, módulo «CXC · Cuentas por Cobrar» | Progreso del envío y el detalle del documento; «Descargar» baja el mismo archivo; «Nueva versión» con otro PDF sube la versión |
 | 8 | Entradas → buscar `Cuentas` → `MOD-PRB-CXC` → «Editar secciones», cambiar «Descripción» y guardar | Historial con dos versiones; «Ver cambios» muestra el diff; «Volver a esta versión» la restaura con un commit nuevo |
+| 8b | Entradas → el documento del paso 7 (`DOC-PRB-…`) → «Proponer un cambio» → «Renombrar», título «Manual de cobranzas» y un motivo → «Enviar la propuesta» | Abre la propuesta `PRP-PRB-…` con «Requiere otro revisor»; el documento sigue con su título |
+| 8c | En `MOD-PRB-CXC`, «Editar campos», «Estado» en `archivado` y «Guardar cambios»; en el aviso, «Proponer este cambio»; después, «Cancelar» | «El cambio necesita una propuesta» con el botón; el formulario abre con «Archivar la entrada» y «Estado actual: vigente»; «Cancelar» vuelve a la entrada sin crear ninguna propuesta |
 | 9 | Verificación → `MOD-PRB-CXC` → «Verificada» | Sale de la cola |
 | 10 | Usuarios → «Nuevo usuario»: usuario `otra`, nombre `Otra Persona`, email `otra@localhost`, rol `revisor`, marcar «Todos los proyectos»; «Copiar» el token y «Ya lo guardé» | El detalle del usuario; el token ya no se ve |
 | 11 | Crear una propuesta como `otra` (comando debajo de la tabla), abrirla en Propuestas, escribir un comentario y pulsar «Aprobar» | El panel pide confirmar («¿Aprobar la propuesta?»); al confirmar, queda «Aprobada» |
@@ -303,6 +311,7 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 | 13 | «Salir» y entrar con el token de `otra` | «Sesión iniciada como Otra Persona» y la página Propuestas, sin aviso de vencimiento; el menú tiene solo Entradas, Propuestas y Verificación; escribir `#/usuarios` al final de la dirección da «Página no encontrada» |
 | 14 | Abrir la propuesta del paso 12, comentar y «Aprobar» | Queda «Aprobada»: la revisó otra persona. En Entradas → `MOD-PRB-CXC` → Historial no hay «Volver a esta versión» |
 | 14b | En `MOD-PRB-CXC`, «Editar campos»: escribir `src/cxc/cobros.php` en «Rutas del código» y un motivo, sin guardar. En otra pestaña, entrar con el token de `prueba`, Usuarios → `otra` → «Renovar token» y copiar el token nuevo. En la primera pestaña, «Guardar cambios»; pegar el token nuevo e «Ingresar» | Al guardar, el login con «La sesión terminó»; al ingresar, vuelve a «Editar Cuentas por Cobrar» con la ruta y el motivo escritos; «Guardar cambios» → «Cambios guardados». Usar este token nuevo de `otra` en el resto de la prueba |
+| 14c | Como `otra`, abrir la propuesta «Renombrar» del paso 8b, comentar y «Aprobar» | Queda «Aprobada»; el documento se llama «Manual de cobranzas» |
 | 15 | «Salir» y entrar otra vez con el token de `prueba` | Inicio |
 | 16 | Usuarios → `otra` → «Revocar» | Queda revocado; su token ya no entra al panel |
 | 17 | Auditoría | El recuadro «Cadena de auditoría» dice «Íntegra»; hay registros de `otra`. Canal «Panel»: todas las líneas dicen «Panel». Pegar «Referencia: <la de la primera línea>» en «Referencia» y «Filtrar»: solo las líneas de esa referencia, el mes deshabilitado y «La referencia está en …». «Exportar» baja `auditoria-<referencia>.jsonl` con una línea por registro; «Quitar los filtros» ofrece «Exportar el mes (JSONL)» |

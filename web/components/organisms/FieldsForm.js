@@ -41,7 +41,7 @@ const controlId = (name) => `campo-${name}`;
  *   fields: EditableField[],
  *   draftKey: string,
  *   busy: boolean,
- *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
+ *   error: { title: string, detail?: string, problems?: string[], requestId?: string, action?: { label: string, onClick: () => void } } | null,
  *   onSubmit: (change: EntryChange) => void,
  *   onCancel: () => void,
  * }} props
@@ -155,7 +155,7 @@ export function FieldsForm({ fields, draftKey, busy, error, onSubmit, onCancel }
   return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     <p class="kb-muted">
-      Un campo vacío se quita de la nota. El título no se cambia aquí: renombrar es un cambio sensible, que con un solo administrador se hace en Obsidian.
+      Un campo vacío se quita de la nota. Renombrar la entrada, moverla a otro módulo o archivarla se hace con «Proponer un cambio»: lo aprueba otro revisor o administrador.
     </p>
     ${fields.map(control)}
     <fieldset class="kb-field kb-fieldset">

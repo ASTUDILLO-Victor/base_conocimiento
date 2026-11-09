@@ -14,15 +14,19 @@ import { EntryFacts } from '../components/organisms/EntryFacts.js';
 import { EntryLinks } from '../components/organisms/EntryLinks.js';
 import { FieldsForm, MAX_REASON } from '../components/organisms/FieldsForm.js';
 import { HistoryList } from '../components/organisms/HistoryList.js';
+import { ProposeForm } from '../components/organisms/ProposeForm.js';
 import { SectionForm } from '../components/organisms/SectionForm.js';
 import { ValidationReport } from '../components/organisms/ValidationReport.js';
 import { PAGE_TITLE, PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
-import { editableFields, editableSections, ENTRY_ID, isEditable, notEditedBecause, typeLabel } from '../core/entries.js';
+import { editableFields, editableSections, ENTRY_ID, isEditable, linkedId, notEditedBecause, projectCodeOf, typeLabel } from '../core/entries.js';
 import { ApiError } from '../core/errors.js';
 import { formatDateTime, shortSha } from '../core/format.js';
 import { html, useState } from '../core/html.js';
+import { PROJECT_CODE } from '../core/projects.js';
+import { allowedKinds, kindFor, NO_PROPOSAL, proposalBody, proposalFromChange } from '../core/proposals.js';
 import { hasRole } from '../core/roles.js';
+import { currentPath, navigateFrom, setLeaveGuard } from '../core/router.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useDraft } from '../hooks/useDraft.js';
@@ -40,7 +44,10 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {import('../core/types.js').Diff} Diff
  * @typedef {import('../components/organisms/FieldsForm.js').EntryChange} EntryChange
  * @typedef {import('../hooks/useSubmit.js').Failure} Failure
- * @typedef {'view' | 'fields' | 'sections'} Mode
+ * @typedef {import('../core/types.js').ModuleSummary} ModuleSummary
+ * @typedef {import('../core/types.js').ProposalCreated} ProposalCreated
+ * @typedef {import('../core/proposals.js').ProposalValues} ProposalValues
+ * @typedef {'view' | 'fields' | 'sections' | 'propose'} Mode
  */
 
 const BACK = { to: '/entradas', label: 'Entradas' };
@@ -64,13 +71,7 @@ function explain(error, failure) {
     };
   }
   if (error.code === 'SENSITIVE_CHANGE') {
-    return {
-      ...failure,
-      error: {
-        ...failure.error,
-        detail: 'Necesita una propuesta que apruebe otro revisor o administrador. Mientras no haya otro revisor, haga este cambio en Obsidian.',
-      },
-    };
+    return { ...failure, error: { ...failure.error, detail: 'Necesita una propuesta que apruebe otro revisor o administrador.' } };
   }
   return failure;
 }
@@ -92,9 +93,26 @@ function managedAt(entry, admin) {
 }
 
 /**
+ * What a proposal from the page is about: the entry as it was read.
+ * @param {EntryDetail} entry
+ * @returns {import('../core/proposals.js').ProposalTarget}
+ */
+function targetOf(entry) {
+  return {
+    id: entry.id,
+    version: entry.version,
+    title: String(entry.frontmatter['titulo'] ?? ''),
+    module: linkedId(entry.frontmatter['modulo']),
+    body: entry.body,
+  };
+}
+
+/**
  * One entry of the vault: its content, its fields, its links and its history. A reviewer or an
- * administrator can change its fields and its sections, check it against the rules and see what each
- * commit changed; only the administrator brings back an earlier version (the server refuses the rest).
+ * administrator can change its fields and its sections, propose what needs another reviewer (renaming,
+ * moving, archiving, deleting, replacing the body), check it against the rules and see what each commit
+ * changed; only the administrator brings back an earlier version (the server refuses the rest). A change
+ * the server refuses as sensitive becomes a proposal with what was typed.
  * @param {{ params: Record<string, string> }} props
  */
 export function EntryDetailPage({ params }) {
@@ -116,8 +134,14 @@ export function EntryDetailPage({ params }) {
   const [restoring, setRestoring] = useState(/** @type {CommitInfo | null} */ (null));
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState('');
+  // The last change sent: if the server asks for a proposal, the proposal starts from it.
+  const [lastChange, setLastChange] = useState(/** @type {EntryChange | null} */ (null));
+  const [proposalStart, setProposalStart] = useState(/** @type {ProposalValues} */ (NO_PROPOSAL));
   const focusLater = useFocusLater();
   const data = entry.data;
+  const projectCode = data ? projectCodeOf(data.frontmatter) : undefined;
+  /** @type {import('../hooks/useApi.js').ApiState<ModuleSummary[]>} */
+  const modules = useApi(mode === 'propose' && projectCode && PROJECT_CODE.test(projectCode) ? `/projects/${projectCode}/modules` : null);
 
   const refresh = () => {
     entry.reload();
@@ -140,6 +164,7 @@ export function EntryDetailPage({ params }) {
 
   const save = useSubmit(async (/** @type {EntryChange} */ change) => {
     if (!data) return;
+    setLastChange(change);
     if (change.operaciones.length) {
       const result = /** @type {EntryUpdate} */ (
         await api.patch(path, { expected_version: data.version, operaciones: change.operaciones, ...(change.motivo ? { motivo: change.motivo } : {}) })
@@ -154,6 +179,28 @@ export function EntryDetailPage({ params }) {
       showToast({ kind: 'ok', title: 'No había cambios que guardar' });
     }
     backToView();
+  }, explain);
+
+  /** Opens the form to propose a change, empty or starting from a change that needed one. @param {ProposalValues} start */
+  const openProposal = (start) => {
+    save.clear();
+    propose.clear();
+    setProposalStart(start);
+    changeMode('propose');
+  };
+  const cancelProposal = () => {
+    propose.clear();
+    entry.reload();
+    backToView();
+  };
+  const propose = useSubmit(async (/** @type {ProposalValues} */ values) => {
+    if (!data) return;
+    const from = currentPath();
+    const result = /** @type {ProposalCreated} */ (await api.post('/proposals', proposalBody(values, targetOf(data))));
+    showToast({ kind: 'ok', title: `Propuesta ${result.id} creada`, detail: result.aviso ?? 'La aprueba o la rechaza otro revisor o administrador.' });
+    // What was typed is in the proposal now: going to it does not ask before leaving the form.
+    setLeaveGuard(null);
+    navigateFrom(from, `/propuestas/${result.id}`);
   }, explain);
 
   const validate = useAction(async () => {
@@ -215,6 +262,19 @@ export function EntryDetailPage({ params }) {
   const shown = data && !editable ? 'view' : mode;
   const sections = data && !data.truncated ? editableSections(data.body) : [];
   const elsewhere = data ? managedAt(data, admin) : undefined;
+  const kinds = data && editable ? allowedKinds(data.frontmatter, session?.user.role ?? '', data.truncated) : [];
+  const target = data ? targetOf(data) : undefined;
+  // A change the server refused as sensitive: «Proponer este cambio» opens the proposal with it.
+  const suggested = save.failure && lastChange ? kindFor(save.failure.suggestion, lastChange.operaciones) : undefined;
+  const proposable = suggested && kinds.includes(suggested) ? suggested : suggested && kinds.includes('otro') ? 'otro' : undefined;
+  const saveError = save.failure
+    ? {
+        ...save.failure.error,
+        ...(proposable && data && lastChange
+          ? { action: { label: 'Proponer este cambio', onClick: () => openProposal(proposalFromChange(proposable, lastChange, data.body)) } }
+          : {}),
+      }
+    : null;
 
   let content = entry.loading && !data ? html`<${Spinner} label="Cargando la entrada" />` : null;
   // The version names the drafts: one typed over another version would undo what changed since.
@@ -224,7 +284,7 @@ export function EntryDetailPage({ params }) {
       fields=${editableFields(type, data.frontmatter)}
       draftKey=${`${draftKey}#campos`}
       busy=${save.busy}
-      error=${save.failure?.error ?? null}
+      error=${saveError}
       onSubmit=${save.submit}
       onCancel=${cancel}
     />`;
@@ -234,11 +294,28 @@ export function EntryDetailPage({ params }) {
           sections=${sections}
           draftKey=${`${draftKey}#secciones`}
           busy=${save.busy}
-          error=${save.failure?.error ?? null}
+          error=${saveError}
           onSubmit=${save.submit}
           onCancel=${cancel}
         />`
       : html`<${EmptyState} title="Esta nota no tiene secciones que se puedan editar aquí."><${Button} variant="secondary" onClick=${cancel}>Volver<//><//>`;
+  } else if (data && target && shown === 'propose') {
+    content = kinds.length
+      ? html`<${ProposeForm}
+          kinds=${kinds}
+          initial=${proposalStart}
+          target=${target}
+          state=${data.frontmatter['estado']}
+          incoming=${data.links.in}
+          modules=${modules.data ?? undefined}
+          draftKey=${`${draftKey}#propuesta`}
+          busy=${propose.busy}
+          error=${propose.failure?.error ?? null}
+          serverFields=${propose.failure?.fields}
+          onSubmit=${propose.submit}
+          onCancel=${cancelProposal}
+        />`
+      : html`<${EmptyState} title="Sobre esta nota no se proponen cambios desde aquí."><${Button} variant="secondary" onClick=${cancelProposal}>Volver<//><//>`;
   } else if (data) {
     let panel = html`<${EntryBody} body=${data.body} truncated=${data.truncated} />`;
     if (tab === 'ficha') panel = html`<${EntryFacts} frontmatter=${data.frontmatter} path=${data.ruta} />`;
@@ -266,10 +343,12 @@ export function EntryDetailPage({ params }) {
       ? html`${elsewhere ? html`<${Link} to=${elsewhere.to} variant="secondary">${elsewhere.label}<//>` : null}
           ${editable ? html`<${Button} variant="secondary" onClick=${() => changeMode('fields')}>Editar campos<//>` : null}
           ${editable && sections.length ? html`<${Button} variant="secondary" onClick=${() => changeMode('sections')}>Editar secciones<//>` : null}
+          ${kinds.length ? html`<${Button} variant="secondary" onClick=${() => openProposal(NO_PROPOSAL)}>Proponer un cambio<//>` : null}
           <${Button} variant="secondary" busy=${validate.busy} onClick=${validate.run}>Validar<//>`
       : null;
 
-  return html`<${PageTemplate} title=${shown === 'view' ? title : `Editar ${title}`} back=${BACK} actions=${actions}>
+  const heading = shown === 'view' ? title : shown === 'propose' ? `Proponer un cambio en ${title}` : `Editar ${title}`;
+  return html`<${PageTemplate} title=${heading} back=${BACK} actions=${actions}>
     ${entry.error ? html`<${ErrorBanner} ...${entry.error} onRetry=${entry.reload} />` : null}
     ${content}
     <${ConfirmDialog}

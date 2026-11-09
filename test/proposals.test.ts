@@ -444,3 +444,11 @@ test('si la entrada cambió después de la propuesta, aprobarla da VERSION_CONFL
   const rejected = await fx.service.review(reviewer, { id: proposal.id, decision: 'rechazar', comentario: 'La nota cambió; hacer una propuesta nueva.' });
   assert.equal(rejected.estado, 'rechazada');
 });
+
+test('una propuesta de una persona queda con origen humano; la de un agente, ia', async () => {
+  const agent = actor('dev1', 'contribuidor', 'all', true);
+  const byPerson = await fx.service.propose(dev, { project: 'ERP', tipo_cambio: 'otro', motivo: 'Unificar los nombres desde el panel.' });
+  const byAgent = await fx.service.propose(agent, { project: 'ERP', tipo_cambio: 'otro', motivo: 'Unificar los nombres desde Claude Code.' });
+  assert.equal((await fx.service.get(dev, { id: byPerson.id })).frontmatter['origen'], 'humano');
+  assert.equal((await fx.service.get(dev, { id: byAgent.id })).frontmatter['origen'], 'ia');
+});

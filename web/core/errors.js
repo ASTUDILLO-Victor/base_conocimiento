@@ -30,13 +30,15 @@ export class ApiError extends Error {
    * @param {string} message
    * @param {unknown} [details]
    * @param {string} [requestId]
+   * @param {string} [suggestion] What the server suggests doing instead (`sugerencia`), such as `proponer_mover`.
    */
-  constructor(status, code, message, details, requestId) {
+  constructor(status, code, message, details, requestId, suggestion) {
     super(message);
     this.status = status;
     this.code = code;
     this.details = details;
     this.requestId = requestId;
+    this.suggestion = suggestion;
   }
 }
 
