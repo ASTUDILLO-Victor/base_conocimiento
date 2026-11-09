@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+/**
+ * The colors of the panel (web/styles/tokens.css), read as the browser reads them: the light theme in
+ * the first `:root`, the dark one overriding it under `prefers-color-scheme: dark`.
+ */
+async function themes(): Promise<{ light: Map<string, string>; dark: Map<string, string> }> {
+  const css = (await readFile(new URL('../web/styles/tokens.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const blocks = [...css.matchAll(/:root\s*\{([^}]*)\}/g)].map((block) => block[1] ?? '');
+  assert.equal(blocks.length, 2, 'tokens.css lleva un :root claro y otro oscuro');
+  const read = (block: string) => new Map([...block.matchAll(/--kb-([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1] ?? '', (m[2] ?? '').trim()]));
+  const light = read(blocks[0] ?? '');
+  return { light, dark: new Map([...light, ...read(blocks[1] ?? '')]) };
+}
+
+/** WCAG 2.x relative luminance of a #rrggbb color. */
+function luminance(hex: string): number {
+  const [r, g, b] = (hex.slice(1).match(/../g) ?? []).map((part) => {
+    const c = Number.parseInt(part, 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+}
+
+function contrast(a: string, b: string): number {
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
+}
+
+/** Text on the backgrounds it is put on: 4.5:1 (WCAG 1.4.3). */
+const TEXT: Array<[string, string]> = [
+  ['text', 'bg'],
+  ['text', 'surface'],
+  ['text', 'sunken'],
+  ['text', 'accent-soft'],
+  ['muted', 'bg'],
+  ['muted', 'surface'],
+  ['muted', 'sunken'],
+  // ink-subtle never goes on surface-sunken: there it stays at 4.47:1 in the light theme.
+  ['subtle', 'bg'],
+  ['subtle', 'surface'],
+  ['accent', 'bg'],
+  ['accent', 'surface'],
+  ['accent', 'accent-soft'],
+  ['accent-hover', 'surface'],
+  ['accent-text', 'accent'],
+  ['accent-text', 'accent-hover'],
+  ['cyan-ink', 'surface'],
+  ['danger', 'surface'],
+  ['danger', 'danger-soft'],
+  ['ok', 'surface'],
+  ['ok', 'ok-soft'],
+  ['warn', 'surface'],
+  ['warn', 'warn-soft'],
+  ['on-navy', 'navy-900'],
+  ['on-navy', 'navy-800'],
+  ['on-navy', 'nav-active'],
+  ['on-navy-muted', 'navy-900'],
+  ['on-navy-muted', 'navy-800'],
+];
+
+/**
+ * What shows where a control is, against what surrounds it: 3:1 (WCAG 1.4.11). Fields go on cards:
+ * against the page, line-control stays at 2.91:1 in the light theme.
+ */
+const NON_TEXT: Array<[string, string]> = [
+  ['control-border', 'surface'],
+  ['focus', 'bg'],
+  ['focus', 'surface'],
+  ['cyan', 'navy-900'],
+  ['cyan', 'nav-active'],
+];
+
+test('los colores del panel: cada texto llega a 4,5:1 y cada borde de control a 3:1, en tema claro y oscuro', async () => {
+  const failures: string[] = [];
+  for (const [name, theme] of Object.entries(await themes())) {
+    for (const [pairs, minimum] of [
+      [TEXT, 4.5],
+      [NON_TEXT, 3],
+    ] as const) {
+      for (const [front, back] of pairs) {
+        const [a, b] = [theme.get(front), theme.get(back)];
+        assert.match(a ?? '', /^#[0-9a-f]{6}$/, `${name}: --kb-${front} no es un color #rrggbb`);
+        assert.match(b ?? '', /^#[0-9a-f]{6}$/, `${name}: --kb-${back} no es un color #rrggbb`);
+        const ratio = contrast(a ?? '', b ?? '');
+        if (ratio < minimum) failures.push(`${name}: --kb-${front} sobre --kb-${back} da ${ratio.toFixed(2)}:1 (mínimo ${minimum}:1)`);
+      }
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+test('el tema oscuro solo cambia colores que el claro ya define', async () => {
+  const css = (await readFile(new URL('../web/styles/tokens.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const [light = '', dark = ''] = [...css.matchAll(/:root\s*\{([^}]*)\}/g)].map((block) => block[1] ?? '');
+  const names = (block: string) => [...block.matchAll(/--kb-([a-z0-9-]+):/g)].map((m) => m[1]);
+  const lightNames = new Set(names(light));
+  assert.deepEqual(
+    names(dark).filter((name) => !lightNames.has(name)),
+    [],
+  );
+});

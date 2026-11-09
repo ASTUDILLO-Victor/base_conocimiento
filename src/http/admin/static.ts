@@ -13,7 +13,7 @@ const VENDOR = ['preact', 'htm'];
 
 /**
  * Only the panel's own files run: no inline script but the import map, admitted by its hash, and no
- * inline styles, frames, plugins or requests to other origins.
+ * inline styles, frames, plugins or requests to other origins. The font is the panel's own file too.
  */
 export function panelCsp(html = ''): string {
   const importMap = IMPORT_MAP.exec(html)?.[1];
@@ -22,6 +22,7 @@ export function panelCsp(html = ''): string {
     "default-src 'none'",
     `script-src ${scripts}`,
     "style-src 'self'",
+    "font-src 'self'",
     "img-src 'self' data:",
     "connect-src 'self'",
     "base-uri 'none'",

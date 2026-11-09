@@ -1,3 +1,15 @@
+/*
+ * Plus Jakarta Sans 5.3.0 (Latin subset, variable weight), from @fontsource-variable/plus-jakarta-sans,
+ * under the SIL Open Font License 1.1 (fonts/OFL.txt). Served by the panel itself: no request leaves it.
+ */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../fonts/plus-jakarta-sans-latin-wght.woff2") format("woff2");
+}
+
 *,
 *::before,
 *::after {
@@ -15,11 +27,15 @@ body {
   color: var(--kb-text);
   font-family: var(--kb-font);
   font-size: var(--kb-size-md);
-  line-height: 1.5;
+  line-height: var(--kb-leading-md);
 }
 
 a {
   color: var(--kb-accent);
+}
+
+a:hover {
+  color: var(--kb-accent-hover);
 }
 
 code {

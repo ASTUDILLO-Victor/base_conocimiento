@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -105,6 +105,8 @@ before(async () => {
   );
   await writeFile(path.join(webDir, 'app.js'), 'export {};\n');
   await writeFile(path.join(webDir, '.env'), 'SECRETO=1\n');
+  await mkdir(path.join(webDir, 'fonts'));
+  await copyFile(new URL('../web/fonts/plus-jakarta-sans-latin-wght.woff2', import.meta.url), path.join(webDir, 'fonts', 'plus-jakarta-sans-latin-wght.woff2'));
   const config = configWith();
   const app = createHttpApp(fx.service, users, config, { webDir });
   panel = await open(listenPanel(app, config));
@@ -413,8 +415,12 @@ test('las páginas del panel: CSP con el hash del import map, nada fuera de web/
   const csp = page.headers.get('content-security-policy') ?? '';
   assert.match(csp, new RegExp(`script-src 'self' 'sha256-${hash.replace(/[+/=]/g, '\\$&')}'`));
   assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /font-src 'self'(;|$)/);
   assert.match(csp, /frame-ancestors 'none'/);
   assert.equal(page.headers.get('x-frame-options'), 'DENY');
+
+  const font = await call('GET', '/admin/fonts/plus-jakarta-sans-latin-wght.woff2', { token: null });
+  assert.deepEqual([font.status, font.headers.get('content-type'), font.raw.subarray(0, 4).toString('latin1')], [200, 'font/woff2', 'wOF2']);
 
   const script = await call('GET', '/admin/app.js', { token: null });
   assert.deepEqual([script.status, script.headers.get('x-content-type-options')], [200, 'nosniff']);

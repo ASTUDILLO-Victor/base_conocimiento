@@ -213,7 +213,7 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   actor del panel es una persona (`client: panel`, `agent: false`).
 - **Navegador**: la validación de `Host` y de `Origin` del servidor vale también para el panel.
 - **Cabeceras de `/admin/*`**: `Content-Security-Policy: default-src 'none'; script-src 'self'
-  'sha256-<hash del import map>'; style-src 'self'; img-src 'self' data:; connect-src 'self';
+  'sha256-<hash del import map>'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self';
   base-uri 'none'; form-action 'self'; frame-ancestors 'none'` (la página lleva el hash; los demás
   archivos, la misma política sin él), `X-Frame-Options: DENY` y `Cache-Control: no-cache`. Las
   respuestas llevan `X-Content-Type-Options: nosniff` y `Referrer-Policy: no-referrer`, y las de la
@@ -225,7 +225,8 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   nunca en el almacenamiento del navegador ni en la auditoría. El token propio renovado pasa a ser
   el de la sesión y queda en el `sessionStorage` de la pestaña.
 - **Archivos servidos**: `web/` sin archivos ocultos, más Preact y htm desde `node_modules`, y nada
-  fuera de esas carpetas.
+  fuera de esas carpetas. La fuente (Plus Jakarta Sans) también es un archivo de `web/fonts/`: el
+  panel no hace pedidos a otros sitios.
 
 ## 7. Código y pruebas
 
@@ -234,7 +235,7 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
 | `src/http/app.ts` | La aplicación HTTP: `/healthz`, `/mcp` y, si el panel está encendido, `/api/admin` y `/admin`; el listener propio del panel y las direcciones que anuncia `kb serve` |
 | `src/http/auth.ts`, `middleware.ts`, `errors.ts` | Token y actor por canal, revisores y administradores en el panel (`requirePanelAccess`); límites, cabeceras, listener del panel y contexto de solicitud; errores de la API con su estado HTTP |
 | `src/http/admin/` | `router.ts` (una ruta por caso de uso), `schemas.ts` (zod de cuerpos y queries) y `static.ts` (páginas, CSP y Preact y htm desde `node_modules`) |
-| `web/` | El frontend, sin build: `index.html` con el import map, `app.js` (sesión y marco), `routes.js` (la tabla de rutas con el rol de cada una, que también arma el menú del rol y dice dónde empieza su sesión), `core/` (`html.js` es el único que importa Preact y htm; `api.js`, `router.js`, `errors.js`, `roles.js` (los roles en el orden del servidor), `session.js` (el fin de la sesión por un 401 y el aviso del vencimiento del propio token) y las reglas de cada tema), `hooks/` (`useDraft` conserva lo escrito en un formulario si la sesión termina), `components/` (átomos, moléculas, organismos y plantillas: reciben datos por props y no llaman a la API), `pages/` (los contenedores: con `app.js`, lo único que pide datos o cambios a la API, con `core/api.js` o con los hooks `useApi`, `useUpload` y `useSession`) y `styles/` |
+| `web/` | El frontend, sin build: `index.html` con el import map, `app.js` (sesión y marco), `routes.js` (la tabla de rutas con el rol de cada una, que también arma el menú del rol y dice dónde empieza su sesión), `core/` (`html.js` es el único que importa Preact y htm; `api.js`, `router.js`, `errors.js`, `roles.js` (los roles en el orden del servidor), `session.js` (el fin de la sesión por un 401 y el aviso del vencimiento del propio token) y las reglas de cada tema), `hooks/` (`useDraft` conserva lo escrito en un formulario si la sesión termina), `components/` (átomos, moléculas, organismos y plantillas: reciben datos por props y no llaman a la API), `pages/` (los contenedores: con `app.js`, lo único que pide datos o cambios a la API, con `core/api.js` o con los hooks `useApi`, `useUpload` y `useSession`), `styles/` (`tokens.css` lleva los colores, la tipografía y los espacios del sistema de diseño de Viamatica) y `fonts/` (Plus Jakarta Sans, con su licencia OFL) |
 
 - El frontend se escribe en JavaScript con `// @ts-check` y JSDoc; `npm run typecheck` lo revisa con
   `tsconfig.web.json`.
@@ -249,7 +250,10 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   `web/` cargados en Node, las rutas y el menú por rol, las reglas de los formularios, que la API
   acepte lo que el panel envía, el fin de la sesión por un 401 con sus borradores y el aviso del
   vencimiento del propio token, las propuestas desde una entrada, el reemplazo de secciones igual
-  que el servidor y las entradas nuevas de cada tipo, también la propuesta de una sensible).
+  que el servidor y las entradas nuevas de cada tipo, también la propuesta de una sensible);
+  `test/web-tokens.test.ts` (2: con los colores de `styles/tokens.css`, cada texto llega a 4,5:1
+  sobre su fondo y cada borde de control a 3:1, en tema claro y oscuro; el oscuro solo cambia
+  colores del claro).
 
 ## 8. Limitaciones conocidas
 
