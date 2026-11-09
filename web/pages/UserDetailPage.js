@@ -29,7 +29,6 @@ import { useUserFormData } from '../hooks/useUserFormData.js';
  * @typedef {import('../core/users.js').UserValues} UserValues
  */
 
-const BACK = { to: '/usuarios', label: 'Usuarios' };
 const LEAVE = 'El token nuevo se muestra una sola vez: si sale ahora, se pierde y hay que renovarlo otra vez. ¿Salir de todos modos?';
 
 /**
@@ -121,7 +120,7 @@ export function UserDetailPage({ params }) {
   };
 
   if (!known) {
-    return html`<${PageTemplate} title="Usuario" back=${BACK}>
+    return html`<${PageTemplate} title="Usuario">
       <${EmptyState} title="No existe ese usuario."><${Link} to="/usuarios">Volver a Usuarios<//><//>
     <//>`;
   }
@@ -170,7 +169,7 @@ export function UserDetailPage({ params }) {
           ${self ? null : html`<${Button} variant="danger" onClick=${() => setDialog('revoke')}>Revocar<//>`}`
       : null;
 
-  return html`<${PageTemplate} title=${data ? (mode === 'edit' ? `Editar a ${data.name}` : data.name) : name} back=${BACK} actions=${actions}>
+  return html`<${PageTemplate} title=${data ? (mode === 'edit' ? `Editar a ${data.name}` : data.name) : name} actions=${actions}>
     ${user.error ? html`<${ErrorBanner} ...${user.error} onRetry=${user.reload} />` : null}
     ${content}
     ${

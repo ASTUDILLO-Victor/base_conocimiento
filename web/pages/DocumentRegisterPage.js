@@ -22,7 +22,6 @@ import { useUpload } from '../hooks/useUpload.js';
  * @typedef {import('../core/documents.js').DocumentValues} DocumentValues
  */
 
-const BACK = { to: '/documentos', label: 'Documentos' };
 /** Asked before leaving while a file is on its way: leaving cancels it. */
 export const LEAVE_UPLOAD = 'El archivo se está enviando: si sale ahora, el envío se cancela. ¿Salir de todos modos?';
 /** Asked when the whole file is out: leaving no longer stops it, it only hides the result. */
@@ -84,7 +83,7 @@ export function DocumentRegisterPage({ params }) {
       onAbort=${abort}
     />`;
   }
-  return html`<${PageTemplate} title="Registrar documento" back=${BACK}>
+  return html`<${PageTemplate} title="Registrar documento">
     ${modules.error ? html`<${ErrorBanner} ...${modules.error} onRetry=${modules.reload} />` : null}
     ${content}
   <//>`;

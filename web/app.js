@@ -18,7 +18,7 @@ import { savedToken, signIn, signOut, useSession } from './hooks/useSession.js';
 import { dismissToast, useToasts } from './hooks/useToast.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { NotFoundPage } from './pages/NotFoundPage.js';
-import { homeFor, navGroups, resolveRoute, returnFor } from './routes.js';
+import { breadcrumbsFor, homeFor, navGroups, resolveRoute, returnFor } from './routes.js';
 
 /** How often the side navigation asks again what waits in Propuestas and Verificación, as Inicio does. */
 const COUNTS_REFRESH_MS = 60_000;
@@ -142,6 +142,7 @@ function App() {
   // Keyed by the address: going to another user starts a fresh page, without the previous one's data or token.
   return html`<${AppShell}
       groups=${navGroups(role)}
+      crumbs=${breadcrumbsFor(path, role)}
       counts=${admin ? navCounts(status.data) : {}}
       current=${path}
       userName=${session.user.name}

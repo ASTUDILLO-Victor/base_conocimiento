@@ -22,7 +22,6 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {import('../components/organisms/ReviewForm.js').Decision} Decision
  */
 
-const BACK = { to: '/propuestas', label: 'Propuestas' };
 const STALE =
   'La entrada cambió desde que se hizo la propuesta: aprobarla fallaría, porque se aprobaría un cambio sobre una versión que nadie revisó. Rechácela y pida una nueva.';
 
@@ -68,7 +67,7 @@ export function ProposalDetailPage({ params }) {
   }, [decided, data]);
 
   if (!known) {
-    return html`<${PageTemplate} title="Propuesta" back=${BACK}>
+    return html`<${PageTemplate} title="Propuesta">
       <${EmptyState} title="No existe esa propuesta."><${Link} to="/propuestas">Volver a Propuestas<//><//>
     <//>`;
   }
@@ -114,7 +113,7 @@ export function ProposalDetailPage({ params }) {
   } else if (approving) {
     effect = `Se aplica el cambio («${changeLabel(kind)}») sobre ${entryId || 'la entrada'} en el mismo commit, con su comentario.`;
   }
-  return html`<${PageTemplate} title=${data ? String(data.frontmatter['titulo'] ?? id) : id} back=${BACK}>
+  return html`<${PageTemplate} title=${data ? String(data.frontmatter['titulo'] ?? id) : id}>
     ${proposal.error ? html`<${ErrorBanner} ...${proposal.error} onRetry=${proposal.reload} />` : null}
     ${content}
     <${ConfirmDialog}

@@ -30,7 +30,6 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {import('../hooks/useSubmit.js').Failure} Failure
  */
 
-const BACK = { to: '/entradas', label: 'Entradas' };
 const DRAFT = 'entrada-nueva';
 
 /**
@@ -162,7 +161,7 @@ export function EntryCreatePage({ params }) {
     />`;
   }
 
-  return html`<${PageTemplate} title="Nueva entrada" back=${BACK}>
+  return html`<${PageTemplate} title="Nueva entrada">
     ${modules.error ? html`<${ErrorBanner} ...${modules.error} onRetry=${modules.reload} />` : null}
     ${propose.failure ? html`<${ErrorBanner} ...${propose.failure.error} />` : null}
     ${content}

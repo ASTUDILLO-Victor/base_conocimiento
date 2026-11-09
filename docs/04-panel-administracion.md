@@ -96,7 +96,8 @@ El marco sigue el sistema de diseño de Viamatica: la barra lateral marina agrup
 Usuarios, Auditoría y Salud), con quien inició la sesión y «Salir» al pie. Al administrador le
 muestra, junto a Propuestas y Verificación, cuántas esperan (de `/status`, cada minuto y al cambiar
 de página). La barra superior busca en las entradas: lleva a `#/entradas?q=<texto>`, que el revisor
-también usa.
+también usa. Cada página lleva arriba sus migas (Inicio › Gestión › Proyectos › ERP), que salen de la
+tabla de rutas: la última es la página misma, sin enlace, y las demás llevan a las páginas de las que cuelga.
 
 Un error muestra un título por código (`web/core/errors.js`), el mensaje del servidor como detalle,
 los problemas que listó el servicio y la «Referencia»: el `request_id` de la solicitud, que figura en
@@ -253,9 +254,9 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   abre, también con `allowedOrigins` configurado y en `::1`, y las direcciones anunciadas);
   `test/admin-api.test.ts` (13: cada grupo de rutas, la auditoría con `client: panel` y el mismo
   `request_id` de la respuesta, la búsqueda de una referencia sin mes y la exportación JSONL, `POST /entries` con estado, subida cruda, 409, 413, 429, 404 en JSON, el revisor que revisa y
-  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (47: los módulos de
+  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (48: los módulos de
   `web/` cargados en Node, las rutas y el menú por rol con sus grupos, el buscador y los contadores
-  del marco, los estados con punto y texto, las reglas de los formularios, que la API
+  del marco, las migas, los estados con punto y texto, las reglas de los formularios, que la API
   acepte lo que el panel envía, el fin de la sesión por un 401 con sus borradores y el aviso del
   vencimiento del propio token, las propuestas desde una entrada, el reemplazo de secciones igual
   que el servidor y las entradas nuevas de cada tipo, también la propuesta de una sensible);
@@ -316,7 +317,7 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 | 2 | Abrir `http://127.0.0.1:18788/admin/`, pegar `kb_falso` e «Ingresar» | «La sesión no es válida o venció» |
 | 3 | Pegar el token de `prueba` e «Ingresar» | «Sesión iniciada como Administrador de prueba» e Inicio con sus seis indicadores; arriba, «Su token vence hoy.» con «Renovar el token», que abre `prueba` en Usuarios; en Inicio, «Avisos del servidor» y, en «Trabajo pendiente», `prueba` entre los tokens por vencer |
 | 3b | En el Bloc de notas, agregar una línea al final de `$humo\vault\INDEX.md` y guardar; en Inicio, «Actualizar» y después «Sincronizar» | `INDEX.md` aparece en «Archivos sin confirmar» (pasados unos 20 segundos sin cambios, el período de calma, el servidor la confirma solo: si ya no figura, repetir más rápido); «Sincronizar» → «Ediciones confirmadas» y sale de la lista |
-| 4 | Proyectos → «Nuevo proyecto»: código `PRB`, nombre `proyecto-prueba` y una descripción de al menos 10 caracteres | Antes de crear, la pista de «Carpeta en el vault (opcional)» propone `proyecto-prueba`; después, la ficha de `PRY-PRB` |
+| 4 | Proyectos → «Nuevo proyecto»: código `PRB`, nombre `proyecto-prueba` y una descripción de al menos 10 caracteres | Antes de crear, la pista de «Carpeta en el vault (opcional)» propone `proyecto-prueba`; después, la ficha de `PRY-PRB`, con las migas «Inicio › Gestión › Proyectos › PRB» |
 | 5 | Otro proyecto, con código `PRC` y el mismo nombre | Rechazado: «Carpeta en el vault (opcional)» avisa «Esa carpeta ya es de PRB: elija otra.» |
 | 6 | En `PRB`, pestaña Módulos → «Nuevo módulo»: código `CXC`, título `Cuentas por Cobrar` | Se crea `MOD-PRB-CXC` |
 | 7 | Documentos → «Registrar documento»: un PDF, proyecto `PRB`, módulo «CXC · Cuentas por Cobrar» | Progreso del envío y el detalle del documento; «Descargar» baja el mismo archivo; «Nueva versión» con otro PDF sube la versión |

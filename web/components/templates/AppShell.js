@@ -8,9 +8,11 @@ import { Link } from '../atoms/Link.js';
 /**
  * The frame of every page behind the session: the navy side navigation with its groups, what waits in
  * each section and who is signed in at its foot; the top bar with the search of entries; a notice
- * under it when there is one (the token of the session about to expire), and the page.
+ * under it when there is one (the token of the session about to expire), and the page with its trail
+ * on top (the last part is the page itself, without a link).
  * @param {{
  *   groups: Array<{ group?: string, items: import('../../routes.js').NavItem[] }>,
+ *   crumbs?: Array<{ label: string, to?: string }>,
  *   counts?: Record<string, { value: number, text: string }>,
  *   current: string,
  *   userName: string,
@@ -22,7 +24,7 @@ import { Link } from '../atoms/Link.js';
  *   children: import('preact').ComponentChildren,
  * }} props
  */
-export function AppShell({ groups, counts = {}, current, userName, userId, roleName, notice, onSearch, onSignOut, children }) {
+export function AppShell({ groups, crumbs = [], counts = {}, current, userName, userId, roleName, notice, onSearch, onSignOut, children }) {
   const [text, setText] = useState('');
   const page = current.split('?')[0] ?? current;
   const isCurrent = (/** @type {string} */ path) => (path === '/' ? page === '/' : page === path || page.startsWith(`${path}/`));
@@ -92,6 +94,27 @@ export function AppShell({ groups, counts = {}, current, userName, userId, roleN
           </div>`
         : null
     }
-    <main class="kb-shell__main">${children}</main>
+    <main class="kb-shell__main">
+      ${
+        crumbs.length
+          ? html`<nav class="kb-crumbs" aria-label="Migas">
+              <ol>
+                ${crumbs.map(
+                  (crumb, index) => html`<li key=${`${index}-${crumb.label}`}>
+                    ${
+                      index === crumbs.length - 1
+                        ? html`<span aria-current="page">${crumb.label}</span>`
+                        : crumb.to
+                          ? html`<a href=${`#${crumb.to}`}>${crumb.label}</a>`
+                          : html`<span>${crumb.label}</span>`
+                    }
+                  </li>`,
+                )}
+              </ol>
+            </nav>`
+          : null
+      }
+      ${children}
+    </main>
   </div>`;
 }

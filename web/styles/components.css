@@ -328,8 +328,48 @@
   max-width: 72rem;
 }
 
-.kb-page__back {
-  margin: 0 0 var(--kb-space-2);
+/* The trail of the page: Inicio › Gestión › Proyectos, the page itself last and without a link. */
+.kb-crumbs {
+  margin-bottom: var(--kb-space-2);
+}
+
+.kb-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--kb-size-caption);
+  gap: var(--kb-space-1) var(--kb-space-2);
+  line-height: var(--kb-leading-caption);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kb-crumbs li {
+  align-items: center;
+  color: var(--kb-subtle);
+  display: inline-flex;
+  gap: var(--kb-space-2);
+}
+
+/* The separator is drawn, not read: its alternative text is empty. */
+.kb-crumbs li + li::before {
+  content: "›" / "";
+}
+
+.kb-crumbs a {
+  color: var(--kb-muted);
+  text-decoration: none;
+}
+
+.kb-crumbs a:hover {
+  color: var(--kb-accent);
+  text-decoration: underline;
+}
+
+.kb-crumbs [aria-current="page"] {
+  color: var(--kb-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .kb-page__header {
@@ -339,6 +379,16 @@
   gap: var(--kb-space-3) var(--kb-space-4);
   justify-content: space-between;
   margin-bottom: var(--kb-space-6);
+}
+
+.kb-page__heading {
+  display: grid;
+  gap: var(--kb-space-1);
+}
+
+.kb-page__description {
+  color: var(--kb-muted);
+  margin: 0;
 }
 
 .kb-heading {

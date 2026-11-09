@@ -21,7 +21,6 @@ import { useApi } from '../hooks/useApi.js';
  * @typedef {import('../core/types.js').ProjectHistory} ProjectHistory
  */
 
-const BACK = { to: '/proyectos', label: 'Proyectos' };
 const TABS = [
   { key: 'ficha', label: 'Ficha' },
   { key: 'modulos', label: 'Módulos' },
@@ -52,7 +51,7 @@ export function ProjectDetailPage({ params }) {
   const history = useApi(known && tab === 'historial' ? `${path}/history?limit=${HISTORY_SIZE}` : null);
 
   if (!known) {
-    return html`<${PageTemplate} title="Proyecto" back=${BACK}>
+    return html`<${PageTemplate} title="Proyecto">
       <${EmptyState} title="No existe ese proyecto."><${Link} to="/proyectos">Volver a Proyectos<//><//>
     <//>`;
   }
@@ -96,7 +95,7 @@ export function ProjectDetailPage({ params }) {
   }
 
   const actions = data ? html`<${Link} to=${`/entradas/${data.ficha.id}?editar=campos`} variant="secondary">Editar la ficha<//>` : null;
-  return html`<${PageTemplate} title=${data ? `${data.ficha.titulo} (${code})` : code} back=${BACK} actions=${actions}>
+  return html`<${PageTemplate} title=${data ? `${data.ficha.titulo} (${code})` : code} actions=${actions}>
     ${overview.error ? html`<${ErrorBanner} ...${overview.error} onRetry=${overview.reload} />` : null}
     ${
       data

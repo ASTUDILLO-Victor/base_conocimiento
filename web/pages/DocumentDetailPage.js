@@ -27,8 +27,6 @@ import { LEAVE_SAVING, LEAVE_UPLOAD } from './DocumentRegisterPage.js';
  * @typedef {import('../core/documents.js').VersionValues} VersionValues
  */
 
-const BACK = { to: '/documentos', label: 'Documentos' };
-
 /**
  * One document: what describes it, its original file to download (the download is audited) and a new
  * version that replaces the file. The summary and the other fields are edited on its entry.
@@ -78,7 +76,7 @@ export function DocumentDetailPage({ params }) {
   };
 
   if (!known) {
-    return html`<${PageTemplate} title="Documento" back=${BACK}>
+    return html`<${PageTemplate} title="Documento">
       <${EmptyState} title="No existe ese documento."><${Link} to="/documentos">Volver a Documentos<//><//>
     <//>`;
   }
@@ -112,7 +110,7 @@ export function DocumentDetailPage({ params }) {
           <${Link} to=${`/entradas/${id}`} variant="secondary">Editar la ficha<//>`
       : null;
   const title = data ? String(data.frontmatter['titulo'] ?? id) : id;
-  return html`<${PageTemplate} title=${mode === 'version' ? `Nueva versión de ${title}` : title} back=${BACK} actions=${actions}>
+  return html`<${PageTemplate} title=${mode === 'version' ? `Nueva versión de ${title}` : title} actions=${actions}>
     ${doc.error ? html`<${ErrorBanner} ...${doc.error} onRetry=${doc.reload} />` : null}
     ${content}
   <//>`;

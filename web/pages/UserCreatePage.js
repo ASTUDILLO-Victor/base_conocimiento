@@ -19,7 +19,6 @@ import { useUserFormData } from '../hooks/useUserFormData.js';
  * @typedef {import('../hooks/useSubmit.js').Failure} Failure
  */
 
-const BACK = { to: '/usuarios', label: 'Usuarios' };
 const LEAVE = 'El token del usuario nuevo se muestra una sola vez: si sale ahora, se pierde y hay que renovarlo. ¿Salir de todos modos?';
 
 /** An active user with the same name: the problem is the name, and the user can be opened instead. @param {unknown} error @param {Failure} failure */
@@ -71,5 +70,5 @@ export function UserCreatePage() {
   } else if (form.error) {
     content = html`<${ErrorBanner} ...${form.error} onRetry=${form.retry} />`;
   }
-  return html`<${PageTemplate} title="Nuevo usuario" back=${BACK}>${content}<//>`;
+  return html`<${PageTemplate} title="Nuevo usuario">${content}<//>`;
 }

@@ -50,7 +50,6 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {'view' | 'fields' | 'sections' | 'propose'} Mode
  */
 
-const BACK = { to: '/entradas', label: 'Entradas' };
 const HISTORY_SIZE = 30;
 const TABS = [
   { key: 'contenido', label: 'Contenido' },
@@ -249,7 +248,7 @@ export function EntryDetailPage({ params }) {
   };
 
   if (!known) {
-    return html`<${PageTemplate} title="Entrada" back=${BACK}>
+    return html`<${PageTemplate} title="Entrada">
       <${EmptyState} title="No existe esa entrada."><${Link} to="/entradas">Volver a Entradas<//><//>
     <//>`;
   }
@@ -348,7 +347,7 @@ export function EntryDetailPage({ params }) {
       : null;
 
   const heading = shown === 'view' ? title : shown === 'propose' ? `Proponer un cambio en ${title}` : `Editar ${title}`;
-  return html`<${PageTemplate} title=${heading} back=${BACK} actions=${actions}>
+  return html`<${PageTemplate} title=${heading} actions=${actions}>
     ${entry.error ? html`<${ErrorBanner} ...${entry.error} onRetry=${entry.reload} />` : null}
     ${content}
     <${ConfirmDialog}

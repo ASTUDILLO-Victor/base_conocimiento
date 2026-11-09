@@ -25,7 +25,7 @@ import { VerificationPage } from './pages/VerificationPage.js';
  * @typedef {(props: { params: Record<string, string> }) => any} Page
  * @typedef {import('./core/roles.js').Role} Role
  * @typedef {import('./components/atoms/Icon.js').IconName} IconName
- * @typedef {{ pattern: string, label?: string, group?: string, icon?: IconName, page: Page, role: Role }} Route
+ * @typedef {{ pattern: string, label?: string, group?: string, icon?: IconName, crumb?: string, page: Page, role: Role }} Route
  * @typedef {{ path: string, label: string, group?: string, icon?: IconName }} NavItem
  */
 
@@ -34,27 +34,28 @@ import { VerificationPage } from './pages/VerificationPage.js';
  * and Verificación (ADR-018); the rest is the administrator's. Those with a label appear in the side
  * navigation, in this order, under their group (Inicio goes alone, on top). The first pattern that
  * matches wins: `/usuarios/nuevo` goes before `/usuarios/:user`, and the form does not accept «nuevo» as
- * a user name; `/entradas/nueva` goes before `/entradas/:id` (no entry ID is «nueva»).
+ * a user name; `/entradas/nueva` goes before `/entradas/:id` (no entry ID is «nueva»). `crumb` names a page
+ * without a label in the trail of the page header: a text, or `:param` for the value of that parameter.
  * @type {Route[]}
  */
 export const ROUTES = [
   { pattern: '/', label: 'Inicio', icon: 'inicio', page: DashboardPage, role: 'admin' },
   { pattern: '/proyectos', label: 'Proyectos', group: 'Gestión', icon: 'proyectos', page: ProjectsPage, role: 'admin' },
-  { pattern: '/proyectos/nuevo', page: ProjectCreatePage, role: 'admin' },
-  { pattern: '/proyectos/:codigo', page: ProjectDetailPage, role: 'admin' },
-  { pattern: '/proyectos/:codigo/modulos/nuevo', page: ModuleCreatePage, role: 'admin' },
+  { pattern: '/proyectos/nuevo', crumb: 'Nuevo proyecto', page: ProjectCreatePage, role: 'admin' },
+  { pattern: '/proyectos/:codigo', crumb: ':codigo', page: ProjectDetailPage, role: 'admin' },
+  { pattern: '/proyectos/:codigo/modulos/nuevo', crumb: 'Nuevo módulo', page: ModuleCreatePage, role: 'admin' },
   { pattern: '/documentos', label: 'Documentos', group: 'Gestión', icon: 'documentos', page: DocumentsPage, role: 'admin' },
-  { pattern: '/documentos/nuevo', page: DocumentRegisterPage, role: 'admin' },
-  { pattern: '/documentos/:id', page: DocumentDetailPage, role: 'admin' },
+  { pattern: '/documentos/nuevo', crumb: 'Registrar documento', page: DocumentRegisterPage, role: 'admin' },
+  { pattern: '/documentos/:id', crumb: ':id', page: DocumentDetailPage, role: 'admin' },
   { pattern: '/entradas', label: 'Entradas', group: 'Gestión', icon: 'entradas', page: EntriesPage, role: 'revisor' },
-  { pattern: '/entradas/nueva', page: EntryCreatePage, role: 'revisor' },
-  { pattern: '/entradas/:id', page: EntryDetailPage, role: 'revisor' },
+  { pattern: '/entradas/nueva', crumb: 'Nueva entrada', page: EntryCreatePage, role: 'revisor' },
+  { pattern: '/entradas/:id', crumb: ':id', page: EntryDetailPage, role: 'revisor' },
   { pattern: '/propuestas', label: 'Propuestas', group: 'Revisión', icon: 'propuestas', page: ProposalsPage, role: 'revisor' },
-  { pattern: '/propuestas/:id', page: ProposalDetailPage, role: 'revisor' },
+  { pattern: '/propuestas/:id', crumb: ':id', page: ProposalDetailPage, role: 'revisor' },
   { pattern: '/verificacion', label: 'Verificación', group: 'Revisión', icon: 'verificacion', page: VerificationPage, role: 'revisor' },
   { pattern: '/usuarios', label: 'Usuarios', group: 'Sistema', icon: 'usuarios', page: UsersPage, role: 'admin' },
-  { pattern: '/usuarios/nuevo', page: UserCreatePage, role: 'admin' },
-  { pattern: '/usuarios/:user', page: UserDetailPage, role: 'admin' },
+  { pattern: '/usuarios/nuevo', crumb: 'Nuevo usuario', page: UserCreatePage, role: 'admin' },
+  { pattern: '/usuarios/:user', crumb: ':user', page: UserDetailPage, role: 'admin' },
   { pattern: '/auditoria', label: 'Auditoría', group: 'Sistema', icon: 'auditoria', page: AuditPage, role: 'admin' },
   { pattern: '/salud', label: 'Salud', group: 'Sistema', icon: 'salud', page: HealthPage, role: 'admin' },
 ];
@@ -85,6 +86,34 @@ export function navGroups(role) {
     else groups.push({ group: item.group, items: [item] });
   }
   return groups;
+}
+
+/**
+ * The trail of the page at `path` for a role: Inicio (when the role reaches it), the group, the section
+ * and each page under it down to this one, which goes last and without a link. Each part of the address
+ * adds its route: a section its label, a page of one item its parameter (the code, the ID, the user), a
+ * form its name. Inicio has no trail, nor has an address the role does not reach.
+ * @param {string} path
+ * @param {string} role
+ * @returns {Array<{ label: string, to?: string }>}
+ */
+export function breadcrumbsFor(path, role) {
+  const page = path.split('?')[0] ?? path;
+  if (page === '/' || !resolveRoute(page, role)) return [];
+  const segments = page.split('/').filter(Boolean);
+  /** @type {Array<{ label: string, to?: string }>} */
+  const trail = resolveRoute('/', role) ? [{ label: 'Inicio', to: '/' }] : [];
+  segments.forEach((_, index) => {
+    const prefix = `/${segments.slice(0, index + 1).join('/')}`;
+    const route = ROUTES.find((candidate) => match(candidate.pattern, prefix));
+    const name = route?.label ?? route?.crumb;
+    if (!route || !name) return;
+    if (index === 0 && route.group) trail.push({ label: route.group });
+    const label = name.startsWith(':') ? (match(route.pattern, prefix)?.[name.slice(1)] ?? name) : name;
+    trail.push({ label, to: prefix });
+  });
+  const current = trail.at(-1);
+  return current ? [...trail.slice(0, -1), { label: current.label }] : trail;
 }
 
 /**

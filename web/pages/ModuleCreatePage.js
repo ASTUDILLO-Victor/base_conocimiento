@@ -44,7 +44,6 @@ export function explainFor(project) {
 export function ModuleCreatePage({ params }) {
   const project = params['codigo'] ?? '';
   const known = PROJECT_CODE.test(project);
-  const back = { to: `/proyectos/${project}`, label: project || 'Proyecto' };
   /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
   const config = useApi(known ? '/config' : null);
   const create = useSubmit(async (/** @type {ModuleValues} */ values) => {
@@ -55,11 +54,11 @@ export function ModuleCreatePage({ params }) {
   }, explainFor(project));
 
   if (!known) {
-    return html`<${PageTemplate} title="Nuevo módulo" back=${{ to: '/proyectos', label: 'Proyectos' }}>
+    return html`<${PageTemplate} title="Nuevo módulo">
       <${EmptyState} title="No existe ese proyecto."><${Link} to="/proyectos">Volver a Proyectos<//><//>
     <//>`;
   }
-  return html`<${PageTemplate} title=${`Nuevo módulo de ${project}`} back=${back}>
+  return html`<${PageTemplate} title=${`Nuevo módulo de ${project}`}>
     <${ModuleForm}
       project=${project}
       initial=${moduleValues()}

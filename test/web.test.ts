@@ -319,6 +319,33 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
   assert.equal(openingView(remembered, undefined), remembered);
 });
 
+test('las migas de cada página salen de la tabla de rutas: Inicio si el rol lo alcanza, el grupo, la sección y la página, la última sin enlace', async () => {
+  const { breadcrumbsFor } = await webModule<{ breadcrumbsFor(path: string, role: string): Array<{ label: string; to?: string }> }>('routes.js');
+  assert.deepEqual(breadcrumbsFor('/proyectos', 'admin'), [{ label: 'Inicio', to: '/' }, { label: 'Gestión' }, { label: 'Proyectos' }]);
+  assert.deepEqual(breadcrumbsFor('/proyectos/ERP/modulos/nuevo', 'admin'), [
+    { label: 'Inicio', to: '/' },
+    { label: 'Gestión' },
+    { label: 'Proyectos', to: '/proyectos' },
+    { label: 'ERP', to: '/proyectos/ERP' },
+    { label: 'Nuevo módulo' },
+  ]);
+  assert.deepEqual(breadcrumbsFor('/usuarios/nuevo', 'admin'), [
+    { label: 'Inicio', to: '/' },
+    { label: 'Sistema' },
+    { label: 'Usuarios', to: '/usuarios' },
+    { label: 'Nuevo usuario' },
+  ]);
+  assert.deepEqual(
+    breadcrumbsFor('/entradas/MOD-ERP-CXC?editar=campos', 'revisor'),
+    [{ label: 'Gestión' }, { label: 'Entradas', to: '/entradas' }, { label: 'MOD-ERP-CXC' }],
+    'el revisor no alcanza Inicio, y la query no es parte de la miga',
+  );
+  assert.deepEqual(breadcrumbsFor('/', 'admin'), [], 'Inicio no lleva migas');
+  assert.deepEqual(breadcrumbsFor('/?recarga=1', 'admin'), [], 'tampoco con una query');
+  assert.deepEqual(breadcrumbsFor('/usuarios', 'revisor'), [], 'una página que el rol no alcanza tampoco');
+  assert.deepEqual(breadcrumbsFor('/no-existe', 'admin'), []);
+});
+
 /** A node of htm/preact as the components return it, without rendering it. */
 interface VNode {
   type: unknown;

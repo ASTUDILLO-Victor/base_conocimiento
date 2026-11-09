@@ -15,8 +15,6 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {import('../hooks/useSubmit.js').Failure} Failure
  */
 
-const BACK = { to: '/proyectos', label: 'Proyectos' };
-
 /**
  * The server names the field of a repeated code or folder (`details.problemas`); the title says which.
  * @param {unknown} error
@@ -36,7 +34,7 @@ export function ProjectCreatePage() {
     showToast({ kind: 'ok', title: 'Proyecto creado', detail: `${result.id}, commit ${shortSha(result.commit)}` });
     navigateFrom(from, `/proyectos/${body.codigo}`);
   }, explain);
-  return html`<${PageTemplate} title="Nuevo proyecto" back=${BACK}>
+  return html`<${PageTemplate} title="Nuevo proyecto">
     <${ProjectForm}
       initial=${projectValues()}
       draftKey="proyecto-nuevo"
