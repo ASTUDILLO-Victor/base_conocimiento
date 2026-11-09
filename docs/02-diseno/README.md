@@ -55,9 +55,18 @@ fecha: 2026-10-28
 | 6 | Confirmar que este requerimiento reemplaza al spec previo ("no reemplazar Engram") | propuesto: sí (ADR-011) |
 | 7 | Revisores (personas reales) | **resuelta** (2026-11-05): revisa el administrador; un segundo revisor entra al panel con su propio token cuando haga falta (ADR-018) |
 
-## 4. Avance (2026-11-06)
+## 4. Avance (2026-11-09)
 
 **Hecho en esta máquina, que hace de servidor**:
+- Panel (Fase K, 2026-11-09): «Nueva entrada» crea fix, funcionalidad, decisión, conocimiento,
+  arquitectura, opción y opción nueva con el estado que declara la persona, y una entrada restringida
+  se propone; «Proponer un cambio» renombra, mueve, archiva, elimina o reemplaza el contenido por
+  propuesta, y un cambio sensible ofrece «Proponer este cambio» con lo que se quiso guardar; una
+  propuesta de una persona queda con `origen: humano`. La auditoría se filtra por canal y por
+  referencia (en todos los meses) y se exporta en JSONL; Inicio muestra los avisos del servidor, los
+  tokens por vencer y los archivos sin confirmar, y se actualiza solo; una sesión que vence conserva
+  lo escrito y vuelve a la misma página, y el panel avisa cuando vence el propio token. Pendientes de
+  verificación cuenta solo lo verificable (sin usuarios, propuestas ni índices).
 - Gobierno (Fase J, 2026-11-06): nombres de usuario reservados; una lista de proyectos vacía es
   ningún proyecto y cada código debe existir; el token vence a lo sumo en un año y cada respuesta MCP
   dice cuántos días le quedan (`expira_en_dias`, `aviso_token`); revisar y verificar son actos de una
@@ -82,16 +91,17 @@ fecha: 2026-10-28
 - Calidad: `npm run check` = tipado estricto de `src/`, `test/`, `scripts/` y `web/`, Biome y las
   pruebas automáticas (dominio, servicio con git real, HTTP de punta a punta, la CLI como proceso y
   el panel: su API y los módulos de `web/`).
-- Vault `BaseConocimiento/` con `PRY-ERP`, `IDX-ERP`, 3 módulos, 3 documentos PDF y una opción de
-  prueba; configuración del servidor en `kb-servidor/`.
+- Vault `BaseConocimiento/` con los proyectos ERP, ASM, FIDU, BVG y CASAV, sus índices, los
+  módulos y documentos del ERP y lo que registran los compañeros desde el 2026-11-04; configuración
+  del servidor en `kb-servidor/`.
 - Documentos: `kb doc registrar` / `kb doc actualizar`, por proyecto o por módulo (ADR-010).
 
 **Hoja de ruta (aprobada el 2026-10-29; inventario de lo que faltaba, el 2026-11-04)**: correcciones
 (A), casos de uso compartidos (B), identidad de la CLI (C), calidad y documentación (D), el panel de
 administración (F, ADR-015, con su prueba de humo en un vault de prueba), correcciones para los
-desarrolladores (G, ADR-016 y ADR-017), robustez del servidor (H), respaldo (I) y gobierno (J,
-ADR-018), hechas. Siguen el panel (K: nueva entrada y nueva propuesta desde el panel, auditoría
-exportable) y la migración y el retiro de Engram (L). En paralelo: pruebas reales y despliegue.
+desarrolladores (G, ADR-016 y ADR-017), robustez del servidor (H), respaldo (I), gobierno (J,
+ADR-018) y el panel (K: nueva entrada y propuestas desde el panel, auditoría por referencia y
+exportable), hechas. Sigue la migración y el retiro de Engram (L). En paralelo: despliegue.
 
 **Decisión del usuario (2026-10-28)**: las fichas de módulos y opciones **no se generan desde el
 código**; las crean los desarrolladores por MCP a medida que trabajan (base orgánica).
@@ -110,10 +120,12 @@ cualquier `.md` modificado; desde el commit `60593d3` de `kb-mcp` ignora `_Siste
 carga del vault. La línea se conserva.
 
 **Pendiente**:
-- Prueba real del flujo orgánico con un compañero (pruebas 5 y 6 de la guía): necesita la autorización
-  de TI para abrir el puerto, o que el compañero use esta máquina con su token.
+- Pruebas reales: desde el 2026-11-04 los compañeros registran módulos y fixes en ASM, FIDU y BVG
+  contra esta máquina por HTTPS, con el nombre en su `hosts`, y un segundo revisor ya revisa en el
+  panel. Falta que TI cree el registro DNS y autorice el puerto.
 - `kb migrate engram`: migración de prueba con conciliación, desde el respaldo cifrado (Engram y
   `docs-knowledge`).
 - Despliegue en el servidor real y retiro de Engram (Fase 5), con aprobación explícita.
-- Probar el panel con el servidor real ([`../04-panel-administracion.md`](../04-panel-administracion.md)
-  §9.2) cuando el administrador lo encienda en `kb-servidor/`: escribe en el vault real.
+- El panel se usa con el servidor real desde el 2026-11-04 (verificar y revisar); la prueba guiada de
+  [`../04-panel-administracion.md`](../04-panel-administracion.md) §9.2 escribe en el vault real y se
+  hace con la aprobación del administrador.

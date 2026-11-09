@@ -300,7 +300,8 @@ Cuidados:
 - **Un revisor también entra al panel** (ADR-018): un usuario con rol `revisor` (Usuarios → «Nuevo
   usuario», o `kb usuarios crear … --rol revisor`) pega su token en la misma pantalla y ve solo
   Entradas, Propuestas y Verificación. Puede aprobar o rechazar las propuestas de los demás, marcar
-  como verificado y editar campos y secciones; no ve Usuarios, Auditoría ni Salud, y no restaura
+  como verificado, editar campos y secciones, proponer cambios y crear entradas; no ve Usuarios,
+  Auditoría ni Salud, y no restaura
   versiones. Por MCP, su Claude Code no revisa ni verifica: eso lo hace la persona, aquí.
 
 ### 7.5 Salir y apagarlo
