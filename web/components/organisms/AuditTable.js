@@ -1,4 +1,5 @@
 // @ts-check
+import { channelLabel } from '../../core/audit.js';
 import { formatTimestamp, shortSha } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { Badge } from '../atoms/Badge.js';
@@ -6,14 +7,6 @@ import { EntryRef } from '../atoms/EntryRef.js';
 import { DataTable } from './DataTable.js';
 
 /** @typedef {import('../../core/types.js').AuditRecord} AuditRecord */
-
-/** Where each request came from (`client` in the audit trail). */
-const CHANNELS = { http: 'MCP', stdio: 'MCP local', cli: 'CLI', scheduler: 'Servidor', panel: 'Panel' };
-
-/** @param {string | undefined} client */
-function channelLabel(client) {
-  return client ? (CHANNELS[/** @type {keyof typeof CHANNELS} */ (client)] ?? client) : '—';
-}
 
 /** @type {Array<import('./DataTable.js').Column<AuditRecord>>} */
 const COLUMNS = [

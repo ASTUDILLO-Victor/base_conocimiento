@@ -84,7 +84,7 @@ Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb s
 | Propuestas | `#/propuestas` | revisor | Pendientes, aprobadas, rechazadas o todas. En cada una, la entrada afectada, el diff entre el contenido actual y el propuesto (en «Crear una entrada», la entrada que se crearía: tipo, título, campos y secciones; en «Eliminar la entrada», las entradas que la enlazan y quedarían con enlaces rotos; en «Archivar la entrada», el estado actual y el nuevo), y «Aprobar» o «Rechazar» con un comentario |
 | Verificación | `#/verificacion` | revisor | La cola del conocimiento con `verificacion: pendiente`, con «Verificada» y «No verificable» |
 | Usuarios | `#/usuarios` | admin | Lista; alta, que muestra el token una sola vez con «Copiar» y «Ya lo guardé»; «Editar», «Renovar token» y «Revocar» |
-| Auditoría | `#/auditoria` | admin | La integridad de la cadena (la misma comprobación que `kb auditoria verificar`) y los registros de cada mes, de a 50, con filtros por usuario, operación y resultado. Cada registro muestra su canal y su referencia (`request_id`) |
+| Auditoría | `#/auditoria` | admin | La integridad de la cadena (la misma comprobación que `kb auditoria verificar`) y los registros de cada mes, de a 50, con filtros por usuario, operación, canal y resultado. El filtro «Referencia» busca un `request_id` en todos los meses (acepta el texto «Referencia: …» de un aviso tal como se copió). «Exportar» baja en JSONL lo que eligen los filtros; sin filtros, las líneas del archivo del mes tal cual, verificables por su huella. Cada registro muestra su canal y su referencia; `#/auditoria?referencia=<id>` abre la página con ese filtro |
 | Salud | `#/salud` | admin | El mismo informe que `kb validar`: problemas, avisos y trabajo pendiente |
 
 El menú muestra solo las secciones del rol de la sesión (`web/routes.js` lleva el rol de cada
@@ -94,7 +94,9 @@ servicio rechaza con 403 cualquier operación del administrador que pida un revi
 Un error muestra un título por código (`web/core/errors.js`), el mensaje del servidor como detalle,
 los problemas que listó el servicio y la «Referencia»: el `request_id` de la solicitud, que figura en
 la columna «Referencia» de la Auditoría cuando la solicitud llegó al servicio (un rechazo por el
-esquema de la API no se registra).
+esquema de la API no se registra). Pegada en el filtro «Referencia», la Auditoría trae todas las líneas
+de esa solicitud, de cualquier mes: «Sincronizar», por ejemplo, deja la suya y las de las ediciones
+manuales que confirmó.
 
 Si el administrador sale de la página mientras se crea un proyecto o un módulo, el aviso de lo creado
 aparece igual, pero el panel no lo lleva de vuelta a lo creado.
@@ -178,7 +180,7 @@ Las listas de una query van separadas por comas (`tipo=fix,modulo`); `limit` y `
 | Recurso | Rutas |
 |---|---|
 | Sesión y vault | `GET /me` · `GET /config` (límites, formatos, roles, tipos, secciones) · `GET /status` (con `problemas`, `avisos`, `tokens_por_vencer` y `archivos_sin_commit`) · `GET /health` (el informe de `kb validar`) · `POST /vault/sync` · `POST /vault/reload` |
-| Auditoría | `GET /audit/verify` · `GET /audit/months` · `GET /audit/events?month=AAAA-MM&user&tool&result&limit&cursor` |
+| Auditoría | `GET /audit/verify` · `GET /audit/months` · `GET /audit/events?month=AAAA-MM&user&tool&result&client&request_id&limit&cursor` (sin `month`, busca la `request_id` en todos los meses y trae `meses`, los meses donde está; sin ninguno de los dos, 400) · `GET /audit/export?month&user&tool&result&client&request_id` (lo mismo sin páginas, como adjunto `application/x-ndjson`, de la línea más antigua a la más nueva: `auditoria-AAAA-MM.jsonl`, `auditoria-AAAA-MM-filtrada.jsonl` o `auditoria-<referencia>.jsonl`; cada exportación queda en la auditoría como `exportar_auditoria`) |
 | Usuarios | `GET /users` · `POST /users` → 201 `{ usuario, token }` · `GET /users/:user` · `PATCH /users/:user` (`nombre`, `email`, `rol`, `proyectos`, `vence`) · `POST /users/:user/renew` `{ dias }` → `{ usuario, token }` · `DELETE /users/:user` (revoca; la ficha `USR-` queda archivada) |
 | Proyectos y módulos | `GET /projects` · `POST /projects` → 201 · `GET /projects/:codigo` · `GET /projects/:codigo/modules` · `POST /projects/:codigo/modules` (`codigo`, `titulo`, `descripcion`) → 201 · `GET /projects/:codigo/history?since&autor&limit` (los commits de la carpeta del proyecto, sin diff) |
 | Documentos | `GET /documents?project&modulo&limit&cursor` · `POST /documents?project&fileName&modulo&titulo&resumen&version&fecha_documento` → 201 · `POST /documents/:id/versions?fileName&version&notas` · `GET /documents/:id` · `GET /documents/:id/archivo` (descarga como adjunto; `X-Kb-Integro: true` si el sha256 coincide con la ficha) |
@@ -228,8 +230,8 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
 - Pruebas: `test/panel.test.ts` (7: listener propio, acceso para administradores y revisores con 403
   a los demás roles y a las rutas del administrador, TLS fuera de loopback, los nombres con que se
   abre, también con `allowedOrigins` configurado y en `::1`, y las direcciones anunciadas);
-  `test/admin-api.test.ts` (11: cada grupo de rutas, la auditoría con `client: panel` y el mismo
-  `request_id` de la respuesta, subida cruda, 409, 413, 429, 404 en JSON, el revisor que revisa y
+  `test/admin-api.test.ts` (12: cada grupo de rutas, la auditoría con `client: panel` y el mismo
+  `request_id` de la respuesta, la búsqueda de una referencia sin mes y la exportación JSONL, subida cruda, 409, 413, 429, 404 en JSON, el revisor que revisa y
   verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (39: los módulos de
   `web/` cargados en Node, las rutas y el menú por rol, las reglas de los formularios, que la API
   acepte lo que el panel envía, y el fin de la sesión por un 401 con sus borradores y el aviso del
@@ -243,6 +245,10 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   así para toda propuesta.
 - Dos módulos con el mismo título (posible por MCP con `allow_similar`) comparten la carpeta
   `Modulos/<slug>/`, con sus vistas y documentos.
+- La «Referencia» de un aviso de error es texto, no un enlace: para ver sus registros se copia al
+  filtro «Referencia» de la Auditoría, que solo ve el administrador.
+- La exportación arma el archivo en la memoria del servidor (lee el mes entero, como la tabla): sirve
+  para la auditoría de un mes, no para archivos de cientos de megabytes.
 
 ## 9. Prueba de humo
 
@@ -299,7 +305,7 @@ Debe mostrar `[kb] MCP escuchando en http://127.0.0.1:18787/mcp` y
 | 14b | En `MOD-PRB-CXC`, «Editar campos»: escribir `src/cxc/cobros.php` en «Rutas del código» y un motivo, sin guardar. En otra pestaña, entrar con el token de `prueba`, Usuarios → `otra` → «Renovar token» y copiar el token nuevo. En la primera pestaña, «Guardar cambios»; pegar el token nuevo e «Ingresar» | Al guardar, el login con «La sesión terminó»; al ingresar, vuelve a «Editar Cuentas por Cobrar» con la ruta y el motivo escritos; «Guardar cambios» → «Cambios guardados». Usar este token nuevo de `otra` en el resto de la prueba |
 | 15 | «Salir» y entrar otra vez con el token de `prueba` | Inicio |
 | 16 | Usuarios → `otra` → «Revocar» | Queda revocado; su token ya no entra al panel |
-| 17 | Auditoría | El recuadro «Cadena de auditoría» dice «Íntegra»; los registros del mes muestran el canal «Panel» y su referencia, también los de `otra` |
+| 17 | Auditoría | El recuadro «Cadena de auditoría» dice «Íntegra»; hay registros de `otra`. Canal «Panel»: todas las líneas dicen «Panel». Pegar «Referencia: <la de la primera línea>» en «Referencia» y «Filtrar»: solo las líneas de esa referencia, el mes deshabilitado y «La referencia está en …». «Exportar» baja `auditoria-<referencia>.jsonl` con una línea por registro; «Quitar los filtros» ofrece «Exportar el mes (JSONL)» |
 | 18 | Salud | Sin problemas; en el trabajo pendiente, lo que espera verificación |
 | 19 | «Salir» | Pide el token |
 | 20 | Entrar otra vez, cerrar la pestaña y abrir el panel en una pestaña nueva | Pide el token otra vez |

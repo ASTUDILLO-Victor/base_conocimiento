@@ -24,6 +24,10 @@ export interface AuditFilter {
   user?: string;
   tool?: string;
   result?: 'ok' | 'error';
+  /** The channel (`client`): http, stdio, cli, scheduler, panel. */
+  client?: string;
+  /** Every line one request left: the operation and what it set off (a sync and the manual edits it found). */
+  request_id?: string;
   offset?: number;
   limit?: number;
 }
@@ -66,6 +70,17 @@ function parseRecord(line: string): AuditRecord | undefined {
 function anchorOf(line: string): AuditRecord | undefined {
   const record = parseRecord(line);
   return record && typeof record.hash === 'string' && HASH.test(record.hash) ? record : undefined;
+}
+
+/** Each filter with a value must equal the record's own: the trail is searched by exact value. */
+function matches(record: AuditRecord, filter: AuditFilter): boolean {
+  return (
+    (!filter.user || record.user === filter.user) &&
+    (!filter.tool || record.tool === filter.tool) &&
+    (!filter.result || record.result === filter.result) &&
+    (!filter.client || record.client === filter.client) &&
+    (!filter.request_id || record.request_id === filter.request_id)
+  );
 }
 
 /** The end of the file as the next append needs it: the hash to chain from, and whether the last line lacks its newline. */
@@ -188,9 +203,9 @@ export class AuditLog {
   }
 
   /**
-   * The records of one month, newest first, filtered by user, tool and result, one page at a time. A
-   * line that cannot be read is left out, so the rest of the month can still be read; verify() reports
-   * that the chain breaks there.
+   * The records of one month, newest first, filtered by user, tool, result, channel and request, one
+   * page at a time. A line that cannot be read is left out, so the rest of the month can still be read;
+   * verify() reports that the chain breaks there.
    */
   async read(month: string, filter: AuditFilter = {}): Promise<{ total: number; records: AuditRecord[] }> {
     if (!MONTH.test(month)) throw new Error(`Mes inválido: ${month}; use AAAA-MM`);
@@ -204,10 +219,7 @@ export class AuditLog {
       .map(parseRecord)
       .filter((record) => record !== undefined)
       .reverse()
-      .filter(
-        (record) =>
-          (!filter.user || record.user === filter.user) && (!filter.tool || record.tool === filter.tool) && (!filter.result || record.result === filter.result),
-      );
+      .filter((record) => matches(record, filter));
     const offset = filter.offset ?? 0;
     return { total: records.length, records: records.slice(offset, offset + (filter.limit ?? 50)) };
   }

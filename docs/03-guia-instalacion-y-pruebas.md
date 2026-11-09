@@ -283,7 +283,7 @@ El comando no muestra nada: el token queda copiado, listo para pegar con `Ctrl +
 | Aprobar o rechazar lo que propuso un desarrollador | Propuestas |
 | Marcar como verificado lo que registraron los agentes | Verificación |
 | Crear el usuario de un compañero, renovar o revocar un token | Usuarios |
-| Ver quién hizo qué y si la auditoría está íntegra | Auditoría |
+| Ver quién hizo qué y si la auditoría está íntegra; buscar la «Referencia» de un error; exportar un mes en JSONL | Auditoría |
 | Revisar enlaces rotos y otros problemas del vault (como `kb validar`) | Salud |
 
 Cuidados:

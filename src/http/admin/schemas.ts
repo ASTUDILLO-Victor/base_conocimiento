@@ -138,11 +138,21 @@ export const proposalsQuery = z.object({
 
 // ---------------------------------------------------------------- audit trail
 
-export const auditQuery = z.object({
-  month: z.string().max(7),
+/** Without `month`, the service looks for the `request_id` in every month. */
+const auditSelection = z.object({
+  month: z.string().max(7).optional(),
   user: z.string().max(40).optional(),
   tool: z.string().max(60).optional(),
   result: z.enum(['ok', 'error']).optional(),
-  limit: limit(200, 50),
-  cursor,
+  client: z.string().max(20).optional(),
+  // It also names the exported file: letters, digits and hyphens only.
+  request_id: z
+    .string()
+    .regex(/^[0-9A-Za-z-]{1,60}$/)
+    .optional(),
 });
+
+export const auditQuery = auditSelection.extend({ limit: limit(200, 50), cursor });
+
+/** The whole selection, without pages: what `GET /audit/export` hands over as JSONL. */
+export const auditExportQuery = auditSelection;

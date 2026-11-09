@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { AuditLog } from '../src/access/audit.ts';
 import { currentRequestId, withRequest } from '../src/service/request-context.ts';
-import { actor, createFixture } from './helpers.ts';
+import { ADMIN, actor, createFixture } from './helpers.ts';
 
 const run = promisify(execFile);
 
@@ -230,5 +230,88 @@ test('head() es la huella del último registro legible en disco, y el valor gén
     assert.equal(await new AuditLog(root).head(), last.hash, 'otro proceso lee la misma cabeza');
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('read() filtra también por canal y por referencia, por su valor exacto', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-audit-filtros-'));
+  try {
+    const log = new AuditLog(root);
+    await log.load();
+    const at = new Date('2026-10-15T12:00:00.000Z');
+    const request = '5f0c2a1e-0000-4000-8000-000000000001';
+    const event = (tool: string, client: string, request_id: string) => ({
+      user: 'jefa',
+      role: 'admin',
+      authenticated: true,
+      client,
+      request_id,
+      tool,
+      ids: [],
+      result: 'ok' as const,
+    });
+    await log.record(event('sincronizar', 'panel', request), at);
+    await log.record(event('edicion_manual', 'scheduler', request), at);
+    await log.record(event('create_entry', 'http', '5f0c2a1e-0000-4000-8000-000000000002'), at);
+
+    const byRequest = await log.read('2026-10', { request_id: request });
+    assert.deepEqual([byRequest.total, byRequest.records.map((record) => record.tool)], [2, ['edicion_manual', 'sincronizar']]);
+    assert.deepEqual(
+      (await log.read('2026-10', { client: 'panel' })).records.map((record) => record.tool),
+      ['sincronizar'],
+    );
+    assert.equal((await log.read('2026-10', { request_id: request.slice(0, 8) })).total, 0, 'una parte de la referencia no alcanza');
+    assert.equal((await log.read('2026-10', { client: 'pan' })).total, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('una referencia se busca en todos los meses; la exportación da las líneas del archivo, de la más antigua a la más nueva, y queda registrada', async () => {
+  const fx = await createFixture();
+  try {
+    const request = '5f0c2a1e-0000-4000-8000-0000000000aa';
+    const event = (tool: string, client: string, request_id: string) => ({
+      user: 'jefa',
+      role: 'admin',
+      authenticated: true,
+      client,
+      request_id,
+      tool,
+      ids: [],
+      result: 'ok' as const,
+    });
+    await fx.audit.record(event('sincronizar', 'panel', request), new Date('2026-09-30T23:59:59.000Z'));
+    await fx.audit.record(event('edicion_manual', 'scheduler', request), new Date('2026-10-01T00:00:01.000Z'));
+    await fx.audit.record(event('create_entry', 'http', '5f0c2a1e-0000-4000-8000-0000000000bb'), new Date('2026-10-01T00:00:02.000Z'));
+
+    const found = await fx.service.auditEvents(ADMIN, { request_id: request, limit: 10 });
+    assert.deepEqual([found.total, found.registros.map((record) => record.tool), found.meses], [2, ['edicion_manual', 'sincronizar'], ['2026-10', '2026-09']]);
+    const firstPage = await fx.service.auditEvents(ADMIN, { request_id: request, limit: 1 });
+    assert.deepEqual([firstPage.registros.map((record) => record.tool), firstPage.next_cursor], [['edicion_manual'], '1']);
+    const secondPage = await fx.service.auditEvents(ADMIN, { request_id: request, limit: 1, cursor: '1' });
+    assert.deepEqual([secondPage.registros.map((record) => record.tool), secondPage.next_cursor], [['sincronizar'], undefined]);
+    assert.equal((await fx.service.auditEvents(ADMIN, { month: '2026-10', request_id: request, limit: 10 })).total, 1, 'con el mes, solo en ese mes');
+    await assert.rejects(fx.service.auditEvents(ADMIN, { limit: 10 }), { code: 'INVALID_ARGUMENT', message: 'Indique el mes o la referencia' });
+
+    const file = (await readFile(path.join(fx.config.configDir, 'auditoria', '2026-10.jsonl'), 'utf8')).split('\n').filter(Boolean);
+    const whole = await fx.service.auditExport(ADMIN, { month: '2026-10' });
+    assert.deepEqual([whole.archivo, whole.lineas], ['auditoria-2026-10.jsonl', file], 'sin filtros, las mismas líneas y en el mismo orden que el archivo');
+    const filtered = await fx.service.auditExport(ADMIN, { month: '2026-10', client: 'scheduler' });
+    assert.deepEqual([filtered.archivo, filtered.lineas], ['auditoria-2026-10-filtrada.jsonl', [file[0]]]);
+    const ofRequest = await fx.service.auditExport(ADMIN, { request_id: request });
+    assert.equal(ofRequest.archivo, `auditoria-${request}.jsonl`);
+    assert.deepEqual(
+      ofRequest.lineas.map((line) => (JSON.parse(line) as { tool: string }).tool),
+      ['sincronizar', 'edicion_manual'],
+      'de la más antigua a la más nueva',
+    );
+    const exported = await lastAuditLine(fx.config.configDir);
+    assert.deepEqual([exported['tool'], exported['result']], ['exportar_auditoria', 'ok'], 'una exportación se registra siempre');
+
+    await assert.rejects(fx.service.auditExport(actor('rev1', 'revisor'), { month: '2026-10' }), { code: 'FORBIDDEN' });
+    await assert.rejects(fx.service.auditExport(ADMIN, { month: '2026-13' }), { code: 'INVALID_ARGUMENT' });
+  } finally {
+    await fx.cleanup();
   }
 });

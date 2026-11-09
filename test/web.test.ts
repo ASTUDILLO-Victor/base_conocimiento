@@ -414,22 +414,49 @@ test('si el servicio rechaza la ficha del usuario, el aviso dice por qué', asyn
 });
 
 test('la auditoría del panel pide a la API solo los filtros con valor, y la página siguiente empieza donde terminó la anterior', async () => {
-  const { eventsPath, monthSpan } = await webModule<{
-    eventsPath(month: string, filters: { user: string; tool: string; result: string }, offset: number): string;
+  type Filters = { user: string; tool: string; result: string; client: string; request_id: string };
+  const { eventsPath, exportPath, monthSpan, referenceOf, NO_FILTERS } = await webModule<{
+    eventsPath(month: string, filters: Filters, offset: number): string;
+    exportPath(month: string, filters: Filters): string;
     monthSpan(month: string): { from: string; to: string } | undefined;
-  }>('pages/AuditPage.js');
+    referenceOf(text: string): string | undefined;
+    NO_FILTERS: Filters;
+  }>('core/audit.js');
   const month = new Date().toISOString().slice(0, 7);
   for (const missing of ['no-existe-1', 'no-existe-2']) assert.equal((await callApi('GET', `/users/${missing}`)).status, 404);
 
-  assert.equal(eventsPath(month, { user: '', tool: ' ver_usuario ', result: '' }, 0), `/audit/events?month=${month}&limit=50&tool=ver_usuario`);
-  const failed = await callApi('GET', eventsPath(month, { user: 'jefa', tool: 'ver_usuario', result: 'error' }, 0));
-  const found = failed.body.data as { total: number; registros: Array<{ user: string; tool: string; result: string }> };
+  assert.equal(eventsPath(month, { ...NO_FILTERS, tool: ' ver_usuario ' }, 0), `/audit/events?month=${month}&limit=50&tool=ver_usuario`);
+  const failed = await callApi('GET', eventsPath(month, { ...NO_FILTERS, user: 'jefa', tool: 'ver_usuario', result: 'error', client: 'panel' }, 0));
+  const found = failed.body.data as { total: number; registros: Array<{ user: string; tool: string; result: string; client: string; request_id: string }> };
   assert.ok(found.total >= 2, JSON.stringify(failed.body));
-  assert.ok(found.registros.every((record) => record.user === 'jefa' && record.tool === 'ver_usuario' && record.result === 'error'));
+  assert.ok(
+    found.registros.every((record) => record.user === 'jefa' && record.tool === 'ver_usuario' && record.result === 'error' && record.client === 'panel'),
+  );
 
-  const first = (await callApi('GET', eventsPath(month, { user: '', tool: '', result: '' }, 0))).body.data as { registros: Array<{ hash: string }> };
-  const second = (await callApi('GET', eventsPath(month, { user: '', tool: '', result: '' }, 1))).body.data as { registros: Array<{ hash: string }> };
+  const first = (await callApi('GET', eventsPath(month, NO_FILTERS, 0))).body.data as { registros: Array<{ hash: string }> };
+  const second = (await callApi('GET', eventsPath(month, NO_FILTERS, 1))).body.data as { registros: Array<{ hash: string }> };
   assert.equal(second.registros[0]?.hash, first.registros[1]?.hash);
+
+  // A reference pasted from a notice: the id is taken out of the text, and it is looked for in every month.
+  const reference = found.registros[0]!.request_id;
+  assert.equal(referenceOf(`Referencia: ${reference.toUpperCase()}`), reference);
+  assert.deepEqual([referenceOf('  '), referenceOf('Referencia: 1234')], ['', undefined]);
+  const byReference = { ...NO_FILTERS, request_id: reference };
+  assert.equal(eventsPath(month, byReference, 0), `/audit/events?limit=50&request_id=${reference}`, 'sin el mes');
+  const one = (await callApi('GET', eventsPath(month, byReference, 0))).body.data as { total: number; meses: string[] };
+  assert.deepEqual([one.total, one.meses], [1, [month]]);
+
+  assert.equal(exportPath(month, NO_FILTERS), `/audit/export?month=${month}`);
+  assert.equal(exportPath(month, { ...NO_FILTERS, client: 'panel', result: '' }), `/audit/export?month=${month}&client=panel`);
+  const exported = await fetch(`${panel}/api/admin${exportPath(month, byReference)}`, { headers: { authorization: `Bearer ${adminToken}` } });
+  assert.equal(exported.status, 200);
+  assert.deepEqual(
+    (await exported.text())
+      .trimEnd()
+      .split('\n')
+      .map((line) => (JSON.parse(line) as { request_id: string }).request_id),
+    [reference],
+  );
 
   const span = monthSpan('2026-10');
   if (span) assert.deepEqual(span, { from: '2026-10-01T00:00:00.000Z', to: '2026-11-01T00:00:00.000Z' }, 'el mes de la auditoría es el mes UTC');

@@ -62,7 +62,7 @@ async function call(
   }
   const response = await fetch(`${options.base ?? panel}${url}`, { method, headers, body, redirect: 'manual' });
   const raw = Buffer.from(await response.arrayBuffer());
-  const json = response.headers.get('content-type')?.includes('json');
+  const json = response.headers.get('content-type')?.includes('application/json');
   return { status: response.status, headers: response.headers, body: json ? JSON.parse(raw.toString('utf8')) : undefined, raw };
 }
 
@@ -322,6 +322,7 @@ test('un revisor entra al panel: ve su registro, revisa lo ajeno y verifica; lo 
     ['GET', '/api/admin/health'],
     ['POST', '/api/admin/vault/sync'],
     ['GET', '/api/admin/audit/verify'],
+    ['GET', `/api/admin/audit/export?month=${new Date().toISOString().slice(0, 7)}`],
     ['GET', `/api/admin/documents/${document}/archivo`],
     ['POST', `/api/admin/entries/${id}/restore`, restore],
   ];
@@ -348,6 +349,41 @@ test('estado, salud, sincronizar, recargar y la auditoría paginada', async () =
   assert.equal((await call('GET', '/api/admin/audit/events?month=../config')).status, 400);
   assert.ok((await call('GET', '/api/admin/audit/months')).body.data.includes(month));
   assert.equal((await call('GET', '/api/admin/audit/verify')).body.data.ok, true);
+});
+
+test('la auditoría por canal y por la referencia de una respuesta, sin mes, y su exportación en JSONL', async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const reloaded = await call('POST', '/api/admin/vault/reload');
+  const reference = reloaded.headers.get('x-request-id')!;
+  const found = await call('GET', `/api/admin/audit/events?request_id=${reference}`);
+  assert.equal(found.status, 200, JSON.stringify(found.body));
+  assert.ok(found.body.data.total >= 1, JSON.stringify(found.body));
+  assert.ok(found.body.data.registros.every((record: { client: string; request_id: string }) => record.client === 'panel' && record.request_id === reference));
+  assert.deepEqual(found.body.data.meses, [month]);
+  const byChannel = (await call('GET', `/api/admin/audit/events?month=${month}&client=panel&limit=200`)).body.data;
+  assert.ok(byChannel.total >= 1 && byChannel.registros.every((record: { client: string }) => record.client === 'panel'));
+  assert.equal((await call('GET', '/api/admin/audit/events')).status, 400, 'sin mes ni referencia');
+  assert.equal((await call('GET', '/api/admin/audit/events?request_id=no%20es/una')).status, 400);
+
+  const before = (await call('GET', `/api/admin/audit/events?month=${month}&limit=1`)).body.data.total as number;
+  const exported = await call('GET', `/api/admin/audit/export?month=${month}`);
+  assert.equal(exported.status, 200);
+  assert.match(exported.headers.get('content-type') ?? '', /^application\/x-ndjson; charset=utf-8/);
+  assert.equal(exported.headers.get('content-disposition'), `attachment; filename*=UTF-8''auditoria-${month}.jsonl`);
+  const text = exported.raw.toString('utf8');
+  const lines = text.trimEnd().split('\n');
+  assert.equal(lines.length, before, 'tantas líneas como registros');
+  const records = lines.map((line) => JSON.parse(line) as { ts: string });
+  assert.ok(records[0]!.ts <= records.at(-1)!.ts, 'la primera es la más antigua');
+  const onDisk = await readFile(path.join(fx.config.configDir, 'auditoria', `${month}.jsonl`), 'utf8');
+  assert.ok(onDisk.startsWith(text), 'las mismas líneas que el archivo, verificables por su huella');
+  assert.equal((await auditLines()).at(-1)?.['tool'], 'exportar_auditoria');
+
+  const mine = await call('GET', `/api/admin/audit/export?month=${month}&user=jefa`);
+  assert.equal(mine.headers.get('content-disposition'), `attachment; filename*=UTF-8''auditoria-${month}-filtrada.jsonl`);
+  const ofReference = await call('GET', `/api/admin/audit/export?request_id=${reference}`);
+  assert.equal(ofReference.headers.get('content-disposition'), `attachment; filename*=UTF-8''auditoria-${reference}.jsonl`);
+  assert.equal((await call('GET', '/api/admin/audit/export')).status, 400);
 });
 
 test('una ruta que no existe responde 404 en JSON, dentro y fuera de /api/admin', async () => {

@@ -12,6 +12,7 @@ import { requirePanelAccess, watchRejectedTokens } from '../auth.ts';
 import { apiNotFound } from '../errors.ts';
 import { LIMITED, panelGate, panelRequestContext, rateLimit } from '../middleware.ts';
 import {
+  auditExportQuery,
   auditQuery,
   documentQuery,
   documentsQuery,
@@ -108,6 +109,14 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     '/audit/events',
     route((req, actor) => service.auditEvents(actor, auditQuery.parse(req.query))),
   );
+  router.get('/audit/export', async (req, res) => {
+    const file = await service.auditExport(res.locals['actor'] as Actor, auditExportQuery.parse(req.query));
+    res.set({
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.archivo)}`,
+    });
+    res.send(file.lineas.map((line) => `${line}\n`).join(''));
+  });
 
   // ---------------------------------------------------------------- users
   router.get(

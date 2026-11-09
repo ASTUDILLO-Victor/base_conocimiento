@@ -793,6 +793,12 @@ a.kb-tile:hover {
   max-width: 18rem;
 }
 
+/* A reference (a UUID) is read whole. */
+.kb-filters .kb-field--wide {
+  flex-basis: 22rem;
+  max-width: 24rem;
+}
+
 .kb-note {
   font-size: var(--kb-size-sm);
 }

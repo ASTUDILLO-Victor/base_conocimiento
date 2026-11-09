@@ -11,7 +11,7 @@ import { noteRejectedToken } from './rejected-tokens.ts';
 import * as sync from './sync.ts';
 import * as users from './users.ts';
 
-export type { AuditQuery } from './audit-trail.ts';
+export type { AuditQuery, AuditSelection } from './audit-trail.ts';
 export type { ServiceDeps } from './context.ts';
 export type { DocumentInput, DocumentQuery, DocumentVersionInput } from './documents.ts';
 export type {
@@ -116,6 +116,10 @@ export class KnowledgeService {
 
   auditEvents(actor: Actor, input: auditTrail.AuditQuery) {
     return auditTrail.auditEvents(this.ctx, actor, input);
+  }
+
+  auditExport(actor: Actor, input: auditTrail.AuditSelection) {
+    return auditTrail.auditExport(this.ctx, actor, input);
   }
 
   // ---------------------------------------------------------------- entries: reads

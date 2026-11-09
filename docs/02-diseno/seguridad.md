@@ -50,7 +50,7 @@ registrado).
 | T1 | Alterar o borrar contenido | sin borrado ni retiro directo (propuesta + revisor, también para `archivado` u `obsoleto`); al proponer eliminar se listan las entradas que enlazan a esta y se sugiere archivar; todo cambio commiteado; restauración por commit nuevo, también de una entrada eliminada; respaldo externo diario y cifrado (`kb respaldo`) | bajo |
 | T2 | Manipular el historial o la auditoría | solo el administrador accede al servidor; cadena de hash en la auditoría; bundle y cabeza de la cadena copiados fuera cada día, cifrados, y comparados al restaurar (`kb restaurar`) | bajo |
 | T3 | Sobrescritura silenciosa | `expected_version` + mutex (ADR-008) | bajo |
-| R1 | Repudio | commit con autor y trailers `KB-Actor`, `KB-Client` y `KB-Request-Id`; la línea de auditoría encadenada lleva el mismo `request_id` | bajo |
+| R1 | Repudio | commit con autor y trailers `KB-Actor`, `KB-Client` y `KB-Request-Id`; la línea de auditoría encadenada lleva el mismo `request_id`, que el panel busca en todos los meses; la exportación JSONL de un mes sin filtros trae las líneas tal cual, verificables por su huella fuera del servidor, y queda registrada | bajo |
 | I1 | Secretos en el vault | escáner antes de escribir (`SECRET_DETECTED`), `audit_vault` periódico y runbook §4 | medio (patrones desconocidos) |
 | I2 | Lectura de información restringida | ACL de proyectos por usuario; vault aparte si hace falta; lecturas no `interna` auditadas | bajo |
 | I3 | Exfiltración vía agente | contenido como datos; el servidor no hace llamadas salientes | medio |

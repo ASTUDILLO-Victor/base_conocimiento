@@ -11,91 +11,81 @@ import { Pagination } from '../components/molecules/Pagination.js';
 import { AuditChain } from '../components/organisms/AuditChain.js';
 import { AuditTable } from '../components/organisms/AuditTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
-import { formatDateTime, formatMonth } from '../core/format.js';
+import { api } from '../core/api.js';
+import { channelOptions, eventsPath, exportPath, hasFilters, monthSpan, NO_FILTERS, PAGE_SIZE, referenceOf } from '../core/audit.js';
+import { fileNameFrom, saveFile } from '../core/documents.js';
+import { formatDateTime, formatMonth, plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
+import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 
 /**
  * @typedef {import('../core/types.js').AuditEvents} AuditEvents
  * @typedef {import('../core/types.js').AuditVerification} AuditVerification
- * @typedef {{ user: string, tool: string, result: string }} AuditFilters
+ * @typedef {import('../core/audit.js').AuditFilters} AuditFilters
  */
 
-const PAGE_SIZE = 50;
-/** @type {AuditFilters} */
-const NO_FILTERS = { user: '', tool: '', result: '' };
 const RESULTS = [
   { value: '', label: 'Todos' },
   { value: 'ok', label: 'Correctos' },
   { value: 'error', label: 'Con error' },
 ];
+const CHANNEL_OPTIONS = channelOptions();
+const BAD_REFERENCE = 'Pegue la referencia como aparece en la tabla o en el aviso del error: 36 caracteres con guiones.';
 
 /**
- * The address of one page of the records of `month`, with only the filters that have a value.
- * @param {string} month
- * @param {AuditFilters} filters
- * @param {number} offset
+ * The audit trail: whether its chain is intact, and its records by month, newest first, with filters,
+ * pages and a JSONL export of what the filters select. A reference is looked for in every month. The
+ * month, the result and the channel apply as soon as they change; the texts, with «Filtrar» or Enter,
+ * which also brings the records written since. `#/auditoria?referencia=<id>` opens it filtered.
+ * @param {{ params: Record<string, string> }} props
  */
-export function eventsPath(month, filters, offset) {
-  const query = new URLSearchParams({ month, limit: String(PAGE_SIZE) });
-  if (offset) query.set('cursor', String(offset));
-  for (const [key, value] of Object.entries(filters)) if (value.trim()) query.set(key, value.trim());
-  return `/audit/events?${query}`;
-}
-
-/**
- * When a month of the audit trail starts and ends: its files follow the UTC calendar, so near midnight
- * a record falls in the neighbouring local month. Undefined where local time is UTC.
- * @param {string} month `AAAA-MM`
- * @returns {{ from: string, to: string } | undefined}
- */
-export function monthSpan(month) {
-  const [year, number] = month.split('-').map(Number);
-  if (!year || !number) return undefined;
-  const from = new Date(Date.UTC(year, number - 1, 1));
-  const to = new Date(Date.UTC(year, number, 1));
-  return from.getTimezoneOffset() === 0 && to.getTimezoneOffset() === 0 ? undefined : { from: from.toISOString(), to: to.toISOString() };
-}
-
-/** @param {AuditFilters} filters */
-function hasFilters(filters) {
-  return filters.user !== '' || filters.tool !== '' || filters.result !== '';
-}
-
-/**
- * The audit trail: whether its chain is intact, and its records by month, newest first, with filters
- * and pages. The month and the result apply as soon as they change; the texts, with «Filtrar» or Enter,
- * which also brings the records written since.
- */
-export function AuditPage() {
+export function AuditPage({ params }) {
   /** @type {import('../hooks/useApi.js').ApiState<string[]>} */
   const months = useApi('/audit/months');
   /** @type {import('../hooks/useApi.js').ApiState<AuditVerification>} */
   const chain = useApi('/audit/verify');
   const [month, setMonth] = useState('');
-  const [draft, setDraft] = useState(NO_FILTERS);
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const [draft, setDraft] = useState(() => ({ ...NO_FILTERS, request_id: referenceOf(params['referencia'] ?? '') ?? '' }));
+  const [filters, setFilters] = useState(draft);
+  const [referenceError, setReferenceError] = useState('');
   const [offset, setOffset] = useState(0);
   const shownMonth = month || months.data?.[0] || '';
   /** @type {import('../hooks/useApi.js').ApiState<AuditEvents>} */
   const events = useApi(shownMonth ? eventsPath(shownMonth, filters, offset) : null);
+  const exporter = useAction(async () => {
+    const file = await api.download(exportPath(shownMonth, filters));
+    saveFile(file.blob, fileNameFrom(file.disposition));
+  });
 
-  const apply = (/** @type {AuditFilters} */ next) => {
-    setDraft(next);
-    setFilters(next);
+  /** Applies the filters, unless the reference has no id in it. @param {AuditFilters} next */
+  const apply = (next) => {
+    const reference = referenceOf(next.request_id);
+    if (reference === undefined) {
+      setDraft(next);
+      setReferenceError(BAD_REFERENCE);
+      return false;
+    }
+    const clean = { ...next, request_id: reference };
+    setReferenceError('');
+    setDraft(clean);
+    setFilters(clean);
     setOffset(0);
+    return true;
   };
   const submit = (/** @type {Event} */ event) => {
     event.preventDefault();
-    apply(draft);
-    events.reload();
+    if (apply(draft)) events.reload();
   };
 
   let records = months.loading ? html`<${Spinner} label="Cargando los meses" />` : null;
   if (months.data && !months.data.length) {
     records = html`<${EmptyState} title="Todavía no hay registros de auditoría." />`;
   } else if (months.data) {
-    const span = monthSpan(shownMonth);
+    const byReference = filters.request_id !== '';
+    const span = byReference ? undefined : monthSpan(shownMonth);
+    const found = events.data?.meses ?? [];
+    const total = events.data?.total ?? 0;
     records = html`<form class="kb-filters" role="search" aria-label="Filtrar los registros" onSubmit=${submit}>
         <${Field} id="auditoria-mes" label="Mes">
           <${Select}
@@ -106,6 +96,7 @@ export function AuditPage() {
               setOffset(0);
             }}
             options=${months.data.map((value) => ({ value, label: formatMonth(value) }))}
+            disabled=${draft.request_id.trim() !== ''}
           />
         <//>
         <${Field} id="auditoria-usuario" label="Usuario">
@@ -130,8 +121,22 @@ export function AuditPage() {
             autocomplete="off"
           />
         <//>
+        <${Field} id="auditoria-canal" label="Canal">
+          <${Select} id="auditoria-canal" value=${draft.client} onChange=${(/** @type {string} */ client) => apply({ ...draft, client })} options=${CHANNEL_OPTIONS} />
+        <//>
         <${Field} id="auditoria-resultado" label="Resultado">
           <${Select} id="auditoria-resultado" value=${draft.result} onChange=${(/** @type {string} */ result) => apply({ ...draft, result })} options=${RESULTS} />
+        <//>
+        <${Field} id="auditoria-referencia" label="Referencia" hint="Se busca en todos los meses." error=${referenceError} wide>
+          <${Input}
+            id="auditoria-referencia"
+            value=${draft.request_id}
+            onInput=${(/** @type {string} */ request_id) => setDraft({ ...draft, request_id })}
+            maxLength=${120}
+            invalid=${referenceError !== ''}
+            describedBy=${referenceError ? 'auditoria-referencia-hint auditoria-referencia-error' : 'auditoria-referencia-hint'}
+            autocomplete="off"
+          />
         <//>
         <div class="kb-actions">
           <${Button} type="submit">Filtrar<//>
@@ -139,18 +144,24 @@ export function AuditPage() {
         </div>
       </form>
       <p id="auditoria-nota" class="kb-muted kb-note">
-        El usuario y la operación se buscan por su valor exacto, como aparecen en la tabla.
+        El usuario, la operación y la referencia se buscan por su valor exacto, como aparecen en la tabla.
         ${span ? ` Este mes va del ${formatDateTime(span.from)} al ${formatDateTime(span.to)}, hora local: la auditoría cuenta los meses en UTC.` : ''}
+        ${byReference && found.length ? ` La referencia está en ${found.map(formatMonth).join(', ')}.` : ''}
       </p>
       ${events.error ? html`<${ErrorBanner} ...${events.error} onRetry=${events.reload} />` : null}
       ${
+        events.data && total > 0
+          ? html`<div class="kb-actions">
+              <${Button} variant="secondary" busy=${exporter.busy} onClick=${exporter.run}>
+                ${hasFilters(filters) ? `Exportar ${plural(total, 'registro', 'registros')} (JSONL)` : 'Exportar el mes (JSONL)'}
+              <//>
+            </div>`
+          : null
+      }
+      ${
         events.data
           ? html`<${AuditTable} records=${events.data.registros} />
-              ${
-                events.data.total > PAGE_SIZE
-                  ? html`<${Pagination} offset=${offset} limit=${PAGE_SIZE} total=${events.data.total} busy=${events.loading} onChange=${setOffset} />`
-                  : null
-              }`
+              ${total > PAGE_SIZE ? html`<${Pagination} offset=${offset} limit=${PAGE_SIZE} total=${total} busy=${events.loading} onChange=${setOffset} />` : null}`
           : events.loading
             ? html`<${Spinner} label="Cargando los registros" />`
             : null
