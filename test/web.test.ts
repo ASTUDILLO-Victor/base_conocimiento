@@ -1345,6 +1345,73 @@ test('un proyecto que el servidor rechaza por su carpeta o su nombre lo marca en
   assert.deepEqual(explain(similar, failure).fields, {}, 'sin lista ni ID, no culpa a ningún campo');
 });
 
+interface ProjectRow {
+  id: string;
+  codigo: string;
+  titulo: string;
+  repositorios?: string[];
+  modulos?: number;
+  documentos?: number;
+  pendientes_de_verificacion?: number;
+}
+interface ProjectListModule {
+  projectTotals(projects: ProjectRow[]): { proyectos: number; modulos: number; documentos: number; pendientes: number };
+  projectTabs(projects: ProjectRow[]): Array<{ key: string; label: string; count: number }>;
+  filterProjects(projects: ProjectRow[], filter: { tab: string; text: string }): ProjectRow[];
+  projectLine(project: ProjectRow): string;
+  repositoryLabel(address: string): string;
+}
+
+test('la lista de proyectos suma lo que tienen, los reparte en pestañas y filtra por nombre o código sin tildes', async () => {
+  const projects = await webModule<ProjectListModule>('core/projects.js');
+  const rows: ProjectRow[] = [
+    {
+      id: 'PRY-ERP',
+      codigo: 'ERP',
+      titulo: 'Murano ERP',
+      modulos: 3,
+      documentos: 2,
+      pendientes_de_verificacion: 4,
+      repositorios: ['https://gitlab.test/murano/erp/muranov2_erp.git', 'git@gitlab.test:murano/erp/otro.git'],
+    },
+    { id: 'PRY-FAC', codigo: 'FAC', titulo: 'Facturación electrónica', modulos: 1, documentos: 0, pendientes_de_verificacion: 0, repositorios: [] },
+    { id: 'PRY-CRM', codigo: 'CRM', titulo: 'Clientes' },
+  ];
+  assert.deepEqual(projects.projectTotals(rows), { proyectos: 3, modulos: 4, documentos: 2, pendientes: 4 }, 'sin cifras, un proyecto suma cero');
+  assert.deepEqual(projects.projectTotals([]), { proyectos: 0, modulos: 0, documentos: 0, pendientes: 0 });
+  assert.deepEqual(
+    projects.projectTabs(rows).map((tab) => [tab.label, tab.count]),
+    [
+      ['Todos', 3],
+      ['Con pendientes', 1],
+      ['Al día', 2],
+    ],
+  );
+  const codes = (tab: string, text: string) => projects.filterProjects(rows, { tab, text }).map((row) => row.codigo);
+  assert.deepEqual(codes('todos', ''), ['ERP', 'FAC', 'CRM']);
+  assert.deepEqual(codes('pendientes', ''), ['ERP']);
+  assert.deepEqual(codes('al-dia', ''), ['FAC', 'CRM']);
+  assert.deepEqual(codes('todos', '  FACTURACION '), ['FAC'], 'sin mayúsculas ni tildes, y sin los espacios de los extremos');
+  assert.deepEqual(codes('todos', 'crm'), ['CRM'], 'también por el código');
+  assert.deepEqual(codes('al-dia', 'erp'), [], 'la pestaña y el filtro a la vez');
+  assert.deepEqual(codes('todos', 'muranov2'), [], 'el repositorio no entra en el filtro');
+
+  assert.equal(projects.projectLine(rows[0]!), 'ERP · murano/erp/muranov2_erp y 1 más');
+  assert.equal(projects.projectLine(rows[1]!), 'FAC', 'sin repositorio, solo el código');
+  assert.equal(projects.repositoryLabel('git@gitlab.test:murano/erp/otro.git'), 'murano/erp/otro');
+  assert.equal(projects.repositoryLabel('https://gitlab.test/'), 'https://gitlab.test/', 'sin ruta, la dirección entera');
+
+  const served = (await callApi('GET', '/projects')).body.data as ProjectRow[];
+  assert.ok(served.length > 0);
+  for (const row of served) {
+    assert.deepEqual(
+      [typeof row.modulos, typeof row.documentos, typeof row.pendientes_de_verificacion, Array.isArray(row.repositorios)],
+      ['number', 'number', 'number', true],
+      `la API da las cifras que la lista suma (${row.codigo})`,
+    );
+  }
+});
+
 // ---------------------------------------------------------------- proposals and verification (F7)
 
 interface ProposalsModule {

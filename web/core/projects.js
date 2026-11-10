@@ -123,3 +123,88 @@ export function toNewModule(values) {
   const description = values.descripcion.trim();
   return { codigo: values.codigo.trim().toUpperCase(), titulo: values.titulo.trim(), ...(description ? { descripcion: description } : {}) };
 }
+
+/**
+ * @typedef {import('./types.js').ProjectSummary} ProjectSummary
+ * @typedef {'todos' | 'pendientes' | 'al-dia'} ProjectTab
+ * @typedef {{ proyectos: number, modulos: number, documentos: number, pendientes: number }} ProjectTotals
+ */
+
+/** The tabs of the list of projects: all of them, those with entries to verify and those up to date. */
+export const PROJECT_TABS = /** @type {const} */ ([
+  { key: 'todos', label: 'Todos' },
+  { key: 'pendientes', label: 'Con pendientes' },
+  { key: 'al-dia', label: 'Al día' },
+]);
+
+/** How many of its entries wait for a reviewer. @param {ProjectSummary} project */
+export function pendingOf(project) {
+  return project.pendientes_de_verificacion ?? 0;
+}
+
+/**
+ * The figures of the projects together: how many there are and what they hold.
+ * @param {ProjectSummary[]} projects
+ * @returns {ProjectTotals}
+ */
+export function projectTotals(projects) {
+  return {
+    proyectos: projects.length,
+    modulos: projects.reduce((sum, project) => sum + (project.modulos ?? 0), 0),
+    documentos: projects.reduce((sum, project) => sum + (project.documentos ?? 0), 0),
+    pendientes: projects.reduce((sum, project) => sum + pendingOf(project), 0),
+  };
+}
+
+/** Whether a project belongs in a tab. @param {ProjectSummary} project @param {ProjectTab} tab */
+function inTab(project, tab) {
+  if (tab === 'pendientes') return pendingOf(project) > 0;
+  if (tab === 'al-dia') return pendingOf(project) === 0;
+  return true;
+}
+
+/** The tabs with how many projects each one holds, whatever the filter. @param {ProjectSummary[]} projects */
+export function projectTabs(projects) {
+  return PROJECT_TABS.map((tab) => ({ ...tab, count: projects.filter((project) => inTab(project, tab.key)).length }));
+}
+
+/**
+ * A repository by its path, without the server or `.git`: `https://gitlab.test/erp/muranov2_erp.git` is
+ * `erp/muranov2_erp`, and so is `git@gitlab.test:erp/muranov2_erp.git`.
+ * @param {string} address
+ */
+export function repositoryLabel(address) {
+  const path = address
+    .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]+\//i, '')
+    .replace(/^[^@/\s]+@[^:/\s]+:/, '')
+    .replace(/\.git$/i, '')
+    .replace(/\/+$/, '');
+  return path || address;
+}
+
+/** What goes under a project's name in the list: its code and its first repository. @param {ProjectSummary} project */
+export function projectLine(project) {
+  const [first, ...others] = project.repositorios ?? [];
+  if (!first) return project.codigo;
+  return `${project.codigo} · ${repositoryLabel(first)}${others.length ? ` y ${others.length} más` : ''}`;
+}
+
+/** A text to compare without case or accents: «facturacion» finds «Facturación». @param {string} text */
+function comparable(text) {
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+}
+
+/**
+ * The projects of a tab whose name or code holds the text of the filter.
+ * @param {ProjectSummary[]} projects
+ * @param {{ tab: ProjectTab, text: string }} filter
+ */
+export function filterProjects(projects, { tab, text }) {
+  const wanted = comparable(text.trim());
+  return projects.filter(
+    (project) => inTab(project, tab) && (!wanted || comparable(project.titulo).includes(wanted) || comparable(project.codigo).includes(wanted)),
+  );
+}

@@ -251,8 +251,10 @@
   padding: 0 var(--kb-space-8);
 }
 
-/* The field of the search on the white bar, with the magnifier inside its edge. */
-.kb-shell__search {
+/* The field of the search on the white bar, with the magnifier inside its edge; the filter of a list
+   (`kb-search`) looks the same. */
+.kb-shell__search,
+.kb-search {
   align-items: center;
   background: var(--kb-surface);
   border: 1px solid var(--kb-control-border);
@@ -266,13 +268,15 @@
   width: 100%;
 }
 
-.kb-shell__search:focus-within {
+.kb-shell__search:focus-within,
+.kb-search:focus-within {
   outline: 2px solid var(--kb-focus);
   outline-offset: 2px;
 }
 
 /* The focus shows on the whole field (above), not on the text box inside it. */
-.kb-shell__search-input {
+.kb-shell__search-input,
+.kb-search__input {
   background: transparent;
   border: 0;
   color: var(--kb-text);
@@ -282,7 +286,8 @@
   outline: none;
 }
 
-.kb-shell__search-input::placeholder {
+.kb-shell__search-input::placeholder,
+.kb-search__input::placeholder {
   color: var(--kb-subtle);
   opacity: 1;
 }
@@ -699,11 +704,62 @@ a.kb-tile:hover {
   border-bottom: 0;
 }
 
-/* The text of a search result under its title. */
-.kb-table__snippet {
+/* The text of a search result under its title, and the code of a project under its name. */
+.kb-table__snippet,
+.kb-table__meta {
   color: var(--kb-muted);
   display: block;
   font-size: var(--kb-size-sm);
+}
+
+.kb-table__name {
+  display: block;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- listing */
+/* A list in one card (the DataTable of the design system): the tabs, the filter, the table from edge
+   to edge and how many rows it shows, each part on its own band. */
+.kb-card.kb-listing {
+  padding: 0;
+}
+
+.kb-listing .kb-tabs,
+.kb-listing [role="tabpanel"] {
+  gap: 0;
+}
+
+.kb-listing .kb-tabs__list {
+  padding: var(--kb-space-2) var(--kb-space-5) 0;
+}
+
+.kb-listing__tools {
+  padding: var(--kb-space-4) var(--kb-space-5);
+}
+
+.kb-listing__tools .kb-search {
+  max-width: 20rem;
+}
+
+.kb-listing .kb-table-wrap {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--kb-border);
+  box-shadow: none;
+}
+
+.kb-listing .kb-empty {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--kb-border);
+}
+
+.kb-listing__footer {
+  border-top: 1px solid var(--kb-border);
+  color: var(--kb-muted);
+  font-size: var(--kb-size-sm);
+  margin: 0;
+  padding: var(--kb-space-3) var(--kb-space-5);
 }
 
 .kb-pagination {
