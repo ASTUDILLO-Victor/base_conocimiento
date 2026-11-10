@@ -179,7 +179,8 @@ entrada», y si es restringida, se propone.
    revisor activo.
 
 Responde solo en loopback: desde otra máquina no se alcanza, y por el puerto del MCP responde 404. El
-token queda en la pestaña (`sessionStorage`) y se borra con «Salir» o al cerrarla. Cada pantalla, la API
+token queda en la pestaña (`sessionStorage`) y se borra con «Salir» o al cerrarla. Sigue el sistema de
+diseño de Viamatica, en tema claro u oscuro según el sistema operativo. Cada pantalla, su aspecto, la API
 `/api/admin`, la seguridad y la prueba de humo: [`docs/04-panel-administracion.md`](docs/04-panel-administracion.md).
 
 ## Tareas del administrador
@@ -253,5 +254,5 @@ Estructura del código:
 | `src/mcp/` | adaptador MCP: la ruta `/mcp`, herramientas por rol, primitivas zod (`schemas.ts`), textos para el agente (`texts.ts`), stdio para desarrollo |
 | `src/cli/` | CLI `kb`, su identidad (`identity.ts`) y sus pistas |
 | `src/config.ts` | lectura de `kb.config.json` con valores por defecto y variables de entorno |
-| `web/` | el panel de administración, servido sin build (Preact y htm con un import map): `core/`, `hooks/`, componentes por nivel (átomos, moléculas, organismos y plantillas), que no llaman a la API, y `pages/`, los contenedores que piden datos y cambios |
+| `web/` | el panel de administración, servido sin build (Preact y htm con un import map): `core/`, `hooks/`, componentes por nivel (átomos, moléculas, organismos y plantillas), que no llaman a la API, `pages/`, los contenedores que piden datos y cambios, `styles/` (los colores, la tipografía y los espacios del sistema de diseño de Viamatica, en `tokens.css`) y `fonts/` (Plus Jakarta Sans) |
 | `policy/`, `scripts/`, `test/` | esquema del frontmatter, prueba de humo de un despliegue, pruebas automáticas |

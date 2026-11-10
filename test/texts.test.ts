@@ -93,11 +93,27 @@ const REVIEWED = new Set([
     'verá',
   ],
   // Third person ("se congela", "no instala nada"), nouns and adjectives ("filas", "en paralelo", "no las propias").
-  ...['cancela', 'congela', 'existe', 'filas', 'instala', 'instrucciones', 'las', 'modelo', 'paralelo', 'reinstala', 'verificables'],
+  ...[
+    'cancela',
+    'congela',
+    'contraste',
+    'escala',
+    'estilo',
+    'existe',
+    'fila',
+    'filas',
+    'instala',
+    'instrucciones',
+    'las',
+    'modelo',
+    'paralelo',
+    'reinstala',
+    'verificables',
+  ],
   // First person, said by the administrator: the button «Ya lo guardé» of the panel.
   ...['guardé'],
   // English in code and comments.
-  ...['basename', 'came', 'dirname', 'filename', 'frame', 'hostname', 'name', 'names', 'rename', 'same', 'time', 'username'],
+  ...['basename', 'came', 'dirname', 'filename', 'frame', 'hostname', 'name', 'names', 'rename', 'same', 'scheme', 'time', 'username'],
 ]);
 
 /** The texts of the repository a person or an agent reads: code (strings and templates), the panel, scripts, README and documentation. */

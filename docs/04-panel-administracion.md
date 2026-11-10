@@ -91,16 +91,6 @@ El menú muestra solo las secciones del rol de la sesión (`web/routes.js` lleva
 página), y una dirección de otro rol responde «Página no encontrada». Es solo lo que se muestra: el
 servicio rechaza con 403 cualquier operación del administrador que pida un revisor (§5).
 
-El marco sigue el sistema de diseño de Viamatica: la barra lateral marina agrupa las secciones
-(Inicio; Gestión: Proyectos, Documentos y Entradas; Revisión: Propuestas y Verificación; Sistema:
-Usuarios, Auditoría y Salud), con quien inició la sesión y «Salir» al pie. Al administrador le
-muestra, junto a Propuestas y Verificación, cuántas esperan (de `/status`, cada minuto y al cambiar
-de página). La barra superior busca en las entradas: lleva a `#/entradas?q=<texto>`, que el revisor
-también usa. Cada página lleva arriba sus migas (Inicio › Gestión › Proyectos › ERP), que salen de la
-tabla de rutas: la última es la página misma, sin enlace, y las demás llevan a las páginas de las que cuelga.
-En las listas de entradas, documentos, módulos y propuestas, la primera columna lleva el título con el ID
-debajo, los dos en un mismo enlace a su página; la cola de Verificación no repite la columna «Verificación».
-
 Un error muestra un título por código (`web/core/errors.js`), el mensaje del servidor como detalle,
 los problemas que listó el servicio y la «Referencia»: el `request_id` de la solicitud, que figura en
 la columna «Referencia» de la Auditoría cuando la solicitud llegó al servicio (un rechazo por el
@@ -110,6 +100,46 @@ manuales que confirmó.
 
 Si el administrador sale de la página mientras se crea un proyecto o un módulo, el aviso de lo creado
 aparece igual, pero el panel no lo lleva de vuelta a lo creado.
+
+### 3.1 Aspecto: el sistema de diseño de Viamatica
+
+El panel sigue el PDF «Sistema de diseño Viamatica — Admin de Proyectos» (Fase M, 2026-11-09 y 10):
+paleta, tipografía, escala de 4 px, radios, componentes y la pantalla de Proyectos. Toma el estilo, no
+los datos del ejemplo: muestra solo lo que la base de conocimiento sabe (ver «Lo que no se tomó», abajo).
+
+- **Colores**: todos en `web/styles/tokens.css` (variables `--kb-*`), en tema claro y oscuro. El
+  oscuro se elige solo, según el sistema operativo (`prefers-color-scheme`), sin botón para cambiarlo.
+  Los hex del PDF son provisionales: cuando lleguen los oficiales, se cambian solo en ese archivo.
+  `test/web-tokens.test.ts` comprueba el contraste en los dos temas.
+- **Tipografía**: Plus Jakarta Sans, alojada en `web/fonts/` con su licencia OFL (`font-src 'self'`,
+  §6); sin ella, el panel usa Segoe UI. La fuente aparece recién al reiniciar `kb serve`, porque la
+  CSP la manda el servidor.
+- **Marco**: la barra lateral marina agrupa las secciones (Inicio; Gestión: Proyectos, Documentos y
+  Entradas; Revisión: Propuestas y Verificación; Sistema: Usuarios, Auditoría y Salud), con quien
+  inició la sesión y «Salir» al pie. Al administrador le muestra, junto a Propuestas y Verificación,
+  cuántas esperan (de `/status`, cada minuto y al cambiar de página). La barra superior busca en las
+  entradas: lleva a `#/entradas?q=<texto>`, que el revisor también usa. Cada página lleva arriba sus
+  migas (Inicio › Gestión › Proyectos › ERP), que salen de la tabla de rutas: la última es la página
+  misma, sin enlace, y las demás llevan a las páginas de las que cuelga. Debajo, el título, una
+  descripción si la página la tiene, y las acciones a la derecha (la principal, al final).
+- **Componentes**: botones de 40 px (32 px en una fila de tabla), con un solo botón principal por
+  vista; indicadores como máximo cuatro por fila, con el tono en un punto de la esquina; los estados
+  (verificación, propuesta, usuario, proyecto) llevan un punto y el texto, nunca solo el color;
+  pestañas con su contador; tablas con la cabecera en mayúsculas pequeñas y filas de 56 px. En las
+  listas de entradas, documentos, módulos y propuestas, la primera columna lleva el título con el ID
+  debajo, los dos en un mismo enlace a su página; la cola de Verificación no repite la columna
+  «Verificación». Proyectos reúne pestañas, filtro, tabla y conteo en una sola tarjeta.
+- **Voz**: imperativo formal («Ingrese», «Elija»), como los mensajes del servidor que el panel
+  muestra; el PDF tutea, y se mantuvo el imperativo para no mezclar voces (`test/texts.test.ts` lo
+  exige en `web/`).
+- **Pantallas angostas**: bajo 56rem la barra lateral pasa arriba, las tablas se desplazan de lado
+  dentro de su recuadro y ninguna página queda más ancha que la ventana (el paso 4b del humo lo
+  comprueba con `HUMO_ANCHO=390`).
+- **Lo que no se tomó**: el avance, el responsable, el cliente, el equipo, la fecha de entrega y los
+  estados de un gestor de proyectos (en curso, en riesgo, atrasado), la vista tablero, «Exportar» en
+  Proyectos y la campana de notificaciones: la base de conocimiento no tiene esos datos, y el PDF
+  aclara que los suyos son ficticios. El logo es una marca de texto («Viamatica · Base de
+  conocimiento») hasta que llegue el SVG oficial.
 
 ## 4. Reglas que se ven en el panel
 
@@ -256,9 +286,10 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   abre, también con `allowedOrigins` configurado y en `::1`, y las direcciones anunciadas);
   `test/admin-api.test.ts` (13: cada grupo de rutas, la auditoría con `client: panel` y el mismo
   `request_id` de la respuesta, la búsqueda de una referencia sin mes y la exportación JSONL, `POST /entries` con estado, subida cruda, 409, 413, 429, 404 en JSON, el revisor que revisa y
-  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (48: los módulos de
+  verifica pero no administra, y las páginas con su CSP); `test/web.test.ts` (49: los módulos de
   `web/` cargados en Node, las rutas y el menú por rol con sus grupos, el buscador y los contadores
-  del marco, las migas, los estados con punto y texto, las reglas de los formularios, que la API
+  del marco, las migas, los estados con punto y texto, las cuentas, pestañas y filtro de Proyectos,
+  las reglas de los formularios, que la API
   acepte lo que el panel envía, el fin de la sesión por un 401 con sus borradores y el aviso del
   vencimiento del propio token, las propuestas desde una entrada, el reemplazo de secciones igual
   que el servidor y las entradas nuevas de cada tipo, también la propuesta de una sensible);

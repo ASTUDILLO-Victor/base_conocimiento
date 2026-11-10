@@ -46,9 +46,15 @@ pantalla. Por ADR-014, la CLI, el MCP y el panel llaman a los mismos casos de us
    como módulos ES con un import map. Atomic design (átomos, moléculas, organismos, plantillas) y
    contenedor/presentacional: solo las páginas llaman a la API. Router por hash. Tipado con
    `// @ts-check` y JSDoc, revisado por `npm run check`.
+   _Desde la Fase M (2026-11-10), el aspecto sigue el sistema de diseño de Viamatica (marco marino,
+   componentes y Proyectos con los datos que la kb tiene; tema oscuro automático; imperativo formal):
+   los colores y espacios viven en `web/styles/tokens.css` y la fuente en `web/fonts/`. El detalle,
+   en [`docs/04`](../../04-panel-administracion.md) §3.1._
 5. **Cabeceras**: en `/admin/*`, una CSP estricta (`default-src 'none'`, `script-src 'self'` más el
    hash del import map, sin `unsafe-inline`), `nosniff`, `Referrer-Policy: no-referrer` y
    `frame-ancestors 'none'`. El contenido de las notas se muestra como texto, nunca como HTML.
+   _Fase M: la CSP suma `font-src 'self'` para Plus Jakarta Sans, alojada en el propio panel; sigue
+   sin pedidos a otros sitios._
 6. **Lugar para el chat** (no se implementa ahora): `#/chat` será una página más del panel, y
    `/api/chat` usará la misma autenticación y respuestas `text/event-stream`.
 7. **Sin autorrevisión, tampoco para el administrador** (ADR-007, decidido por el usuario el
