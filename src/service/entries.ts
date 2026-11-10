@@ -37,7 +37,7 @@ import {
 } from './context.ts';
 import { KbError } from './errors.ts';
 import { assertRepositoryOf, shownRepoUrl, visibleOwnersOf } from './repositories.ts';
-import { paginate, summary } from './summaries.ts';
+import { listingSummary, paginate, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
 type FieldValue = string | number | boolean | string[] | null;
@@ -203,7 +203,7 @@ export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: Search
     return {
       value: {
         total: hits.length,
-        results: page.map((hit) => ({ ...summary(hit.entry), score: hit.score, fragmento: hit.snippet })),
+        results: page.map((hit) => ({ ...listingSummary(hit.entry), score: hit.score, fragmento: hit.snippet })),
         next_cursor,
       },
       restricted: page.some((hit) => isRestricted(hit.entry)),
@@ -216,7 +216,7 @@ export function listEntries(ctx: ServiceContext, actor: Actor, input: ListInput)
   return trackOperation(ctx, actor, 'list_entries', 'read', async () => {
     const entries = ctx.deps.index.list({ ...readFilter(ctx, actor, input), verification: input.verificacion, updatedSince: input.actualizado_desde });
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
-    return { value: { total: entries.length, entries: page.map(summary), next_cursor } };
+    return { value: { total: entries.length, entries: page.map(listingSummary), next_cursor } };
   });
 }
 

@@ -1,4 +1,8 @@
+import { getSection } from '../knowledge/note.ts';
 import type { Entry } from '../knowledge/types.ts';
+
+/** How much of a document's summary a listing shows. */
+const SUMMARY_CHARS = 300;
 
 /** The repositories a project's card lists; a single URL written by hand in Obsidian counts as one. */
 export function repositoriesOf(project: Entry): string[] {
@@ -22,7 +26,14 @@ export function summary(entry: Entry) {
   };
 }
 
-/** A document in a listing: the attachment it describes. `version` stays the version of the note. */
+/** The start of the «Resumen» section, in one line, so a listing says what the document is about. */
+function shortSummary(entry: Entry): string | undefined {
+  const text = getSection(entry.body, 'Resumen')?.replace(/\s+/g, ' ').trim();
+  if (!text) return undefined;
+  return text.length > SUMMARY_CHARS ? `${text.slice(0, SUMMARY_CHARS - 1)}…` : text;
+}
+
+/** A document in a listing: the attachment it describes and what it is about. `version` stays the version of the note. */
 export function documentSummary(entry: Entry) {
   const { frontmatter } = entry;
   return {
@@ -32,7 +43,13 @@ export function documentSummary(entry: Entry) {
     version_documento: frontmatter['version'],
     tamano_bytes: frontmatter['tamano_bytes'],
     fecha_documento: frontmatter['fecha_documento'],
+    resumen: shortSummary(entry),
   };
+}
+
+/** What a search or a listing shows for an entry: a document says which file it describes. */
+export function listingSummary(entry: Entry) {
+  return entry.type === 'documento' ? documentSummary(entry) : summary(entry);
 }
 
 /** A proposal in a listing: what it changes (or what it would create) and where it stands. */

@@ -131,6 +131,35 @@ test('un contribuidor registra y versiona documentos en sus proyectos, con su re
   const entry = await fx.service.get(dev, { id: result.id });
   assert.match(String(entry.frontmatter['creado_por']), /^\[\[USR-dev1/);
   assert.equal(entry.frontmatter['origen'], 'humano');
+  // A search or a listing says which file the document describes and what it is about.
+  const found = await fx.service.search(dev, { query: 'registrar conocimiento', project: 'ERP', tipo: ['documento'], limit: 10 });
+  const hit = found.results.find((item) => item.id === result.id) as Record<string, unknown> | undefined;
+  assert.deepEqual(
+    [hit?.['archivo'], hit?.['formato'], hit?.['resumen']],
+    ['doc/Guia del contribuidor.pdf', 'pdf', 'Cómo registrar conocimiento desde Claude Code.'],
+  );
+  const listed = (await fx.service.list(dev, { project: 'ERP', tipo: ['documento'], limit: 50 })).entries.find((item) => item.id === result.id) as Record<
+    string,
+    unknown
+  >;
+  assert.equal(listed['resumen'], 'Cómo registrar conocimiento desde Claude Code.');
+  const long = await fx.service.registerDocument(dev, {
+    project: 'ERP',
+    fileName: 'Guia larga.pdf',
+    bytes: Buffer.concat([PDF, Buffer.from('%larga')]),
+    resumen: 'Detalle. '.repeat(60),
+  });
+  const longListed = (await fx.service.list(dev, { project: 'ERP', tipo: ['documento'], limit: 50 })).entries.find((item) => item.id === long.id) as Record<
+    string,
+    unknown
+  >;
+  assert.equal(String(longListed['resumen']).length, 300, 'el resumen se recorta en los listados');
+  assert.ok(String(longListed['resumen']).endsWith('…'));
+  assert.equal(
+    (await fx.service.list(dev, { project: 'ERP', tipo: ['proyecto'], limit: 5 })).entries[0]?.['resumen' as never],
+    undefined,
+    'las demás entradas no cambian',
+  );
   const month = new Date().toISOString().slice(0, 7);
   const line = (await fx.audit.read(month, { tool: 'registrar_documento', limit: 100 })).records.find((record) => record.ids.includes(result.id))!;
   assert.deepEqual([line.user, line.result], ['dev1', 'ok']);

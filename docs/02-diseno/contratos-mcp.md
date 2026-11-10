@@ -80,8 +80,8 @@ máquina del desarrollador.
 
 | Herramienta | Entrada | Salida |
 |---|---|---|
-| `search_knowledge` | `query`, `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `tags?[]`, `incluir_inactivas?`, `limit` = 10 (≤ 50), `cursor?` | `results[]`: `id, titulo, tipo, proyecto, modulo, fragmento, version, actualizado, score`; `next_cursor` |
-| `list_entries` | `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `verificacion?`, `actualizado_desde?`, `incluir_inactivas?`, `limit` = 50 (≤ 200), `cursor?` | solo metadatos |
+| `search_knowledge` | `query`, `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `tags?[]`, `incluir_inactivas?`, `limit` = 10 (≤ 50), `cursor?` | `results[]`: `id, titulo, tipo, proyecto, modulo, fragmento, version, actualizado, score` (un `documento` trae además `archivo`, `formato`, `version_documento`, `tamano_bytes`, `fecha_documento` y `resumen`); `next_cursor` |
+| `list_entries` | `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `verificacion?`, `actualizado_desde?`, `incluir_inactivas?`, `limit` = 50 (≤ 200), `cursor?` | solo metadatos (un `documento` trae además el archivo, el formato, la versión, el tamaño, la fecha y el resumen) |
 | `get_entry` | `id`, `section?` | `id, ruta, version` (SHA-256), `frontmatter`, `body` o `section`, `sections[]`, `links: {out[], in[]}`, `truncated` |
 | `get_project` | `project` (código o URL de un repo de la ficha) | ficha, `modulos[]`, `cambios_recientes[]` (10), `decisiones_vigentes[]` (10, solo `estado_decision: aceptada`), `documentos[]`, `pendientes_de_verificacion` (lo que un revisor verifica: sin usuarios, propuestas ni índices) |
 | `get_related` | `id`, `depth` = 1 (≤ 2) | `nodes[]`, `edges[]` de `{from, to}`: todo enlace del frontmatter (afecta, relacionados, reemplaza, modulo…) o del cuerpo, en los dos sentidos (backlinks) |

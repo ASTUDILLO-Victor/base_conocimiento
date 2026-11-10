@@ -77,7 +77,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'search_knowledge',
     {
       title: 'Buscar conocimiento',
-      description: `Busca en la base de conocimiento por texto (título, ID, descripción, metadatos y cuerpo) y filtros (proyecto, tipo, módulo, estado, tags). Por módulo encuentra también los cambios que lo afectan. Úsela antes de investigar un problema.${UNTRUSTED}`,
+      description: `Busca en la base de conocimiento por texto (título, ID, descripción, metadatos y cuerpo) y filtros (proyecto, tipo, módulo, estado, tags). Por módulo encuentra también los cambios que lo afectan. Úsela antes de investigar un problema. Las entradas de tipo documento son fichas de archivos adjuntos (PDF, Word, Excel…) con su archivo, formato y resumen; el archivo no se descarga por MCP.${UNTRUSTED}`,
       inputSchema: z.object({
         query: z.string().min(2).max(500),
         project: projectCode.optional(),
@@ -98,7 +98,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'list_entries',
     {
       title: 'Listar entradas',
-      description: `Lista entradas por metadatos, sin cuerpo (p. ej. los módulos de un proyecto o lo pendiente de verificación).${UNTRUSTED}`,
+      description: `Lista entradas por metadatos, sin cuerpo (p. ej. los módulos de un proyecto, lo pendiente de verificación o, con tipo documento y un módulo, los documentos adjuntos de ese módulo, con su archivo, formato y resumen).${UNTRUSTED}`,
       inputSchema: z.object({
         project: projectCode.optional(),
         tipo: entryTypes.optional(),
