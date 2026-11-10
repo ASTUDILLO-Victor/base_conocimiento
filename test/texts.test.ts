@@ -121,7 +121,7 @@ async function repositoryTexts(): Promise<Array<{ file: string; text: string }>>
   const files = ['README.md'];
   for (const dir of ['src', 'scripts', 'docs', 'web']) {
     for (const name of await readdir(new URL(`${dir}/`, REPO), { recursive: true })) {
-      if (/\.(ts|md|js|html)$/.test(name)) files.push(`${dir}/${name.replaceAll('\\', '/')}`);
+      if (/\.(ts|mjs|md|js|html)$/.test(name)) files.push(`${dir}/${name.replaceAll('\\', '/')}`);
     }
   }
   return Promise.all(files.map(async (file) => ({ file, text: await readFile(new URL(file, REPO), 'utf8') })));

@@ -141,6 +141,8 @@ del sistema o páginas del panel: `kb usuarios crear` y el panel los rechazan.
    }
    ```
 5. Reiniciar Claude Code y verificar con `/mcp` que `kb` está conectado.
+6. Para subir documentos (PDF, Word, Excel…) desde su máquina: `scripts/kb-subir.mjs`, con el mismo
+   token (sección «Documentos»).
 
 Regla sugerida para el `CLAUDE.md` de cada repo (reemplaza las reglas de Engram). Son las mismas
 reglas que el servidor envía como instrucciones (`RULES` en `src/mcp/texts.ts`); `test/texts.test.ts`
@@ -224,6 +226,24 @@ un solo commit:
 - `kb doc actualizar` reemplaza el archivo y suma la versión a «Notas de versión»; la anterior queda
   en el historial.
 - `kb validar` avisa si hay archivos en `doc/` sin ficha, fichas sin archivo o archivos alterados.
+
+### Subir documentos desde su máquina (`kb-subir.mjs`)
+
+Un contribuidor sube un documento a sus proyectos sin pasar por el administrador, con el script
+`scripts/kb-subir.mjs` (solo Node 20 o más, sin instalar nada). Copie el archivo a su equipo (o a
+`.claude/skills/kb-doc/` de su repositorio) y defina `KB_URL` (la dirección del servidor; sirve la
+misma URL del MCP) y `KB_TOKEN` (su token) como variables de entorno:
+
+```cmd
+node kb-subir.mjs "C:\docs\Manual de cobranza.pdf" --proyecto ERP --modulo CXC --titulo "Manual de cobranza" --resumen "Pasos de la cobranza mensual." --fecha 2026-11-01
+node kb-subir.mjs "C:\docs\Manual de cobranza v2.pdf" --version-de DOC-ERP-20261110-7K3Q --notas "Suma el cierre"
+```
+
+Muestra `Documento DOC-… registrado: … (commit …)` y termina con 0; si el servidor lo rechaza
+(formato, duplicado, proyecto ajeno, token vencido) muestra el código, el mensaje y la sugerencia, y
+termina con 1 (2 si faltan datos). Sin `--repositorio` toma el remoto `origin` del repositorio en
+que se ejecuta, y el servidor comprueba que sea del proyecto (ADR-016). Va por `POST /api/documents`,
+en el puerto del MCP, con las mismas reglas que la CLI y el panel (`docs/02-diseno/contratos-mcp.md` §2).
 
 ## Desarrollo
 

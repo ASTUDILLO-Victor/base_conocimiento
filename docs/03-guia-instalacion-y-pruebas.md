@@ -175,6 +175,18 @@ Debe mostrar `kb_...  (46 caracteres)`.
    ```
    Tiene que aparecer `kb: http://127.0.0.1:8787/mcp (HTTP) - ✔ Connected`.
 4. Para reinstalar o corregir la conexión: `claude mcp remove kb --scope user` y repetir el paso 1.
+5. (Opcional) Para subir documentos (PDF, Word, Excel…) desde su máquina sin pasar por el
+   administrador: copiar `kb-mcp\scripts\kb-subir.mjs` a una carpeta propia, guardar la dirección del
+   servidor en `KB_URL` (una sola vez, como el token en la Parte 2.3) y ejecutar el script con el
+   archivo y el proyecto:
+   ```powershell
+   [Environment]::SetEnvironmentVariable('KB_URL', 'http://127.0.0.1:8787', 'User')
+   ```
+   ```cmd
+   node kb-subir.mjs "C:\docs\Manual de cobranza.pdf" --proyecto ERP --modulo CXC --resumen "Pasos de la cobranza mensual."
+   ```
+   Responde `Documento DOC-… registrado: … (commit …)`; con `--version-de DOC-…` sube una versión
+   nueva. El detalle de las opciones está en el README («Subir documentos desde su máquina»).
 
 ---
 
