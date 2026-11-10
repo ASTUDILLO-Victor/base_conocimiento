@@ -186,7 +186,9 @@ Debe mostrar `kb_...  (46 caracteres)`.
    node kb-subir.mjs "C:\docs\Manual de cobranza.pdf" --proyecto ERP --modulo CXC --resumen "Pasos de la cobranza mensual."
    ```
    Responde `Documento DOC-… registrado: … (commit …)`; con `--version-de DOC-…` sube una versión
-   nueva. El detalle de las opciones está en el README («Subir documentos desde su máquina»).
+   nueva. El detalle de las opciones está en el README («Subir documentos desde su máquina»). Para
+   pedirlo desde Claude Code (`/kb-doc <archivo>`), copiar `kb-mcp\docs\skills\kb-doc\` a
+   `.claude\skills\kb-doc\` del repositorio con el script adentro (README, misma sección).
 
 ---
 

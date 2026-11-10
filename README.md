@@ -245,6 +245,13 @@ termina con 1 (2 si faltan datos). Sin `--repositorio` toma el remoto `origin` d
 que se ejecuta, y el servidor comprueba que sea del proyecto (ADR-016). Va por `POST /api/documents`,
 en el puerto del MCP, con las mismas reglas que la CLI y el panel (`docs/02-diseno/contratos-mcp.md` §2).
 
+Para hacerlo desde Claude Code con `/kb-doc <archivo>`: copie la carpeta `docs/skills/kb-doc/` a
+`.claude/skills/kb-doc/` del repositorio (o a `~/.claude/skills/kb-doc/`, para todos los
+repositorios) y ponga dentro `scripts/kb-subir.mjs`. La skill identifica el proyecto con
+`get_project`, lee el documento, redacta el resumen, llama al script e informa el `DOC-…`; ante un
+duplicado pregunta si va como versión nueva. `test/skills.test.ts` comprueba que la skill use solo
+códigos y sugerencias que el servidor emite.
+
 ## Desarrollo
 
 ```bash
