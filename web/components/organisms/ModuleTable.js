@@ -1,7 +1,7 @@
 // @ts-check
 import { formatDay } from '../../core/format.js';
 import { html } from '../../core/html.js';
-import { EntryRef } from '../atoms/EntryRef.js';
+import { RowTitle } from '../molecules/RowTitle.js';
 import { VerificationBadge } from '../molecules/VerificationBadge.js';
 import { DataTable } from './DataTable.js';
 
@@ -9,8 +9,7 @@ import { DataTable } from './DataTable.js';
 
 /** @type {Array<import('./DataTable.js').Column<ModuleSummary>>} */
 const COLUMNS = [
-  { key: 'id', label: 'ID', nowrap: true, render: (row) => html`<${EntryRef} id=${row.id} />` },
-  { key: 'titulo', label: 'Título', render: (row) => row.titulo },
+  { key: 'modulo', label: 'Módulo', render: (row) => html`<${RowTitle} to=${`/entradas/${row.id}`} title=${row.titulo} id=${row.id} />` },
   { key: 'opciones', label: 'Opciones', nowrap: true, render: (row) => row.opciones },
   { key: 'verificacion', label: 'Verificación', nowrap: true, render: (row) => html`<${VerificationBadge} value=${row.verificacion} />` },
   { key: 'actualizado', label: 'Actualizado', nowrap: true, render: (row) => formatDay(row.actualizado) },

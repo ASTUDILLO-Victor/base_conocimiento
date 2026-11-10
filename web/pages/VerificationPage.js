@@ -113,11 +113,10 @@ export function VerificationPage() {
       <${Button} variant="ghost" size="sm" ...${state(entry, 'no-verificable')} onClick=${() => judge.run(entry, 'no-verificable')}>No verificable<//>
     </span>`,
   };
-  return html`<${PageTemplate} title="Verificación">
-    <p class="kb-muted">
-      Entradas que un revisor todavía no verificó: proyectos, módulos, opciones, cambios, decisiones, conocimiento y documentos. Ábralas para revisarlas
-      antes de marcarlas.
-    </p>
+  return html`<${PageTemplate}
+    title="Verificación"
+    description="Entradas que un revisor todavía no verificó: proyectos, módulos, opciones, cambios, decisiones, conocimiento y documentos. Ábralas para revisarlas antes de marcarlas."
+  >
     <div class="kb-card kb-filters" role="group" aria-label="Filtrar la cola">
       <${Field} id="verificacion-proyecto" label="Proyecto">
         <${Select}
@@ -136,7 +135,7 @@ export function VerificationPage() {
     ${
       list.data
         ? html`<p id="verificacion-total" class="kb-muted" aria-live="polite" tabindex="-1">${plural(list.data.total, 'entrada pendiente', 'entradas pendientes')}</p>
-            <${EntryTable} entries=${list.data.entries} caption="Pendientes de verificación" empty="No hay entradas pendientes de verificación." action=${actions} />
+            <${EntryTable} entries=${list.data.entries} caption="Pendientes de verificación" empty="No hay entradas pendientes de verificación." verification=${false} action=${actions} />
             ${
               list.data.total > PAGE_SIZE
                 ? html`<${Pagination}

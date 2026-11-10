@@ -46,7 +46,7 @@ export function ProjectsPage() {
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     ${
       projects.data
-        ? html`<div class="kb-tiles">
+        ? html`<div class="kb-tiles kb-tiles--four">
               <${StatTile} label="Proyectos" value=${totals.proyectos} />
               <${StatTile} label="Módulos" value=${totals.modulos} />
               <${StatTile} label="Documentos" value=${totals.documentos} />

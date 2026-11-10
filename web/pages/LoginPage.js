@@ -42,7 +42,6 @@ export function LoginPage() {
     </p>
     <form class="kb-card kb-login__card" onSubmit=${submit}>
       <${Heading}>Panel de administración<//>
-      <p class="kb-muted">Base de conocimiento</p>
       ${
         ended?.reason === 'expired' && !error
           ? html`<div class="kb-banner kb-banner--warn" role="status">

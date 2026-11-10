@@ -98,6 +98,8 @@ muestra, junto a Propuestas y Verificación, cuántas esperan (de `/status`, cad
 de página). La barra superior busca en las entradas: lleva a `#/entradas?q=<texto>`, que el revisor
 también usa. Cada página lleva arriba sus migas (Inicio › Gestión › Proyectos › ERP), que salen de la
 tabla de rutas: la última es la página misma, sin enlace, y las demás llevan a las páginas de las que cuelga.
+En las listas de entradas, documentos, módulos y propuestas, la primera columna lleva el título con el ID
+debajo, los dos en un mismo enlace a su página; la cola de Verificación no repite la columna «Verificación».
 
 Un error muestra un título por código (`web/core/errors.js`), el mensaje del servidor como detalle,
 los problemas que listó el servicio y la «Referencia»: el `request_id` de la solicitud, que figura en

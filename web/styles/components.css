@@ -329,7 +329,9 @@
 }
 
 /* ---------------------------------------------------------------- page content */
+/* A container: what is inside it (four figures) fits the width of the page, not of the window. */
 .kb-page {
+  container-type: inline-size;
   max-width: 72rem;
 }
 
@@ -503,6 +505,23 @@
   grid-template-columns: repeat(auto-fill, minmax(max(12rem, calc((100% - 3 * var(--kb-space-4)) / 4)), 1fr));
 }
 
+/* Four figures: four in a row or two by two, never three and one; one under the other on a phone. */
+.kb-tiles--four {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container (min-width: 51rem) {
+  .kb-tiles--four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 25rem) {
+  .kb-tiles--four {
+    grid-template-columns: 1fr;
+  }
+}
+
 .kb-tile {
   align-content: start;
   background: var(--kb-surface);
@@ -651,12 +670,15 @@ a.kb-tile:hover {
 }
 
 /* ---------------------------------------------------------------- tables */
+/* Positioned, so a text for screen readers only (absolute) inside a cell scrolls with the table instead
+   of widening the page on a narrow screen. */
 .kb-table-wrap {
   background: var(--kb-surface);
   border: 1px solid var(--kb-border);
   border-radius: var(--kb-radius-card);
   box-shadow: var(--kb-shadow-sm);
   overflow-x: auto;
+  position: relative;
 }
 
 .kb-table {
@@ -717,49 +739,20 @@ a.kb-tile:hover {
   font-weight: 600;
 }
 
-/* ---------------------------------------------------------------- listing */
-/* A list in one card (the DataTable of the design system): the tabs, the filter, the table from edge
-   to edge and how many rows it shows, each part on its own band. */
-.kb-card.kb-listing {
-  padding: 0;
+/* The first cell of a dense row: the title over the ID, one link to the page of the row. It keeps some
+   room, so a long title does not end up one word per line. */
+.kb-row-link {
+  display: block;
+  min-width: 14rem;
+  text-decoration: none;
 }
 
-.kb-listing .kb-tabs,
-.kb-listing [role="tabpanel"] {
-  gap: 0;
+.kb-row-link .kb-table__name {
+  color: var(--kb-accent);
 }
 
-.kb-listing .kb-tabs__list {
-  padding: var(--kb-space-2) var(--kb-space-5) 0;
-}
-
-.kb-listing__tools {
-  padding: var(--kb-space-4) var(--kb-space-5);
-}
-
-.kb-listing__tools .kb-search {
-  max-width: 20rem;
-}
-
-.kb-listing .kb-table-wrap {
-  border: 0;
-  border-radius: 0;
-  border-top: 1px solid var(--kb-border);
-  box-shadow: none;
-}
-
-.kb-listing .kb-empty {
-  border: 0;
-  border-radius: 0;
-  border-top: 1px solid var(--kb-border);
-}
-
-.kb-listing__footer {
-  border-top: 1px solid var(--kb-border);
-  color: var(--kb-muted);
-  font-size: var(--kb-size-sm);
-  margin: 0;
-  padding: var(--kb-space-3) var(--kb-space-5);
+.kb-row-link:hover .kb-table__name {
+  text-decoration: underline;
 }
 
 .kb-pagination {
@@ -972,6 +965,52 @@ a.kb-tile:hover {
   color: var(--kb-text);
   font-weight: 600;
   margin: 0 0 var(--kb-space-2);
+}
+
+/* ---------------------------------------------------------------- listing */
+/* A list in one card (the DataTable of the design system): the tabs, the filter, the table from edge
+   to edge and how many rows it shows, each part on its own band. After the tabs, the table and the
+   empty state, whose frames it takes away. */
+.kb-card.kb-listing {
+  padding: 0;
+}
+
+.kb-listing .kb-tabs,
+.kb-listing [role="tabpanel"] {
+  gap: 0;
+}
+
+.kb-listing .kb-tabs__list {
+  padding: var(--kb-space-2) var(--kb-space-5) 0;
+}
+
+.kb-listing__tools {
+  padding: var(--kb-space-4) var(--kb-space-5);
+}
+
+.kb-listing__tools .kb-search {
+  max-width: 20rem;
+}
+
+.kb-listing .kb-table-wrap {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--kb-border);
+  box-shadow: none;
+}
+
+.kb-listing .kb-empty {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--kb-border);
+}
+
+.kb-listing__footer {
+  border-top: 1px solid var(--kb-border);
+  color: var(--kb-muted);
+  font-size: var(--kb-size-sm);
+  margin: 0;
+  padding: var(--kb-space-3) var(--kb-space-5);
 }
 
 /* ---------------------------------------------------------------- login */

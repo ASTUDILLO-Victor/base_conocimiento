@@ -4,15 +4,15 @@ import { formatDay } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { changeLabel } from '../../core/proposals.js';
 import { EntryRef } from '../atoms/EntryRef.js';
-import { Link } from '../atoms/Link.js';
 import { ProposalState } from '../molecules/ProposalState.js';
+import { RowTitle } from '../molecules/RowTitle.js';
 import { DataTable } from './DataTable.js';
 
 /** @typedef {import('../../core/types.js').ProposalSummary} ProposalSummary */
 
 /** @type {Array<import('./DataTable.js').Column<ProposalSummary>>} */
 const COLUMNS = [
-  { key: 'id', label: 'ID', nowrap: true, render: (row) => html`<${Link} to=${`/propuestas/${row.id}`}><code>${row.id}</code><//>` },
+  { key: 'propuesta', label: 'Propuesta', render: (row) => html`<${RowTitle} to=${`/propuestas/${row.id}`} title=${row.titulo} id=${row.id} />` },
   { key: 'cambio', label: 'Cambio', nowrap: true, render: (row) => changeLabel(row.tipo_cambio) },
   {
     key: 'entrada',

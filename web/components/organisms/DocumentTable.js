@@ -2,7 +2,7 @@
 import { formatBytes } from '../../core/documents.js';
 import { formatDay } from '../../core/format.js';
 import { html } from '../../core/html.js';
-import { Link } from '../atoms/Link.js';
+import { RowTitle } from '../molecules/RowTitle.js';
 import { DataTable } from './DataTable.js';
 
 /** @typedef {import('../../core/types.js').DocumentSummary} DocumentSummary */
@@ -14,8 +14,7 @@ export function attachmentName(path) {
 
 /** @type {Array<import('./DataTable.js').Column<DocumentSummary>>} */
 const COLUMNS = [
-  { key: 'id', label: 'ID', nowrap: true, render: (row) => html`<${Link} to=${`/documentos/${row.id}`}><code>${row.id}</code><//>` },
-  { key: 'titulo', label: 'Título', render: (row) => row.titulo },
+  { key: 'documento', label: 'Documento', render: (row) => html`<${RowTitle} to=${`/documentos/${row.id}`} title=${row.titulo} id=${row.id} />` },
   { key: 'proyecto', label: 'Proyecto', nowrap: true, render: (row) => row.proyecto ?? '—' },
   { key: 'archivo', label: 'Archivo', render: (row) => html`<span class="kb-path">${attachmentName(row.archivo)}</span>` },
   { key: 'version', label: 'Versión', nowrap: true, render: (row) => row.version_documento ?? '—' },
