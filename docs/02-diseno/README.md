@@ -23,6 +23,7 @@ fecha: 2026-10-28
 | [`policy/frontmatter.schema.json`](../../policy/frontmatter.schema.json) | JSON Schema 2020-12 (lo usa el código de `kb-mcp`) |
 | [`contratos-mcp.md`](contratos-mcp.md) | 12 herramientas por rol, errores, límites, algoritmo de escritura |
 | [`seguridad.md`](seguridad.md) | modelo de confianza, roles, amenazas, secretos, auditoría |
+| [`ciclo-del-conocimiento.md`](ciclo-del-conocimiento.md) | para la dirección: cómo entra una entrada, cómo se verifica, qué es una propuesta (diez líneas y un diagrama) |
 | [`mapeo-engram.md`](mapeo-engram.md) | mapeo, normalización de proyectos, procedimiento y retiro |
 | [`trazabilidad-criterios.md`](trazabilidad-criterios.md) | 14 criterios y §7 → diseño → evidencia |
 | [`adr/`](adr/) | ADR-001 … ADR-019 |

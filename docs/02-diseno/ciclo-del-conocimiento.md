@@ -1,0 +1,74 @@
+---
+id: DOC-KB-CICLO
+tipo: documento
+titulo: El ciclo del conocimiento — cómo entra, cómo se verifica y qué es una propuesta
+fecha: 2026-11-10
+---
+
+# El ciclo del conocimiento: cómo entra, cómo se verifica y qué es una propuesta
+
+Explicación corta para la dirección y los líderes. El detalle técnico está en
+[`contratos-mcp.md`](contratos-mcp.md) (herramientas), [`seguridad.md`](seguridad.md) §2 (roles) y
+ADR-007, ADR-017, ADR-018 y ADR-019.
+
+## En diez líneas
+
+1. El desarrollador cierra una tarea y su agente la registra en la base al instante (fix,
+   funcionalidad, decisión o hallazgo), diciendo el estado real: reportado, en análisis, resuelto o
+   descartado.
+2. Para decir «resuelto» debe dar evidencia: repositorio, rama y commits; el agente comprueba antes,
+   en la máquina del desarrollador, que el commit ya está en la rama de integración (bloque F del
+   plan del 2026-11-10; hasta entonces el servidor acepta «resuelto» con solo declararlo).
+3. Nada espera aprobación para publicarse: toda entrada nace con «verificación: pendiente» y es
+   visible desde ya. La base no se frena.
+4. La cola «Verificación» del panel muestra lo pendiente. QA o el líder abre la entrada, mira la
+   evidencia (enlace al commit en GitLab) y la marca «verificada» o «no verificable». Lo hace una
+   persona, nunca un agente.
+5. Si después alguien edita el contenido, cambia el estado o la evidencia, la entrada vuelve a
+   «pendiente» y reaparece en la cola (bloque F).
+6. Las propuestas son otra cosa y son pocas: solo para cambios sensibles (borrar, archivar,
+   reescribir, renombrar, mover, o contenido restringido o de cumplimiento). Un revisor distinto del
+   autor las aprueba o rechaza en el panel.
+7. El panel avisa de «resueltos sin evidencia», «resueltos sin verificar hace más de 14 días» y
+   «en análisis estancados hace 90 días» (bloque F). Nada se archiva solo: una persona decide.
+8. Lo no verificado no desaparece, pero cada respuesta al agente lo marca como pendiente: el
+   desarrollador sabe cuánto confiar.
+9. Un fix sin commit no puede figurar como resuelto: el servidor lo rechaza y pide «en análisis»
+   (bloque F).
+10. Resultado: la base crece con cada tarea y el contenido de baja calidad se detecta por cola, no
+    por censura previa. Los documentos (PDF, Word, Excel) los sube cualquier contribuidor en sus
+    proyectos (ADR-019); también nacen pendientes de verificación.
+
+## El ciclo en un diagrama
+
+Dos carriles: lo que declara el desarrollador (con su agente, por MCP) y lo que decide una persona
+en el panel. Las propuestas, aparte, solo para cambios sensibles.
+
+```mermaid
+flowchart LR
+  subgraph dev["Desarrollador y su agente (MCP)"]
+    R[reportado] --> A[en-analisis]
+    A -->|commits + repositorio + rama| S[resuelto]
+    R -->|con evidencia| S
+    A --> D[descartado]
+    S -->|reabrir, con motivo| A
+  end
+  subgraph qa["QA o líder (panel, en persona)"]
+    P["verificación: pendiente"] --> V[verificado]
+    P --> N[no-verificable]
+  end
+  S -. toda entrada nace pendiente .-> P
+  V -->|edición del cuerpo, del estado o de la evidencia| P
+  subgraph prop["Propuesta (solo cambios sensibles)"]
+    PP[pendiente] --> AP[aprobada]
+    PP --> RJ[rechazada]
+  end
+```
+
+## Quién hace qué
+
+| Quién | Hace | Dónde |
+|---|---|---|
+| Desarrollador (contribuidor) | registra lo resuelto con su estado y evidencia; sube documentos; propone lo sensible | Claude Code (MCP `kb`, `/kb-doc`) |
+| QA o líder (revisor) | verifica entradas; aprueba o rechaza propuestas de otros | panel, en persona |
+| Administrador | proyectos, usuarios, curaduría del vault, descarga de originales | CLI, panel, Obsidian |
