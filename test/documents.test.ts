@@ -18,6 +18,8 @@ const EXECUTABLE = Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00]);
 
 let fx: Fixture;
 const dev = actor('dev1', 'contribuidor');
+const reader = actor('lector1', 'lector');
+const outsider = actor('otro', 'contribuidor', ['ASM']);
 const ids: Record<string, string> = {};
 
 async function gitBytes(cwd: string, spec: string): Promise<Buffer> {
@@ -103,18 +105,75 @@ test('un documento de módulo vive en la carpeta del módulo y se lista por mód
   );
 });
 
-test('no se duplica un archivo, solo el administrador carga documentos y el módulo debe existir', async () => {
+test('no se duplica un archivo, un lector no carga documentos y el módulo debe existir', async () => {
   await assert.rejects(fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'Copia del manual.pdf', bytes: PDF }), {
     code: 'POSSIBLE_DUPLICATE',
     message: `Ese archivo ya está registrado como ${ids['manual']}`,
   });
-  await assert.rejects(fx.service.registerDocument(dev, { project: 'ERP', fileName: 'Otro.pdf', bytes: Buffer.concat([PDF, Buffer.from('%otro')]) }), {
+  await assert.rejects(fx.service.registerDocument(reader, { project: 'ERP', fileName: 'Otro.pdf', bytes: Buffer.concat([PDF, Buffer.from('%otro')]) }), {
     code: 'FORBIDDEN',
   });
   await assert.rejects(fx.service.registerDocument(ADMIN, { project: 'ERP', modulo: 'MOD-ERP-NOEXISTE', fileName: 'Otro.pdf', bytes: PDF }), {
     code: 'NOT_FOUND',
   });
   await assert.rejects(fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'Manual.pdf', bytes: EXECUTABLE }), { code: 'INVALID_ARGUMENT' });
+});
+
+test('un contribuidor registra y versiona documentos en sus proyectos, con su repositorio, y queda como autor', async () => {
+  const bytes = Buffer.concat([PDF, Buffer.from('%guia del contribuidor')]);
+  const result = await fx.service.registerDocument(dev, {
+    project: 'ERP',
+    fileName: 'Guia del contribuidor.pdf',
+    bytes,
+    resumen: 'Cómo registrar conocimiento desde Claude Code.',
+    repositorio: 'git@gitlab.viamatica.com:murano1/murano-v2/erp/muranov2_erp.git',
+  });
+  const entry = await fx.service.get(dev, { id: result.id });
+  assert.match(String(entry.frontmatter['creado_por']), /^\[\[USR-dev1/);
+  assert.equal(entry.frontmatter['origen'], 'humano');
+  const month = new Date().toISOString().slice(0, 7);
+  const line = (await fx.audit.read(month, { tool: 'registrar_documento', limit: 100 })).records.find((record) => record.ids.includes(result.id))!;
+  assert.deepEqual([line.user, line.result], ['dev1', 'ok']);
+
+  const v2 = await fx.service.updateDocument(dev, {
+    id: result.id,
+    fileName: 'Guia del contribuidor v2.pdf',
+    bytes: Buffer.concat([bytes, Buffer.from('%v2')]),
+    notas: 'Corrige el índice.',
+  });
+  assert.equal(v2.version, '2');
+
+  // Another project, a repository of another project or of none, and the download stay closed.
+  await fx.service.createProject(ADMIN, {
+    codigo: 'ASM',
+    nombre: 'muranov2_erp_asm',
+    slug: 'muranov2-erp-asm',
+    descripcion: 'Fork del ERP para ASM',
+    tecnologias: ['PHP 5.5'],
+    repositorios: ['https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_asm.git'],
+  });
+  const other = (suffix: string) => Buffer.concat([PDF, Buffer.from(`%${suffix}`)]);
+  await assert.rejects(fx.service.registerDocument(outsider, { project: 'ERP', fileName: 'Ajeno.pdf', bytes: other('ajeno') }), { code: 'FORBIDDEN' });
+  await assert.rejects(
+    fx.service.registerDocument(dev, {
+      project: 'ERP',
+      fileName: 'De ASM.pdf',
+      bytes: other('asm'),
+      repositorio: 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_asm.git',
+    }),
+    { code: 'WRONG_PROJECT', message: 'El repositorio https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_asm.git es del proyecto ASM, no de ERP' },
+  );
+  await assert.rejects(
+    fx.service.registerDocument(dev, {
+      project: 'ERP',
+      fileName: 'Sin proyecto.pdf',
+      bytes: other('nadie'),
+      repositorio: 'https://gitlab.viamatica.com/otro/repo.git',
+    }),
+    { code: 'NOT_FOUND' },
+  );
+  await assert.rejects(fx.service.updateDocument(outsider, { id: result.id, fileName: 'Guia v3.pdf', bytes: other('v3') }), { code: 'FORBIDDEN' });
+  await assert.rejects(fx.service.readDocument(dev, { id: result.id }), { code: 'FORBIDDEN' });
 });
 
 test('un CSV con fines de línea de Windows se guarda byte a byte', async () => {

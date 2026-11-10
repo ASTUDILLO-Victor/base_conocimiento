@@ -207,9 +207,12 @@ cifrado, la tarea programada y el simulacro: guía, Parte 8).
 
 ## Documentos (`doc/`)
 
-Los documentos de apoyo (Word, Excel, PowerPoint, PDF, imágenes, CSV…) los carga solo el administrador,
-con `kb doc registrar` o desde el panel. Se guardan **intactos**, con una ficha `DOC-…` al lado
-(título, resumen, formato, versión, sha256, tamaño), en un solo commit:
+Los documentos de apoyo (Word, Excel, PowerPoint, PDF, imágenes, CSV…) los carga cualquier
+contribuidor en sus proyectos (ADR-019): hoy con `kb doc registrar` (el administrador, en el servidor)
+o desde el panel (revisor o administrador); la subida desde la máquina del desarrollador llega con
+`POST /api/documents` y el script `kb-subir.mjs` (etapa 1 del plan del 2026-11-10). Se guardan
+**intactos**, con una ficha `DOC-…` al lado (título, resumen, formato, versión, sha256, tamaño), en
+un solo commit:
 
 - Con `--modulo` van a `Proyectos/<proyecto>/Modulos/<modulo>/doc/` y la ficha del módulo los lista
   (vista Bases); sin `--modulo`, a `Proyectos/<proyecto>/doc/`. El índice del proyecto los lista todos.

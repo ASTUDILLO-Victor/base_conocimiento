@@ -36,7 +36,8 @@ registrado).
 | Marcar `verificado` (en persona, desde el panel) | — | — | ✔ | ✔ |
 | Auditar el vault, restaurar versiones | — | — | — | ✔ (MCP o panel) |
 | Reasignar lo firmado con un nombre que nunca fue usuario (`kb reparar identidad`) | — | — | — | ✔ (CLI) |
-| Crear proyectos, cargar documentos en `doc/` | — | — | — | ✔ (CLI o panel) |
+| Cargar documentos en `doc/` de sus proyectos y versionarlos (ADR-019) | — | ✔ | ✔ | ✔ (CLI o panel) |
+| Crear proyectos, descargar el original de un documento | — | — | — | ✔ (CLI o panel) |
 | Editar en Obsidian, cambiar `_Sistema/` | — | — | — | ✔ (en el servidor) |
 | Gestionar usuarios y tokens | — | — | — | ✔ (CLI o panel, nunca vía MCP) |
 

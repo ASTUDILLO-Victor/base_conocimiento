@@ -204,9 +204,10 @@ antes de mirar el token (`requestsPerMinutePerIp`; si no, 429 con `Retry-After`)
 revisores y administradores») → un contexto de solicitud, cuyo `request_id` vuelve en la cabecera
 `X-Request-Id` y llega a la auditoría y al trailer `KB-Request-Id` del commit. Esa puerta solo
 distingue quién entra: cada ruta administrativa (usuarios, estado y salud, sincronizar y recargar,
-auditoría, subir o descargar documentos, restaurar) exige `admin` en el servicio, nunca solo en el
-router, y responde 403 a un revisor. `GET /me` y `GET /users/:user` sobre el propio usuario responden
-a cualquier rol. Antes de esa cadena, el servidor ya revisó `Host` y `Origin` (403) y leyó
+auditoría, descargar documentos, restaurar) exige `admin` en el servicio, nunca solo en el
+router, y responde 403 a un revisor. Subir un documento o una versión exige `contribuidor` en el
+servicio (ADR-019), así que un revisor también puede. `GET /me` y `GET /users/:user` sobre el propio
+usuario responden a cualquier rol. Antes de esa cadena, el servidor ya revisó `Host` y `Origin` (403) y leyó
 el cuerpo JSON (400 si está mal formado, 413 si supera el límite). El panel no tiene un límite por
 usuario: `requestsPerMinute` es del MCP.
 

@@ -40,6 +40,11 @@ administrador** carga documentos (aclaración del usuario).
 - `**/doc/** -text` en `.gitattributes`: los adjuntos se guardan byte a byte, así el sha256 se mantiene.
 - `kb validar` reporta adjuntos sin ficha, fichas sin archivo y archivos alterados (sha256 distinto).
 
+### Ajuste del 2026-11-10 (ADR-019)
+- La carga y las versiones nuevas ya no son solo del administrador: cualquier **contribuidor** las
+  hace en sus proyectos, con `repositorio` opcional comprobado como en `create_entry` (ADR-016). La
+  descarga del original sigue siendo del administrador y auditada.
+
 ## Consecuencias
 - (+) Sin pérdida de formato ni duplicados; versiones trazables.
 - (−) El historial local crece con cada versión de un binario: se controla con el límite de tamaño y los respaldos.

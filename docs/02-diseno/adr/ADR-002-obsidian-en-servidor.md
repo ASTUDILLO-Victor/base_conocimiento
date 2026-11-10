@@ -14,7 +14,9 @@ fecha_decision: 2026-10-28
 
 ## Contexto
 El usuario aclaró (2026-10-28) cómo se usa: los desarrolladores alimentan la base desde Claude Code
-vía MCP; el administrador es el único que carga documentos y trabaja directamente en el vault.
+vía MCP; el administrador es el único que carga documentos y trabaja directamente en el vault
+(la carga de documentos pasó a los contribuidores el 2026-11-10, ADR-019; Obsidian sigue siendo
+solo del administrador).
 Los plugins de la comunidad de Obsidian corren con acceso completo al equipo.
 
 ## Decisión

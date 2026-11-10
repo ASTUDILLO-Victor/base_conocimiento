@@ -20,7 +20,7 @@ import { Field } from '../molecules/Field.js';
 /** The fields in the order the form shows them, to focus the first one with a problem. */
 const ORDER = /** @type {const} */ (['usuario', 'nombre', 'email', 'rol', 'proyectos', 'dias', 'vence']);
 const ROLE_HELP =
-  'Lector: busca y lee. Contribuidor: además crea y completa entradas y propone cambios. Revisor: además aprueba propuestas de otros y marca entradas verificadas. Administrador: además gestiona usuarios, documentos y este panel.';
+  'Lector: busca y lee. Contribuidor: además crea y completa entradas, sube documentos de sus proyectos y propone cambios. Revisor: además aprueba propuestas de otros y marca entradas verificadas. Administrador: además gestiona usuarios, proyectos y este panel.';
 /** @type {Record<string, string>} */
 const NO_ERRORS = {};
 

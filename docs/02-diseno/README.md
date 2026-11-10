@@ -11,7 +11,8 @@ fecha: 2026-10-28
 # Diseño (Fase 2) — v2, sin GitLab
 
 > **Cambio de dirección (2026-10-28)**: vault Obsidian **en un servidor interno**; los desarrolladores
-> se conectan **solo por MCP**; el administrador carga los documentos y cura el vault. **No se usa GitLab.**
+> se conectan **solo por MCP**; el administrador cura el vault. **No se usa GitLab.** Desde el
+> 2026-11-10 los contribuidores también cargan documentos en sus proyectos (ADR-019).
 
 ## 1. Documentos
 
@@ -24,7 +25,7 @@ fecha: 2026-10-28
 | [`seguridad.md`](seguridad.md) | modelo de confianza, roles, amenazas, secretos, auditoría |
 | [`mapeo-engram.md`](mapeo-engram.md) | mapeo, normalización de proyectos, procedimiento y retiro |
 | [`trazabilidad-criterios.md`](trazabilidad-criterios.md) | 14 criterios y §7 → diseño → evidencia |
-| [`adr/`](adr/) | ADR-001 … ADR-018 |
+| [`adr/`](adr/) | ADR-001 … ADR-019 |
 | [`../04-panel-administracion.md`](../04-panel-administracion.md) | panel de administración: encendido, pantallas, API `/api/admin`, seguridad y prueba de humo |
 
 ## 2. Resumen
@@ -48,7 +49,7 @@ fecha: 2026-10-28
 | # | Decisión | Estado |
 |---|---|---|
 | 1 | Vault en un servidor con Obsidian, sin GitLab | **resuelta** (ADR-001) |
-| 2 | MCP central; devs solo vía MCP; documentos y curaduría solo del administrador | **resuelta** (ADR-002, ADR-013) |
+| 2 | MCP central; devs solo vía MCP; curaduría solo del administrador; documentos también por contribuidores desde el 2026-11-10 | **resuelta** (ADR-002, ADR-013, ADR-019) |
 | 3 | Servidor real (SO, host, DNS, certificado, puerto, ubicación de respaldo) | pendiente — no bloquea: se desarrolla en esta máquina |
 | 4 | Tabla de normalización de proyectos de Engram (`mapeo-engram.md` §3) | pendiente — necesaria para la migración |
 | 5 | Proyecto piloto | propuesto: `muranov2-erp` |

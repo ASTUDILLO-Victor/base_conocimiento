@@ -23,6 +23,7 @@ import {
   type VaultWrite,
 } from './context.ts';
 import { KbError } from './errors.ts';
+import { assertRepositoryOf } from './repositories.ts';
 import { byId, documentSummary, paginate } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
@@ -30,6 +31,8 @@ export interface DocumentInput {
   project: string;
   /** MOD-… when the document belongs to a module. */
   modulo?: string;
+  /** The git remote the uploader works in; when present it must be one of the project's repositories (ADR-016). */
+  repositorio?: string;
   /** Original file name; the attachment keeps it as far as Windows allows. */
   fileName: string;
   bytes: Uint8Array;
@@ -76,12 +79,13 @@ function inspectOrThrow(ctx: ServiceContext, fileName: string, bytes: Uint8Array
 
 /**
  * Stores an attachment untouched next to its DOC note: in the module's `doc/` folder when it belongs
- * to a module, otherwise in the project's. Administrator only.
+ * to a module, otherwise in the project's. Any contributor of the project (ADR-019).
  */
 export function registerDocument(ctx: ServiceContext, actor: Actor, input: DocumentInput) {
   return trackOperation(ctx, actor, 'registrar_documento', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireRole(actor, 'contribuidor');
     const project = projectOrThrow(ctx, actor, input.project);
+    if (input.repositorio !== undefined) assertRepositoryOf(ctx, actor, project, input.repositorio);
     const code = project.projectCode!;
     const moduleEntry = input.modulo ? moduleOf(ctx, actor, input.modulo, code) : undefined;
     const inspection = inspectOrThrow(ctx, input.fileName, input.bytes);
@@ -127,10 +131,10 @@ export function registerDocument(ctx: ServiceContext, actor: Actor, input: Docum
   });
 }
 
-/** Replaces an attachment with a new version; the previous one stays in the history. Administrator only. */
+/** Replaces an attachment with a new version; the previous one stays in the history. Any contributor of the project (ADR-019). */
 export function updateDocument(ctx: ServiceContext, actor: Actor, input: DocumentVersionInput) {
   return trackOperation(ctx, actor, 'actualizar_documento', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireRole(actor, 'contribuidor');
     const entry = entryOrThrow(ctx, actor, input.id);
     if (entry.type !== 'documento') throw new KbError('INVALID_ARGUMENT', `${input.id} no es un documento`);
     const inspection = inspectOrThrow(ctx, input.fileName, input.bytes);
