@@ -11,11 +11,12 @@ import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { createAdminRouter } from './admin/router.ts';
 import { createAdminStatic } from './admin/static.ts';
 import { createTokenVerifier } from './auth.ts';
+import { createDocumentsRouter } from './documents/router.ts';
 import { apiErrorHandler, apiNotFound } from './errors.ts';
 import { baseHeaders, errorHandler, markPanelRequest, panelGate } from './middleware.ts';
 import { certificateWarning, readCertificate } from './warnings.ts';
 
-/** The HTTP server: the health probe, the MCP endpoint and, when enabled, the administration panel (ADR-015). */
+/** The HTTP server: the health probe, the MCP endpoint, the documents API (ADR-019) and, when enabled, the administration panel (ADR-015). */
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 /** The panel's pages, at the root of the repository: the same path from `src/http/` and from `dist/http/`. */
@@ -86,6 +87,8 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
     res.status(probe.ok ? 200 : 503).json({ ...probe, avisos });
   });
   app.all('/mcp', ...createMcpRoute(service, verifier, config));
+  // On the same listener as `/mcp`, never behind the panel's gate: a developer's script reaches it from the network.
+  app.use('/api/documents', createDocumentsRouter(service, verifier, config));
   if (config.admin.enabled) {
     const ownListener = panelHasOwnListener(config);
     app.use('/api/admin', createAdminRouter(service, verifier, config, ownListener));

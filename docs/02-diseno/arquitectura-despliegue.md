@@ -56,6 +56,7 @@ fecha: 2026-10-28
 | **`kb-mcp`** | el **único canal** de los desarrolladores: identidad, permisos, validación, escritura, historial, auditoría |
 | **Configuración de `kb-mcp`** (fuera del vault) | usuarios (tokens con hash, rol, proyectos), política y log de auditoría |
 | **Obsidian en el servidor** | herramienta del administrador: navegar, curar, cargar documentos, revisar propuestas (vistas Bases) |
+| **API de documentos** (ADR-019) | `POST /api/documents` en el puerto del MCP, con el token del desarrollador: sube un documento o una versión a sus proyectos desde su máquina (script `kb-subir.mjs`); mismas reglas, límites y auditoría (`client: api`) |
 | **Panel de administración** (opcional, ADR-015) | pantalla web del administrador dentro de `kb-mcp`, solo en `127.0.0.1:8788`: usuarios y tokens, proyectos y módulos, documentos, entradas, propuestas, verificación, auditoría y salud, con los mismos casos de uso que la CLI y el MCP (`docs/04-panel-administracion.md`) |
 | **Respaldo** | `git bundle` del vault + configuración + auditoría, hacia otra ubicación |
 

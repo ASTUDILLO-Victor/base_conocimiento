@@ -66,6 +66,16 @@ venció, y con errores JSON-RPC 403 (`Host` u `Origin` no permitidos), 413 (cuer
 (`/api/admin`) usa los mismos códigos con otro sobre y su estado HTTP
 ([`04-panel-administracion.md`](../04-panel-administracion.md) §5).
 
+**API de documentos** (ADR-019): `POST /api/documents`, `POST /api/documents/:id/versions` y
+`GET /api/documents` responden en el mismo puerto que `/mcp`, con el mismo token, los mismos límites
+por dirección y por usuario, y el sobre y los estados HTTP de la API del panel. El archivo viaja como
+cuerpo `application/octet-stream` (hasta `limits.maxDocumentBytes`, 413 si lo supera) y los metadatos
+en la query: `project`, `fileName`, `modulo?`, `titulo?`, `resumen?`, `version?`, `fecha_documento?` y
+`repositorio?` (comprobado como en `create_entry`); una versión lleva `fileName`, `version?` y
+`notas?`. Exige `contribuidor` en el proyecto. La auditoría la registra con `client: api` y el
+`request_id` que vuelve en `X-Request-Id`. Es la ruta que usa el script `kb-subir.mjs` desde la
+máquina del desarrollador.
+
 ## 3. Lectura (rol lector o superior)
 
 | Herramienta | Entrada | Salida |

@@ -105,13 +105,15 @@ export function panelGate(ownListener: boolean): RequestHandler {
 }
 
 /**
- * Opens the request context of a panel request: the audit line and the commit of the operation carry
- * its id, and the response returns it in `X-Request-Id`.
+ * Opens the request context of a request of the given channel (panel, api): the audit line and the
+ * commit of the operation carry its id, and the response returns it in `X-Request-Id`.
  */
-export const panelRequestContext: RequestHandler = (_req, res, next) => {
-  void withRequest({ client: 'panel' }, async (request) => {
-    res.locals['requestId'] = request.requestId;
-    res.set('X-Request-Id', request.requestId);
-    next();
-  });
-};
+export function requestContext(client: string): RequestHandler {
+  return (_req, res, next) => {
+    void withRequest({ client }, async (request) => {
+      res.locals['requestId'] = request.requestId;
+      res.set('X-Request-Id', request.requestId);
+      next();
+    });
+  };
+}

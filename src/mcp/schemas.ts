@@ -50,7 +50,7 @@ export const createEntryInput = z.object({
  * states how far a change or a decision got: without that, the server would record every fix as
  * resolved. The panel picks the project by hand, and offers the state with the default preselected.
  */
-const repositoryField = z
+export const repositoryField = z
   .string()
   .min(5)
   .max(300)

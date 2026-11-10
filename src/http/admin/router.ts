@@ -1,16 +1,16 @@
 import { requireBearerAuth, type OAuthTokenVerifier } from '@modelcontextprotocol/express';
-import express, { type Request, type RequestHandler, Router } from 'express';
+import { type Request, Router } from 'express';
 import { ROLES, type Actor } from '../../access/roles.ts';
 import type { KbConfig } from '../../config.ts';
 import { SUPPORTED_FORMATS } from '../../knowledge/documents.ts';
 import { SECTIONS } from '../../knowledge/templates.ts';
 import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../../knowledge/types.ts';
 import { createEntryInput, proposeInput, restoreInput, reviewInput, updateEntryInput } from '../../mcp/schemas.ts';
-import { KbError } from '../../service/errors.ts';
 import type { KnowledgeService } from '../../service/knowledge-service.ts';
 import { requirePanelAccess, watchRejectedTokens } from '../auth.ts';
 import { apiNotFound } from '../errors.ts';
-import { LIMITED, panelGate, panelRequestContext, rateLimit } from '../middleware.ts';
+import { panelGate, rateLimit, requestContext } from '../middleware.ts';
+import { apiLimited, fileOf, jsonRoute, rawFile } from '../respond.ts';
 import {
   auditExportQuery,
   auditQuery,
@@ -41,24 +41,14 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   const router = Router();
   router.use(
     panelGate(ownListener),
-    rateLimit(
-      config.limits.requestsPerMinutePerIp,
-      (req) => req.ip ?? 'desconocido',
-      () => ({ ok: false, error: { code: 'RATE_LIMITED', message: LIMITED } }),
-    ),
+    rateLimit(config.limits.requestsPerMinutePerIp, (req) => req.ip ?? 'desconocido', apiLimited),
     watchRejectedTokens(service, 'panel'),
     requireBearerAuth({ verifier }),
     requirePanelAccess,
-    panelRequestContext,
+    requestContext('panel'),
   );
 
-  /** Answers `{ ok, served_commit, data }` with what the use case returned. */
-  const route =
-    (handler: (req: Request, actor: Actor) => Promise<unknown>, status = 200): RequestHandler =>
-    async (req, res) => {
-      const data = await handler(req, res.locals['actor'] as Actor);
-      res.status(status).json({ ok: true, served_commit: service.servedCommit(), data });
-    };
+  const route = jsonRoute(service);
   const id = (req: Request) => String(req.params['id']);
 
   // ---------------------------------------------------------------- session, vault and audit trail
@@ -199,19 +189,14 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   );
 
   // ---------------------------------------------------------------- documents: the file travels as the raw body
-  const rawFile = express.raw({ type: 'application/octet-stream', limit: config.limits.maxDocumentBytes });
-  const fileOf = (req: Request): Buffer => {
-    if (!Buffer.isBuffer(req.body) || req.body.length === 0)
-      throw new KbError('INVALID_ARGUMENT', 'Envíe el archivo en el cuerpo, como application/octet-stream');
-    return req.body;
-  };
+  const file = rawFile(config.limits.maxDocumentBytes);
   router.get(
     '/documents',
     route((req, actor) => service.listDocuments(actor, documentsQuery.parse(req.query))),
   );
   router.post(
     '/documents',
-    rawFile,
+    file,
     route(async (req, actor) => {
       const query = documentQuery.parse(req.query);
       return service.registerDocument(actor, { ...query, bytes: fileOf(req) });
@@ -219,7 +204,7 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   );
   router.post(
     '/documents/:id/versions',
-    rawFile,
+    file,
     route(async (req, actor) => service.updateDocument(actor, { id: id(req), ...documentVersionQuery.parse(req.query), bytes: fileOf(req) })),
   );
   router.get(

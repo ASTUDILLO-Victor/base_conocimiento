@@ -209,7 +209,8 @@ router, y responde 403 a un revisor. Subir un documento o una versión exige `co
 servicio (ADR-019), así que un revisor también puede. `GET /me` y `GET /users/:user` sobre el propio
 usuario responden a cualquier rol. Antes de esa cadena, el servidor ya revisó `Host` y `Origin` (403) y leyó
 el cuerpo JSON (400 si está mal formado, 413 si supera el límite). El panel no tiene un límite por
-usuario: `requestsPerMinute` es del MCP.
+usuario: `requestsPerMinute` es del MCP y de la API de documentos (`/api/documents`, en el puerto
+del MCP, con el mismo sobre, canal `api` en la auditoría; `contratos-mcp.md` §2).
 
 Respuestas: `{ "ok": true, "served_commit": "…", "data": … }`. Errores:
 `{ "ok": false, "error": { "code", "message", "details"?, "sugerencia"?, "request_id"? } }`: `details`
