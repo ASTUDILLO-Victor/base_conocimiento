@@ -14,7 +14,7 @@ const KNOWN = new Set(['KB_URL', 'KB_TOKEN', 'invalid_token']);
 /** The tools that write in the vault: a read-only skill never names them. */
 const WRITING = ['create_entry', 'update_entry', 'propose_change', 'restore_version'];
 /** The skills that only read: they gather and report, and leave writing to `/kb:cerrar` or to a person. */
-const READ_ONLY = ['contexto'];
+const READ_ONLY = ['contexto', 'qa', 'lider'];
 
 type Manifest = { name?: unknown; version?: unknown; description?: unknown; owner?: { name?: unknown }; plugins?: Array<Record<string, unknown>> };
 
@@ -122,6 +122,26 @@ test('/kb:cerrar escribe las secciones, subtipos y severidades del servidor, nun
   assert.ok(flat.includes('Nunca declare `verificado`'), 'verificar es de una persona en el panel');
   assert.ok(flat.includes('Sin el sí del usuario, no escriba nada'), 'confirma antes de escribir');
   for (const tool of ['create_entry', 'update_entry', 'search_knowledge']) assert.ok(text.includes(`\`${tool}\``), tool);
+});
+
+test('/kb:qa trae lo resuelto sin verificar con sus pruebas, y manda a verificar con los botones del panel según el rol', async () => {
+  const text = await readFile(new URL('skills/qa/SKILL.md', PLUGIN), 'utf8');
+  const flat = text.replace(/\s+/g, ' ');
+  assert.ok(flat.includes('`verificacion` pendiente, `tipo` fix y funcionalidad, `estado` resuelto'), 'la cola es lo resuelto sin verificar');
+  assert.ok(SECTIONS.fix.includes('Pruebas') && flat.includes('la sección «Pruebas»'), 'el fix dice cómo se probó en «Pruebas»');
+  assert.ok(SECTIONS.funcionalidad.includes('Pruebas y validaciones') && flat.includes('«Pruebas y validaciones»'));
+  const panel = await readFile(new URL('../web/pages/VerificationPage.js', import.meta.url), 'utf8');
+  for (const label of ['Verificada', 'No verificable']) {
+    assert.ok(panel.includes(`>${label}<`) && flat.includes(`«${label}»`), `el panel tiene el botón ${label} y la skill lo nombra`);
+  }
+  assert.ok(flat.includes('- revisor o admin:') && flat.includes('- lector o contribuidor:'), 'se adapta al rol del sobre');
+});
+
+test('/kb:lider resume el proyecto en cuatro partes y dice quién resuelve cada pendiente', async () => {
+  const text = await readFile(new URL('skills/lider/SKILL.md', PLUGIN), 'utf8');
+  for (const part of ['**En números**', '**Por módulo**', '**Atención**', '**Actividad de la semana**']) assert.ok(text.includes(part), part);
+  for (const tool of ['get_project', 'list_entries', 'get_entry', 'get_change_history']) assert.ok(text.includes(`\`${tool}\``), tool);
+  assert.ok(text.replace(/\s+/g, ' ').includes('un revisor la verifica en el panel'), 'verificar es de una persona');
 });
 
 test('/kb:contexto arma el Context Pack: sus nueve secciones en orden y cada ítem con su marca de procedencia', async () => {
