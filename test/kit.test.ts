@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { access, readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { statusOf } from '../src/http/errors.ts';
+import { SECTIONS } from '../src/knowledge/templates.ts';
 import { SUGGESTIONS, type KbErrorCode } from '../src/service/errors.ts';
 
 /** The Claude Code kit (`kit/`): a marketplace with the `kb` plugin, whose skills speak the server's vocabulary. */
@@ -76,6 +77,12 @@ test('cada skill del kit lleva el nombre de su carpeta y nombra solo herramienta
     for (const script of new Set(text.match(/[\w-]+\.mjs/g) ?? [])) {
       await access(new URL(`skills/${folder}/${script}`, PLUGIN)).catch(() => assert.fail(`${folder}: ${script} no está en la carpeta de la skill`));
     }
+    for (const [, other] of text.matchAll(/\/kb:([a-z-]+)/g)) {
+      assert.ok(
+        found.some((skill) => skill.folder === other),
+        `${folder}: /kb:${other} no es una skill del kit`,
+      );
+    }
   }
 });
 
@@ -95,6 +102,26 @@ test('las skills de solo lectura no nombran herramientas que escriben en la base
     const text = await readFile(new URL(`skills/${folder}/SKILL.md`, PLUGIN), 'utf8');
     for (const name of WRITING) assert.ok(!text.includes(name), `${folder} es de solo lectura y nombra ${name}`);
   }
+});
+
+test('/kb:cerrar escribe las secciones, subtipos y severidades del servidor, nunca declara verificado y pide el sí antes de escribir', async () => {
+  const text = await readFile(new URL('skills/cerrar/SKILL.md', PLUGIN), 'utf8');
+  const flat = text.replace(/\s+/g, ' ');
+  for (const type of ['fix', 'funcionalidad', 'decision', 'conocimiento'] as const) {
+    assert.ok(text.includes(`- ${type}: ${SECTIONS[type].join(', ')}\n`), `las secciones de ${type} son las del servidor`);
+  }
+  const schema = JSON.parse(await readFile(new URL('../policy/frontmatter.schema.json', import.meta.url), 'utf8')) as {
+    allOf: Array<{ if?: { properties?: { tipo?: { const?: string } } }; then?: { properties?: Record<string, { enum?: string[] }> } }>;
+  };
+  const propertyOf = (type: string, name: string) => schema.allOf.find((rule) => rule.if?.properties?.tipo?.const === type)?.then?.properties?.[name]?.enum;
+  const spoken = (values: string[] | undefined) => `${values!.slice(0, -1).join(', ')} o ${values!.at(-1)}`;
+  assert.ok(flat.includes(`\`subtipo\`: ${spoken(propertyOf('conocimiento', 'subtipo'))})`), 'los subtipos de conocimiento son los del esquema');
+  assert.ok(flat.includes(`\`severidad\` (${spoken(propertyOf('fix', 'severidad'))})`), 'las severidades son las del esquema');
+
+  for (const state of ['resuelto', 'en-analisis', 'reportado', 'descartado']) assert.ok(text.includes(`- \`${state}\`:`), state);
+  assert.ok(flat.includes('Nunca declare `verificado`'), 'verificar es de una persona en el panel');
+  assert.ok(flat.includes('Sin el sí del usuario, no escriba nada'), 'confirma antes de escribir');
+  for (const tool of ['create_entry', 'update_entry', 'search_knowledge']) assert.ok(text.includes(`\`${tool}\``), tool);
 });
 
 test('/kb:contexto arma el Context Pack: sus nueve secciones en orden y cada ítem con su marca de procedencia', async () => {

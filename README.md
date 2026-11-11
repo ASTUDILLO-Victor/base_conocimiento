@@ -171,6 +171,7 @@ claude plugin install kb@viamatica-kb --scope user
 | Skill | Para qué |
 |---|---|
 | `/kb:contexto <tarea>` | antes de empezar: arma el contexto de la tarea (Context Pack) con lo que dicen la base y el código, cada dato marcado como declarado, observado, inferido o desconocido; no escribe en la base |
+| `/kb:cerrar` | al terminar: propone el estado según git (con commit y probado, `resuelto`; si no, `en-analisis`), lo confirma con el usuario y registra o completa la entrada sin duplicar |
 | `/kb:doc <archivo>` | sube un documento con su resumen al proyecto y al módulo que corresponden (sección «Documentos») |
 
 Cada cambio del kit sube `version` en `kit/plugins/kb/.claude-plugin/plugin.json` (sin eso,
