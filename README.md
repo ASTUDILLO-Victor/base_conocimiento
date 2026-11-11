@@ -159,14 +159,25 @@ comprueba que no se separen:
 ## Kit para Claude Code (`kit/`)
 
 `kit/` es un marketplace de plugins de Claude Code (`viamatica-kb`) con un plugin, `kb`, cuyas skills
-se invocan como `/kb:<skill>`. El plugin no trae la conexión al MCP: usa el servidor `kb` de usuario
-de los pasos de arriba. Mientras la base corre en la PC del administrador, el kit se reparte como una
-carpeta (o un zip descomprimido) y se instala desde ella:
+se invocan como `/kb:<skill>` (ADR-021). El plugin no trae la conexión al MCP: usa el servidor `kb` de
+usuario de los pasos de arriba. Mientras la base corre en la PC del administrador, el kit se reparte
+como un zip:
 
-```cmd
-claude plugin marketplace add C:\kb-kit
-claude plugin install kb@viamatica-kb --scope user
-```
+1. El administrador lo arma desde `kb-mcp` (PowerShell); queda `kb-kit.zip` en su Escritorio, con la
+   carpeta `kb-kit` adentro:
+   ```powershell
+   $d = "$env:TEMP\kb-kit"; Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue; Copy-Item kit $d -Recurse; Compress-Archive $d "$env:USERPROFILE\Desktop\kb-kit.zip" -Force
+   ```
+2. El compañero lo extrae en `C:\` (queda `C:\kb-kit`) y hace doble clic en
+   `C:\kb-kit\instalar.cmd`. El instalador comprueba Node 20 o más y Claude Code; guarda `KB_URL`
+   (por omisión `https://kb-murano.viamatica.com:8787`) y `KB_TOKEN` como variables de usuario
+   (pide el token una vez, sin mostrarlo, y comprueba su forma); dice si el servidor responde; agrega
+   el MCP `kb` si falta (con el texto `${KB_TOKEN}` en la cabecera); agrega la carpeta como
+   marketplace e instala o actualiza el plugin. Se puede repetir sin romper nada.
+3. Después cierra todas las ventanas de Claude Code, VS Code, PowerShell y cmd y las vuelve a abrir.
+
+Claude Code lee el plugin desde `C:\kb-kit`: esa carpeta no se borra. Una versión nueva es un zip
+nuevo descomprimido en el mismo lugar y `instalar.cmd` otra vez.
 
 | Skill | Para qué |
 |---|---|
@@ -187,7 +198,9 @@ Cada cambio del kit sube `version` en `kit/plugins/kb/.claude-plugin/plugin.json
 `claude plugin update kb@viamatica-kb` no lo trae); `claude plugin validate --strict kit` revisa los
 manifiestos y `test/kit.test.ts` comprueba que skills y agentes tengan un encabezado YAML válido y
 nombren solo herramientas, códigos de error, sugerencias, scripts y skills que existen, que el hook
-apunte a un archivo del plugin y que el bloque repita las reglas del servidor.
+apunte a un archivo del plugin, que el bloque repita las reglas del servidor y que el instalador
+(`instalar.ps1` con BOM, para Windows PowerShell 5.1) use los nombres de los manifiestos y acepte los
+tokens que emite el servidor.
 
 ## Roles
 

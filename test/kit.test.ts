@@ -155,6 +155,28 @@ test('las skills de solo lectura no nombran herramientas que escriben en la base
   }
 });
 
+test('el instalador del kit: PowerShell con BOM, nombres de los manifiestos, token con la forma del servidor y la cabecera con la variable KB_TOKEN sin expandir', async () => {
+  const bytes = await readFile(new URL('instalar.ps1', KIT));
+  assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'Windows PowerShell 5.1 lee las tildes de un .ps1 solo con BOM');
+  const script = bytes.toString('utf8');
+  const wrapper = await readFile(new URL('instalar.cmd', KIT), 'utf8');
+  assert.ok(wrapper.includes('-ExecutionPolicy Bypass -File "%~dp0instalar.ps1"'), 'el .cmd ejecuta el .ps1 de su misma carpeta');
+
+  const market = await manifest(new URL('.claude-plugin/marketplace.json', KIT));
+  const plugin = await manifest(new URL('.claude-plugin/plugin.json', PLUGIN));
+  assert.ok(script.includes(`$marketplace = '${market.name}'`) && script.includes(`$plugin = '${plugin.name}@${market.name}'`));
+  assert.match(script, /--header 'Authorization: Bearer \$\{KB_TOKEN\}'/, 'comillas simples: Claude Code guarda el nombre de la variable, no el token');
+
+  const format = /\$tokenFormat = '([^']+)'/.exec(script)?.[1];
+  assert.ok(format, 'el instalador valida la forma del token');
+  const { randomBytes } = await import('node:crypto');
+  for (let i = 0; i < 20; i++)
+    assert.match(`kb_${randomBytes(32).toString('base64url')}`, new RegExp(format), 'acepta un token como los que emite el servidor');
+  for (const wrong of ['kb_corto', `Bearer kb_${randomBytes(32).toString('base64url')}`, `${randomBytes(32).toString('base64url')}`]) {
+    assert.doesNotMatch(wrong, new RegExp(format), wrong);
+  }
+});
+
 test('/kb:cerrar escribe las secciones, subtipos y severidades del servidor, nunca declara verificado y pide el sí antes de escribir', async () => {
   const text = await readFile(new URL('skills/cerrar/SKILL.md', PLUGIN), 'utf8');
   const flat = text.replace(/\s+/g, ' ');

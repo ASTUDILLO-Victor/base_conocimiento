@@ -1,0 +1,114 @@
+﻿# Instala el kit de la base de conocimiento para Claude Code en esta PC, para el usuario de Windows
+# que lo ejecuta. Se puede repetir sin romper nada: completa lo que falta y actualiza el plugin.
+# Uso: doble clic en instalar.cmd, o
+#      powershell -NoProfile -ExecutionPolicy Bypass -File instalar.ps1 [-Url https://servidor:8787]
+param([string]$Url = 'https://kb-murano.viamatica.com:8787')
+
+# Las tildes se ven bien en cualquier consola, también si la salida va a un archivo.
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$kit = $PSScriptRoot
+$marketplace = 'viamatica-kb'
+$plugin = 'kb@viamatica-kb'
+$tokenFormat = '^kb_[A-Za-z0-9_-]{43}$'
+$script:problems = 0
+
+function Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
+function Done($text) { Write-Host "   OK      $text" -ForegroundColor Green }
+function Warn($text) { Write-Host "   AVISO   $text" -ForegroundColor Yellow }
+function Fail($text) { Write-Host "   ERROR   $text" -ForegroundColor Red; $script:problems++ }
+function ServerBase($text) { ($text.Trim().TrimEnd('/')) -replace '/mcp$', '' }
+
+Step 'Node.js'
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+  Fail 'No se encontró Node.js. Instale la versión LTS desde https://nodejs.org y vuelva a ejecutar este instalador.'
+  exit 1
+}
+$nodeVersion = (& node -p 'process.versions.node').Trim()
+if ([int]($nodeVersion.Split('.')[0]) -lt 20) {
+  Fail "Node $nodeVersion es anterior a la 20, la que necesita /kb:doc. Actualícelo desde https://nodejs.org."
+  exit 1
+}
+Done "Node $nodeVersion"
+
+Step 'Claude Code'
+if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
+  Fail 'No se encontró el comando claude. Instale Claude Code y vuelva a ejecutar este instalador.'
+  exit 1
+}
+Done 'claude está instalado'
+
+Step 'Variables de usuario (KB_URL y KB_TOKEN)'
+$savedUrl = [Environment]::GetEnvironmentVariable('KB_URL', 'User')
+if ($savedUrl -and -not $PSBoundParameters.ContainsKey('Url')) {
+  $Url = ServerBase $savedUrl
+  Done "KB_URL ya estaba: $savedUrl"
+} else {
+  $Url = ServerBase $Url
+  [Environment]::SetEnvironmentVariable('KB_URL', $Url, 'User')
+  Done "KB_URL = $Url"
+}
+$env:KB_URL = $Url
+
+$token = [Environment]::GetEnvironmentVariable('KB_TOKEN', 'User')
+if ($token) {
+  if ($token -match $tokenFormat) { Done 'KB_TOKEN ya estaba guardado (no se muestra)' }
+  else { Warn "KB_TOKEN está guardado pero no tiene la forma de un token (kb_ y 46 caracteres; tiene $($token.Length)): revíselo en las variables de usuario." }
+} else {
+  $secure = Read-Host -AsSecureString 'Pegue su token de la base (empieza con kb_) y presione Enter'
+  $token = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)).Trim()
+  if ($token -notmatch $tokenFormat) {
+    Fail 'Eso no es un token de la base: empieza con kb_ y tiene 46 caracteres. Vuelva a ejecutar el instalador y péguelo completo, sin espacios ni comillas.'
+    exit 1
+  }
+  [Environment]::SetEnvironmentVariable('KB_TOKEN', $token, 'User')
+  Done 'KB_TOKEN guardado como variable de usuario (no se muestra)'
+}
+$env:KB_TOKEN = $token
+
+Step 'Servidor'
+$server = [Uri]$Url
+$addresses = @()
+try { $addresses = [Net.Dns]::GetHostAddresses($server.Host) } catch { $addresses = @() }
+if (-not $addresses) {
+  Fail "Esta PC no encuentra $($server.Host). Mientras no haya DNS, agregue la línea del archivo hosts (manual de compañeros, sección 1, paso 1) y vuelva a ejecutar este instalador."
+} else {
+  $client = New-Object Net.Sockets.TcpClient
+  $attempt = $client.BeginConnect($server.Host, $server.Port, $null, $null)
+  if ($attempt.AsyncWaitHandle.WaitOne(3000) -and $client.Connected) { Done "$($server.Host):$($server.Port) responde ($($addresses[0]))" }
+  else { Warn "$($server.Host):$($server.Port) no responde ahora (¿la PC del servidor está encendida? ¿la VPN está conectada?). El kit se instala igual." }
+  $client.Close()
+}
+
+Step 'Conexión de Claude Code con la base (servidor MCP kb)'
+& claude mcp get kb *> $null
+if ($LASTEXITCODE -eq 0) {
+  Done 'El servidor kb ya estaba configurado'
+} else {
+  & claude mcp add --transport http --scope user kb "$Url/mcp" --header 'Authorization: Bearer ${KB_TOKEN}'
+  if ($LASTEXITCODE -eq 0) { Done "kb agregado: $Url/mcp" } else { Fail 'claude mcp add no pudo agregar el servidor kb' }
+}
+
+Step 'Plugin kb (skills /kb:...)'
+$listed = (& claude plugin marketplace list 2>&1 | Out-String)
+$source = [regex]::Match($listed, "$marketplace\s+Source: Folder \(([^)]+)\)").Groups[1].Value
+if ($source -and ($source.TrimEnd('\') -ne $kit.TrimEnd('\'))) {
+  Warn "El marketplace $marketplace apuntaba a $($source); pasa a esta carpeta."
+  & claude plugin marketplace remove $marketplace *> $null
+}
+& claude plugin marketplace add "$kit"
+if ($LASTEXITCODE -ne 0) { Fail "claude plugin marketplace add no pudo agregar $kit" }
+& claude plugin install $plugin --scope user
+if ($LASTEXITCODE -ne 0) { Fail "claude plugin install no pudo instalar $plugin" }
+& claude plugin update $plugin --scope user *> $null
+
+Step 'Comprobación'
+& claude mcp list 2>&1 | Select-String -SimpleMatch 'kb:' | ForEach-Object { Write-Host "   $_" }
+& claude plugin list 2>&1 | Select-String -SimpleMatch -Context 0, 2 $plugin | ForEach-Object { Write-Host "   $_" }
+
+if ($script:problems) {
+  Write-Host "`nQuedaron $($script:problems) problema(s): corríjalos y vuelva a ejecutar el instalador." -ForegroundColor Red
+  exit 1
+}
+Write-Host "`nListo. Cierre todas las ventanas de Claude Code, VS Code, PowerShell y cmd, y vuelva a abrirlas: los programas abiertos no ven las variables nuevas." -ForegroundColor Green
+Write-Host "Después, en un repositorio, pruebe /kb:contexto con una tarea. No borre esta carpeta ($kit): Claude Code lee el kit desde aquí."
+exit 0

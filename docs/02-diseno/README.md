@@ -26,7 +26,7 @@ fecha: 2026-10-28
 | [`ciclo-del-conocimiento.md`](ciclo-del-conocimiento.md) | para la dirección: cómo entra una entrada, cómo se verifica, qué es una propuesta (diez líneas y un diagrama) |
 | [`mapeo-engram.md`](mapeo-engram.md) | mapeo, normalización de proyectos, procedimiento y retiro |
 | [`trazabilidad-criterios.md`](trazabilidad-criterios.md) | 14 criterios y §7 → diseño → evidencia |
-| [`adr/`](adr/) | ADR-001 … ADR-019 |
+| [`adr/`](adr/) | ADR-001 … ADR-019 y ADR-021 (el kit de Claude Code) |
 | [`../04-panel-administracion.md`](../04-panel-administracion.md) | panel de administración: encendido, pantallas, API `/api/admin`, seguridad y prueba de humo |
 
 ## 2. Resumen
@@ -34,7 +34,9 @@ fecha: 2026-10-28
 - **Servidor interno** con: el vault `BaseConocimiento/` (Markdown, formato Obsidian) + **git local**
   para el historial (sin remoto, invisible para los usuarios) + el servicio **`kb-mcp`** (Node 24,
   HTTPS, solo red interna/VPN) + Obsidian para el administrador.
-- **Desarrolladores**: Claude Code → `kb-mcp` con un **token personal** que emite el administrador.
+- **Desarrolladores**: Claude Code → `kb-mcp` con un **token personal** que emite el administrador,
+  y el kit `kb` (ADR-021): `/kb:contexto` al empezar una tarea, `/kb:cerrar` al terminarla, `/kb:doc`,
+  `/kb:qa` para QA y `/kb:lider` para los líderes.
   Consultan lo que dejaron otros; sus aportes de bajo riesgo se publican al instante
   (`verificacion: pendiente`); lo sensible queda como **propuesta** hasta que un revisor la apruebe.
 - **Roles**: lector, contribuidor, revisor y admin, por usuario y proyecto, en la configuración del servidor.
@@ -56,6 +58,7 @@ fecha: 2026-10-28
 | 5 | Proyecto piloto | propuesto: `muranov2-erp` |
 | 6 | Confirmar que este requerimiento reemplaza al spec previo ("no reemplazar Engram") | propuesto: sí (ADR-011) |
 | 7 | Revisores (personas reales) | **resuelta** (2026-11-05): revisa el administrador; un segundo revisor entra al panel con su propio token cuando haga falta (ADR-018) |
+| 8 | Kit de Claude Code: plugin `kb` sin la conexión al MCP, repartido como zip desde la PC del administrador hasta migrar a un servidor | **resuelta** (2026-11-11, ADR-021) |
 
 ## 4. Avance (2026-11-09)
 

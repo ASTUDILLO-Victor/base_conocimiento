@@ -189,6 +189,11 @@ Debe mostrar `kb_...  (46 caracteres)`.
    nueva. El detalle de las opciones está en el README («Subir documentos desde su máquina»). Para
    pedirlo desde Claude Code (`/kb:doc <archivo>`), instalar el kit (README, «Kit para Claude Code»):
    trae la skill y el script.
+6. En la PC de un compañero, el kit hace de una vez lo de esta parte (el token, la conexión y el
+   script de documentos): descomprimir `kb-kit.zip` en `C:\` y ejecutar `C:\kb-kit\instalar.cmd`
+   (guarda `KB_URL` y `KB_TOKEN`, agrega el MCP `kb` si falta e instala el plugin con `/kb:contexto`,
+   `/kb:cerrar`, `/kb:doc`, `/kb:qa` y `/kb:lider`). La línea del archivo hosts sigue siendo a mano,
+   como administrador, mientras no haya DNS.
 
 ---
 
