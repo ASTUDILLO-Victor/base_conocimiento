@@ -759,6 +759,7 @@ async function createFix(): Promise<string> {
     tipo: 'fix',
     titulo: `Cobro duplicado al reintentar ${Date.now()}`,
     afecta: ['MOD-ERP-CXC'],
+    estado: 'reportado',
     secciones: {
       Problema: 'El cobro se registraba dos veces.\n\n### Detalle\n\nAl reintentar tras un timeout.',
       'Causa raíz': 'Faltaba la clave idempotente.\n\n```markdown\n## No es una sección\n```\n\nFin.',
@@ -1872,11 +1873,13 @@ test('lo que envía el panel para proponer cada cambio lo acepta la API, una per
   // Deleting an entry another one links to: the server warns, and suggests archiving.
   const linking = await fx.service.create(ADMIN, {
     project: 'ERP',
+    repositorio: 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git',
     tipo: 'fix',
     estado: 'resuelto',
     titulo: `Cobro triple ${Date.now()}`,
     afecta: ['MOD-ERP-CXC'],
     relacionados: [id],
+    campos: { rama: 'master', commits: ['abc1234'] },
     allow_similar: true,
   });
   const deleted = await propose({ ...proposals.NO_PROPOSAL, tipo: 'eliminar', motivo: 'Duplicado de otro fix.' });

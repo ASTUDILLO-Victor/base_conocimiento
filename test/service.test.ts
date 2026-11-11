@@ -44,10 +44,12 @@ test('un desarrollador documenta módulo, opción y fix; otro lo encuentra por t
   assert.equal(option.id, 'OPC-ERP-FAC-NOTA-DE-CREDITO');
   const fix = await fx.service.create(dev1, {
     project: 'ERP',
+    repositorio: 'git@gitlab.viamatica.com:murano1/murano-v2/erp/muranov2_erp.git',
     tipo: 'fix',
     titulo: 'Nota de crédito duplicada al rebotar la factura',
     afecta: [option.id],
-    campos: { severidad: 'alta', incidencia: 'redmine #25424' },
+    estado: 'resuelto',
+    campos: { severidad: 'alta', incidencia: 'redmine #25424', rama: 'master', commits: ['abc1234'] },
     secciones: {
       Problema: 'Al rebotar una factura se emitían dos notas de crédito.',
       'Causa raíz': 'El reintento del servicio SOAP no era idempotente.',
@@ -55,6 +57,7 @@ test('un desarrollador documenta módulo, opción y fix; otro lo encuentra por t
     },
   });
   assert.match(fix.id, /^FIX-ERP-\d{8}-[0-9A-Z]{4}$/);
+  assert.equal((await fx.service.get(dev1, { id: fix.id })).frontmatter['repositorio'], 'git@gitlab.viamatica.com:murano1/murano-v2/erp/muranov2_erp.git');
   ids['module'] = module.id;
   ids['option'] = option.id;
   ids['fix'] = fix.id;
@@ -78,7 +81,13 @@ test('un desarrollador documenta módulo, opción y fix; otro lo encuentra por t
 
 test('un aporte casi idéntico se detecta como posible duplicado', async () => {
   await assert.rejects(
-    fx.service.create(dev2, { project: 'ERP', tipo: 'fix', titulo: 'Nota de crédito duplicada al rebotar factura', afecta: [ids['option']!] }),
+    fx.service.create(dev2, {
+      project: 'ERP',
+      tipo: 'fix',
+      titulo: 'Nota de crédito duplicada al rebotar factura',
+      afecta: [ids['option']!],
+      estado: 'en-analisis',
+    }),
     { code: 'POSSIBLE_DUPLICATE' },
   );
 });

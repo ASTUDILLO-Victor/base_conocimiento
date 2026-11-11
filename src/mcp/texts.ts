@@ -47,4 +47,6 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
   revisar_como_persona: 'Un agente no verifica ni aprueba: pida a la persona que lo haga en el panel de administración; para lo demás siga con update_entry.',
   proponer_mover: 'Use propose_change con tipo_cambio=mover y el módulo de destino en destino_modulo.',
   usar_relacion: 'Use la operación add_relation de update_entry, con el campo y el ID de destino en destino_id.',
+  declarar_evidencia:
+    'Un cambio es resuelto solo con commit: repita create_entry con la URL del remoto en repositorio y, en campos, rama (la rama donde está el commit) y commits (sus SHA); si todavía no hay commit, registre estado en-analisis. En una entrada existente, complete esos campos con set_field de update_entry.',
 };

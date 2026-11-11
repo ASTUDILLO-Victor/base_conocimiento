@@ -36,7 +36,9 @@ export const createEntryInput = z.object({
   campos: z
     .record(z.string().max(60), fieldValue)
     .optional()
-    .describe('Campos específicos del tipo, p. ej. severidad, incidencia, commits, codigo_modulo, subtipo'),
+    .describe(
+      'Campos específicos del tipo, p. ej. severidad, incidencia, codigo_modulo, subtipo. Un fix o una funcionalidad resuelto lleva su evidencia: rama (la rama donde está el commit), commits (los SHA) y, si lo comprobó, commits_en_rama (true cuando el commit ya está en el remoto); el repositorio va en el parámetro repositorio',
+    ),
   secciones: z.record(z.string().max(120), sectionContent).optional(),
   modulo: entryId.optional(),
   afecta: z.array(entryId).max(30).optional(),

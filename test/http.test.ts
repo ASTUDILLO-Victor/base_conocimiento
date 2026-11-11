@@ -198,7 +198,7 @@ test('propose_change con crear lleva la entrada en nueva_entrada, con repositori
     ['decision', 'ia', 'pendiente'],
   );
   assert.match(String(stored.body), /"estado": "aceptada"/);
-  assert.doesNotMatch(String(stored.body), /repositorio/, 'el repositorio se comprueba al proponer, no se guarda');
+  assert.match(String(stored.body), /"repositorio": "https:\/\/gitlab/, 'el repositorio se comprueba al proponer y se guarda: la entrada aprobada lo lleva');
 });
 
 test('por MCP, proponer eliminar una entrada enlazada trae la pista de archivar, y archivar por set_field manda a proponerlo', async () => {
@@ -353,6 +353,7 @@ test('un desarrollador registra un fix por MCP y otro lo encuentra', async () =>
         titulo: 'Depreciación mensual calculada dos veces',
         afecta: ['MOD-ERP-AFI'],
         estado: 'resuelto',
+        campos: { rama: 'master', commits: ['a1b2c3d'] },
         secciones: {
           Problema: 'El proceso de depreciación se ejecutaba dos veces en el cierre.',
           'Solución aplicada': 'Se bloquea la segunda ejecución del mismo período.',
@@ -546,10 +547,15 @@ test('create_entry por MCP exige el estado real de un fix o una decisión, en el
   assert.equal(foreign.isError, true);
   assert.match(JSON.stringify(foreign.content), /Para fix, estado debe ser reportado, en-analisis/);
 
+  const unbacked = payload(await dev.callTool({ name: 'create_entry', arguments: { ...draft, estado: 'resuelto' } }));
+  assert.deepEqual([unbacked.error?.code, unbacked.error?.sugerencia], ['VALIDATION_FAILED', 'declarar_evidencia']);
+  assert.match(String(unbacked.error?.pista), /create_entry .*repositorio.*rama.*commits.*en-analisis/);
+
   const pending = payload(await dev.callTool({ name: 'create_entry', arguments: { ...draft, estado: 'en-analisis' } }));
   assert.equal(pending.ok, true, JSON.stringify(pending));
   const stored = payload(await dev.callTool({ name: 'get_entry', arguments: { id: pending.data.id } }));
   assert.equal(stored.data.frontmatter.estado_cambio, 'en-analisis', 'lo que declaró el agente, no la omisión del servidor');
+  assert.equal(stored.data.frontmatter.repositorio, ERP_REPO, 'el repositorio queda en el fix');
 
   const knowledge = await dev.callTool({
     name: 'create_entry',

@@ -1,11 +1,22 @@
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
+import { EVIDENCED_TYPES, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
 import { codeSlug, MODULE_CODE, PROJECT_CODE, projectCodeFromId, recordId, slugify } from '../knowledge/ids.ts';
 import { appendToSection, getSection, linkTarget, listSections, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { stripAccents } from '../knowledge/text.ts';
 import { buildBody } from '../knowledge/templates.ts';
-import { CHANGE_TYPES, STATE_FIELD, VERIFIABLE_TYPES, type AgentCreatableType, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
+import {
+  CHANGE_STATES,
+  CHANGE_TYPES,
+  DECISION_STATES,
+  STATE_FIELD,
+  VERIFIABLE_TYPES,
+  type AgentCreatableType,
+  type Entry,
+  type EntryType,
+  type Frontmatter,
+} from '../knowledge/types.ts';
 import { moduleViews } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
@@ -59,9 +70,9 @@ export interface CreateInput {
   relacionados?: string[];
   origen?: 'ia' | 'humano';
   allow_similar?: boolean;
-  /** The git remote the writer works in; when present it must be one of the project's repositories. */
+  /** The git remote the writer works in; it must be one of the project's repositories, and a change keeps it as evidence (ADR-020). */
   repositorio?: string;
-  /** How far a change or a decision got, as the writer knows it; without it the server records a change as resolved. */
+  /** How far a change or a decision got, as the writer knows it; required for a fix, a functionality and a decision (ADR-017). */
   estado?: string;
 }
 
@@ -414,13 +425,30 @@ export interface ComposedEntry {
  * proposal of creation composes the entry at both ends, to validate it when it is made and to write
  * it when it is approved, by the reviewer (`actor`) and credited to whoever asked (`author`).
  */
+/** A change declared resolved carries its evidence; without a pushed commit, the honest state is en-analisis (ADR-020). */
+function assertBacked(frontmatter: Frontmatter): void {
+  if (!isResolvedChange(frontmatter)) return;
+  const missing = missingEvidence(frontmatter);
+  if (missing.length) {
+    throw new KbError(
+      'VALIDATION_FAILED',
+      `Un cambio resuelto lleva su evidencia y falta ${missing.join(', ')}; sin un commit subido, el estado real es en-analisis`,
+      { faltan: missing },
+      'declarar_evidencia',
+    );
+  }
+}
+
 export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInput, origin: string, author: Author = actor): ComposedEntry {
   const project = projectOrThrow(ctx, actor, input.project);
-  if (input.repositorio !== undefined) assertRepositoryOf(ctx, actor, project, input.repositorio);
+  const fields = { ...(input.campos ?? {}) };
+  // The repository comes as a parameter from an agent, or among the fields from the panel; either way it must be one of the project's.
+  const repository = input.repositorio ?? (typeof fields['repositorio'] === 'string' ? fields['repositorio'] : undefined);
+  delete fields['repositorio'];
+  if (repository !== undefined) assertRepositoryOf(ctx, actor, project, repository);
   const code = project.projectCode!;
   const projectSlug = projectSlugOf(project);
   const title = input.titulo.trim();
-  const fields = { ...(input.campos ?? {}) };
   for (const field of Object.keys(fields)) {
     if (isProtectedField(field) || MANAGED_FIELDS.has(field) || field === 'verificacion' || field === 'titulo') {
       throw new KbError('INVALID_ARGUMENT', `El campo "${field}" lo administra el servidor`);
@@ -428,11 +456,23 @@ export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInp
     if (RELATION_FIELDS.has(field)) {
       throw new KbError('INVALID_ARGUMENT', `Use el parámetro "${field}" (con IDs) en lugar de campos.${field}`);
     }
+    if (field === 'estado_cambio' || field === 'estado_decision') {
+      throw new KbError('INVALID_ARGUMENT', `Use el parámetro "estado" en lugar de campos.${field}`);
+    }
   }
+  const stateField = STATE_FIELD[input.tipo];
   if (input.estado !== undefined) {
-    const stateField = STATE_FIELD[input.tipo];
     if (!stateField) throw new KbError('INVALID_ARGUMENT', `Las entradas de tipo ${input.tipo} no tienen estado`);
     fields[stateField] = input.estado;
+  } else if (stateField) {
+    // The writer states how far the change or the decision got; the server never assumes it (ADR-017).
+    const allowed = stateField === 'estado_cambio' ? CHANGE_STATES : DECISION_STATES;
+    throw new KbError(
+      'INVALID_ARGUMENT',
+      `Falta el estado real de la entrada (${allowed.join(', ')})`,
+      { problemas: [{ field: 'estado', message: 'campo obligatorio ausente' }] },
+      'corregir_campos',
+    );
   }
   for (const text of Object.values(input.secciones ?? {})) assertSize(ctx, text, 'Una sección');
 
@@ -480,9 +520,11 @@ export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInp
   else if (input.modulo) frontmatter['modulo'] = linkTo(ctx, actor, input.modulo, ['modulo']);
   if (input.afecta?.length) frontmatter['afecta'] = input.afecta.map((target) => linkTo(ctx, actor, target));
   if (input.relacionados?.length) frontmatter['relacionados'] = input.relacionados.map((target) => linkTo(ctx, actor, target));
-  if (CHANGE_TYPES.has(input.tipo)) {
-    frontmatter['responsable'] ??= userLink(author);
-    if (input.tipo !== 'opcion-nueva') frontmatter['estado_cambio'] ??= 'resuelto';
+  if (CHANGE_TYPES.has(input.tipo)) frontmatter['responsable'] ??= userLink(author);
+  if (EVIDENCED_TYPES.has(input.tipo)) {
+    // The repository is part of the evidence of a change, kept without credentials (ADR-020).
+    if (repository !== undefined) frontmatter['repositorio'] = shownRepoUrl(repository);
+    if (isResolvedChange(frontmatter)) frontmatter['fecha_resolucion'] ??= today(ctx);
   }
   if (input.tipo === 'opcion-nueva') {
     const option = String(fields['opcion'] ?? '');
@@ -492,7 +534,6 @@ export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInp
     frontmatter['modulo'] ??= optionEntry.frontmatter['modulo'];
     frontmatter['fecha_creacion'] ??= today(ctx);
   }
-  if (input.tipo === 'decision') frontmatter['estado_decision'] ??= 'aceptada';
   if (input.tipo === 'conocimiento') frontmatter['subtipo'] ??= 'hallazgo';
 
   const sections = input.tipo === 'modulo' ? { ...moduleViews(projectSlug, folder, id), ...input.secciones } : input.secciones;
@@ -500,6 +541,7 @@ export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInp
   const path = `${folder}/${fileNameFor(input.tipo, id, title)}`;
   assertPathFits(path);
   assertValid(ctx, path, note);
+  assertBacked(frontmatter);
   return { id, path, title, note, similar };
 }
 

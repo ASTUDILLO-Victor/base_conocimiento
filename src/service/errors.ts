@@ -69,6 +69,8 @@ export const SUGGESTIONS = [
   'reintentar',
   /** Verifying and approving are acts of a person, never of an agent acting for one: ask them to do it in the panel. */
   'revisar_como_persona',
+  /** A change declared resolved lacks its evidence (`details.faltan`): give the repository, the branch and the commits, or declare it en-analisis. */
+  'declarar_evidencia',
 ] as const;
 
 export type Suggestion = (typeof SUGGESTIONS)[number];

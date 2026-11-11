@@ -12,6 +12,7 @@ let fx: Fixture;
 const dev = actor('dev1', 'contribuidor');
 const reviewer = actor('rev1', 'revisor');
 const ids: Record<string, string> = {};
+const ERP_REPO = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
 
 async function versionOf(id: string): Promise<string> {
   return (await fx.service.get(ADMIN, { id })).version;
@@ -40,10 +41,12 @@ before(async () => {
   ids['fix'] = (
     await fx.service.create(dev, {
       project: 'ERP',
+      repositorio: ERP_REPO,
       tipo: 'fix',
       titulo: 'Anticipo aplicado dos veces',
       afecta: [ids['option']],
-      campos: { tags: ['cobranza'] },
+      estado: 'resuelto',
+      campos: { tags: ['cobranza'], rama: 'master', commits: ['abc1234'] },
       secciones: { Problema: 'Un anticipo se aplicaba dos veces al confirmar la factura.' },
     })
   ).id;
@@ -74,7 +77,7 @@ test('validate_entry revisa una entrada existente o un borrador sin escribir nad
   assert.equal(await fx.git.head(), head);
 });
 
-test('el estado de un cambio o una decisión lo declara quien registra; sin él, el panel y la CLI lo dan por resuelto o aceptada', async () => {
+test('el estado de un cambio o una decisión lo declara quien registra; sin él, nada se crea', async () => {
   const pending = await fx.service.create(dev, {
     project: 'ERP',
     tipo: 'fix',
@@ -91,10 +94,25 @@ test('el estado de un cambio o una decisión lo declara quien registra; sin él,
     [accepted.id],
     'solo las decisiones aceptadas están vigentes',
   );
-  assert.equal(
-    (await fx.service.get(dev, { id: ids['fix']! })).frontmatter['estado_cambio'],
-    'resuelto',
-    'sin estado, la omisión del servicio sigue para el panel y la CLI',
+  await assert.rejects(fx.service.create(dev, { project: 'ERP', tipo: 'fix', titulo: 'Cobro sin estado declarado', afecta: [ids['option']!] }), {
+    code: 'INVALID_ARGUMENT',
+    suggestion: 'corregir_campos',
+    message: 'Falta el estado real de la entrada (reportado, en-analisis, resuelto, descartado)',
+  });
+  await assert.rejects(fx.service.create(dev, { project: 'ERP', tipo: 'decision', titulo: 'Decisión sin estado declarado' }), {
+    code: 'INVALID_ARGUMENT',
+    suggestion: 'corregir_campos',
+    message: 'Falta el estado real de la entrada (propuesta, aceptada, reemplazada, rechazada)',
+  });
+  await assert.rejects(
+    fx.service.create(dev, {
+      project: 'ERP',
+      tipo: 'fix',
+      titulo: 'Cobro con el estado entre los campos',
+      afecta: [ids['option']!],
+      campos: { estado_cambio: 'resuelto' },
+    }),
+    { code: 'INVALID_ARGUMENT', message: /parámetro "estado"/ },
   );
 
   await assert.rejects(
@@ -105,6 +123,41 @@ test('el estado de un cambio o una decisión lo declara quien registra; sin él,
     code: 'INVALID_ARGUMENT',
     message: 'Las entradas de tipo modulo no tienen estado',
   });
+});
+
+test('un cambio resuelto lleva su evidencia; el repositorio queda en el fix sin credenciales y la fecha de resolución la pone el servidor', async () => {
+  const base = { project: 'ERP', tipo: 'fix' as const, afecta: [ids['option']!], allow_similar: true };
+  await assert.rejects(fx.service.create(dev, { ...base, titulo: 'Cobro resuelto sin evidencia', estado: 'resuelto' }), {
+    code: 'VALIDATION_FAILED',
+    suggestion: 'declarar_evidencia',
+    details: { faltan: ['repositorio', 'rama', 'commits'] },
+  });
+  await assert.rejects(
+    fx.service.create(dev, { ...base, titulo: 'Cobro resuelto a medias', estado: 'resuelto', repositorio: ERP_REPO, campos: { rama: 'master', commits: [] } }),
+    { code: 'VALIDATION_FAILED', details: { faltan: ['commits'] } },
+  );
+  // A functionality carries the same evidence as a fix.
+  const backed = await fx.service.create(dev, {
+    ...base,
+    tipo: 'funcionalidad',
+    titulo: 'Conciliación de cobros por lotes',
+    estado: 'resuelto',
+    repositorio: 'https://dev1:token123@gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git',
+    campos: { rama: 'master', commits: ['abc1234', 'def5678'], commits_en_rama: true },
+  });
+  const stored = (await fx.service.get(dev, { id: backed.id })).frontmatter;
+  assert.deepEqual(
+    ['repositorio', 'rama', 'commits', 'commits_en_rama', 'fecha_resolucion'].map((field) => stored[field]),
+    [ERP_REPO, 'master', ['abc1234', 'def5678'], true, isoDate(new Date())],
+    'la URL sin la credencial, y la fecha de hoy',
+  );
+  // Without a commit the honest state is en-analisis; the repository also comes among the fields, as the panel sends it.
+  const open = await fx.service.create(dev, { ...base, titulo: 'Cobro todavía en análisis', estado: 'en-analisis', campos: { repositorio: ERP_REPO } });
+  const openStored = (await fx.service.get(dev, { id: open.id })).frontmatter;
+  assert.deepEqual([openStored['repositorio'], openStored['fecha_resolucion']], [ERP_REPO, undefined]);
+  // Other types keep no repository: it is the evidence of a change in code.
+  const knowledge = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'El cobro se concilia por lotes', repositorio: ERP_REPO });
+  assert.equal((await fx.service.get(dev, { id: knowledge.id })).frontmatter['repositorio'], undefined);
 });
 
 test('set_field comprueba los enlaces de afecta, relacionados y reemplaza como add_relation, y el módulo solo cambia por propuesta de mover', async () => {

@@ -204,7 +204,14 @@ test('mover un documento lleva la nota y el adjunto; una nota sin carpeta por m�
   assert.deepEqual([report.adjuntos_sin_ficha.length, report.documentos_sin_archivo.length, report.enlaces_rotos.length], [0, 0, 0]);
 
   // A fix lives under Cambios/ whatever its module: only the field changes, and there is no new path.
-  const fix = await fx.service.create(dev, { project: 'ERP', tipo: 'fix', titulo: 'Pago duplicado en nómina', afecta: [treasury.id], modulo: treasury.id });
+  const fix = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'fix',
+    titulo: 'Pago duplicado en nómina',
+    afecta: [treasury.id],
+    modulo: treasury.id,
+    estado: 'en-analisis',
+  });
   const refiled = await fx.service.propose(dev, {
     id: fix.id,
     tipo_cambio: 'mover',
@@ -343,6 +350,36 @@ test('crear contenido sensible no se publica: se propone, y al aprobarla otra pe
   assert.equal((await fx.service.get(dev, { id: proposal.id })).frontmatter['entrada'], created.id, 'la propuesta dice qué entrada creó');
   assert.equal(await lastOperation(created.id), 'aprobar-crear');
   assert.deepEqual(await filesOf(result.commit), [created.ruta, proposal.ruta].sort(), 'la nota nueva y la propuesta, en un mismo commit');
+});
+
+test('una propuesta de crear un fix resuelto exige su evidencia al proponerla, y la entrada aprobada la conserva', async () => {
+  const gateway = await fx.service.create(dev, { project: 'ERP', tipo: 'modulo', titulo: 'Pasarela de pagos', campos: { codigo_modulo: 'PGW' } });
+  const nueva_entrada = {
+    repositorio: 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git',
+    tipo: 'fix' as const,
+    titulo: 'Tarjeta cobrada dos veces al reintentar el pago',
+    estado: 'resuelto',
+    afecta: [gateway.id],
+    campos: { confidencialidad: 'restringida', rama: 'master', commits: ['abc1234'] },
+    secciones: { Problema: 'El reintento del pago volvía a cobrar la tarjeta.' },
+  };
+  await assert.rejects(
+    fx.service.propose(dev, {
+      project: 'ERP',
+      tipo_cambio: 'crear',
+      nueva_entrada: { ...nueva_entrada, campos: { confidencialidad: 'restringida' } },
+      motivo: 'Sin evidencia.',
+    }),
+    { code: 'VALIDATION_FAILED', suggestion: 'declarar_evidencia' },
+  );
+  const proposal = await fx.service.propose(dev, { project: 'ERP', tipo_cambio: 'crear', nueva_entrada, motivo: 'Toca datos de pago.' });
+  const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Con su commit.' });
+  const created = await fx.service.get(dev, { id: String(result.entrada) });
+  assert.deepEqual(
+    ['repositorio', 'rama', 'commits', 'estado_cambio'].map((field) => created.frontmatter[field]),
+    [nueva_entrada.repositorio, 'master', ['abc1234'], 'resuelto'],
+  );
+  assert.ok(created.frontmatter['fecha_resolucion'], 'la fecha de resolución la pone el servidor al aprobar');
 });
 
 test('una propuesta de crear se rechaza al proponerla si la entrada no es sensible, lleva id, le falta el proyecto o trae secretos', async () => {

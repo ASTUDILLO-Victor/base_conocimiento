@@ -83,9 +83,8 @@ function draftOf(ctx: ServiceContext, actor: Actor, code: string, input: Propose
   if (!classifyChange(undefined, composed.note).sensitive) {
     throw new KbError('INVALID_ARGUMENT', 'La entrada no es sensible: no necesita propuesta', undefined, 'crear_directamente');
   }
-  // The repository is checked now, against the writer's context; the reviewer who approves is not in it.
+  // The repository is checked now, against the writer's context, and kept: the entry born at the approval carries it as its evidence.
   const entry: NewEntryInput = { ...input.nueva_entrada };
-  delete entry.repositorio;
   return { tipo: input.nueva_entrada.tipo, title: composed.title, origin, entry };
 }
 
