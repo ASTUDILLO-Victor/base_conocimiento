@@ -540,7 +540,7 @@ test('create_entry por MCP exige el estado real de un fix o una decisión, en el
   const draft = { project: 'ERP', repositorio: ERP_REPO, tipo: 'fix', titulo: 'Asiento de depreciación sin período', afecta: ['MOD-ERP-AFI'] };
   const missing = await dev.callTool({ name: 'create_entry', arguments: draft });
   assert.equal(missing.isError, true);
-  assert.match(JSON.stringify(missing.content), /Indique estado \(reportado, en-analisis, resuelto, verificado, descartado\)/);
+  assert.match(JSON.stringify(missing.content), /Indique estado \(reportado, en-analisis, resuelto, descartado\)/);
 
   const foreign = await dev.callTool({ name: 'create_entry', arguments: { ...draft, estado: 'aceptada' } });
   assert.equal(foreign.isError, true);

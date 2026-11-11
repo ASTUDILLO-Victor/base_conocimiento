@@ -54,7 +54,7 @@ export const FIELD_OPTIONS = {
   estado_proyecto: ['activo', 'mantenimiento', 'retirado'],
   estado_decision: ['propuesta', 'aceptada', 'reemplazada', 'rechazada'],
   subtipo: ['patron', 'convencion', 'hallazgo', 'configuracion', 'guia', 'referencia'],
-  estado_cambio: ['reportado', 'en-analisis', 'resuelto', 'verificado', 'descartado'],
+  estado_cambio: ['reportado', 'en-analisis', 'resuelto', 'descartado'],
   severidad: ['critica', 'alta', 'media', 'baja'],
 };
 

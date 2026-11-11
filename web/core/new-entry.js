@@ -38,7 +38,7 @@ const STATE_FIELD = /** @type {Record<string, 'estado_cambio' | 'estado_decision
 });
 /** The values of each state, and what the server records when nobody says (ADR-017). */
 export const STATES = {
-  estado_cambio: ['reportado', 'en-analisis', 'resuelto', 'verificado', 'descartado'],
+  estado_cambio: ['reportado', 'en-analisis', 'resuelto', 'descartado'],
   estado_decision: ['propuesta', 'aceptada', 'reemplazada', 'rechazada'],
 };
 const DEFAULT_STATE = { estado_cambio: 'resuelto', estado_decision: 'aceptada' };

@@ -163,6 +163,59 @@ test('el esquema acepta un fix válido y exige vincularlo a un módulo u opción
   assert.ok(validateFrontmatter({ ...validFix, verificacion: 'verificado' }).some((issue) => issue.field === 'verificado_por'));
 });
 
+test('la evidencia de un cambio tiene forma fija, y verificado no es un estado del cambio', () => {
+  const fields = (issues: ReturnType<typeof validateFrontmatter>) => issues.map((issue) => issue.field);
+  const evidence = {
+    repositorio: 'https://gitlab.test/erp/erp.git',
+    rama: 'development',
+    commits: ['abc1234'],
+    commits_en_rama: true,
+    fecha_resolucion: '2026-11-11',
+  };
+  assert.deepEqual(validateFrontmatter({ ...validFix, ...evidence }), []);
+  const functionality = { ...validFix, ...evidence, id: 'FUN-ERP-20261028-7K3Q', tipo: 'funcionalidad' };
+  assert.deepEqual(validateFrontmatter(functionality), [], 'una funcionalidad lleva la misma evidencia que un fix');
+  assert.deepEqual(fields(validateFrontmatter({ ...validFix, rama: 'feature/con espacio' })), ['rama']);
+  assert.deepEqual(fields(validateFrontmatter({ ...validFix, commits: ['no-es-sha'] })), ['commits.0']);
+  assert.deepEqual(fields(validateFrontmatter({ ...validFix, commits_en_rama: 'si' })), ['commits_en_rama']);
+  assert.deepEqual(
+    fields(validateFrontmatter({ ...validFix, estado_cambio: 'verificado' })),
+    ['estado_cambio'],
+    'verificar es un veredicto en `verificacion`, no un estado',
+  );
+  // The evidence is required by the service when a change is declared resolved; the schema keeps the older resolved entries valid.
+  assert.deepEqual(validateFrontmatter({ ...validFix, estado_cambio: 'resuelto' }), []);
+});
+
+test('un módulo y un proyecto declaran el repositorio y la rama principal con la misma forma', () => {
+  const { estado_cambio: _state, afecta: _affects, responsable: _owner, ...common } = validFix;
+  const module = {
+    ...common,
+    id: 'MOD-ERP-CXC',
+    tipo: 'modulo',
+    codigo_modulo: 'CXC',
+    repositorio: 'https://gitlab.test/erp/erp.git',
+    rama_principal: 'master',
+  };
+  assert.deepEqual(validateFrontmatter(module), []);
+  assert.ok(validateFrontmatter({ ...module, rama_principal: '' }).some((issue) => issue.field === 'rama_principal'));
+  const { proyecto: _project, ...root } = common;
+  const project = {
+    ...root,
+    id: 'PRY-ERP',
+    tipo: 'proyecto',
+    codigo: 'ERP',
+    descripcion: 'ERP de prueba del esquema',
+    tecnologias: ['PHP'],
+    repositorios: ['https://gitlab.test/erp/erp.git'],
+    rama_principal: 'master',
+    estado_proyecto: 'activo',
+    responsables: [],
+  };
+  assert.deepEqual(validateFrontmatter(project), []);
+  assert.ok(validateFrontmatter({ ...project, rama_principal: 'x'.repeat(121) }).some((issue) => issue.field === 'rama_principal'));
+});
+
 test('la nota debe llamarse como su ID y no puede tener marcadores de conflicto', () => {
   const ok = validateNote({ path: 'Proyectos/x/Cambios/Fixes/FIX-ERP-20261028-7K3Q nota.md', frontmatter: validFix, body: 'texto', maxBodyBytes: 1000 });
   assert.deepEqual(ok, []);

@@ -24,7 +24,7 @@ const stateField = z
   .enum([...CHANGE_STATES, ...DECISION_STATES])
   .optional()
   .describe(
-    'Estado real de lo que registra; obligatorio en fix, funcionalidad y decisión. Fix o funcionalidad: reportado (sin arreglo), en-analisis (en curso, sin commit o sin probar), resuelto (con commit y pruebas), verificado (confirmado por QA o por el usuario) o descartado. Decisión: propuesta, aceptada, reemplazada o rechazada.',
+    'Estado real de lo que registra; obligatorio en fix, funcionalidad y decisión. Fix o funcionalidad: reportado (sin arreglo), en-analisis (en curso, sin commit o sin probar), resuelto (con commit subido y pruebas) o descartado; verificado no es un estado: lo marca una persona en el panel. Decisión: propuesta, aceptada, reemplazada o rechazada.',
   );
 
 /** The bodies of the writes, shared by the MCP tools and the administration API. */

@@ -27,7 +27,7 @@ import { LEAVE } from './FieldsForm.js';
 const NO_ERRORS = {};
 const STATE_HINTS = {
   estado_cambio:
-    'Lo que se sabe hoy: reportado (sin arreglo), en-analisis (en curso o sin probar), resuelto (con commit y pruebas), verificado (confirmado por QA) o descartado.',
+    'Lo que se sabe hoy: reportado (sin arreglo), en-analisis (en curso o sin probar), resuelto (con commit subido y pruebas) o descartado. Verificada la marca una persona en la cola de verificación.',
   estado_decision: 'Propuesta (en discusión), aceptada, reemplazada por otra o rechazada.',
 };
 

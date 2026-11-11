@@ -12,7 +12,7 @@ import { MAX_TOKEN_DAYS, RESERVED_USER_NAMES, UserStore } from '../src/access/us
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { inspectDocument, SUPPORTED_FORMATS, titleFromFileName } from '../src/knowledge/documents.ts';
 import { USER_NAME } from '../src/knowledge/ids.ts';
-import { AGENT_CREATABLE_TYPES, STATE_FIELD } from '../src/knowledge/types.ts';
+import { AGENT_CREATABLE_TYPES, CHANGE_STATES, DECISION_STATES, STATE_FIELD } from '../src/knowledge/types.ts';
 import { getSection, replaceSection } from '../src/knowledge/note.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 
@@ -828,7 +828,7 @@ test('el editor de campos ofrece lo que el servidor deja cambiar, y lo que enví
 
   const initial = Object.fromEntries(fields.map((field) => [field.name, entries.fieldDraft(field)]));
   assert.deepEqual(entries.fieldOperations(fields, initial, initial), [], 'sin cambios, nada que enviar');
-  const drafts = { ...initial, estado_cambio: 'verificado', severidad: 'alta', commits: 'abc1234\n\n  def5678  ', afecta: [] as string[] };
+  const drafts = { ...initial, estado_cambio: 'en-analisis', severidad: 'alta', commits: 'abc1234\n\n  def5678  ', afecta: [] as string[] };
   assert.deepEqual(entries.fieldProblems(fields, drafts), {});
   assert.deepEqual(entries.fieldProblems(fields, { ...drafts, fecha_resolucion: 'ayer' }), { fecha_resolucion: 'Escriba la fecha como AAAA-MM-DD.' });
   const operations = entries.fieldOperations(fields, initial, drafts);
@@ -837,7 +837,7 @@ test('el editor de campos ofrece lo que el servidor deja cambiar, y lo que enví
     [
       { op: 'set_field', campo: 'afecta', valor: [] },
       { op: 'set_field', campo: 'commits', valor: ['abc1234', 'def5678'] },
-      { op: 'set_field', campo: 'estado_cambio', valor: 'verificado' },
+      { op: 'set_field', campo: 'estado_cambio', valor: 'en-analisis' },
       { op: 'set_field', campo: 'severidad', valor: 'alta' },
     ],
   );
@@ -856,7 +856,7 @@ test('el editor de campos ofrece lo que el servidor deja cambiar, y lo que enví
   const saved = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
   assert.deepEqual(
     [saved.frontmatter['estado_cambio'], saved.frontmatter['severidad'], saved.frontmatter['commits']],
-    ['verificado', 'alta', ['abc1234', 'def5678']],
+    ['en-analisis', 'alta', ['abc1234', 'def5678']],
   );
   assert.equal(entries.linkedId((saved.frontmatter['relacionados'] as string[])[0]), 'MOD-ERP-CXC', 'el enlace que escribe el servidor lleva al ID');
 
@@ -1907,6 +1907,7 @@ type NewEntryValues = {
   allow_similar: boolean;
 };
 interface NewEntryModule {
+  STATES: Record<string, string[]>;
   entryTypes(creatable: string[]): string[];
   typeNeeds(type: string): { modulo: string; estado?: string; afecta: boolean; opcion: boolean };
   entryValues(proyecto: string, tipo: string, modulo?: string): NewEntryValues;
@@ -2035,4 +2036,9 @@ test('la página de una entrada nueva está antes que la de una entrada, tambié
     'todo lo creable menos los módulos, que tienen su página',
   );
   for (const type of types) assert.equal(entries.typeNeeds(type).estado, STATE_FIELD[type as keyof typeof STATE_FIELD], type);
+  assert.deepEqual(
+    entries.STATES,
+    { estado_cambio: [...CHANGE_STATES], estado_decision: [...DECISION_STATES] },
+    'los estados que ofrece son los que el servidor acepta',
+  );
 });

@@ -135,14 +135,14 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 
 | Tipo | Frontmatter adicional | Secciones del cuerpo |
 |---|---|---|
-| proyecto | `codigo`, `familia`, `descripcion`, `tecnologias[]`, `repositorios[]`, `estado_proyecto` (activo, mantenimiento, retirado), `responsables[]` | Objetivo · Arquitectura general · Módulos (vista Bases) · Documentación · Cambios recientes (vista Bases) |
-| modulo | `codigo_modulo`, `rutas_codigo[]`, `responsables[]` | Descripción · Opciones (vista Bases) · Cambios que lo afectan (vista Bases) |
+| proyecto | `codigo`, `familia`, `descripcion`, `tecnologias[]`, `repositorios[]`, `rama_principal`, `estado_proyecto` (activo, mantenimiento, retirado), `responsables[]` | Objetivo · Arquitectura general · Módulos (vista Bases) · Documentación · Cambios recientes (vista Bases) |
+| modulo | `codigo_modulo`, `rutas_codigo[]`, `repositorio` (uno de los del proyecto), `rama_principal`, `responsables[]` | Descripción · Opciones (vista Bases) · Cambios que lo afectan (vista Bases) |
 | opcion | `modulo`, `artefactos[]` (archivos, controladores, servicios, tablas), `dependencias[]`, `integraciones[]`, `roles[]`, `responsables[]` | Descripción funcional · Objetivo · Comportamiento esperado · Reglas de negocio · Procesos relacionados · Errores conocidos y soluciones (enlaces a FIX) |
 | arquitectura | `afecta[]` | libre |
 | decision | `estado_decision` (propuesta, aceptada, reemplazada, rechazada), `ambito`, `decisores[]` | Contexto · Decisión · Consecuencias · Evidencia · Alternativas |
 | conocimiento | `subtipo` (patron, convencion, hallazgo, configuracion, guia, referencia), `afecta[]` | libre |
-| fix | `estado_cambio` (reportado, en-analisis, resuelto, verificado, descartado), `severidad`, `afecta[]`, `incidencia`, `commits[]`, `responsable`, `fecha_resolucion` + cumplimiento | Problema · Síntomas y reproducción · Causa raíz · Solución aplicada · Archivos afectados · Pruebas · Lecciones |
-| funcionalidad | `estado_cambio`, `afecta[]`, `responsable`, `referencias[]` + cumplimiento | Necesidad · Descripción funcional · Diseño e implementación · Reglas de negocio · Pruebas y validaciones |
+| fix | `estado_cambio` (reportado, en-analisis, resuelto, descartado; verificado no es un estado, es `verificacion`), `severidad`, `afecta[]`, `incidencia`, `responsable` + evidencia (`repositorio`, `rama`, `commits[]`, `commits_en_rama`, `fecha_resolucion`) + cumplimiento | Problema · Síntomas y reproducción · Causa raíz · Solución aplicada · Archivos afectados · Pruebas · Lecciones |
+| funcionalidad | `estado_cambio`, `afecta[]`, `responsable`, `referencias[]` + evidencia + cumplimiento | Necesidad · Descripción funcional · Diseño e implementación · Reglas de negocio · Pruebas y validaciones |
 | opcion-nueva | `opcion` (enlace a OPC), `modulo`, `roles[]`, `responsable`, `fecha_creacion` + cumplimiento | Propósito · Dependencias · Archivos relacionados (el comportamiento vive en la ficha OPC) |
 | documento | `archivo` (ruta relativa en `doc/`), `formato`, `version`, `sha256`, `tamano_bytes`, `fecha_documento`, `afecta[]` | Resumen · Notas de versión |
 | usuario | `usuario` (el mismo de `usuarios.json`), `nombre`, `rol`; los proyectos permitidos viven solo en `usuarios.json` | — |

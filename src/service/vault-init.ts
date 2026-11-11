@@ -94,7 +94,7 @@ const TYPE_FIELDS: Partial<Record<EntryType, string[]>> = {
   decision: ['estado_decision: propuesta', 'ambito: ""'],
   conocimiento: ['subtipo: hallazgo'],
   fix: ['estado_cambio: resuelto', 'severidad: media', 'afecta: []', 'incidencia: ""', 'commits: []', 'responsable: "[[USR-usuario]]"'],
-  funcionalidad: ['estado_cambio: resuelto', 'afecta: []', 'responsable: "[[USR-usuario]]"'],
+  funcionalidad: ['estado_cambio: resuelto', 'afecta: []', 'commits: []', 'responsable: "[[USR-usuario]]"'],
   'opcion-nueva': [
     'opcion: "[[OPC-COD-MOD-NOMBRE]]"',
     'modulo: "[[MOD-COD-MOD]]"',
