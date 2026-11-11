@@ -1,6 +1,6 @@
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
-import { EVIDENCED_TYPES, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
+import { EVIDENCE_FIELDS, EVIDENCED_TYPES, isChangeOfMind, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
 import { codeSlug, MODULE_CODE, PROJECT_CODE, projectCodeFromId, recordId, slugify } from '../knowledge/ids.ts';
 import { appendToSection, getSection, linkTarget, listSections, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
@@ -92,6 +92,10 @@ export interface SimilarEntry {
 const NOT_AGENT_EDITABLE: ReadonlySet<EntryType> = new Set(['indice', 'usuario', 'propuesta', 'documento']);
 const MANAGED_FIELDS = new Set(['actualizado', 'actualizado_por', 'verificado_por', 'fecha_verificacion', 'aliases']);
 const RELATION_FIELDS = new Set(['afecta', 'relacionados', 'reemplaza', 'modulo']);
+/** The types whose entries name a repository: a change, as its evidence, and a module, as where its code lives. */
+const REPOSITORY_FIELD_TYPES: ReadonlySet<string> = new Set([...EVIDENCED_TYPES, 'modulo']);
+/** The fields whose change makes a resolved entry show its evidence again. */
+const EVIDENCE_TOUCH: ReadonlySet<string> = new Set(['estado_cambio', ...EVIDENCE_FIELDS]);
 const STOPWORDS = new Set(['de', 'la', 'el', 'en', 'y', 'a', 'los', 'las', 'del', 'al', 'por', 'para', 'con', 'un', 'una', 'que', 'se', 'su', 'sin', 'the']);
 const MAX_RESPONSE_CHARS = 60_000;
 
@@ -566,6 +570,28 @@ export function createEntry(ctx: ServiceContext, actor: Actor, input: CreateInpu
   });
 }
 
+/** The card of the project an entry belongs to, by the link in its frontmatter. */
+function projectCardOf(ctx: ServiceContext, actor: Actor, frontmatter: Frontmatter): Entry {
+  return projectOrThrow(ctx, actor, projectCodeFromId(linkTarget(frontmatter['proyecto']) ?? '') ?? '');
+}
+
+/**
+ * What changing the state of a change asks for: leaving resuelto or descartado, or entering descartado,
+ * is explained with the reason (it goes to the history); entering resuelto dates the resolution and
+ * leaving it undates it, unless the writer set the date in the same update (ADR-020).
+ */
+function settleStateChange(ctx: ServiceContext, previous: Frontmatter, next: Frontmatter, setFields: ReadonlySet<string>, motivo: string | undefined): void {
+  const before = previous['estado_cambio'];
+  const after = next['estado_cambio'];
+  if (before === after) return;
+  if (isChangeOfMind(before, after) && !motivo?.trim()) {
+    throw new KbError('INVALID_ARGUMENT', `Pasar de ${String(before)} a ${String(after)} se explica: falta el motivo`, undefined, 'indicar_motivo');
+  }
+  if (setFields.has('fecha_resolucion')) return;
+  if (after === 'resuelto') next['fecha_resolucion'] = today(ctx);
+  else if (before === 'resuelto') delete next['fecha_resolucion'];
+}
+
 function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, operations: UpdateOperation[]): ParsedNote {
   const frontmatter: Frontmatter = structuredClone(note.frontmatter);
   let body = note.body;
@@ -588,6 +614,15 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
             undefined,
             'proponer_archivar',
           );
+        // The repository must be one of the project's, as when creating, and is kept without credentials.
+        if (campo === 'repositorio' && valor !== null) {
+          const type = String(frontmatter['tipo']);
+          if (!REPOSITORY_FIELD_TYPES.has(type)) throw new KbError('INVALID_ARGUMENT', `Las entradas de tipo ${type} no llevan repositorio`);
+          if (typeof valor !== 'string') throw new KbError('INVALID_ARGUMENT', 'El campo "repositorio" es la URL del remoto git, en texto');
+          assertRepositoryOf(ctx, actor, projectCardOf(ctx, actor, frontmatter), valor);
+          frontmatter['repositorio'] = shownRepoUrl(valor);
+          break;
+        }
         // A list of links gets the checks of add_relation (existence, access, canonical form); this is how a relation is removed.
         if (RELATION_FIELDS.has(campo) && valor !== null) {
           if (!Array.isArray(valor)) {
@@ -657,8 +692,13 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
       if (serializeNote(next.frontmatter, next.body) === serializeNote(previous.frontmatter, previous.body)) {
         return { version: current, commit: undefined, sin_cambios: true };
       }
+      const setFields = new Set(input.operaciones.flatMap((operation) => (operation.op === 'set_field' ? [operation.campo] : [])));
       touch(ctx, actor, next.frontmatter);
       assertValid(ctx, entry.path, next);
+      // The state is valid by now: what it asks for comes after the schema, as when creating.
+      settleStateChange(ctx, previous.frontmatter, next.frontmatter, setFields, input.motivo);
+      // A change resolved before the rule keeps being completed by sections; once its state or evidence is touched, it shows its evidence.
+      if ([...setFields].some((field) => EVIDENCE_TOUCH.has(field))) assertBacked(next.frontmatter);
       assertNotSensitive(previous, next);
       const updated = serializeNote(next.frontmatter, next.body);
       const files = [{ path: entry.path, raw: updated, before: raw }];

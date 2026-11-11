@@ -71,6 +71,8 @@ export const SUGGESTIONS = [
   'revisar_como_persona',
   /** A change declared resolved lacks its evidence (`details.faltan`): give the repository, the branch and the commits, or declare it en-analisis. */
   'declarar_evidencia',
+  /** Reopening or discarding a change is explained: repeat the update with the reason, which goes to the history. */
+  'indicar_motivo',
 ] as const;
 
 export type Suggestion = (typeof SUGGESTIONS)[number];

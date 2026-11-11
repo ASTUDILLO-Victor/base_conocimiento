@@ -15,6 +15,12 @@ export function isResolvedChange(frontmatter: Frontmatter): boolean {
   return EVIDENCED_TYPES.has(String(frontmatter['tipo'])) && frontmatter['estado_cambio'] === 'resuelto';
 }
 
+/** Leaving `resuelto` or `descartado`, or entering `descartado`, is a change of mind: it is explained with a reason (ADR-020). */
+export function isChangeOfMind(before: unknown, after: unknown): boolean {
+  if (before === after) return false;
+  return before === 'resuelto' || before === 'descartado' || after === 'descartado';
+}
+
 /** The evidence fields a change lacks, in the order of `EVIDENCE_FIELDS`; empty when it is backed. */
 export function missingEvidence(frontmatter: Frontmatter): string[] {
   return EVIDENCE_FIELDS.filter((field) => {

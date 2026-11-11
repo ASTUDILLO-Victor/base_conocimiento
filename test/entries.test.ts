@@ -160,6 +160,72 @@ test('un cambio resuelto lleva su evidencia; el repositorio queda en el fix sin 
   assert.equal((await fx.service.get(dev, { id: knowledge.id })).frontmatter['repositorio'], undefined);
 });
 
+test('update_entry cuida la evidencia: comprueba el repositorio, pide motivo para reabrir o descartar, y un resuelto tocado queda respaldado', async () => {
+  const id = ids['fix']!;
+  const field = (campo: string, valor: string | string[] | number | null) => ({ op: 'set_field' as const, campo, valor });
+  const update = async (operaciones: ReturnType<typeof field>[], motivo?: string) =>
+    fx.service.update(dev, { id, expected_version: await versionOf(id), operaciones, motivo });
+  const stored = async (...fields: string[]) => {
+    const { frontmatter } = await fx.service.get(dev, { id });
+    return fields.map((name) => frontmatter[name]);
+  };
+
+  await assert.rejects(update([field('repositorio', 'https://gitlab.test/otro/repo.git')]), { code: 'NOT_FOUND', suggestion: 'registrar_repositorio' });
+  await assert.rejects(update([field('repositorio', 42)]), { code: 'INVALID_ARGUMENT', message: /URL del remoto/ });
+  await update([field('repositorio', 'https://dev1:token123@gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git')]);
+  assert.deepEqual(await stored('repositorio'), [ERP_REPO], 'guardado sin la credencial');
+  const decision = await fx.service.create(dev, { project: 'ERP', tipo: 'decision', titulo: 'Los cobros se concilian a diario', estado: 'aceptada' });
+  await assert.rejects(fx.service.update(dev, { id: decision.id, expected_version: decision.version, operaciones: [field('repositorio', ERP_REPO)] }), {
+    code: 'INVALID_ARGUMENT',
+    message: /no llevan repositorio/,
+  });
+
+  // Touching the evidence of a resolved change: it must stay complete; verificado is not a state.
+  await assert.rejects(update([field('commits', [])]), { code: 'VALIDATION_FAILED', suggestion: 'declarar_evidencia', details: { faltan: ['commits'] } });
+  await assert.rejects(update([field('estado_cambio', 'verificado')]), { code: 'VALIDATION_FAILED', suggestion: 'corregir_campos' });
+
+  // Reopening or discarding is explained; the evidence stays, the resolution date goes and comes back.
+  await assert.rejects(update([field('estado_cambio', 'en-analisis')]), {
+    code: 'INVALID_ARGUMENT',
+    suggestion: 'indicar_motivo',
+    message: /de resuelto a en-analisis/,
+  });
+  await update([field('estado_cambio', 'en-analisis')], 'El cobro volvió a duplicarse en producción.');
+  assert.deepEqual(await stored('estado_cambio', 'fecha_resolucion', 'commits'), ['en-analisis', undefined, ['abc1234']]);
+  await update([field('estado_cambio', 'resuelto'), field('commits', ['abc1234', 'bcd2345'])]);
+  assert.deepEqual(await stored('estado_cambio', 'fecha_resolucion'), ['resuelto', isoDate(new Date())]);
+  await assert.rejects(update([field('estado_cambio', 'descartado')]), { code: 'INVALID_ARGUMENT', suggestion: 'indicar_motivo' });
+  await update([field('estado_cambio', 'descartado')], 'No era un error del sistema.');
+  await assert.rejects(update([field('estado_cambio', 'reportado')]), { code: 'INVALID_ARGUMENT', suggestion: 'indicar_motivo' });
+  await update([field('estado_cambio', 'resuelto'), field('fecha_resolucion', '2026-11-10')], 'Sí era un error: el commit lo corrige.');
+  assert.deepEqual(await stored('estado_cambio', 'fecha_resolucion'), ['resuelto', '2026-11-10'], 'la fecha que dio quien actualizó');
+  await update([field('severidad', 'alta')]);
+  assert.deepEqual(await stored('fecha_resolucion'), ['2026-11-10'], 'una actualización que no cambia el estado no mueve la fecha');
+
+  // A change resolved before the rule, without evidence, is still completed by sections; adding evidence must complete it.
+  const legacy = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'funcionalidad',
+    titulo: 'Anticipos resueltos antes de la regla',
+    afecta: [ids['option']!],
+    estado: 'en-analisis',
+  });
+  const file = path.join(fx.config.vaultDir, legacy.ruta);
+  await writeFile(file, (await readFile(file, 'utf8')).replace('estado_cambio: en-analisis', 'estado_cambio: resuelto'), 'utf8');
+  await fx.service.syncManualChanges();
+  const appended = await fx.service.update(dev, {
+    id: legacy.id,
+    expected_version: await versionOf(legacy.id),
+    operaciones: [{ op: 'append_section', seccion: 'Pruebas y validaciones', contenido: 'Probado en caja.' }],
+  });
+  assert.equal(appended.sin_cambios, false);
+  await assert.rejects(fx.service.update(dev, { id: legacy.id, expected_version: await versionOf(legacy.id), operaciones: [field('commits', ['abc1234'])] }), {
+    code: 'VALIDATION_FAILED',
+    suggestion: 'declarar_evidencia',
+    details: { faltan: ['repositorio', 'rama'] },
+  });
+});
+
 test('set_field comprueba los enlaces de afecta, relacionados y reemplaza como add_relation, y el módulo solo cambia por propuesta de mover', async () => {
   const fixVersion = await versionOf(ids['fix']!);
   const update = (campo: string, valor: string | string[] | null) =>

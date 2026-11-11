@@ -49,4 +49,5 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
   usar_relacion: 'Use la operación add_relation de update_entry, con el campo y el ID de destino en destino_id.',
   declarar_evidencia:
     'Un cambio es resuelto solo con commit: repita create_entry con la URL del remoto en repositorio y, en campos, rama (la rama donde está el commit) y commits (sus SHA); si todavía no hay commit, registre estado en-analisis. En una entrada existente, complete esos campos con set_field de update_entry.',
+  indicar_motivo: 'Repita update_entry con motivo: por qué se reabre o se descarta el cambio. El motivo queda en el historial de la entrada.',
 };
