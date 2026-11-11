@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { access, readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { parse } from 'yaml';
 import { statusOf } from '../src/http/errors.ts';
 import { SECTIONS } from '../src/knowledge/templates.ts';
+import { RULES } from '../src/mcp/texts.ts';
 import { SUGGESTIONS, type KbErrorCode } from '../src/service/errors.ts';
 
 /** The Claude Code kit (`kit/`): a marketplace with the `kb` plugin, whose skills speak the server's vocabulary. */
@@ -36,9 +41,17 @@ async function serverSource(): Promise<string> {
   return [...texts, await readFile(new URL('../policy/frontmatter.schema.json', import.meta.url), 'utf8')].join('\n');
 }
 
-async function skills(): Promise<Array<{ folder: string; text: string }>> {
-  const folders = (await readdir(new URL('skills/', PLUGIN), { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-  return Promise.all(folders.map(async (folder) => ({ folder, text: await readFile(new URL(`skills/${folder}/SKILL.md`, PLUGIN), 'utf8') })));
+async function skillFolders(): Promise<string[]> {
+  return (await readdir(new URL('skills/', PLUGIN), { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+}
+
+/** What Claude reads from the plugin: each skill (`skills/<name>/SKILL.md`) and each agent (`agents/<name>.md`), with the folder of its files. */
+async function kitTexts(): Promise<Array<{ name: string; dir: string; text: string }>> {
+  const skills = (await skillFolders()).map((folder) => ({ name: folder, dir: `skills/${folder}/`, file: `skills/${folder}/SKILL.md` }));
+  const agents = (await readdir(new URL('agents/', PLUGIN)))
+    .filter((file) => file.endsWith('.md'))
+    .map((file) => ({ name: file.slice(0, -3), dir: 'agents/', file: `agents/${file}` }));
+  return Promise.all([...skills, ...agents].map(async ({ name, dir, file }) => ({ name, dir, text: await readFile(new URL(file, PLUGIN), 'utf8') })));
 }
 
 test('el marketplace del kit ofrece el plugin kb desde su carpeta, con nombre, versión y descripción', async () => {
@@ -55,35 +68,73 @@ test('el marketplace del kit ofrece el plugin kb desde su carpeta, con nombre, v
   assert.ok(typeof plugin.description === 'string' && plugin.description.length > 20);
 });
 
-test('cada skill del kit lleva el nombre de su carpeta y nombra solo herramientas, campos, códigos, sugerencias y scripts que existen', async () => {
+test('cada skill y cada agente del kit lleva su nombre y nombra solo herramientas, campos, códigos, sugerencias, scripts y skills que existen', async () => {
   const tools = await toolNames();
   assert.ok(tools.has('create_entry') && tools.has('get_project'), 'se leyeron las herramientas del servidor');
   const source = await serverSource();
-  const found = await skills();
-  assert.ok(found.some((skill) => skill.folder === 'doc'));
-  for (const { folder, text } of found) {
-    const header = /^---\r?\nname: (.+)\r?\ndescription: (.+)\r?\n---\r?\n/.exec(text);
-    assert.ok(header, `${folder}: frontmatter de una skill, name y description en una línea`);
-    assert.equal(header[1], folder, `${folder}: el nombre es el de la carpeta`);
+  const skills = await skillFolders();
+  const found = await kitTexts();
+  assert.ok(found.some((item) => item.name === 'doc') && found.some((item) => item.name === 'orquestador'));
+  for (const { name: label, dir, text } of found) {
+    // The header opens the file, name and description each on one line, and it is valid YAML.
+    const header = /^---\r?\n(name: .+\r?\ndescription: .+)\r?\n---\r?\n/.exec(text);
+    assert.ok(header, `${label}: frontmatter con name y description, cada uno en una línea`);
+    const meta = parse(header[1]!) as { name?: unknown; description?: unknown };
+    assert.equal(meta.name, label, `${label}: el nombre es el de su carpeta o archivo`);
+    assert.ok(typeof meta.description === 'string' && meta.description.length > 40, `${label}: la descripción es texto (YAML válido)`);
 
     const tokens = [...text.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]!).filter((token) => !KNOWN.has(token) && !tools.has(token));
     for (const code of tokens.filter((token) => /^[A-Z]+(?:_[A-Z]+)+$/.test(token))) {
-      assert.equal(typeof statusOf(code as KbErrorCode), 'number', `${folder}: ${code} no es un código de error del servidor`);
+      assert.equal(typeof statusOf(code as KbErrorCode), 'number', `${label}: ${code} no es un código de error del servidor`);
     }
     for (const name of tokens.filter((token) => /^[a-z]+(?:_[a-z]+)+$/.test(token))) {
       const known = (SUGGESTIONS as readonly string[]).includes(name) || new RegExp(`\\b${name}\\b`).test(source);
-      assert.ok(known, `${folder}: ${name} no es una herramienta, un campo ni una sugerencia del servidor`);
+      assert.ok(known, `${label}: ${name} no es una herramienta, un campo ni una sugerencia del servidor`);
     }
     for (const script of new Set(text.match(/[\w-]+\.mjs/g) ?? [])) {
-      await access(new URL(`skills/${folder}/${script}`, PLUGIN)).catch(() => assert.fail(`${folder}: ${script} no está en la carpeta de la skill`));
+      await access(new URL(`${dir}${script}`, PLUGIN)).catch(() => assert.fail(`${label}: ${script} no está en ${dir}`));
     }
-    for (const [, other] of text.matchAll(/\/kb:([a-z-]+)/g)) {
-      assert.ok(
-        found.some((skill) => skill.folder === other),
-        `${folder}: /kb:${other} no es una skill del kit`,
-      );
-    }
+    for (const [, other] of text.matchAll(/\/kb:([a-z-]+)/g)) assert.ok(skills.includes(other!), `${label}: /kb:${other} no es una skill del kit`);
   }
+});
+
+test('el hook de inicio corre el recordatorio del plugin: nombra todas las skills, avisa lo que falta y nunca falla', async () => {
+  const hooks = JSON.parse(await readFile(new URL('hooks/hooks.json', PLUGIN), 'utf8')) as {
+    hooks?: Record<string, Array<{ hooks: Array<{ command: string }> }>>;
+  };
+  const commands = Object.values(hooks.hooks ?? {}).flatMap((groups) => groups.flatMap((group) => group.hooks.map((hook) => hook.command)));
+  assert.deepEqual(Object.keys(hooks.hooks ?? {}), ['SessionStart']);
+  for (const command of commands) {
+    const target = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/(.+)"$/.exec(command)?.[1];
+    assert.ok(target, `${command}: node con la ruta del plugin entre comillas (Windows tiene espacios en las rutas)`);
+    await access(new URL(target, PLUGIN));
+  }
+
+  const script = new URL('hooks/recordatorio.mjs', PLUGIN);
+  const { SKILLS, reminder } = (await import(script.href)) as { SKILLS: string; reminder(env: Record<string, string>): string[] };
+  for (const skill of await skillFolders()) assert.ok(SKILLS.includes(`/kb:${skill}`), `el recordatorio nombra /kb:${skill}`);
+  assert.deepEqual(reminder({ KB_TOKEN: 'kb_x', KB_URL: 'https://kb.interno:8787' }), [SKILLS], 'con todo definido, solo las skills');
+  const missing = reminder({});
+  assert.equal(missing.length, 3);
+  assert.match(missing[1]!, /KB_TOKEN/);
+  assert.match(missing[2]!, /KB_URL/);
+
+  const run = promisify(execFile);
+  const { stdout } = await run(process.execPath, [fileURLToPath(script)], { env: { ...process.env, KB_TOKEN: '', KB_URL: '' }, timeout: 10_000 });
+  assert.ok(stdout.startsWith(SKILLS) && stdout.includes('KB_TOKEN'), 'como proceso muestra el recordatorio y termina con 0');
+});
+
+test('el bloque para el CLAUDE.md de cada repo repite las reglas del servidor y suma las skills del kit', async () => {
+  const lines = (await readFile(new URL('CLAUDE-bloque.md', KIT), 'utf8')).trimEnd().split(/\r?\n/);
+  assert.equal(lines[0], '## Base de conocimiento (MCP `kb`)');
+  assert.deepEqual(
+    lines.slice(1, 1 + RULES.length),
+    RULES.map((rule) => `- ${rule}`),
+  );
+  const extra = lines.slice(1 + RULES.length).join('\n');
+  const skills = await skillFolders();
+  for (const [, skill] of extra.matchAll(/\/kb:([a-z-]+)/g)) assert.ok(skills.includes(skill!), `/kb:${skill}`);
+  assert.ok(extra.includes('/kb:contexto') && extra.includes('/kb:cerrar'));
 });
 
 test('la skill /kb:doc llama al script desde la carpeta del plugin y cubre los rechazos del servidor', async () => {

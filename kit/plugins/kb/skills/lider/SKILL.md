@@ -1,6 +1,6 @@
 ---
 name: lider
-description: Resume para el líder el estado de un proyecto en la base de conocimiento del equipo (MCP kb): lo pendiente de verificar por módulo, lo resuelto sin evidencia o que espera más de 14 días, lo estancado en análisis, las propuestas abiertas y la actividad de la semana, con quién resuelve cada cosa. Úsela cuando el usuario pida el estado, un resumen, un tablero o un informe semanal de la kb o del equipo.
+description: Resume para el líder el estado de un proyecto en la base de conocimiento del equipo (MCP kb), con lo pendiente de verificar por módulo, lo resuelto sin evidencia o que espera más de 14 días, lo estancado en análisis, las propuestas abiertas y la actividad de la semana, con quién resuelve cada cosa. Úsela cuando el usuario pida el estado, un resumen, un tablero o un informe semanal de la kb o del equipo.
 ---
 
 # /kb:lider — el estado de un proyecto en la base

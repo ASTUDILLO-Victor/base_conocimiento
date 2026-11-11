@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Muestra a QA lo que espera verificación en la base de conocimiento del equipo (MCP kb): fixes y funcionalidades resueltos, con su evidencia (commits) y cómo probarlos, del que más espera al más nuevo. Úsela cuando el usuario pregunte qué hay para probar o verificar, pida la cola de QA, o quiera los pasos para probar una entrada por su ID.
+description: Muestra a QA lo que espera verificación en la base de conocimiento del equipo (MCP kb), es decir los fixes y funcionalidades resueltos, con su evidencia (commits) y cómo probarlos, del que más espera al más nuevo. Úsela cuando el usuario pregunte qué hay para probar o verificar, pida la cola de QA, o quiera los pasos para probar una entrada por su ID.
 ---
 
 # /kb:qa — lo que espera verificación

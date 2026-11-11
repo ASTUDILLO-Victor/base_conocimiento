@@ -1,0 +1,28 @@
+#!/usr/bin/env node
+// Recordatorio al abrir Claude Code (hook SessionStart del plugin kb): lo que muestra se agrega al
+// contexto de la sesión. No usa la red ni falla nunca: una sesión no se frena por un recordatorio.
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export const SKILLS =
+  'Base de conocimiento del equipo (MCP kb): antes de investigar o cambiar código, use /kb:contexto con la tarea; al terminar, /kb:cerrar registra lo resuelto con su estado real. Documentos: /kb:doc. QA: /kb:qa. Líder: /kb:lider.';
+
+/** The lines to show for these environment variables: the skills, and what is missing to use them. */
+export function reminder(env) {
+  const lines = [SKILLS];
+  if (!env.KB_TOKEN?.trim()) {
+    lines.push('Falta la variable KB_TOKEN: el MCP kb no va a conectar. El usuario la define con su token y vuelve a abrir Claude Code.');
+  }
+  if (!env.KB_URL?.trim()) {
+    lines.push('Falta la variable KB_URL: /kb:doc no puede subir documentos hasta que el usuario la defina.');
+  }
+  return lines;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    process.stdout.write(`${reminder(process.env).join('\n')}\n`);
+  } catch {
+    // Nothing to remind is better than a session that does not start.
+  }
+}

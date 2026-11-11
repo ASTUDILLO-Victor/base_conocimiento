@@ -176,10 +176,18 @@ claude plugin install kb@viamatica-kb --scope user
 | `/kb:lider [proyecto]` | para el líder: pendientes de verificar por módulo, resueltos sin evidencia o que esperan más de 14 días, estancados de más de 90, propuestas abiertas y actividad de la semana, con quién resuelve cada cosa |
 | `/kb:doc <archivo>` | sube un documento con su resumen al proyecto y al módulo que corresponden (sección «Documentos») |
 
+El plugin trae además el agente `kb:orquestador`, que lleva una tarea de punta a punta (`/kb:contexto`
+al empezar, plan corto, cambio y prueba, `/kb:cerrar` al terminar) en los proyectos sin orquestador
+propio (Murano V2 y los nuevos; en Murano V3 se usa `mv3-orquestador`), y un recordatorio al abrir
+Claude Code (hook `SessionStart`, `hooks/recordatorio.mjs`): nombra las skills y avisa si faltan
+`KB_TOKEN` o `KB_URL`, sin usar la red. `kit/CLAUDE-bloque.md` es el bloque para el `CLAUDE.md` de cada
+repositorio: las reglas de arriba y la línea de las skills.
+
 Cada cambio del kit sube `version` en `kit/plugins/kb/.claude-plugin/plugin.json` (sin eso,
 `claude plugin update kb@viamatica-kb` no lo trae); `claude plugin validate --strict kit` revisa los
-manifiestos y `test/kit.test.ts` comprueba que las skills nombren solo herramientas, códigos de error,
-sugerencias y scripts que existen.
+manifiestos y `test/kit.test.ts` comprueba que skills y agentes tengan un encabezado YAML válido y
+nombren solo herramientas, códigos de error, sugerencias, scripts y skills que existen, que el hook
+apunte a un archivo del plugin y que el bloque repita las reglas del servidor.
 
 ## Roles
 

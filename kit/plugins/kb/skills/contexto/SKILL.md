@@ -1,6 +1,6 @@
 ---
 name: contexto
-description: Arma el contexto de una tarea antes de tocar código (Context Pack): lo que la base de conocimiento del equipo (MCP kb) dice del proyecto, el módulo, los fixes abiertos, las decisiones vigentes y los documentos, y lo que se observa en el código del repositorio. Úsela al empezar un bug, una funcionalidad o un cambio, o cuando el usuario pida contexto, antecedentes o qué hay en la kb sobre algo.
+description: Arma el contexto de una tarea antes de tocar código (Context Pack) con lo que la base de conocimiento del equipo (MCP kb) dice del proyecto, el módulo, los fixes abiertos, las decisiones vigentes y los documentos, y lo que se observa en el código del repositorio. Úsela al empezar un bug, una funcionalidad o un cambio, o cuando el usuario pida contexto, antecedentes o qué hay en la kb sobre algo.
 ---
 
 # /kb:contexto — el contexto de una tarea antes de empezar
