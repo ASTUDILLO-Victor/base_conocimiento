@@ -8,8 +8,12 @@ import { SUGGESTIONS, type KbErrorCode } from '../src/service/errors.ts';
 
 const KIT = new URL('../kit/', import.meta.url);
 const PLUGIN = new URL('plugins/kb/', KIT);
-/** Names in backticks that are neither tools, error codes nor suggestions: operations, variables and the OAuth 401. */
-const KNOWN = new Set(['add_relation', 'KB_URL', 'KB_TOKEN', 'invalid_token']);
+/** Names in backticks that are neither tools, fields, error codes nor suggestions of the server: variables and the OAuth 401. */
+const KNOWN = new Set(['KB_URL', 'KB_TOKEN', 'invalid_token']);
+/** The tools that write in the vault: a read-only skill never names them. */
+const WRITING = ['create_entry', 'update_entry', 'propose_change', 'restore_version'];
+/** The skills that only read: they gather and report, and leave writing to `/kb:cerrar` or to a person. */
+const READ_ONLY = ['contexto'];
 
 type Manifest = { name?: unknown; version?: unknown; description?: unknown; owner?: { name?: unknown }; plugins?: Array<Record<string, unknown>> };
 
@@ -21,6 +25,14 @@ async function manifest(url: URL): Promise<Manifest> {
 async function toolNames(): Promise<Set<string>> {
   const source = await readFile(new URL('../src/mcp/tools.ts', import.meta.url), 'utf8');
   return new Set([...source.matchAll(/registerTool\(\s*'([a-z_]+)'/g)].map((match) => match[1]!));
+}
+
+/** The server's source and frontmatter schema: a field or parameter a skill names in backticks must appear there as a word. */
+async function serverSource(): Promise<string> {
+  const src = new URL('../src/', import.meta.url);
+  const files = (await readdir(src, { recursive: true })).filter((name) => name.endsWith('.ts'));
+  const texts = await Promise.all(files.map((name) => readFile(new URL(name.replaceAll('\\', '/'), src), 'utf8')));
+  return [...texts, await readFile(new URL('../policy/frontmatter.schema.json', import.meta.url), 'utf8')].join('\n');
 }
 
 async function skills(): Promise<Array<{ folder: string; text: string }>> {
@@ -42,9 +54,10 @@ test('el marketplace del kit ofrece el plugin kb desde su carpeta, con nombre, v
   assert.ok(typeof plugin.description === 'string' && plugin.description.length > 20);
 });
 
-test('cada skill del kit lleva el nombre de su carpeta y nombra solo herramientas, códigos, sugerencias y scripts que existen', async () => {
+test('cada skill del kit lleva el nombre de su carpeta y nombra solo herramientas, campos, códigos, sugerencias y scripts que existen', async () => {
   const tools = await toolNames();
   assert.ok(tools.has('create_entry') && tools.has('get_project'), 'se leyeron las herramientas del servidor');
+  const source = await serverSource();
   const found = await skills();
   assert.ok(found.some((skill) => skill.folder === 'doc'));
   for (const { folder, text } of found) {
@@ -57,7 +70,8 @@ test('cada skill del kit lleva el nombre de su carpeta y nombra solo herramienta
       assert.equal(typeof statusOf(code as KbErrorCode), 'number', `${folder}: ${code} no es un código de error del servidor`);
     }
     for (const name of tokens.filter((token) => /^[a-z]+(?:_[a-z]+)+$/.test(token))) {
-      assert.ok((SUGGESTIONS as readonly string[]).includes(name), `${folder}: ${name} no es una herramienta ni una sugerencia del servidor`);
+      const known = (SUGGESTIONS as readonly string[]).includes(name) || new RegExp(`\\b${name}\\b`).test(source);
+      assert.ok(known, `${folder}: ${name} no es una herramienta, un campo ni una sugerencia del servidor`);
     }
     for (const script of new Set(text.match(/[\w-]+\.mjs/g) ?? [])) {
       await access(new URL(`skills/${folder}/${script}`, PLUGIN)).catch(() => assert.fail(`${folder}: ${script} no está en la carpeta de la skill`));
@@ -72,4 +86,20 @@ test('la skill /kb:doc llama al script desde la carpeta del plugin y cubre los r
   const codes = new Set(tokens.filter((token) => /^[A-Z]+(?:_[A-Z]+)+$/.test(token) && !KNOWN.has(token)));
   const suggestions = new Set(tokens.filter((token) => (SUGGESTIONS as readonly string[]).includes(token)));
   assert.ok(codes.size >= 5 && suggestions.size >= 3, 'la tabla de rechazos cubre los casos del servidor');
+});
+
+test('las skills de solo lectura no nombran herramientas que escriben en la base', async () => {
+  const tools = await toolNames();
+  for (const name of WRITING) assert.ok(tools.has(name), `${name} es una herramienta del servidor`);
+  for (const folder of READ_ONLY) {
+    const text = await readFile(new URL(`skills/${folder}/SKILL.md`, PLUGIN), 'utf8');
+    for (const name of WRITING) assert.ok(!text.includes(name), `${folder} es de solo lectura y nombra ${name}`);
+  }
+});
+
+test('/kb:contexto arma el Context Pack: sus nueve secciones en orden y cada ítem con su marca de procedencia', async () => {
+  const text = await readFile(new URL('skills/contexto/SKILL.md', PLUGIN), 'utf8');
+  assert.ok(text.includes('Objetivo · Negocio · Arquitectura · Código · Contratos · Tests · Restricciones · Desconocidos · Referencias'));
+  for (const mark of ['[Declarado]', '[Observado]', '[Inferido]', '[Desconocido]']) assert.ok(text.includes(`**${mark}**`), mark);
+  assert.ok(text.includes('`git remote get-url origin`') && text.includes('`get_project`'), 'el proyecto sale de la URL del repositorio');
 });
