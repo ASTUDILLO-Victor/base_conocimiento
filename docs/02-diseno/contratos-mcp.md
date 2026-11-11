@@ -36,10 +36,11 @@ herramientas; cuando hay algo que hacer, `sugerencia` lo dice como código estab
 otra vez con get_entry…»). La CLI convierte la misma sugerencia en su propio vocabulario; la API del
 panel la devuelve en `sugerencia`, y el panel muestra un título por código con el mensaje como detalle.
 
-Toda respuesta, con o sin error, trae además `expira_en_dias`: los días que le quedan al token con que
-se hizo la llamada. Cuando son 14 o menos, trae también `aviso_token` («Su token vence en N día(s):
-pida al administrador que lo renueve»): el agente se lo dice a la persona antes de que un 401 la deje
-afuera. Un token dura de 1 a 365 días (180 por omisión).
+Toda respuesta, con o sin error, trae además `rol` (`lector`, `contribuidor`, `revisor` o `admin`: el
+del usuario del token; las skills del kit de Claude Code se adaptan a él) y `expira_en_dias`: los días
+que le quedan al token con que se hizo la llamada. Cuando son 14 o menos, trae también `aviso_token`
+(«Su token vence en N día(s): pida al administrador que lo renueve»): el agente se lo dice a la
+persona antes de que un 401 la deje afuera. Un token dura de 1 a 365 días (180 por omisión).
 
 Códigos:
 

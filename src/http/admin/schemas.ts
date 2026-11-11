@@ -3,6 +3,7 @@ import { ROLES } from '../../access/roles.ts';
 import { MAX_TOKEN_DAYS } from '../../access/users.ts';
 import { ENTRY_TYPES } from '../../knowledge/types.ts';
 import { commitSha, entryId, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
+import { MAX_REPOSITORIES } from '../../service/projects.ts';
 
 /**
  * What the administration API accepts beyond the bodies it shares with the MCP tools. Query strings
@@ -60,7 +61,7 @@ export const projectBody = z.object({
   descripcion: z.string().min(1).max(2000),
   slug: z.string().max(60).optional(),
   tecnologias: z.array(z.string().max(60)).max(30).default([]),
-  repositorios: z.array(z.string().max(300)).max(10).default([]),
+  repositorios: z.array(z.string().max(300)).max(MAX_REPOSITORIES).default([]),
   familia: z.string().max(60).optional(),
 });
 

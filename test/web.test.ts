@@ -1310,14 +1310,29 @@ test('el formulario de proyectos aplica las reglas del servidor, y lo que envía
 
 test('un proyecto que el servidor rechaza por su carpeta o su nombre lo marca en el campo, y un módulo repetido en el suyo', async () => {
   const projects = await webModule<
-    ProjectsModule & { MAX_PROJECT_NAME: number; validateModule(values: object, maxBodyBytes?: number): Record<string, string> }
+    ProjectsModule & {
+      MAX_PROJECT_NAME: number;
+      MAX_REPOSITORIES: number;
+      validateModule(values: object, maxBodyBytes?: number): Record<string, string>;
+    }
   >('core/projects.js');
-  const { MAX_PROJECT_NAME } = await import('../src/service/projects.ts');
+  const { MAX_PROJECT_NAME, MAX_REPOSITORIES } = await import('../src/service/projects.ts');
   assert.equal(projects.MAX_PROJECT_NAME, MAX_PROJECT_NAME);
+  assert.equal(projects.MAX_REPOSITORIES, MAX_REPOSITORIES);
   const { ApiError, fieldErrors } = await webModule<ErrorsModule>('core/errors.js');
   const values = { ...projects.projectValues(), codigo: 'OTR', descripcion: 'Otro proyecto de prueba.' };
   assert.deepEqual(projects.validateProject({ ...values, nombre: 'n'.repeat(MAX_PROJECT_NAME) }), {});
   assert.ok(projects.validateProject({ ...values, nombre: 'n'.repeat(MAX_PROJECT_NAME + 1) }).nombre);
+
+  // A multi-repo project such as Murano V3 has a dozen repositories.
+  const repositories = (count: number) => Array.from({ length: count }, (_, i) => `https://gitlab.test/mv/repo${i}.git`).join('\n');
+  assert.deepEqual(projects.validateProject({ ...values, nombre: 'Otro', repositorios: repositories(MAX_REPOSITORIES) }), {});
+  assert.ok(projects.validateProject({ ...values, nombre: 'Otro', repositorios: repositories(MAX_REPOSITORIES + 1) }).repositorios);
+  const tooMany = await callApi('POST', '/projects', {
+    ...projects.toNewProject({ ...values, nombre: 'Otro' }),
+    repositorios: repositories(MAX_REPOSITORIES + 1).split('\n'),
+  });
+  assert.equal(tooMany.status, 400, 'el servidor tiene la última palabra');
 
   const sameFolder = await callApi('POST', '/projects', projects.toNewProject({ ...values, nombre: 'Otro', slug: 'muranov2-erp' }));
   assert.equal(sameFolder.status, 409);

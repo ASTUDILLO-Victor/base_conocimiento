@@ -23,6 +23,8 @@ const FAMILY = /^[a-z0-9-]+$/;
 const MAX_DESCRIPTION = 2000;
 /** The IDX note's title is «Índice <name>», and a title has up to 120 characters (MAX_PROJECT_NAME in src/service/projects.ts). */
 export const MAX_PROJECT_NAME = 113;
+/** The repository addresses a new project takes (MAX_REPOSITORIES in src/service/projects.ts). */
+export const MAX_REPOSITORIES = 30;
 /** What a section takes when `/config` has not answered yet: `limits.maxBodyBytes` by default. */
 const DEFAULT_MAX_BODY_BYTES = 200 * 1024;
 
@@ -73,8 +75,8 @@ export function validateProject(values) {
   const technologies = lines(values.tecnologias);
   if (technologies.length > 30 || technologies.some((item) => item.length > 60)) errors.tecnologias = 'Hasta 30, una por línea, de hasta 60 caracteres.';
   const repositories = lines(values.repositorios);
-  if (repositories.length > 10 || repositories.some((item) => item.length > 300 || /\s/.test(item))) {
-    errors.repositorios = 'Hasta 10 direcciones, una por línea y sin espacios.';
+  if (repositories.length > MAX_REPOSITORIES || repositories.some((item) => item.length > 300 || /\s/.test(item))) {
+    errors.repositorios = `Hasta ${MAX_REPOSITORIES} direcciones, una por línea y sin espacios.`;
   }
   return errors;
 }

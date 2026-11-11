@@ -51,21 +51,24 @@ function withHint(data: unknown): unknown {
   return hint ? { ...data, pista: hint } : data;
 }
 
-/** Every answer, with or without an error, says how many days the caller's token has left (and warns near the end). */
+/**
+ * Every answer, with or without an error, says the caller's role (the skills of the kit adapt to it) and how
+ * many days their token has left (and warns near the end).
+ */
 async function execute(service: KnowledgeService, actor: Actor, task: () => Promise<unknown>): Promise<ToolResult> {
-  const token = tokenNotice(actor.expires, service.now());
+  const caller = { rol: actor.role, ...tokenNotice(actor.expires, service.now()) };
   try {
     const data = withHint(await task());
-    return toResult({ ok: true, served_commit: service.servedCommit(), ...token, data });
+    return toResult({ ok: true, served_commit: service.servedCommit(), ...caller, data });
   } catch (error) {
     if (error instanceof KbError) {
       // The service states the fact; the hint names the tools to use next.
       const hint = error.suggestion ? HINTS[error.suggestion] : undefined;
       const suggestion = error.suggestion ? { sugerencia: error.suggestion, ...(hint ? { pista: hint } : {}) } : {};
-      return toResult({ ok: false, ...token, error: { code: error.code, message: error.message, details: error.details ?? null, ...suggestion } }, true);
+      return toResult({ ok: false, ...caller, error: { code: error.code, message: error.message, details: error.details ?? null, ...suggestion } }, true);
     }
     console.error('[kb-mcp] error interno:', error);
-    return toResult({ ok: false, ...token, error: { code: 'INTERNAL', message: 'Error interno del servidor' } }, true);
+    return toResult({ ok: false, ...caller, error: { code: 'INTERNAL', message: 'Error interno del servidor' } }, true);
   }
 }
 

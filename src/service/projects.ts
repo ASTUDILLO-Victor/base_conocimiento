@@ -26,6 +26,8 @@ const PROJECT_FOLDER = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const INDEX_TITLE = 'Índice ';
 /** The longest project name: the IDX note's title is «Índice <name>», and a title has up to 120 characters. */
 export const MAX_PROJECT_NAME = 120 - INDEX_TITLE.length;
+/** The most repository addresses a new project takes from the panel: a multi-repo project such as Murano V3 has a dozen. */
+export const MAX_REPOSITORIES = 30;
 
 /** A problem with one value of the request, named as the field the API takes (`details.problemas`). */
 function fieldProblem(code: 'INVALID_ARGUMENT' | 'POSSIBLE_DUPLICATE', message: string, campo: string, mensaje: string): KbError {

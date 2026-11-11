@@ -238,10 +238,11 @@ test('un token vencido recibe 401, aunque el usuario siga activo', async () => {
   assert.equal((await raw(url, { headers: { authorization: `Bearer ${token}` } })).status, 401);
 });
 
-test('cada respuesta dice cuántos días le quedan al token, y avisa cuando son 14 o menos', async () => {
+test('cada respuesta dice el rol y cuántos días le quedan al token, y avisa cuando son 14 o menos', async () => {
   const dev = await connect(tokens['dev']!);
   const found = payload(await dev.callTool({ name: 'get_entry', arguments: { id: 'PRY-ERP' } })) as Record<string, unknown>;
   assert.equal(found['ok'], true);
+  assert.equal(found['rol'], 'contribuidor', 'las skills del kit se adaptan al rol');
   assert.ok([29, 30].includes(found['expira_en_dias'] as number), String(found['expira_en_dias']));
   assert.equal('aviso_token' in found, false, 'con 30 días no hay aviso');
 
@@ -254,6 +255,7 @@ test('cada respuesta dice cuántos días le quedan al token, y avisa cuando son 
   const failed = payload(await soon.callTool({ name: 'get_entry', arguments: { id: 'PRY-NADA' } })) as Record<string, unknown>;
   assert.equal(failed['ok'], false);
   assert.ok(typeof failed['expira_en_dias'] === 'number' && failed['aviso_token'], 'también en una respuesta de error');
+  assert.equal(failed['rol'], 'lector', 'el rol también va en una respuesta de error');
 });
 
 test('un cuerpo que no es JSON recibe un 400 JSON-RPC, nunca un error interno', async () => {
