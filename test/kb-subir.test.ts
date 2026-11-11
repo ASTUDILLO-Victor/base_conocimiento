@@ -12,10 +12,10 @@ import { UserStore } from '../src/access/users.ts';
 import { createHttpApp } from '../src/http/app.ts';
 import { actor, createFixture, type Fixture } from './helpers.ts';
 
-/** `scripts/kb-subir.mjs`, the developer's upload script: as a module, and as a process against a real server. */
+/** `kb-subir.mjs`, the developer's upload script that `/kb:doc` runs: as a module, and as a process against a real server. */
 
 const run = promisify(execFile);
-const SCRIPT = fileURLToPath(new URL('../scripts/kb-subir.mjs', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../kit/plugins/kb/skills/doc/kb-subir.mjs', import.meta.url));
 const PDF = (text: string) => Buffer.from(`%PDF-1.7\n${text}\n%%EOF\n`);
 const ENV = { KB_URL: 'https://kb.interno:8787/mcp', KB_TOKEN: 'kb_prueba' };
 

@@ -141,8 +141,9 @@ del sistema o páginas del panel: `kb usuarios crear` y el panel los rechazan.
    }
    ```
 5. Reiniciar Claude Code y verificar con `/mcp` que `kb` está conectado.
-6. Para subir documentos (PDF, Word, Excel…) desde su máquina: `scripts/kb-subir.mjs`, con el mismo
-   token (sección «Documentos»).
+6. Para subir documentos (PDF, Word, Excel…) desde su máquina: `/kb:doc` del kit (sección «Kit para
+   Claude Code») o el script `kit/plugins/kb/skills/doc/kb-subir.mjs`, con el mismo token (sección
+   «Documentos»).
 
 Regla sugerida para el `CLAUDE.md` de cada repo (reemplaza las reglas de Engram). Son las mismas
 reglas que el servidor envía como instrucciones (`RULES` en `src/mcp/texts.ts`); `test/texts.test.ts`
@@ -154,6 +155,27 @@ comprueba que no se separen:
 - Al cerrar una tarea, registre lo resuelto (fix, funcionalidad, decisión o conocimiento) con `create_entry` en ese proyecto, con la URL en `repositorio` y el estado real en `estado` (un fix sin commit o sin probar va en-analisis), y enlace en `afecta` el módulo u opción. Si la entrada ya existe, complétela con `update_entry`.
 - Nunca guarde contraseñas, tokens ni datos personales.
 ```
+
+## Kit para Claude Code (`kit/`)
+
+`kit/` es un marketplace de plugins de Claude Code (`viamatica-kb`) con un plugin, `kb`, cuyas skills
+se invocan como `/kb:<skill>`. El plugin no trae la conexión al MCP: usa el servidor `kb` de usuario
+de los pasos de arriba. Mientras la base corre en la PC del administrador, el kit se reparte como una
+carpeta (o un zip descomprimido) y se instala desde ella:
+
+```cmd
+claude plugin marketplace add C:\kb-kit
+claude plugin install kb@viamatica-kb --scope user
+```
+
+| Skill | Para qué |
+|---|---|
+| `/kb:doc <archivo>` | sube un documento con su resumen al proyecto y al módulo que corresponden (sección «Documentos») |
+
+Cada cambio del kit sube `version` en `kit/plugins/kb/.claude-plugin/plugin.json` (sin eso,
+`claude plugin update kb@viamatica-kb` no lo trae); `claude plugin validate --strict kit` revisa los
+manifiestos y `test/kit.test.ts` comprueba que las skills nombren solo herramientas, códigos de error,
+sugerencias y scripts que existen.
 
 ## Roles
 
@@ -210,9 +232,9 @@ cifrado, la tarea programada y el simulacro: guía, Parte 8).
 ## Documentos (`doc/`)
 
 Los documentos de apoyo (Word, Excel, PowerPoint, PDF, imágenes, CSV…) los carga cualquier
-contribuidor en sus proyectos (ADR-019): hoy con `kb doc registrar` (el administrador, en el servidor)
-o desde el panel (revisor o administrador); la subida desde la máquina del desarrollador llega con
-`POST /api/documents` y el script `kb-subir.mjs` (etapa 1 del plan del 2026-11-10). Se guardan
+contribuidor en sus proyectos (ADR-019): desde su máquina con `/kb:doc` o el script `kb-subir.mjs`
+(por `POST /api/documents`), y además con `kb doc registrar` (el administrador, en el servidor) o
+desde el panel (revisor o administrador). Se guardan
 **intactos**, con una ficha `DOC-…` al lado (título, resumen, formato, versión, sha256, tamaño), en
 un solo commit:
 
@@ -230,9 +252,9 @@ un solo commit:
 ### Subir documentos desde su máquina (`kb-subir.mjs`)
 
 Un contribuidor sube un documento a sus proyectos sin pasar por el administrador, con el script
-`scripts/kb-subir.mjs` (solo Node 20 o más, sin instalar nada). Copie el archivo a su equipo (o a
-`.claude/skills/kb-doc/` de su repositorio) y defina `KB_URL` (la dirección del servidor; sirve la
-misma URL del MCP) y `KB_TOKEN` (su token) como variables de entorno:
+`kit/plugins/kb/skills/doc/kb-subir.mjs` (solo Node 20 o más, sin instalar nada). Con el kit
+instalado ya está en su equipo; si no, copie el archivo. Defina `KB_URL` (la dirección del servidor;
+sirve la misma URL del MCP) y `KB_TOKEN` (su token) como variables de entorno:
 
 ```cmd
 node kb-subir.mjs "C:\docs\Manual de cobranza.pdf" --proyecto ERP --modulo CXC --titulo "Manual de cobranza" --resumen "Pasos de la cobranza mensual." --fecha 2026-11-01
@@ -245,12 +267,9 @@ termina con 1 (2 si faltan datos). Sin `--repositorio` toma el remoto `origin` d
 que se ejecuta, y el servidor comprueba que sea del proyecto (ADR-016). Va por `POST /api/documents`,
 en el puerto del MCP, con las mismas reglas que la CLI y el panel (`docs/02-diseno/contratos-mcp.md` §2).
 
-Para hacerlo desde Claude Code con `/kb-doc <archivo>`: copie la carpeta `docs/skills/kb-doc/` a
-`.claude/skills/kb-doc/` del repositorio (o a `~/.claude/skills/kb-doc/`, para todos los
-repositorios) y ponga dentro `scripts/kb-subir.mjs`. La skill identifica el proyecto con
+Desde Claude Code, con el kit instalado, `/kb:doc <archivo>` identifica el proyecto con
 `get_project`, lee el documento, redacta el resumen, llama al script e informa el `DOC-…`; ante un
-duplicado pregunta si va como versión nueva. `test/skills.test.ts` comprueba que la skill use solo
-códigos y sugerencias que el servidor emite.
+duplicado pregunta si va como versión nueva.
 
 ## Desarrollo
 

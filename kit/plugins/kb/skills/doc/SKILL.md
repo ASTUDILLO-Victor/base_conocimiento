@@ -1,12 +1,12 @@
 ---
-name: kb-doc
+name: doc
 description: Sube un documento (PDF, Word, Excel, PowerPoint, imagen, CSV…) a la base de conocimiento del equipo (MCP kb) desde la máquina del desarrollador, con su resumen, en el proyecto y el módulo que corresponden. Úsela cuando el usuario pida guardar, subir, registrar o dejar un documento, manual, especificación o diagrama en la base de conocimiento o en la KB.
 ---
 
-# /kb-doc — subir un documento a la base de conocimiento
+# /kb:doc — subir un documento a la base de conocimiento
 
-Un archivo binario no viaja por el MCP: lo sube el script `kb-subir.mjs`, que está en la misma
-carpeta que este archivo, con el token del usuario (`KB_TOKEN`) contra `POST /api/documents` del
+Un archivo binario no viaja por el MCP: lo sube el script `kb-subir.mjs`, que está en la carpeta de
+esta skill, con el token del usuario (`KB_TOKEN`) contra `POST /api/documents` del
 servidor (`KB_URL`). El servidor escribe la ficha `DOC-…`, valida el formato y detecta duplicados;
 el resumen lo redacta usted después de leer el archivo.
 
@@ -31,7 +31,7 @@ el resumen lo redacta usted después de leer el archivo.
    documento si figura (`--fecha AAAA-MM-DD`); versión si la trae (`--version`).
 6. **Subida.** Ejecute, desde el repositorio del proyecto:
    ```
-   node "<carpeta de esta skill>/kb-subir.mjs" "<archivo>" --proyecto <CODIGO> --modulo <MOD-…> --titulo "<título>" --resumen "<resumen>" [--fecha AAAA-MM-DD] [--version <v>]
+   node "${CLAUDE_PLUGIN_ROOT}/skills/doc/kb-subir.mjs" "<archivo>" --proyecto <CODIGO> --modulo <MOD-…> --titulo "<título>" --resumen "<resumen>" [--fecha AAAA-MM-DD] [--version <v>]
    ```
    `KB_URL` y `KB_TOKEN` deben estar definidos en el entorno (los mismos de la conexión al MCP;
    `KB_URL` admite la URL del MCP). Si faltan, el script lo dice y termina con 2: pida al usuario que

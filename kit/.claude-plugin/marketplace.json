@@ -1,0 +1,12 @@
+{
+  "name": "viamatica-kb",
+  "owner": { "name": "Victor Astudillo" },
+  "description": "Kit de la base de conocimiento de los proyectos para Claude Code",
+  "plugins": [
+    {
+      "name": "kb",
+      "source": "./plugins/kb",
+      "description": "Base de conocimiento en Claude Code: contexto al empezar una tarea, registro al cerrarla, documentos, cola de QA y resumen para líderes"
+    }
+  ]
+}
