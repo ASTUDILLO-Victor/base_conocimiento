@@ -42,8 +42,11 @@ orquestadores.
    cada compañero extrae en `C:\kb-kit` y agrega como marketplace de carpeta con `instalar.cmd`,
    que también guarda `KB_URL` y `KB_TOKEN` como variables de usuario y agrega el MCP si falta. Con la
    migración a un servidor, el kit pasa a un repositorio de GitLab y el marketplace a su URL.
-6. **En Murano V3 no hay un segundo orquestador**: `mv3-orquestador` abre con `/kb:contexto` y cierra
-   con `/kb:cerrar` (etapa 2, paso K8).
+6. **En Murano V3 no hay un segundo orquestador** (mv3-kit 3.3.0, etapa 2, paso K8): `mv3-orquestador`
+   consulta la kb al abrir (sus antecedentes van con su ID al «Diagnóstico previo» del plan) y registra
+   al cerrar con las mismas reglas que `/kb:cerrar` (estado según git, el sí del usuario, nunca
+   `verificado`). Usa las herramientas MCP directamente y no las skills, porque sus reglas le prohíben
+   invocar skills y leer código. Reemplaza el `mem_save` de Engram y sigue siendo el único que escribe.
 
 ## Consecuencias
 - (+) La base entra en el día a día: contexto al empezar, registro al terminar, con el mismo criterio
