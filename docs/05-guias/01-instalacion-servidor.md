@@ -1,0 +1,666 @@
+---
+titulo: Guía 1 · Instalación de la base de conocimiento en un servidor
+subtitulo: Cómo instalar kb-mcp, el vault y el panel en un servidor Windows y dejarlo funcionando como servicio, con un anexo para Linux
+corto: Guía 1 · Instalación en servidor
+dirigida: TI o quien instale el servidor definitivo. No hace falta conocer el código: todos los comandos están listos para copiar.
+cubre: Qué se instala y qué necesita; qué va a GitLab y qué no; cómo traer el código desde GitLab y actualizarlo; instalación nueva o migración desde la PC que hoy hace de servidor; la configuración completa; levantar y verificar el servidor; dejarlo como servicio; respaldo diario; certificado; conectar las PC de los compañeros; problemas comunes; anexo para Linux.
+anexo: Anexo
+---
+
+# Guía 1 · Instalación de la base de conocimiento en un servidor
+
+Esta guía describe cómo instalar la base de conocimiento del equipo Murano en un servidor nuevo y dejarla funcionando sin que nadie tenga la sesión abierta. Hoy el sistema corre en la PC del administrador (`VIA-VASTUDILLO`, 10.10.80.68) y el objetivo es moverlo a un servidor interno. El camino principal es **Windows Server**; el **Anexo Linux** tiene los pasos equivalentes.
+
+Todos los comandos se escriben en **PowerShell**. Cuando un comando necesita permisos de administrador, la guía lo dice («PowerShell como administrador»: menú Inicio → escribir `PowerShell` → clic derecho → **Ejecutar como administrador**; el título de la ventana empieza con «Administrador:»).
+
+> Nota: los valores que dependen del servidor elegido (ruta de instalación, cuenta de servicio, IP, destino del respaldo) aparecen en recuadros «A completar por TI». La guía usa `C:\kb` como carpeta de instalación; si se elige otra, hay que reemplazarla en todos los comandos.
+
+## Qué se instala
+
+La base de conocimiento son cuatro piezas que viven juntas en el servidor. Los desarrolladores nunca tocan los archivos: todo pasa por el servidor `kb-mcp`, que verifica el token de cada uno y escribe en el vault.
+
+```text
+Claude Code de cada desarrollador ──HTTPS + token──►  SERVIDOR
+                                     ┌────────────────────────────────────────────┐
+Panel (escritorio remoto) ──────────►│ kb-mcp (Node 24)          puerto 8787 HTTPS │
+                                     │  · MCP /mcp  · /healthz  · /api/documents  │
+                                     │  · panel /admin  solo en 127.0.0.1:8788    │
+                                     │              │ lee / escribe               │
+                                     │              ▼                             │
+                                     │ BaseConocimiento\  (vault de Obsidian)     │
+                                     │   └─ .git  (historial local, sin GitLab)   │
+                                     │ config\  (usuarios, auditoría, TLS)        │
+                                     └────────────────────┬───────────────────────┘
+                                                          │ respaldo diario cifrado
+                                                          ▼
+                                           Carpeta de respaldo fuera del servidor
+```
+
+| Pieza | Carpeta en el servidor | Qué es |
+|---|---|---|
+| Código `kb-mcp` | `C:\kb\kb-mcp` | El servidor MCP, el panel de administración y la CLI `kb`. Node 24 ejecuta el código fuente (`src\*.ts`) directamente, sin compilar. |
+| Vault `BaseConocimiento` | `C:\kb\BaseConocimiento` | Las notas en Markdown y los documentos adjuntos, con un repositorio git local adentro (historial de cada cambio). Es la base de conocimiento en sí. |
+| Configuración | `C:\kb\config` | `kb.config.json` (la configuración), `usuarios.json` (usuarios y huellas de los tokens), `auditoria\` (un archivo por mes) y `tls\` (certificado y clave privada). Queda **fuera** del vault. |
+| Respaldos | Carpeta fuera del servidor | Copias diarias cifradas: vault completo, configuración y auditoría. |
+
+### Qué va a GitLab y qué no
+
+A GitLab se sube **solo el código** (`kb-mcp`). El vault y la configuración nunca salen del servidor por git: al servidor nuevo llegan únicamente dentro del respaldo cifrado (`kb respaldo` → `kb restaurar`, sección 4.2).
+
+| Carpeta en la PC actual | ¿A GitLab? | Por qué |
+|---|---|---|
+| `kb-mcp` (`src`, `web`, `kit`, `scripts`, `docs`, `policy`, `test`) | **Sí** | Es el programa: no tiene datos del equipo ni secretos. Su `.gitignore` deja fuera `node_modules` y `dist`. Al servidor llega con `git clone` (sección 3). |
+| `BaseConocimiento` (el vault, la carpeta que abre Obsidian) | **No** | Son los datos: las notas y los documentos del equipo, algunos restringidos. Su carpeta `.git` es el historial que escribe el servidor y no tiene remoto. En GitLab, cualquiera con acceso al repositorio leería y cambiaría la base por fuera del servidor: sin token, sin roles, sin propuestas y sin auditoría. Viaja solo en el respaldo cifrado. |
+| `kb-servidor` (la configuración: `kb.config.json`, `usuarios.json`, `auditoria\`, `tls\`) | **No** | Tiene secretos: las huellas de los tokens y la clave privada del certificado. Viaja en el respaldo, salvo `tls\`, que se copia a mano (sección 4.2). |
+| Estas guías | **Sí** | Están en `kb-mcp\docs\05-guias\` (fuentes `.md`, generador `generar-pdf.py` y los PDF): viajan con el código. |
+| Respaldos y carpetas de trabajo (por ejemplo `_carga-manuales-casav`) | **No** | Los respaldos van a su carpeta fuera del servidor (sección 8); las carpetas de trabajo son material de paso. |
+
+> Importante: sobre el vault nadie hace `git clone`, `git pull` ni `git push`. El único git que lo toca es el que ejecuta el servidor `kb-mcp` en cada escritura. Si alguien necesita leer la base, entra por MCP con su token o, el administrador, por Obsidian en el servidor.
+
+| Puerto | Protocolo | Quién lo usa | Alcance |
+|---|---|---|---|
+| 8787 | HTTPS | Claude Code de los desarrolladores (`/mcp`), el script de documentos (`/api/documents`) y los monitores (`/healthz`, sin token) | Toda la red interna o VPN |
+| 8788 | HTTP | El panel de administración (`/admin/`) | Solo `127.0.0.1` del propio servidor: se abre desde el servidor, por escritorio remoto |
+
+> Importante: el panel de administración responde únicamente en el propio servidor. Los revisores (QA, líderes) y el administrador entran por escritorio remoto al servidor y abren `http://127.0.0.1:8788/admin/` en el navegador. Abrir el puerto 8787 a la red no expone el panel.
+
+## Requisitos
+
+### Software en el servidor
+
+| Qué | Versión | Para qué | Dónde |
+|---|---|---|---|
+| Windows Server | 2019 o superior (Windows 10/11 también sirve) | Sistema operativo del servidor | — |
+| Node.js | **24 o superior** (versión LTS actual) | Ejecuta el servidor. `npm ci` se niega con una versión anterior (`engine-strict`). | nodejs.org, instalador para Windows (marcar «Add to PATH») |
+| Git para Windows | 2.40 o superior | El servidor guarda cada cambio del vault con git; lo ejecuta desde el `PATH`. | git-scm.com |
+| Navegador | Edge o Chrome actual | El panel de administración, en el propio servidor | Ya viene con Windows |
+| Obsidian | 1.9 o superior, **sin plugins de la comunidad** | Opcional: el administrador cura el vault a mano por escritorio remoto | obsidian.md |
+| Escritorio remoto | Habilitado para el administrador y los revisores | Panel y Obsidian solo se usan en el servidor | Configuración de Windows Server |
+
+No hace falta ninguna base de datos ni Python: todo se guarda en archivos y en el git local del vault.
+
+### Red, nombre y certificado
+
+| Qué | Valor | Quién lo provee |
+|---|---|---|
+| Nombre DNS interno | `kb-murano.viamatica.com` → IP fija del servidor (registro A) | TI |
+| IP fija | Reserva de DHCP o IP estática del servidor | TI |
+| Puerto abierto | TCP 8787 entrante, solo desde la red de desarrollo y la VPN | TI (firewall de red) y esta guía (firewall de Windows) |
+| Certificado TLS | Para el nombre `kb-murano.viamatica.com`. Hoy es un certificado de Let's Encrypt que vence el **28/01/2027** (90 días); el mismo sirve en el servidor nuevo. | TI lo emite y renueva |
+
+> A completar por TI: IP fija del servidor: `__________`. Nombre del equipo: `__________`. Quién renueva el certificado y cómo entrega los archivos nuevos: `__________`.
+
+> Nota: mientras TI no cree el registro DNS, cada PC (y el propio servidor) reconoce el nombre por una línea en su archivo `hosts`. Hasta hoy así funciona la prueba con el equipo. Con el DNS creado, esas líneas se quitan.
+
+### Cuentas
+
+- **Cuenta de servicio**: una cuenta de Windows sin privilegios (por ejemplo `GRUPOVIAMATICA\svc-kb`) que ejecuta el servidor. Necesita control total sobre `C:\kb\BaseConocimiento` y `C:\kb\config`, lectura sobre `C:\kb\kb-mcp` y el derecho «Iniciar sesión como proceso por lotes» (el Programador de tareas lo concede al registrar la tarea).
+- **Cuenta del administrador de la base**: la cuenta con la que Victor entra por escritorio remoto para usar el panel, Obsidian y la CLI. La CLI `kb` ejecuta cada comando que escribe como un administrador activo de la base, y toma el nombre de la opción `--usuario`, de la variable `KB_USER` o de la cuenta de Windows (`vastudillo`), en ese orden. Si la cuenta de Windows del servidor no se llama `vastudillo`, cada comando lleva `--usuario vastudillo` al final.
+
+> A completar por TI: cuenta de servicio: `__________`. Cuenta de Windows del administrador en el servidor: `__________`.
+
+## Copiar el código e instalar las dependencias
+
+El código de `kb-mcp` está en GitLab, en el proyecto privado `kb-mcp` del grupo `murano1/kb-murano`: `https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git` (solo el código: sección 1.1). Al servidor se trae con `git clone`; las versiones nuevas, con `git pull` (al final de esta sección).
+
+> A completar por TI: con qué credencial lee GitLab el servidor (usuario de TI con acceso al grupo `kb-murano`, o un *deploy token* de solo lectura del proyecto): `__________`.
+
+1. **Una sola vez, en la PC actual** (la de Victor): publicar el repositorio local en GitLab. Primero, en GitLab, crear el proyecto `kb-mcp` **vacío** (sin README ni `.gitignore`), privado y con acceso solo para el equipo. Después, en PowerShell:
+
+   ```powershell
+   cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
+   git remote add origin https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git
+   git push -u origin main
+   ```
+
+   Sube la rama `main` con todo su historial. El vault (`BaseConocimiento`) y la configuración (`kb-servidor`) no entran: son carpetas hermanas, fuera del repositorio. Si este paso ya se hizo, se salta.
+
+2. **En el servidor**, crear las carpetas y clonar el repositorio en `C:\kb\kb-mcp` (git pide las credenciales de GitLab la primera vez):
+
+   ```powershell
+   New-Item -ItemType Directory -Force -Path C:\kb, C:\kb\logs | Out-Null
+   git clone https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git C:\kb\kb-mcp
+   ```
+
+   Tiene que quedar `C:\kb\kb-mcp\package.json` (y las carpetas `src`, `web`, `kit`, `scripts`, `docs`).
+
+3. Instalar las dependencias exactas del archivo de bloqueo. **Sin `--omit=dev`**: la prueba de humo (`scripts\prueba-humo.ts`) y la compilación opcional usan dependencias de desarrollo.
+
+   ```powershell
+   cd C:\kb\kb-mcp
+   node --version
+   npm ci
+   ```
+
+   `node --version` debe mostrar `v24.x` o superior. `npm ci` termina sin errores y crea `node_modules`.
+
+4. Comprobar que la CLI responde (muestra la ayuda):
+
+   ```powershell
+   node src\cli\kb.ts --help
+   ```
+
+> Nota: `npm run build` genera `dist\` y es opcional; Node 24 ejecuta `src\*.ts` directamente, y así lo usa esta guía (`node src\cli\kb.ts …`).
+
+> Nota: si el servidor no llega a GitLab, el código se lleva como zip del último commit (sin `node_modules`). En la PC actual: `git -C C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp archive --format=zip -o C:\Users\vastudillo\Desktop\kb-mcp.zip HEAD`. En el servidor: `Expand-Archive -Path C:\kb\kb-mcp.zip -DestinationPath C:\kb\kb-mcp -Force`, y después los pasos 3 y 4. Para actualizar se repite con un zip nuevo.
+
+**Actualizar el código más adelante** (una versión nueva en GitLab): en el servidor, en PowerShell, detener la tarea «KB servidor» (sección 7), traer la versión nueva, reinstalar las dependencias (solo cambia algo si cambió `package-lock.json`) y volver a arrancar la tarea:
+
+```powershell
+Stop-ScheduledTask -TaskName 'KB servidor'
+git -C C:\kb\kb-mcp pull
+cd C:\kb\kb-mcp; npm ci
+Start-ScheduledTask -TaskName 'KB servidor'
+```
+
+`git pull` solo cambia `C:\kb\kb-mcp`: el vault y la configuración no se tocan. Si la versión nueva trae cambios en `kit\`, el administrador arma el `kb-kit.zip` nuevo para los compañeros (Guía 2, sección 3.3).
+
+## Dos caminos: instalación nueva o migración
+
+Elija uno:
+
+- **Instalación nueva** (sección 4.1): un vault vacío, el primer administrador y el primer proyecto. Sirve para un ambiente de prueba o para empezar de cero.
+- **Migración desde la PC actual** (sección 4.2): trae el vault real con todo su historial, los usuarios con sus tokens vigentes y la auditoría. Es el camino para el servidor definitivo.
+
+### Instalación nueva
+
+1. Crear el vault y la configuración. La carpeta del vault debe ser **nueva y vacía**; la configuración queda fuera del vault:
+
+   ```powershell
+   cd C:\kb\kb-mcp
+   node src\cli\kb.ts init --vault C:\kb\BaseConocimiento --config C:\kb\config
+   ```
+
+   Crea `C:\kb\config\kb.config.json` con solo `vaultDir`. La configuración completa se agrega en la sección 5.
+
+2. Crear el primer administrador. Es el único usuario que se crea sin identidad previa; el nombre debe ser su cuenta de red. **El token se muestra una sola vez**: copiarlo y guardarlo como indica la Guía 2 (variable `KB_TOKEN`).
+
+   ```powershell
+   node src\cli\kb.ts usuarios crear vastudillo --config C:\kb\config --nombre "Victor Astudillo" --email vastudillo@viamatica.com --rol admin --proyectos * --dias 180
+   ```
+
+3. Crear el primer proyecto. La URL del repositorio es la que permite que Claude Code reconozca el proyecto desde la carpeta abierta:
+
+   ```powershell
+   node src\cli\kb.ts proyecto crear --config C:\kb\config --codigo ERP --nombre muranov2_erp --slug muranov2-erp --descripcion "ERP Murano V2 en PHP" --tecnologias "PHP 5.5,MySQL" --repos "https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git"
+   ```
+
+   Los demás proyectos, módulos y usuarios se crean después desde el panel (Guía 2).
+
+### Migración desde la PC actual
+
+El comando `kb respaldo` arma una carpeta con todo lo necesario (vault con historial, `kb.config.json`, `usuarios.json`, auditoría), cifrada con la clave `KB_RESPALDO_CLAVE`; `kb restaurar` la reconstruye en el servidor. **La carpeta `tls\` no viaja en el respaldo**: la clave privada del certificado se copia aparte.
+
+1. **En la PC actual**, apagar el servidor (Ctrl+C en su ventana) para que nadie escriba durante la migración, y hacer el respaldo en una ventana nueva de PowerShell (la variable `KB_RESPALDO_CLAVE` ya está guardada en la cuenta de Victor):
+
+   ```powershell
+   cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
+   node src\cli\kb.ts respaldo C:\Users\vastudillo\Desktop\kb-migracion --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor
+   ```
+
+   Responde en una línea `Respaldo en …\kb-respaldo-AAAAMMDD-HHMM: N commits (…), N entradas, auditoría N registros (cabeza …), N,N MB, cifrado`. Si dice `respaldo sin cifrar`, la ventana no tiene la clave: abrir otra ventana o guardar la variable (Guía 2, respaldo).
+
+2. Copiar al servidor, por un medio seguro (unidad compartida con permisos o USB), a `C:\kb\migracion\`:
+   - la carpeta `kb-respaldo-AAAAMMDD-HHMM` completa;
+   - los archivos `fullchain1.pem` y `privkey1.pem` de `C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor\tls\`, en una subcarpeta `tls\`.
+
+3. **En el servidor**, restaurar en carpetas nuevas. El comando se niega si `C:\kb\BaseConocimiento` o `C:\kb\config` ya existen con contenido: por eso los `.pem` se copian recién en el paso 5.
+
+   ```powershell
+   cd C:\kb\kb-mcp
+   $env:KB_RESPALDO_CLAVE = Read-Host 'Clave del respaldo'
+   node src\cli\kb.ts restaurar C:\kb\migracion\kb-respaldo-AAAAMMDD-HHMM --vault C:\kb\BaseConocimiento --config C:\kb\config
+   ```
+
+   Muestra una tabla esperado/encontrado (commit, commits, entradas por tipo, registros de auditoría) y termina con **`Restauración completa`**. `Restauración con DIFERENCIAS` significa que la copia no coincide con su manifiesto: no usarla, repetir el paso 1.
+
+4. Revisar `C:\kb\config\kb.config.json`: `vaultDir` ya apunta al vault nuevo, pero el resto quedó como en la PC actual, con las rutas de `tls` apuntando al Escritorio de Victor. Dejarlo como el archivo de la sección 5.
+
+5. Copiar los `.pem` a `C:\kb\config\tls\` y proteger la clave privada (PowerShell como administrador; `*S-1-5-32-544` es el grupo Administradores):
+
+   ```powershell
+   New-Item -ItemType Directory -Force -Path C:\kb\config\tls | Out-Null
+   Copy-Item C:\kb\migracion\tls\*.pem C:\kb\config\tls\
+   icacls C:\kb\config\tls /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "GRUPOVIAMATICA\svc-kb:(OI)(CI)R" /T
+   ```
+
+6. Validar lo restaurado (código de salida 0 y «Cadena íntegra»):
+
+   ```powershell
+   node src\cli\kb.ts validar --config C:\kb\config --usuario vastudillo
+   node src\cli\kb.ts auditoria verificar --config C:\kb\config
+   ```
+
+7. Borrar `C:\kb\migracion` cuando el servidor nuevo esté verificado (sección 10).
+
+> Nota: los tokens de los usuarios viajan en `usuarios.json` como huellas: siguen valiendo en el servidor nuevo. Nadie tiene que cambiar su `KB_TOKEN`.
+
+## La configuración: kb.config.json
+
+`C:\kb\config\kb.config.json` es el único archivo de configuración. Este es el contenido para el servidor (con `tls` en rutas relativas, que se resuelven desde la carpeta de configuración):
+
+```json
+{
+  "vaultDir": "C:\\kb\\BaseConocimiento",
+  "host": "0.0.0.0",
+  "port": 8787,
+  "allowedHosts": ["kb-murano.viamatica.com", "localhost", "127.0.0.1"],
+  "tls": { "certFile": "tls\\fullchain1.pem", "keyFile": "tls\\privkey1.pem" },
+  "admin": { "enabled": true }
+}
+```
+
+Reglas del archivo:
+
+- Es JSON: las rutas de Windows llevan barra doble (`C:\\kb\\…`) y entre valores va una coma.
+- El servidor lo revisa de forma **estricta**: una clave mal escrita (`alowedHosts`) o un valor del tipo equivocado impide el arranque, con un mensaje que nombra la clave. Nada se ignora en silencio.
+- Las rutas relativas (`vaultDir`, `tls`) se toman desde `C:\kb\config`, no desde donde se abrió la ventana.
+- Con `tls`, el puerto 8787 habla solo HTTPS, y el servidor acepta pedidos solo con un nombre de `allowedHosts` (una IP que no esté en la lista recibe 403).
+- Cambios en el archivo se aplican al reiniciar el servidor.
+
+Todas las claves, con su valor por omisión:
+
+| Clave | Omisión | Qué hace |
+|---|---|---|
+| `vaultDir` | obligatoria | Carpeta del vault. La variable `KB_VAULT` la reemplaza (relativa al directorio actual). |
+| `host` | `127.0.0.1` | Interfaz donde escucha el MCP. `0.0.0.0` = todas (para la red). |
+| `port` | `8787` | Puerto del MCP. La variable `KB_PORT` lo reemplaza. |
+| `allowedHosts` | `["localhost","127.0.0.1"]` | Nombres aceptados en la cabecera `Host` (protección contra DNS rebinding). Debe incluir el nombre DNS del servidor. |
+| `allowedOrigins` | igual a `allowedHosts` | Orígenes aceptados desde navegadores. |
+| `trustProxy` | sin definir | `true` solo detrás de un proxy inverso, para que el límite por dirección vea al cliente real. |
+| `tls` | sin definir | `{ "certFile", "keyFile" }`: enciende HTTPS. Fuera de `127.0.0.1` es lo recomendado (sin él, el servidor arranca con `[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost`); solo es obligatorio si `admin.host` sale de loopback. |
+| `manualAuthor` | `Administrador KB <admin-kb@localhost>` | Autor de los commits de las ediciones hechas en Obsidian. |
+| `limits.maxBodyBytes` | `204800` | Tamaño máximo del cuerpo de una nota (200 KB). |
+| `limits.maxOperations` | `50` | Operaciones máximas en un `update_entry`. |
+| `limits.requestsPerMinute` | `120` | Pedidos por minuto por usuario autenticado. |
+| `limits.requestsPerMinutePerIp` | `600` | Pedidos por minuto por dirección, antes de autenticar (frena la adivinación de tokens). |
+| `limits.maxRequestBytes` | `1048576` | Cuerpo HTTP máximo del MCP (1 MB). |
+| `limits.maxDiffBytes` | `51200` | Diff máximo que devuelve el historial (50 KB). |
+| `limits.maxDocumentBytes` | `52428800` | Documento adjunto máximo (50 MB). |
+| `watchIntervalSeconds` | `10` | Cada cuántos segundos busca ediciones hechas en Obsidian. |
+| `quietSeconds` | `20` | Segundos sin cambios antes de confirmar esas ediciones con un commit. |
+| `admin.enabled` | `false` | Enciende el panel de administración. |
+| `admin.host` / `admin.port` | `127.0.0.1` / `8788` | Dónde escucha el panel. Fuera de loopback exige `tls` y una aprobación aparte. |
+
+Variables de entorno que lee el servidor y la CLI:
+
+| Variable | Dónde se usa | Qué hace |
+|---|---|---|
+| `KB_CONFIG_DIR` | servidor y CLI | Carpeta de configuración cuando no se pasa `--config` (omisión: `%USERPROFILE%\.kb-mcp`). Esta guía pasa siempre `--config C:\kb\config`. |
+| `KB_VAULT`, `KB_PORT` | servidor y CLI | Reemplazan `vaultDir` y `port`. No hacen falta. |
+| `KB_USER` | CLI | Qué administrador ejecuta el comando, si la cuenta de Windows no es la suya. |
+| `KB_RESPALDO_CLAVE` | `kb respaldo` y `kb restaurar` | Frase que cifra los respaldos (AES-256-GCM). Sin ella, el respaldo sale en claro con el aviso «respaldo sin cifrar». |
+| `KB_URL`, `KB_TOKEN` | `scripts\prueba-humo.ts` y las PC de los desarrolladores | Dirección del servidor y token personal. El servidor no las usa. |
+
+## Levantar el servidor a mano y comprobarlo
+
+Antes de dejarlo como servicio, conviene levantarlo una vez a mano para ver los mensajes.
+
+1. Mientras no exista el DNS, el propio servidor también necesita reconocer su nombre. En PowerShell como administrador:
+
+   ```powershell
+   Add-Content -Path "$env:SystemRoot\System32\drivers\etc\hosts" -Value ([Environment]::NewLine + "127.0.0.1 kb-murano.viamatica.com")
+   ```
+
+2. En una ventana normal de PowerShell:
+
+   ```powershell
+   cd C:\kb\kb-mcp
+   node src\cli\kb.ts serve --config C:\kb\config
+   ```
+
+3. Salida esperada:
+
+   ```text
+   [kb] vault cargado: N entradas
+   [kb] MCP escuchando en https://0.0.0.0:8787/mcp (todas las interfaces; nombres aceptados: kb-murano.viamatica.com, localhost, 127.0.0.1)
+   [kb] Panel de administración en http://127.0.0.1:8788/admin/
+   [kb] Ctrl+C apaga el servidor en orden: termina la escritura en curso y cierra las conexiones.
+   ```
+
+   Si antes o después aparece `[kb] AVISO: …` (un token o el certificado por vencer) el servidor funciona; si aparece `[kb] PROBLEMA: …` (git bloqueado, auditoría rota, `usuarios.json` ilegible) arranca, pero las escrituras fallan hasta resolverlo (sección 12).
+
+4. Desde **otra** ventana, comprobar la salud sin token. En PowerShell, `curl` es un alias de otro comando: usar `curl.exe`.
+
+   ```powershell
+   curl.exe https://kb-murano.viamatica.com:8787/healthz
+   ```
+
+   Respuesta esperada: `{"ok":true,"ultima_sincronizacion":"…","problemas":[],"avisos":[]}`. Con un problema responde 503 y `ok: false`.
+
+5. Prueba de humo por MCP, con el token del administrador (lo pide sin mostrarlo). La prueba toma `http://127.0.0.1:8787/mcp` por omisión, así que hay que indicar la dirección HTTPS:
+
+   ```powershell
+   cd C:\kb\kb-mcp
+   $env:KB_URL = 'https://kb-murano.viamatica.com:8787/mcp'
+   $env:KB_TOKEN = Read-Host 'Token del administrador'
+   node scripts\prueba-humo.ts ERP
+   ```
+
+   Respuesta esperada: `Herramientas disponibles (12): search_knowledge, list_entries, …` y `Proyecto PRY-ERP "muranov2_erp" — commit servido …`.
+
+6. Abrir el panel en el navegador del servidor: `http://127.0.0.1:8788/admin/`, pegar el token del administrador e **Ingresar**. Debe aparecer «Inicio» con los indicadores.
+
+7. Apagar con `Ctrl + C` en la ventana del servidor: muestra `[kb] apagando (SIGINT)…` y `[kb] apagado`.
+
+> Nota: `usuarios.json` se vuelve a leer en cada autenticación, así que los usuarios creados con la CLI o el panel funcionan sin reiniciar. Un cambio en `kb.config.json` o en el certificado sí necesita reinicio.
+
+## Dejarlo como servicio de Windows
+
+El código no trae un instalador de servicio: se usa el **Programador de tareas** de Windows, que arranca el servidor al iniciar el sistema con la cuenta de servicio, sin sesión abierta, y lo reinicia si se cae. Si TI prefiere un servicio real con NSSM, al final de la sección está la alternativa.
+
+### Permisos de la cuenta de servicio y de git
+
+En PowerShell como administrador (reemplazar `GRUPOVIAMATICA\svc-kb` por la cuenta elegida):
+
+```powershell
+$cuenta = 'GRUPOVIAMATICA\svc-kb'
+icacls C:\kb\BaseConocimiento /grant "$($cuenta):(OI)(CI)M" /T
+icacls C:\kb\config /grant "$($cuenta):(OI)(CI)M" /T
+icacls C:\kb\logs /grant "$($cuenta):(OI)(CI)M"
+icacls C:\kb\kb-mcp /grant "$($cuenta):(OI)(CI)RX" /T
+icacls C:\kb\config\tls /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "$($cuenta):(OI)(CI)R" /T
+git config --system --add safe.directory C:/kb/BaseConocimiento
+```
+
+La línea de `tls` va después de la de `config` y con `/T`, para que los `.pem` queden solo con lectura para la cuenta de servicio. La última línea evita el error `dubious ownership` de git: el vault lo creó la cuenta del administrador y lo usa la cuenta de servicio; sin esa línea las escrituras fallan con `vault_bloqueado`. Se aplica a todas las cuentas del servidor.
+
+### Registrar la tarea «KB servidor»
+
+En PowerShell como administrador. Pide la contraseña de la cuenta de servicio sin mostrarla y registra la tarea para que corra al iniciar el sistema, sin límite de tiempo, con hasta 5 reinicios cada minuto si el proceso termina con error. La salida del servidor va a `C:\kb\logs\servidor.log`.
+
+```powershell
+$cuenta = 'GRUPOVIAMATICA\svc-kb'
+$clave = Read-Host "Contraseña de $cuenta" -AsSecureString
+$claveTexto = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($clave))
+$accion = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c node src\cli\kb.ts serve --config C:\kb\config >> C:\kb\logs\servidor.log 2>&1' -WorkingDirectory 'C:\kb\kb-mcp'
+$disparador = New-ScheduledTaskTrigger -AtStartup
+$ajustes = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -DontStopOnIdleEnd
+Register-ScheduledTask -TaskName 'KB servidor' -Action $accion -Trigger $disparador -Settings $ajustes -User $cuenta -Password $claveTexto -RunLevel Limited
+Start-ScheduledTask -TaskName 'KB servidor'
+```
+
+Comprobar:
+
+```powershell
+Get-ScheduledTask -TaskName 'KB servidor' | Get-ScheduledTaskInfo | Select-Object LastRunTime, LastTaskResult
+Get-Content C:\kb\logs\servidor.log -Tail 5
+curl.exe https://kb-murano.viamatica.com:8787/healthz
+```
+
+El log debe terminar con las líneas de «MCP escuchando» y «Panel de administración», y `/healthz` responde `"ok":true`.
+
+| Para | Comando (PowerShell como administrador) |
+|---|---|
+| Detener el servidor | `Stop-ScheduledTask -TaskName 'KB servidor'` (termina el proceso; las escrituras son atómicas, así que no se corrompe nada; a lo sumo queda una línea de auditoría cortada, que el servidor tolera como aviso) |
+| Arrancarlo | `Start-ScheduledTask -TaskName 'KB servidor'` |
+| Reiniciarlo (tras cambiar `kb.config.json`, el certificado o el código) | `Stop-ScheduledTask -TaskName 'KB servidor'; Start-Sleep 5; Start-ScheduledTask -TaskName 'KB servidor'` |
+| Ver si corre | `Get-Process node -ErrorAction SilentlyContinue` y `curl.exe https://kb-murano.viamatica.com:8787/healthz` |
+| Quitar la tarea | `Unregister-ScheduledTask -TaskName 'KB servidor' -Confirm:$false` |
+
+> Nota: si `Register-ScheduledTask` responde que la cuenta no tiene permiso, falta el derecho «Iniciar sesión como proceso por lotes» para la cuenta de servicio: Directiva de seguridad local → Directivas locales → Asignación de derechos de usuario. Si al detener la tarea quedara un `node` corriendo, `Get-Process node | Stop-Process`.
+
+### Firewall de Windows
+
+Permitir el puerto 8787 solo desde direcciones internas, en redes de dominio y privadas (misma regla que hoy tiene la PC del administrador). PowerShell como administrador:
+
+```powershell
+New-NetFirewallRule -DisplayName 'KB MCP 8787' -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow -Profile Domain,Private -RemoteAddress 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+```
+
+El puerto 8788 no se abre: el panel es solo local.
+
+### Alternativa: servicio con NSSM
+
+Si TI ya usa NSSM (nssm.cc), el servidor se registra como servicio de Windows con apagado ordenado. En PowerShell como administrador, con `nssm.exe` en el `PATH`:
+
+```powershell
+nssm install KB-MCP "C:\Program Files\nodejs\node.exe" "src\cli\kb.ts serve --config C:\kb\config"
+nssm set KB-MCP AppDirectory C:\kb\kb-mcp
+nssm set KB-MCP ObjectName GRUPOVIAMATICA\svc-kb <contraseña>
+nssm set KB-MCP AppStdout C:\kb\logs\servidor.log
+nssm set KB-MCP AppStderr C:\kb\logs\servidor.log
+nssm set KB-MCP AppExit Default Restart
+nssm start KB-MCP
+```
+
+Con NSSM no se registra la tarea «KB servidor»: son dos formas de lo mismo.
+
+## Respaldo diario y simulacro mensual
+
+El servidor es un punto único: **el respaldo fuera del servidor es obligatorio**. `kb respaldo` copia el vault con todo su historial, la configuración (`kb.config.json`, `usuarios.json`) y la auditoría, cifrados, a una carpeta con fecha; `--conservar 30` deja solo los 30 más nuevos. La carpeta `tls\` no viaja.
+
+> A completar por TI: destino del respaldo (unidad de red o carpeta replicada fuera del servidor): `__________`. Esta guía usa `\\servidor-respaldos\kb`.
+
+### La clave de cifrado (una sola vez)
+
+Elegir una frase de 20 caracteres o más y guardarla en el gestor de contraseñas del equipo: **sin ella el respaldo no se abre**. En la migración se reutiliza la clave que ya existe en la PC actual. La tarea corre con la cuenta de servicio, así que la variable se guarda a nivel de máquina (PowerShell como administrador; `Read-Host` la pide aparte para que no quede en el historial):
+
+```powershell
+[Environment]::SetEnvironmentVariable('KB_RESPALDO_CLAVE', (Read-Host 'Clave del respaldo'), 'Machine')
+```
+
+Una variable de máquina la leen todas las cuentas que inician sesión después de guardarla. El Programador de tareas puede conservar el entorno viejo hasta reiniciar: si la tarea responde `respaldo sin cifrar`, reiniciar el servidor (o el servicio «Programador de tareas») y volver a probar.
+
+### La tarea «KB respaldo» (todos los días a las 13:00)
+
+PowerShell como administrador, con la misma cuenta de servicio de la sección 7:
+
+```powershell
+$cuenta = 'GRUPOVIAMATICA\svc-kb'
+$clave = Read-Host "Contraseña de $cuenta" -AsSecureString
+$claveTexto = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($clave))
+$destino = '\\servidor-respaldos\kb'
+$accion = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c node src\cli\kb.ts respaldo $destino --conservar 30 --config C:\kb\config >> C:\kb\logs\respaldo.log 2>&1" -WorkingDirectory 'C:\kb\kb-mcp'
+$disparador = New-ScheduledTaskTrigger -Daily -At 13:00
+$ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+Register-ScheduledTask -TaskName 'KB respaldo' -Action $accion -Trigger $disparador -Settings $ajustes -User $cuenta -Password $claveTexto
+Start-ScheduledTask -TaskName 'KB respaldo'
+Get-ScheduledTaskInfo -TaskName 'KB respaldo' | Select-Object LastRunTime, LastTaskResult
+```
+
+`LastTaskResult` igual a 0 es correcto, y en el destino aparece `kb-respaldo-AAAAMMDD-HHMM\` con `vault.bundle.enc`, `config\*.enc`, `auditoria\*.enc` y `manifiesto.json` (en claro; no tiene secretos). El log dice `… cifrado`; si dice `respaldo sin cifrar`, la cuenta de servicio no ve `KB_RESPALDO_CLAVE`: volver a guardarla como variable de máquina y reiniciar la tarea.
+
+### Simulacro mensual (diez minutos)
+
+Restaura el respaldo más nuevo en carpetas aparte, lo valida y levanta un servidor de prueba sobre la copia, en otro puerto. Nada toca el vault en uso. En una ventana de PowerShell de la cuenta del administrador (con `KB_RESPALDO_CLAVE` visible):
+
+```powershell
+cd C:\kb\kb-mcp
+$respaldo = Get-ChildItem \\servidor-respaldos\kb -Directory -Filter 'kb-respaldo-*' | Sort-Object Name | Select-Object -Last 1
+node src\cli\kb.ts restaurar $respaldo.FullName --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config
+node src\cli\kb.ts validar --config C:\Temp\kb-simulacro\config --usuario vastudillo
+```
+
+Debe terminar con `Restauración completa` y `validar` sin problemas. Para la prueba completa, en `C:\Temp\kb-simulacro\config\kb.config.json` cambiar `"port": 8787` por `"port": 18787` y `"enabled": true` por `"enabled": false`; levantar `node src\cli\kb.ts serve --config C:\Temp\kb-simulacro\config` y, desde otra ventana, la prueba de humo con `$env:KB_URL = 'https://kb-murano.viamatica.com:18787/mcp'`. Al terminar, `Ctrl + C` y borrar `C:\Temp\kb-simulacro`. Anotar la fecha del simulacro.
+
+## Certificado TLS: instalación y renovación
+
+- Los archivos van en `C:\kb\config\tls\` con los nombres que indica `kb.config.json` (`fullchain1.pem`: certificado más cadena; `privkey1.pem`: clave privada). La clave privada se lee solo con la cuenta de servicio, SYSTEM y los administradores (sección 7).
+- El certificado está atado al nombre `kb-murano.viamatica.com`, no a la máquina: el mismo que hoy usa la PC del administrador sirve en el servidor.
+- El servidor **lee el certificado solo al arrancar**. Desde 30 días antes del vencimiento avisa en la consola (`[kb] AVISO`) y en `/healthz` (`certificado_por_vencer`).
+- **Renovar**: cuando TI entregue los archivos nuevos, reemplazar los dos `.pem` con los mismos nombres y reiniciar el servidor (sección 7). Las copias del certificado que lleguen por correo o chat se borran después de instalarlas.
+- Si la clave privada se copió a un lugar inseguro, se pide a TI un certificado nuevo: la clave se considera comprometida.
+
+## Verificación final
+
+Marcar cada punto antes de dar por instalado el servidor:
+
+- [ ] `node --version` muestra 24 o superior y `npm ci` terminó sin errores en `C:\kb\kb-mcp`.
+- [ ] `C:\kb\config\kb.config.json` es el de la sección 5 y `C:\kb\config\tls\` tiene los dos `.pem` con permisos restringidos.
+- [ ] La tarea «KB servidor» está registrada, corre con la cuenta de servicio y `C:\kb\logs\servidor.log` muestra «MCP escuchando» y «Panel de administración».
+- [ ] `curl.exe https://kb-murano.viamatica.com:8787/healthz` responde `"ok":true` desde el servidor y desde una PC de la red (con DNS o con la línea del `hosts`).
+- [ ] `node scripts\prueba-humo.ts ERP` muestra 12 herramientas y el proyecto.
+- [ ] Reiniciar el servidor y comprobar que el servicio vuelve solo (`/healthz` responde al minuto).
+- [ ] El panel abre en `http://127.0.0.1:8788/admin/` por escritorio remoto y el administrador entra con su token.
+- [ ] `node src\cli\kb.ts validar --config C:\kb\config --usuario vastudillo` sale con 0 y `auditoria verificar` dice «Cadena íntegra».
+- [ ] La tarea «KB respaldo» dejó una carpeta cifrada en el destino y `LastTaskResult` es 0.
+- [ ] Desde una PC de la red, `claude mcp list` muestra `kb: https://kb-murano.viamatica.com:8787/mcp (HTTP) - Connected` con la marca verde de conectado.
+- [ ] Regla de firewall «KB MCP 8787» activa; TI confirmó el DNS, la IP fija y el puerto en la red.
+
+## Conectar las PC de los compañeros al servidor nuevo
+
+Como el nombre `kb-murano.viamatica.com` y los tokens no cambian, en cada PC solo cambia cómo se resuelve el nombre:
+
+1. **Con DNS creado por TI**: quitar la línea `kb-murano.viamatica.com` del archivo `hosts` de cada PC (Bloc de notas como administrador sobre `C:\Windows\System32\drivers\etc\hosts`) y ejecutar `ipconfig /flushdns`. Nada más.
+2. **Sin DNS todavía**: en cada PC, reemplazar la IP de esa línea por la IP del servidor nuevo.
+3. Comprobar desde la PC: `Test-NetConnection kb-murano.viamatica.com -Port 8787` debe decir `TcpTestSucceeded : True`, y en Claude Code `claude mcp list` muestra `kb … Connected`.
+
+El kit de Claude Code (`C:\kb-kit`) y la variable `KB_URL` ya apuntan a `https://kb-murano.viamatica.com:8787`: no hay que reinstalar nada. La configuración de las PC está en la Guía 2.
+
+> Importante: el día del cambio, apagar el servidor de la PC actual antes de levantar el nuevo. Dos servidores con el mismo nombre y vaults distintos dejarían registros en lugares diferentes.
+
+## Problemas comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `npm ci` se niega por la versión de Node | Node anterior a la 24 (`engine-strict`) | Instalar Node 24 LTS y abrir una ventana nueva |
+| Al arrancar: `kb.config.json: … clave desconocida` o `debe ser …` | Una clave mal escrita o un valor del tipo equivocado | Corregir la clave que nombra el mensaje; comparar con la sección 5 |
+| Al arrancar: error con la palabra `JSON` | Falta una coma, una comilla o una llave en `kb.config.json` | Dejar el archivo igual al de la sección 5 |
+| Al arrancar: `Falta "vaultDir"` | La carpeta `--config` no es la correcta | Pasar `--config C:\kb\config` |
+| Al arrancar: no encuentra el certificado o la clave | Rutas de `tls` que apuntan a otra máquina (vienen de la migración) o archivos sin permisos | Usar las rutas relativas de la sección 5 y revisar `icacls` |
+| `el puerto ya está en uso; otro servidor corre ahí` | Ya hay un `kb serve` corriendo (la tarea y una ventana a la vez) | Detener uno de los dos |
+| `/healthz` responde 503 con `vault_bloqueado`; Claude recibe `WRITE_FAILED` | Git no admite commits: `dubious ownership` (otra cuenta creó el vault), un merge a medias o un `index.lock` viejo | `git config --system --add safe.directory C:/kb/BaseConocimiento`; en el vault, `git merge --abort` o borrar `.git\index.lock` si ningún git corre. Se recupera solo en 10 s |
+| `/healthz` responde 403 o `Invalid Host` | Se usó una IP o un nombre que no está en `allowedHosts` | Usar `https://kb-murano.viamatica.com:8787` o agregar el nombre a `allowedHosts` y reiniciar |
+| Error de certificado en el cliente | Se usó la IP en vez del nombre, o el certificado venció | Usar siempre el nombre; renovar el certificado (sección 9) |
+| `prueba-humo.ts` responde `Defina KB_TOKEN` o conecta a `127.0.0.1` por HTTP | Faltan `KB_TOKEN` o `KB_URL` en esa ventana | Definir las dos variables como en la sección 6 |
+| La tarea «KB servidor» termina enseguida (`LastTaskResult` distinto de 0) | `node` no está en el `PATH` de la cuenta de servicio, o faltan permisos sobre las carpetas | Leer `C:\kb\logs\servidor.log`; comprobar `node --version` en una sesión de esa cuenta; repetir los `icacls` de la sección 7 |
+| `/healthz` trae `certificado_por_vencer` o `tokens_por_vencer` | Vencimientos a menos de 30 o 14 días | Renovar el certificado (sección 9) o el token del usuario (Guía 2) |
+| `/healthz` trae `tokens_rechazados` | Alguien conecta con un token vencido o revocado | En el panel, Auditoría → filtrar por la operación `autenticar`: cada línea trae la dirección de origen |
+| `kb restaurar`: `El respaldo está cifrado: defina la variable KB_RESPALDO_CLAVE` | La ventana no tiene la clave | Definirla en esa ventana (`$env:KB_RESPALDO_CLAVE = Read-Host …`) |
+| `kb restaurar`: `la clave no corresponde o el archivo fue alterado` | Clave distinta de la usada al respaldar, o un `.enc` dañado | Comprobar la clave en el gestor de contraseñas; probar el respaldo anterior |
+| `kb restaurar`: `La carpeta … no está vacía` | Las carpetas de destino ya tienen contenido | Restaurar en carpetas nuevas y mover después |
+| `Filename too long` al abrir el vault con otro git | Rutas de más de 260 caracteres | `git config --system core.longpaths true` (el servidor ya lo usa en cada llamada) |
+
+## Anexo Linux
+
+Los mismos pasos para un servidor Linux (Debian o Ubuntu). El código es el mismo; cambian las rutas, el usuario de servicio y la forma de dejarlo como servicio (systemd) y de respaldar (cron). Obsidian y el panel necesitan un escritorio en el servidor o un túnel SSH (al final del anexo).
+
+### Paquetes y usuario de servicio
+
+```bash
+sudo apt-get update && sudo apt-get install -y git curl unzip
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+sudo apt-get install -y nodejs
+node --version      # v24.x o superior
+sudo useradd --system --home /var/lib/kb --create-home --shell /usr/sbin/nologin kb
+sudo mkdir -p /opt/kb-mcp /etc/kb-servidor /var/log/kb /var/backups/kb
+sudo chown kb:kb /etc/kb-servidor /var/log/kb /var/backups/kb
+```
+
+`/etc/kb-servidor` queda **vacío** por ahora: tanto `kb init` como `kb restaurar` exigen una carpeta de configuración nueva o vacía; los `.pem` se copian al final.
+
+### Código, vault y configuración
+
+```bash
+sudo git clone https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git /opt/kb-mcp
+cd /opt/kb-mcp && sudo npm ci
+sudo chown -R root:kb /opt/kb-mcp && sudo chmod -R g+rX /opt/kb-mcp
+```
+
+Solo el código viene de GitLab (sección 1.1); el vault y la configuración llegan con `kb restaurar` o nacen con `kb init`. Sin acceso a GitLab desde el servidor, el zip de la sección 3 se descomprime con `sudo unzip -q kb-mcp.zip -d /opt/kb-mcp`. Para actualizar más adelante: `sudo git -C /opt/kb-mcp pull && cd /opt/kb-mcp && sudo npm ci && sudo systemctl restart kb-mcp`.
+
+Instalación nueva (como el usuario `kb`, que es el dueño del vault; `--usuario vastudillo` identifica al administrador de la base):
+
+```bash
+cd /opt/kb-mcp
+sudo -u kb node src/cli/kb.ts init --vault /var/lib/kb/BaseConocimiento --config /etc/kb-servidor
+sudo -u kb node src/cli/kb.ts usuarios crear vastudillo --config /etc/kb-servidor --nombre "Victor Astudillo" --email vastudillo@viamatica.com --rol admin --proyectos '*' --dias 180
+sudo -u kb node src/cli/kb.ts proyecto crear --config /etc/kb-servidor --codigo ERP --nombre muranov2_erp --slug muranov2-erp --descripcion "ERP Murano V2 en PHP" --tecnologias "PHP 5.5,MySQL" --repos "https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git" --usuario vastudillo
+```
+
+Migración (el respaldo se hace en la PC actual como en la sección 4.2 y se copia a `/tmp`; `/etc/kb-servidor` debe estar vacío al restaurar):
+
+```bash
+cd /opt/kb-mcp
+read -s -p 'Clave del respaldo: ' KB_RESPALDO_CLAVE; echo; export KB_RESPALDO_CLAVE
+sudo -u kb --preserve-env=KB_RESPALDO_CLAVE node src/cli/kb.ts restaurar /tmp/kb-respaldo-AAAAMMDD-HHMM --vault /var/lib/kb/BaseConocimiento --config /etc/kb-servidor
+```
+
+Después de cualquiera de los dos caminos, el certificado (los `.pem` copiados a `/tmp`):
+
+```bash
+sudo mkdir -p /etc/kb-servidor/tls
+sudo cp /tmp/fullchain1.pem /tmp/privkey1.pem /etc/kb-servidor/tls/
+sudo chown -R kb:kb /etc/kb-servidor/tls
+sudo chmod 700 /etc/kb-servidor/tls && sudo chmod 600 /etc/kb-servidor/tls/privkey1.pem
+```
+
+`/etc/kb-servidor/kb.config.json` (rutas de Linux; el resto igual que en Windows; en la migración, dejar así las rutas de `tls`):
+
+```json
+{
+  "vaultDir": "/var/lib/kb/BaseConocimiento",
+  "host": "0.0.0.0",
+  "port": 8787,
+  "allowedHosts": ["kb-murano.viamatica.com", "localhost", "127.0.0.1"],
+  "tls": { "certFile": "tls/fullchain1.pem", "keyFile": "tls/privkey1.pem" },
+  "admin": { "enabled": true }
+}
+```
+
+### Servicio systemd
+
+`/etc/systemd/system/kb-mcp.service`:
+
+```ini
+[Unit]
+Description=Base de conocimiento (kb-mcp)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kb
+Group=kb
+WorkingDirectory=/opt/kb-mcp
+ExecStart=/usr/bin/node src/cli/kb.ts serve --config /etc/kb-servidor
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now kb-mcp
+sudo systemctl status kb-mcp --no-pager
+journalctl -u kb-mcp -n 20 --no-pager
+curl -s https://kb-murano.viamatica.com:8787/healthz
+```
+
+`SIGTERM` apaga el servidor en orden (termina la escritura en curso). Reiniciar tras cambiar la configuración o el certificado: `sudo systemctl restart kb-mcp`.
+
+### Firewall y respaldo
+
+```bash
+sudo ufw allow from 10.0.0.0/8 to any port 8787 proto tcp
+sudo ufw allow from 172.16.0.0/12 to any port 8787 proto tcp
+sudo ufw allow from 192.168.0.0/16 to any port 8787 proto tcp
+```
+
+La clave del respaldo va en un archivo que solo lee `kb`, y cron la carga antes de cada respaldo:
+
+```bash
+sudo bash -c 'read -s -p "Clave del respaldo: " c; echo; echo "KB_RESPALDO_CLAVE=$c" > /etc/kb-servidor/respaldo.env'
+sudo chown kb:kb /etc/kb-servidor/respaldo.env && sudo chmod 600 /etc/kb-servidor/respaldo.env
+sudo -u kb crontab -e
+```
+
+Línea del crontab (todos los días a las 13:00, conservando 30 copias; el destino debe estar montado fuera del servidor):
+
+```text
+0 13 * * * cd /opt/kb-mcp && set -a && . /etc/kb-servidor/respaldo.env && set +a && node src/cli/kb.ts respaldo /var/backups/kb --conservar 30 --config /etc/kb-servidor >> /var/log/kb/respaldo.log 2>&1
+```
+
+### Panel y Obsidian sin escritorio en el servidor
+
+El panel solo escucha en `127.0.0.1:8788` del servidor. Sin escritorio, un revisor lo abre desde su PC con un túnel SSH y luego entra en `http://127.0.0.1:8788/admin/` en su propio navegador:
+
+```bash
+ssh -L 8788:127.0.0.1:8788 usuario@kb-murano.viamatica.com
+```
+
+Obsidian necesita un escritorio: si el servidor no lo tiene, el administrador cura el vault con el panel (Entradas, «Editar campos» y «Editar secciones») y deja Obsidian para cuando haya escritorio remoto.

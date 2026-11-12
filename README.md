@@ -7,6 +7,7 @@ historial git local del vault, con su autor.
 
 - **Guía paso a paso** (instalar, crear el token, conectar Claude Code y probar): [`docs/03-guia-instalacion-y-pruebas.md`](docs/03-guia-instalacion-y-pruebas.md)
 - **Panel de administración** (pantallas, API, seguridad y prueba de humo): [`docs/04-panel-administracion.md`](docs/04-panel-administracion.md)
+- **Guías en PDF** para TI (Guía 1: instalación en un servidor Windows, con anexo Linux) y para el equipo (Guía 2: configuración y uso): [`docs/05-guias/`](docs/05-guias/); se regeneran con `python docs/05-guias/generar-pdf.py`
 - Diseño: [`docs/02-diseno/README.md`](docs/02-diseno/README.md) · Auditoría: [`docs/01-auditoria.md`](docs/01-auditoria.md)
 - Esquema de metadatos: [`policy/frontmatter.schema.json`](policy/frontmatter.schema.json)
 
