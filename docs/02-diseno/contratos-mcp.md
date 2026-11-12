@@ -135,7 +135,7 @@ usuario pueda verla) y queda en la forma canónica. Así se quita una relación:
 
 | Herramienta | Rol | Efecto |
 |---|---|---|
-| `audit_vault` | admin | sin parámetros → informe sin cambios: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos (incluye secretos), documentos sin ficha, sin archivo o alterados, problemas de carga, cola de verificación y propuestas pendientes (`estructura-vault.md` §9) |
+| `audit_vault` | admin | sin parámetros → informe sin cambios: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos (incluye secretos), documentos sin ficha, sin archivo o alterados, problemas de carga, cola de verificación, propuestas pendientes y las colas de cambios `resueltos_sin_evidencia`, `resueltos_sin_verificar` (más de 14 días) y `cambios_estancados` (más de 90 días sin actualizar), como listas de IDs (`estructura-vault.md` §9) |
 | `restore_version` | admin | `id`, `commit?`, `expected_version?`, `motivo` → restaura como **commit nuevo** (nunca reescribe historial). Entrada existente: `commit` y `expected_version` obligatorios (INVALID_ARGUMENT si faltan). Entrada **eliminada** (ya no está en el índice pero sí en el historial): se omite `expected_version`; sin `commit` vuelve la última versión antes del borrado, con `commit` la de ese commit; vuelve a su ruta original con el adjunto que se borró junto a ella; responde también `ruta`. Lo restaurado vuelve a `verificacion: pendiente`, aunque esa versión estuviera verificada (ADR-020) |
 
 La revisión de propuestas y la verificación de entradas son actos de una persona (ADR-018): no hay

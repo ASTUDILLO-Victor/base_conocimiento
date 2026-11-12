@@ -212,7 +212,12 @@ Sale con código 1 si encuentra algo de los puntos 1 a 5:
    conserva el sha256 registrado.
 5. **Carga**: notas que no se pudieron leer (sin frontmatter, YAML inválido, tipo desconocido).
 
-Además informa cuántas notas esperan verificación y qué propuestas siguen pendientes.
+Además informa cuántas notas esperan verificación y qué propuestas siguen pendientes, y lista tres
+colas de cambios (fix y funcionalidad vigentes; ADR-020): **resueltos sin evidencia** (resueltos sin
+ningún commit; los resueltos antes de la regla tienen commits y no entran), **resueltos sin
+verificar** hace más de 14 días (desde `fecha_resolucion`, o desde `actualizado` si no la tienen) y
+**cambios estancados** (reportados o en análisis sin actualizar en más de 90 días). Son trabajo
+pendiente, nunca un problema: no cambian el código de salida, y nada cambia de estado solo.
 
 Las **rutas** no las revisa `kb validar`: la guarda de rutas las comprueba en cada escritura (sin
 nombres reservados de Windows como CON, PRN, AUX, NUL, COM1–9 y LPT1–9, aunque lleven extensión; sin

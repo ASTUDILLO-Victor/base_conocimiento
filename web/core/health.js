@@ -90,6 +90,27 @@ export function healthChecks(report) {
       'Esperan la revisión de otra persona con rol de revisor o administrador.',
       report.propuestas_pendientes.map((id) => ({ refs: [id] })),
     ),
+    check(
+      'pending',
+      'resueltos_sin_evidencia',
+      'Resueltos sin evidencia',
+      'Fixes y funcionalidades declarados resueltos sin ningún commit: quien los registró debe completar repositorio, rama y commits, o reabrirlos.',
+      report.resueltos_sin_evidencia.map((id) => ({ refs: [id] })),
+    ),
+    check(
+      'pending',
+      'resueltos_sin_verificar',
+      'Resueltos sin verificar hace más de 14 días',
+      'Cambios resueltos que todavía esperan a QA o a un revisor, contados desde la fecha de resolución (o la última actualización, si no la tienen).',
+      report.resueltos_sin_verificar.map((id) => ({ refs: [id] })),
+    ),
+    check(
+      'pending',
+      'cambios_estancados',
+      'Cambios estancados',
+      'Reportados o en análisis sin ninguna actualización en más de 90 días: conviene retomarlos o descartarlos con motivo. Nada cambia solo.',
+      report.cambios_estancados.map((id) => ({ refs: [id] })),
+    ),
     {
       key: 'pendientes_de_verificacion',
       label: 'Pendientes de verificación',

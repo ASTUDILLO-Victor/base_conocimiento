@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
-import { type Entry, VERIFIABLE_TYPES } from '../knowledge/types.ts';
+import { EVIDENCED_TYPES, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
+import { type Entry, INACTIVE_STATES, VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import type { LoadProblem } from '../vault/repository.ts';
 import { issuesFor, now, requireRole, type ServiceContext } from './context.ts';
 import { trackOperation } from './tracking.ts';
@@ -33,6 +34,12 @@ export interface Probe {
 export interface VaultReport extends VaultStatus {
   pendientes_de_verificacion: number;
   propuestas_pendientes: number;
+  /** Changes declared resolved without a commit (ADR-020). */
+  resueltos_sin_evidencia: number;
+  /** Changes resolved more than `STALE_RESOLVED_DAYS` ago that no reviewer has checked. */
+  resueltos_sin_verificar: number;
+  /** Changes reported or in analysis untouched for more than `STALE_OPEN_DAYS`. */
+  cambios_estancados: number;
   /** Files edited on the server and not committed yet (they wait for the quiet period). */
   cambios_sin_commit: number;
   /** Those files, vault-relative. */
@@ -55,10 +62,58 @@ function pendingProposals(entries: Entry[]): string[] {
 
 /** Days before a token expires from which the server warns: time enough to hand a new one in person. */
 export const TOKEN_NOTICE_DAYS = 14;
+/** Days a resolved change may wait for a reviewer before it is overdue. */
+export const STALE_RESOLVED_DAYS = 14;
+/** Days a reported or in-analysis change may go untouched before it is stalled: a notice, never an automatic change of state. */
+export const STALE_OPEN_DAYS = 90;
+
+const DAY_MS = 86_400_000;
+const OPEN_CHANGE_STATES: ReadonlySet<unknown> = new Set(['reportado', 'en-analisis']);
 
 /** Whole days from `now` to `date`; negative once it has passed. */
 export function daysUntil(date: Date, now: Date): number {
-  return Math.floor((date.getTime() - now.getTime()) / 86_400_000);
+  return Math.floor((date.getTime() - now.getTime()) / DAY_MS);
+}
+
+/** Whole days from a vault date (`YYYY-MM-DD`) to `now`; NaN when the value is not a date, which no queue counts. */
+function daysSince(date: unknown, now: Date): number {
+  return Math.floor((now.getTime() - new Date(String(date)).getTime()) / DAY_MS);
+}
+
+/** The fixes and functionalities still in force: a retired change waits for nobody. */
+function activeChanges(entries: Entry[]): Entry[] {
+  return entries.filter((entry) => EVIDENCED_TYPES.has(entry.type) && !INACTIVE_STATES.has(String(entry.frontmatter['estado'])));
+}
+
+/** Changes declared resolved without a commit: nothing backs them. Those resolved before the rule have commits and stay out (ADR-020). */
+function resolvedWithoutEvidence(entries: Entry[]): string[] {
+  return activeChanges(entries)
+    .filter((entry) => isResolvedChange(entry.frontmatter) && missingEvidence(entry.frontmatter).includes('commits'))
+    .map((entry) => entry.id);
+}
+
+/** Changes resolved more than `STALE_RESOLVED_DAYS` ago (by their resolution date, or their last update without one) that no reviewer has checked. */
+function resolvedUnverified(entries: Entry[], now: Date): string[] {
+  return activeChanges(entries)
+    .filter((entry) => isResolvedChange(entry.frontmatter) && entry.frontmatter['verificacion'] === 'pendiente')
+    .filter((entry) => daysSince(entry.frontmatter['fecha_resolucion'] ?? entry.frontmatter['actualizado'], now) > STALE_RESOLVED_DAYS)
+    .map((entry) => entry.id);
+}
+
+/** Changes reported or in analysis that nobody has touched in more than `STALE_OPEN_DAYS`: someone should look at them; nothing changes by itself. */
+function staleOpenChanges(entries: Entry[], now: Date): string[] {
+  return activeChanges(entries)
+    .filter((entry) => OPEN_CHANGE_STATES.has(entry.frontmatter['estado_cambio']) && daysSince(entry.frontmatter['actualizado'], now) > STALE_OPEN_DAYS)
+    .map((entry) => entry.id);
+}
+
+/** The changes that wait for a person, by what they wait for: pending work, never a problem of the vault. */
+function changeQueues(entries: Entry[], now: Date) {
+  return {
+    resueltos_sin_evidencia: resolvedWithoutEvidence(entries),
+    resueltos_sin_verificar: resolvedUnverified(entries, now),
+    cambios_estancados: staleOpenChanges(entries, now),
+  };
 }
 
 /** What a caller should know about its own token: the days it has left and, near the end, a notice to ask for a new one. */
@@ -129,10 +184,14 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
     const entries = ctx.deps.index.all();
     // A blocked vault may not even answer `git status`; the report says so in `problemas` instead of failing.
     const pending = ctx.state.vaultProblem ? [] : await ctx.deps.git.changedPaths().catch(() => []);
+    const queues = changeQueues(entries, now(ctx));
     const report: VaultReport = {
       ...status(ctx),
       pendientes_de_verificacion: pendingVerification(entries),
       propuestas_pendientes: pendingProposals(entries).length,
+      resueltos_sin_evidencia: queues.resueltos_sin_evidencia.length,
+      resueltos_sin_verificar: queues.resueltos_sin_verificar.length,
+      cambios_estancados: queues.cambios_estancados.length,
       cambios_sin_commit: pending.length,
       archivos_sin_commit: pending,
       tokens_por_vencer: ctx.deps.users.expiringSoon(TOKEN_NOTICE_DAYS, now(ctx)).map(({ user, name, expires }) => ({ user, name, expires })),
@@ -178,6 +237,7 @@ export function auditVault(ctx: ServiceContext, actor: Actor) {
         problemas_de_carga: ctx.state.problems,
         pendientes_de_verificacion: pendingVerification(entries),
         propuestas_pendientes: pendingProposals(entries),
+        ...changeQueues(entries, now(ctx)),
       },
     };
   });

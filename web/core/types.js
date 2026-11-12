@@ -35,6 +35,9 @@
  * @typedef {VaultStatus & {
  *   pendientes_de_verificacion: number,
  *   propuestas_pendientes: number,
+ *   resueltos_sin_evidencia: number,
+ *   resueltos_sin_verificar: number,
+ *   cambios_estancados: number,
  *   cambios_sin_commit: number,
  *   archivos_sin_commit: string[],
  *   tokens_por_vencer: Array<{ user: string, name: string, expires: string }>,
@@ -54,6 +57,9 @@
  *   problemas_de_carga: LoadProblem[],
  *   pendientes_de_verificacion: number,
  *   propuestas_pendientes: string[],
+ *   resueltos_sin_evidencia: string[],
+ *   resueltos_sin_verificar: string[],
+ *   cambios_estancados: string[],
  * }} HealthData
  * @typedef {{
  *   ts: string,

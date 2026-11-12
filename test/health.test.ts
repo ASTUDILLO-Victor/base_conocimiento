@@ -125,3 +125,53 @@ test('una nota que se rompe a mano deja de servirse hasta que se corrige, como t
   assert.equal((await service.get(ADMIN, { id: note.id })).version, note.version);
   assert.deepEqual(service.status().problemas_de_carga, []);
 });
+
+test('las colas de cambios: resueltos sin commits, resueltos sin verificar a los 15 días y abiertos sin tocar a los 91; lo archivado no espera', async () => {
+  clock = new Date('2026-11-02T12:00:00.000Z');
+  const module = await service.create(ADMIN, { project: 'ERP', tipo: 'modulo', titulo: 'Bancos', campos: { codigo_modulo: 'BAN' } });
+  const change = { project: 'ERP', tipo: 'fix' as const, afecta: [module.id], allow_similar: true };
+  const resolved = await service.create(ADMIN, {
+    ...change,
+    titulo: 'Depósito duplicado',
+    estado: 'resuelto',
+    repositorio: 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git',
+    campos: { rama: 'master', commits: ['abc1234'] },
+  });
+  const open = await service.create(ADMIN, { ...change, titulo: 'Cheque sin fecha', estado: 'en-analisis' });
+  const handEdit = async (ruta: string, from: string, to: string) => {
+    await writeFile(vault(ruta), (await readFile(vault(ruta), 'utf8')).replace(from, to), 'utf8');
+    await service.syncManualChanges();
+  };
+  // Resolved without a commit only by a hand edit: the service refuses it since ADR-020.
+  const bare = await service.create(ADMIN, { ...change, tipo: 'funcionalidad', titulo: 'Conciliación automática', estado: 'en-analisis' });
+  await handEdit(bare.ruta, 'estado_cambio: en-analisis', 'estado_cambio: resuelto');
+  const setField = async (id: string, campo: string, valor: string | string[]) => {
+    const { version } = await service.get(ADMIN, { id });
+    await service.update(ADMIN, { id, expected_version: version, operaciones: [{ op: 'set_field', campo, valor }] });
+  };
+  // Touched a week later: the wait still counts from the resolution.
+  clock = new Date('2026-11-09T12:00:00.000Z');
+  await setField(resolved.id, 'tags', ['bancos']);
+
+  const queues = async (at: string) => {
+    clock = new Date(at);
+    const report = await service.vaultStatus(ADMIN);
+    const audit = await service.auditVault(ADMIN);
+    const lists = [audit.resueltos_sin_evidencia, audit.resueltos_sin_verificar, audit.cambios_estancados].map((ids) => [...ids].sort());
+    assert.deepEqual(
+      [report.resueltos_sin_evidencia, report.resueltos_sin_verificar, report.cambios_estancados],
+      lists.map((ids) => ids.length),
+      'el estado cuenta lo que la auditoría lista',
+    );
+    return lists;
+  };
+  assert.deepEqual(await queues('2026-11-16T12:00:00.000Z'), [[bare.id], [], []], 'a los 14 días todavía no vence');
+  assert.deepEqual(await queues('2026-11-17T12:00:00.000Z'), [[bare.id], [bare.id, resolved.id].sort(), []]);
+
+  await setField(resolved.id, 'verificacion', 'verificado');
+  assert.deepEqual(await queues('2027-01-31T12:00:00.000Z'), [[bare.id], [bare.id], []], 'lo verificado sale; a los 90 días sin tocar, todavía no se estanca');
+  assert.deepEqual(await queues('2027-02-01T12:00:00.000Z'), [[bare.id], [bare.id], [open.id]]);
+
+  await handEdit(open.ruta, 'estado: vigente', 'estado: archivado');
+  assert.deepEqual(await queues('2027-02-01T12:00:00.000Z'), [[bare.id], [bare.id], []], 'archivado, no espera a nadie');
+});

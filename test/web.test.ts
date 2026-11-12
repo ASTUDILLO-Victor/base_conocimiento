@@ -687,11 +687,23 @@ test('el informe de salud del panel muestra cada comprobación del servidor y cu
     documentos_modificados: [],
     pendientes_de_verificacion: 4,
     propuestas_pendientes: ['PRP-ERP-20261030-KL12', 'PRP-ERP-20261030-MN34'],
+    resueltos_sin_evidencia: ['FIX-ERP-20261030-OP56'],
+    resueltos_sin_verificar: ['FIX-ERP-20261030-OP56', 'FUN-ERP-20261030-QR78'],
+    cambios_estancados: ['FIX-ERP-20261030-ST90'],
   };
-  assert.equal(problemCount(report), 5, 'el contenido duplicado es un aviso, como en kb validar');
+  assert.equal(problemCount(report), 5, 'el contenido duplicado es un aviso y las colas de cambios son trabajo pendiente, como en kb validar');
   const checks = Object.fromEntries(healthChecks(report).map((check) => [check.key, check]));
   assert.deepEqual([checks['contenido_duplicado']!.kind, checks['contenido_duplicado']!.count], ['warning', 1]);
   assert.deepEqual([checks['propuestas_pendientes']!.kind, checks['propuestas_pendientes']!.count], ['pending', 2]);
+  assert.deepEqual(
+    ['resueltos_sin_evidencia', 'resueltos_sin_verificar', 'cambios_estancados'].map((key) => [checks[key]!.kind, checks[key]!.count]),
+    [
+      ['pending', 1],
+      ['pending', 2],
+      ['pending', 1],
+    ],
+  );
+  assert.deepEqual(checks['resueltos_sin_verificar']!.findings, [{ refs: ['FIX-ERP-20261030-OP56'] }, { refs: ['FUN-ERP-20261030-QR78'] }]);
   assert.deepEqual([checks['pendientes_de_verificacion']!.kind, checks['pendientes_de_verificacion']!.count], ['pending', 4]);
   assert.deepEqual(checks['ids_duplicados']!.findings, [{ refs: ['MOD-ERP-CXC'], paths: ['a.md', 'b copia.md'] }]);
   assert.deepEqual(checks['metadatos']!.findings, [{ refs: ['DEC-ERP-20261030-CD34'], detail: 'estado: valor inválido' }]);

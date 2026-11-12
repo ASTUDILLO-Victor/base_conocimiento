@@ -244,7 +244,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       {
         title: 'Auditar el vault',
         description:
-          'Informe de salud: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos, problemas de carga, cola de verificación y propuestas pendientes.',
+          'Informe de salud: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos, problemas de carga, cola de verificación, propuestas pendientes y cambios resueltos sin evidencia, resueltos sin verificar hace más de 14 días o estancados más de 90.',
         inputSchema: z.object({}),
         annotations: READ,
       },
