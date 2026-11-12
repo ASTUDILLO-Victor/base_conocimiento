@@ -11,8 +11,9 @@ function toneFor(count, tone) {
 }
 
 /**
- * What the server serves, in figures: entries, the work that waits for a person, the edits not yet
- * committed, the notes it could not load and the commit it serves.
+ * What the server serves, in figures: entries, the work that waits for a person (resolved changes
+ * among it: unverified for too long, or without a commit), the edits not yet committed, the notes it
+ * could not load and the commit it serves.
  * @param {{ report: VaultReport }} props
  */
 export function VaultOverview({ report }) {
@@ -25,6 +26,19 @@ export function VaultOverview({ report }) {
       value=${report.pendientes_de_verificacion}
       tone=${toneFor(report.pendientes_de_verificacion, 'warn')}
       to="/verificacion"
+    />
+    <${StatTile}
+      label="Resueltos sin verificar"
+      value=${report.resueltos_sin_verificar}
+      tone=${toneFor(report.resueltos_sin_verificar, 'warn')}
+      hint=${report.resueltos_sin_verificar ? 'Hace más de 14 días; la cola los muestra con los demás resueltos.' : undefined}
+      to="/verificacion?estado=resuelto"
+    />
+    <${StatTile}
+      label="Resueltos sin evidencia"
+      value=${report.resueltos_sin_evidencia}
+      tone=${toneFor(report.resueltos_sin_evidencia, 'warn')}
+      to=${report.resueltos_sin_evidencia ? '/salud' : undefined}
     />
     <${StatTile}
       label="Ediciones sin confirmar"

@@ -101,6 +101,9 @@ const FIELD_LABELS = {
   severidad: 'Severidad',
   incidencia: 'Incidencia',
   commits: 'Commits',
+  commits_en_rama: 'Commits en la rama',
+  repositorio: 'Repositorio',
+  rama: 'Rama',
   fecha_resolucion: 'Fecha de resolución',
   referencias: 'Referencias',
   opcion: 'Opción',
@@ -148,10 +151,13 @@ const NOT_EDITED = {
   indice: 'la genera el servidor con el proyecto',
 };
 
+/** What backs a change declared resolved (ADR-020), and when it was resolved. */
+const EVIDENCE = ['repositorio', 'rama', 'commits', 'commits_en_rama', 'fecha_resolucion'];
+
 /** Optional fields of each type, offered empty when the note does not have them yet. */
 const OPTIONAL = {
-  fix: ['severidad', 'incidencia', 'commits', 'fecha_resolucion'],
-  funcionalidad: ['referencias'],
+  fix: ['severidad', 'incidencia', ...EVIDENCE],
+  funcionalidad: ['referencias', ...EVIDENCE],
   decision: ['ambito'],
   proyecto: ['familia'],
   modulo: ['rutas_codigo'],
@@ -180,6 +186,9 @@ const KINDS = /** @type {Record<string, FieldKind>} */ ({
   responsables: 'links',
   decisores: 'links',
   incidencia: 'text',
+  repositorio: 'text',
+  rama: 'text',
+  commits_en_rama: 'boolean',
   ambito: 'text',
   familia: 'text',
 });
@@ -220,6 +229,41 @@ export function projectCodeOf(frontmatter) {
   return id?.startsWith('PRY-') ? id.slice(4) : undefined;
 }
 
+const SHA = /^[0-9a-f]{7,40}$/i;
+/** A remote as git writes it: `https://[user@]host[:port]/group/repo.git`, `ssh://[user@]host[:port]/group/repo.git` or `[user@]host:group/repo.git`. */
+const HTTP_REMOTE = /^(https?):\/\/(?:[^@/\s]+@)?([^/\s]+)\/(\S+?)(?:\.git)?\/*$/i;
+const SSH_REMOTE = /^ssh:\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/(\S+?)(?:\.git)?\/*$/i;
+const SCP_REMOTE = /^(?:[^@/\s]+@)?([^/:\s]+):(?!\/)(\S+?)(?:\.git)?\/*$/;
+
+/**
+ * The page of a commit in GitLab, from the remote of its repository: an SSH remote opens by HTTPS on
+ * the same host, without its port or its user. Undefined when the remote or the SHA cannot be read.
+ * @param {unknown} repository
+ * @param {string} sha
+ */
+export function commitUrl(repository, sha) {
+  if (typeof repository !== 'string' || !SHA.test(sha)) return undefined;
+  const remote = repository.trim();
+  const http = HTTP_REMOTE.exec(remote);
+  const other = http ? undefined : (SSH_REMOTE.exec(remote) ?? SCP_REMOTE.exec(remote));
+  const [scheme, host, path] = http ? [http[1]?.toLowerCase(), http[2], http[3]] : ['https', other?.[1], other?.[2]];
+  return host && path ? `${scheme}://${host}/${path}/-/commit/${sha.toLowerCase()}` : undefined;
+}
+
+/**
+ * The repository the commits of a change are in: the one it names, or else the only one of its project
+ * (the changes resolved before ADR-020 do not name it). Undefined when the project has several.
+ * @param {Record<string, unknown>} frontmatter
+ * @param {unknown} projectRepositories
+ */
+export function commitRepository(frontmatter, projectRepositories) {
+  const own = frontmatter['repositorio'];
+  if (typeof own === 'string' && own.trim()) return own;
+  return Array.isArray(projectRepositories) && projectRepositories.length === 1 && typeof projectRepositories[0] === 'string'
+    ? projectRepositories[0]
+    : undefined;
+}
+
 /** Why the panel does not edit notes of `type`, or undefined when it does. @param {string} type */
 export function notEditedBecause(type) {
   return NOT_EDITED[/** @type {keyof typeof NOT_EDITED} */ (type)];
@@ -247,6 +291,7 @@ function kindOf(name, value) {
   const known = KINDS[name];
   if (known === 'links') return value === undefined || (Array.isArray(value) && value.every(isWikilink)) ? 'links' : undefined;
   if (known === 'list') return value === undefined || (Array.isArray(value) && value.every((item) => typeof item === 'string')) ? 'list' : undefined;
+  if (known === 'boolean') return value === undefined || typeof value === 'boolean' ? 'boolean' : undefined;
   if (known) return text ? known : undefined;
   if (typeof value === 'boolean') return 'boolean';
   if (typeof value === 'number') return 'number';

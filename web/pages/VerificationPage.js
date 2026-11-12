@@ -11,6 +11,7 @@ import { api } from '../core/api.js';
 import { ApiError } from '../core/errors.js';
 import { plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
+import { STATES } from '../core/new-entry.js';
 import { projectOptions, typeOptions } from '../core/options.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
@@ -23,11 +24,15 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {import('../core/types.js').EntryList} EntryList
  * @typedef {import('../core/types.js').EntrySummary} EntrySummary
  * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
- * @typedef {{ proyecto: string, tipo: string }} VerificationFilters
+ * @typedef {{ proyecto: string, tipo: string, estado: string }} VerificationFilters
  * @typedef {'verificado' | 'no-verificable'} Verdict
  */
 
 const PAGE_SIZE = 50;
+/** @type {VerificationFilters} */
+const NO_FILTERS = { proyecto: '', tipo: '', estado: '' };
+/** How far a change or a decision got: the queue can show, for instance, only the changes declared resolved. */
+const QUEUE_STATES = [...STATES.estado_cambio, ...STATES.estado_decision];
 /** The knowledge a reviewer checks; users, proposals and the generated indexes are not in the queue. */
 export const VERIFIABLE_TYPES = [
   'proyecto',
@@ -47,7 +52,20 @@ export function verificationPath(filters, offset) {
   const query = new URLSearchParams({ verificacion: 'pendiente', tipo: filters.tipo || VERIFIABLE_TYPES.join(','), limit: String(PAGE_SIZE) });
   if (offset) query.set('cursor', String(offset));
   if (filters.proyecto) query.set('project', filters.proyecto);
+  if (filters.estado) query.set('estado', filters.estado);
   return `/entries?${query}`;
+}
+
+/**
+ * What the queue opens with: what the tab remembered, unless the address brings a state (the tile
+ * «Resueltos sin verificar» of Inicio sends `?estado=resuelto`), which starts the queue with that state alone.
+ * @param {{ filters: VerificationFilters, offset: number }} remembered
+ * @param {string | undefined} estado
+ * @returns {{ filters: VerificationFilters, offset: number }}
+ */
+export function openingQueue(remembered, estado) {
+  if (estado && QUEUE_STATES.includes(estado)) return { filters: { ...NO_FILTERS, estado }, offset: 0 };
+  return { filters: { ...NO_FILTERS, ...remembered.filters }, offset: remembered.offset };
 }
 
 /**
@@ -63,10 +81,11 @@ export function verdictBody(entry, verdict) {
 /**
  * The verification queue: the entries a reviewer has not checked yet, most recently updated first.
  * «Verificada» records who checked it and when; «No verificable», that it cannot be checked (the server
- * removes then who and when). The filters stay while the tab is open.
+ * removes then who and when). The filters stay while the tab is open; the address may bring a state.
+ * @param {{ params?: Record<string, string> }} props
  */
-export function VerificationPage() {
-  const [view, setView] = useRemembered('verificacion', { filters: /** @type {VerificationFilters} */ ({ proyecto: '', tipo: '' }), offset: 0 });
+export function VerificationPage({ params = {} }) {
+  const [view, setView] = useRemembered('verificacion', { filters: NO_FILTERS, offset: 0 }, (remembered) => openingQueue(remembered, params['estado']));
   const { filters } = view;
   const [working, setWorking] = useState(/** @type {{ id: string, verdict: Verdict } | null} */ (null));
   const focusLater = useFocusLater();
@@ -128,6 +147,14 @@ export function VerificationPage() {
       <//>
       <${Field} id="verificacion-tipo" label="Tipo">
         <${Select} id="verificacion-tipo" value=${filters.tipo} onChange=${(/** @type {string} */ tipo) => apply({ ...filters, tipo })} options=${typeOptions(VERIFIABLE_TYPES, 'Todos')} />
+      <//>
+      <${Field} id="verificacion-estado" label="Estado">
+        <${Select}
+          id="verificacion-estado"
+          value=${filters.estado}
+          onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })}
+          options=${[{ value: '', label: 'Todos' }, ...QUEUE_STATES.map((value) => ({ value, label: value }))]}
+        />
       <//>
     </div>
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}

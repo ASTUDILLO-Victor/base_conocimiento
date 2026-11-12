@@ -27,7 +27,7 @@ import { LEAVE } from './FieldsForm.js';
 const NO_ERRORS = {};
 const STATE_HINTS = {
   estado_cambio:
-    'Lo que se sabe hoy: reportado (sin arreglo), en-analisis (en curso o sin probar), resuelto (con commit subido y pruebas) o descartado. Verificada la marca una persona en la cola de verificación.',
+    'Lo que se sabe hoy: reportado (sin arreglo), en-analisis (en curso o sin probar), resuelto (con commit subido y pruebas: pide repositorio, rama y commits) o descartado. Verificada la marca una persona en la cola de verificación.',
   estado_decision: 'Propuesta (en discusión), aceptada, reemplazada por otra o rechazada.',
 };
 
@@ -125,6 +125,9 @@ export function EntryForm({
   const control = (field) => {
     const id = controlId(field.name);
     const draft = values.campos[field.name];
+    if (field.kind === 'boolean') {
+      return html`<${Checkbox} key=${field.name} id=${id} checked=${draft === true} onChange=${(/** @type {boolean} */ value) => changeField(field.name, value)} label=${field.label} />`;
+    }
     const text = typeof draft === 'string' ? draft : '';
     const onInput = (/** @type {string} */ value) => changeField(field.name, value);
     const invalid = Boolean(errors[field.name]);
@@ -265,7 +268,7 @@ export function EntryForm({
               id="entrada-estado"
               value=${values.estado}
               onChange=${(/** @type {string} */ value) => change('estado', value)}
-              options=${STATES[needs.estado].map((value) => ({ value, label: value }))}
+              options=${[{ value: '', label: 'Elija el estado' }, ...STATES[needs.estado].map((value) => ({ value, label: value }))]}
               invalid=${Boolean(errors['estado'])}
               describedBy=${describedBy('estado', true)}
             />

@@ -36,12 +36,17 @@ const STATE_FIELD = /** @type {Record<string, 'estado_cambio' | 'estado_decision
   funcionalidad: 'estado_cambio',
   decision: 'estado_decision',
 });
-/** The values of each state, and what the server records when nobody says (ADR-017). */
+/** The values of each state. None is preselected: the person who records it says how far it got (ADR-017). */
 export const STATES = {
   estado_cambio: ['reportado', 'en-analisis', 'resuelto', 'descartado'],
   estado_decision: ['propuesta', 'aceptada', 'reemplazada', 'rechazada'],
 };
-const DEFAULT_STATE = { estado_cambio: 'resuelto', estado_decision: 'aceptada' };
+/** What backs a change declared resolved (ADR-020), and what the form says when one is missing. */
+const EVIDENCE = {
+  repositorio: 'Escriba la URL del repositorio: un cambio resuelto lleva su evidencia.',
+  rama: 'Escriba la rama en la que está el commit.',
+  commits: 'Escriba al menos un commit, uno por línea; sin un commit subido, el estado real es en-analisis.',
+};
 /** A change links at least one module or option (`cambioVinculado` in the schema). */
 const LINKED = ['fix', 'funcionalidad', 'opcion-nueva'];
 /** What a new note of each type starts with in the fields the server fills when nobody says. */
@@ -89,14 +94,13 @@ export function newEntryFields(type) {
  * @returns {NewEntryValues}
  */
 export function entryValues(proyecto, tipo, modulo = '') {
-  const state = typeNeeds(tipo).estado;
   return {
     proyecto,
     tipo,
     titulo: '',
     modulo,
     opcion: '',
-    estado: state ? DEFAULT_STATE[state] : '',
+    estado: '',
     // A change in a module affects it: the list starts with it.
     afecta: LINKED.includes(tipo) ? modulo : '',
     relacionados: '',
@@ -151,6 +155,14 @@ export function validateNewEntry(values, { types, sections, maxBodyBytes }) {
   const option = values.opcion.trim();
   if (needs.opcion && !(option.startsWith('OPC-') && ENTRY_ID.test(option))) problems['opcion'] = 'Escriba el ID de la opción, como OPC-ERP-CXC-ANTICIPOS.';
   if (needs.estado && !STATES[needs.estado].includes(values.estado)) problems['estado'] = 'Elija el estado.';
+  if (needs.estado === 'estado_cambio' && values.estado === 'resuelto') {
+    for (const [name, message] of Object.entries(EVIDENCE)) {
+      const draft = values.campos[name];
+      if (typeof draft !== 'string' || !draft.trim()) problems[name] = message;
+    }
+  }
+  const branch = values.campos['rama'];
+  if (typeof branch === 'string' && /\s/.test(branch.trim())) problems['rama'] = 'La rama se escribe sin espacios, como master o feature/cobros.';
   const affects = idsOf(values.afecta);
   const affectsProblem = linksProblem(affects);
   if (affectsProblem) problems['afecta'] = affectsProblem;
@@ -169,9 +181,10 @@ export function validateNewEntry(values, { types, sections, maxBodyBytes }) {
   return problems;
 }
 
-/** What a field of the form sends: nothing when it is empty. @param {EditableField} field @param {FieldDraft | undefined} draft */
+/** What a field of the form sends: nothing when it is empty or unchecked. @param {EditableField} field @param {FieldDraft | undefined} draft */
 function sent(field, draft) {
-  if (draft === undefined || typeof draft === 'boolean' || Array.isArray(draft)) return draft;
+  if (typeof draft === 'boolean') return draft || undefined;
+  if (draft === undefined || Array.isArray(draft)) return draft;
   if (field.kind === 'list') {
     const items = idsOf(draft);
     return items.length ? items : undefined;

@@ -19,7 +19,17 @@ import { SectionForm } from '../components/organisms/SectionForm.js';
 import { ValidationReport } from '../components/organisms/ValidationReport.js';
 import { PAGE_TITLE, PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
-import { editableFields, editableSections, ENTRY_ID, isEditable, linkedId, notEditedBecause, projectCodeOf, typeLabel } from '../core/entries.js';
+import {
+  commitRepository,
+  editableFields,
+  editableSections,
+  ENTRY_ID,
+  isEditable,
+  linkedId,
+  notEditedBecause,
+  projectCodeOf,
+  typeLabel,
+} from '../core/entries.js';
 import { ApiError } from '../core/errors.js';
 import { formatDateTime, shortSha } from '../core/format.js';
 import { html, useState } from '../core/html.js';
@@ -45,6 +55,7 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {import('../components/organisms/FieldsForm.js').EntryChange} EntryChange
  * @typedef {import('../hooks/useSubmit.js').Failure} Failure
  * @typedef {import('../core/types.js').ModuleSummary} ModuleSummary
+ * @typedef {import('../core/types.js').ProjectOverview} ProjectOverview
  * @typedef {import('../core/types.js').ProposalCreated} ProposalCreated
  * @typedef {import('../core/proposals.js').ProposalValues} ProposalValues
  * @typedef {'view' | 'fields' | 'sections' | 'propose'} Mode
@@ -141,6 +152,12 @@ export function EntryDetailPage({ params }) {
   const projectCode = data ? projectCodeOf(data.frontmatter) : undefined;
   /** @type {import('../hooks/useApi.js').ApiState<ModuleSummary[]>} */
   const modules = useApi(mode === 'propose' && projectCode && PROJECT_CODE.test(projectCode) ? `/projects/${projectCode}/modules` : null);
+  // The commits of a change that does not name its repository link through the only one of its project.
+  const changeCommits = data?.frontmatter['commits'];
+  const needsProject = tab === 'ficha' && Array.isArray(changeCommits) && changeCommits.length > 0 && !commitRepository(data?.frontmatter ?? {}, undefined);
+  /** @type {import('../hooks/useApi.js').ApiState<ProjectOverview>} */
+  const project = useApi(needsProject && projectCode && PROJECT_CODE.test(projectCode) ? `/projects/${projectCode}` : null);
+  const repository = data ? commitRepository(data.frontmatter, project.data?.ficha.frontmatter['repositorios']) : undefined;
 
   const refresh = () => {
     entry.reload();
@@ -317,7 +334,7 @@ export function EntryDetailPage({ params }) {
       : html`<${EmptyState} title="Sobre esta nota no se proponen cambios desde aquí."><${Button} variant="secondary" onClick=${cancelProposal}>Volver<//><//>`;
   } else if (data) {
     let panel = html`<${EntryBody} body=${data.body} truncated=${data.truncated} />`;
-    if (tab === 'ficha') panel = html`<${EntryFacts} frontmatter=${data.frontmatter} path=${data.ruta} />`;
+    if (tab === 'ficha') panel = html`<${EntryFacts} frontmatter=${data.frontmatter} path=${data.ruta} repository=${repository} />`;
     if (tab === 'enlaces') panel = html`<${EntryLinks} outgoing=${data.links.out} incoming=${data.links.in} />`;
     if (tab === 'historial') {
       panel = html`${history.error ? html`<${ErrorBanner} ...${history.error} onRetry=${history.reload} />` : null}

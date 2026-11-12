@@ -883,6 +883,52 @@ test('el editor de campos ofrece lo que el servidor deja cambiar, y lo que enví
   );
 });
 
+test('el editor ofrece la evidencia de un cambio, y sus commits enlazan a GitLab por su repositorio o el único del proyecto', async () => {
+  const entries = await webModule<
+    EntriesModule & {
+      commitUrl(repository: unknown, sha: string): string | undefined;
+      commitRepository(frontmatter: Record<string, unknown>, projectRepositories: unknown): string | undefined;
+    }
+  >('core/entries.js');
+  const kinds = (type: string, frontmatter: Record<string, unknown>) =>
+    Object.fromEntries(entries.editableFields(type, frontmatter).map((field) => [field.name, field.kind]));
+  for (const type of ['fix', 'funcionalidad']) {
+    const offered = kinds(type, {});
+    assert.deepEqual(
+      ['repositorio', 'rama', 'commits', 'commits_en_rama', 'fecha_resolucion'].map((name) => offered[name]),
+      ['text', 'text', 'list', 'boolean', 'date'],
+      type,
+    );
+  }
+  assert.equal(kinds('fix', { commits_en_rama: true })['commits_en_rama'], 'boolean', 'también cuando la nota ya la tiene');
+
+  const page = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp/-/commit/abc1234';
+  for (const remote of [
+    'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git',
+    'https://oauth2:glpat-x@gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp/',
+    'git@gitlab.viamatica.com:murano1/murano-v2/erp/muranov2_erp.git',
+    'ssh://git@gitlab.viamatica.com:2222/murano1/murano-v2/erp/muranov2_erp.git',
+  ]) {
+    assert.equal(entries.commitUrl(remote, 'ABC1234'), page, remote);
+  }
+  assert.equal(entries.commitUrl('http://gitlab.local:8080/grupo/repo.git', 'abc1234'), 'http://gitlab.local:8080/grupo/repo/-/commit/abc1234');
+  assert.deepEqual(
+    [
+      entries.commitUrl('no es un remoto', 'abc1234'),
+      entries.commitUrl('https://gitlab.viamatica.com', 'abc1234'),
+      entries.commitUrl(page, 'xyz'),
+      entries.commitUrl(undefined, 'abc1234'),
+    ],
+    [undefined, undefined, undefined, undefined],
+  );
+
+  const repo = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
+  const other = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_asm.git';
+  assert.equal(entries.commitRepository({ repositorio: repo }, [other]), repo, 'el que nombra el cambio, primero');
+  assert.equal(entries.commitRepository({}, [repo]), repo, 'si no lo nombra, el único del proyecto');
+  assert.equal(entries.commitRepository({}, [repo, other]), undefined, 'con varios, ninguno');
+});
+
 test('los enlaces del vault llevan al ID de su nota, y solo un ID válido entra en una dirección de la API', async () => {
   const { linkedId, linkAlias, ENTRY_ID } = await webModule<EntriesModule>('core/entries.js');
   assert.equal(linkedId('[[FIX-ERP-20261030-AB12 cobro-duplicado|Cobro duplicado]]'), 'FIX-ERP-20261030-AB12');
@@ -1639,9 +1685,11 @@ test('el diff entre el contenido actual y el propuesto marca cada línea como lo
 });
 
 test('la cola de verificación trae solo el conocimiento pendiente, y el veredicto que envía lo acepta la API', async () => {
-  const { verificationPath, verdictBody, VERIFIABLE_TYPES } = await webModule<{
-    verificationPath(filters: { proyecto: string; tipo: string }, offset: number): string;
+  type QueueFilters = { proyecto: string; tipo: string; estado?: string };
+  const { verificationPath, verdictBody, openingQueue, VERIFIABLE_TYPES } = await webModule<{
+    verificationPath(filters: QueueFilters, offset: number): string;
     verdictBody(entry: { version: string }, verdict: string): unknown;
+    openingQueue(remembered: { filters: QueueFilters; offset: number }, estado: string | undefined): { filters: QueueFilters; offset: number };
     VERIFIABLE_TYPES: string[];
   }>('pages/VerificationPage.js');
   const server = await import('../src/knowledge/types.ts');
@@ -1669,6 +1717,20 @@ test('la cola de verificación trae solo el conocimiento pendiente, y el veredic
   assert.equal(unverifiable.status, 200, JSON.stringify(unverifiable.body));
   const again = (await callApi('GET', verificationPath({ proyecto: 'ERP', tipo: '' }, 0))).body.data as { entries: Array<{ id: string }> };
   assert.ok(!again.entries.some((entry) => entry.id === first!.id || entry.id === second!.id), 'las dos salen de la cola');
+
+  // By state: «Resueltos sin verificar» of Inicio opens the queue at ?estado=resuelto, which replaces what the tab remembered.
+  const reported = (await callApi('GET', verificationPath({ proyecto: 'ERP', tipo: '', estado: 'reportado' }, 0))).body.data as {
+    entries: Array<{ estado?: string }>;
+  };
+  assert.ok(reported.entries.length > 0 && reported.entries.every((entry) => entry.estado === 'reportado'));
+  const remembered = { filters: { proyecto: 'ERP', tipo: 'decision', estado: '' }, offset: 50 };
+  assert.deepEqual(openingQueue(remembered, 'resuelto'), { filters: { proyecto: '', tipo: '', estado: 'resuelto' }, offset: 0 });
+  assert.deepEqual(openingQueue(remembered, 'listo'), remembered, 'un estado que no existe no cambia la cola');
+  assert.deepEqual(
+    openingQueue({ filters: { proyecto: 'ERP', tipo: '' }, offset: 0 }, undefined).filters.estado,
+    '',
+    'lo recordado sin estado empieza sin filtro',
+  );
 
   const { proposalsPath } = await webModule<{ proposalsPath(filters: { estado: string; proyecto: string }, offset: number): string }>('pages/ProposalsPage.js');
   assert.equal(proposalsPath({ estado: '', proyecto: '' }, 0), '/proposals?limit=50');
@@ -1968,8 +2030,38 @@ test('lo que envía el panel para crear cada tipo de entrada lo acepta la API, c
   );
   assert.ok(fix.body.includes('La nota de crédito sale sin el IVA.'));
 
-  const decision = await create({ ...entries.entryValues('ERP', 'decision'), titulo: `Cobrar por lotes nocturnos ${stamp}`, allow_similar: true });
-  assert.equal(decision.frontmatter['estado_decision'], 'aceptada', 'el estado preseleccionado es la omisión del servidor');
+  assert.equal(entries.entryValues('ERP', 'decision').estado, '', 'ningún estado viene elegido: lo dice quien registra');
+  const decision = await create({
+    ...entries.entryValues('ERP', 'decision'),
+    titulo: `Cobrar por lotes nocturnos ${stamp}`,
+    estado: 'aceptada',
+    allow_similar: true,
+  });
+  assert.equal(decision.frontmatter['estado_decision'], 'aceptada');
+
+  // A change declared resolved carries its evidence: the panel asks for it before sending, and the note keeps it.
+  const resolvedValues = {
+    ...entries.entryValues('ERP', 'funcionalidad', 'MOD-ERP-CXC'),
+    titulo: `Cobro por lotes con tarjeta ${stamp}`,
+    estado: 'resuelto',
+    allow_similar: true,
+  };
+  const sections = config.secciones['funcionalidad'] ?? [];
+  assert.deepEqual(Object.keys(entries.validateNewEntry(resolvedValues, { types, sections })).sort(), ['commits', 'rama', 'repositorio']);
+  resolvedValues.campos = {
+    ...resolvedValues.campos,
+    repositorio: 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git',
+    rama: 'feature/lotes x',
+  };
+  assert.deepEqual(Object.keys(entries.validateNewEntry(resolvedValues, { types, sections })).sort(), ['commits', 'rama'], 'la rama va sin espacios');
+  const unchecked = entries.toNewEntry({ ...resolvedValues, estado: 'en-analisis' }, sections)['campos'] as Record<string, unknown>;
+  assert.deepEqual([resolvedValues.campos['commits_en_rama'], 'commits_en_rama' in unchecked], [false, false], 'una casilla sin marcar no se envía');
+  resolvedValues.campos = { ...resolvedValues.campos, rama: 'feature/lotes', commits: 'a1b2c3d\nb2c3d4e', commits_en_rama: true };
+  const resolved = await create(resolvedValues);
+  assert.deepEqual(
+    ['repositorio', 'rama', 'commits', 'commits_en_rama', 'estado_cambio'].map((name) => resolved.frontmatter[name]),
+    ['https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git', 'feature/lotes', ['a1b2c3d', 'b2c3d4e'], true, 'resuelto'],
+  );
   const knowledge = await create({ ...entries.entryValues('ERP', 'conocimiento'), titulo: `El banco corta a las 18 horas ${stamp}`, allow_similar: true });
   assert.deepEqual([knowledge.id.slice(0, 4), knowledge.frontmatter['subtipo'], knowledge.frontmatter['confidencialidad']], ['CON-', 'hallazgo', 'interna']);
   const architecture = await create({ ...entries.entryValues('ERP', 'arquitectura'), titulo: `Cola de cobros ${stamp}`, allow_similar: true });
@@ -2002,8 +2094,9 @@ test('una entrada nueva que el servidor rechaza: el panel la marca antes o en su
   const check = (values: NewEntryValues) => entries.validateNewEntry(values, { types, sections: config.secciones[values.tipo] ?? [] });
 
   // A fix without what it affects: the panel marks it; the vault refuses it, and the problem goes to the same field.
-  const orphan = { ...entries.entryValues('ERP', 'fix'), titulo: 'Factura sin impuesto en notas' };
+  const orphan = { ...entries.entryValues('ERP', 'fix'), titulo: 'Factura sin impuesto en notas', estado: 'reportado' };
   assert.ok(check(orphan)['afecta']);
+  assert.ok(check({ ...orphan, estado: '' })['estado'], 'sin estado elegido, el panel lo pide');
   const refused = await callApi('POST', '/entries', entries.toNewEntry(orphan, []));
   assert.equal(refused.status, 422, JSON.stringify(refused.body));
   const error = new ApiError(422, 'VALIDATION_FAILED', 'No cumple', refused.body.error?.details);
@@ -2014,7 +2107,11 @@ test('una entrada nueva que el servidor rechaza: el panel la marca antes o en su
   assert.ok(check({ ...entries.entryValues('ERP', 'opcion-nueva'), titulo: 'Opción nueva mal', opcion: 'MOD-ERP-CXC', afecta: 'MOD-ERP-CXC' })['opcion']);
   assert.ok(check({ ...entries.entryValues('ERP', 'decision'), titulo: 'Decisión sin estado', estado: '' })['estado']);
   assert.ok(check({ ...entries.entryValues('ERP', 'conocimiento'), titulo: 'Relación mal escrita', relacionados: 'no es un id' })['relacionados']);
-  assert.deepEqual(entries.withType({ ...entries.entryValues('ERP', 'fix'), titulo: 'Se conserva' }, 'decision').estado, 'aceptada');
+  assert.deepEqual(
+    entries.withType({ ...entries.entryValues('ERP', 'fix'), titulo: 'Se conserva', estado: 'resuelto' }, 'decision').estado,
+    '',
+    'el estado se elige otra vez',
+  );
   assert.equal(entries.withType({ ...entries.entryValues('ERP', 'fix'), titulo: 'Se conserva' }, 'decision').titulo, 'Se conserva');
   assert.deepEqual(['campos.severidad', 'afecta.0', 'estado_cambio', 'titulo'].map(entries.formFieldOf), ['severidad', 'afecta', 'estado', 'titulo']);
 

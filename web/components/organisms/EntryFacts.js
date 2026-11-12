@@ -1,5 +1,5 @@
 // @ts-check
-import { fieldLabel, isWikilink, linkAlias, linkedId, typeLabel } from '../../core/entries.js';
+import { commitUrl, fieldLabel, isWikilink, linkAlias, linkedId, typeLabel } from '../../core/entries.js';
 import { formatDay } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { EntryRef } from '../atoms/EntryRef.js';
@@ -41,13 +41,28 @@ export function fieldValue(name, value) {
 }
 
 /**
- * Every field of a note, in the order of its frontmatter, and where the note lives in the vault.
- * @param {{ frontmatter: Record<string, unknown>, path: string }} props
+ * The commits of a change, each one a link to its page in GitLab when the repository is known.
+ * @param {unknown} value
+ * @param {string | undefined} repository
  */
-export function EntryFacts({ frontmatter, path }) {
+function commitsValue(value, repository) {
+  if (!Array.isArray(value) || !value.length) return fieldValue('commits', value);
+  return html`<span class="kb-refs">${value.map((sha) => {
+    const url = commitUrl(repository, String(sha));
+    const code = html`<code>${String(sha)}</code>`;
+    return html`<span key=${String(sha)}>${url ? html`<a href=${url} target="_blank" rel="noopener noreferrer">${code}</a>` : code}</span>`;
+  })}</span>`;
+}
+
+/**
+ * Every field of a note, in the order of its frontmatter, and where the note lives in the vault. The
+ * commits link to GitLab through `repository`: the one the change names, or the only one of its project.
+ * @param {{ frontmatter: Record<string, unknown>, path: string, repository?: string }} props
+ */
+export function EntryFacts({ frontmatter, path, repository }) {
   const items = Object.entries(frontmatter)
     .filter(([name]) => !NOT_LISTED.has(name))
-    .map(([name, value]) => ({ label: fieldLabel(name), value: fieldValue(name, value) }));
+    .map(([name, value]) => ({ label: fieldLabel(name), value: name === 'commits' ? commitsValue(value, repository) : fieldValue(name, value) }));
   return html`<div class="kb-card">
     <${KeyValueList} items=${[...items, { label: 'Archivo', value: html`<code class="kb-path">${path}</code>` }]} />
   </div>`;
