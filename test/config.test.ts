@@ -94,6 +94,33 @@ test('una clave mal escrita o un valor del tipo equivocado detienen la carga con
   await assert.rejects(loadConfig(dir), /KB_PORT/);
 });
 
+test('sin auth.database las cuentas siguen en usuarios.json; con ella, el puerto, la base y TLS toman su valor por defecto', async () => {
+  await configWith({ vaultDir: path.join(dir, 'vault') });
+  assert.deepEqual((await loadConfig(dir)).auth, {}, 'sin base: usuarios.json, como siempre');
+
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { database: { host: '172.16.1.172', user: 'kb_app' } } });
+  assert.deepEqual((await loadConfig(dir)).auth.database, { host: '172.16.1.172', port: 3306, database: 'kb_usuarios', user: 'kb_app', tls: false });
+
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { database: { host: 'bd', port: 3307, database: 'kb_otra', user: 'kb_app', tls: true } } });
+  assert.deepEqual((await loadConfig(dir)).auth.database, { host: 'bd', port: 3307, database: 'kb_otra', user: 'kb_app', tls: true });
+});
+
+test('una contraseña escrita en el archivo detiene la carga diciendo que va en KB_DB_PASSWORD; sin servidor o usuario, también', async () => {
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { database: { host: 'bd', user: 'kb_app', password: 'secreta' } } });
+  await assert.rejects(loadConfig(dir), (error: Error) => {
+    assert.ok(error.message.includes('auth.database.password: la contraseña va en la variable KB_DB_PASSWORD, nunca en este archivo'), error.message);
+    assert.ok(!error.message.includes('secreta'), 'el mensaje nunca repite la contraseña');
+    return true;
+  });
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { database: { Clave: 'x', host: 'bd', user: 'kb_app' }, otra: 1 } });
+  await assert.rejects(
+    loadConfig(dir),
+    /auth\.database\.Clave: la contraseña va en la variable KB_DB_PASSWORD.*auth\.otra: clave desconocida|auth\.otra: clave desconocida.*auth\.database\.Clave: la contraseña va en/,
+  );
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { database: {} } });
+  await assert.rejects(loadConfig(dir), /auth\.database\.host: debe ser un texto.*auth\.database\.user: debe ser un texto/);
+});
+
 test('las rutas relativas del archivo se resuelven contra su carpeta, no contra el directorio de trabajo', async () => {
   await configWith({ vaultDir: 'vault', tls: { certFile: 'tls/fullchain.pem', keyFile: 'tls/privkey.pem' } });
   const config = await loadConfig(dir);

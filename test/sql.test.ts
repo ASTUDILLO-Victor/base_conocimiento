@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { ROLES } from '../src/access/roles.ts';
+import { SCHEMA_VERSION, TABLES } from '../src/access/schema.ts';
 import { PROJECT_CODE } from '../src/knowledge/ids.ts';
 
 /** The accounts database (ADR-023): the DBA or the administrator runs it by hand, so it is checked here. */
@@ -20,6 +21,8 @@ test('el script de kb_usuarios se puede volver a correr sin borrar nada, y cada 
     assert.equal(options, TABLE_OPTIONS, name);
   }
   assert.equal(Number(/debe mostrar (\d+) tablas/.exec(sql)?.[1]), tables.length, 'la comprobación final anuncia las tablas que crea');
+  assert.deepEqual(tables.map(([, , name]) => name).sort(), [...TABLES], 'las tablas que el servidor comprueba al arrancar (schema.ts)');
+  assert.ok(SCRIPT.pathname.endsWith(`-v${SCHEMA_VERSION}.sql`), 'el servidor necesita la versión de este script');
   assert.match(sql, /^CREATE DATABASE IF NOT EXISTS kb_usuarios CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;$/m);
   assert.doesNotMatch(sql, /^\s*(DROP|TRUNCATE|DELETE|ALTER|UPDATE|REPLACE)\b/im, 'nada que borre o cambie lo que ya existe');
   assert.doesNotMatch(sql, /^\s*INSERT\s+(?!IGNORE\b)/im, 'cada INSERT es IGNORE: la segunda vez no falla');

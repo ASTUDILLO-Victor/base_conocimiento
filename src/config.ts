@@ -39,7 +39,21 @@ export interface KbConfig {
    * on loopback unless there is TLS.
    */
   admin: { enabled: boolean; host: string; port: number };
+  /** Accounts (ADR-023): without `database`, users and their tokens stay in `usuarios.json`. */
+  auth: { database?: DatabaseConfig };
 }
+
+/** The MySQL database the accounts live in (`docs/sql/kb_usuarios-v1.sql`); its password is only in `KB_DB_PASSWORD`. */
+export interface DatabaseConfig {
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  /** Encrypt the connection: only when the database server offers TLS. */
+  tls: boolean;
+}
+
+const DATABASE_DEFAULTS = { port: 3306, database: 'kb_usuarios', tls: false };
 
 const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
   host: '127.0.0.1',
@@ -58,6 +72,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
   watchIntervalSeconds: 10,
   quietSeconds: 20,
   admin: { enabled: false, host: '127.0.0.1', port: 8788 },
+  auth: {},
 };
 
 const text = z.string().min(1);
@@ -91,7 +106,15 @@ const fileSchema = z.strictObject({
   watchIntervalSeconds: positiveInt.optional(),
   quietSeconds: z.number().int().min(0).optional(),
   admin: z.strictObject({ enabled: z.boolean().optional(), host: text.optional(), port: port.optional() }).optional(),
+  auth: z
+    .strictObject({
+      database: z.strictObject({ host: text, port: port.optional(), database: text.optional(), user: text, tls: z.boolean().optional() }).optional(),
+    })
+    .optional(),
 });
+
+/** Keys under which someone might write a password: it goes in an environment variable, never in the file. */
+const PASSWORD_KEYS = new Set(['password', 'contrasena', 'contraseña', 'clave', 'pass', 'pwd']);
 
 type FileConfig = z.infer<typeof fileSchema>;
 
@@ -108,7 +131,12 @@ function describeIssue(issue: z.core.$ZodIssue): string {
   const where = issue.path.map(String).join('.');
   switch (issue.code) {
     case 'unrecognized_keys':
-      return issue.keys.map((key) => `${where ? `${where}.` : ''}${key}: clave desconocida`).join('; ');
+      return issue.keys
+        .map(
+          (key) =>
+            `${where ? `${where}.` : ''}${key}: ${PASSWORD_KEYS.has(key.toLowerCase()) ? 'la contraseña va en la variable KB_DB_PASSWORD, nunca en este archivo' : 'clave desconocida'}`,
+        )
+        .join('; ');
     case 'invalid_type':
       return `${where}: debe ser ${EXPECTED[issue.expected] ?? issue.expected}`;
     case 'too_small':
@@ -178,13 +206,14 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
   const vaultDir =
     envVault !== undefined ? path.resolve(envVault) : settings.vaultDir !== undefined ? path.resolve(resolvedConfigDir, settings.vaultDir) : undefined;
   if (!vaultDir) throw new Error(`Falta "vaultDir" en ${file} (o la variable KB_VAULT)`);
-  const { tls, ...rest } = settings;
+  const { tls, auth, ...rest } = settings;
   return {
     ...DEFAULTS,
     ...rest,
     limits: { ...DEFAULTS.limits, ...settings.limits },
     manualAuthor: { ...DEFAULTS.manualAuthor, ...settings.manualAuthor },
     admin: { ...DEFAULTS.admin, ...settings.admin },
+    auth: auth?.database ? { database: { ...DATABASE_DEFAULTS, ...auth.database } } : {},
     ...(tls ? { tls: { certFile: path.resolve(resolvedConfigDir, tls.certFile), keyFile: path.resolve(resolvedConfigDir, tls.keyFile) } } : {}),
     port: parsePort(process.env['KB_PORT'], settings.port),
     vaultDir,
