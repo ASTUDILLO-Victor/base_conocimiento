@@ -309,10 +309,10 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
   }>('pages/EntriesPage.js');
   const found = resolveRoute(decodeURI(shell.searchPath('cobro duplicado')), 'revisor');
   assert.deepEqual([found?.page, found?.params], [EntriesPage, { q: 'cobro duplicado' }], 'el revisor también busca desde la barra');
-  const remembered = { filters: { q: '', proyecto: 'ERP', tipo: 'fix', verificacion: 'pendiente' }, offset: 50 };
+  const remembered = { filters: { q: '', proyecto: '', familia: 'murano-v2', tipo: 'fix', verificacion: 'pendiente' }, offset: 50 };
   assert.deepEqual(
     openingView(remembered, ' anticipo '),
-    { filters: { q: 'anticipo', proyecto: '', tipo: '', verificacion: '' }, offset: 0 },
+    { filters: { q: 'anticipo', proyecto: '', familia: '', tipo: '', verificacion: '' }, offset: 0 },
     'una búsqueda nueva, sin los filtros de antes',
   );
   assert.equal(openingView(remembered, 'a'), remembered, 'un carácter no se busca');
@@ -942,7 +942,7 @@ test('los enlaces del vault llevan al ID de su nota, y solo un ID válido entra 
 
 test('la lista de entradas busca con texto o filtra sin él, y la API acepta las dos direcciones', async () => {
   const { entriesPath } = await webModule<{
-    entriesPath(filters: { q: string; proyecto: string; tipo: string; verificacion: string }, offset: number): string;
+    entriesPath(filters: { q: string; proyecto: string; familia?: string; tipo: string; verificacion: string }, offset: number): string;
   }>('pages/EntriesPage.js');
   await createFix();
   const search = entriesPath({ q: ' cobro ', proyecto: 'ERP', tipo: 'fix', verificacion: 'pendiente' }, 50);
@@ -956,6 +956,27 @@ test('la lista de entradas busca con texto o filtra sin él, y la API acepta las
   const listed = await callApi('GET', list);
   assert.equal(listed.status, 200, JSON.stringify(listed.body));
   assert.ok((listed.body.data as { entries: Array<{ verificacion: string }> }).entries.every((entry) => entry.verificacion === 'pendiente'));
+
+  // By family: the selector lists the families the projects declare, and the API takes the filter alone.
+  const { projectFamilies } = await webModule<{ projectFamilies(projects: Array<{ familia?: string }>): string[] }>('core/projects.js');
+  assert.deepEqual(projectFamilies([{ familia: 'murano-v2' }, {}, { familia: 'murano-v1' }, { familia: 'murano-v2' }]), ['murano-v1', 'murano-v2']);
+  const created = await callApi('POST', '/projects', {
+    codigo: 'FAMW',
+    nombre: 'Familia web',
+    descripcion: 'Proyecto de una familia de prueba',
+    familia: 'murano-web',
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const served = (await callApi('GET', '/projects')).body.data as Array<{ codigo: string; familia?: string }>;
+  assert.equal(served.find((project) => project.codigo === 'FAMW')?.familia, 'murano-web', 'la lista de proyectos dice su familia');
+  const byFamily = entriesPath({ q: '', proyecto: '', familia: 'murano-web', tipo: '', verificacion: '' }, 0);
+  assert.equal(byFamily, '/entries?limit=50&familia=murano-web');
+  const inFamily = await callApi('GET', byFamily);
+  assert.equal(inFamily.status, 200, JSON.stringify(inFamily.body));
+  const familyRows = (inFamily.body.data as { entries: Array<{ proyecto?: string }> }).entries;
+  assert.ok(familyRows.length > 0 && familyRows.every((entry) => entry.proyecto === 'FAMW'), 'solo lo de los proyectos de la familia');
+  const both = entriesPath({ q: 'cobro', proyecto: 'ERP', familia: 'murano-web', tipo: '', verificacion: '' }, 0);
+  assert.equal((await callApi('GET', both)).status, 400, 'proyecto y familia no van juntos');
 });
 
 test('el diff marca cada línea por su lugar: un comentario SQL quitado no es un encabezado', async () => {

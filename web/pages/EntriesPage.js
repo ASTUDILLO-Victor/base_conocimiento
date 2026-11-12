@@ -12,6 +12,7 @@ import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { projectOptions, typeOptions } from '../core/options.js';
+import { projectFamilies } from '../core/projects.js';
 import { withQuery } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
 import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
@@ -22,12 +23,12 @@ import { useRemembered } from '../hooks/useRemembered.js';
  * @typedef {import('../core/types.js').SearchResults} SearchResults
  * @typedef {import('../core/types.js').PanelConfig} PanelConfig
  * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
- * @typedef {{ q: string, proyecto: string, tipo: string, verificacion: string }} EntryFilters
+ * @typedef {{ q: string, proyecto: string, familia: string, tipo: string, verificacion: string }} EntryFilters
  */
 
 const PAGE_SIZE = 50;
 /** @type {EntryFilters} */
-const NO_FILTERS = { q: '', proyecto: '', tipo: '', verificacion: '' };
+const NO_FILTERS = { q: '', proyecto: '', familia: '', tipo: '', verificacion: '' };
 const VERIFICATION = [
   { value: '', label: 'Todas' },
   { value: 'pendiente', label: 'Pendientes' },
@@ -45,6 +46,7 @@ export function entriesPath(filters, offset) {
   const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
   if (offset) query.set('cursor', String(offset));
   if (filters.proyecto) query.set('project', filters.proyecto);
+  if (filters.familia) query.set('familia', filters.familia);
   if (filters.tipo) query.set('tipo', filters.tipo);
   const text = filters.q.trim();
   if (text) {
@@ -112,6 +114,7 @@ export function EntriesPage({ params = {} }) {
     apply(NO_FILTERS);
   };
 
+  const families = projectFamilies(projects.data ?? []);
   const rows = list.data ? (list.data.results ?? list.data.entries ?? []) : [];
   const searching = filters.q !== '';
   const create = html`<${Link} to=${withQuery('/entradas/nueva', { proyecto: filters.proyecto })} variant="secondary">Nueva entrada<//>`;
@@ -137,10 +140,23 @@ export function EntriesPage({ params = {} }) {
         <${Select}
           id="entradas-proyecto"
           value=${filters.proyecto}
-          onChange=${(/** @type {string} */ proyecto) => apply({ ...filters, proyecto })}
+          onChange=${(/** @type {string} */ proyecto) => apply({ ...filters, proyecto, familia: '' })}
           options=${projectOptions(projects.data, 'Todos')}
         />
       <//>
+      ${
+        families.length
+          ? html`<${Field} id="entradas-familia" label="Familia" hint="Todos los proyectos de la familia, como los forks de un mismo producto.">
+              <${Select}
+                id="entradas-familia"
+                value=${filters.familia ?? ''}
+                onChange=${(/** @type {string} */ familia) => apply({ ...filters, familia, proyecto: '' })}
+                options=${[{ value: '', label: 'Todas' }, ...families.map((value) => ({ value, label: value }))]}
+                describedBy="entradas-familia-hint"
+              />
+            <//>`
+          : null
+      }
       <${Field} id="entradas-tipo" label="Tipo">
         <${Select} id="entradas-tipo" value=${filters.tipo} onChange=${(/** @type {string} */ tipo) => apply({ ...filters, tipo })} options=${typeOptions(config.data?.tipos, 'Todos')} />
       <//>

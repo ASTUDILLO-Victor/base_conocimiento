@@ -18,6 +18,7 @@
  *   codigo: string,
  *   titulo: string,
  *   actualizado?: string,
+ *   familia?: string,
  *   repositorios?: string[],
  *   modulos?: number,
  *   documentos?: number,

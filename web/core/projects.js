@@ -202,6 +202,11 @@ export function repositoryLabel(address) {
   return path || address;
 }
 
+/** The families the projects declare, once each and in order: what the entries can be filtered by. @param {ProjectSummary[]} projects */
+export function projectFamilies(projects) {
+  return [...new Set(projects.flatMap((project) => (project.familia ? [project.familia] : [])))].sort();
+}
+
 /** What goes under a project's name in the list: its code and its first repository. @param {ProjectSummary} project */
 export function projectLine(project) {
   const [first, ...others] = project.repositorios ?? [];

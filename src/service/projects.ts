@@ -121,6 +121,7 @@ export function listProjects(ctx: ServiceContext, actor: Actor) {
         return {
           ...summary(project),
           codigo: code,
+          familia: project.frontmatter['familia'],
           repositorios: repositoriesOf(project),
           modulos: index.list({ project: code, types: ['modulo'] }).length,
           documentos: index.list({ project: code, types: ['documento'] }).length,

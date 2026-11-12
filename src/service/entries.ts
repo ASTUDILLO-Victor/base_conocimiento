@@ -126,6 +126,8 @@ function isRestricted(entry: Entry): boolean {
 export interface SearchInput {
   query: string;
   project?: string;
+  /** A family of projects (ADR-022): every project of it the actor sees; not together with `project`. */
+  familia?: string;
   tipo?: EntryType[];
   modulo?: string;
   estado?: string[];
@@ -138,6 +140,8 @@ export interface SearchInput {
 
 export interface ListInput {
   project?: string;
+  /** A family of projects (ADR-022): every project of it the actor sees; not together with `project`. */
+  familia?: string;
   tipo?: EntryType[];
   modulo?: string;
   estado?: string[];
@@ -148,10 +152,24 @@ export interface ListInput {
   cursor?: string;
 }
 
+/**
+ * The projects of a family the actor can see: the forks of one product (murano-v2 for ERP, ASM, BVG and
+ * CASAV), searched together (ADR-022). A family none of them has, or none the actor sees, is not found.
+ */
+function familyProjects(ctx: ServiceContext, actor: Actor, family: string): ReadonlySet<string> {
+  const codes = ctx.deps.index
+    .list({ types: ['proyecto'], projects: actor.projects })
+    .filter((project) => project.frontmatter['familia'] === family)
+    .map((project) => project.projectCode!);
+  if (!codes.length) throw new KbError('NOT_FOUND', `Ningún proyecto de la familia ${family}`);
+  return new Set(codes);
+}
+
 /** The filter both reads share: the project must exist and be visible, and what is no longer current stays out unless asked for. */
 function readFilter(ctx: ServiceContext, actor: Actor, input: SearchInput | ListInput): EntryFilter {
+  if (input.project && input.familia) throw new KbError('INVALID_ARGUMENT', 'Indique el proyecto o la familia, no los dos');
   return {
-    projects: actor.projects,
+    projects: input.familia ? familyProjects(ctx, actor, input.familia) : actor.projects,
     project: input.project ? projectOrThrow(ctx, actor, input.project).projectCode : undefined,
     types: input.tipo,
     moduleId: input.modulo,

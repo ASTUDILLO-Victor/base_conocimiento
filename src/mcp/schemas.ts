@@ -10,6 +10,13 @@ export const projectCode = z
   .max(8)
   .describe('Código del proyecto, de 2 a 8 letras o números; get_project lo da a partir de la URL del repositorio git');
 export const entryTypes = z.array(z.enum(ENTRY_TYPES)).max(ENTRY_TYPES.length);
+export const familyName = z
+  .string()
+  .regex(/^[a-z0-9-]+$/)
+  .max(60)
+  .describe(
+    'Familia de proyectos (p. ej. murano-v2: los forks de un mismo producto); busca en todos los de esa familia que el usuario ve. No va junto con project',
+  );
 export const version = z
   .string()
   .regex(/^[0-9a-f]{64}$/)

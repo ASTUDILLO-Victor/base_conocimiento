@@ -579,6 +579,57 @@ test('el repositorio se reconoce en cualquier forma que git lo escriba, sin devo
   assert.equal((await fx.service.project(dev, { project: 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git' })).ficha.id, 'PRY-ERP');
 });
 
+test('por familia se busca y se lista en todos los proyectos de ella que el usuario ve, nunca junto con un proyecto', async () => {
+  const fork = (codigo: string) =>
+    fx.service.createProject(ADMIN, {
+      codigo,
+      nombre: `Fork ${codigo}`,
+      descripcion: 'Fork de prueba de un mismo producto',
+      tecnologias: [],
+      repositorios: [`https://gitlab.viamatica.com/forks/${codigo.toLowerCase()}.git`],
+      familia: 'forks-cartera',
+    });
+  await fork('FKA');
+  await fork('FKB');
+  const note = (project: string) =>
+    fx.service.create(ADMIN, {
+      project,
+      tipo: 'conocimiento',
+      titulo: `Redondeo de cuotas en ${project}`,
+      secciones: { Descripción: 'Las cuotas se redondean al centavo.' },
+    });
+  const inA = await note('FKA');
+  const inB = await note('FKB');
+  const outside = await note('ERP');
+
+  const ids = (found: { entries?: Array<{ id: string }>; results?: Array<{ id: string }> }) =>
+    (found.entries ?? found.results ?? []).map((entry) => entry.id).sort();
+  const searched = await fx.service.search(dev, { query: 'redondeo de cuotas', familia: 'forks-cartera', limit: 20 });
+  assert.ok(
+    searched.results.every((hit) => hit.proyecto === 'FKA' || hit.proyecto === 'FKB'),
+    'solo los proyectos de la familia',
+  );
+  assert.ok([inA.id, inB.id].every((id) => ids(searched).includes(id)) && !ids(searched).includes(outside.id));
+  assert.deepEqual(ids(await fx.service.list(dev, { familia: 'forks-cartera', tipo: ['conocimiento'], limit: 50 })), [inA.id, inB.id].sort());
+  assert.ok(ids(await fx.service.search(dev, { query: 'redondeo de cuotas', limit: 10 })).includes(outside.id), 'sin familia, también el ERP');
+  assert.deepEqual(
+    ids(await fx.service.list(actor('dev-fka', 'contribuidor', ['FKA']), { familia: 'forks-cartera', tipo: ['conocimiento'], limit: 50 })),
+    [inA.id],
+    'solo lo que ve',
+  );
+
+  await assert.rejects(fx.service.list(dev, { project: 'FKA', familia: 'forks-cartera', limit: 10 }), {
+    code: 'INVALID_ARGUMENT',
+    message: /proyecto o la familia/,
+  });
+  await assert.rejects(fx.service.search(dev, { query: 'cuotas', familia: 'sin-proyectos', limit: 10 }), { code: 'NOT_FOUND' });
+  await assert.rejects(
+    fx.service.list(actor('dev-erp', 'contribuidor', ['ERP']), { familia: 'forks-cartera', limit: 10 }),
+    { code: 'NOT_FOUND' },
+    'ni la nombra a quien no la ve',
+  );
+});
+
 test('en un proyecto de varios repositorios, get_project por la URL de uno trae sus módulos; un repositorio es de un solo proyecto', async () => {
   const backend = 'https://gitlab.viamatica.com/murano1/muranov3-ia/backend';
   const [finance, sales] = [`${backend}/financiero.git`, `${backend}/ventas.git`];

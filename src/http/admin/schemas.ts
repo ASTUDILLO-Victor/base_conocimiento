@@ -2,7 +2,7 @@ import * as z from 'zod/v4';
 import { ROLES } from '../../access/roles.ts';
 import { MAX_TOKEN_DAYS } from '../../access/users.ts';
 import { ENTRY_TYPES } from '../../knowledge/types.ts';
-import { commitSha, entryId, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
+import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { MAX_REPOSITORIES } from '../../service/projects.ts';
 
 /**
@@ -99,6 +99,7 @@ export const documentsQuery = z.object({ project: projectCode.optional(), modulo
 
 export const entriesQuery = z.object({
   project: projectCode.optional(),
+  familia: familyName.optional(),
   tipo: commaList(z.enum(ENTRY_TYPES), ENTRY_TYPES.length).optional(),
   modulo: entryId.optional(),
   estado: commaList(z.string().max(40), 10).optional(),
@@ -111,6 +112,7 @@ export const entriesQuery = z.object({
 export const searchQuery = z.object({
   q: z.string().min(2).max(500),
   project: projectCode.optional(),
+  familia: familyName.optional(),
   tipo: commaList(z.enum(ENTRY_TYPES), ENTRY_TYPES.length).optional(),
   modulo: entryId.optional(),
   estado: commaList(z.string().max(40), 10).optional(),

@@ -81,8 +81,8 @@ máquina del desarrollador.
 
 | Herramienta | Entrada | Salida |
 |---|---|---|
-| `search_knowledge` | `query`, `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `tags?[]`, `incluir_inactivas?`, `limit` = 10 (≤ 50), `cursor?` | `results[]`: `id, titulo, tipo, proyecto, modulo, fragmento, version, actualizado, score` (un `documento` trae además `archivo`, `formato`, `version_documento`, `tamano_bytes`, `fecha_documento` y `resumen`); `next_cursor` |
-| `list_entries` | `project?`, `tipo?[]`, `modulo?`, `estado?[]`, `verificacion?`, `actualizado_desde?`, `incluir_inactivas?`, `limit` = 50 (≤ 200), `cursor?` | solo metadatos (un `documento` trae además el archivo, el formato, la versión, el tamaño, la fecha y el resumen) |
+| `search_knowledge` | `query`, `project?` o `familia?`, `tipo?[]`, `modulo?`, `estado?[]`, `tags?[]`, `incluir_inactivas?`, `limit` = 10 (≤ 50), `cursor?` | `results[]`: `id, titulo, tipo, proyecto, modulo, fragmento, version, actualizado, score` (un `documento` trae además `archivo`, `formato`, `version_documento`, `tamano_bytes`, `fecha_documento` y `resumen`); `next_cursor` |
+| `list_entries` | `project?` o `familia?`, `tipo?[]`, `modulo?`, `estado?[]`, `verificacion?`, `actualizado_desde?`, `incluir_inactivas?`, `limit` = 50 (≤ 200), `cursor?` | solo metadatos (un `documento` trae además el archivo, el formato, la versión, el tamaño, la fecha y el resumen) |
 | `get_entry` | `id`, `section?` | `id, ruta, version` (SHA-256), `frontmatter`, `body` o `section`, `sections[]`, `links: {out[], in[]}`, `truncated` |
 | `get_project` | `project` (código o URL de un repo de la ficha) | ficha, `otros_proyectos[]` (por URL: los códigos de otros proyectos visibles cuya ficha también lista ese repositorio; la ficha es la del primero), `modulos_del_repositorio[]` (por URL: los módulos del proyecto cuyo `repositorio` es ese; `[]` por código), `modulos[]` (con `codigo_modulo`, `repositorio` y `rama_principal`), `cambios_recientes[]` (10), `decisiones_vigentes[]` (10, solo `estado_decision: aceptada`), `documentos[]`, `pendientes_de_verificacion` (lo que un revisor verifica: sin usuarios, propuestas ni índices). Las listas dejan fuera lo obsoleto o archivado |
 | `get_related` | `id`, `depth` = 1 (≤ 2) | `nodes[]`, `edges[]` de `{from, to}`: todo enlace del frontmatter (afecta, relacionados, reemplaza, modulo…) o del cuerpo, en los dos sentidos (backlinks) |
@@ -93,7 +93,10 @@ Búsqueda: MiniSearch (BM25 + prefijos + tolerancia a errores) con normalizació
 ID > `titulo` > `aliases` > `tags` = `descripcion` = metadatos (`codigo_modulo`, `incidencia`,
 `commits`, `rutas_codigo`, `artefactos`) > cuerpo; filtros sobre el frontmatter. El filtro `modulo`
 trae lo que es del módulo por `modulo` y los cambios que lo afectan, directamente o a través de una de
-sus opciones. Un `project` que no existe responde `NOT_FOUND`. Sin `estado` ni `incluir_inactivas`,
+sus opciones. Un `project` que no existe responde `NOT_FOUND`. Con `familia` (por ejemplo
+`murano-v2`, los forks de un mismo producto) las dos lecturas recorren todos los proyectos de esa
+familia que el usuario ve; `project` y `familia` juntos responden `INVALID_ARGUMENT`, y una familia
+sin proyectos visibles, `NOT_FOUND` (ADR-022). Sin `estado` ni `incluir_inactivas`,
 las dos lecturas dejan fuera las entradas `obsoleto` o `archivado` y las propuestas ya resueltas; el
 panel pide siempre todo.
 
