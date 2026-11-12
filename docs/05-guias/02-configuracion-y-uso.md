@@ -50,7 +50,7 @@ Quién hace qué, en una línea:
 
 ## Parte A · Configurar el servidor para el equipo
 
-Lo hace el administrador, una vez por servidor y cada vez que entra un compañero o un proyecto. Los comandos de la CLI se ejecutan en PowerShell o cmd, dentro de la carpeta `kb-mcp` del servidor, y `CFG` reemplaza a `--config <carpeta de configuración>`, que va en todos (hoy `--config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor`; en el servidor de la Guía 1, `--config C:\kb\config`).
+Lo hace el administrador, una vez por servidor y cada vez que entra un compañero o un proyecto. Los comandos de la CLI se ejecutan en PowerShell o cmd, dentro de la carpeta `kb-mcp` del servidor, y `CFG` reemplaza a `--config <carpeta de configuración>`, que va en todos (hoy `--config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor`; en el servidor de la Guía 1, `--config C:\kb\config`). Los comandos largos están partidos en varias líneas: en PowerShell cada línea que sigue termina con un acento grave, en cmd con `^` y en Linux con `\`. Se copian completos, con todas sus líneas, y se pegan de una vez.
 
 ```text
 cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
@@ -97,7 +97,8 @@ Desde otra PC el panel no existe: solo responde en el servidor. Un token de lect
 Lo mismo con la CLI (el token sale en la pantalla una sola vez):
 
 ```powershell
-node src\cli\kb.ts usuarios crear jperez CFG --nombre "Nombre Apellido" --email jperez@viamatica.com --rol contribuidor --proyectos ERP,ASM --dias 180
+node src\cli\kb.ts usuarios crear jperez CFG --nombre "Nombre Apellido" `
+  --email jperez@viamatica.com --rol contribuidor --proyectos ERP,ASM --dias 180
 ```
 
 | Para | Panel | CLI |
@@ -128,13 +129,17 @@ Un **proyecto** es un sistema con sus repositorios (por ejemplo `ERP` = `muranov
 Con la CLI:
 
 ```powershell
-node src\cli\kb.ts proyecto crear CFG --codigo ASM --nombre muranov2_erp_asm --slug muranov2-erp-asm --descripcion "ERP Murano V2, variante ASM" --tecnologias "PHP 5.5,MySQL" --repos "https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_asm.git"
+node src\cli\kb.ts proyecto crear CFG --codigo ASM --nombre muranov2_erp_asm `
+  --slug muranov2-erp-asm --descripcion "ERP Murano V2, variante ASM" `
+  --tecnologias "PHP 5.5,MySQL" `
+  --repos "https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_asm.git"
 ```
 
 Los **módulos** (`MOD-<proyecto>-<módulo>`, por ejemplo `MOD-ERP-CXC`) los crean los desarrolladores desde Claude Code a medida que documentan, o el administrador: Proyectos → el proyecto → Módulos → «Nuevo módulo» (código de 2 a 8 caracteres, título de 3 a 120; el título se vuelve carpeta, así que conviene corto), o:
 
 ```powershell
-node src\cli\kb.ts modulo crear CFG --proyecto ERP --codigo AFI --titulo "Activos Fijos" --descripcion "Altas, depreciación y bajas de activos"
+node src\cli\kb.ts modulo crear CFG --proyecto ERP --codigo AFI `
+  --titulo "Activos Fijos" --descripcion "Altas, depreciación y bajas de activos"
 ```
 
 Proyectos que la base ya conoce: `ERP` (`muranov2_erp`), `ASM` (`muranov2_erp_asm`), `BVG` (`muranov2_erp_bvg`), `CASAV` (`muranov2_erp_casav`), `FIDU` (`muranov1_erp_fidu`) y `MV3` (Murano V3, con un módulo por microservicio y sus 11 repositorios de GitLab).
@@ -150,8 +155,10 @@ Los manuales, planillas y diagramas de un proyecto se guardan intactos en el vau
 - Cada documento nace con verificación pendiente y aparece en la cola Verificación. Los desarrolladores ven la ficha desde Claude Code; el original se descarga solo desde el panel (administrador).
 
 ```powershell
-node src\cli\kb.ts doc registrar "C:\docs\Manual de cobranza.pdf" CFG --proyecto ERP --modulo CXC --titulo "Manual de cobranza" --resumen "Pasos de la cobranza mensual."
-node src\cli\kb.ts doc actualizar DOC-ERP-20261028-H6DY "C:\docs\Manual de cobranza v2.pdf" CFG --notas "Suma el cierre"
+node src\cli\kb.ts doc registrar "C:\docs\Manual de cobranza.pdf" CFG --proyecto ERP `
+  --modulo CXC --titulo "Manual de cobranza" --resumen "Pasos de la cobranza mensual."
+node src\cli\kb.ts doc actualizar DOC-ERP-20261028-H6DY `
+  "C:\docs\Manual de cobranza v2.pdf" CFG --notas "Suma el cierre"
 ```
 
 ### Obsidian para el administrador
@@ -181,7 +188,9 @@ Lo hace cada desarrollador una sola vez; toma unos 15 minutos. El orden importa.
 Mientras TI no cree el registro DNS, el nombre `kb-murano.viamatica.com` se agrega a mano. **PowerShell como administrador** (menú Inicio → `PowerShell` → clic derecho → Ejecutar como administrador; la ventana empieza con `PS C:\WINDOWS\system32>`):
 
 ```powershell
-Add-Content $env:windir\System32\drivers\etc\hosts '10.10.80.68 kb-murano.viamatica.com'; ipconfig /flushdns; Test-NetConnection kb-murano.viamatica.com -Port 8787
+Add-Content $env:windir\System32\drivers\etc\hosts '10.10.80.68 kb-murano.viamatica.com'
+ipconfig /flushdns
+Test-NetConnection kb-murano.viamatica.com -Port 8787
 ```
 
 Tiene que mostrar `RemoteAddress : 10.10.80.68` y `TcpTestSucceeded : True`. Si `RemoteAddress` es otra IP, el archivo `hosts` ya tenía una línea vieja de `kb-murano`: abrirlo con el Bloc de notas como administrador, dejar solo la línea correcta y repetir la prueba. Cuando el servidor se migre, la IP de esa línea cambia (o la línea se borra si ya hay DNS; Guía 1, sección 11).
@@ -202,7 +211,10 @@ Una versión nueva del kit es un zip nuevo extraído en el mismo lugar (reemplaz
 **Cómo arma el administrador el zip** (en PowerShell, dentro de la carpeta `kb-mcp`; queda `kb-kit.zip` en su Escritorio):
 
 ```powershell
-$d = "$env:TEMP\kb-kit"; Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue; Copy-Item kit $d -Recurse; Compress-Archive $d "$env:USERPROFILE\Desktop\kb-kit.zip" -Force
+$d = "$env:TEMP\kb-kit"
+Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
+Copy-Item kit $d -Recurse
+Compress-Archive $d "$env:USERPROFILE\Desktop\kb-kit.zip" -Force
 ```
 
 La carpeta `kit` es parte del repositorio `kb-mcp` de GitLab: el administrador arma el zip desde su copia del repositorio (la de su PC o la del servidor, `C:\kb\kb-mcp`). Los desarrolladores no clonan `kb-mcp`; con el zip alcanza.
@@ -216,13 +228,17 @@ Si no se instala el kit, la conexión se hace en tres pasos; los comandos `/kb:�
    - PowerShell (comillas simples):
 
    ```powershell
-   claude mcp add --transport http --scope user kb https://kb-murano.viamatica.com:8787/mcp --header 'Authorization: Bearer ${KB_TOKEN}'
+   claude mcp add --transport http --scope user `
+     kb https://kb-murano.viamatica.com:8787/mcp `
+     --header 'Authorization: Bearer ${KB_TOKEN}'
    ```
 
    - Símbolo del sistema, cmd (comillas dobles):
 
    ```cmd
-   claude mcp add --transport http --scope user kb https://kb-murano.viamatica.com:8787/mcp --header "Authorization: Bearer ${KB_TOKEN}"
+   claude mcp add --transport http --scope user ^
+     kb https://kb-murano.viamatica.com:8787/mcp ^
+     --header "Authorization: Bearer ${KB_TOKEN}"
    ```
 
 3. **Comprobar**: `claude mcp get kb` muestra `Authorization: Bearer ${KB_TOKEN}` (el texto, no el token) y `claude mcp list` muestra `kb … Connected`. Para rehacer la conexión: `claude mcp remove kb --scope user` y repetir el paso 2.
@@ -238,7 +254,10 @@ Dos ajustes que cada desarrollador hace a mano, con o sin kit:
    ```json
    {
      "permissions": {
-       "ask": ["mcp__kb__create_entry", "mcp__kb__update_entry", "mcp__kb__propose_change", "mcp__kb__restore_version"]
+       "ask": [
+         "mcp__kb__create_entry", "mcp__kb__update_entry",
+         "mcp__kb__propose_change", "mcp__kb__restore_version"
+       ]
      }
    }
    ```
@@ -323,8 +342,11 @@ Con el kit: `/kb:doc <ruta del archivo>` dentro del repositorio del proyecto. Cl
 Sin el kit, el script `kb-subir.mjs` hace lo mismo desde cmd o PowerShell (necesita `KB_URL` y `KB_TOKEN`; sin `--repositorio` toma el remoto `origin` de la carpeta actual):
 
 ```cmd
-node kb-subir.mjs "C:\docs\Manual de cobranza.pdf" --proyecto ERP --modulo CXC --titulo "Manual de cobranza" --resumen "Pasos de la cobranza mensual." --fecha 2026-11-01
-node kb-subir.mjs "C:\docs\Manual de cobranza v2.pdf" --version-de DOC-ERP-20261110-7K3Q --notas "Suma el cierre"
+node kb-subir.mjs "C:\docs\Manual de cobranza.pdf" --proyecto ERP --modulo CXC ^
+  --titulo "Manual de cobranza" --resumen "Pasos de la cobranza mensual." ^
+  --fecha 2026-11-01
+node kb-subir.mjs "C:\docs\Manual de cobranza v2.pdf" --version-de DOC-ERP-20261110-7K3Q ^
+  --notas "Suma el cierre"
 ```
 
 Responde `Documento DOC-… registrado: … (commit …)`; si el servidor lo rechaza (formato, duplicado, proyecto ajeno, token vencido) muestra el código, el mensaje y la sugerencia.

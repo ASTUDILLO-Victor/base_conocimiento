@@ -11,7 +11,7 @@ anexo: Anexo
 
 Esta guía describe cómo instalar la base de conocimiento del equipo Murano en un servidor nuevo y dejarla funcionando sin que nadie tenga la sesión abierta. Hoy el sistema corre en la PC del administrador (`VIA-VASTUDILLO`, 10.10.80.68) y el objetivo es moverlo a un servidor interno. El camino principal es **Windows Server**; el **Anexo Linux** tiene los pasos equivalentes.
 
-Todos los comandos se escriben en **PowerShell**. Cuando un comando necesita permisos de administrador, la guía lo dice («PowerShell como administrador»: menú Inicio → escribir `PowerShell` → clic derecho → **Ejecutar como administrador**; el título de la ventana empieza con «Administrador:»).
+Todos los comandos se escriben en **PowerShell**. Cuando un comando necesita permisos de administrador, la guía lo dice («PowerShell como administrador»: menú Inicio → escribir `PowerShell` → clic derecho → **Ejecutar como administrador**; el título de la ventana empieza con «Administrador:»). Los comandos largos están partidos en varias líneas: en PowerShell cada línea que sigue termina con un acento grave, en cmd con `^` y en Linux con `\`. Se copian completos, con todas sus líneas, y se pegan de una vez.
 
 > Nota: los valores que dependen del servidor elegido (ruta de instalación, cuenta de servicio, IP, destino del respaldo) aparecen en recuadros «A completar por TI». La guía usa `C:\kb` como carpeta de instalación; si se elige otra, hay que reemplazarla en todos los comandos.
 
@@ -176,13 +176,18 @@ Elija uno:
 2. Crear el primer administrador. Es el único usuario que se crea sin identidad previa; el nombre debe ser su cuenta de red. **El token se muestra una sola vez**: copiarlo y guardarlo como indica la Guía 2 (variable `KB_TOKEN`).
 
    ```powershell
-   node src\cli\kb.ts usuarios crear vastudillo --config C:\kb\config --nombre "Victor Astudillo" --email vastudillo@viamatica.com --rol admin --proyectos * --dias 180
+   node src\cli\kb.ts usuarios crear vastudillo --config C:\kb\config `
+     --nombre "Victor Astudillo" --email vastudillo@viamatica.com `
+     --rol admin --proyectos * --dias 180
    ```
 
 3. Crear el primer proyecto. La URL del repositorio es la que permite que Claude Code reconozca el proyecto desde la carpeta abierta:
 
    ```powershell
-   node src\cli\kb.ts proyecto crear --config C:\kb\config --codigo ERP --nombre muranov2_erp --slug muranov2-erp --descripcion "ERP Murano V2 en PHP" --tecnologias "PHP 5.5,MySQL" --repos "https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git"
+   node src\cli\kb.ts proyecto crear --config C:\kb\config --codigo ERP `
+     --nombre muranov2_erp --slug muranov2-erp --descripcion "ERP Murano V2 en PHP" `
+     --tecnologias "PHP 5.5,MySQL" `
+     --repos "https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git"
    ```
 
    Los demás proyectos, módulos y usuarios se crean después desde el panel (Guía 2).
@@ -195,7 +200,8 @@ El comando `kb respaldo` arma una carpeta con todo lo necesario (vault con histo
 
    ```powershell
    cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
-   node src\cli\kb.ts respaldo C:\Users\vastudillo\Desktop\kb-migracion --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor
+   node src\cli\kb.ts respaldo C:\Users\vastudillo\Desktop\kb-migracion `
+     --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor
    ```
 
    Responde en una línea `Respaldo en …\kb-respaldo-AAAAMMDD-HHMM: N commits (…), N entradas, auditoría N registros (cabeza …), N,N MB, cifrado`. Si dice `respaldo sin cifrar`, la ventana no tiene la clave: abrir otra ventana o guardar la variable (Guía 2, respaldo).
@@ -209,7 +215,8 @@ El comando `kb respaldo` arma una carpeta con todo lo necesario (vault con histo
    ```powershell
    cd C:\kb\kb-mcp
    $env:KB_RESPALDO_CLAVE = Read-Host 'Clave del respaldo'
-   node src\cli\kb.ts restaurar C:\kb\migracion\kb-respaldo-AAAAMMDD-HHMM --vault C:\kb\BaseConocimiento --config C:\kb\config
+   node src\cli\kb.ts restaurar C:\kb\migracion\kb-respaldo-AAAAMMDD-HHMM `
+     --vault C:\kb\BaseConocimiento --config C:\kb\config
    ```
 
    Muestra una tabla esperado/encontrado (commit, commits, entradas por tipo, registros de auditoría) y termina con **`Restauración completa`**. `Restauración con DIFERENCIAS` significa que la copia no coincide con su manifiesto: no usarla, repetir el paso 1.
@@ -221,7 +228,9 @@ El comando `kb respaldo` arma una carpeta con todo lo necesario (vault con histo
    ```powershell
    New-Item -ItemType Directory -Force -Path C:\kb\config\tls | Out-Null
    Copy-Item C:\kb\migracion\tls\*.pem C:\kb\config\tls\
-   icacls C:\kb\config\tls /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "GRUPOVIAMATICA\svc-kb:(OI)(CI)R" /T
+   icacls C:\kb\config\tls /inheritance:r `
+     /grant:r "*S-1-5-32-544:(OI)(CI)F" "SYSTEM:(OI)(CI)F" `
+     "GRUPOVIAMATICA\svc-kb:(OI)(CI)R" /T
    ```
 
 6. Validar lo restaurado (código de salida 0 y «Cadena íntegra»):
@@ -299,7 +308,8 @@ Antes de dejarlo como servicio, conviene levantarlo una vez a mano para ver los 
 1. Mientras no exista el DNS, el propio servidor también necesita reconocer su nombre. En PowerShell como administrador:
 
    ```powershell
-   Add-Content -Path "$env:SystemRoot\System32\drivers\etc\hosts" -Value ([Environment]::NewLine + "127.0.0.1 kb-murano.viamatica.com")
+   Add-Content -Path "$env:SystemRoot\System32\drivers\etc\hosts" `
+     -Value ([Environment]::NewLine + "127.0.0.1 kb-murano.viamatica.com")
    ```
 
 2. En una ventana normal de PowerShell:
@@ -313,9 +323,11 @@ Antes de dejarlo como servicio, conviene levantarlo una vez a mano para ver los 
 
    ```text
    [kb] vault cargado: N entradas
-   [kb] MCP escuchando en https://0.0.0.0:8787/mcp (todas las interfaces; nombres aceptados: kb-murano.viamatica.com, localhost, 127.0.0.1)
+   [kb] MCP escuchando en https://0.0.0.0:8787/mcp (todas las interfaces;
+        nombres aceptados: kb-murano.viamatica.com, localhost, 127.0.0.1)
    [kb] Panel de administración en http://127.0.0.1:8788/admin/
-   [kb] Ctrl+C apaga el servidor en orden: termina la escritura en curso y cierra las conexiones.
+   [kb] Ctrl+C apaga el servidor en orden: termina la escritura en curso
+        y cierra las conexiones.
    ```
 
    Si antes o después aparece `[kb] AVISO: …` (un token o el certificado por vencer) el servidor funciona; si aparece `[kb] PROBLEMA: …` (git bloqueado, auditoría rota, `usuarios.json` ilegible) arranca, pero las escrituras fallan hasta resolverlo (sección 12).
@@ -359,7 +371,8 @@ icacls C:\kb\BaseConocimiento /grant "$($cuenta):(OI)(CI)M" /T
 icacls C:\kb\config /grant "$($cuenta):(OI)(CI)M" /T
 icacls C:\kb\logs /grant "$($cuenta):(OI)(CI)M"
 icacls C:\kb\kb-mcp /grant "$($cuenta):(OI)(CI)RX" /T
-icacls C:\kb\config\tls /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "$($cuenta):(OI)(CI)R" /T
+icacls C:\kb\config\tls /inheritance:r `
+  /grant:r "*S-1-5-32-544:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "$($cuenta):(OI)(CI)R" /T
 git config --system --add safe.directory C:/kb/BaseConocimiento
 ```
 
@@ -372,18 +385,26 @@ En PowerShell como administrador. Pide la contraseña de la cuenta de servicio s
 ```powershell
 $cuenta = 'GRUPOVIAMATICA\svc-kb'
 $clave = Read-Host "Contraseña de $cuenta" -AsSecureString
-$claveTexto = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($clave))
-$accion = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c node src\cli\kb.ts serve --config C:\kb\config >> C:\kb\logs\servidor.log 2>&1' -WorkingDirectory 'C:\kb\kb-mcp'
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($clave)
+$claveTexto = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+$comando = '/c node src\cli\kb.ts serve --config C:\kb\config'
+$accion = New-ScheduledTaskAction -Execute 'cmd.exe' -WorkingDirectory 'C:\kb\kb-mcp' `
+  -Argument "$comando >> C:\kb\logs\servidor.log 2>&1"
 $disparador = New-ScheduledTaskTrigger -AtStartup
-$ajustes = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -DontStopOnIdleEnd
-Register-ScheduledTask -TaskName 'KB servidor' -Action $accion -Trigger $disparador -Settings $ajustes -User $cuenta -Password $claveTexto -RunLevel Limited
+$ajustes = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) `
+  -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable `
+  -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+  -DontStopOnIdleEnd
+Register-ScheduledTask -TaskName 'KB servidor' -Action $accion -Trigger $disparador `
+  -Settings $ajustes -User $cuenta -Password $claveTexto -RunLevel Limited
 Start-ScheduledTask -TaskName 'KB servidor'
 ```
 
 Comprobar:
 
 ```powershell
-Get-ScheduledTask -TaskName 'KB servidor' | Get-ScheduledTaskInfo | Select-Object LastRunTime, LastTaskResult
+Get-ScheduledTask -TaskName 'KB servidor' | Get-ScheduledTaskInfo |
+  Select-Object LastRunTime, LastTaskResult
 Get-Content C:\kb\logs\servidor.log -Tail 5
 curl.exe https://kb-murano.viamatica.com:8787/healthz
 ```
@@ -405,7 +426,9 @@ El log debe terminar con las líneas de «MCP escuchando» y «Panel de administ
 Permitir el puerto 8787 solo desde direcciones internas, en redes de dominio y privadas (misma regla que hoy tiene la PC del administrador). PowerShell como administrador:
 
 ```powershell
-New-NetFirewallRule -DisplayName 'KB MCP 8787' -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow -Profile Domain,Private -RemoteAddress 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+New-NetFirewallRule -DisplayName 'KB MCP 8787' -Direction Inbound -Protocol TCP `
+  -LocalPort 8787 -Action Allow -Profile Domain,Private `
+  -RemoteAddress 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 ```
 
 El puerto 8788 no se abre: el panel es solo local.
@@ -415,7 +438,8 @@ El puerto 8788 no se abre: el panel es solo local.
 Si TI ya usa NSSM (nssm.cc), el servidor se registra como servicio de Windows con apagado ordenado. En PowerShell como administrador, con `nssm.exe` en el `PATH`:
 
 ```powershell
-nssm install KB-MCP "C:\Program Files\nodejs\node.exe" "src\cli\kb.ts serve --config C:\kb\config"
+nssm install KB-MCP "C:\Program Files\nodejs\node.exe" `
+  "src\cli\kb.ts serve --config C:\kb\config"
 nssm set KB-MCP AppDirectory C:\kb\kb-mcp
 nssm set KB-MCP ObjectName GRUPOVIAMATICA\svc-kb <contraseña>
 nssm set KB-MCP AppStdout C:\kb\logs\servidor.log
@@ -437,7 +461,8 @@ El servidor es un punto único: **el respaldo fuera del servidor es obligatorio*
 Elegir una frase de 20 caracteres o más y guardarla en el gestor de contraseñas del equipo: **sin ella el respaldo no se abre**. En la migración se reutiliza la clave que ya existe en la PC actual. La tarea corre con la cuenta de servicio, así que la variable se guarda a nivel de máquina (PowerShell como administrador; `Read-Host` la pide aparte para que no quede en el historial):
 
 ```powershell
-[Environment]::SetEnvironmentVariable('KB_RESPALDO_CLAVE', (Read-Host 'Clave del respaldo'), 'Machine')
+$frase = Read-Host 'Clave del respaldo'
+[Environment]::SetEnvironmentVariable('KB_RESPALDO_CLAVE', $frase, 'Machine')
 ```
 
 Una variable de máquina la leen todas las cuentas que inician sesión después de guardarla. El Programador de tareas puede conservar el entorno viejo hasta reiniciar: si la tarea responde `respaldo sin cifrar`, reiniciar el servidor (o el servicio «Programador de tareas») y volver a probar.
@@ -449,14 +474,20 @@ PowerShell como administrador, con la misma cuenta de servicio de la sección 7:
 ```powershell
 $cuenta = 'GRUPOVIAMATICA\svc-kb'
 $clave = Read-Host "Contraseña de $cuenta" -AsSecureString
-$claveTexto = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($clave))
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($clave)
+$claveTexto = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
 $destino = '\\servidor-respaldos\kb'
-$accion = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c node src\cli\kb.ts respaldo $destino --conservar 30 --config C:\kb\config >> C:\kb\logs\respaldo.log 2>&1" -WorkingDirectory 'C:\kb\kb-mcp'
+$comando = "/c node src\cli\kb.ts respaldo $destino --conservar 30 --config C:\kb\config"
+$accion = New-ScheduledTaskAction -Execute 'cmd.exe' -WorkingDirectory 'C:\kb\kb-mcp' `
+  -Argument "$comando >> C:\kb\logs\respaldo.log 2>&1"
 $disparador = New-ScheduledTaskTrigger -Daily -At 13:00
-$ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-Register-ScheduledTask -TaskName 'KB respaldo' -Action $accion -Trigger $disparador -Settings $ajustes -User $cuenta -Password $claveTexto
+$ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable `
+  -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+Register-ScheduledTask -TaskName 'KB respaldo' -Action $accion -Trigger $disparador `
+  -Settings $ajustes -User $cuenta -Password $claveTexto
 Start-ScheduledTask -TaskName 'KB respaldo'
-Get-ScheduledTaskInfo -TaskName 'KB respaldo' | Select-Object LastRunTime, LastTaskResult
+Get-ScheduledTaskInfo -TaskName 'KB respaldo' |
+  Select-Object LastRunTime, LastTaskResult
 ```
 
 `LastTaskResult` igual a 0 es correcto, y en el destino aparece `kb-respaldo-AAAAMMDD-HHMM\` con `vault.bundle.enc`, `config\*.enc`, `auditoria\*.enc` y `manifiesto.json` (en claro; no tiene secretos). El log dice `… cifrado`; si dice `respaldo sin cifrar`, la cuenta de servicio no ve `KB_RESPALDO_CLAVE`: volver a guardarla como variable de máquina y reiniciar la tarea.
@@ -467,8 +498,10 @@ Restaura el respaldo más nuevo en carpetas aparte, lo valida y levanta un servi
 
 ```powershell
 cd C:\kb\kb-mcp
-$respaldo = Get-ChildItem \\servidor-respaldos\kb -Directory -Filter 'kb-respaldo-*' | Sort-Object Name | Select-Object -Last 1
-node src\cli\kb.ts restaurar $respaldo.FullName --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config
+$respaldo = Get-ChildItem \\servidor-respaldos\kb -Directory -Filter 'kb-respaldo-*' |
+  Sort-Object Name | Select-Object -Last 1
+node src\cli\kb.ts restaurar $respaldo.FullName `
+  --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config
 node src\cli\kb.ts validar --config C:\Temp\kb-simulacro\config --usuario vastudillo
 ```
 
@@ -564,9 +597,16 @@ Instalación nueva (como el usuario `kb`, que es el dueño del vault; `--usuario
 
 ```bash
 cd /opt/kb-mcp
-sudo -u kb node src/cli/kb.ts init --vault /var/lib/kb/BaseConocimiento --config /etc/kb-servidor
-sudo -u kb node src/cli/kb.ts usuarios crear vastudillo --config /etc/kb-servidor --nombre "Victor Astudillo" --email vastudillo@viamatica.com --rol admin --proyectos '*' --dias 180
-sudo -u kb node src/cli/kb.ts proyecto crear --config /etc/kb-servidor --codigo ERP --nombre muranov2_erp --slug muranov2-erp --descripcion "ERP Murano V2 en PHP" --tecnologias "PHP 5.5,MySQL" --repos "https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git" --usuario vastudillo
+sudo -u kb node src/cli/kb.ts init --vault /var/lib/kb/BaseConocimiento \
+  --config /etc/kb-servidor
+sudo -u kb node src/cli/kb.ts usuarios crear vastudillo --config /etc/kb-servidor \
+  --nombre "Victor Astudillo" --email vastudillo@viamatica.com \
+  --rol admin --proyectos '*' --dias 180
+sudo -u kb node src/cli/kb.ts proyecto crear --config /etc/kb-servidor --codigo ERP \
+  --nombre muranov2_erp --slug muranov2-erp --descripcion "ERP Murano V2 en PHP" \
+  --tecnologias "PHP 5.5,MySQL" \
+  --repos "https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git" \
+  --usuario vastudillo
 ```
 
 Migración (el respaldo se hace en la PC actual como en la sección 4.2 y se copia a `/tmp`; `/etc/kb-servidor` debe estar vacío al restaurar):
@@ -574,7 +614,9 @@ Migración (el respaldo se hace en la PC actual como en la sección 4.2 y se cop
 ```bash
 cd /opt/kb-mcp
 read -s -p 'Clave del respaldo: ' KB_RESPALDO_CLAVE; echo; export KB_RESPALDO_CLAVE
-sudo -u kb --preserve-env=KB_RESPALDO_CLAVE node src/cli/kb.ts restaurar /tmp/kb-respaldo-AAAAMMDD-HHMM --vault /var/lib/kb/BaseConocimiento --config /etc/kb-servidor
+sudo -u kb --preserve-env=KB_RESPALDO_CLAVE node src/cli/kb.ts restaurar \
+  /tmp/kb-respaldo-AAAAMMDD-HHMM --vault /var/lib/kb/BaseConocimiento \
+  --config /etc/kb-servidor
 ```
 
 Después de cualquiera de los dos caminos, el certificado (los `.pem` copiados a `/tmp`):
@@ -641,18 +683,27 @@ sudo ufw allow from 172.16.0.0/12 to any port 8787 proto tcp
 sudo ufw allow from 192.168.0.0/16 to any port 8787 proto tcp
 ```
 
-La clave del respaldo va en un archivo que solo lee `kb`, y cron la carga antes de cada respaldo:
+La clave del respaldo va en un archivo que solo lee `kb`; el script `/usr/local/bin/kb-respaldo` la carga y hace el respaldo, y cron lo ejecuta:
 
 ```bash
-sudo bash -c 'read -s -p "Clave del respaldo: " c; echo; echo "KB_RESPALDO_CLAVE=$c" > /etc/kb-servidor/respaldo.env'
-sudo chown kb:kb /etc/kb-servidor/respaldo.env && sudo chmod 600 /etc/kb-servidor/respaldo.env
+sudo bash -c 'read -s -p "Clave del respaldo: " c; echo; \
+  echo "KB_RESPALDO_CLAVE=$c" > /etc/kb-servidor/respaldo.env'
+sudo chown kb:kb /etc/kb-servidor/respaldo.env
+sudo chmod 600 /etc/kb-servidor/respaldo.env
+sudo tee /usr/local/bin/kb-respaldo > /dev/null <<'EOF'
+#!/bin/bash
+set -a; . /etc/kb-servidor/respaldo.env; set +a
+cd /opt/kb-mcp && exec node src/cli/kb.ts respaldo /var/backups/kb \
+  --conservar 30 --config /etc/kb-servidor
+EOF
+sudo chmod 755 /usr/local/bin/kb-respaldo
 sudo -u kb crontab -e
 ```
 
 Línea del crontab (todos los días a las 13:00, conservando 30 copias; el destino debe estar montado fuera del servidor):
 
 ```text
-0 13 * * * cd /opt/kb-mcp && set -a && . /etc/kb-servidor/respaldo.env && set +a && node src/cli/kb.ts respaldo /var/backups/kb --conservar 30 --config /etc/kb-servidor >> /var/log/kb/respaldo.log 2>&1
+0 13 * * * /usr/local/bin/kb-respaldo >> /var/log/kb/respaldo.log 2>&1
 ```
 
 ### Panel y Obsidian sin escritorio en el servidor

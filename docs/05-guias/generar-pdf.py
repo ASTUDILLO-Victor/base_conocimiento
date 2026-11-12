@@ -175,6 +175,10 @@ def bloque_codigo(lineas: list[str], sangria: int = 0) -> Table:
         texto = re.sub(r'^ ', '&nbsp;', texto)
         filas.append([Paragraph(texto or '&nbsp;', ST['code'])])
     ancho = FRAME_W - sangria
+    for linea in lineas or ['']:
+        visible = linea.rstrip('\n').replace('\t', '    ')
+        if pdfmetrics.stringWidth(visible, ST['code'].fontName, ST['code'].fontSize) > ancho - 18:
+            print(f'aviso: una línea de código de {len(visible)} caracteres se parte en el PDF y no se puede copiar entera: {visible[:60]}…')
     tabla = Table(filas, colWidths=[ancho], hAlign='LEFT')
     tabla.setStyle(
         TableStyle(
@@ -583,6 +587,7 @@ def generar(entrada: Path, salida: Path) -> None:
 GUIAS = [
     ('01-instalacion-servidor.md', 'Guia 1 - Instalacion de la base de conocimiento en un servidor.pdf'),
     ('02-configuracion-y-uso.md', 'Guia 2 - Configuracion y uso de la base de conocimiento.pdf'),
+    ('03-paso-a-paso-servidor.md', 'Guia 3 - Paso a paso para poner la base de conocimiento en el servidor.pdf'),
 ]
 
 
