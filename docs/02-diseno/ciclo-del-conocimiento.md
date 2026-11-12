@@ -9,7 +9,7 @@ fecha: 2026-11-10
 
 Explicación corta para la dirección y los líderes. El detalle técnico está en
 [`contratos-mcp.md`](contratos-mcp.md) (herramientas), [`seguridad.md`](seguridad.md) §2 (roles) y
-ADR-007, ADR-017, ADR-018 y ADR-019.
+ADR-007, ADR-017, ADR-018, ADR-019 y ADR-020.
 
 ## En diez líneas
 
@@ -17,24 +17,27 @@ ADR-007, ADR-017, ADR-018 y ADR-019.
    funcionalidad, decisión o hallazgo), diciendo el estado real: reportado, en análisis, resuelto o
    descartado.
 2. Para decir «resuelto» debe dar evidencia: repositorio, rama y commits; el agente comprueba antes,
-   en la máquina del desarrollador, que el commit ya está en la rama de integración (bloque F del
-   plan del 2026-11-10; hasta entonces el servidor acepta «resuelto» con solo declararlo).
+   en la máquina del desarrollador, que el commit ya está en la rama remota (ADR-020; rige desde el
+   despliegue de la etapa 3 del plan, con el kit 0.6.0; hasta entonces el servidor acepta «resuelto»
+   con solo declararlo).
 3. Nada espera aprobación para publicarse: toda entrada nace con «verificación: pendiente» y es
    visible desde ya. La base no se frena.
 4. La cola «Verificación» del panel muestra lo pendiente. QA o el líder abre la entrada, mira la
    evidencia (enlace al commit en GitLab) y la marca «verificada» o «no verificable». Lo hace una
    persona, nunca un agente.
 5. Si después alguien edita el contenido, cambia el estado o la evidencia, la entrada vuelve a
-   «pendiente» y reaparece en la cola (bloque F).
+   «pendiente» y reaparece en la cola (ADR-020). Reabrir o descartar un cambio pide un motivo, que
+   queda en el historial.
 6. Las propuestas son otra cosa y son pocas: solo para cambios sensibles (borrar, archivar,
    reescribir, renombrar, mover, o contenido restringido o de cumplimiento). Un revisor distinto del
    autor las aprueba o rechaza en el panel.
 7. El panel avisa de «resueltos sin evidencia», «resueltos sin verificar hace más de 14 días» y
-   «en análisis estancados hace 90 días» (bloque F). Nada se archiva solo: una persona decide.
+   «cambios estancados» (reportados o en análisis sin actualizar en más de 90 días; ADR-020). Nada
+   se archiva solo: una persona decide.
 8. Lo no verificado no desaparece, pero cada respuesta al agente lo marca como pendiente: el
    desarrollador sabe cuánto confiar.
 9. Un fix sin commit no puede figurar como resuelto: el servidor lo rechaza y pide «en análisis»
-   (bloque F).
+   (ADR-020).
 10. Resultado: la base crece con cada tarea y el contenido de baja calidad se detecta por cola, no
     por censura previa. Los documentos (PDF, Word, Excel) los sube cualquier contribuidor en sus
     proyectos (ADR-019); también nacen pendientes de verificación.

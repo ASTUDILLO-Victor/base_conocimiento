@@ -26,7 +26,7 @@ fecha: 2026-10-28
 | [`ciclo-del-conocimiento.md`](ciclo-del-conocimiento.md) | para la dirección: cómo entra una entrada, cómo se verifica, qué es una propuesta (diez líneas y un diagrama) |
 | [`mapeo-engram.md`](mapeo-engram.md) | mapeo, normalización de proyectos, procedimiento y retiro |
 | [`trazabilidad-criterios.md`](trazabilidad-criterios.md) | 14 criterios y §7 → diseño → evidencia |
-| [`adr/`](adr/) | ADR-001 … ADR-019 y ADR-021 (el kit de Claude Code) |
+| [`adr/`](adr/) | ADR-001 … ADR-021 (ADR-020: la evidencia de un cambio resuelto y la reverificación; ADR-021: el kit de Claude Code) |
 | [`../04-panel-administracion.md`](../04-panel-administracion.md) | panel de administración: encendido, pantallas, API `/api/admin`, seguridad y prueba de humo |
 
 ## 2. Resumen
@@ -59,10 +59,17 @@ fecha: 2026-10-28
 | 6 | Confirmar que este requerimiento reemplaza al spec previo ("no reemplazar Engram") | propuesto: sí (ADR-011) |
 | 7 | Revisores (personas reales) | **resuelta** (2026-11-05): revisa el administrador; un segundo revisor entra al panel con su propio token cuando haga falta (ADR-018) |
 | 8 | Kit de Claude Code: plugin `kb` sin la conexión al MCP, repartido como zip desde la PC del administrador hasta migrar a un servidor | **resuelta** (2026-11-11, ADR-021) |
+| 9 | Fixes con evidencia: «resuelto» exige repositorio, rama y commits; `verificado` deja de ser un estado; lo verificado vuelve a la cola si cambia lo que afirma | **resuelta** (2026-11-11, ADR-020); rige en el servidor real desde el despliegue de la etapa 3 |
 
 ## 4. Avance (2026-11-09)
 
 **Hecho en esta máquina, que hace de servidor**:
+- Evidencia y reverificación (etapa 3, bloque F, 2026-11-12; ADR-020): un fix o una funcionalidad
+  `resuelto` se registra con repositorio, rama y commits (si falta algo, `declarar_evidencia`);
+  reabrir o descartar pide motivo; una entrada verificada vuelve a pendiente si cambia su cuerpo, su
+  estado o su evidencia; el informe de salud y el panel muestran los resueltos sin evidencia, los
+  resueltos sin verificar hace más de 14 días y los cambios estancados más de 90; en la ficha, cada
+  commit enlaza a GitLab. En el servidor real rige desde el despliegue de la etapa, con el kit 0.6.0.
 - Panel (Fase K, 2026-11-09): «Nueva entrada» crea fix, funcionalidad, decisión, conocimiento,
   arquitectura, opción y opción nueva con el estado que declara la persona, y una entrada restringida
   se propone; «Proponer un cambio» renombra, mueve, archiva, elimina o reemplaza el contenido por

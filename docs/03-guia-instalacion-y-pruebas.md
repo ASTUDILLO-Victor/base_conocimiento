@@ -218,9 +218,10 @@ Debe mostrar `kb_...  (46 caracteres)`.
 | 2 | `En la kb, ¿qué documentos tiene el módulo MOD-ERP-CXC?` | El manual de Cuentas por Cobrar (`DOC-ERP-20261028-H6DY`) |
 | 3 | `Cree en la kb una opción del módulo MOD-ERP-CXC llamada "Registro de anticipos", con esta descripción funcional: <describir la opción>.` | Pide permiso para `create_entry` y crea `OPC-ERP-CXC-REGISTRO-DE-ANTICIPOS` |
 | 4 | `Agregue en la kb, a la opción OPC-ERP-CXC-REGISTRO-DE-ANTICIPOS, esta regla de negocio: <regla>.` | Pide permiso para `update_entry` y completa la sección «Reglas de negocio» |
-| 5 | Resolver un caso real (o repetir un bug ya resuelto) y al final: `Registre en la kb este fix, afectando MOD-ERP-CXC: problema, causa raíz y solución.` | Crea `FIX-ERP-AAAAMMDD-XXXX` enlazado al módulo |
+| 5 | Resolver un caso real (o repetir un bug ya resuelto) y al final: `Registre en la kb este fix, afectando MOD-ERP-CXC: problema, causa raíz y solución.` | Crea `FIX-ERP-AAAAMMDD-XXXX` enlazado al módulo: `resuelto` con el repositorio, la rama y los commits si el arreglo ya tiene un commit subido; si no, `en-analisis` |
 | 6 | Cerrar Claude Code, abrirlo de nuevo y escribir: `Busque en la kb si alguien ya documentó algo sobre anticipos.` | Encuentra la opción y el fix de las pruebas 3 a 5 |
 | 7 | `Registre en la kb, en el proyecto ASM, este conocimiento: <texto>.` | El servidor responde `WRONG_PROJECT` (el repositorio es del ERP) y no crea nada en ASM |
+| 8 | `Registre en la kb como resuelto un fix de MOD-ERP-CXC, sin commits: <descripción>.` | El servidor responde `VALIDATION_FAILED` con `declarar_evidencia` (falta repositorio, rama o commits); Claude lo registra como `en-analisis` o pide el commit |
 
 4. **Comprobar que los cambios quedaron en la base**, con su nombre como autor:
    - En Obsidian: `Proyectos/muranov2-erp/Modulos/cuentas-por-cobrar/Opciones/` y
@@ -285,8 +286,9 @@ El comando no muestra nada: el token queda copiado, listo para pegar con `Ctrl +
 3. Aparece «Panel de administración» con el campo «Token de administrador o de revisor». Hacer clic
    en el campo, pegar con `Ctrl + V` y hacer clic en **Ingresar**.
 4. Resultado esperado: el aviso «Sesión iniciada como Victor Astudillo», el menú lateral y la página
-   **Inicio**, con seis recuadros: Entradas, Propuestas pendientes, Pendientes de verificación,
-   Ediciones sin confirmar, Notas que no cargaron y Commit servido. Arriba aparecen los problemas y
+   **Inicio**, con ocho recuadros: Entradas, Propuestas pendientes, Pendientes de verificación,
+   Resueltos sin verificar (hace más de 14 días), Resueltos sin evidencia, Ediciones sin confirmar,
+   Notas que no cargaron y Commit servido. Arriba aparecen los problemas y
    avisos del servidor, si los hay, y debajo «Trabajo pendiente» cuando hay tokens por vencer o
    archivos editados sin confirmar. Inicio se actualiza solo cada minuto mientras la pestaña está a la
    vista; **Actualizar** vuelve a revisar también la salud.
@@ -302,7 +304,8 @@ El comando no muestra nada: el token queda copiado, listo para pegar con `Ctrl +
 | Registrar a mano un fix, una decisión, conocimiento u otra entrada | Entradas → **Nueva entrada** |
 | Aprobar o rechazar lo que propuso un desarrollador | Propuestas |
 | Renombrar, mover, archivar o eliminar una entrada (lo aprueba otro revisor) | Entradas → la entrada → **Proponer un cambio** |
-| Marcar como verificado lo que registraron los agentes | Verificación |
+| Marcar como verificado lo que registraron los agentes (con «Estado» `resuelto`, solo los cambios resueltos; cada commit de la ficha abre su página en GitLab) | Verificación |
+| Ver los resueltos sin evidencia, los resueltos sin verificar hace más de 14 días y los cambios estancados más de 90 | Salud (o los recuadros de Inicio) |
 | Crear el usuario de un compañero, renovar o revocar un token | Usuarios |
 | Ver quién hizo qué y si la auditoría está íntegra; buscar la «Referencia» de un error; exportar un mes en JSONL | Auditoría |
 | Revisar enlaces rotos y otros problemas del vault (como `kb validar`) | Salud |
@@ -314,6 +317,8 @@ Cuidados:
   Code. El panel sigue funcionando con el nuevo.
 - Una propuesta hecha por uno mismo no se aprueba en el panel («Requiere otro revisor»): la aprueba otro
   revisor o administrador con su propio token, o el cambio se hace a mano en Obsidian.
+- Una entrada verificada **vuelve a la cola** si alguien cambia su contenido, su título, su estado o
+  su evidencia (ADR-020); las etiquetas y las relaciones no la mueven.
 - Si «Guardar cambios» responde **«El cambio necesita una propuesta»**, el botón **«Proponer este
   cambio»** la arma con lo que se quiso guardar; se completa el motivo y se envía.
 - **Un revisor también entra al panel** (ADR-018): un usuario con rol `revisor` (Usuarios → «Nuevo
