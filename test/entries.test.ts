@@ -226,6 +226,57 @@ test('update_entry cuida la evidencia: comprueba el repositorio, pide motivo par
   });
 });
 
+test('lo verificado vuelve a la cola cuando cambia lo que la entrada afirma, también al restaurarla; etiquetas y relaciones no la mueven', async () => {
+  const { id } = await fx.service.create(dev, {
+    project: 'ERP',
+    repositorio: ERP_REPO,
+    tipo: 'funcionalidad',
+    titulo: 'Cobro con tarjeta en caja',
+    afecta: [ids['option']!],
+    estado: 'resuelto',
+    campos: { rama: 'master', commits: ['abc1234'] },
+    allow_similar: true,
+  });
+  const field = (campo: string, valor: string | string[]) => ({ op: 'set_field' as const, campo, valor });
+  const section = (contenido: string) => ({ op: 'append_section' as const, seccion: 'Pruebas y validaciones', contenido });
+  const verify = field('verificacion', 'verificado');
+  const update = async (who: typeof dev, operaciones: Parameters<typeof fx.service.update>[1]['operaciones']) =>
+    fx.service.update(who, { id, expected_version: await versionOf(id), operaciones });
+  const verdict = async () => {
+    const { frontmatter } = await fx.service.get(dev, { id });
+    return ['verificacion', 'verificado_por', 'fecha_verificacion'].map((name) => frontmatter[name]);
+  };
+  const VERIFIED = ['verificado', '[[USR-rev1]]', isoDate(new Date())];
+  const PENDING = ['pendiente', undefined, undefined];
+
+  const verifiedAt = (await update(reviewer, [verify])).commit!;
+  await update(dev, [field('tags', ['tarjeta']), { op: 'add_relation', campo: 'relacionados', destino_id: ids['module']! }]);
+  assert.deepEqual(await verdict(), VERIFIED, 'etiquetas y relaciones no cambian lo que afirma');
+
+  // Its evidence, its body or what it affects: back to the queue, without who verified it.
+  for (const operaciones of [
+    [field('commits', ['abc1234', 'bcd2345'])],
+    [section('Probado con tarjeta de débito.')],
+    [{ op: 'add_relation' as const, campo: 'afecta' as const, destino_id: ids['module']! }],
+  ]) {
+    await update(reviewer, [verify]);
+    await update(dev, operaciones);
+    assert.deepEqual(await verdict(), PENDING, JSON.stringify(operaciones));
+  }
+  // A reviewer who edits and verifies in one update gives the verdict on the result.
+  await update(reviewer, [section('Probado con tarjeta de crédito.'), verify]);
+  assert.deepEqual(await verdict(), VERIFIED);
+
+  // A restored version was checked at another time, even if it was verified then; so was a deleted entry brought back.
+  await fx.service.restore(ADMIN, { id, commit: verifiedAt, expected_version: await versionOf(id), motivo: 'Vuelve la versión verificada.' });
+  assert.deepEqual(await verdict(), PENDING, 'restaurada');
+  await update(reviewer, [verify]);
+  const removal = await fx.service.propose(dev, { id, tipo_cambio: 'eliminar', expected_version: await versionOf(id), motivo: 'Duplicada.' });
+  await fx.service.review(reviewer, { id: removal.id, decision: 'aprobar', comentario: 'De acuerdo.' });
+  await fx.service.restore(ADMIN, { id, motivo: 'No estaba duplicada.' });
+  assert.deepEqual(await verdict(), PENDING, 'eliminada y restaurada');
+});
+
 test('set_field comprueba los enlaces de afecta, relacionados y reemplaza como add_relation, y el módulo solo cambia por propuesta de mover', async () => {
   const fixVersion = await versionOf(ids['fix']!);
   const update = (campo: string, valor: string | string[] | null) =>

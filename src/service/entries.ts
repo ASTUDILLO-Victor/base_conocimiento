@@ -6,6 +6,7 @@ import { appendToSection, getSection, linkTarget, listSections, replaceSection, 
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { stripAccents } from '../knowledge/text.ts';
 import { buildBody } from '../knowledge/templates.ts';
+import { needsReverification, resetVerification } from '../knowledge/verification.ts';
 import {
   CHANGE_STATES,
   CHANGE_TYPES,
@@ -693,6 +694,8 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
         return { version: current, commit: undefined, sin_cambios: true };
       }
       const setFields = new Set(input.operaciones.flatMap((operation) => (operation.op === 'set_field' ? [operation.campo] : [])));
+      // The entry now claims something the reviewer did not check, unless this same update gives the verdict on it (ADR-020).
+      if (!setFields.has('verificacion') && needsReverification(previous, next)) resetVerification(next.frontmatter);
       touch(ctx, actor, next.frontmatter);
       assertValid(ctx, entry.path, next);
       // The state is valid by now: what it asks for comes after the schema, as when creating.
@@ -740,6 +743,8 @@ async function restoreLiveEntry(ctx: ServiceContext, actor: Actor, entry: Entry,
     }
     const restored = parseStoredNote(entry.id, old);
     if (restored.frontmatter['id'] !== entry.id) throw new KbError('INVALID_ARGUMENT', 'La versión indicada corresponde a otra entrada');
+    // The verdict a restored version carries was given at another time: a reviewer checks it again (ADR-020).
+    resetVerification(restored.frontmatter);
     touch(ctx, actor, restored.frontmatter);
     assertValid(ctx, entry.path, restored);
     const updated = serializeNote(restored.frontmatter, restored.body);
@@ -778,6 +783,7 @@ async function restoreDeletedEntry(ctx: ServiceContext, actor: Actor, deletion: 
     const restored = parseStoredNote(input.id, old);
     if (restored.frontmatter['id'] !== input.id) throw new KbError('INVALID_ARGUMENT', 'La versión indicada corresponde a otra entrada');
     requireProject(actor, projectOf(input.id, restored));
+    resetVerification(restored.frontmatter);
     touch(ctx, actor, restored.frontmatter);
     assertValid(ctx, deletion.path, restored);
     const updated = serializeNote(restored.frontmatter, restored.body);

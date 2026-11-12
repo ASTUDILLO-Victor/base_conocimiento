@@ -173,6 +173,57 @@ test('aprobar mover cambia el módulo de una opción y la lista bajo el módulo 
   assert.equal(await lastOperation(option.id), 'aprobar-mover');
 });
 
+test('aprobar un título o un cuerpo nuevos devuelve la entrada verificada a la cola; moverla, no', async () => {
+  const verified = async (id: string) => {
+    const { version } = await fx.service.get(ADMIN, { id });
+    await fx.service.update(reviewer, { id, expected_version: version, operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }] });
+    return (await fx.service.get(ADMIN, { id })).version;
+  };
+  const approved = async (input: Parameters<typeof fx.service.propose>[1]) => {
+    const proposal = await fx.service.propose(dev, input);
+    await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'De acuerdo.' });
+  };
+  const verdict = async (id: string) => {
+    const { frontmatter } = await fx.service.get(ADMIN, { id });
+    return [frontmatter['verificacion'], frontmatter['verificado_por']];
+  };
+
+  const note = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Conciliación bancaria',
+    secciones: { Descripción: 'Al cierre.' },
+  });
+  await approved({
+    id: note.id,
+    tipo_cambio: 'renombrar',
+    nuevo_titulo: 'Conciliación bancaria diaria',
+    expected_version: await verified(note.id),
+    motivo: 'Se hace cada día.',
+  });
+  assert.deepEqual(await verdict(note.id), ['pendiente', undefined], 'renombrada');
+  await approved({
+    id: note.id,
+    tipo_cambio: 'reemplazar_cuerpo',
+    contenido_propuesto: '# Conciliación bancaria diaria\n\n## Descripción\n\nAl cierre del día, banco por banco.',
+    expected_version: await verified(note.id),
+    motivo: 'Más detalle.',
+  });
+  assert.deepEqual(await verdict(note.id), ['pendiente', undefined], 'con otro cuerpo');
+
+  const cards = await fx.service.create(dev, { project: 'ERP', tipo: 'modulo', titulo: 'Tarjetas', campos: { codigo_modulo: 'TAR' } });
+  const checks = await fx.service.create(dev, { project: 'ERP', tipo: 'modulo', titulo: 'Cheques', campos: { codigo_modulo: 'CHQ' } });
+  const option = await fx.service.create(dev, { project: 'ERP', tipo: 'opcion', titulo: 'Cobro diferido', modulo: cards.id });
+  await approved({
+    id: option.id,
+    tipo_cambio: 'mover',
+    destino_modulo: checks.id,
+    expected_version: await verified(option.id),
+    motivo: 'Se cobra con cheque.',
+  });
+  assert.deepEqual(await verdict(option.id), ['verificado', '[[USR-rev1]]'], 'movida, dice lo mismo');
+});
+
 test('mover un documento lleva la nota y el adjunto; una nota sin carpeta por módulo solo cambia el campo; otro proyecto o un módulo no se mueven', async () => {
   const treasury = await fx.service.create(dev, { project: 'ERP', tipo: 'modulo', titulo: 'Tesorería', campos: { codigo_modulo: 'TES' } });
   const payroll = await fx.service.create(dev, { project: 'ERP', tipo: 'modulo', titulo: 'Nómina', campos: { codigo_modulo: 'NOM' } });

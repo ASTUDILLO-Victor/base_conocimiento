@@ -6,6 +6,7 @@ import { scanSecrets } from '../knowledge/secrets.ts';
 import { classifyChange } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { AGENT_CREATABLE_TYPES, type ChangeKind, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
+import { needsReverification, resetVerification } from '../knowledge/verification.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
 import {
@@ -246,6 +247,8 @@ async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: Pars
     next.frontmatter['modulo'] = linkTo(ctx, actor, destination.module.id, ['modulo']);
     path = destination.path;
   }
+  // A new body or title is content the entry's reviewer did not check; archiving or moving it is not (ADR-020).
+  if (needsReverification(current, next)) resetVerification(next.frontmatter);
   touch(ctx, actor, next.frontmatter);
   assertValid(ctx, path, next);
   const raw = serializeNote(next.frontmatter, next.body);
