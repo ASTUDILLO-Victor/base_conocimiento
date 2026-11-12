@@ -74,6 +74,7 @@ const REVIEWED = new Set([
   ...[
     'además',
     'ahí',
+    'allí',
     'aquí',
     'así',
     'caché',
@@ -97,6 +98,7 @@ const REVIEWED = new Set([
     'cancela',
     'congela',
     'contraste',
+    'descomprime',
     'escala',
     'estilo',
     'existe',
@@ -108,12 +110,13 @@ const REVIEWED = new Set([
     'modelo',
     'paralelo',
     'reinstala',
+    'señala',
     'verificables',
   ],
   // First person, said by the administrator: the button «Ya lo guardé» of the panel.
   ...['guardé'],
-  // English in code and comments.
-  ...['basename', 'came', 'dirname', 'filename', 'frame', 'hostname', 'name', 'names', 'rename', 'same', 'scheme', 'time', 'username'],
+  // English in code and comments (PowerShell's [Runtime.InteropServices.Marshal] in the server guide).
+  ...['basename', 'came', 'dirname', 'filename', 'frame', 'hostname', 'name', 'names', 'rename', 'runtime', 'same', 'scheme', 'time', 'username'],
 ]);
 
 /** The texts of the repository a person or an agent reads: code (strings and templates), the panel, scripts, the kit, README and documentation. */
