@@ -74,12 +74,18 @@ BaseConocimiento/
   (`POSSIBLE_DUPLICATE` sobre `slug`), porque mezclaría sus notas, sus vistas y su historial.
 - Nombre del proyecto: hasta 113 caracteres, porque el índice se titula «Índice <nombre>» y un título
   tiene hasta 120.
-- `COD`: 2–8 caracteres `[A-Z0-9]`, único en el vault, definido en la ficha (`codigo`). Propuesta
-  inicial: `ERP` (muranov2_erp), `ERP2`, `ASM`, `BVG`, `CASAV`, `FIDU`, `PICA`, `V3` (transversal V3).
-  La tabla final se aprueba en la compuerta.
-- Cada repo de código es un proyecto. Los proyectos de una misma línea se relacionan con `familia`
-  (p. ej. `murano-v2-erp`).
-- La ficha declara `repositorios: [url]`, que permite resolver el proyecto desde el `git remote` de un directorio.
+- `COD`: 2–8 caracteres `[A-Z0-9]`, único en el vault, definido en la ficha (`codigo`). Hoy: `ERP`
+  (muranov2_erp), `ASM`, `BVG`, `CASAV`, `FIDU` y `MV3` (Murano V3).
+- **Un proyecto es un producto con uno o más repositorios** (ADR-022). La ficha los declara en
+  `repositorios: [url]`, y por el `git remote` de un directorio un agente encuentra su proyecto
+  (`get_project`). **Un repositorio es de un solo proyecto**: el alta de un proyecto con la URL de otro
+  se rechaza.
+- **Microservicios** (Murano V3): un proyecto con un módulo por servicio; cada módulo declara el
+  repositorio de su código (`repositorio`, uno de los del proyecto) y su `rama_principal`, y
+  `get_project` por la URL de un repositorio devuelve sus módulos (`modulos_del_repositorio`).
+- **Forks por cliente** (Murano V2): un proyecto por fork, unidos por `familia` (`murano-v2` para ERP,
+  ASM, BVG y CASAV; `murano-v1` para FIDU; `murano-v3` para MV3). `search_knowledge` y `list_entries`
+  con `familia` recorren todos los proyectos de la familia que el usuario ve.
 
 ## 4. IDs y nombres de archivo
 

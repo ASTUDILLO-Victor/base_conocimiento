@@ -54,6 +54,9 @@ encontrar el proyecto por URL).
 - Cada repositorio desde el que se documenta tiene que estar en la ficha de su proyecto. Dar de
   alta un proyecto incluye su URL de GitLab; un repositorio compartido por dos proyectos va en las
   dos fichas, y el registro se acepta en cualquiera de ellas.
+  _Desde ADR-022 (2026-11-11), un repositorio es de un solo proyecto: el alta de un proyecto con la
+  URL de otro se rechaza, un producto de varios repositorios es un solo proyecto, y los forks de un
+  producto se unen por `familia`._
 - Solo se comprueba al crear. `update_entry` y `propose_change` trabajan sobre un ID que ya tiene
   proyecto, y documentar desde un repositorio una entrada de otro proyecto relacionado es válido.
 - Un cliente MCP que no pase `repositorio` recibe un error de validación del esquema: los agentes
