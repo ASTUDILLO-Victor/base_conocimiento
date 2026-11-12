@@ -22,14 +22,18 @@ proyectos a los que el usuario tiene acceso.
    resuelto, el proyecto (y el `modulo` si lo dio), `limit` 50. Ordénela por `actualizado`, de la más
    vieja a la más nueva: lo que más espera va primero.
 3. **Detalle.** Para las primeras 10, lea con `get_entry` la sección «Pruebas» (en una funcionalidad,
-   «Pruebas y validaciones»); del `frontmatter` tome `commits`, `incidencia`, `afecta` y
-   `responsable`. Si la sección falta o está vacía, anótelo: QA no tiene cómo probarla.
-4. **Evidencia.** Marque «sin evidencia» la entrada que no tiene `commits`. Si trabaja en un
-   repositorio del proyecto, compruebe cada commit con `git cat-file -e <sha>`: el que no aparece va
-   como «commit no encontrado» (puede faltar un `git fetch`).
-5. **Informe.** Una tabla, una fila por entrada: ID · título · módulo · días esperando · commits ·
-   cómo probarla (1 o 2 líneas de su sección de pruebas) · alerta (sin evidencia, commit no
-   encontrado, sin pruebas descritas, más de 14 días esperando). Debajo, cuántas quedaron fuera de la
+   «Pruebas y validaciones»); del `frontmatter` tome `commits`, `repositorio`, `rama`,
+   `fecha_resolucion`, `incidencia`, `afecta` y `responsable`. Si la sección falta o está vacía,
+   anótelo: QA no tiene cómo probarla. Los días esperando se cuentan desde `fecha_resolucion` (o desde
+   `actualizado` si no la tiene), como en el panel.
+4. **Evidencia.** Marque «sin evidencia» la entrada que no tiene `commits`. Con `repositorio`, arme el
+   enlace de cada commit en GitLab: la URL sin `.git` (una `git@host:grupo/repo.git` se escribe
+   `https://host/grupo/repo`) seguida de `/-/commit/<sha>`; el panel muestra el mismo enlace en la
+   ficha. Si trabaja en un repositorio del proyecto, compruebe cada commit con `git cat-file -e <sha>`:
+   el que no aparece va como «commit no encontrado» (puede faltar un `git fetch`).
+5. **Informe.** Una tabla, una fila por entrada: ID · título · módulo · días esperando · commits (con
+   su enlace) y rama · cómo probarla (1 o 2 líneas de su sección de pruebas) · alerta (sin evidencia,
+   commit no encontrado, sin pruebas descritas, más de 14 días esperando). Debajo, cuántas quedaron fuera de la
    tabla y cuántas otras entradas (decisiones, conocimiento, módulos) esperan verificación
    (`pendientes_de_verificacion` de `get_project`).
 6. **Cómo se verifica.** Termine con lo que corresponde según el `rol`:

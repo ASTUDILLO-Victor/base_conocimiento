@@ -19,12 +19,15 @@ de unas 60 líneas.
 
 1. **Proyecto.** Ejecute `git remote get-url origin` en el repositorio en que trabaja y consulte
    `get_project` con esa URL. Tome el código del proyecto y, de la respuesta, `modulos`,
-   `decisiones_vigentes`, `cambios_recientes` y `documentos`; del sobre, `rol` y `aviso_token` si
-   viene. Si responde `NOT_FOUND` con `registrar_repositorio`, el repositorio no está en ninguna ficha:
+   `modulos_del_repositorio`, `decisiones_vigentes`, `cambios_recientes` y `documentos`; del sobre,
+   `rol` y `aviso_token` si viene. Si la respuesta trae `otros_proyectos`, otra ficha también declara
+   este repositorio: dígalo en Desconocidos. Si responde `NOT_FOUND` con `registrar_repositorio`, el repositorio no está en ninguna ficha:
    dígalo, siga solo con el código (pasos 4 a 6) y marque como Desconocido todo lo de la base.
-2. **Módulo.** Elija el módulo por las palabras del usuario, los títulos de `modulos` y las rutas que
-   nombre. En un proyecto de varios repositorios (como Murano V3), cada repositorio suele ser un
-   módulo. Si duda entre dos, use los dos; no pregunte.
+2. **Módulo.** En un proyecto de varios repositorios (como Murano V3), `modulos_del_repositorio` trae
+   el módulo cuyo código vive en este repositorio: ese es el módulo, salvo que la tarea nombre otro.
+   Si viene vacío, elíjalo por las palabras del usuario, los títulos de `modulos` y las rutas que
+   nombre. Si duda entre dos, use los dos; no pregunte. Anote la `rama_principal` del módulo (o la
+   del proyecto, en `ficha`): es donde debe quedar integrado el cambio.
 3. **Antecedentes en la base.**
    - Busque con `search_knowledge` (el código del proyecto en `project`, y en `query` de 2 a 6
      palabras clave de la tarea: síntoma, mensaje de error, nombre de la opción o de la tabla). Haga
@@ -44,7 +47,7 @@ de unas 60 líneas.
    `spec`, y archivos `*.test.ts`, `*.spec.ts` o `*Test.php`).
 6. **Inconsistencias.** Compare lo declarado con lo observado y anótelo, sin corregirlo aquí:
    - un fix resuelto cuyos commits (campo `commits`) no aparecen en `git log --all` de este
-     repositorio;
+     repositorio, o un resuelto sin `commits`;
    - una decisión aceptada que el código contradice;
    - rutas de «Archivos afectados» que ya no existen;
    - dos entradas que dicen cosas distintas sobre lo mismo.

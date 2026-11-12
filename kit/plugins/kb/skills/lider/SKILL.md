@@ -17,7 +17,9 @@ vez qué proyecto.
    `cambios_recientes`; del sobre, `rol`, `expira_en_dias` y `aviso_token`.
 2. **Pendientes de verificar.** `list_entries` con el proyecto, `verificacion` pendiente, `tipo` fix
    y funcionalidad, `limit` 200. De los que están en `estado` resuelto, lea con `get_entry` (hasta 20,
-   los que más esperan primero) `commits`, `afecta` y `responsable` del `frontmatter`.
+   los que más esperan primero) `commits`, `fecha_resolucion`, `afecta` y `responsable` del
+   `frontmatter`. La espera se cuenta desde `fecha_resolucion` (o desde `actualizado` si no la tiene):
+   la misma regla que usan los indicadores de Inicio y la página Salud del panel.
 3. **Estancados.** `list_entries` con el proyecto, `tipo` fix y funcionalidad, `estado` reportado y
    en-analisis, `limit` 200: los que tienen el `actualizado` de hace más de 90 días están estancados.
 4. **Propuestas.** `list_entries` con el proyecto y `tipo` propuesta: sin `estado` ni

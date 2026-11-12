@@ -195,6 +195,15 @@ test('/kb:cerrar escribe las secciones, subtipos y severidades del servidor, nun
   assert.ok(flat.includes('Nunca declare `verificado`'), 'verificar es de una persona en el panel');
   assert.ok(flat.includes('Sin el sí del usuario, no escriba nada'), 'confirma antes de escribir');
   for (const tool of ['create_entry', 'update_entry', 'search_knowledge']) assert.ok(text.includes(`\`${tool}\``), tool);
+
+  // The evidence of a resolved change (ADR-020): its branch, its pushed commits, and what the server answers without them.
+  assert.ok(flat.includes('`rama` (la rama actual), `commits` (los SHA) y `commits_en_rama`'), 'manda la rama y si los commits están subidos');
+  assert.ok(text.includes('`git merge-base --is-ancestor <sha> @{u}`') && text.includes('`git fetch --quiet`'), 'comprueba contra la rama remota');
+  assert.ok(flat.includes('subido a la rama remota (`commits_en_rama` verdadero)'), 'resuelto solo con el commit subido');
+  for (const suggestion of ['declarar_evidencia', 'indicar_motivo']) {
+    assert.ok((SUGGESTIONS as readonly string[]).includes(suggestion) && text.includes(`\`${suggestion}\``), suggestion);
+  }
+  assert.ok(text.includes('`modulos_del_repositorio`') && text.includes('`rama_principal`'), 'el módulo y la rama del repositorio (ADR-022)');
 });
 
 test('/kb:qa trae lo resuelto sin verificar con sus pruebas, y manda a verificar con los botones del panel según el rol', async () => {
@@ -208,6 +217,7 @@ test('/kb:qa trae lo resuelto sin verificar con sus pruebas, y manda a verificar
     assert.ok(panel.includes(`>${label}<`) && flat.includes(`«${label}»`), `el panel tiene el botón ${label} y la skill lo nombra`);
   }
   assert.ok(flat.includes('- revisor o admin:') && flat.includes('- lector o contribuidor:'), 'se adapta al rol del sobre');
+  assert.ok(flat.includes('se cuentan desde `fecha_resolucion`') && flat.includes('/-/commit/<sha>'), 'la espera y el enlace al commit, como el panel');
 });
 
 test('/kb:lider resume el proyecto en cuatro partes y dice quién resuelve cada pendiente', async () => {
@@ -215,6 +225,7 @@ test('/kb:lider resume el proyecto en cuatro partes y dice quién resuelve cada 
   for (const part of ['**En números**', '**Por módulo**', '**Atención**', '**Actividad de la semana**']) assert.ok(text.includes(part), part);
   for (const tool of ['get_project', 'list_entries', 'get_entry', 'get_change_history']) assert.ok(text.includes(`\`${tool}\``), tool);
   assert.ok(text.replace(/\s+/g, ' ').includes('un revisor la verifica en el panel'), 'verificar es de una persona');
+  assert.ok(text.replace(/\s+/g, ' ').includes('La espera se cuenta desde `fecha_resolucion`'), 'la misma regla que el panel (ADR-020)');
 });
 
 test('/kb:contexto arma el Context Pack: sus nueve secciones en orden y cada ítem con su marca de procedencia', async () => {
@@ -222,4 +233,5 @@ test('/kb:contexto arma el Context Pack: sus nueve secciones en orden y cada ít
   assert.ok(text.includes('Objetivo · Negocio · Arquitectura · Código · Contratos · Tests · Restricciones · Desconocidos · Referencias'));
   for (const mark of ['[Declarado]', '[Observado]', '[Inferido]', '[Desconocido]']) assert.ok(text.includes(`**${mark}**`), mark);
   assert.ok(text.includes('`git remote get-url origin`') && text.includes('`get_project`'), 'el proyecto sale de la URL del repositorio');
+  assert.ok(text.includes('`modulos_del_repositorio`'), 'en un proyecto de varios repositorios, el módulo sale del repositorio (ADR-022)');
 });
