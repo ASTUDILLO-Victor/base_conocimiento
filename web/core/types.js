@@ -119,10 +119,13 @@
  * @typedef {{ total: number, documentos: DocumentSummary[], next_cursor?: string }} DocumentList
  * @typedef {{ id: string, ruta: string, archivo: string, sha256: string, commit: string }} RegisteredDocument
  * @typedef {{ id: string, version: string, archivo: string, sha256: string, commit: string }} DocumentVersion
- * @typedef {EntrySummary & { codigo_modulo?: string, opciones: number }} ModuleSummary
+ * @typedef {EntrySummary & { codigo_modulo?: string, repositorio?: string, rama_principal?: string }} ModuleCard A module as get_project lists it.
+ * @typedef {ModuleCard & { opciones: number }} ModuleSummary
  * @typedef {{
  *   ficha: EntrySummary & { frontmatter: Record<string, unknown>, secciones: string[] },
- *   modulos: EntrySummary[],
+ *   otros_proyectos: string[],
+ *   modulos_del_repositorio: ModuleCard[],
+ *   modulos: ModuleCard[],
  *   cambios_recientes: EntrySummary[],
  *   decisiones_vigentes: EntrySummary[],
  *   documentos: EntrySummary[],

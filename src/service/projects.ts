@@ -1,4 +1,4 @@
-import type { Actor } from '../access/roles.ts';
+import { canAccessProject, type Actor } from '../access/roles.ts';
 import { PROJECT_CODE, slugify } from '../knowledge/ids.ts';
 import { serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { buildBody } from '../knowledge/templates.ts';
@@ -7,7 +7,8 @@ import { projectIndexBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, projectSlugOf } from '../knowledge/layout.ts';
 import { assertValid, baseFrontmatter, projectOrThrow, requireRole, writeAndCommit, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
-import { byId, repositoriesOf, summary } from './summaries.ts';
+import { normalizeRepoUrl, shownRepoUrl } from './repositories.ts';
+import { byId, moduleSummary, repositoriesOf, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
 export interface ProjectInput {
@@ -55,10 +56,26 @@ export function createProject(ctx: ServiceContext, actor: Actor, input: ProjectI
       const message = `La carpeta "${slug}" no es válida: use minúsculas, números y guiones`;
       throw fieldProblem('INVALID_ARGUMENT', message, 'slug', 'Use minúsculas sin tilde, números y guiones, hasta 60 caracteres.');
     }
-    const owner = ctx.deps.index.list({ types: ['proyecto'] }).find((project) => projectSlugOf(project).toLowerCase() === slug);
+    const projects = ctx.deps.index.list({ types: ['proyecto'] });
+    const owner = projects.find((project) => projectSlugOf(project).toLowerCase() === slug);
     if (owner) {
       const message = `La carpeta Proyectos/${slug} ya es del proyecto ${owner.projectCode}`;
       throw fieldProblem('POSSIBLE_DUPLICATE', message, 'slug', `Esa carpeta ya es de ${owner.projectCode}: elija otra.`);
+    }
+    // A repository belongs to one project: by it an agent finds its project, and its knowledge goes there (ADR-016).
+    for (const repository of input.repositorios) {
+      const wanted = normalizeRepoUrl(repository);
+      const other = projects.find((project) => repositoriesOf(project).some((repo) => normalizeRepoUrl(repo) === wanted));
+      if (!other) continue;
+      // An administrator limited to some projects does not learn the code of another one from the error.
+      const whose = canAccessProject(actor, other.projectCode!) ? `del proyecto ${other.projectCode}` : 'de otro proyecto';
+      const shown = shownRepoUrl(repository);
+      throw fieldProblem(
+        'INVALID_ARGUMENT',
+        `El repositorio ${shown} ya es ${whose}`,
+        'repositorios',
+        `${shown} ya es ${whose}: un repositorio es de un solo proyecto.`,
+      );
     }
     const id = `PRY-${code}`;
     const frontmatter: Frontmatter = {
@@ -119,8 +136,7 @@ export function listModules(ctx: ServiceContext, actor: Actor, input: { project:
     const modules = index.list({ project: code, types: ['modulo'] }).sort(byId);
     return {
       value: modules.map((module) => ({
-        ...summary(module),
-        codigo_modulo: module.frontmatter['codigo_modulo'],
+        ...moduleSummary(module),
         opciones: index.list({ project: code, types: ['opcion'], moduleId: module.id }).length,
       })),
     };

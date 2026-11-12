@@ -579,6 +579,54 @@ test('el repositorio se reconoce en cualquier forma que git lo escriba, sin devo
   assert.equal((await fx.service.project(dev, { project: 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git' })).ficha.id, 'PRY-ERP');
 });
 
+test('en un proyecto de varios repositorios, get_project por la URL de uno trae sus módulos; un repositorio es de un solo proyecto', async () => {
+  const backend = 'https://gitlab.viamatica.com/murano1/muranov3-ia/backend';
+  const [finance, sales] = [`${backend}/financiero.git`, `${backend}/ventas.git`];
+  const card = { nombre: 'Murano V3', descripcion: 'Microservicios', tecnologias: [] };
+  await fx.service.createProject(ADMIN, { ...card, codigo: 'MV3', repositorios: [finance, sales] });
+  const taken = (whose: RegExp) => (error: { code: string; message: string; details?: { problemas?: Array<{ campo: string }> } }) =>
+    error.code === 'INVALID_ARGUMENT' && error.details?.problemas?.[0]?.campo === 'repositorios' && whose.test(error.message);
+  const copy = { ...card, codigo: 'MV3B', nombre: 'Murano V3 bis', repositorios: ['git@gitlab.viamatica.com:murano1/muranov3-ia/backend/ventas.git'] };
+  await assert.rejects(fx.service.createProject(ADMIN, copy), taken(/ya es del proyecto MV3$/), 'en cualquier forma que git lo escriba');
+  await assert.rejects(fx.service.createProject(actor('admin-asm', 'admin', ['ASM']), copy), taken(/ya es de otro proyecto$/), 'sin nombrar lo que no ve');
+
+  const module = (titulo: string, codigo: string) => fx.service.create(dev, { project: 'MV3', tipo: 'modulo', titulo, campos: { codigo_modulo: codigo } });
+  const set = async (id: string, campo: string, valor: string) =>
+    fx.service.update(dev, { id, expected_version: await versionOf(id), operaciones: [{ op: 'set_field', campo, valor }] });
+  const fin = await module('Financiero', 'FIN');
+  const vts = await module('Ventas', 'VTS');
+  const plat = await module('Plataforma', 'PLAT');
+  await set(fin.id, 'repositorio', finance);
+  await set(vts.id, 'repositorio', sales);
+  await set(vts.id, 'rama_principal', 'develop');
+
+  const byFinance = await fx.service.project(dev, { project: 'git@gitlab.viamatica.com:murano1/muranov3-ia/backend/financiero.git' });
+  assert.deepEqual([byFinance.ficha.id, byFinance.otros_proyectos], ['PRY-MV3', []]);
+  assert.deepEqual(
+    byFinance.modulos_del_repositorio.map((found) => [found.id, found.codigo_modulo, found.repositorio]),
+    [[fin.id, 'FIN', finance]],
+  );
+  assert.deepEqual(byFinance.modulos.find((found) => found.id === vts.id)?.rama_principal, 'develop', 'cada módulo dice su repositorio y su rama');
+  assert.deepEqual((await fx.service.project(dev, { project: 'MV3' })).modulos_del_repositorio, [], 'por código no se consultó ningún repositorio');
+
+  // What is retired stays out of the project's picture.
+  const handEdit = async (ruta: string, from: string, to: string) => {
+    const file = path.join(fx.config.vaultDir, ruta);
+    await writeFile(file, (await readFile(file, 'utf8')).replace(from, to), 'utf8');
+    await fx.service.syncManualChanges();
+  };
+  await handEdit(plat.ruta, 'estado: vigente', 'estado: archivado');
+  assert.ok(!(await fx.service.project(dev, { project: 'MV3' })).modulos.some((found) => found.id === plat.id), 'el módulo archivado no figura');
+
+  // Two cards that share a repository (edited by hand): the answer names the other one, if the reader sees it.
+  const other = await fx.service.createProject(ADMIN, { ...card, codigo: 'MV3X', nombre: 'Murano V3 extra', repositorios: [`${backend}/nomina.git`] });
+  await handEdit(other.ruta, 'repositorios:\n', `repositorios:\n  - ${finance}\n`);
+  const shared = await fx.service.project(dev, { project: finance });
+  assert.deepEqual([shared.ficha.frontmatter['codigo'], ...shared.otros_proyectos].sort(), ['MV3', 'MV3X']);
+  const onlyMv3 = await fx.service.project(actor('dev-v3', 'contribuidor', ['MV3']), { project: finance });
+  assert.deepEqual([onlyMv3.ficha.id, onlyMv3.otros_proyectos], ['PRY-MV3', []]);
+});
+
 test('cada error que el agente puede atender trae su sugerencia: acceso, validación, secretos, tamaño, ruta y nota ilegible', async () => {
   const erpOnly = actor('dev4', 'contribuidor', ['ERP']);
   await assert.rejects(fx.service.list(erpOnly, { project: 'ASM', limit: 10 }), { code: 'FORBIDDEN', suggestion: 'pedir_acceso' });

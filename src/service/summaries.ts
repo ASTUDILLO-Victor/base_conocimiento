@@ -26,6 +26,16 @@ export function summary(entry: Entry) {
   };
 }
 
+/** A module in a listing: its code and, in a project of several repositories, the one its code lives in and its main branch. */
+export function moduleSummary(entry: Entry) {
+  return {
+    ...summary(entry),
+    codigo_modulo: entry.frontmatter['codigo_modulo'],
+    repositorio: entry.frontmatter['repositorio'],
+    rama_principal: entry.frontmatter['rama_principal'],
+  };
+}
+
 /** The start of the «Resumen» section, in one line, so a listing says what the document is about. */
 function shortSummary(entry: Entry): string | undefined {
   const text = getSection(entry.body, 'Resumen')?.replace(/\s+/g, ' ').trim();

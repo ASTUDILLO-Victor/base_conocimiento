@@ -48,8 +48,8 @@ import {
   type VaultWrite,
 } from './context.ts';
 import { KbError } from './errors.ts';
-import { assertRepositoryOf, shownRepoUrl, visibleOwnersOf } from './repositories.ts';
-import { listingSummary, paginate, summary } from './summaries.ts';
+import { assertRepositoryOf, normalizeRepoUrl, shownRepoUrl, visibleOwnersOf } from './repositories.ts';
+import { listingSummary, moduleSummary, paginate, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
 type FieldValue = string | number | boolean | string[] | null;
@@ -266,20 +266,29 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
 export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuery) {
   return trackOperation(ctx, actor, 'get_project', 'read', async () => {
     const wanted = input.project.trim();
-    let project: Entry | undefined;
-    if (PROJECT_CODE.test(wanted.toUpperCase()) && !wanted.includes('/')) {
-      project = projectOrThrow(ctx, actor, wanted);
-    } else {
-      project = visibleOwnersOf(ctx, actor, wanted)[0];
-      if (!project) throw new KbError('FORBIDDEN', `Sin acceso al proyecto del repositorio ${shownRepoUrl(wanted)}`, undefined, 'pedir_acceso');
-    }
+    const byCode = PROJECT_CODE.test(wanted.toUpperCase()) && !wanted.includes('/');
+    // By a repository: the first project that lists it, and the others the actor sees, if a card was edited to share it.
+    const owners = byCode ? [projectOrThrow(ctx, actor, wanted)] : visibleOwnersOf(ctx, actor, wanted);
+    const [project, ...others] = owners;
+    if (!project) throw new KbError('FORBIDDEN', `Sin acceso al proyecto del repositorio ${shownRepoUrl(wanted)}`, undefined, 'pedir_acceso');
     const code = project.projectCode!;
+    // What is retired is not part of the project's picture: an archived module or decision stays out.
+    const current = (types: EntryType[]) => ctx.deps.index.list({ project: code, types, activeOnly: true });
     const listOf = (types: EntryType[], limit: number, keep: (entry: Entry) => boolean = () => true) =>
-      ctx.deps.index.list({ project: code, types }).filter(keep).slice(0, limit).map(summary);
+      current(types).filter(keep).slice(0, limit).map(summary);
+    const modules = current(['modulo']);
+    const repository = byCode ? undefined : normalizeRepoUrl(wanted);
     return {
       value: {
         ficha: { ...summary(project), frontmatter: project.frontmatter, secciones: listSections(project.body).map((section) => section.title) },
-        modulos: listOf(['modulo'], 200),
+        otros_proyectos: others.map((other) => other.projectCode!),
+        // In a project of several repositories, the modules whose code lives in the one asked for (ADR-022).
+        modulos_del_repositorio: repository
+          ? modules
+              .filter((module) => typeof module.frontmatter['repositorio'] === 'string' && normalizeRepoUrl(module.frontmatter['repositorio']) === repository)
+              .map(moduleSummary)
+          : [],
+        modulos: modules.slice(0, 200).map(moduleSummary),
         cambios_recientes: listOf([...CHANGE_TYPES], 10),
         // A proposed, replaced or rejected decision is not one to follow.
         decisiones_vigentes: listOf(['decision'], 10, (entry) => entry.frontmatter['estado_decision'] === 'aceptada'),
