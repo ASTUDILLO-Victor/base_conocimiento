@@ -6,12 +6,12 @@
  * the schema in policy/frontmatter.schema.json, `projectBody` and `moduleBody` in
  * src/http/admin/schemas.ts): the server has the last word.
  *
- * @typedef {{ codigo: string, nombre: string, descripcion: string, slug: string, tecnologias: string, repositorios: string, familia: string }} ProjectValues
+ * @typedef {{ codigo: string, nombre: string, descripcion: string, slug: string, tecnologias: string, repositorios: string, rama_principal: string, familia: string }} ProjectValues
  * @typedef {Partial<Record<keyof ProjectValues, string>>} ProjectErrors
- * @typedef {{ codigo: string, nombre: string, descripcion: string, slug?: string, tecnologias: string[], repositorios: string[], familia?: string }} NewProjectBody
- * @typedef {{ codigo: string, titulo: string, descripcion: string }} ModuleValues
+ * @typedef {{ codigo: string, nombre: string, descripcion: string, slug?: string, tecnologias: string[], repositorios: string[], rama_principal?: string, familia?: string }} NewProjectBody
+ * @typedef {{ codigo: string, titulo: string, descripcion: string, repositorio: string, rama_principal: string }} ModuleValues
  * @typedef {Partial<Record<keyof ModuleValues, string>>} ModuleErrors
- * @typedef {{ codigo: string, titulo: string, descripcion?: string }} NewModuleBody
+ * @typedef {{ codigo: string, titulo: string, descripcion?: string, repositorio?: string, rama_principal?: string }} NewModuleBody
  */
 
 /** A project's code; only these go into an address of the API. */
@@ -20,6 +20,9 @@ export const MODULE_CODE = /^[A-Z0-9]{2,8}$/;
 /** A folder name of the vault: what `slugify` produces. */
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const FAMILY = /^[a-z0-9-]+$/;
+/** A branch name as the schema takes it (`$defs.rama`): without spaces, up to 120 characters. */
+const BRANCH = /^\S{1,120}$/;
+const BRANCH_PROBLEM = 'La rama se escribe sin espacios, como master o development.';
 const MAX_DESCRIPTION = 2000;
 /** The IDX note's title is «Índice <name>», and a title has up to 120 characters (MAX_PROJECT_NAME in src/service/projects.ts). */
 export const MAX_PROJECT_NAME = 113;
@@ -52,7 +55,7 @@ export function slugify(text) {
 
 /** @returns {ProjectValues} */
 export function projectValues() {
-  return { codigo: '', nombre: '', descripcion: '', slug: '', tecnologias: '', repositorios: '', familia: '' };
+  return { codigo: '', nombre: '', descripcion: '', slug: '', tecnologias: '', repositorios: '', rama_principal: '', familia: '' };
 }
 
 /**
@@ -78,6 +81,8 @@ export function validateProject(values) {
   if (repositories.length > MAX_REPOSITORIES || repositories.some((item) => item.length > 300 || /\s/.test(item))) {
     errors.repositorios = `Hasta ${MAX_REPOSITORIES} direcciones, una por línea y sin espacios.`;
   }
+  const branch = values.rama_principal.trim();
+  if (branch && !BRANCH.test(branch)) errors.rama_principal = BRANCH_PROBLEM;
   return errors;
 }
 
@@ -85,6 +90,7 @@ export function validateProject(values) {
 export function toNewProject(values) {
   const slug = values.slug.trim();
   const family = values.familia.trim();
+  const branch = values.rama_principal.trim();
   return {
     codigo: values.codigo.trim().toUpperCase(),
     nombre: values.nombre.trim(),
@@ -92,23 +98,25 @@ export function toNewProject(values) {
     ...(slug ? { slug } : {}),
     tecnologias: lines(values.tecnologias),
     repositorios: lines(values.repositorios),
+    ...(branch ? { rama_principal: branch } : {}),
     ...(family ? { familia: family } : {}),
   };
 }
 
 /** @returns {ModuleValues} */
 export function moduleValues() {
-  return { codigo: '', titulo: '', descripcion: '' };
+  return { codigo: '', titulo: '', descripcion: '', repositorio: '', rama_principal: '' };
 }
 
 /**
  * What is wrong in the form of a new module, by field. The description is a section: the server counts it
- * in bytes, up to `maxBodyBytes`.
+ * in bytes, up to `maxBodyBytes`. The repository, if one is chosen, is one of the project's.
  * @param {ModuleValues} values
  * @param {number} [maxBodyBytes]
+ * @param {string[]} [repositories] The project's.
  * @returns {ModuleErrors}
  */
-export function validateModule(values, maxBodyBytes = DEFAULT_MAX_BODY_BYTES) {
+export function validateModule(values, maxBodyBytes = DEFAULT_MAX_BODY_BYTES, repositories = []) {
   /** @type {ModuleErrors} */
   const errors = {};
   if (!MODULE_CODE.test(values.codigo.trim().toUpperCase())) errors.codigo = 'Use de 2 a 8 letras sin tilde o números, como CXC.';
@@ -117,13 +125,23 @@ export function validateModule(values, maxBodyBytes = DEFAULT_MAX_BODY_BYTES) {
   if (new TextEncoder().encode(values.descripcion.trim()).length > maxBodyBytes) {
     errors.descripcion = `La descripción supera los ${Math.floor(maxBodyBytes / 1024)} KB que admite una sección: acórtela.`;
   }
+  if (values.repositorio && !repositories.includes(values.repositorio)) errors.repositorio = 'Elija uno de los repositorios del proyecto.';
+  const branch = values.rama_principal.trim();
+  if (branch && !BRANCH.test(branch)) errors.rama_principal = BRANCH_PROBLEM;
   return errors;
 }
 
 /** The body of `POST /projects/:codigo/modules`. @param {ModuleValues} values @returns {NewModuleBody} */
 export function toNewModule(values) {
   const description = values.descripcion.trim();
-  return { codigo: values.codigo.trim().toUpperCase(), titulo: values.titulo.trim(), ...(description ? { descripcion: description } : {}) };
+  const branch = values.rama_principal.trim();
+  return {
+    codigo: values.codigo.trim().toUpperCase(),
+    titulo: values.titulo.trim(),
+    ...(description ? { descripcion: description } : {}),
+    ...(values.repositorio ? { repositorio: values.repositorio } : {}),
+    ...(branch ? { rama_principal: branch } : {}),
+  };
 }
 
 /**

@@ -31,6 +31,7 @@ export function ProjectFacts({ overview }) {
           { label: 'Familia', value: fieldValue('familia', frontmatter['familia']) },
           { label: 'Tecnologías', value: fieldValue('tecnologias', frontmatter['tecnologias']) },
           { label: 'Repositorios', value: list(frontmatter['repositorios']) },
+          { label: 'Rama principal', value: fieldValue('rama_principal', frontmatter['rama_principal']) },
           { label: 'Responsables', value: fieldValue('responsables', frontmatter['responsables']) },
           { label: 'Por verificar', value: String(overview.pendientes_de_verificacion) },
         ]}

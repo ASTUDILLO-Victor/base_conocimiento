@@ -182,7 +182,11 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
         project: String(req.params['codigo']),
         tipo: 'modulo',
         titulo: body.titulo,
-        campos: { codigo_modulo: body.codigo },
+        campos: {
+          codigo_modulo: body.codigo,
+          ...(body.repositorio ? { repositorio: body.repositorio } : {}),
+          ...(body.rama_principal ? { rama_principal: body.rama_principal } : {}),
+        },
         ...(body.descripcion ? { secciones: { Descripción: body.descripcion } } : {}),
       });
     }, 201),

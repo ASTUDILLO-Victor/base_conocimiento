@@ -14,7 +14,7 @@ import { Field } from '../molecules/Field.js';
  * @typedef {import('../../core/projects.js').ProjectErrors} ProjectErrors
  */
 
-const ORDER = /** @type {const} */ (['codigo', 'nombre', 'descripcion', 'slug', 'tecnologias', 'repositorios', 'familia']);
+const ORDER = /** @type {const} */ (['codigo', 'nombre', 'descripcion', 'slug', 'tecnologias', 'repositorios', 'rama_principal', 'familia']);
 /** @type {Record<string, string>} */
 const NO_ERRORS = {};
 
@@ -126,6 +126,22 @@ export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_E
         code
         invalid=${Boolean(errors.repositorios)}
         describedBy=${describedBy('repositorios', true)}
+      />
+    <//>
+    <${Field}
+      id="proyecto-rama_principal"
+      label="Rama principal (opcional)"
+      hint="Donde se integra el código, como master o development; sin espacios. Un módulo puede tener la suya."
+      error=${errors.rama_principal}
+    >
+      <${Input}
+        id="proyecto-rama_principal"
+        value=${values.rama_principal}
+        onInput=${onInput('rama_principal')}
+        maxLength=${120}
+        autocomplete="off"
+        invalid=${Boolean(errors.rama_principal)}
+        describedBy=${describedBy('rama_principal', true)}
       />
     <//>
     <${Field} id="proyecto-familia" label="Familia (opcional)" hint="Agrupa proyectos emparentados, como murano." error=${errors.familia}>

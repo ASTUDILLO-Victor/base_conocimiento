@@ -1290,7 +1290,15 @@ interface ProjectValues {
   slug: string;
   tecnologias: string;
   repositorios: string;
+  rama_principal: string;
   familia: string;
+}
+interface ModuleValues {
+  codigo: string;
+  titulo: string;
+  descripcion: string;
+  repositorio: string;
+  rama_principal: string;
 }
 interface ProjectsModule {
   PROJECT_CODE: RegExp;
@@ -1299,9 +1307,9 @@ interface ProjectsModule {
   projectValues(): ProjectValues;
   validateProject(values: ProjectValues): Record<string, string>;
   toNewProject(values: ProjectValues): Record<string, unknown>;
-  moduleValues(): { codigo: string; titulo: string; descripcion: string };
-  validateModule(values: { codigo: string; titulo: string; descripcion: string }): Record<string, string>;
-  toNewModule(values: { codigo: string; titulo: string; descripcion: string }): Record<string, unknown>;
+  moduleValues(): ModuleValues;
+  validateModule(values: ModuleValues, maxBodyBytes?: number, repositories?: string[]): Record<string, string>;
+  toNewModule(values: ModuleValues): Record<string, unknown>;
 }
 
 test('el formulario de proyectos aplica las reglas del servidor, y lo que envía lo acepta la API', async () => {
@@ -1322,8 +1330,10 @@ test('el formulario de proyectos aplica las reglas del servidor, y lo que envía
     descripcion: 'CRM de Murano para clientes.',
     tecnologias: 'Node 24\n\n  Angular 20 ',
     repositorios: 'https://gitlab.test/crm.git\n',
+    rama_principal: ' develop ',
   };
   assert.deepEqual(projects.validateProject(values), {});
+  assert.ok(projects.validateProject({ ...values, rama_principal: 'rama con espacios' }).rama_principal, 'la rama va sin espacios');
   assert.ok(projects.validateProject({ ...values, slug: 'Con Espacios' }).slug, 'la carpeta es un slug');
   assert.ok(projects.validateProject({ ...values, descripcion: 'Corta' }).descripcion, 'el esquema pide al menos 10 caracteres');
   assert.ok(projects.validateProject({ ...values, repositorios: 'https://a b' }).repositorios, 'una dirección no tiene espacios');
@@ -1334,19 +1344,45 @@ test('el formulario de proyectos aplica las reglas del servidor, y lo que envía
     descripcion: 'CRM de Murano para clientes.',
     tecnologias: ['Node 24', 'Angular 20'],
     repositorios: ['https://gitlab.test/crm.git'],
+    rama_principal: 'develop',
   });
   const created = await callApi('POST', '/projects', body);
   assert.equal(created.status, 201, JSON.stringify(created.body));
   assert.equal((await callApi('POST', '/projects', body)).status, 409, 'el mismo código otra vez');
   const project = (await callApi('GET', '/projects/CRM')).body.data as { ficha: { frontmatter: Record<string, unknown> } };
-  assert.deepEqual(project.ficha.frontmatter['tecnologias'], ['Node 24', 'Angular 20']);
+  assert.deepEqual([project.ficha.frontmatter['tecnologias'], project.ficha.frontmatter['rama_principal']], [['Node 24', 'Angular 20'], 'develop']);
 
-  assert.deepEqual(Object.keys(projects.validateModule({ codigo: 'c', titulo: 'ab', descripcion: '' })).sort(), ['codigo', 'titulo']);
-  const module = projects.toNewModule({ codigo: 'cli', titulo: ' Clientes ', descripcion: '' });
-  assert.deepEqual(module, { codigo: 'CLI', titulo: 'Clientes' }, 'sin descripción, no se envía');
+  const blank = projects.moduleValues();
+  assert.deepEqual(Object.keys(projects.validateModule({ ...blank, codigo: 'c', titulo: 'ab' })).sort(), ['codigo', 'titulo']);
+  const module = projects.toNewModule({ ...blank, codigo: 'cli', titulo: ' Clientes ' });
+  assert.deepEqual(module, { codigo: 'CLI', titulo: 'Clientes' }, 'sin descripción, repositorio ni rama, no se envían');
   const createdModule = await callApi('POST', '/projects/CRM/modules', module);
   assert.equal(createdModule.status, 201, JSON.stringify(createdModule.body));
   assert.equal((createdModule.body.data as { id: string }).id, 'MOD-CRM-CLI');
+
+  // The repository of a module is one of its project's; the panel offers only those, and the server checks it.
+  const crm = ['https://gitlab.test/crm.git'];
+  const located = { ...blank, codigo: 'VEN', titulo: 'Ventas', repositorio: crm[0]!, rama_principal: ' main ' };
+  assert.deepEqual(projects.validateModule(located, undefined, crm), {});
+  assert.deepEqual(
+    Object.keys(projects.validateModule({ ...located, repositorio: 'https://gitlab.test/otro.git', rama_principal: 'a b' }, undefined, crm)).sort(),
+    ['rama_principal', 'repositorio'],
+  );
+  const locatedBody = projects.toNewModule(located);
+  assert.deepEqual([locatedBody['repositorio'], locatedBody['rama_principal']], [crm[0], 'main']);
+  assert.equal((await callApi('POST', '/projects/CRM/modules', locatedBody)).status, 201);
+  const listed = (await callApi('GET', '/projects/CRM/modules')).body.data as Array<{ id: string; repositorio?: string; rama_principal?: string }>;
+  assert.deepEqual(
+    listed.filter((row) => row.id === 'MOD-CRM-VEN').map((row) => [row.repositorio, row.rama_principal]),
+    [[crm[0], 'main']],
+  );
+  const foreign = await callApi('POST', '/projects/CRM/modules', {
+    ...locatedBody,
+    codigo: 'COB',
+    titulo: 'Cobros',
+    repositorio: 'https://gitlab.test/otro.git',
+  });
+  assert.equal(foreign.status, 404, 'un repositorio que ninguna ficha declara');
   const again = await callApi('POST', '/projects/CRM/modules', { ...module, titulo: 'Clientes y prospectos' });
   assert.equal(again.status, 409);
   assert.deepEqual(
@@ -1398,12 +1434,13 @@ test('un proyecto que el servidor rechaza por su carpeta o su nombre lo marca en
   const fields = fieldErrors(new ApiError(409, 'POSSIBLE_DUPLICATE', 'carpeta', sameFolder.body.error?.details));
   assert.deepEqual(Object.keys(fields), ['slug'], 'la carpeta repetida cae en el campo «Carpeta»');
 
+  const blank = projects.moduleValues();
   assert.deepEqual(
-    projects.validateModule({ codigo: 'CLI', titulo: 'Clientes', descripcion: 'á'.repeat(150_000) }, 200 * 1024).descripcion !== undefined,
+    projects.validateModule({ ...blank, codigo: 'CLI', titulo: 'Clientes', descripcion: 'á'.repeat(150_000) }, 200 * 1024).descripcion !== undefined,
     true,
     '150 000 «á» son 300 000 bytes',
   );
-  assert.deepEqual(projects.validateModule({ codigo: 'CLI', titulo: 'Clientes', descripcion: 'a'.repeat(150_000) }, 200 * 1024), {});
+  assert.deepEqual(projects.validateModule({ ...blank, codigo: 'CLI', titulo: 'Clientes', descripcion: 'a'.repeat(150_000) }, 200 * 1024), {});
 
   const { explainFor } = await webModule<{
     explainFor(

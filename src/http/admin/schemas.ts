@@ -62,6 +62,7 @@ export const projectBody = z.object({
   slug: z.string().max(60).optional(),
   tecnologias: z.array(z.string().max(60)).max(30).default([]),
   repositorios: z.array(z.string().max(300)).max(MAX_REPOSITORIES).default([]),
+  rama_principal: z.string().max(120).optional(),
   familia: z.string().max(60).optional(),
 });
 
@@ -69,6 +70,9 @@ export const moduleBody = z.object({
   codigo: z.string().min(2).max(8),
   titulo: z.string().min(3).max(120),
   descripcion: sectionContent.optional(),
+  /** In a project of several repositories, the one the module's code lives in: one of the project's (ADR-022). */
+  repositorio: z.string().max(300).optional(),
+  rama_principal: z.string().max(120).optional(),
 });
 
 // ---------------------------------------------------------------- documents (the file goes in the body, the rest in the query)

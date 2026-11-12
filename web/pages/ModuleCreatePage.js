@@ -17,6 +17,7 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {import('../core/projects.js').ModuleValues} ModuleValues
  * @typedef {import('../hooks/useSubmit.js').Failure} Failure
  * @typedef {import('../core/types.js').PanelConfig} PanelConfig
+ * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
  */
 
 /**
@@ -46,6 +47,9 @@ export function ModuleCreatePage({ params }) {
   const known = PROJECT_CODE.test(project);
   /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
   const config = useApi(known ? '/config' : null);
+  /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
+  const projects = useApi(known ? '/projects' : null);
+  const repositories = projects.data?.find((summary) => summary.codigo === project)?.repositorios ?? [];
   const create = useSubmit(async (/** @type {ModuleValues} */ values) => {
     const from = currentPath();
     const result = /** @type {{ id: string, commit: string }} */ (await api.post(`/projects/${project}/modules`, toNewModule(values)));
@@ -68,6 +72,7 @@ export function ModuleCreatePage({ params }) {
       fieldErrors=${create.failure?.fields}
       similar=${create.failure?.similar}
       maxBodyBytes=${config.data?.limites.maxBodyBytes}
+      repositories=${repositories}
       onSubmit=${create.submit}
       onCancel=${() => navigate(`/proyectos/${project}`)}
     />

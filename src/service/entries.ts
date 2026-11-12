@@ -457,9 +457,10 @@ export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInp
   const project = projectOrThrow(ctx, actor, input.project);
   const fields = { ...(input.campos ?? {}) };
   // The repository comes as a parameter from an agent, or among the fields from the panel; either way it must be one of the project's.
-  const repository = input.repositorio ?? (typeof fields['repositorio'] === 'string' ? fields['repositorio'] : undefined);
+  const fieldRepository = typeof fields['repositorio'] === 'string' ? fields['repositorio'] : undefined;
+  const repository = input.repositorio ?? fieldRepository;
   delete fields['repositorio'];
-  if (repository !== undefined) assertRepositoryOf(ctx, actor, project, repository);
+  for (const given of new Set([input.repositorio, fieldRepository])) if (given !== undefined) assertRepositoryOf(ctx, actor, project, given);
   const code = project.projectCode!;
   const projectSlug = projectSlugOf(project);
   const title = input.titulo.trim();
@@ -540,6 +541,8 @@ export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInp
     if (repository !== undefined) frontmatter['repositorio'] = shownRepoUrl(repository);
     if (isResolvedChange(frontmatter)) frontmatter['fecha_resolucion'] ??= today(ctx);
   }
+  // A module keeps the repository its code lives in only when it is declared as such, never the one the writer works in (ADR-022).
+  if (input.tipo === 'modulo' && fieldRepository !== undefined) frontmatter['repositorio'] = shownRepoUrl(fieldRepository);
   if (input.tipo === 'opcion-nueva') {
     const option = String(fields['opcion'] ?? '');
     if (!option) throw new KbError('INVALID_ARGUMENT', 'Una opción nueva requiere campos.opcion (OPC-…)');

@@ -247,6 +247,7 @@ diseño de Viamatica, en tema claro u oscuro según el sistema operativo. Cada p
 | Respaldo (cifrado si existe `KB_RESPALDO_CLAVE`; a diario, por tarea programada) | `node src/cli/kb.ts respaldo D:\respaldos --conservar 30 --config C:\kb\config` |
 | Restaurar un respaldo en carpetas nuevas y compararlo con su manifiesto (simulacro mensual) | `node src/cli/kb.ts restaurar D:\respaldos\kb-respaldo-20261105-1300 --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config` |
 | Crear un módulo | `node src/cli/kb.ts modulo crear --config C:\kb\config --proyecto ERP --codigo AFI --titulo "Activos Fijos"` |
+| Crear un módulo en un proyecto de varios repositorios, con el repositorio de su código (uno de los del proyecto) y su rama principal | `node src/cli/kb.ts modulo crear --config C:\kb\config --proyecto MV3 --codigo FIN --titulo Financiero --repositorio https://gitlab.viamatica.com/murano1/muranov3-ia/backend/financiero.git --rama vastudillo` |
 | Agregar un documento | `node src/cli/kb.ts doc registrar "C:\docs\Plan de pruebas.xlsx" --config C:\kb\config --proyecto ERP --modulo AFI` |
 | Versión nueva de un documento | `node src/cli/kb.ts doc actualizar DOC-ERP-20261028-7K3Q "C:\docs\Plan de pruebas v2.xlsx" --config C:\kb\config --notas "Agrega casos de baja"` |
 

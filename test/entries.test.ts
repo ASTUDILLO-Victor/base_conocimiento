@@ -593,10 +593,24 @@ test('en un proyecto de varios repositorios, get_project por la URL de uno trae 
   const module = (titulo: string, codigo: string) => fx.service.create(dev, { project: 'MV3', tipo: 'modulo', titulo, campos: { codigo_modulo: codigo } });
   const set = async (id: string, campo: string, valor: string) =>
     fx.service.update(dev, { id, expected_version: await versionOf(id), operaciones: [{ op: 'set_field', campo, valor }] });
-  const fin = await module('Financiero', 'FIN');
+  // A module keeps the repository declared among its fields (the panel, the CLI); the remote an agent works in is only checked.
+  const fin = await fx.service.create(dev, { project: 'MV3', tipo: 'modulo', titulo: 'Financiero', campos: { codigo_modulo: 'FIN', repositorio: finance } });
   const vts = await module('Ventas', 'VTS');
-  const plat = await module('Plataforma', 'PLAT');
-  await set(fin.id, 'repositorio', finance);
+  const plat = await fx.service.create(dev, { project: 'MV3', repositorio: sales, tipo: 'modulo', titulo: 'Plataforma', campos: { codigo_modulo: 'PLAT' } });
+  assert.equal((await fx.service.get(dev, { id: plat.id })).frontmatter['repositorio'], undefined);
+  for (const remote of [undefined, sales]) {
+    await assert.rejects(
+      fx.service.create(dev, {
+        project: 'MV3',
+        repositorio: remote,
+        tipo: 'modulo',
+        titulo: 'Nómina',
+        campos: { codigo_modulo: 'NOM', repositorio: ERP_REPO },
+      }),
+      { code: 'WRONG_PROJECT', message: /es del proyecto ERP, no de MV3/ },
+      'el declarado se comprueba también cuando el agente pasa su remoto',
+    );
+  }
   await set(vts.id, 'repositorio', sales);
   await set(vts.id, 'rama_principal', 'develop');
 

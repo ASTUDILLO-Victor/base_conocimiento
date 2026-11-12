@@ -18,6 +18,8 @@ export interface ProjectInput {
   descripcion: string;
   tecnologias: string[];
   repositorios: string[];
+  /** The branch the project integrates into (master, development…), where a resolved change's commits should end up. */
+  rama_principal?: string;
   familia?: string;
   secciones?: Record<string, string>;
 }
@@ -85,6 +87,7 @@ export function createProject(ctx: ServiceContext, actor: Actor, input: ProjectI
       descripcion: input.descripcion,
       tecnologias: input.tecnologias,
       repositorios: input.repositorios,
+      ...(input.rama_principal ? { rama_principal: input.rama_principal } : {}),
       estado_proyecto: 'activo',
       responsables: [],
     };

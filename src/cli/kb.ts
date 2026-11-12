@@ -28,11 +28,13 @@ Uso:
   kb init --vault <carpeta> [--config <carpeta>]      crea el vault y la configuración
   kb proyecto crear --codigo ERP --nombre <nombre> --descripcion <texto>
                     [--slug <slug>] [--tecnologias a,b] [--repos url1,url2] [--familia <f>]
+                    [--rama <rama principal>]
   kb usuarios crear <usuario> --nombre <n> --email <e> --rol <lector|contribuidor|revisor|admin>
                     --proyectos <ERP,ASM|*> [--dias 180]   vigencia del token: de 1 a 365 días
   kb usuarios renovar <usuario> [--dias 180]          token nuevo; el anterior deja de funcionar
   kb usuarios listar | kb usuarios revocar <usuario>
   kb modulo crear --proyecto ERP --codigo AFI --titulo <título> [--descripcion <texto>]
+                  [--repositorio <url, una de las del proyecto>] [--rama <rama principal>]
   kb doc registrar <archivo> --proyecto ERP [--modulo AFI|MOD-ERP-AFI] [--titulo <t>]
                    [--resumen <texto>] [--version 1] [--fecha AAAA-MM-DD]
                                                      agrega un documento (Word, Excel, PowerPoint, PDF…)
@@ -122,6 +124,8 @@ async function main(): Promise<number> {
       tecnologias: { type: 'string' },
       repos: { type: 'string' },
       familia: { type: 'string' },
+      rama: { type: 'string' },
+      repositorio: { type: 'string' },
       email: { type: 'string' },
       rol: { type: 'string' },
       proyectos: { type: 'string' },
@@ -209,6 +213,7 @@ async function main(): Promise<number> {
       descripcion: values.descripcion ?? '',
       tecnologias: list(values.tecnologias),
       repositorios: list(values.repos),
+      rama_principal: values.rama,
       familia: values.familia,
     });
     console.log(`Proyecto ${result.id} creado en ${result.ruta}`);
@@ -222,7 +227,11 @@ async function main(): Promise<number> {
       project: values.proyecto,
       tipo: 'modulo',
       titulo: values.titulo,
-      campos: { codigo_modulo: values.codigo },
+      campos: {
+        codigo_modulo: values.codigo,
+        ...(values.repositorio ? { repositorio: values.repositorio } : {}),
+        ...(values.rama ? { rama_principal: values.rama } : {}),
+      },
       ...(values.descripcion ? { secciones: { Descripción: values.descripcion } } : {}),
       origen: 'humano',
     });

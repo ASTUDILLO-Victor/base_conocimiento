@@ -125,18 +125,41 @@ test('sin administradores solo se crea el primero, que se registra a sí mismo; 
 });
 
 test('proyecto crear y modulo crear firman como el administrador que ejecuta el comando', async () => {
-  const project = await kb(['proyecto', 'crear', '--codigo', 'ERP', '--nombre', 'muranov2_erp', '--descripcion', 'ERP Murano V2 en PHP'], JEFA);
+  const repository = 'https://gitlab.test/erp/muranov2_erp.git';
+  const project = await kb(
+    ['proyecto', 'crear', '--codigo', 'ERP', '--nombre', 'muranov2_erp', '--descripcion', 'ERP Murano V2 en PHP', '--repos', repository, '--rama', 'master'],
+    JEFA,
+  );
   assert.equal(project.code, 0, project.stderr);
-  assert.match(await createdNote(project), /^creado_por: "\[\[USR-jefa\]\]"$/m);
+  const card = await createdNote(project);
+  assert.match(card, /^creado_por: "\[\[USR-jefa\]\]"$/m);
+  assert.match(card, /^rama_principal: master$/m);
 
   const module = await kb(
-    ['modulo', 'crear', '--proyecto', 'ERP', '--codigo', 'CXC', '--titulo', 'Cuentas por Cobrar', '--descripcion', 'Cartera de clientes'],
+    [
+      'modulo',
+      'crear',
+      '--proyecto',
+      'ERP',
+      '--codigo',
+      'CXC',
+      '--titulo',
+      'Cuentas por Cobrar',
+      '--descripcion',
+      'Cartera de clientes',
+      '--repositorio',
+      repository,
+      '--rama',
+      'develop',
+    ],
     JEFA,
   );
   assert.equal(module.code, 0, module.stderr);
   const note = await createdNote(module);
   assert.match(note, /^creado_por: "\[\[USR-jefa\]\]"$/m);
   assert.match(note, /^origen: humano$/m);
+  assert.match(note, new RegExp(`^repositorio: ${repository}$`, 'm'));
+  assert.match(note, /^rama_principal: develop$/m);
   assert.equal(
     await git('log', '-1', '--format=%an <%ae>|%(trailers:key=KB-Actor,valueonly,separator=)|%(trailers:key=KB-Client,valueonly,separator=)'),
     'Jefa de Sistemas <jefa@test.local>|jefa|cli',
