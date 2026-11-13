@@ -103,6 +103,13 @@ test('sin auth.database las cuentas siguen en usuarios.json; con ella, el puerto
 
   await configWith({ vaultDir: path.join(dir, 'vault'), auth: { database: { host: 'bd', port: 3307, database: 'kb_otra', user: 'kb_app', tls: true } } });
   assert.deepEqual((await loadConfig(dir)).auth.database, { host: 'bd', port: 3307, database: 'kb_otra', user: 'kb_app', tls: true });
+
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { passwordMinLength: 16 } });
+  assert.deepEqual((await loadConfig(dir)).auth, { passwordMinLength: 16 });
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { passwordMinLength: 8 } });
+  await assert.rejects(loadConfig(dir), /auth\.passwordMinLength: debe ser un entero mayor que 11/, 'menos de 12 no se acepta');
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { passwordMinLength: 65 } });
+  await assert.rejects(loadConfig(dir), /auth\.passwordMinLength: debe ser un entero hasta 64/);
 });
 
 test('una contraseña escrita en el archivo detiene la carga diciendo que va en KB_DB_PASSWORD; sin servidor o usuario, también', async () => {

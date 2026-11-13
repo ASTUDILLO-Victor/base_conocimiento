@@ -11,7 +11,15 @@ export type KbErrorCode =
   | 'SENSITIVE_CHANGE'
   | 'TOO_LARGE'
   | 'WRITE_FAILED'
-  | 'VAULT_NOT_INITIALIZED';
+  | 'VAULT_NOT_INITIALIZED'
+  /** User and password do not match, or the account has none (ADR-023): the same answer either way (S6). */
+  | 'INVALID_CREDENTIALS'
+  /** Too many failed sign-ins of that name or from that address; `details` says until when. */
+  | 'ACCOUNT_LOCKED'
+  /** Too many passwords being checked at once: try again in a few seconds. */
+  | 'BUSY'
+  /** Passwords exist only with the accounts in the database ("auth.database"). */
+  | 'NOT_CONFIGURED';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

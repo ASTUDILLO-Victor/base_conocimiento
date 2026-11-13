@@ -1,5 +1,6 @@
 import type { Actor } from '../access/roles.ts';
 import type { NewUser, UserPatch } from '../access/users.ts';
+import * as accounts from './accounts.ts';
 import * as auditTrail from './audit-trail.ts';
 import { createContext, now, type ServiceContext, type ServiceDeps } from './context.ts';
 import * as documents from './documents.ts';
@@ -236,5 +237,35 @@ export class KnowledgeService {
 
   repairIdentity(actor: Actor, from: string, to: string) {
     return users.repairIdentity(this.ctx, actor, from, to);
+  }
+
+  // ---------------------------------------------------------------- passwords and panel sessions (ADR-023)
+
+  signIn(input: accounts.SignInInput) {
+    return accounts.signIn(this.ctx, input);
+  }
+
+  panelSession(token: string) {
+    return accounts.panelSession(this.ctx, token);
+  }
+
+  signOut(actor: Actor, token: string) {
+    return accounts.signOut(this.ctx, actor, token);
+  }
+
+  changePassword(actor: Actor, change: accounts.PasswordChange) {
+    return accounts.changePassword(this.ctx, actor, change);
+  }
+
+  setTemporaryPassword(actor: Actor, user: string, address: string) {
+    return accounts.setTemporaryPassword(this.ctx, actor, user, address);
+  }
+
+  accountStatus(actor: Actor, user: string) {
+    return accounts.accountStatus(this.ctx, actor, user);
+  }
+
+  unlockUser(actor: Actor, user: string, address: string) {
+    return accounts.unlockUser(this.ctx, actor, user, address);
   }
 }

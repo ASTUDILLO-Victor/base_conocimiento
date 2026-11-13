@@ -172,7 +172,7 @@ test('si un correo ya es de otro usuario de la base, la migración no deja a nad
   }
 });
 
-test('la CLI migra y después trabaja con la base, y cada comando termina: la conexión se cierra', { skip: WITHOUT_MYSQL, timeout: 120_000 }, async () => {
+test('la CLI migra y después trabaja con la base, y cada comando termina: la conexión se cierra', { skip: WITHOUT_MYSQL, timeout: 300_000 }, async () => {
   const kb = (args: string[], extra: Record<string, string> = {}) => {
     const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^KB_/i.test(name)));
     return new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
@@ -187,6 +187,9 @@ test('la CLI migra y después trabaja con la base, y cada comando termina: la co
   assert.equal((await kb(['init', '--vault', path.join(root, 'vault')])).code, 0);
   const created = await kb(['usuarios', 'crear', 'vastudillo', '--rol', 'admin', '--nombre', 'Victor', '--email', 'v@viamatica.test', '--proyectos', '*']);
   assert.equal(created.code, 0, created.stderr);
+  const withoutDatabase = await kb(['usuarios', 'contrasena', 'vastudillo']);
+  assert.notEqual(withoutDatabase.code, 0);
+  assert.match(withoutDatabase.stderr, /\[NOT_CONFIGURED\] Las contraseñas existen solo con las cuentas en la base de datos/);
   const configFile = path.join(configDir, 'kb.config.json');
   const config = JSON.parse(await readFile(configFile, 'utf8')) as Record<string, unknown>;
   await writeFile(configFile, JSON.stringify({ ...config, auth: { database: testDatabase().config } }));
@@ -210,10 +213,22 @@ test('la CLI migra y después trabaja con la base, y cada comando termina: la co
   assert.match(listed.stdout, /jagurto/);
   assert.ok(!(await exists(path.join(configDir, 'usuarios.json'))), 'el usuario nuevo vive en la base, no en un usuarios.json nuevo');
 
+  const temporary = await kb(['usuarios', 'contrasena', 'jagurto']);
+  assert.equal(temporary.code, 0, temporary.stderr);
+  assert.match(temporary.stdout, /Contraseña temporal de jagurto \(se muestra UNA sola vez.*\):\n\n[a-km-zA-HJ-NP-Z2-9]{4}(-[a-km-zA-HJ-NP-Z2-9]{4}){3}\n/);
+  const unlocked = await kb(['usuarios', 'desbloquear', 'jagurto']);
+  assert.equal(unlocked.code, 0, unlocked.stderr);
+  assert.match(unlocked.stdout, /Cuenta de jagurto desbloqueada/);
+  const nobody = await kb(['usuarios', 'desbloquear', 'nadie']);
+  assert.match(nobody.stderr, /\[NOT_FOUND\] No hay un usuario activo nadie/);
+
   const withoutPassword = await kb(['usuarios', 'listar'], { KB_DB_PASSWORD: '' });
   assert.notEqual(withoutPassword.code, 0);
   assert.match(withoutPassword.stderr, /falta la variable KB_DB_PASSWORD/);
 
   const audit = await readFile(path.join(configDir, 'auditoria', `${new Date().toISOString().slice(0, 7)}.jsonl`), 'utf8');
   assert.match(audit, /"tool":"migrar_usuarios","ids":\["USR-vastudillo"\]/);
+  assert.match(audit, /"user":"vastudillo".*"tool":"fijar_contrasena_temporal","ids":\["USR-jagurto"\],"result":"ok"/);
+  assert.match(audit, /"tool":"desbloquear_usuario","ids":\["USR-jagurto"\],"result":"ok"/);
+  assert.ok(!audit.includes(temporary.stdout.trim().split('\n').at(-1)!), 'la contraseña temporal no se audita');
 });

@@ -12,7 +12,8 @@ import type { GitProblem } from '../vault/git.ts';
 import { relativePathIssues } from '../vault/paths.ts';
 import { toEntry, type LoadProblem } from '../vault/repository.ts';
 import { KbError, type Suggestion } from './errors.ts';
-import type { AuditPort, GitPort, IndexPort, UserPort, VaultPort } from './ports.ts';
+import { PasswordHasher } from '../access/passwords.ts';
+import type { AccountPort, AuditPort, GitPort, IndexPort, UserPort, VaultPort } from './ports.ts';
 import { RejectedTokens } from './rejected-tokens.ts';
 import { currentRequestId } from './request-context.ts';
 
@@ -23,6 +24,10 @@ export interface ServiceDeps {
   index: IndexPort;
   audit: AuditPort;
   users: UserPort;
+  /** Passwords and panel sessions; absent with `usuarios.json`. */
+  accounts?: AccountPort;
+  /** Checks passwords; a test passes cheaper parameters. */
+  passwords?: PasswordHasher;
   now?: () => Date;
 }
 
@@ -75,17 +80,28 @@ export class Inflight {
   }
 }
 
-/** Shared by every use case: the adapters, the write lock, the operations in flight, the rejected tokens and the served state. */
+/**
+ * Shared by every use case: the adapters, the write lock, the operations in flight, the rejected tokens,
+ * the password checks (one limit for the whole process) and the served state.
+ */
 export interface ServiceContext {
   readonly deps: ServiceDeps;
   readonly mutex: Mutex;
   readonly inflight: Inflight;
   readonly rejected: RejectedTokens;
+  readonly passwords: PasswordHasher;
   readonly state: ServiceState;
 }
 
 export function createContext(deps: ServiceDeps): ServiceContext {
-  return { deps, mutex: new Mutex(), inflight: new Inflight(), rejected: new RejectedTokens(), state: { head: '', problems: [] } };
+  return {
+    deps,
+    mutex: new Mutex(),
+    inflight: new Inflight(),
+    rejected: new RejectedTokens(),
+    passwords: deps.passwords ?? new PasswordHasher(),
+    state: { head: '', problems: [] },
+  };
 }
 
 export function now(ctx: ServiceContext): Date {

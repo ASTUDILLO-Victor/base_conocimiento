@@ -2,6 +2,7 @@ import { access, rename } from 'node:fs/promises';
 import path from 'node:path';
 import type { DatabaseConfig, KbConfig } from '../config.ts';
 import { DATABASE_PASSWORD_VARIABLE, type Database, openDatabase } from './db.ts';
+import { MysqlAccounts } from './mysql-accounts.ts';
 import { MysqlUserBackend } from './mysql-users.ts';
 import { checkSchema } from './schema.ts';
 import { FileUserBackend, readRecords, type UserRecord, UserStore, UserStoreError } from './users.ts';
@@ -49,7 +50,16 @@ export async function openUserStore(config: KbConfig, env: NodeJS.ProcessEnv = p
     await users.close();
     throw error;
   }
+  ACCOUNTS.set(users, new MysqlAccounts(db));
   return users;
+}
+
+/** The passwords and panel sessions of each store opened on the database, over its same connection. */
+const ACCOUNTS = new WeakMap<UserStore, MysqlAccounts>();
+
+/** The passwords and panel sessions next to the users of `users`; none when they live in `usuarios.json`. */
+export function accountsOf(users: UserStore): MysqlAccounts | undefined {
+  return ACCOUNTS.get(users);
 }
 
 /**

@@ -39,8 +39,11 @@ export interface KbConfig {
    * on loopback unless there is TLS.
    */
   admin: { enabled: boolean; host: string; port: number };
-  /** Accounts (ADR-023): without `database`, users and their tokens stay in `usuarios.json`. */
-  auth: { database?: DatabaseConfig };
+  /**
+   * Accounts (ADR-023): without `database`, users and their tokens stay in `usuarios.json` and there are
+   * no passwords. `passwordMinLength`: 12 when absent.
+   */
+  auth: { database?: DatabaseConfig; passwordMinLength?: number };
 }
 
 /** The MySQL database the accounts live in (`docs/sql/kb_usuarios-v1.sql`); its password is only in `KB_DB_PASSWORD`. */
@@ -109,6 +112,7 @@ const fileSchema = z.strictObject({
   auth: z
     .strictObject({
       database: z.strictObject({ host: text, port: port.optional(), database: text.optional(), user: text, tls: z.boolean().optional() }).optional(),
+      passwordMinLength: z.number().int().min(12).max(64).optional(),
     })
     .optional(),
 });
@@ -213,7 +217,10 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     limits: { ...DEFAULTS.limits, ...settings.limits },
     manualAuthor: { ...DEFAULTS.manualAuthor, ...settings.manualAuthor },
     admin: { ...DEFAULTS.admin, ...settings.admin },
-    auth: auth?.database ? { database: { ...DATABASE_DEFAULTS, ...auth.database } } : {},
+    auth: {
+      ...(auth?.database ? { database: { ...DATABASE_DEFAULTS, ...auth.database } } : {}),
+      ...(auth?.passwordMinLength ? { passwordMinLength: auth.passwordMinLength } : {}),
+    },
     ...(tls ? { tls: { certFile: path.resolve(resolvedConfigDir, tls.certFile), keyFile: path.resolve(resolvedConfigDir, tls.keyFile) } } : {}),
     port: parsePort(process.env['KB_PORT'], settings.port),
     vaultDir,

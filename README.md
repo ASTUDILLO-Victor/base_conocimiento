@@ -284,6 +284,8 @@ diseño de Viamatica, en tema claro u oscuro según el sistema operativo. Cada p
 | Listar usuarios | `node src/cli/kb.ts usuarios listar --config C:\kb\config` |
 | Revocar un token | `node src/cli/kb.ts usuarios revocar <usuario> --config C:\kb\config` |
 | Renovar un token (el anterior deja de funcionar) | `node src/cli/kb.ts usuarios renovar <usuario> --config C:\kb\config --dias 180` |
+| Dar una contraseña temporal para el panel (con las cuentas en MySQL; se muestra una vez, el usuario la cambia al entrar, y desbloquea la cuenta) | `node src/cli/kb.ts usuarios contrasena <usuario> --config C:\kb\config` |
+| Desbloquear una cuenta bloqueada por intentos fallidos | `node src/cli/kb.ts usuarios desbloquear <usuario> --config C:\kb\config` |
 | Pasar los usuarios a la base MySQL (una vez, con `auth.database` puesta) | `node src/cli/kb.ts usuarios migrar --config C:\kb\config` (ver [Cuentas en MySQL](#cuentas-en-mysql)) |
 | Acreditar a un usuario lo firmado con un nombre que nunca fue usuario (una sola vez, por ejemplo `administrador`) | `node src/cli/kb.ts reparar identidad --de administrador --a <usuario> --config C:\kb\config` |
 | Auditar el vault | `node src/cli/kb.ts validar --config C:\kb\config` (código 1 si hay problemas) |

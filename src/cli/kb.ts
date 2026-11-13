@@ -4,7 +4,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { AuditLog } from '../access/audit.ts';
 import { isRole, type Actor } from '../access/roles.ts';
-import { migrateUsers, openUserStore } from '../access/open-users.ts';
+import { accountsOf, migrateUsers, openUserStore } from '../access/open-users.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
 import { PASSPHRASE_VARIABLE, passphraseFromEnvironment } from '../backup/cifrado.ts';
 import { createBackup } from '../backup/respaldo.ts';
@@ -36,6 +36,9 @@ Uso:
   kb usuarios listar | kb usuarios revocar <usuario>
   kb usuarios migrar                                  pasa usuarios.json, con sus tokens, a la base de
                                                      "auth.database" (contraseña en KB_DB_PASSWORD)
+  kb usuarios contrasena <usuario>                    contraseña temporal para el panel, que el usuario
+                                                     cambia al entrar; también desbloquea la cuenta
+  kb usuarios desbloquear <usuario>                   abre una cuenta bloqueada por intentos fallidos
   kb modulo crear --proyecto ERP --codigo AFI --titulo <título> [--descripcion <texto>]
                   [--repositorio <url, una de las del proyecto>] [--rama <rama principal>]
   kb doc registrar <archivo> --proyecto ERP [--modulo AFI|MOD-ERP-AFI] [--titulo <t>]
@@ -78,13 +81,15 @@ function list(value: string | undefined): string[] {
 async function openService(config: KbConfig, users?: UserStore, options: { sync?: boolean } = {}): Promise<KnowledgeService> {
   const audit = new AuditLog(config.configDir);
   await audit.load();
+  const store = users ?? (await openUsers(config));
   const service = new KnowledgeService({
     config,
     repo: new VaultRepository(config.vaultDir),
     git: new LocalGit(config.vaultDir),
     index: new KnowledgeIndex(),
     audit,
-    users: users ?? (await openUsers(config)),
+    users: store,
+    accounts: accountsOf(store),
   });
   const { entries, problems, vaultProblem, temporariesRemoved } = await service.start(options);
   console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);
@@ -309,7 +314,7 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  if (command === 'usuarios' && ['crear', 'listar', 'revocar', 'renovar'].includes(subcommand ?? '')) {
+  if (command === 'usuarios' && ['crear', 'listar', 'revocar', 'renovar', 'contrasena', 'desbloquear'].includes(subcommand ?? '')) {
     // Through the service: every change is audited and the user's USR note is kept in the vault.
     const users = await openUsers(config);
     if (subcommand === 'crear') {
@@ -350,6 +355,18 @@ async function main(): Promise<number> {
     if (subcommand === 'renovar') {
       const { token } = await service.renewToken(operator, argument, Number(values.dias ?? 180));
       console.log(`Token nuevo de ${argument} (se muestra UNA sola vez; el anterior ya no funciona):\n\n${token}\n`);
+      return 0;
+    }
+    if (subcommand === 'contrasena') {
+      const { contrasena } = await service.setTemporaryPassword(operator, argument, 'cli');
+      console.log(
+        `Contraseña temporal de ${argument} (se muestra UNA sola vez; la cambia al entrar al panel, y sus sesiones abiertas se cerraron):\n\n${contrasena}\n`,
+      );
+      return 0;
+    }
+    if (subcommand === 'desbloquear') {
+      await service.unlockUser(operator, argument, 'cli');
+      console.log(`Cuenta de ${argument} desbloqueada: puede volver a iniciar sesión`);
       return 0;
     }
     await service.revokeUser(operator, argument);

@@ -18,6 +18,10 @@ const STATUS: Record<KbErrorCode, number> = {
   TOO_LARGE: 413,
   WRITE_FAILED: 500,
   VAULT_NOT_INITIALIZED: 503,
+  INVALID_CREDENTIALS: 401,
+  ACCOUNT_LOCKED: 429,
+  BUSY: 503,
+  NOT_CONFIGURED: 501,
 };
 
 export function statusOf(code: KbErrorCode): number {

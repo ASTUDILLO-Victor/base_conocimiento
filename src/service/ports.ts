@@ -1,4 +1,5 @@
 import type { AuditLog } from '../access/audit.ts';
+import type { MysqlAccounts } from '../access/mysql-accounts.ts';
 import type { UserStore } from '../access/users.ts';
 import type { LocalGit } from '../vault/git.ts';
 import type { VaultRepository } from '../vault/repository.ts';
@@ -47,6 +48,26 @@ export type IndexPort = Pick<
 
 /** Append-only audit trail: the service appends to it and lets the administrator read and verify it. */
 export type AuditPort = Pick<AuditLog, 'record' | 'verify' | 'months' | 'read' | 'problems' | 'warnings' | 'flush'>;
+
+/**
+ * Passwords, sign-in attempts and panel sessions (ADR-023): only with the accounts in the database. Its
+ * absence is the server of `usuarios.json`, where nobody has a password.
+ */
+export type AccountPort = Pick<
+  MysqlAccounts,
+  | 'password'
+  | 'previousPasswords'
+  | 'setPassword'
+  | 'rehashPassword'
+  | 'recordAttempt'
+  | 'failuresOf'
+  | 'failuresFrom'
+  | 'unlock'
+  | 'createSession'
+  | 'session'
+  | 'revokeSession'
+  | 'revokeSessions'
+>;
 
 /** Users and token hashes kept outside the vault: what the user use cases read and change. */
 export type UserPort = Pick<UserStore, 'refresh' | 'list' | 'expiringSoon' | 'create' | 'update' | 'renew' | 'revoke' | 'problems' | 'warnings'>;
