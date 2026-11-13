@@ -2212,3 +2212,80 @@ test('la página de una entrada nueva está antes que la de una entrada, tambié
     'los estados que ofrece son los que el servidor acepta',
   );
 });
+
+test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseña temporal solo va a Mi cuenta, un 401 por la contraseña no la cierra y «Salir» la cierra en el servidor', async () => {
+  const { api } = await webModule<{ api: { get(path: string): Promise<unknown> } }>('core/api.js');
+  const { appStore } = await webModule<PanelStore>('core/state.js');
+  const { isPasswordSession } = await webModule<{ isPasswordSession(session: { token: string } | null): boolean }>('core/session.js');
+  const session = await webModule<{
+    signInMode(): Promise<string>;
+    signInWithPassword(usuario: string, contrasena: string): Promise<{ user: string }>;
+    changePassword(actual: string, nueva: string): Promise<void>;
+    signOut(): void;
+  }>('hooks/useSession.js');
+  const { resolveRoute, navFor } = await webModule<{
+    resolveRoute(path: string, role: string): { page: unknown } | undefined;
+    navFor(role: string): Array<{ path: string }>;
+  }>('routes.js');
+  const { AccountPage } = await webModule<{ AccountPage: unknown }>('pages/AccountPage.js');
+  const jefa = { user: 'jefa', name: 'Jefa', role: 'admin' };
+  const replies: Record<string, () => Response> = {
+    'GET /api/admin/session': () => Response.json({ ok: true, data: { modo: 'contrasena' } }),
+    'POST /api/admin/session': () => Response.json({ ok: true, data: { token: 'kbp_temporal', debe_cambiar: true, usuario: jefa } }, { status: 201 }),
+    'GET /api/admin/users': () =>
+      Response.json({ ok: false, error: { code: 'PASSWORD_CHANGE_REQUIRED', message: 'Cambie la contraseña temporal antes de seguir' } }, { status: 403 }),
+    'PUT /api/admin/me/contrasena': () =>
+      Response.json({ ok: false, error: { code: 'INVALID_CREDENTIALS', message: 'La contraseña actual no es correcta' } }, { status: 401 }),
+    'DELETE /api/admin/session': () => Response.json({ ok: true, data: { cerrada: true } }),
+  };
+  const sent: Array<{ call: string; authorization: string | null; body: unknown }> = [];
+  const saved = { fetch: globalThis.fetch, location: (globalThis as { location?: unknown }).location };
+  globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    const call = `${init?.method ?? 'GET'} ${String(input)}`;
+    sent.push({ call, authorization: new Headers(init?.headers).get('authorization'), body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const reply = replies[call];
+    if (!reply) throw new TypeError('sin servidor');
+    return reply();
+  };
+  Object.assign(globalThis, { location: { hash: '#/login' } });
+  try {
+    assert.equal(await session.signInMode(), 'contrasena');
+    assert.equal(sent.at(-1)?.authorization, null, 'preguntar cómo se entra no manda token');
+
+    assert.equal((await session.signInWithPassword('jefa', 'una frase larga')).user, 'jefa');
+    assert.deepEqual(sent.at(-1), { call: 'POST /api/admin/session', authorization: null, body: { usuario: 'jefa', contrasena: 'una frase larga' } });
+    assert.deepEqual(appStore.get().session, { token: 'kbp_temporal', user: jefa, mustChange: true });
+    assert.equal(isPasswordSession(appStore.get().session as { token: string }), true);
+    assert.equal(isPasswordSession({ token: 'kb_personal' }), false);
+
+    appStore.set({ session: { token: 'kbp_temporal', user: jefa } });
+    await assert.rejects(api.get('/users'), { code: 'PASSWORD_CHANGE_REQUIRED' });
+    assert.equal((globalThis as unknown as { location: { hash: string } }).location.hash, '/cuenta', 'el servidor pide cambiarla: va a Mi cuenta');
+    assert.equal((appStore.get().session as { mustChange?: boolean }).mustChange, true);
+
+    await assert.rejects(session.changePassword('equivocada', 'una frase nueva'), {
+      status: 401,
+      code: 'INVALID_CREDENTIALS',
+      message: 'La contraseña actual no es correcta',
+    });
+    assert.notEqual(appStore.get().session, null, 'un 401 por la contraseña enviada no cierra la sesión');
+    replies['PUT /api/admin/me/contrasena'] = () => Response.json({ ok: true, data: { token: 'kbp_propia', debe_cambiar: false, usuario: jefa } });
+    await session.changePassword('una frase larga', 'una frase nueva');
+    assert.deepEqual(appStore.get().session, { token: 'kbp_propia', user: jefa, mustChange: false }, 'el panel sigue con la sesión nueva');
+
+    session.signOut();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(sent.at(-1), { call: 'DELETE /api/admin/session', authorization: 'Bearer kbp_propia', body: undefined });
+    assert.equal(appStore.get().session, null);
+
+    delete replies['GET /api/admin/session'];
+    assert.equal(await session.signInMode(), 'token', 'un servidor que no responde: el token, como siempre');
+    assert.equal(resolveRoute('/cuenta', 'revisor')?.page, AccountPage);
+    assert.equal(resolveRoute('/cuenta', 'lector'), undefined);
+    assert.ok(!navFor('admin').some((item) => item.path === '/cuenta'), 'Mi cuenta se abre desde el pie del menú, no desde la navegación');
+  } finally {
+    globalThis.fetch = saved.fetch;
+    Object.assign(globalThis, { location: saved.location });
+    appStore.set({ session: null, signIn: null });
+  }
+});

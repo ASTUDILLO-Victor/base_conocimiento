@@ -7,11 +7,14 @@ import { ConfirmDialog } from '../components/molecules/ConfirmDialog.js';
 import { EmptyState } from '../components/molecules/EmptyState.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
+import { AccountCard } from '../components/organisms/AccountCard.js';
+import { PasswordReveal } from '../components/organisms/PasswordReveal.js';
 import { TokenReveal } from '../components/organisms/TokenReveal.js';
 import { UserDetails } from '../components/organisms/UserDetails.js';
 import { UserForm } from '../components/organisms/UserForm.js';
 import { PAGE_TITLE, PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
+import { isPasswordSession } from '../core/session.js';
 import { html, useEffect, useState } from '../core/html.js';
 import { daysProblem, MAX_DAYS, toUserPatch, USER_NAME, userValues } from '../core/users.js';
 import { useAction } from '../hooks/useAction.js';
@@ -26,14 +29,20 @@ import { useUserFormData } from '../hooks/useUserFormData.js';
 /**
  * @typedef {import('../core/types.js').PanelUser} PanelUser
  * @typedef {import('../core/types.js').IssuedToken} IssuedToken
+ * @typedef {import('../core/types.js').IssuedPassword} IssuedPassword
+ * @typedef {import('../core/types.js').AccountStatus} AccountStatus
  * @typedef {import('../core/users.js').UserValues} UserValues
  */
 
 const LEAVE = 'El token nuevo se muestra una sola vez: si sale ahora, se pierde y hay que renovarlo otra vez. ¿Salir de todos modos?';
+const LEAVE_PASSWORD = 'La contraseña temporal se muestra una sola vez: si sale ahora, se pierde y hay que dar otra. ¿Salir de todos modos?';
 
 /**
  * One user: its data and, for an active one, editing it, renewing its token (shown once) and revoking
  * it. The administrator's own user cannot be revoked nor lose its role; the server enforces it too.
+ * With the accounts in the database (a session opened with a password, ADR-023), also its panel
+ * password: a temporary one (shown once) and unlocking it; a renewed own token is then for Claude Code
+ * only, never the panel's.
  * @param {{ params: Record<string, string> }} props
  */
 export function UserDetailPage({ params }) {
@@ -43,20 +52,24 @@ export function UserDetailPage({ params }) {
   const path = `/users/${name}`;
   const session = useSession();
   const self = session?.user.user === name;
+  const passwords = isPasswordSession(session);
   /** @type {import('../hooks/useApi.js').ApiState<PanelUser>} */
   const user = useApi(known ? path : null);
   const [mode, setMode] = useState(/** @type {'view' | 'edit'} */ ('view'));
-  const [dialog, setDialog] = useState(/** @type {'renew' | 'revoke' | null} */ (null));
+  const [dialog, setDialog] = useState(/** @type {'renew' | 'revoke' | 'temporary' | null} */ (null));
   const [days, setDays] = useState('180');
   const [daysError, setDaysError] = useState('');
   const [issued, setIssued] = useState(/** @type {IssuedToken | null} */ (null));
+  const [temporary, setTemporary] = useState(/** @type {IssuedPassword | null} */ (null));
+  /** @type {import('../hooks/useApi.js').ApiState<AccountStatus>} */
+  const account = useApi(known && passwords ? `${path}/cuenta` : null);
   const form = useUserFormData(mode === 'edit');
   const focusLater = useFocusLater();
 
   const renew = useAction(async (/** @type {number} */ count) => {
     const result = /** @type {IssuedToken} */ (await api.post(`${path}/renew`, { dias: count }));
     // The previous token stopped working: if it was the session's, the session goes on with the new one.
-    if (self) updateSession({ token: result.token, user: result.usuario });
+    if (self && !passwords) updateSession({ token: result.token, user: result.usuario });
     setIssued(result);
   });
   const [revoked, setRevoked] = useState(false);
@@ -66,7 +79,15 @@ export function UserDetailPage({ params }) {
     setRevoked(true);
     user.reload();
   });
-  const release = useLeaveGuard(renew.busy || issued !== null, LEAVE);
+  const giveTemporary = useAction(async () => {
+    setTemporary(/** @type {IssuedPassword} */ (await api.post(`${path}/contrasena`)));
+  });
+  const unlock = useAction(async () => {
+    await api.post(`${path}/desbloquear`);
+    showToast({ kind: 'ok', title: `Se desbloqueó a ${name}`, detail: 'Puede volver a iniciar sesión.' });
+    account.reload();
+  });
+  const release = useLeaveGuard(renew.busy || issued !== null || temporary !== null, temporary ? LEAVE_PASSWORD : LEAVE);
 
   // The closed dialog gives the focus back to «Revocar», which goes away when the revoked user arrives.
   useEffect(() => {
@@ -118,6 +139,10 @@ export function UserDetailPage({ params }) {
     await revoke.run();
     setDialog(null);
   };
+  const confirmTemporary = async () => {
+    await giveTemporary.run();
+    setDialog(null);
+  };
 
   if (!known) {
     return html`<${PageTemplate} title="Usuario">
@@ -133,7 +158,19 @@ export function UserDetailPage({ params }) {
       focusLater(PAGE_TITLE);
     };
     return html`<${PageTemplate} title=${self ? 'Su token nuevo' : 'Token renovado'}>
-      <${TokenReveal} user=${issued.usuario} token=${issued.token} self=${self} onDone=${done} />
+      <${TokenReveal} user=${issued.usuario} token=${issued.token} self=${self} sessionFollows=${!passwords} onDone=${done} />
+    <//>`;
+  }
+
+  if (temporary) {
+    const done = () => {
+      release();
+      setTemporary(null);
+      account.reload();
+      focusLater(PAGE_TITLE);
+    };
+    return html`<${PageTemplate} title="Contraseña temporal">
+      <${PasswordReveal} user=${temporary.usuario} password=${temporary.contrasena} self=${self} onDone=${done} />
     <//>`;
   }
 
@@ -159,7 +196,18 @@ export function UserDetailPage({ params }) {
       content = html`<${ErrorBanner} ...${form.error} onRetry=${form.retry} />`;
     }
   } else if (data) {
-    content = html`<${UserDetails} user=${data} self=${self} />`;
+    content = html`<${UserDetails} user=${data} self=${self} />
+      ${account.error ? html`<${ErrorBanner} ...${account.error} onRetry=${account.reload} />` : null}
+      ${
+        data.active && account.data
+          ? html`<${AccountCard}
+              status=${account.data}
+              busy=${giveTemporary.busy || unlock.busy}
+              onTemporary=${() => setDialog('temporary')}
+              onUnlock=${() => unlock.run()}
+            />`
+          : null
+      }`;
   }
 
   const actions =
@@ -178,7 +226,7 @@ export function UserDetailPage({ params }) {
               id="renovar"
               open=${dialog === 'renew'}
               title=${self ? '¿Renovar su token?' : `¿Renovar el token de ${data.name}?`}
-              description=${`Al confirmar, el token actual deja de funcionar y se emite uno nuevo, que se muestra una sola vez.${self ? ' El panel sigue con el nuevo.' : ''}`}
+              description=${`Al confirmar, el token actual deja de funcionar y se emite uno nuevo, que se muestra una sola vez.${self && !passwords ? ' El panel sigue con el nuevo.' : ''}`}
               confirmLabel="Renovar token"
               busy=${renew.busy}
               onConfirm=${confirmRenewal}
@@ -210,6 +258,16 @@ export function UserDetailPage({ params }) {
               tone="danger"
               busy=${revoke.busy}
               onConfirm=${confirmRevocation}
+              onCancel=${() => setDialog(null)}
+            />
+            <${ConfirmDialog}
+              id="contrasena-temporal"
+              open=${dialog === 'temporary'}
+              title=${self ? '¿Darse una contraseña temporal?' : `¿Dar una contraseña temporal a ${data.name}?`}
+              description=${`La contraseña actual deja de valer, se cierran las sesiones abiertas${self ? ', también esta,' : ''} y la cuenta se desbloquea. La temporal se muestra una sola vez y se cambia al entrar.`}
+              confirmLabel="Dar contraseña temporal"
+              busy=${giveTemporary.busy}
+              onConfirm=${confirmTemporary}
               onCancel=${() => setDialog(null)}
             />`
         : null

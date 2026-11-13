@@ -137,7 +137,11 @@ test('cada token en su canal: el kb_ ya no abre el panel y una sesión kbp_ no a
 test('cinco fallos frenan el nombre con 429 y Retry-After; el administrador da contraseñas, ve la cuenta y desbloquea; un revisor no', async () => {
   for (let index = 0; index < 5; index++) assert.equal((await signIn('rita', `equivocada ${index}`)).status, 401);
   const locked = await signIn('rita', 'cualquiera');
-  assert.deepEqual([locked.status, locked.body.error.code, locked.headers.get('retry-after')], [429, 'ACCOUNT_LOCKED', '60']);
+  assert.deepEqual([locked.status, locked.body.error.code], [429, 'ACCOUNT_LOCKED']);
+  // The minute counts from the last failure: on a slow machine a second or two have already gone.
+  const wait = Number(locked.headers.get('retry-after'));
+  assert.ok(wait > 50 && wait <= 60, `Retry-After ${wait}`);
+  assert.equal(wait, locked.body.error.details.reintentar_en_segundos, 'la cabecera dice lo mismo que el cuerpo');
 
   const admin = await fullSession('jefa', 'la tercera del sistema');
   const status = await call('GET', '/api/admin/users/rita/cuenta', { token: admin });

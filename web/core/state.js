@@ -3,7 +3,7 @@ import { createStore } from './store.js';
 
 /**
  * @typedef {import('./types.js').PanelUser} PanelUser
- * @typedef {{ token: string, user: PanelUser }} Session
+ * @typedef {{ token: string, user: PanelUser, mustChange?: boolean }} Session `mustChange`: opened with a temporary password, it only changes it.
  * @typedef {{ id: number, kind: 'ok' | 'error', title: string, detail?: string, reference?: string }} Toast
  * @typedef {{ reason: 'expired', returnTo: string, user?: string }} SignIn Why the login is on screen: the session ended on `returnTo`, while `user` was signed in.
  * @typedef {{ session: Session | null, signIn: SignIn | null, toasts: Toast[] }} PanelState

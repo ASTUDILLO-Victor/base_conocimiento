@@ -1,6 +1,7 @@
 // @ts-check
 import { hasRole } from './core/roles.js';
 import { match, queryOf } from './core/router.js';
+import { AccountPage } from './pages/AccountPage.js';
 import { AuditPage } from './pages/AuditPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
 import { DocumentDetailPage } from './pages/DocumentDetailPage.js';
@@ -58,6 +59,7 @@ export const ROUTES = [
   { pattern: '/usuarios/:user', crumb: ':user', page: UserDetailPage, role: 'admin' },
   { pattern: '/auditoria', label: 'Auditoría', group: 'Sistema', icon: 'auditoria', page: AuditPage, role: 'admin' },
   { pattern: '/salud', label: 'Salud', group: 'Sistema', icon: 'salud', page: HealthPage, role: 'admin' },
+  { pattern: '/cuenta', crumb: 'Mi cuenta', page: AccountPage, role: 'revisor' },
 ];
 
 /**

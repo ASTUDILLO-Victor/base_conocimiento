@@ -9,7 +9,8 @@ import { Link } from '../atoms/Link.js';
  * The frame of every page behind the session: the navy side navigation with its groups, what waits in
  * each section and who is signed in at its foot; the top bar with the search of entries; a notice
  * under it when there is one (the token of the session about to expire), and the page with its trail
- * on top (the last part is the page itself, without a link).
+ * on top (the last part is the page itself, without a link). `onAccount`, when the session was opened with
+ * a password, opens «Mi cuenta».
  * @param {{
  *   groups: Array<{ group?: string, items: import('../../routes.js').NavItem[] }>,
  *   crumbs?: Array<{ label: string, to?: string }>,
@@ -21,10 +22,11 @@ import { Link } from '../atoms/Link.js';
  *   notice?: { text: string, action?: { to: string, label: string } },
  *   onSearch: (text: string) => void,
  *   onSignOut: () => void,
+ *   onAccount?: () => void,
  *   children: import('preact').ComponentChildren,
  * }} props
  */
-export function AppShell({ groups, crumbs = [], counts = {}, current, userName, userId, roleName, notice, onSearch, onSignOut, children }) {
+export function AppShell({ groups, crumbs = [], counts = {}, current, userName, userId, roleName, notice, onSearch, onSignOut, onAccount, children }) {
   const [text, setText] = useState('');
   const page = current.split('?')[0] ?? current;
   const isCurrent = (/** @type {string} */ path) => (path === '/' ? page === '/' : page === path || page.startsWith(`${path}/`));
@@ -68,6 +70,7 @@ export function AppShell({ groups, crumbs = [], counts = {}, current, userName, 
           <span class="kb-shell__name">${userName}</span>
           <span class="kb-shell__role">${roleName} · ${userId}</span>
         </span>
+        ${onAccount ? html`<${Button} variant="ghost" onClick=${onAccount}>Mi cuenta<//>` : null}
         <${Button} variant="ghost" onClick=${onSignOut}>Salir<//>
       </div>
     </aside>

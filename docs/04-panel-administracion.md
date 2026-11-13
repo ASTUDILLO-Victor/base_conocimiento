@@ -55,6 +55,16 @@ Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb s
    navegador puede devolverlo al reabrir una pestaña cerrada: para borrarlo con certeza, usar
    «Salir» antes de cerrarla.
 
+- **Con las cuentas en la base** (`auth.database`, ADR-023) el panel pide **usuario y contraseña** en
+  vez del token (lo pregunta al servidor con `GET /api/admin/session`), y lo que guarda la pestaña es
+  la sesión `kbp_` de 8 horas, no el token personal. La primera contraseña es temporal: la da el
+  administrador (`kb usuarios contrasena <usuario>`, o «Dar contraseña temporal» en el usuario) y,
+  al entrar con ella, el panel solo muestra **Mi cuenta** hasta que la persona elige una propia.
+  «Mi cuenta» (abajo, junto a «Salir») cambia la contraseña con la actual; al cambiarla se cierran las
+  demás sesiones de esa persona. «Salir» también cierra la sesión en el servidor. Cinco intentos
+  fallidos hacen esperar 1 minuto, y más fallos, más espera (§5); el administrador ve en el usuario
+  si la cuenta está bloqueada y la desbloquea. El token personal sigue sirviendo para Claude Code:
+  renovarlo desde el panel ya no cambia la sesión.
 - Un token de un lector o de un contribuidor no entra («El panel es para revisores y
   administradores»).
 - Si el token deja de valer a mitad del trabajo (vencido, renovado o revocado: el servidor responde

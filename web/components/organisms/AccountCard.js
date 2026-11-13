@@ -1,0 +1,41 @@
+// @ts-check
+import { formatDateTime, plural } from '../../core/format.js';
+import { html } from '../../core/html.js';
+import { Button } from '../atoms/Button.js';
+import { Heading } from '../atoms/Heading.js';
+
+/** @typedef {import('../../core/types.js').AccountStatus} AccountStatus */
+
+const PASSWORD = {
+  ninguna: 'Sin contraseña: no entra al panel hasta recibir una temporal.',
+  temporal: 'Temporal: la cambia la próxima vez que entre.',
+  propia: 'Propia.',
+};
+
+/**
+ * The panel password of a user (ADR-023), for the administrator: whether it has one, the failed sign-ins
+ * since the last good one, whether the account waits, and what can be done about it.
+ * @param {{ status: AccountStatus, busy?: boolean, onTemporary: () => void, onUnlock: () => void }} props
+ */
+export function AccountCard({ status, busy = false, onTemporary, onUnlock }) {
+  const lock = status.bloqueo;
+  return html`<section class="kb-card kb-stack" aria-labelledby="cuenta-titulo">
+    <${Heading} level=${2} id="cuenta-titulo">Contraseña del panel<//>
+    <p>${PASSWORD[status.contrasena]}</p>
+    ${status.fallos ? html`<p class="kb-muted">${plural(status.fallos, 'intento fallido', 'intentos fallidos')} desde el último ingreso.</p>` : null}
+    ${
+      lock
+        ? html`<div class="kb-banner kb-banner--warn" role="status">
+            <p class="kb-banner__title">Cuenta bloqueada por intentos fallidos</p>
+            <p class="kb-banner__detail">
+              ${lock.hasta ? `Puede volver a intentar desde ${formatDateTime(lock.hasta)}.` : 'Solo un administrador puede desbloquearla.'}
+            </p>
+          </div>`
+        : null
+    }
+    <div class="kb-actions">
+      <${Button} variant="secondary" busy=${busy} onClick=${onTemporary}>Dar contraseña temporal<//>
+      ${lock ? html`<${Button} variant="secondary" busy=${busy} onClick=${onUnlock}>Desbloquear<//>` : null}
+    </div>
+  </section>`;
+}

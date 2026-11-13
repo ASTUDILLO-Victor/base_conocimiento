@@ -10,10 +10,11 @@ import { CopyField } from '../molecules/CopyField.js';
 /**
  * A token the server has just issued, shown once: the server keeps only its hash. The page holds it in
  * its state while this is on screen; «Ya lo guardé» discards it. The one exception is the
- * administrator's own renewed token, which also becomes the token of the panel's session.
- * @param {{ user: PanelUser, token: string, self?: boolean, onDone: () => void }} props
+ * administrator's own renewed token, which also becomes the token of the panel's session, unless the
+ * panel was entered with a password (`sessionFollows: false`, ADR-023).
+ * @param {{ user: PanelUser, token: string, self?: boolean, sessionFollows?: boolean, onDone: () => void }} props
  */
-export function TokenReveal({ user, token, self = false, onDone }) {
+export function TokenReveal({ user, token, self = false, sessionFollows = true, onDone }) {
   const label = `${self ? 'Su token' : `Token de ${user.user}`} (vence el ${formatDate(user.expires)})`;
   return html`<div class="kb-card kb-stack">
     <${Heading} level=${2}>${self ? 'Su token nuevo' : `Token de ${user.name}`}<//>
@@ -22,7 +23,7 @@ export function TokenReveal({ user, token, self = false, onDone }) {
       ${
         self
           ? html`<p class="kb-banner__detail">
-              Guárdelo ahora: el anterior ya no funciona, tampoco en Claude Code. El panel sigue con el nuevo solo mientras esta pestaña esté abierta.
+              Guárdelo ahora: el anterior ya no funciona, tampoco en Claude Code.${sessionFollows ? ' El panel sigue con el nuevo solo mientras esta pestaña esté abierta.' : ''}
             </p>`
           : html`<p class="kb-banner__detail">
               Cópielo ahora y entréguelo a ${user.name} por un canal privado. El servidor no guarda el token: si se pierde, hay que renovarlo.

@@ -1,6 +1,6 @@
 // @ts-check
 import { ApiError } from './errors.js';
-import { expireSession } from './session.js';
+import { expireSession, requirePasswordChange } from './session.js';
 import { appStore } from './state.js';
 
 /** The administration API: every request carries the token of the session, and answers `{ ok, data }`. */
@@ -13,18 +13,21 @@ function bearer(token) {
 }
 
 /**
- * The data of an answer of the API, or the error it carries. A 401 ends the session (`expireSession`),
- * unless the token was the caller's own (the login checks one before keeping it).
+ * The data of an answer of the API, or the error it carries. A 401 about the token ends the session
+ * (`expireSession`), unless the token was the caller's own (the login checks one before keeping it); a
+ * 401 `INVALID_CREDENTIALS` is about the password that was sent (signing in, changing it) and the
+ * session goes on. A session opened with a temporary password goes to change it (`requirePasswordChange`).
  * @param {number} status
  * @param {string} statusText
  * @param {any} payload
  * @param {boolean} sessionToken
  */
 function settle(status, statusText, payload, sessionToken) {
-  if (status === 401) {
+  if (status === 401 && payload?.error?.code !== 'INVALID_CREDENTIALS') {
     if (sessionToken) expireSession();
     throw new ApiError(401, 'UNAUTHORIZED', 'El token no es válido, venció o fue revocado');
   }
+  if (status === 403 && payload?.error?.code === 'PASSWORD_CHANGE_REQUIRED' && sessionToken) requirePasswordChange();
   // Node refuses a request line over 16 KB before the API sees it, without a body of its own.
   if (status === 431) throw new ApiError(431, 'TOO_LARGE', 'La dirección de la solicitud es demasiado larga: acorte los textos que la acompañan');
   if (status < 200 || status > 299 || !payload?.ok) {
@@ -37,12 +40,12 @@ function settle(status, statusText, payload, sessionToken) {
 /**
  * @param {string} method
  * @param {string} path
- * @param {{ json?: unknown, token?: string }} [options] `token` replaces the session's (the login checks one before keeping it).
+ * @param {{ json?: unknown, token?: string, anonymous?: boolean }} [options] `token` replaces the session's (the login checks one before keeping it); `anonymous` sends none (signing in).
  * @returns {Promise<any>}
  */
 export async function request(method, path, options = {}) {
   /** @type {Record<string, string>} */
-  const headers = { authorization: bearer(options.token) };
+  const headers = options.anonymous ? {} : { authorization: bearer(options.token) };
   if (options.json !== undefined) headers['content-type'] = 'application/json';
   /** @type {Response} */
   let response;
@@ -52,7 +55,7 @@ export async function request(method, path, options = {}) {
     throw new ApiError(0, 'NETWORK', error instanceof Error ? error.message : String(error));
   }
   const payload = await response.json().catch(() => undefined);
-  return settle(response.status, response.statusText, payload, !options.token);
+  return settle(response.status, response.statusText, payload, !options.token && !options.anonymous);
 }
 
 /**
@@ -122,6 +125,8 @@ export const api = {
   post: (path, json) => request('POST', path, { json: json ?? {} }),
   /** @param {string} path @param {unknown} json */
   patch: (path, json) => request('PATCH', path, { json }),
+  /** @param {string} path @param {unknown} json */
+  put: (path, json) => request('PUT', path, { json }),
   /** @param {string} path */
   del: (path) => request('DELETE', path),
   upload,

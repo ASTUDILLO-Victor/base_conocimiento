@@ -9,7 +9,7 @@ import { roleLabel } from './core/format.js';
 import { html, render, useEffect, useRef, useState } from './core/html.js';
 import { hasRole } from './core/roles.js';
 import { mayLeave, navigate, useRoute } from './core/router.js';
-import { expireSession, tokenNotice } from './core/session.js';
+import { expireSession, isPasswordSession, tokenNotice } from './core/session.js';
 import { navCounts, searchPath } from './core/shell.js';
 import { appStore } from './core/state.js';
 import { useApi } from './hooks/useApi.js';
@@ -91,13 +91,16 @@ function App() {
   useEffect(() => {
     if (restoring) return;
     if (!session && path !== '/login') navigate('/login');
-    if (session && path === '/login') navigate(startPage(session.user));
+    // A temporary password is changed before anything else (ADR-023).
+    else if (session?.mustChange && path !== '/cuenta') navigate('/cuenta');
+    else if (session && path === '/login') navigate(startPage(session.user));
   }, [restoring, session, path]);
 
   // What waits in Propuestas and Verificación, next to them in the navigation: the state of the vault is
   // the administrator's (a reviewer gets a 403), and it follows the server every minute, on coming back
-  // to the tab and on going to another page.
-  const admin = Boolean(session && hasRole(session.user.role, 'admin'));
+  // to the tab and on going to another page. Not while a temporary password waits to be changed: the
+  // server would refuse it (ADR-023).
+  const admin = Boolean(session && !session.mustChange && hasRole(session.user.role, 'admin'));
   /** @type {import('./hooks/useApi.js').ApiState<import('./core/types.js').VaultReport>} */
   const status = useApi(admin ? '/status' : null);
   useEffect(() => {
@@ -151,6 +154,7 @@ function App() {
       notice=${expiryNotice(session.user)}
       onSearch=${(/** @type {string} */ text) => navigate(searchPath(text))}
       onSignOut=${leave}
+      onAccount=${isPasswordSession(session) ? () => navigate('/cuenta') : undefined}
     >
       <${Page} key=${path} params=${found?.params ?? {}} />
     <//>

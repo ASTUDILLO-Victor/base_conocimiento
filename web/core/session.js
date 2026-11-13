@@ -24,6 +24,25 @@ export function expireSession() {
   navigate('/login');
 }
 
+/** The token of a session opened with user and password (ADR-023), not a pasted personal token. */
+export const PASSWORD_SESSION_PREFIX = 'kbp_';
+
+/**
+ * Whether the session was opened with a password: then the accounts live in the database, there is a
+ * «Mi cuenta» page, and a renewed personal token never becomes the panel's.
+ * @param {{ token: string } | null | undefined} session
+ */
+export function isPasswordSession(session) {
+  return Boolean(session?.token.startsWith(PASSWORD_SESSION_PREFIX));
+}
+
+/** The server said the session holds a temporary password: nothing else goes on until it is changed. */
+export function requirePasswordChange() {
+  const session = appStore.get().session;
+  if (session && !session.mustChange) appStore.set({ session: { ...session, mustChange: true } });
+  navigate('/cuenta');
+}
+
 /**
  * What the panel says about the token of the session near its end: the same whole days the server
  * counts for the MCP (`tokenNotice` of `src/service/health.ts`), from `TOKEN_NOTICE_DAYS` on.

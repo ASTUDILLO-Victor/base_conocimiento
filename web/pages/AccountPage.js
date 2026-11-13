@@ -1,0 +1,90 @@
+// @ts-check
+import { Button } from '../components/atoms/Button.js';
+import { Input } from '../components/atoms/Input.js';
+import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
+import { Field } from '../components/molecules/Field.js';
+import { PageTemplate } from '../components/templates/PageTemplate.js';
+import { navigate } from '../core/router.js';
+import { isPasswordSession } from '../core/session.js';
+import { html, useState } from '../core/html.js';
+import { changePassword, useSession } from '../hooks/useSession.js';
+import { useSubmit } from '../hooks/useSubmit.js';
+import { showToast } from '../hooks/useToast.js';
+import { homeFor } from '../routes.js';
+
+/**
+ * «Mi cuenta» (ADR-023): the owner changes its password, giving the current one. A session opened with a
+ * temporary password lands here and goes nowhere else until it is changed. The policy is the server's;
+ * the panel only checks that the new one was typed twice the same.
+ */
+export function AccountPage() {
+  const session = useSession();
+  const [actual, setActual] = useState('');
+  const [nueva, setNueva] = useState('');
+  const [repetida, setRepetida] = useState('');
+  const [mismatch, setMismatch] = useState('');
+  const save = useSubmit(async () => {
+    await changePassword(actual, nueva);
+    showToast({ kind: 'ok', title: 'Contraseña cambiada', detail: 'Las demás sesiones abiertas con su usuario se cerraron.' });
+    const current = session?.user;
+    if (current) navigate(homeFor(current.role));
+  });
+
+  if (!isPasswordSession(session)) {
+    return html`<${PageTemplate} title="Mi cuenta">
+      <p class="kb-muted">Este servidor entra al panel con el token de cada persona: las contraseñas se usan cuando las cuentas viven en la base de datos.</p>
+    <//>`;
+  }
+
+  const submit = async (/** @type {Event} */ event) => {
+    event.preventDefault();
+    if (nueva !== repetida) {
+      setMismatch('No coincide con la contraseña nueva.');
+      return;
+    }
+    setMismatch('');
+    await save.submit();
+  };
+  const fields = save.failure?.fields ?? {};
+
+  return html`<${PageTemplate} title="Mi cuenta">
+    ${
+      session?.mustChange
+        ? html`<div class="kb-banner kb-banner--warn" role="status">
+            <p class="kb-banner__title">Su contraseña es temporal</p>
+            <p class="kb-banner__detail">Elija una contraseña propia para seguir usando el panel.</p>
+          </div>`
+        : null
+    }
+    <form class="kb-card kb-stack" onSubmit=${submit}>
+      <input type="text" name="usuario" autocomplete="username" value=${session?.user.user ?? ''} readOnly=${true} hidden=${true} />
+      ${save.failure ? html`<${ErrorBanner} ...${save.failure.error} />` : null}
+      <${Field} id="actual" label=${session?.mustChange ? 'Contraseña temporal' : 'Contraseña actual'} error=${fields['actual'] ?? ''}>
+        <${Input} id="actual" type="password" value=${actual} onInput=${setActual} autocomplete="current-password" invalid=${Boolean(fields['actual'])} required autofocus />
+      <//>
+      <${Field}
+        id="nueva"
+        label="Contraseña nueva"
+        hint="Al menos 12 caracteres, sin el nombre de usuario. Una frase de varias palabras es más fácil de recordar y más segura."
+        error=${fields['nueva'] ?? ''}
+      >
+        <${Input}
+          id="nueva"
+          type="password"
+          value=${nueva}
+          onInput=${setNueva}
+          autocomplete="new-password"
+          invalid=${Boolean(fields['nueva'])}
+          describedBy="nueva-hint"
+          required
+        />
+      <//>
+      <${Field} id="repetida" label="Repita la contraseña nueva" error=${mismatch}>
+        <${Input} id="repetida" type="password" value=${repetida} onInput=${setRepetida} autocomplete="new-password" invalid=${Boolean(mismatch)} required />
+      <//>
+      <div class="kb-actions">
+        <${Button} type="submit" busy=${save.busy} disabled=${actual === '' || nueva === '' || repetida === ''}>Cambiar la contraseña<//>
+      </div>
+    </form>
+  <//>`;
+}
