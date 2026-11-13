@@ -221,6 +221,8 @@ test('la CLI migra y después trabaja con la base, y cada comando termina: la co
   assert.match(unlocked.stdout, /Cuenta de jagurto desbloqueada/);
   const nobody = await kb(['usuarios', 'desbloquear', 'nadie']);
   assert.match(nobody.stderr, /\[NOT_FOUND\] No hay un usuario activo nadie/);
+  const noFactor = await kb(['usuarios', 'quitar-2fa', 'jagurto']);
+  assert.match(noFactor.stderr, /\[NOT_FOUND\] jagurto no tiene segundo factor/);
 
   const withoutPassword = await kb(['usuarios', 'listar'], { KB_DB_PASSWORD: '' });
   assert.notEqual(withoutPassword.code, 0);

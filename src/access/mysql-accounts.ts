@@ -22,8 +22,12 @@ export interface Attempt {
   success: boolean;
 }
 
-/** What a panel session may do: everything its owner's role allows, or only change a password that must change. */
-export type SessionScope = '' | 'cambiar_contrasena';
+/**
+ * What a panel session may do: everything its owner's role allows, only change a password that must
+ * change, or only set up the second factor its role requires.
+ */
+export type SessionScope = '' | 'cambiar_contrasena' | 'configurar_segundo_factor';
+const SCOPES: ReadonlySet<string> = new Set(['cambiar_contrasena', 'configurar_segundo_factor']);
 
 export interface NewSession {
   user: string;
@@ -195,7 +199,7 @@ export class MysqlAccounts {
         WHERE t.hash = ? AND t.tipo = 'panel' AND t.revocado_en IS NULL AND t.expira_en > ? AND u.activo = 1`,
       [tokenHash, toSqlDate(now)],
     );
-    return row ? { user: row.user, expires: fromSqlDate(row.expires), scope: row.scope === 'cambiar_contrasena' ? 'cambiar_contrasena' : '' } : undefined;
+    return row ? { user: row.user, expires: fromSqlDate(row.expires), scope: SCOPES.has(row.scope) ? (row.scope as SessionScope) : '' } : undefined;
   }
 
   /** Closes one session (signing out); false when it was not open. */

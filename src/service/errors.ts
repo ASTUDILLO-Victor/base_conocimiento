@@ -14,6 +14,8 @@ export type KbErrorCode =
   | 'VAULT_NOT_INITIALIZED'
   /** User and password do not match, or the account has none (ADR-023): the same answer either way (S6). */
   | 'INVALID_CREDENTIALS'
+  /** The password was right and the account has a second factor: send it again with the code. */
+  | 'TOTP_REQUIRED'
   /** Too many failed sign-ins of that name or from that address; `details` says until when. */
   | 'ACCOUNT_LOCKED'
   /** Too many passwords being checked at once: try again in a few seconds. */

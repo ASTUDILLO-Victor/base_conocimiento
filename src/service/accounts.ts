@@ -1,8 +1,10 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ADDRESS_LIMIT, accountLock, addressLimited, attemptedName, type Lock } from '../access/attempts.ts';
-import type { SessionScope } from '../access/mysql-accounts.ts';
+import { SecretBox } from '../access/crypto-box.ts';
+import type { SessionScope, StoredFactor } from '../access/mysql-accounts.ts';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PasswordBusyError, passwordProblem, temporaryPassword } from '../access/passwords.ts';
-import type { Actor } from '../access/roles.ts';
+import { type Actor, hasRole, type Role } from '../access/roles.ts';
+import { base32Encode, matchingStep, otpauthUri, TOTP } from '../access/totp.ts';
 import type { PublicUser } from '../access/users.ts';
 import { now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
@@ -14,7 +16,9 @@ import { trackOperation } from './tracking.ts';
  * Accounts with a password (ADR-023): signing in to the panel, the sessions it opens, and what the
  * owner and the administrator do with a password. Only with the accounts in the database; every
  * sign-in, good or bad, goes to the audit trail, and the attempts to the database, where the lock is
- * derived from. A password never reaches the audit trail, the database or a log: only its hash.
+ * derived from. A password never reaches the audit trail, the database or a log: only its hash. The
+ * second factor (TOTP) is required from reviewers up: its secret is sealed with the server's key
+ * (`clave.key`), never stored in clear, and its backup codes are kept as MACs.
  */
 
 /** How long a panel session lasts (U-D4): a working day, then the password again. */
@@ -31,6 +35,8 @@ export interface SignInInput {
   password: string;
   /** Where the request came from: the lock counts addresses too. */
   address: string;
+  /** The code of the authenticator app, or a backup code, when the account has a second factor. */
+  code?: string;
 }
 
 /** An open panel session: the token is shown to its owner once and only its hash is kept. */
@@ -39,6 +45,8 @@ export interface Session {
   vence: string;
   /** The password is temporary: the session only lets its owner change it. */
   debe_cambiar: boolean;
+  /** The role requires a second factor the owner has not set up: the session only lets it set it up. */
+  configurar_segundo_factor: boolean;
   usuario: PublicUser;
 }
 
@@ -56,6 +64,64 @@ export interface AccountStatus {
   fallos: number;
   /** Absent when the account may sign in; `hasta: null` waits for an administrator. */
   bloqueo?: { hasta: string | null };
+  /** `pendiente`: started and not confirmed with a code yet; it does not count until then. */
+  segundo_factor: 'ninguno' | 'pendiente' | 'activo';
+  /** Its role requires one: without it, signing in only lets it set one up. */
+  segundo_factor_obligatorio: boolean;
+  /** Backup codes not used yet, with an active factor. */
+  codigos_respaldo?: number;
+}
+
+/** What setting up a second factor shows its owner once: the key to type in the app, and the same as a link. */
+export interface SecondFactorSetup {
+  clave: string;
+  enlace: string;
+  emisor: string;
+  cuenta: string;
+}
+
+/** Backup codes issued for a second factor: shown once, kept only as MACs. */
+export const BACKUP_CODES = 10;
+const BACKUP_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+/** Reviewers and administrators verify, approve and administer: they need a second factor (ADR-023). */
+export function secondFactorRequired(role: Role): boolean {
+  return hasRole(role, 'revisor');
+}
+
+const secretBoxes = new WeakMap<ServiceContext, Promise<SecretBox>>();
+
+/** The key of this server (`clave.key`), opened once per service. */
+function secretsOf(ctx: ServiceContext): Promise<SecretBox> {
+  let box = secretBoxes.get(ctx);
+  if (!box) {
+    box = SecretBox.open(ctx.deps.config.configDir);
+    secretBoxes.set(ctx, box);
+    box.catch(() => secretBoxes.delete(ctx));
+  }
+  return box;
+}
+
+/** What the sealed secret of a user is bound to: moved to another user, it does not open. */
+function sealContext(user: string): string {
+  return `usuario:${user}`;
+}
+
+function newBackupCode(): string {
+  let code = '';
+  for (let index = 0; index < 8; index++) code += BACKUP_ALPHABET[randomInt(BACKUP_ALPHABET.length)];
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}
+
+/** A backup code as typed (any case, with or without the hyphen or spaces) in the form it was issued. */
+function backupCodeOf(typed: string): string | undefined {
+  const clean = typed.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return clean.length === 8 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : undefined;
+}
+
+/** The key in groups of four, as it is easier to type in the app. */
+function grouped(key: string): string {
+  return key.replace(/(.{4})(?=.)/g, '$1 ');
 }
 
 function accountsOf(ctx: ServiceContext): AccountPort {
@@ -97,19 +163,45 @@ function activeUser(ctx: ServiceContext, user: string): PublicUser | undefined {
   return ctx.deps.users.list().find((record) => record.user === user && record.active);
 }
 
+/**
+ * Whether `code` proves the second factor of `user`: the code of the app (never one already used) or an
+ * unused backup code, which is spent.
+ */
+async function secondFactorMatches(ctx: ServiceContext, accounts: AccountPort, user: string, factor: StoredFactor, code: string, at: Date): Promise<boolean> {
+  const box = await secretsOf(ctx);
+  const step = matchingStep(box.open(factor.sealed, sealContext(user)), code, at, factor.lastStep);
+  if (step !== undefined) return accounts.useStep(user, step);
+  const backup = backupCodeOf(code);
+  return backup !== undefined && accounts.useBackupCode(user, box.mac(backup), at);
+}
+
+/** The scope of a new session: a temporary password first, then the second factor the role requires. */
+async function scopeFor(accounts: AccountPort, usuario: PublicUser, mustChange: boolean): Promise<SessionScope> {
+  if (mustChange) return 'cambiar_contrasena';
+  if (secondFactorRequired(usuario.role) && !(await accounts.secondFactor(usuario.user))?.confirmed) return 'configurar_segundo_factor';
+  return '';
+}
+
 /** Opens a session of `scope` for an active user: the token goes back once, its hash to the database. */
 async function openSession(accounts: AccountPort, usuario: PublicUser, scope: SessionScope, address: string, at: Date): Promise<Session> {
   const token = `${SESSION_PREFIX}${randomBytes(32).toString('base64url')}`;
   const expires = new Date(at.getTime() + SESSION_HOURS * 3_600_000);
   await accounts.createSession({ user: usuario.user, tokenHash: sessionTokenHash(token), expires, address, scope }, at);
-  return { token, vence: expires.toISOString(), debe_cambiar: scope === 'cambiar_contrasena', usuario };
+  return {
+    token,
+    vence: expires.toISOString(),
+    debe_cambiar: scope === 'cambiar_contrasena',
+    configurar_segundo_factor: scope === 'configurar_segundo_factor',
+    usuario,
+  };
 }
 
 /**
  * Signs in with user and password and opens a panel session. A name or an address that failed too often
  * is refused before any password is checked; every other failure answers the same, whether the account
  * exists, has no password or the password is wrong (S6). The audit line names the account only when it
- * exists: what was typed as a name may be a password.
+ * exists: what was typed as a name may be a password. With a second factor, the right password without
+ * a code answers `TOTP_REQUIRED`; a wrong code counts as a failed sign-in.
  */
 export async function signIn(ctx: ServiceContext, input: SignInInput): Promise<Session> {
   const accounts = accountsOf(ctx);
@@ -160,9 +252,21 @@ export async function signIn(ctx: ServiceContext, input: SignInInput): Promise<S
         await accounts.recordAttempt({ user: input.user, address: input.address, channel: 'panel', factor: 'contrasena', success: false }, at);
         await refuse(new KbError('INVALID_CREDENTIALS', 'Usuario o contraseña incorrectos'));
       }
+      const factor = await accounts.secondFactor(name);
+      if (factor?.confirmed) {
+        if (!input.code?.trim()) {
+          await refuse(
+            new KbError('TOTP_REQUIRED', 'Escriba el código de su aplicación de autenticación, o uno de sus códigos de respaldo', { factor: 'totp' }),
+          );
+        }
+        if (!(await secondFactorMatches(ctx, accounts, name, factor, input.code!, at))) {
+          await accounts.recordAttempt({ user: name, address: input.address, channel: 'panel', factor: 'totp', success: false }, at);
+          await refuse(new KbError('INVALID_CREDENTIALS', 'El código no es correcto o ya se usó', { factor: 'totp' }));
+        }
+      }
       await accounts.recordAttempt({ user: name, address: input.address, channel: 'panel', factor: 'contrasena', success: true }, at);
       if (ctx.passwords.needsRehash(stored!)) await accounts.rehashPassword(name, await checking(() => ctx.passwords.hash(input.password)));
-      const session = await openSession(accounts, known!, stored!.mustChange ? 'cambiar_contrasena' : '', input.address, at);
+      const session = await openSession(accounts, known!, await scopeFor(accounts, known!, stored!.mustChange), input.address, at);
       await audit('ok');
       return session;
     } finally {
@@ -219,7 +323,7 @@ export function changePassword(ctx: ServiceContext, actor: Actor, change: Passwo
     await ctx.deps.users.refresh();
     const usuario = activeUser(ctx, actor.user);
     if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${actor.user}`);
-    return { value: await openSession(accounts, usuario, '', change.address, at), ids: [`USR-${actor.user}`] };
+    return { value: await openSession(accounts, usuario, await scopeFor(accounts, usuario, false), change.address, at), ids: [`USR-${actor.user}`] };
   });
 }
 
@@ -250,15 +354,20 @@ export function accountStatus(ctx: ServiceContext, actor: Actor, user: string) {
     if (user !== actor.user) requireRole(actor, 'admin');
     const accounts = accountsOf(ctx);
     await ctx.deps.users.refresh();
-    if (!activeUser(ctx, user)) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
+    const usuario = activeUser(ctx, user);
+    if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
     const stored = await accounts.password(user);
     const failures = await accounts.failuresOf(user);
     const lock = accountLock(failures, now(ctx));
+    const factor = await accounts.secondFactor(user);
     const status: AccountStatus = {
       usuario: user,
       contrasena: !stored ? 'ninguna' : stored.mustChange ? 'temporal' : 'propia',
       fallos: failures.length,
       ...(lock ? { bloqueo: { hasta: lock.until?.toISOString() ?? null } } : {}),
+      segundo_factor: !factor ? 'ninguno' : factor.confirmed ? 'activo' : 'pendiente',
+      segundo_factor_obligatorio: secondFactorRequired(usuario.role),
+      ...(factor?.confirmed ? { codigos_respaldo: await accounts.backupCodesLeft(user) } : {}),
     };
     return { value: status };
   });
@@ -273,5 +382,124 @@ export function unlockUser(ctx: ServiceContext, actor: Actor, user: string, addr
     if (!activeUser(ctx, user)) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
     await accounts.unlock(user, address, now(ctx));
     return { value: { usuario: user, desbloqueado: true }, ids: [`USR-${user}`] };
+  });
+}
+
+/**
+ * The owner starts setting up its second factor: a new secret, shown once as the key to type in the app
+ * and as an otpauth link. It does not count until it is confirmed with a code.
+ */
+export function startSecondFactor(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'configurar_segundo_factor', 'write', async () => {
+    const accounts = accountsOf(ctx);
+    if ((await accounts.secondFactor(actor.user))?.confirmed) {
+      throw new KbError('INVALID_ARGUMENT', 'Ya tiene un segundo factor: quítelo antes de configurar otro');
+    }
+    const secret = randomBytes(TOTP.secretBytes);
+    await accounts.startSecondFactor(actor.user, (await secretsOf(ctx)).seal(secret, sealContext(actor.user)), now(ctx));
+    const setup: SecondFactorSetup = { clave: grouped(base32Encode(secret)), enlace: otpauthUri(secret, actor.user), emisor: TOTP.issuer, cuenta: actor.user };
+    return { value: setup, ids: [`USR-${actor.user}`] };
+  });
+}
+
+/**
+ * The owner proves the app with the code it shows: the factor counts from now and ten backup codes are
+ * shown once. Every session of the owner closes and a new one opens, with what its role allows.
+ */
+export function confirmSecondFactor(ctx: ServiceContext, actor: Actor, input: { codigo: string; address: string }) {
+  return trackOperation(ctx, actor, 'confirmar_segundo_factor', 'write', async () => {
+    const accounts = accountsOf(ctx);
+    const at = now(ctx);
+    const factor = await accounts.secondFactor(actor.user);
+    if (!factor || factor.confirmed) throw new KbError('INVALID_ARGUMENT', 'No hay un segundo factor por confirmar: empiece de nuevo la configuración');
+    const box = await secretsOf(ctx);
+    const step = matchingStep(box.open(factor.sealed, sealContext(actor.user)), input.codigo, at);
+    if (step === undefined) {
+      invalidField('codigo', 'El código no coincide: revise que la hora del teléfono sea la correcta y escriba el código que muestra ahora');
+    }
+    const codes = Array.from({ length: BACKUP_CODES }, newBackupCode);
+    await accounts.confirmSecondFactor(
+      actor.user,
+      step,
+      codes.map((code) => box.mac(code)),
+      at,
+    );
+    await accounts.revokeSessions(actor.user, at);
+    await ctx.deps.users.refresh();
+    const usuario = activeUser(ctx, actor.user);
+    if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${actor.user}`);
+    const mustChange = (await accounts.password(actor.user))?.mustChange ?? false;
+    const session = await openSession(accounts, usuario, await scopeFor(accounts, usuario, mustChange), input.address, at);
+    return { value: { ...session, codigos_respaldo: codes }, ids: [`USR-${actor.user}`] };
+  });
+}
+
+/**
+ * The owner's password, checked as at signing in: a wrong one counts as a failed attempt, and an account
+ * that waits is refused before anything is checked.
+ */
+async function requireOwnPassword(
+  ctx: ServiceContext,
+  accounts: AccountPort,
+  user: string,
+  password: string | undefined,
+  address: string,
+  at: Date,
+): Promise<void> {
+  const lock = accountLock(await accounts.failuresOf(user), at);
+  if (lock) throw lockError(lock, at);
+  const stored = await accounts.password(user);
+  if (!password || !(await checking(() => ctx.passwords.verify(password, stored)))) {
+    await accounts.recordAttempt({ user, address, channel: 'cuenta', factor: 'contrasena', success: false }, at);
+    throw new KbError('INVALID_CREDENTIALS', 'La contraseña no es correcta', { problemas: [{ campo: 'contrasena', mensaje: 'No es su contraseña.' }] });
+  }
+}
+
+/** The owner asks for new backup codes, giving its password: shown once, and the previous ones stop working. */
+export function renewBackupCodes(ctx: ServiceContext, actor: Actor, input: { contrasena: string; address: string }) {
+  return trackOperation(ctx, actor, 'renovar_codigos_respaldo', 'write', async () => {
+    const accounts = accountsOf(ctx);
+    const at = now(ctx);
+    await requireOwnPassword(ctx, accounts, actor.user, input.contrasena, input.address, at);
+    if (!(await accounts.secondFactor(actor.user))?.confirmed) throw new KbError('INVALID_ARGUMENT', 'No tiene un segundo factor activo');
+    const box = await secretsOf(ctx);
+    const codes = Array.from({ length: BACKUP_CODES }, newBackupCode);
+    await accounts.renewBackupCodes(
+      actor.user,
+      codes.map((code) => box.mac(code)),
+      at,
+    );
+    return { value: { codigos_respaldo: codes }, ids: [`USR-${actor.user}`] };
+  });
+}
+
+/**
+ * Removes a second factor. Its owner gives the password and a code (of the app or a backup one). An
+ * administrator removes another user's without them (a lost phone), and that user's sessions close;
+ * through the CLI, whoever runs the server removes even its own: the way back for an administrator who
+ * lost the phone. Whoever needs one by role sets up a new one at the next sign-in.
+ */
+export function removeSecondFactor(ctx: ServiceContext, actor: Actor, user: string, input: { contrasena?: string; codigo?: string; address: string }) {
+  return trackOperation(ctx, actor, 'quitar_segundo_factor', 'write', async () => {
+    const owner = user === actor.user && actor.client !== 'cli';
+    if (!owner) requireRole(actor, 'admin');
+    const accounts = accountsOf(ctx);
+    const at = now(ctx);
+    await ctx.deps.users.refresh();
+    if (!activeUser(ctx, user)) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
+    const factor = await accounts.secondFactor(user);
+    if (!factor) throw new KbError('NOT_FOUND', `${user} no tiene segundo factor`);
+    if (owner) {
+      await requireOwnPassword(ctx, accounts, user, input.contrasena, input.address, at);
+      if (factor.confirmed && !(input.codigo && (await secondFactorMatches(ctx, accounts, user, factor, input.codigo, at)))) {
+        await accounts.recordAttempt({ user, address: input.address, channel: 'cuenta', factor: 'totp', success: false }, at);
+        throw new KbError('INVALID_CREDENTIALS', 'El código no es correcto o ya se usó', {
+          problemas: [{ campo: 'codigo', mensaje: 'No es un código válido.' }],
+        });
+      }
+    }
+    await accounts.removeSecondFactor(user);
+    if (!owner) await accounts.revokeSessions(user, at);
+    return { value: { usuario: user, quitado: true }, ids: [`USR-${user}`] };
   });
 }

@@ -58,9 +58,18 @@ export const renewBody = z.object({ dias: days.default(180) });
 /** Bounded before any hashing: the policy says the rest, and a long body must not cost scrypt. */
 const secret = z.string().min(1).max(1024);
 
-export const signInBody = z.object({ usuario: z.string().min(1).max(200), contrasena: secret });
+/** The code of the authenticator app (6 digits) or a backup code (`xxxx-xxxx`), as typed. */
+const code = z.string().max(64);
+
+export const signInBody = z.object({ usuario: z.string().min(1).max(200), contrasena: secret, codigo: code.optional() });
 
 export const passwordChangeBody = z.object({ actual: secret, nueva: secret });
+
+export const secondFactorCodeBody = z.object({ codigo: code.min(1) });
+
+export const ownPasswordBody = z.object({ contrasena: secret });
+
+export const removeSecondFactorBody = z.object({ contrasena: secret, codigo: code.min(1) });
 
 // ---------------------------------------------------------------- projects and modules
 

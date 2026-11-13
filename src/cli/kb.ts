@@ -39,6 +39,8 @@ Uso:
   kb usuarios contrasena <usuario>                    contraseña temporal para el panel, que el usuario
                                                      cambia al entrar; también desbloquea la cuenta
   kb usuarios desbloquear <usuario>                   abre una cuenta bloqueada por intentos fallidos
+  kb usuarios quitar-2fa <usuario>                    quita el segundo factor (teléfono perdido); también
+                                                     el propio, sin código: la salida del administrador
   kb modulo crear --proyecto ERP --codigo AFI --titulo <título> [--descripcion <texto>]
                   [--repositorio <url, una de las del proyecto>] [--rama <rama principal>]
   kb doc registrar <archivo> --proyecto ERP [--modulo AFI|MOD-ERP-AFI] [--titulo <t>]
@@ -314,7 +316,7 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  if (command === 'usuarios' && ['crear', 'listar', 'revocar', 'renovar', 'contrasena', 'desbloquear'].includes(subcommand ?? '')) {
+  if (command === 'usuarios' && ['crear', 'listar', 'revocar', 'renovar', 'contrasena', 'desbloquear', 'quitar-2fa'].includes(subcommand ?? '')) {
     // Through the service: every change is audited and the user's USR note is kept in the vault.
     const users = await openUsers(config);
     if (subcommand === 'crear') {
@@ -367,6 +369,11 @@ async function main(): Promise<number> {
     if (subcommand === 'desbloquear') {
       await service.unlockUser(operator, argument, 'cli');
       console.log(`Cuenta de ${argument} desbloqueada: puede volver a iniciar sesión`);
+      return 0;
+    }
+    if (subcommand === 'quitar-2fa') {
+      await service.removeSecondFactor(operator, argument, { address: 'cli' });
+      console.log(`Se quitó el segundo factor de ${argument}; si su rol lo exige, configura uno nuevo al iniciar sesión`);
       return 0;
     }
     await service.revokeUser(operator, argument);

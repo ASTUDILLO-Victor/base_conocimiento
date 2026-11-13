@@ -96,16 +96,31 @@ export const requirePanelAccess: RequestHandler = (req, res, next) => {
     res.status(403).json({ ok: false, error: { code: 'FORBIDDEN', message: 'El panel es para revisores y administradores' } });
     return;
   }
-  if (req.auth?.extra?.['scope'] === 'cambiar_contrasena' && !WHILE_CHANGING.has(`${req.method} ${req.path}`)) {
-    res.status(403).json({ ok: false, error: { code: 'PASSWORD_CHANGE_REQUIRED', message: 'Cambie la contraseña temporal antes de seguir' } });
+  const limited = LIMITED_SCOPES[String(req.auth?.extra?.['scope'] ?? '')];
+  if (limited && !limited.routes.has(`${req.method} ${req.path}`)) {
+    res.status(403).json({ ok: false, error: { code: limited.code, message: limited.message } });
     return;
   }
   res.locals['actor'] = actor;
   next();
 };
 
-/** What a session opened with a temporary password may do: see whose it is, change the password, sign out. */
-const WHILE_CHANGING: ReadonlySet<string> = new Set(['GET /me', 'PUT /me/contrasena', 'DELETE /session']);
+/**
+ * What a limited session may do: with a temporary password, see whose it is, change it and sign out;
+ * without the second factor its role requires, set it up and sign out (ADR-023).
+ */
+const LIMITED_SCOPES: Record<string, { routes: ReadonlySet<string>; code: string; message: string }> = {
+  cambiar_contrasena: {
+    routes: new Set(['GET /me', 'PUT /me/contrasena', 'DELETE /session']),
+    code: 'PASSWORD_CHANGE_REQUIRED',
+    message: 'Cambie la contraseña temporal antes de seguir',
+  },
+  configurar_segundo_factor: {
+    routes: new Set(['GET /me', 'POST /me/segundo-factor', 'POST /me/segundo-factor/confirmar', 'DELETE /session']),
+    code: 'SECOND_FACTOR_REQUIRED',
+    message: 'Configure el segundo factor antes de seguir: su rol lo exige',
+  },
+};
 
 /** After the token check of the documents API: the actor, as the `api` channel presents it, goes in `res.locals.actor`. */
 export const requireApiActor: RequestHandler = (req, res, next) => {

@@ -67,6 +67,14 @@ export type AccountPort = Pick<
   | 'session'
   | 'revokeSession'
   | 'revokeSessions'
+  | 'secondFactor'
+  | 'startSecondFactor'
+  | 'confirmSecondFactor'
+  | 'renewBackupCodes'
+  | 'useStep'
+  | 'useBackupCode'
+  | 'backupCodesLeft'
+  | 'removeSecondFactor'
 >;
 
 /** Users and token hashes kept outside the vault: what the user use cases read and change. */

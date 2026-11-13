@@ -273,4 +273,20 @@ export class KnowledgeService {
   unlockUser(actor: Actor, user: string, address: string) {
     return accounts.unlockUser(this.ctx, actor, user, address);
   }
+
+  startSecondFactor(actor: Actor) {
+    return accounts.startSecondFactor(this.ctx, actor);
+  }
+
+  confirmSecondFactor(actor: Actor, input: { codigo: string; address: string }) {
+    return accounts.confirmSecondFactor(this.ctx, actor, input);
+  }
+
+  renewBackupCodes(actor: Actor, input: { contrasena: string; address: string }) {
+    return accounts.renewBackupCodes(this.ctx, actor, input);
+  }
+
+  removeSecondFactor(actor: Actor, user: string, input: { contrasena?: string; codigo?: string; address: string }) {
+    return accounts.removeSecondFactor(this.ctx, actor, user, input);
+  }
 }

@@ -226,7 +226,12 @@ Con las cuentas en la base (`auth.database`, ADR-023), el token del panel es una
 de 8 horas que abre `POST /session` con usuario y contraseña, después del límite por dirección y
 antes del token; el `kb_` personal ya no abre el panel, y una sesión `kbp_` no abre `/mcp` ni
 `/api/documents`. Con una contraseña temporal, la sesión solo sirve para `GET /me`,
-`PUT /me/contrasena` y `DELETE /session` (si no, 403 `PASSWORD_CHANGE_REQUIRED`). Cinco fallos
+`PUT /me/contrasena` y `DELETE /session` (si no, 403 `PASSWORD_CHANGE_REQUIRED`). Revisores y
+administradores necesitan un **segundo factor** (TOTP, cualquier app de autenticación): sin él, la
+sesión solo sirve para `GET /me`, configurarlo y `DELETE /session` (si no, 403
+`SECOND_FACTOR_REQUIRED`); con él, `POST /session` sin `codigo` responde 401 `TOTP_REQUIRED` y se
+repite con el código de la app o un código de respaldo. Ningún código vale dos veces, y uno equivocado
+cuenta como intento fallido. Cinco fallos
 seguidos de un nombre en el día lo hacen esperar 1 minuto, diez 15 y veinte 60; a los 50 solo lo abre
 un administrador. Treinta fallos de una dirección en 15 minutos la hacen esperar, pruebe el nombre que
 pruebe. La respuesta es la misma exista o no la cuenta. Con `usuarios.json`, todo sigue con el token.
@@ -240,8 +245,8 @@ Fuera de este sobre quedan el 401, en el formato de OAuth del verificador de tok
 | Código | HTTP |
 |---|---|
 | `INVALID_ARGUMENT` (también un cuerpo o una query que no cumplen el esquema, con `details.problemas` como `{ campo, mensaje }`, y un JSON mal formado) | 400 |
-| `INVALID_CREDENTIALS` (usuario o contraseña incorrectos, o la contraseña actual al cambiarla) | 401 |
-| `FORBIDDEN`; `PASSWORD_CHANGE_REQUIRED` (sesión con contraseña temporal) | 403 |
+| `INVALID_CREDENTIALS` (usuario, contraseña o código incorrectos, o la contraseña actual al cambiarla); `TOTP_REQUIRED` (contraseña correcta: falta el código del segundo factor) | 401 |
+| `FORBIDDEN`; `PASSWORD_CHANGE_REQUIRED` (sesión con contraseña temporal); `SECOND_FACTOR_REQUIRED` (revisor o administrador sin segundo factor) | 403 |
 | `NOT_FOUND` (también cualquier ruta inexistente bajo `/api/`) | 404 |
 | `AMBIGUOUS_ID`, `VERSION_CONFLICT`, `POSSIBLE_DUPLICATE`, `WRONG_PROJECT` | 409 |
 | `TOO_LARGE` (también un cuerpo mayor que `maxRequestBytes`, o que `maxDocumentBytes` en una subida) | 413 |
@@ -255,10 +260,10 @@ Las listas de una query van separadas por comas (`tipo=fix,modulo`); `limit` y `
 
 | Recurso | Rutas |
 |---|---|
-| Sesión con contraseña (ADR-023) | `GET /session` → `{ modo: "contrasena" \| "token" }` y `POST /session` `{ usuario, contrasena }` → 201 `{ token, vence, debe_cambiar, usuario }`, las dos sin token · `DELETE /session` (cierra la de la solicitud) · `PUT /me/contrasena` `{ actual, nueva }` → la sesión nueva (cierra todas las del usuario) |
+| Sesión con contraseña (ADR-023) | `GET /session` → `{ modo: "contrasena" \| "token" }` y `POST /session` `{ usuario, contrasena, codigo? }` → 201 `{ token, vence, debe_cambiar, configurar_segundo_factor, usuario }`, las dos sin token · `DELETE /session` (cierra la de la solicitud) · `PUT /me/contrasena` `{ actual, nueva }` → la sesión nueva (cierra todas las del usuario) · segundo factor: `POST /me/segundo-factor` → `{ clave, enlace, emisor, cuenta }` (la clave para escribir en la app y el enlace `otpauth://`) · `POST /me/segundo-factor/confirmar` `{ codigo }` → la sesión nueva con `codigos_respaldo` (diez, se muestran una vez) · `POST /me/segundo-factor/codigos` `{ contrasena }` → `{ codigos_respaldo }` nuevos · `POST /me/segundo-factor/quitar` `{ contrasena, codigo }` |
 | Sesión y vault | `GET /me` · `GET /config` (límites, formatos, roles, tipos, secciones) · `GET /status` (con `problemas`, `avisos`, `tokens_por_vencer`, `archivos_sin_commit` y los contadores `resueltos_sin_evidencia`, `resueltos_sin_verificar` y `cambios_estancados`) · `GET /health` (el informe de `kb validar`) · `POST /vault/sync` · `POST /vault/reload` |
 | Auditoría | `GET /audit/verify` · `GET /audit/months` · `GET /audit/events?month=AAAA-MM&user&tool&result&client&request_id&limit&cursor` (sin `month`, busca la `request_id` en todos los meses y trae `meses`, los meses donde está; sin ninguno de los dos, 400) · `GET /audit/export?month&user&tool&result&client&request_id` (lo mismo sin páginas, como adjunto `application/x-ndjson`, de la línea más antigua a la más nueva: `auditoria-AAAA-MM.jsonl`, `auditoria-AAAA-MM-filtrada.jsonl` o `auditoria-<referencia>.jsonl`; cada exportación queda en la auditoría como `exportar_auditoria`) |
-| Usuarios | `GET /users` · `POST /users` → 201 `{ usuario, token }` · `GET /users/:user` · `PATCH /users/:user` (`nombre`, `email`, `rol`, `proyectos`, `vence`) · `POST /users/:user/renew` `{ dias }` → `{ usuario, token }` · `DELETE /users/:user` (revoca; la ficha `USR-` queda archivada) · con las cuentas en la base: `GET /users/:user/cuenta` → `{ usuario, contrasena: ninguna \| temporal \| propia, fallos, bloqueo? }` (la propia o, para el administrador, cualquiera) · `POST /users/:user/contrasena` → `{ usuario, contrasena }` (temporal, se muestra una vez; cierra las sesiones del usuario y lo desbloquea) · `POST /users/:user/desbloquear` |
+| Usuarios | `GET /users` · `POST /users` → 201 `{ usuario, token }` · `GET /users/:user` · `PATCH /users/:user` (`nombre`, `email`, `rol`, `proyectos`, `vence`) · `POST /users/:user/renew` `{ dias }` → `{ usuario, token }` · `DELETE /users/:user` (revoca; la ficha `USR-` queda archivada) · con las cuentas en la base: `GET /users/:user/cuenta` → `{ usuario, contrasena: ninguna \| temporal \| propia, fallos, bloqueo?, segundo_factor: ninguno \| pendiente \| activo, segundo_factor_obligatorio, codigos_respaldo? }` (la propia o, para el administrador, cualquiera) · `POST /users/:user/contrasena` → `{ usuario, contrasena }` (temporal, se muestra una vez; cierra las sesiones del usuario y lo desbloquea) · `POST /users/:user/desbloquear` · `DELETE /users/:user/segundo-factor` (teléfono perdido: sin código, cierra sus sesiones) |
 | Proyectos y módulos | `GET /projects` · `POST /projects` → 201 · `GET /projects/:codigo` · `GET /projects/:codigo/modules` · `POST /projects/:codigo/modules` (`codigo`, `titulo`, `descripcion`) → 201 · `GET /projects/:codigo/history?since&autor&limit` (los commits de la carpeta del proyecto, sin diff) |
 | Documentos | `GET /documents?project&modulo&limit&cursor` · `POST /documents?project&fileName&modulo&titulo&resumen&version&fecha_documento` → 201 · `POST /documents/:id/versions?fileName&version&notas` · `GET /documents/:id` · `GET /documents/:id/archivo` (descarga como adjunto; `X-Kb-Integro: true` si el sha256 coincide con la ficha) |
 | Entradas | `GET /entries?project&tipo&modulo&estado&verificacion&actualizado_desde&limit&cursor` · `GET /entries/search?q&…` · `POST /entries` → 201 (el cuerpo de `create_entry`, sin `repositorio`; `estado` es opcional y, en un tipo sin estado, 400) · `GET /entries/:id?section` · `PATCH /entries/:id` `{ expected_version, operaciones[], motivo? }` · `GET /entries/:id/related?depth` · `GET /entries/:id/history?since&autor&limit&from&to` · `POST /entries/:id/restore` `{ commit, expected_version, motivo }` · `POST /entries/:id/validate` |

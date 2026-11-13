@@ -1,5 +1,14 @@
 import { attemptedName, LOCKED_UNTIL_UNLOCKED } from '../src/access/attempts.ts';
-import { type Attempt, type NewSession, type PanelSession, PASSWORD_HISTORY, type SessionScope, type StoredPassword } from '../src/access/mysql-accounts.ts';
+import type { Sealed } from '../src/access/crypto-box.ts';
+import {
+  type Attempt,
+  type NewSession,
+  type PanelSession,
+  PASSWORD_HISTORY,
+  type SessionScope,
+  type StoredFactor,
+  type StoredPassword,
+} from '../src/access/mysql-accounts.ts';
 import type { PasswordHash } from '../src/access/passwords.ts';
 import { UserStoreError } from '../src/access/users.ts';
 import type { AccountPort } from '../src/service/ports.ts';
@@ -20,6 +29,8 @@ export class MemoryAccounts implements AccountPort {
   readonly sessions = new Map<string, MemorySession>();
   private readonly passwords = new Map<string, StoredPassword>();
   private readonly history = new Map<string, PasswordHash[]>();
+  private readonly factors = new Map<string, StoredFactor>();
+  private readonly backupCodes = new Map<string, Array<{ hash: string; used: boolean }>>();
   private readonly isActive: (user: string) => boolean;
 
   constructor(isActive: (user: string) => boolean) {
@@ -90,6 +101,57 @@ export class MemoryAccounts implements AccountPort {
     if (!session || session.revoked) return false;
     session.revoked = true;
     return true;
+  }
+
+  async secondFactor(user: string): Promise<StoredFactor | undefined> {
+    const factor = this.factors.get(user);
+    return this.isActive(user) && factor ? { ...factor } : undefined;
+  }
+
+  async startSecondFactor(user: string, sealed: Sealed, _now?: Date): Promise<void> {
+    this.requireActive(user);
+    if (this.factors.get(user)?.confirmed) throw new UserStoreError(`${user} ya tiene un segundo factor: quítelo antes de configurar otro`);
+    this.factors.set(user, { sealed, confirmed: null, lastStep: null });
+  }
+
+  async confirmSecondFactor(user: string, step: number, backupCodes: readonly Buffer[], now = new Date()): Promise<void> {
+    this.requireActive(user);
+    const factor = this.factors.get(user);
+    if (!factor || factor.confirmed) throw new UserStoreError(`${user} no tiene un segundo factor por confirmar`);
+    this.factors.set(user, { ...factor, confirmed: now.toISOString(), lastStep: step });
+    await this.renewBackupCodes(user, backupCodes);
+  }
+
+  async renewBackupCodes(user: string, backupCodes: readonly Buffer[], _now?: Date): Promise<void> {
+    this.requireActive(user);
+    this.backupCodes.set(
+      user,
+      backupCodes.map((code) => ({ hash: code.toString('hex'), used: false })),
+    );
+  }
+
+  async useStep(user: string, step: number): Promise<boolean> {
+    const factor = this.factors.get(user);
+    if (!factor?.confirmed || (factor.lastStep !== null && factor.lastStep >= step)) return false;
+    factor.lastStep = step;
+    return true;
+  }
+
+  async useBackupCode(user: string, code: Buffer, _now?: Date): Promise<boolean> {
+    const found = (this.backupCodes.get(user) ?? []).find((candidate) => candidate.hash === code.toString('hex') && !candidate.used);
+    if (!found) return false;
+    found.used = true;
+    return true;
+  }
+
+  async backupCodesLeft(user: string): Promise<number> {
+    return (this.backupCodes.get(user) ?? []).filter((code) => !code.used).length;
+  }
+
+  async removeSecondFactor(user: string): Promise<boolean> {
+    this.requireActive(user);
+    this.backupCodes.delete(user);
+    return this.factors.delete(user);
   }
 
   async revokeSessions(user: string, _now?: Date, except?: Buffer): Promise<number> {

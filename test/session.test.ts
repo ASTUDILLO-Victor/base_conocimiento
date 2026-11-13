@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { PasswordHasher } from '../src/access/passwords.ts';
+import { base32Decode, totpAt } from '../src/access/totp.ts';
 import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
@@ -55,14 +56,28 @@ async function call(method: string, url: string, options: { token?: string; json
 
 const signIn = (usuario: string, contrasena: string) => call('POST', '/api/admin/session', { json: { usuario, contrasena } });
 
-/** A full session of `user`: a temporary password, the first sign-in and the change it asks for. */
+/** Sets up the second factor of the session's owner, as the panel does; returns the new full session and the backup codes. */
+async function setUpSecondFactor(token: string): Promise<{ token: string; codes: string[] }> {
+  const setup = await call('POST', '/api/admin/me/segundo-factor', { token });
+  assert.equal(setup.status, 200, JSON.stringify(setup.body));
+  const codigo = totpAt(base32Decode(setup.body.data.clave), new Date());
+  const confirmed = await call('POST', '/api/admin/me/segundo-factor/confirmar', { token, json: { codigo } });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
+  return { token: confirmed.body.data.token, codes: confirmed.body.data.codigos_respaldo };
+}
+
+/**
+ * A full session of `user`: a temporary password, the first sign-in, the change it asks for and, for a
+ * reviewer or an administrator, the second factor its role requires (a previous one is removed first).
+ */
 async function fullSession(user: string, nueva = `una frase propia y larga, la ${++changes}`): Promise<string> {
+  await service.removeSecondFactor(ADMIN, user, { address: 'prueba' }).catch(() => undefined);
   const { contrasena } = await service.setTemporaryPassword(ADMIN, user, 'prueba');
   const first = await signIn(user, contrasena);
   assert.equal(first.status, 201, JSON.stringify(first.body));
   const changed = await call('PUT', '/api/admin/me/contrasena', { token: first.body.data.token, json: { actual: contrasena, nueva } });
   assert.equal(changed.status, 200, JSON.stringify(changed.body));
-  return changed.body.data.token;
+  return changed.body.data.configurar_segundo_factor ? (await setUpSecondFactor(changed.body.data.token)).token : changed.body.data.token;
 }
 
 before(async () => {
@@ -115,10 +130,21 @@ test('con la base, la contraseña temporal abre una sesión que solo sirve para 
 
   const changed = await call('PUT', '/api/admin/me/contrasena', { token: temporary, json: { actual: contrasena, nueva: 'la del sistema es larga' } });
   assert.equal(changed.status, 200, JSON.stringify(changed.body));
-  const token = changed.body.data.token as string;
-  assert.equal(changed.body.data.debe_cambiar, false);
+  const enrolling = changed.body.data.token as string;
+  assert.deepEqual([changed.body.data.debe_cambiar, changed.body.data.configurar_segundo_factor], [false, true]);
   assert.equal((await call('GET', '/api/admin/me', { token: temporary })).status, 401, 'la sesión temporal se cerró');
+  const noFactor = await call('GET', '/api/admin/users', { token: enrolling });
+  assert.deepEqual([noFactor.status, noFactor.body.error.code], [403, 'SECOND_FACTOR_REQUIRED'], 'un administrador sin segundo factor solo puede configurarlo');
+  const { token, codes } = await setUpSecondFactor(enrolling);
+  assert.equal(codes.length, 10);
   assert.equal((await call('GET', '/api/admin/users', { token })).status, 200);
+
+  const withoutCode = await signIn('jefa', 'la del sistema es larga');
+  assert.deepEqual([withoutCode.status, withoutCode.body.error.code], [401, 'TOTP_REQUIRED']);
+  const withBackup = await call('POST', '/api/admin/session', { json: { usuario: 'jefa', contrasena: 'la del sistema es larga', codigo: codes[0] } });
+  assert.equal(withBackup.status, 201, JSON.stringify(withBackup.body));
+  const reused = await call('POST', '/api/admin/session', { json: { usuario: 'jefa', contrasena: 'la del sistema es larga', codigo: codes[0] } });
+  assert.deepEqual([reused.status, reused.body.error.code], [401, 'INVALID_CREDENTIALS']);
 
   const out = await call('DELETE', '/api/admin/session', { token });
   assert.deepEqual([out.status, out.body.data], [200, { cerrada: true }]);
@@ -153,6 +179,10 @@ test('cinco fallos frenan el nombre con 429 y Retry-After; el administrador da c
   assert.match(given.body.data.contrasena, /^[\w]{4}(-[\w]{4}){3}$/);
 
   const rita = await fullSession('rita');
+  const own = await call('GET', '/api/admin/users/rita/cuenta', { token: rita });
+  assert.deepEqual([own.body.data.segundo_factor, own.body.data.codigos_respaldo], ['activo', 10]);
+  const notHers = await call('DELETE', '/api/admin/users/jefa/segundo-factor', { token: rita });
+  assert.deepEqual([notHers.status, notHers.body.error.code], [403, 'FORBIDDEN']);
   const forbidden = await call('POST', '/api/admin/users/luis/contrasena', { token: rita });
   assert.deepEqual([forbidden.status, forbidden.body.error.code], [403, 'FORBIDDEN']);
   assert.equal((await call('GET', '/api/admin/users/rita/cuenta', { token: rita })).status, 200, 'la propia, sí');
@@ -162,4 +192,16 @@ test('cinco fallos frenan el nombre con 429 y Retry-After; el administrador da c
   assert.equal(reader.status, 201, 'un lector puede tener contraseña');
   const notPanel = await call('GET', '/api/admin/me', { token: reader.body.data.token });
   assert.deepEqual([notPanel.status, notPanel.body.error.message], [403, 'El panel es para revisores y administradores']);
+});
+
+test('el administrador quita el segundo factor de un revisor que perdió el teléfono: se le cierran las sesiones y al entrar configura uno nuevo', async () => {
+  const admin = await fullSession('jefa', 'la cuarta del sistema');
+  const rita = await fullSession('rita', 'la nueva de la revisora');
+  const removed = await call('DELETE', '/api/admin/users/rita/segundo-factor', { token: admin });
+  assert.deepEqual([removed.status, removed.body.data], [200, { usuario: 'rita', quitado: true }]);
+  assert.equal((await call('GET', '/api/admin/me', { token: rita })).status, 401, 'sus sesiones se cerraron');
+  const back = await signIn('rita', 'la nueva de la revisora');
+  assert.deepEqual([back.status, back.body.data.configurar_segundo_factor], [201, true]);
+  const blocked = await call('GET', '/api/admin/proposals', { token: back.body.data.token });
+  assert.deepEqual([blocked.status, blocked.body.error.code], [403, 'SECOND_FACTOR_REQUIRED']);
 });

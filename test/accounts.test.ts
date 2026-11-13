@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { PasswordHasher } from '../src/access/passwords.ts';
+import { base32Decode, base32Encode, hotp, totpAt, totpStep } from '../src/access/totp.ts';
 import { KbError } from '../src/service/errors.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
 import { ADMIN, actor, createFixture, type Fixture, openService } from './helpers.ts';
@@ -60,7 +61,13 @@ test('sin la base de cuentas no hay contraseñas ni sesiones del panel', async (
 test('con la contraseña temporal la sesión solo sirve para cambiarla; al cambiarla se cierran las demás y se abre una completa', async () => {
   await assert.rejects(service.setTemporaryPassword(actor('mcardenas', 'revisor'), 'jagurto', HERE), rejectsWith('FORBIDDEN'));
   const { contrasena: temporal } = await service.setTemporaryPassword(ADMIN, 'mcardenas', HERE);
-  assert.deepEqual(await service.accountStatus(ADMIN, 'mcardenas'), { usuario: 'mcardenas', contrasena: 'temporal', fallos: 0 });
+  assert.deepEqual(await service.accountStatus(ADMIN, 'mcardenas'), {
+    usuario: 'mcardenas',
+    contrasena: 'temporal',
+    fallos: 0,
+    segundo_factor: 'ninguno',
+    segundo_factor_obligatorio: true,
+  });
 
   await assert.rejects(
     service.signIn({ user: 'mcardenas', password: 'otra cosa larga', address: HERE }),
@@ -104,8 +111,15 @@ test('con la contraseña temporal la sesión solo sirve para cambiarla; al cambi
   assert.equal(changed.debe_cambiar, false);
   assert.equal(await service.panelSession(first.token), undefined, 'la sesión con la que se cambió se cierra');
   assert.equal(await service.panelSession(other.token), undefined, 'y la de la otra dirección también');
-  assert.deepEqual((await service.panelSession(changed.token))?.scope, '');
-  assert.deepEqual(await service.accountStatus(me, 'mcardenas'), { usuario: 'mcardenas', contrasena: 'propia', fallos: 0 });
+  assert.deepEqual((await service.panelSession(changed.token))?.scope, 'configurar_segundo_factor', 'un revisor sin segundo factor solo puede configurarlo');
+  assert.equal(changed.configurar_segundo_factor, true);
+  assert.deepEqual(await service.accountStatus(me, 'mcardenas'), {
+    usuario: 'mcardenas',
+    contrasena: 'propia',
+    fallos: 0,
+    segundo_factor: 'ninguno',
+    segundo_factor_obligatorio: true,
+  });
   await assert.rejects(service.signIn({ user: 'mcardenas', password: temporal, address: HERE }), rejectsWith('INVALID_CREDENTIALS'), 'la temporal ya no vale');
 
   await assert.rejects(
@@ -215,4 +229,111 @@ test('más contraseñas a la vez que el límite responden BUSY; un hash viejo se
   await fx.service.revokeUser(ADMIN, 'mcardenas');
   assert.equal(await service.panelSession(last.token), undefined);
   await assert.rejects(service.signIn({ user: 'mcardenas', password: again, address: HERE }), rejectsWith('INVALID_CREDENTIALS'));
+});
+
+test('el segundo factor se configura con la clave, se confirma con un código y da diez de respaldo; después el ingreso lo pide y ningún código vale dos veces', async () => {
+  const { contrasena: temporal } = await service.setTemporaryPassword(ADMIN, 'mcardenas', HERE);
+  const me = actor('mcardenas', 'revisor');
+  const mine = 'una frase propia y larga';
+  const changed = await service.changePassword(me, { actual: temporal, nueva: mine, address: HERE });
+  assert.equal(changed.configurar_segundo_factor, true);
+
+  const first = await service.startSecondFactor(me);
+  assert.match(first.clave, /^[A-Z2-7]{4}( [A-Z2-7]{4}){7}$/, 'la clave en grupos de cuatro, para escribirla en la app');
+  assert.deepEqual([first.emisor, first.cuenta], ['KB Viamatica', 'mcardenas']);
+  assert.ok(first.enlace.startsWith(`otpauth://totp/KB%20Viamatica%3Amcardenas?secret=${base32Encode(base32Decode(first.clave))}&`));
+  const setup = await service.startSecondFactor(me);
+  assert.notEqual(setup.clave, first.clave, 'empezar de nuevo antes de confirmar da otra clave');
+  const key = base32Decode(setup.clave);
+  assert.equal((await service.accountStatus(me, 'mcardenas')).segundo_factor, 'pendiente');
+
+  await assert.rejects(service.confirmSecondFactor(me, { codigo: hotp(key, totpStep(clock) + 5), address: HERE }), (error: unknown) => {
+    assert.ok(error instanceof KbError && error.code === 'INVALID_ARGUMENT');
+    assert.match(JSON.stringify(error.details), /"campo":"codigo".*revise que la hora del teléfono sea la correcta/);
+    return true;
+  });
+  const confirmed = await service.confirmSecondFactor(me, { codigo: totpAt(key, clock), address: HERE });
+  assert.equal(new Set(confirmed.codigos_respaldo).size, 10);
+  for (const code of confirmed.codigos_respaldo) assert.match(code, /^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/);
+  assert.equal(confirmed.configurar_segundo_factor, false);
+  assert.equal((await service.panelSession(confirmed.token))?.scope, '', 'con el factor, la sesión es completa');
+  assert.equal(await service.panelSession(changed.token), undefined, 'la sesión con la que se configuró se cierra');
+  const active = await service.accountStatus(me, 'mcardenas');
+  assert.deepEqual([active.segundo_factor, active.codigos_respaldo], ['activo', 10]);
+  await assert.rejects(service.startSecondFactor(me), /Ya tiene un segundo factor: quítelo antes de configurar otro/);
+
+  await assert.rejects(service.signIn({ user: 'mcardenas', password: mine, address: HERE }), rejectsWith('TOTP_REQUIRED', /código de su aplicación/));
+  await assert.rejects(
+    service.signIn({ user: 'mcardenas', password: 'otra cosa larga', address: HERE, code: totpAt(key, clock) }),
+    rejectsWith('INVALID_CREDENTIALS'),
+  );
+  await assert.rejects(
+    service.signIn({ user: 'mcardenas', password: mine, address: HERE, code: totpAt(key, clock) }),
+    rejectsWith('INVALID_CREDENTIALS', /no es correcto o ya se usó/),
+    'el código con el que se confirmó ya está usado',
+  );
+  assert.equal((await service.accountStatus(me, 'mcardenas')).fallos, 2, 'la contraseña equivocada y el código usado cuentan como intentos fallidos');
+  later(30);
+  const code = totpAt(key, clock);
+  const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
+  assert.equal((await service.signIn({ user: 'mcardenas', password: mine, address: HERE, code: spaced })).configurar_segundo_factor, false);
+  await assert.rejects(service.signIn({ user: 'mcardenas', password: mine, address: HERE, code }), rejectsWith('INVALID_CREDENTIALS'), 'ni el de recién');
+  const backup = confirmed.codigos_respaldo[0]!;
+  const typed = backup.toUpperCase().replace('-', ' ');
+  assert.equal((await service.signIn({ user: 'mcardenas', password: mine, address: HERE, code: typed })).usuario.user, 'mcardenas');
+  await assert.rejects(
+    service.signIn({ user: 'mcardenas', password: mine, address: HERE, code: backup }),
+    rejectsWith('INVALID_CREDENTIALS'),
+    'un código de respaldo sirve una vez',
+  );
+  assert.equal((await service.accountStatus(me, 'mcardenas')).codigos_respaldo, 9);
+
+  await assert.rejects(
+    service.renewBackupCodes(me, { contrasena: 'no es la mía', address: HERE }),
+    rejectsWith('INVALID_CREDENTIALS', /contraseña no es correcta/),
+  );
+  const renewed = await service.renewBackupCodes(me, { contrasena: mine, address: HERE });
+  assert.equal(renewed.codigos_respaldo.length, 10);
+  await assert.rejects(
+    service.signIn({ user: 'mcardenas', password: mine, address: HERE, code: confirmed.codigos_respaldo[1]! }),
+    rejectsWith('INVALID_CREDENTIALS'),
+    'los anteriores dejan de valer',
+  );
+  assert.equal((await service.signIn({ user: 'mcardenas', password: mine, address: HERE, code: renewed.codigos_respaldo[0]! })).usuario.user, 'mcardenas');
+
+  later(30);
+  await assert.rejects(service.removeSecondFactor(me, 'mcardenas', { contrasena: mine, address: HERE }), rejectsWith('INVALID_CREDENTIALS', /código/));
+  await service.removeSecondFactor(me, 'mcardenas', { contrasena: mine, codigo: totpAt(key, clock), address: HERE });
+  assert.equal((await service.accountStatus(me, 'mcardenas')).segundo_factor, 'ninguno');
+  const again = await service.signIn({ user: 'mcardenas', password: mine, address: HERE });
+  assert.equal(again.configurar_segundo_factor, true, 'sin él, el revisor vuelve a configurarlo');
+});
+
+test('el administrador quita el segundo factor de otro sin código y le cierra las sesiones; por la CLI, también el propio; un lector no está obligado', async () => {
+  const reader = actor('jagurto', 'lector');
+  const { contrasena } = await service.setTemporaryPassword(ADMIN, 'jagurto', HERE);
+  const open = await service.changePassword(reader, { actual: contrasena, nueva: 'la frase del lector larga', address: HERE });
+  assert.equal(open.configurar_segundo_factor, false, 'para un lector es opcional');
+  assert.equal((await service.accountStatus(reader, 'jagurto')).segundo_factor_obligatorio, false);
+  const key = base32Decode((await service.startSecondFactor(reader)).clave);
+  const confirmed = await service.confirmSecondFactor(reader, { codigo: totpAt(key, clock), address: HERE });
+
+  await assert.rejects(service.removeSecondFactor(actor('mcardenas', 'revisor'), 'jagurto', { address: HERE }), rejectsWith('FORBIDDEN'));
+  assert.deepEqual(await service.removeSecondFactor(ADMIN, 'jagurto', { address: HERE }), { usuario: 'jagurto', quitado: true });
+  assert.equal(await service.panelSession(confirmed.token), undefined, 'teléfono perdido: sus sesiones se cierran');
+  await assert.rejects(service.removeSecondFactor(ADMIN, 'jagurto', { address: HERE }), rejectsWith('NOT_FOUND', /jagurto no tiene segundo factor/));
+
+  await fx.service.createUser(ADMIN, { user: 'tomas', name: 'Tomás Admin', email: 'tomas@test.local', role: 'admin', projects: ['*'], validDays: 30 });
+  const { contrasena: temporal } = await service.setTemporaryPassword(ADMIN, 'tomas', HERE);
+  const admin = actor('tomas', 'admin');
+  await service.changePassword(admin, { actual: temporal, nueva: 'la frase del administrador', address: HERE });
+  const adminKey = base32Decode((await service.startSecondFactor(admin)).clave);
+  await service.confirmSecondFactor(admin, { codigo: totpAt(adminKey, clock), address: HERE });
+  await assert.rejects(
+    service.removeSecondFactor({ ...admin, client: 'panel' }, 'tomas', { address: HERE }),
+    rejectsWith('INVALID_CREDENTIALS'),
+    'por el panel, el propio pide contraseña y código',
+  );
+  await service.removeSecondFactor({ ...admin, client: 'cli' }, 'tomas', { address: 'cli' });
+  assert.equal((await service.accountStatus(admin, 'tomas')).segundo_factor, 'ninguno', 'por la CLI del servidor, sin código: la salida si perdió el teléfono');
 });

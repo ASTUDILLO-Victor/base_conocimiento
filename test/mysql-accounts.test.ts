@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { type Database, openDatabase } from '../src/access/db.ts';
-import { MysqlAccounts, PASSWORD_HISTORY } from '../src/access/mysql-accounts.ts';
+import { MysqlAccounts, PASSWORD_HISTORY, type SessionScope } from '../src/access/mysql-accounts.ts';
 import { MysqlUserBackend } from '../src/access/mysql-users.ts';
 import { PasswordHasher } from '../src/access/passwords.ts';
 import { type NewUser, UserStore } from '../src/access/users.ts';
@@ -104,7 +104,7 @@ test('los fallos se cuentan por nombre desde el último éxito o desbloqueo, y p
 
 test('una sesión del panel vale hasta que vence, se cierra o se revoca el usuario; se pueden cerrar todas menos una', { skip: WITHOUT_MYSQL }, async () => {
   const { accounts, users } = await accountsWith('vastudillo', 'mcardenas');
-  const open = (user: string, token: string, minutes = 480, scope: '' | 'cambiar_contrasena' = '') =>
+  const open = (user: string, token: string, minutes = 480, scope: SessionScope = '') =>
     accounts.createSession({ user, tokenHash: sha256(token), expires: later(minutes), address: '127.0.0.1', scope }, NOW);
   await open('vastudillo', 'kbp_uno');
   await open('vastudillo', 'kbp_dos', 480, 'cambiar_contrasena');
@@ -113,6 +113,8 @@ test('una sesión del panel vale hasta que vence, se cierra o se revoca el usuar
 
   assert.deepEqual(await accounts.session(sha256('kbp_uno'), NOW), { user: 'vastudillo', expires: later(480).toISOString(), scope: '' });
   assert.equal((await accounts.session(sha256('kbp_dos'), NOW))?.scope, 'cambiar_contrasena');
+  await open('mcardenas', 'kbp_enrolar', 480, 'configurar_segundo_factor');
+  assert.equal((await accounts.session(sha256('kbp_enrolar'), NOW))?.scope, 'configurar_segundo_factor');
   assert.equal(await accounts.session(sha256('kbp_inventado'), NOW), undefined);
   assert.equal(await accounts.session(sha256('kbp_cuatro'), later(10)), undefined, 'vencida');
 

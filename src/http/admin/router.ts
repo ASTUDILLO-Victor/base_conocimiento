@@ -21,13 +21,16 @@ import {
   historyQuery,
   moduleBody,
   newUserBody,
+  ownPasswordBody,
   passwordChangeBody,
   projectBody,
   projectHistoryQuery,
   proposalsQuery,
   relatedQuery,
+  removeSecondFactorBody,
   renewBody,
   searchQuery,
+  secondFactorCodeBody,
   sectionQuery,
   signInBody,
   userPatchBody,
@@ -50,7 +53,12 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   });
   router.post('/session', async (req, res) => {
     const body = signInBody.parse(req.body ?? {});
-    const session = await service.signIn({ user: body.usuario, password: body.contrasena, address: address(req) });
+    const session = await service.signIn({
+      user: body.usuario,
+      password: body.contrasena,
+      address: address(req),
+      ...(body.codigo !== undefined ? { code: body.codigo } : {}),
+    });
     res.status(201).json({ ok: true, served_commit: service.servedCommit(), data: session });
   });
 
@@ -69,6 +77,25 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     route((req, actor) => {
       const body = passwordChangeBody.parse(req.body);
       return service.changePassword(actor, { actual: body.actual, nueva: body.nueva, address: address(req) });
+    }),
+  );
+  router.post(
+    '/me/segundo-factor',
+    route((_req, actor) => service.startSecondFactor(actor)),
+  );
+  router.post(
+    '/me/segundo-factor/confirmar',
+    route((req, actor) => service.confirmSecondFactor(actor, { codigo: secondFactorCodeBody.parse(req.body).codigo, address: address(req) })),
+  );
+  router.post(
+    '/me/segundo-factor/codigos',
+    route((req, actor) => service.renewBackupCodes(actor, { contrasena: ownPasswordBody.parse(req.body).contrasena, address: address(req) })),
+  );
+  router.post(
+    '/me/segundo-factor/quitar',
+    route((req, actor) => {
+      const body = removeSecondFactorBody.parse(req.body);
+      return service.removeSecondFactor(actor, actor.user, { contrasena: body.contrasena, codigo: body.codigo, address: address(req) });
     }),
   );
   router.get(
@@ -182,6 +209,10 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.post(
     '/users/:user/desbloquear',
     route((req, actor) => service.unlockUser(actor, String(req.params['user']), address(req))),
+  );
+  router.delete(
+    '/users/:user/segundo-factor',
+    route((req, actor) => service.removeSecondFactor(actor, String(req.params['user']), { address: address(req) })),
   );
 
   // ---------------------------------------------------------------- projects and modules
