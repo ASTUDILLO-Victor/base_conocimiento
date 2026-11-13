@@ -46,7 +46,8 @@ node src/cli/kb.ts serve --config C:\kb\config
 ```
 
 **Identidad de la CLI**: cada comando, salvo `init`, `serve`, `stdio` y `auditoria verificar`, se
-ejecuta como un administrador activo de `usuarios.json`. El nombre sale de `--usuario <usuario>`, de
+ejecuta como un administrador activo de las cuentas (`usuarios.json` o la base de
+[Cuentas en MySQL](#cuentas-en-mysql)). El nombre sale de `--usuario <usuario>`, de
 la variable `KB_USER` o de la cuenta del sistema operativo, en ese orden; si no es un administrador
 activo, el comando falla sin tocar el vault. Mientras no haya ningún administrador,
 `kb usuarios crear <usuario> --rol admin` crea el primero, y su alta queda en la auditoría como no
@@ -100,13 +101,48 @@ del sistema o páginas del panel: `kb usuarios crear` y el panel los rechazan.
   conexiones de los agentes y detiene el sondeo; si algo lo traba, sale por la fuerza a los 10 s.
 - **Salud**: `GET /healthz` (sin token) responde `{ ok, ultima_sincronizacion, problemas, avisos }` con
   códigos estables y 503 mientras haya un problema (git bloqueado por un merge a medias o un
-  `index.lock` viejo, la cadena de auditoría rota, `usuarios.json` ilegible); los avisos (certificado o
+  `index.lock` viejo, la cadena de auditoría rota, `usuarios.json` ilegible o la base de cuentas sin
+  responder: `usuarios_ilegibles`, con la causa en el detalle); los avisos (certificado o
   tokens por vencer, tokens rechazados) no bajan `ok`. La consola y el estado del panel traen el detalle.
   Un vault bloqueado se sigue sirviendo para leer; las escrituras responden `WRITE_FAILED` con la causa.
 - **Ediciones manuales**: lo que el administrador edite en Obsidian se commitea solo, con autor
   `manualAuthor`, cuando deja de cambiar: el servidor mira cada `watchIntervalSeconds` y confirma tras
   `quietSeconds` sin cambios. Una nota que quede rota sale de las búsquedas y aparece en los problemas
   de `kb validar` hasta que se corrige.
+
+### Cuentas en MySQL
+
+Por defecto los usuarios y el hash de su token viven en `usuarios.json`, en la carpeta de
+configuración. Con `auth.database` viven en la base MySQL `kb_usuarios` (ADR-023), que crea el DBA
+con [`docs/sql/kb_usuarios-v1.sql`](docs/sql/kb_usuarios-v1.sql) (MySQL 5.7 o posterior):
+
+```json
+{
+  "auth": {
+    "database": { "host": "172.16.1.172", "port": 3306, "database": "kb_usuarios", "user": "kb_app", "tls": false }
+  }
+}
+```
+
+- **Contraseña**: solo en la variable de entorno `KB_DB_PASSWORD` del proceso (servicio o consola);
+  `kb.config.json` rechaza cualquier clave de contraseña. `port` (3306), `database` (`kb_usuarios`) y
+  `tls` (`false`) son opcionales; `tls: true` solo si el servidor de bases lo ofrece.
+- **Usuario de la base**: uno propio de la kb (`kb_app`), con `SELECT`, `INSERT`, `UPDATE` y `DELETE`
+  sobre `kb_usuarios` y nada más, creado por el DBA desde la IP del servidor de la kb. Nunca una cuenta
+  personal.
+- **Al arrancar** se comprueba que estén las tablas y la versión del esquema que este código necesita;
+  si no, `kb serve` y la CLI se detienen con el motivo.
+- **Pasar los usuarios de hoy**: con `auth.database` ya puesta, `kb usuarios migrar` copia todos los
+  usuarios de `usuarios.json` con sus tokens en una sola transacción (todos o ninguno) y renombra el
+  archivo a `usuarios.json.migrado-AAAAMMDD`: los tokens que el equipo ya tiene siguen valiendo. No
+  escribe nada si el archivo tiene registros ilegibles, dos usuarios con el mismo correo o un usuario
+  que la base ya tiene con otros datos; corrido otra vez, escribe solo lo que falta. Mientras quede un
+  `usuarios.json` sin migrar, el servidor con `auth.database` no arranca (leería una base vacía).
+- **Deshacer la migración**: quitar `auth.database` y devolverle el nombre `usuarios.json` al archivo migrado
+  (lo que se haya cambiado en la base después no vuelve).
+- **Pruebas**: `KB_TEST_MYSQL=mysql://usuario:clave@servidor:3306/kb_usuarios_prueba` habilita las
+  pruebas contra MySQL, que rehacen las tablas de esa base; nunca apuntarla a `kb_usuarios`. Sin la
+  variable, esas pruebas se saltan.
 
 ## Conexión de un desarrollador (Claude Code)
 
@@ -240,6 +276,7 @@ diseño de Viamatica, en tema claro u oscuro según el sistema operativo. Cada p
 | Listar usuarios | `node src/cli/kb.ts usuarios listar --config C:\kb\config` |
 | Revocar un token | `node src/cli/kb.ts usuarios revocar <usuario> --config C:\kb\config` |
 | Renovar un token (el anterior deja de funcionar) | `node src/cli/kb.ts usuarios renovar <usuario> --config C:\kb\config --dias 180` |
+| Pasar los usuarios a la base MySQL (una vez, con `auth.database` puesta) | `node src/cli/kb.ts usuarios migrar --config C:\kb\config` (ver [Cuentas en MySQL](#cuentas-en-mysql)) |
 | Acreditar a un usuario lo firmado con un nombre que nunca fue usuario (una sola vez, por ejemplo `administrador`) | `node src/cli/kb.ts reparar identidad --de administrador --a <usuario> --config C:\kb\config` |
 | Auditar el vault | `node src/cli/kb.ts validar --config C:\kb\config` (código 1 si hay problemas) |
 | Verificar la auditoría | `node src/cli/kb.ts auditoria verificar --config C:\kb\config` |

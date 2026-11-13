@@ -23,6 +23,27 @@ export function testDatabase(): { config: DatabaseConfig; password: string } {
   };
 }
 
+/**
+ * Keeps the test database for one test file until the returned function is called. `node --test` runs
+ * the files in parallel, and two files emptying the same database would break each other: the other
+ * one waits, up to 5 minutes. A process that dies loses its connection, and with it the lock.
+ */
+export async function holdTestDatabase(): Promise<() => Promise<void>> {
+  const { config, password } = testDatabase();
+  const { host, port, database, user } = config;
+  const name = `kb-mcp-pruebas-${database}`;
+  const connection = await mysql.createConnection({ host, port, database, user, password });
+  const [[row]] = await connection.query<mysql.RowDataPacket[]>('SELECT GET_LOCK(?, 300) AS held', [name]);
+  if (row?.['held'] !== 1) {
+    await connection.end();
+    throw new Error(`otra prueba sigue usando ${database} después de 5 minutos`);
+  }
+  return async () => {
+    await connection.query('SELECT RELEASE_LOCK(?)', [name]);
+    await connection.end();
+  };
+}
+
 /** Empties the test database and, with `schema`, creates the tables with the same script the DBA runs. */
 export async function resetTestDatabase({ schema = true } = {}): Promise<void> {
   const { config, password } = testDatabase();

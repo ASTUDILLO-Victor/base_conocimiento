@@ -74,11 +74,20 @@ export class MysqlUserBackend implements UserBackend {
   }
 
   async save(record: UserRecord): Promise<void> {
+    await this.saveAll([record]);
+  }
+
+  /** Stores every record in one transaction: all of them, or none (the migration from `usuarios.json`). */
+  async saveAll(records: readonly UserRecord[]): Promise<void> {
+    const now = toSqlDate(new Date());
     try {
-      await this.db.transaction((sql) => this.write(sql, record, toSqlDate(new Date())));
+      await this.db.transaction(async (sql) => {
+        for (const record of records) await this.write(sql, record, now);
+      });
     } catch (error) {
       if (error instanceof DatabaseError && error.code === 'ER_DUP_ENTRY' && error.message.includes('uq_usuario_email')) {
-        throw new UserStoreError(`el correo ${record.email} ya lo usa otro usuario`);
+        const email = /Duplicate entry '([^']*)'/.exec(error.message)?.[1] ?? records[0]?.email;
+        throw new UserStoreError(`el correo ${email} ya lo usa otro usuario`);
       }
       throw error;
     }

@@ -87,6 +87,18 @@ const recordSchema = z.looseObject({
   active: z.boolean(),
 });
 
+/** The records the store can trust, and the rest as they came. */
+export function readRecords(items: readonly unknown[]): { users: UserRecord[]; unreadable: unknown[] } {
+  const users: UserRecord[] = [];
+  const unreadable: unknown[] = [];
+  for (const item of items) {
+    const parsed = recordSchema.safeParse(item);
+    if (parsed.success) users.push(parsed.data as UserRecord);
+    else unreadable.push(item);
+  }
+  return { users, unreadable };
+}
+
 function userOf(item: unknown): string | undefined {
   return typeof item === 'object' && item !== null && typeof (item as { user?: unknown }).user === 'string' ? (item as { user: string }).user : undefined;
 }
@@ -174,13 +186,7 @@ export class UserStore {
 
   /** Reads the users; a backend it cannot read is an error that names it, never an empty list of users. */
   async load(): Promise<void> {
-    const users: UserRecord[] = [];
-    const unreadable: unknown[] = [];
-    for (const item of await this.backend.read()) {
-      const parsed = recordSchema.safeParse(item);
-      if (parsed.success) users.push(parsed.data as UserRecord);
-      else unreadable.push(item);
-    }
+    const { users, unreadable } = readRecords(await this.backend.read());
     this.users = users;
     this.unreadable = unreadable;
   }

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { after, beforeEach, test } from 'node:test';
+import { after, before, beforeEach, test } from 'node:test';
 import { type Database, DatabaseError, openDatabase } from '../src/access/db.ts';
 import { MysqlUserBackend } from '../src/access/mysql-users.ts';
 import { checkSchema } from '../src/access/schema.ts';
 import { type NewUser, UserStore, UserStoreError } from '../src/access/users.ts';
-import { resetTestDatabase, TEST_MYSQL, testDatabase, WITHOUT_MYSQL } from './mysql-helpers.ts';
+import { holdTestDatabase, resetTestDatabase, TEST_MYSQL, testDatabase, WITHOUT_MYSQL } from './mysql-helpers.ts';
 
 const opened: Database[] = [];
+let release: (() => Promise<void>) | undefined;
 
 /** A connection to the test database; closed after the file. */
 function connect(): Database {
@@ -27,12 +28,17 @@ function person(user: string, extra: Partial<NewUser> = {}): NewUser {
   return { user, name: `Nombre ${user}`, email: `${user}@viamatica.test`, role: 'contribuidor', projects: ['MV3', 'ERP'], validDays: 30, ...extra };
 }
 
+before(async () => {
+  if (TEST_MYSQL) release = await holdTestDatabase();
+});
+
 beforeEach(async () => {
   if (TEST_MYSQL) await resetTestDatabase();
 });
 
 after(async () => {
   await Promise.all(opened.map((db) => db.close().catch(() => undefined)));
+  await release?.();
 });
 
 test('sin KB_DB_PASSWORD no hay conexión, y un servidor que no responde es un error que lo dice', async () => {

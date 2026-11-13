@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { AuditLog } from '../access/audit.ts';
 import { isRole, type Actor } from '../access/roles.ts';
+import { migrateUsers, openUserStore } from '../access/open-users.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
 import { PASSPHRASE_VARIABLE, passphraseFromEnvironment } from '../backup/cifrado.ts';
 import { createBackup } from '../backup/respaldo.ts';
@@ -33,6 +34,8 @@ Uso:
                     --proyectos <ERP,ASM|*> [--dias 180]   vigencia del token: de 1 a 365 días
   kb usuarios renovar <usuario> [--dias 180]          token nuevo; el anterior deja de funcionar
   kb usuarios listar | kb usuarios revocar <usuario>
+  kb usuarios migrar                                  pasa usuarios.json, con sus tokens, a la base de
+                                                     "auth.database" (contraseña en KB_DB_PASSWORD)
   kb modulo crear --proyecto ERP --codigo AFI --titulo <título> [--descripcion <texto>]
                   [--repositorio <url, una de las del proyecto>] [--rama <rama principal>]
   kb doc registrar <archivo> --proyecto ERP [--modulo AFI|MOD-ERP-AFI] [--titulo <t>]
@@ -98,10 +101,18 @@ async function openService(config: KbConfig, users?: UserStore, options: { sync?
   return service;
 }
 
+/** The stores this command opened: closed when it ends, or a connection to the database would keep the process alive. */
+const openedStores: UserStore[] = [];
+
+/** The users in `usuarios.json`, or in the database of `auth.database` (ADR-023). */
 async function openUsers(config: KbConfig): Promise<UserStore> {
-  const users = new UserStore(config.configDir);
-  await users.load();
+  const users = await openUserStore(config);
+  openedStores.push(users);
   return users;
+}
+
+async function closeStores(): Promise<void> {
+  await Promise.all(openedStores.splice(0).map((users) => users.close().catch(() => undefined)));
 }
 
 /** The service and the administrator running the command, who is identified before the vault is touched. */
@@ -270,6 +281,29 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  if (command === 'usuarios' && subcommand === 'migrar') {
+    // The administrator is one of usuarios.json: the database has nobody yet.
+    const source = new UserStore(config.configDir);
+    await source.load();
+    const operator = cliOperator(source, identitySources(values.usuario));
+    const result = await migrateUsers(config);
+    const audit = new AuditLog(config.configDir);
+    await audit.load();
+    await audit.record({
+      user: operator.user,
+      role: operator.role,
+      authenticated: operator.authenticated,
+      client: 'cli',
+      tool: 'migrar_usuarios',
+      ids: result.migrated.map((user) => `USR-${user}`),
+      result: 'ok',
+    });
+    console.log(
+      `Usuarios pasados a la base: ${result.migrated.join(', ') || 'ninguno'}${result.unchanged.length ? `; ya estaban: ${result.unchanged.join(', ')}` : ''}. usuarios.json quedó como ${result.renamedTo}; los tokens siguen valiendo.`,
+    );
+    return 0;
+  }
+
   if (command === 'usuarios' && ['crear', 'listar', 'revocar', 'renovar'].includes(subcommand ?? '')) {
     // Through the service: every change is audited and the user's USR note is kept in the vault.
     const users = await openUsers(config);
@@ -424,11 +458,16 @@ async function main(): Promise<number> {
 }
 
 main()
-  .then((code) => {
-    if (code >= 0) process.exitCode = code;
+  .then(async (code) => {
+    // A negative code is a server that keeps running (stdio): its connection to the database stays open.
+    if (code >= 0) {
+      process.exitCode = code;
+      await closeStores();
+    }
   })
-  .catch((error: unknown) => {
+  .catch(async (error: unknown) => {
     if (error instanceof KbError) console.error(describeError(error));
     else console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
+    await closeStores();
   });
