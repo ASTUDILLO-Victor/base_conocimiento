@@ -6,14 +6,17 @@ import { LocalGit } from '../vault/git.ts';
 import { VaultRepository } from '../vault/repository.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
 import { BackupCipher, CipherError, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE } from './cifrado.ts';
-import { BUNDLE_FILE, type BackupManifest, countEntries, MANIFEST_FILE } from './respaldo.ts';
+import { BUNDLE_FILE, type BackupManifest, countEntries, MANIFEST_FILE, USERS_IN_BACKUP } from './respaldo.ts';
+
+/** Where the users of the backup wait when the restored configuration keeps them in the database. */
+export const USERS_SET_ASIDE = 'usuarios.json.respaldo';
 
 export interface RestoreOptions {
   /** A `kb-respaldo-…` folder, compared against its manifest, or a bare `.bundle` file, with nothing to compare. */
   source: string;
   /** A folder that does not exist yet or holds nothing: the vault is rebuilt there. */
   vaultDir: string;
-  /** Same, for `kb.config.json`, `usuarios.json` and the audit log; absent, only the vault is restored. */
+  /** Same, for `kb.config.json`, the users and the audit log; absent, only the vault is restored. */
   configDir?: string;
   passphrase?: string;
   /** Where an encrypted backup is decrypted before use; the system's temporary folder by default. */
@@ -38,6 +41,11 @@ export interface RestoreResult {
   comparaciones: Comparison[];
   /** Every comparison matches; a bare bundle has none, so it is always complete. */
   ok: boolean;
+  /**
+   * The users of the backup, set aside (`usuarios.json.respaldo`) because the restored configuration
+   * keeps them in the database: only for when the database is the one lost (`kb usuarios migrar`).
+   */
+  usersSetAside?: string;
 }
 
 export class RestoreError extends Error {}
@@ -105,8 +113,12 @@ async function verifyFiles(clear: string, manifest: BackupManifest): Promise<voi
   }
 }
 
-/** `kb.config.json` pointing at the restored vault with everything else as it was, plus the users and the audit log. */
-async function restoreConfig(clear: string | undefined, manifest: BackupManifest | undefined, config: string, vault: string): Promise<void> {
+/**
+ * `kb.config.json` pointing at the restored vault with everything else as it was, plus the users and the
+ * audit log. With "auth.database" the users live in the database, which outlives the server: the copy is
+ * set aside, or the server would refuse to start with a usuarios.json not migrated. Returns that copy.
+ */
+async function restoreConfig(clear: string | undefined, manifest: BackupManifest | undefined, config: string, vault: string): Promise<string | undefined> {
   const files = manifest?.archivos.map((file) => file.ruta) ?? [];
   let settings: Record<string, unknown> = {};
   if (clear !== undefined && files.includes('config/kb.config.json')) {
@@ -118,10 +130,17 @@ async function restoreConfig(clear: string | undefined, manifest: BackupManifest
   }
   // Only the vault moved: ports, names, limits and the TLS files stay as they were on the origin server.
   await writeFile(path.join(config, 'kb.config.json'), `${JSON.stringify({ ...settings, vaultDir: vault }, null, 2)}\n`, 'utf8');
-  if (clear !== undefined && files.includes('config/usuarios.json'))
-    await copyFile(path.join(clear, 'config', 'usuarios.json'), path.join(config, 'usuarios.json'));
+  let setAside: string | undefined;
+  if (clear !== undefined && files.includes(USERS_IN_BACKUP)) {
+    const auth = settings['auth'];
+    const inDatabase = typeof auth === 'object' && auth !== null && 'database' in auth;
+    const target = path.join(config, inDatabase ? USERS_SET_ASIDE : 'usuarios.json');
+    await copyFile(path.join(clear, USERS_IN_BACKUP), target);
+    if (inDatabase) setAside = target;
+  }
   await mkdir(path.join(config, 'auditoria'));
   for (const ruta of files.filter((file) => file.startsWith('auditoria/'))) await copyFile(path.join(clear!, ruta), path.join(config, ruta));
+  return setAside;
 }
 
 /**
@@ -179,8 +198,9 @@ export async function restoreBackup({ source, vaultDir, configDir, passphrase, t
         if (count || entradas[tipo]) compare(`entradas ${tipo}`, count, entradas[tipo] ?? 0);
       }
     }
+    let usersSetAside: string | undefined;
     if (config !== undefined) {
-      await restoreConfig(clear, manifest, config, vault);
+      usersSetAside = await restoreConfig(clear, manifest, config, vault);
       if (manifest) {
         const audit = new AuditLog(config);
         const verification = await audit.verify();
@@ -199,6 +219,7 @@ export async function restoreBackup({ source, vaultDir, configDir, passphrase, t
       entradas,
       comparaciones,
       ok: comparaciones.every((comparison) => comparison.coincide),
+      ...(usersSetAside ? { usersSetAside } : {}),
     };
   } catch (error) {
     for (const folder of claimed.reverse()) await release(folder);

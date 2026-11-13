@@ -210,6 +210,11 @@ async function main(): Promise<number> {
         `Después: "kb validar --config ${result.configDir}" y, para probar el servidor sobre la copia en otro puerto, "kb serve --config ${result.configDir}" con la variable KB_PORT (por ejemplo 18787).`,
       );
     }
+    if (result.usersSetAside) {
+      console.log(
+        `Los usuarios viven en la base de "auth.database"; su copia del respaldo quedó en ${result.usersSetAside}. Solo si la base se perdió: el DBA la vuelve a crear con docs/sql/kb_usuarios-v1.sql, se renombra esa copia a usuarios.json y se corre "kb usuarios migrar --config ${result.configDir}".`,
+      );
+    }
     return 0;
   }
 

@@ -140,6 +140,14 @@ con [`docs/sql/kb_usuarios-v1.sql`](docs/sql/kb_usuarios-v1.sql) (MySQL 5.7 o po
   `usuarios.json` sin migrar, el servidor con `auth.database` no arranca (leería una base vacía).
 - **Deshacer la migración**: quitar `auth.database` y devolverle el nombre `usuarios.json` al archivo migrado
   (lo que se haya cambiado en la base después no vuelve).
+- **Respaldo**: `kb respaldo` lee los usuarios de la base (la tarea programada necesita
+  `KB_DB_PASSWORD`, además de `KB_RESPALDO_CLAVE`) y los guarda, con el hash de cada token, como el
+  `config/usuarios.json` del respaldo, cifrado como lo demás. Si la base no responde, el respaldo se
+  hace igual con el vault y la auditoría, y el problema sale en la consola y en `problemas` del
+  manifiesto. `kb restaurar` deja esa copia aparte, como `usuarios.json.respaldo`, porque la base
+  sigue siendo la fuente; solo si la base se perdió, el DBA la vuelve a crear con el script, se
+  renombra la copia a `usuarios.json` y se corre `kb usuarios migrar`: los tokens de antes siguen
+  valiendo.
 - **Pruebas**: `KB_TEST_MYSQL=mysql://usuario:clave@servidor:3306/kb_usuarios_prueba` habilita las
   pruebas contra MySQL, que rehacen las tablas de esa base; nunca apuntarla a `kb_usuarios`. Sin la
   variable, esas pruebas se saltan.
@@ -281,7 +289,7 @@ diseño de Viamatica, en tema claro u oscuro según el sistema operativo. Cada p
 | Auditar el vault | `node src/cli/kb.ts validar --config C:\kb\config` (código 1 si hay problemas) |
 | Verificar la auditoría | `node src/cli/kb.ts auditoria verificar --config C:\kb\config` |
 | Probar un despliegue | `$env:KB_URL="https://kb.interno:8787/mcp"; $env:KB_TOKEN="kb_..."; node scripts/prueba-humo.ts ERP` |
-| Respaldo (cifrado si existe `KB_RESPALDO_CLAVE`; a diario, por tarea programada) | `node src/cli/kb.ts respaldo D:\respaldos --conservar 30 --config C:\kb\config` |
+| Respaldo (cifrado si existe `KB_RESPALDO_CLAVE`; a diario, por tarea programada; con las cuentas en MySQL, también `KB_DB_PASSWORD`) | `node src/cli/kb.ts respaldo D:\respaldos --conservar 30 --config C:\kb\config` |
 | Restaurar un respaldo en carpetas nuevas y compararlo con su manifiesto (simulacro mensual) | `node src/cli/kb.ts restaurar D:\respaldos\kb-respaldo-20261105-1300 --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config` |
 | Crear un módulo | `node src/cli/kb.ts modulo crear --config C:\kb\config --proyecto ERP --codigo AFI --titulo "Activos Fijos"` |
 | Crear un módulo en un proyecto de varios repositorios, con el repositorio de su código (uno de los del proyecto) y su rama principal | `node src/cli/kb.ts modulo crear --config C:\kb\config --proyecto MV3 --codigo FIN --titulo Financiero --repositorio https://gitlab.viamatica.com/murano1/muranov3-ia/backend/financiero.git --rama vastudillo` |

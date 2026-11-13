@@ -52,6 +52,20 @@ export async function openUserStore(config: KbConfig, env: NodeJS.ProcessEnv = p
   return users;
 }
 
+/**
+ * The users of the accounts database as `usuarios.json` holds them, with the hash of each one's token:
+ * what a backup carries so that access can come back if the database is lost. `kb usuarios migrar`
+ * reads it back.
+ */
+export async function exportUsers(database: DatabaseConfig, env: NodeJS.ProcessEnv = process.env): Promise<unknown[]> {
+  const db = await openChecked(database, env);
+  try {
+    return await new MysqlUserBackend(db, 0).read();
+  } finally {
+    await db.close();
+  }
+}
+
 export interface MigrationResult {
   /** Users written to the database. */
   migrated: string[];

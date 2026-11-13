@@ -1,23 +1,45 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import { AuditLog } from '../src/access/audit.ts';
+import { exportUsers, migrateUsers, openUserStore } from '../src/access/open-users.ts';
 import { UserStore } from '../src/access/users.ts';
 import { exists } from '../src/backup/archivos.ts';
 import { BUNDLE_FILE, type BackupManifest, createBackup, MANIFEST_FILE } from '../src/backup/respaldo.ts';
 import { RestoreError, restoreBackup } from '../src/backup/restaurar.ts';
-import { type KbConfig, loadConfig } from '../src/config.ts';
+import { type DatabaseConfig, type KbConfig, loadConfig } from '../src/config.ts';
 import { KnowledgeService } from '../src/service/knowledge-service.ts';
 import { LocalGit } from '../src/vault/git.ts';
 import { VaultRepository } from '../src/vault/repository.ts';
 import { KnowledgeIndex } from '../src/vault/search-index.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
+import { holdTestDatabase, resetTestDatabase, TEST_MYSQL, testDatabase, WITHOUT_MYSQL } from './mysql-helpers.ts';
 
 const run = promisify(execFile);
 const PASSPHRASE = 'clave de la restauración';
+/** An accounts database nobody answers at: what the backup does when the database is down. */
+const UNREACHABLE: DatabaseConfig = { host: '127.0.0.1', port: 1, database: 'kb_usuarios', user: 'kb_app', tls: false };
+
+let release: (() => Promise<void>) | undefined;
+
+before(async () => {
+  if (TEST_MYSQL) release = await holdTestDatabase();
+});
+
+after(async () => {
+  await release?.();
+});
+
+/** The fixture's kb.config.json, and the configuration the server reads from it, with the accounts in `database`. */
+async function accountsIn(fx: Fixture, database: DatabaseConfig): Promise<KbConfig> {
+  const file = path.join(fx.config.configDir, 'kb.config.json');
+  const settings = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+  await writeFile(file, JSON.stringify({ ...settings, auth: { database } }, null, 2));
+  return { ...fx.config, auth: { database } };
+}
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
   return (await run('git', args, { cwd, windowsHide: true })).stdout.trim();
@@ -93,6 +115,7 @@ test('restaurar reproduce el vault commit a commit, deja la configuración apunt
     assert.equal(settings['vaultDir'], vault);
     assert.deepEqual([settings['port'], settings['allowedHosts']], [8787, ['kb.test.local']], 'lo demás de la configuración se conserva');
     assert.equal(await readFile(path.join(config, 'usuarios.json'), 'utf8'), await readFile(path.join(fx.config.configDir, 'usuarios.json'), 'utf8'));
+    assert.equal(result.usersSetAside, undefined, 'sin auth.database los usuarios vuelven a usuarios.json');
     assert.deepEqual(await readdir(path.join(config, 'auditoria')), manifest.auditoria.archivos);
     const audit = new AuditLog(config);
     assert.equal((await audit.verify()).ok, true);
@@ -228,6 +251,95 @@ test('un archivo .bundle suelto se restaura sin comparaciones, con una configura
       await entriesServed(await loadConfig(config)),
       Object.values(result.entradas).reduce((total, count) => total + count, 0),
     );
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('con las cuentas en una base que no responde, el respaldo se hace igual, sin usuarios, y lo dice; un usuarios.json sin migrar viaja tal cual', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const config = await accountsIn(fx, UNREACHABLE);
+    const destination = path.join(fx.root, 'respaldos');
+    const env = { KB_DB_PASSWORD: 'x' };
+    const pending = await createBackup({ config, destination, env });
+    assert.deepEqual(pending.manifest.problemas, [], 'con un usuarios.json sin migrar no se consulta la base');
+    assert.ok(pending.manifest.archivos.some((file) => file.ruta === 'config/usuarios.json'));
+
+    const users = path.join(fx.config.configDir, 'usuarios.json');
+    await rename(users, `${users}.migrado-20261113`);
+    const { manifest } = await createBackup({ config, destination, env });
+    assert.equal(manifest.problemas.length, 1);
+    assert.match(manifest.problemas[0]!, /^los usuarios de la base no se respaldaron: kb_usuarios en 127\.0\.0\.1:1: no responde \(ECONNREFUSED\)$/);
+    assert.deepEqual(
+      manifest.archivos.map((file) => file.ruta).filter((ruta) => !ruta.startsWith('auditoria/')),
+      [BUNDLE_FILE, 'config/kb.config.json'],
+      'el vault y la configuración se respaldaron igual',
+    );
+
+    const { manifest: withoutPassword } = await createBackup({ config, destination, env: {} });
+    assert.match(withoutPassword.problemas.join('\n'), /los usuarios de la base no se respaldaron: .*falta la variable KB_DB_PASSWORD/);
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('si la configuración restaurada guarda las cuentas en la base, la copia de los usuarios queda aparte y no traba el arranque', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const config = await accountsIn(fx, UNREACHABLE);
+    const { folder } = await createBackup({ config, destination: path.join(fx.root, 'respaldos'), env: { KB_DB_PASSWORD: 'x' } });
+    const restored = path.join(fx.root, 'copia', 'config');
+    const result = await restoreBackup({ source: folder, vaultDir: path.join(fx.root, 'copia', 'vault'), configDir: restored });
+    assert.equal(result.ok, true);
+    assert.equal(result.usersSetAside, path.join(restored, 'usuarios.json.respaldo'));
+    assert.equal(await readFile(result.usersSetAside!, 'utf8'), await readFile(path.join(fx.config.configDir, 'usuarios.json'), 'utf8'));
+    assert.equal(await exists(path.join(restored, 'usuarios.json')), false, 'con auth.database, un usuarios.json sin migrar no deja arrancar');
+    assert.deepEqual((await loadConfig(restored)).auth.database, { ...UNREACHABLE });
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('con las cuentas en la base, el respaldo cifrado las lleva y, si la base se pierde, vuelven con kb usuarios migrar y los tokens siguen entrando', {
+  skip: WITHOUT_MYSQL,
+}, async () => {
+  const fx = await fixtureWithContent();
+  try {
+    await resetTestDatabase();
+    const token = await fx.users.create(
+      { user: 'jperez', name: 'Juan Pérez', email: 'jperez@test.local', role: 'contribuidor', projects: ['ERP'], validDays: 30 },
+      new Date(),
+    );
+    const { config: database, password } = testDatabase();
+    const env = { KB_DB_PASSWORD: password };
+    const config = await accountsIn(fx, database);
+    await migrateUsers(config, env);
+    const stored = (await exportUsers(database, env)) as Array<{ user: string }>;
+    assert.deepEqual(stored.map((record) => record.user).sort(), ['ana', 'jperez']);
+
+    const tmpdir = path.join(fx.root, 'temporales');
+    const { folder, manifest } = await createBackup({ config, destination: path.join(fx.root, 'respaldos'), passphrase: PASSPHRASE, tmpdir, env });
+    assert.deepEqual(manifest.problemas, []);
+    assert.ok(manifest.archivos.some((file) => file.ruta === 'config/usuarios.json'));
+    assert.deepEqual(await readdir(tmpdir), [], 'la exportación en claro no queda en la carpeta temporal');
+
+    const restored = path.join(fx.root, 'copia', 'config');
+    const result = await restoreBackup({ source: folder, vaultDir: path.join(fx.root, 'copia', 'vault'), configDir: restored, passphrase: PASSPHRASE, tmpdir });
+    assert.equal(result.ok, true);
+    assert.deepEqual(JSON.parse(await readFile(result.usersSetAside!, 'utf8')), stored);
+
+    // The database is lost: the DBA creates it again, empty, and the copy of the backup brings the users back.
+    await resetTestDatabase();
+    await rename(result.usersSetAside!, path.join(restored, 'usuarios.json'));
+    const restoredConfig = await loadConfig(restored);
+    assert.deepEqual((await migrateUsers(restoredConfig, env)).migrated.sort(), ['ana', 'jperez']);
+    const users = await openUserStore(restoredConfig, env);
+    try {
+      assert.equal(users.verify(token)?.user, 'jperez', 'el token de antes de perder la base sigue entrando');
+    } finally {
+      await users.close();
+    }
   } finally {
     await fx.cleanup();
   }

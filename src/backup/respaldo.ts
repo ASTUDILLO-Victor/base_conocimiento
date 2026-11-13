@@ -2,6 +2,7 @@ import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from
 import os from 'node:os';
 import path from 'node:path';
 import { AuditLog } from '../access/audit.ts';
+import { exportUsers } from '../access/open-users.ts';
 import type { KbConfig } from '../config.ts';
 import { ID_PREFIX } from '../knowledge/types.ts';
 import { LocalGit } from '../vault/git.ts';
@@ -12,6 +13,8 @@ export const BUNDLE_FILE = 'vault.bundle';
 export const MANIFEST_FILE = 'manifiesto.json';
 /** The files of the configuration folder a backup carries. `tls/` stays on the server: the private key never leaves it. */
 export const CONFIG_FILES = ['kb.config.json', 'usuarios.json'];
+/** The users inside a backup: `usuarios.json`, or the export of the accounts database in the same form. */
+export const USERS_IN_BACKUP = 'config/usuarios.json';
 const FOLDER_PREFIX = 'kb-respaldo-';
 /** `kb-respaldo-AAAAMMDD-HHMM`, with `-2`, `-3`… when the same minute already has one. */
 const FOLDER_NAME = /^kb-respaldo-\d{8}-\d{4}(?:-\d+)?$/;
@@ -55,6 +58,8 @@ export interface BackupOptions {
   passphrase?: string;
   /** Where the clear copy is assembled before encryption; the system's temporary folder by default. */
   tmpdir?: string;
+  /** Where `KB_DB_PASSWORD` is read when the users live in the database; the process's by default. */
+  env?: NodeJS.ProcessEnv;
   now?: Date;
 }
 
@@ -125,12 +130,22 @@ async function prune(destination: string, current: string, keep: number): Promis
  * bundle), the configuration and the users, and the audit log with the head of its hash chain. It
  * only reads: the vault stays as it is, nothing is audited, and no administrator has to be identified,
  * so a scheduled task never stops backing up because a token expired. The chain is verified on the copy,
- * which may end in a line the server was still writing; such a line is skipped and reported.
+ * which may end in a line the server was still writing; such a line is skipped and reported. Users that
+ * live in the database (ADR-023) travel as the `usuarios.json` they came from; a database that does not
+ * answer leaves them out, the backup is made all the same, and its manifest says so in `problemas`.
  *
  * With a passphrase, nothing reaches the destination in clear (a synced folder keeps every file it
  * ever sees): the copy is assembled in a temporary folder and only its encrypted form is written there.
  */
-export async function createBackup({ config, destination, keep, passphrase, tmpdir = os.tmpdir(), now = new Date() }: BackupOptions): Promise<BackupResult> {
+export async function createBackup({
+  config,
+  destination,
+  keep,
+  passphrase,
+  tmpdir = os.tmpdir(),
+  env = process.env,
+  now = new Date(),
+}: BackupOptions): Promise<BackupResult> {
   const target = path.resolve(destination);
   for (const [what, folder] of [
     ['el vault', config.vaultDir],
@@ -162,6 +177,17 @@ export async function createBackup({ config, destination, keep, passphrase, tmpd
       await copyFile(source, path.join(staging, 'config', name));
       copied.push(`config/${name}`);
     }
+    // A usuarios.json still there was never migrated: those are the users, and it travels as it is.
+    let usersProblem: string | undefined;
+    if (config.auth.database && !copied.includes(USERS_IN_BACKUP)) {
+      try {
+        const records = await exportUsers(config.auth.database, env);
+        await writeFile(path.join(staging, USERS_IN_BACKUP), JSON.stringify(records, null, 2), { encoding: 'utf8', mode: 0o600 });
+        copied.push(USERS_IN_BACKUP);
+      } catch (error) {
+        usersProblem = `los usuarios de la base no se respaldaron: ${(error as Error).message}`;
+      }
+    }
 
     await mkdir(path.join(staging, 'auditoria'));
     const months = (await readdir(path.join(config.configDir, 'auditoria')).catch(() => [] as string[])).filter((name) => AUDIT_FILE.test(name)).sort();
@@ -188,6 +214,7 @@ export async function createBackup({ config, destination, keep, passphrase, tmpd
     const problemas = [
       ...(problem ? [`el vault no admite escrituras: ${problem.detail}`] : []),
       ...(verification.brokenAt ? [`la cadena de auditoría está rota en ${verification.brokenAt}`] : []),
+      ...(usersProblem ? [usersProblem] : []),
     ];
     const manifest: BackupManifest = {
       version: 1,
