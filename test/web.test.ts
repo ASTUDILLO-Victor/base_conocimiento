@@ -2219,8 +2219,9 @@ test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseñ
   const { isPasswordSession } = await webModule<{ isPasswordSession(session: { token: string } | null): boolean }>('core/session.js');
   const session = await webModule<{
     signInMode(): Promise<string>;
-    signInWithPassword(usuario: string, contrasena: string): Promise<{ user: string }>;
+    signInWithPassword(usuario: string, contrasena: string, codigo?: string): Promise<{ user: string }>;
     changePassword(actual: string, nueva: string): Promise<void>;
+    confirmSecondFactor(codigo: string): Promise<string[]>;
     signOut(): void;
   }>('hooks/useSession.js');
   const { resolveRoute, navFor } = await webModule<{
@@ -2231,7 +2232,8 @@ test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseñ
   const jefa = { user: 'jefa', name: 'Jefa', role: 'admin' };
   const replies: Record<string, () => Response> = {
     'GET /api/admin/session': () => Response.json({ ok: true, data: { modo: 'contrasena' } }),
-    'POST /api/admin/session': () => Response.json({ ok: true, data: { token: 'kbp_temporal', debe_cambiar: true, usuario: jefa } }, { status: 201 }),
+    'POST /api/admin/session': () =>
+      Response.json({ ok: true, data: { token: 'kbp_temporal', debe_cambiar: true, configurar_segundo_factor: false, usuario: jefa } }, { status: 201 }),
     'GET /api/admin/users': () =>
       Response.json({ ok: false, error: { code: 'PASSWORD_CHANGE_REQUIRED', message: 'Cambie la contraseña temporal antes de seguir' } }, { status: 403 }),
     'PUT /api/admin/me/contrasena': () =>
@@ -2254,7 +2256,7 @@ test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseñ
 
     assert.equal((await session.signInWithPassword('jefa', 'una frase larga')).user, 'jefa');
     assert.deepEqual(sent.at(-1), { call: 'POST /api/admin/session', authorization: null, body: { usuario: 'jefa', contrasena: 'una frase larga' } });
-    assert.deepEqual(appStore.get().session, { token: 'kbp_temporal', user: jefa, mustChange: true });
+    assert.deepEqual(appStore.get().session, { token: 'kbp_temporal', user: jefa, mustChange: true, mustEnroll: false });
     assert.equal(isPasswordSession(appStore.get().session as { token: string }), true);
     assert.equal(isPasswordSession({ token: 'kb_personal' }), false);
 
@@ -2269,9 +2271,35 @@ test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseñ
       message: 'La contraseña actual no es correcta',
     });
     assert.notEqual(appStore.get().session, null, 'un 401 por la contraseña enviada no cierra la sesión');
-    replies['PUT /api/admin/me/contrasena'] = () => Response.json({ ok: true, data: { token: 'kbp_propia', debe_cambiar: false, usuario: jefa } });
+    replies['PUT /api/admin/me/contrasena'] = () =>
+      Response.json({ ok: true, data: { token: 'kbp_propia', debe_cambiar: false, configurar_segundo_factor: true, usuario: jefa } });
     await session.changePassword('una frase larga', 'una frase nueva');
-    assert.deepEqual(appStore.get().session, { token: 'kbp_propia', user: jefa, mustChange: false }, 'el panel sigue con la sesión nueva');
+    assert.deepEqual(
+      appStore.get().session,
+      { token: 'kbp_propia', user: jefa, mustChange: false, mustEnroll: true },
+      'el panel sigue con la sesión nueva, que solo configura el segundo factor',
+    );
+    replies['GET /api/admin/proposals'] = () =>
+      Response.json({ ok: false, error: { code: 'SECOND_FACTOR_REQUIRED', message: 'Configure el segundo factor antes de seguir' } }, { status: 403 });
+    appStore.set({ session: { token: 'kbp_propia', user: jefa } });
+    await assert.rejects(api.get('/proposals'), { code: 'SECOND_FACTOR_REQUIRED' });
+    assert.equal((globalThis as unknown as { location: { hash: string } }).location.hash, '/cuenta', 'sin el factor que su rol exige: a Mi cuenta');
+    assert.equal((appStore.get().session as { mustEnroll?: boolean }).mustEnroll, true);
+    replies['POST /api/admin/me/segundo-factor/confirmar'] = () =>
+      Response.json({
+        ok: true,
+        data: { token: 'kbp_completa', debe_cambiar: false, configurar_segundo_factor: false, usuario: jefa, codigos_respaldo: ['abcd-efgh'] },
+      });
+    assert.deepEqual(await session.confirmSecondFactor('123456'), ['abcd-efgh']);
+    assert.deepEqual(appStore.get().session, { token: 'kbp_completa', user: jefa, mustChange: false, mustEnroll: false });
+    replies['POST /api/admin/session'] = () =>
+      Response.json({ ok: false, error: { code: 'TOTP_REQUIRED', message: 'Escriba el código de su aplicación de autenticación' } }, { status: 401 });
+    await assert.rejects(session.signInWithPassword('jefa', 'una frase larga'), { status: 401, code: 'TOTP_REQUIRED' });
+    assert.equal((appStore.get().session as { token: string }).token, 'kbp_completa', 'pedir el código no toca la sesión que hay');
+    replies['POST /api/admin/session'] = () =>
+      Response.json({ ok: true, data: { token: 'kbp_propia', debe_cambiar: false, configurar_segundo_factor: false, usuario: jefa } }, { status: 201 });
+    await session.signInWithPassword('jefa', 'una frase larga', '654321');
+    assert.deepEqual(sent.at(-1)?.body, { usuario: 'jefa', contrasena: 'una frase larga', codigo: '654321' }, 'con el código, va en el mismo pedido');
 
     session.signOut();
     await new Promise((resolve) => setTimeout(resolve, 0));

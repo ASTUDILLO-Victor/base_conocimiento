@@ -45,19 +45,27 @@ export async function signInMode() {
 }
 
 /**
- * Opens a session with user and password and keeps its token for this tab. A temporary password opens
- * one that only changes it (`mustChange`).
+ * Opens a session with user and password (and the code of the second factor, when the account has one)
+ * and keeps its token for this tab. A temporary password opens one that only changes it (`mustChange`);
+ * a role that needs a second factor not set up yet, one that only sets it up (`mustEnroll`).
  * @param {string} usuario
  * @param {string} contrasena
+ * @param {string} [codigo]
  * @returns {Promise<PanelUser>}
  */
-export async function signInWithPassword(usuario, contrasena) {
-  const opened = /** @type {{ token: string, debe_cambiar: boolean, usuario: PanelUser }} */ (
-    await request('POST', '/session', { anonymous: true, json: { usuario, contrasena } })
-  );
+export async function signInWithPassword(usuario, contrasena, codigo) {
+  const json = codigo ? { usuario, contrasena, codigo } : { usuario, contrasena };
+  const opened = /** @type {OpenedSession} */ (await request('POST', '/session', { anonymous: true, json }));
   withStorage((storage) => storage.setItem(TOKEN_KEY, opened.token));
-  appStore.set({ session: { token: opened.token, user: opened.usuario, mustChange: opened.debe_cambiar } });
+  appStore.set({ session: sessionOf(opened) });
   return opened.usuario;
+}
+
+/** @typedef {{ token: string, debe_cambiar: boolean, configurar_segundo_factor: boolean, usuario: PanelUser }} OpenedSession */
+
+/** @param {OpenedSession} opened */
+function sessionOf(opened) {
+  return { token: opened.token, user: opened.usuario, mustChange: opened.debe_cambiar, mustEnroll: opened.configurar_segundo_factor };
 }
 
 /**
@@ -67,8 +75,20 @@ export async function signInWithPassword(usuario, contrasena) {
  * @param {string} nueva
  */
 export async function changePassword(actual, nueva) {
-  const opened = /** @type {{ token: string, usuario: PanelUser }} */ (await request('PUT', '/me/contrasena', { json: { actual, nueva } }));
-  updateSession({ token: opened.token, user: opened.usuario, mustChange: false });
+  const opened = /** @type {OpenedSession} */ (await request('PUT', '/me/contrasena', { json: { actual, nueva } }));
+  updateSession(sessionOf(opened));
+}
+
+/**
+ * Confirms the second factor with the code of the app: the server closes the owner's sessions and opens
+ * a full one, which the panel goes on with. Returns the ten backup codes, shown once.
+ * @param {string} codigo
+ * @returns {Promise<string[]>}
+ */
+export async function confirmSecondFactor(codigo) {
+  const opened = /** @type {OpenedSession & { codigos_respaldo: string[] }} */ (await request('POST', '/me/segundo-factor/confirmar', { json: { codigo } }));
+  updateSession(sessionOf(opened));
+  return opened.codigos_respaldo;
 }
 
 /**

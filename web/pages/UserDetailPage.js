@@ -56,7 +56,7 @@ export function UserDetailPage({ params }) {
   /** @type {import('../hooks/useApi.js').ApiState<PanelUser>} */
   const user = useApi(known ? path : null);
   const [mode, setMode] = useState(/** @type {'view' | 'edit'} */ ('view'));
-  const [dialog, setDialog] = useState(/** @type {'renew' | 'revoke' | 'temporary' | null} */ (null));
+  const [dialog, setDialog] = useState(/** @type {'renew' | 'revoke' | 'temporary' | 'factor' | null} */ (null));
   const [days, setDays] = useState('180');
   const [daysError, setDaysError] = useState('');
   const [issued, setIssued] = useState(/** @type {IssuedToken | null} */ (null));
@@ -85,6 +85,15 @@ export function UserDetailPage({ params }) {
   const unlock = useAction(async () => {
     await api.post(`${path}/desbloquear`);
     showToast({ kind: 'ok', title: `Se desbloqueó a ${name}`, detail: 'Puede volver a iniciar sesión.' });
+    account.reload();
+  });
+  const removeFactor = useAction(async () => {
+    await api.del(`${path}/segundo-factor`);
+    showToast({
+      kind: 'ok',
+      title: `Se quitó el segundo factor de ${name}`,
+      detail: 'Sus sesiones se cerraron; si su rol lo exige, configura uno nuevo al entrar.',
+    });
     account.reload();
   });
   const release = useLeaveGuard(renew.busy || issued !== null || temporary !== null, temporary ? LEAVE_PASSWORD : LEAVE);
@@ -137,6 +146,10 @@ export function UserDetailPage({ params }) {
   };
   const confirmRevocation = async () => {
     await revoke.run();
+    setDialog(null);
+  };
+  const confirmRemoveFactor = async () => {
+    await removeFactor.run();
     setDialog(null);
   };
   const confirmTemporary = async () => {
@@ -202,9 +215,10 @@ export function UserDetailPage({ params }) {
         data.active && account.data
           ? html`<${AccountCard}
               status=${account.data}
-              busy=${giveTemporary.busy || unlock.busy}
+              busy=${giveTemporary.busy || unlock.busy || removeFactor.busy}
               onTemporary=${() => setDialog('temporary')}
               onUnlock=${() => unlock.run()}
+              onRemoveFactor=${() => setDialog('factor')}
             />`
           : null
       }`;
@@ -268,6 +282,17 @@ export function UserDetailPage({ params }) {
               confirmLabel="Dar contraseña temporal"
               busy=${giveTemporary.busy}
               onConfirm=${confirmTemporary}
+              onCancel=${() => setDialog(null)}
+            />
+            <${ConfirmDialog}
+              id="quitar-segundo-factor"
+              open=${dialog === 'factor'}
+              title=${`¿Quitar el segundo factor de ${data.name}?`}
+              description="Para cuando perdió el teléfono y sus códigos de respaldo: se borran el factor y los códigos, y se cierran sus sesiones. Si su rol lo exige, configura uno nuevo al entrar."
+              confirmLabel="Quitar segundo factor"
+              tone="danger"
+              busy=${removeFactor.busy}
+              onConfirm=${confirmRemoveFactor}
               onCancel=${() => setDialog(null)}
             />`
         : null

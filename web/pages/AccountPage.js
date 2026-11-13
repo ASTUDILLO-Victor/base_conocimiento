@@ -3,19 +3,24 @@ import { Button } from '../components/atoms/Button.js';
 import { Input } from '../components/atoms/Input.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
+import { BackupCodesReveal } from '../components/organisms/BackupCodesReveal.js';
+import { SecondFactorSetup } from '../components/organisms/SecondFactorSetup.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
+import { api } from '../core/api.js';
 import { navigate } from '../core/router.js';
 import { isPasswordSession } from '../core/session.js';
 import { html, useState } from '../core/html.js';
-import { changePassword, useSession } from '../hooks/useSession.js';
+import { useApi } from '../hooks/useApi.js';
+import { changePassword, confirmSecondFactor, useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
 import { homeFor } from '../routes.js';
 
 /**
- * «Mi cuenta» (ADR-023): the owner changes its password, giving the current one. A session opened with a
- * temporary password lands here and goes nowhere else until it is changed. The policy is the server's;
- * the panel only checks that the new one was typed twice the same.
+ * «Mi cuenta» (ADR-023): the owner changes its password, giving the current one, and sets up its second
+ * factor. A session opened with a temporary password lands here and goes nowhere else until it is
+ * changed; one whose role needs a second factor not set up yet, until it is. The policy is the server's;
+ * the panel only checks that the new password was typed twice the same.
  */
 export function AccountPage() {
   const session = useSession();
@@ -23,6 +28,19 @@ export function AccountPage() {
   const [nueva, setNueva] = useState('');
   const [repetida, setRepetida] = useState('');
   const [mismatch, setMismatch] = useState('');
+  const [setup, setSetup] = useState(/** @type {import('../components/organisms/SecondFactorSetup.js').SecondFactorKey | null} */ (null));
+  const [codes, setCodes] = useState(/** @type {string[] | null} */ (null));
+  const enrolling = Boolean(session?.mustEnroll);
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').AccountStatus>} */
+  const account = useApi(isPasswordSession(session) && !session?.mustChange && !enrolling ? `/users/${session?.user.user}/cuenta` : null);
+  const start = useSubmit(async () => {
+    setSetup(await api.post('/me/segundo-factor'));
+  });
+  const confirm = useSubmit(async (/** @type {string} */ codigo) => {
+    setCodes(await confirmSecondFactor(codigo));
+    setSetup(null);
+    showToast({ kind: 'ok', title: 'Segundo factor configurado', detail: 'Desde ahora, el ingreso pide el código de la aplicación.' });
+  });
   const save = useSubmit(async () => {
     await changePassword(actual, nueva);
     showToast({ kind: 'ok', title: 'Contraseña cambiada', detail: 'Las demás sesiones abiertas con su usuario se cerraron.' });
@@ -46,6 +64,36 @@ export function AccountPage() {
     await save.submit();
   };
   const fields = save.failure?.fields ?? {};
+
+  if (codes) {
+    const done = () => {
+      setCodes(null);
+      account.reload();
+      const current = session?.user;
+      if (enrolling && current) navigate(homeFor(current.role));
+    };
+    return html`<${PageTemplate} title="Mi cuenta"><${BackupCodesReveal} codes=${codes} onDone=${done} /><//>`;
+  }
+
+  const factor = account.data;
+  const secondFactor =
+    enrolling || (factor && factor.segundo_factor !== 'activo')
+      ? html`<${SecondFactorSetup}
+          required=${enrolling || Boolean(factor?.segundo_factor_obligatorio)}
+          setup=${setup}
+          busy=${start.busy || confirm.busy}
+          failure=${confirm.failure ?? start.failure}
+          onStart=${() => start.submit()}
+          onConfirm=${(/** @type {string} */ codigo) => confirm.submit(codigo)}
+        />`
+      : factor
+        ? html`<section class="kb-card kb-stack" aria-labelledby="segundo-factor-titulo">
+            <h2 id="segundo-factor-titulo" class="kb-heading kb-heading--2">Verificación en dos pasos</h2>
+            <p>Activa: el ingreso pide el código de su aplicación. Le quedan ${factor.codigos_respaldo ?? 0} código(s) de respaldo sin usar.</p>
+          </section>`
+        : null;
+
+  if (enrolling) return html`<${PageTemplate} title="Mi cuenta">${secondFactor}<//>`;
 
   return html`<${PageTemplate} title="Mi cuenta">
     ${
@@ -86,5 +134,6 @@ export function AccountPage() {
         <${Button} type="submit" busy=${save.busy} disabled=${actual === '' || nueva === '' || repetida === ''}>Cambiar la contraseña<//>
       </div>
     </form>
+    ${secondFactor}
   <//>`;
 }

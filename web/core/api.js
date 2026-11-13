@@ -1,6 +1,6 @@
 // @ts-check
 import { ApiError } from './errors.js';
-import { expireSession, requirePasswordChange } from './session.js';
+import { expireSession, requirePasswordChange, requireSecondFactor } from './session.js';
 import { appStore } from './state.js';
 
 /** The administration API: every request carries the token of the session, and answers `{ ok, data }`. */
@@ -12,22 +12,27 @@ function bearer(token) {
   return `Bearer ${token ?? appStore.get().session?.token ?? ''}`;
 }
 
+/** 401s about what was sent (a password, a code), not about the token: the session goes on. */
+const SENT_CREDENTIALS = new Set(['INVALID_CREDENTIALS', 'TOTP_REQUIRED']);
+
 /**
  * The data of an answer of the API, or the error it carries. A 401 about the token ends the session
  * (`expireSession`), unless the token was the caller's own (the login checks one before keeping it); a
- * 401 `INVALID_CREDENTIALS` is about the password that was sent (signing in, changing it) and the
- * session goes on. A session opened with a temporary password goes to change it (`requirePasswordChange`).
+ * 401 `INVALID_CREDENTIALS` or `TOTP_REQUIRED` is about the password or the code that was sent and
+ * the session goes on. A session opened with a temporary password goes to change it
+ * (`requirePasswordChange`), and one without the second factor its role requires, to set it up.
  * @param {number} status
  * @param {string} statusText
  * @param {any} payload
  * @param {boolean} sessionToken
  */
 function settle(status, statusText, payload, sessionToken) {
-  if (status === 401 && payload?.error?.code !== 'INVALID_CREDENTIALS') {
+  if (status === 401 && !SENT_CREDENTIALS.has(payload?.error?.code)) {
     if (sessionToken) expireSession();
     throw new ApiError(401, 'UNAUTHORIZED', 'El token no es válido, venció o fue revocado');
   }
   if (status === 403 && payload?.error?.code === 'PASSWORD_CHANGE_REQUIRED' && sessionToken) requirePasswordChange();
+  if (status === 403 && payload?.error?.code === 'SECOND_FACTOR_REQUIRED' && sessionToken) requireSecondFactor();
   // Node refuses a request line over 16 KB before the API sees it, without a body of its own.
   if (status === 431) throw new ApiError(431, 'TOO_LARGE', 'La dirección de la solicitud es demasiado larga: acorte los textos que la acompañan');
   if (status < 200 || status > 299 || !payload?.ok) {

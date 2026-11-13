@@ -19,6 +19,8 @@ const MESSAGES = {
   INVALID_CREDENTIALS: 'Usuario o contraseña incorrectos',
   ACCOUNT_LOCKED: 'Demasiados intentos fallidos',
   PASSWORD_CHANGE_REQUIRED: 'Cambie la contraseña temporal para seguir',
+  TOTP_REQUIRED: 'Falta el código de verificación',
+  SECOND_FACTOR_REQUIRED: 'Configure el segundo factor para seguir',
   BUSY: 'El servidor está ocupado; intente de nuevo en unos segundos',
   NOT_CONFIGURED: 'Este servidor no usa contraseñas',
   UNAUTHORIZED: 'La sesión no es válida o venció',

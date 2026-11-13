@@ -6,6 +6,12 @@ import { Heading } from '../atoms/Heading.js';
 
 /** @typedef {import('../../core/types.js').AccountStatus} AccountStatus */
 
+const FACTOR = {
+  ninguno: 'Sin segundo factor.',
+  pendiente: 'Segundo factor sin confirmar: todavía no cuenta.',
+  activo: 'Segundo factor activo.',
+};
+
 const PASSWORD = {
   ninguna: 'Sin contraseña: no entra al panel hasta recibir una temporal.',
   temporal: 'Temporal: la cambia la próxima vez que entre.',
@@ -14,14 +20,17 @@ const PASSWORD = {
 
 /**
  * The panel password of a user (ADR-023), for the administrator: whether it has one, the failed sign-ins
- * since the last good one, whether the account waits, and what can be done about it.
- * @param {{ status: AccountStatus, busy?: boolean, onTemporary: () => void, onUnlock: () => void }} props
+ * since the last good one, whether the account waits, its second factor, and what can be done about it.
+ * @param {{ status: AccountStatus, busy?: boolean, onTemporary: () => void, onUnlock: () => void, onRemoveFactor: () => void }} props
  */
-export function AccountCard({ status, busy = false, onTemporary, onUnlock }) {
+export function AccountCard({ status, busy = false, onTemporary, onUnlock, onRemoveFactor }) {
   const lock = status.bloqueo;
   return html`<section class="kb-card kb-stack" aria-labelledby="cuenta-titulo">
     <${Heading} level=${2} id="cuenta-titulo">Contraseña del panel<//>
     <p>${PASSWORD[status.contrasena]}</p>
+    <p>${FACTOR[status.segundo_factor]}${status.segundo_factor === 'activo' ? ` Le quedan ${status.codigos_respaldo ?? 0} código(s) de respaldo.` : ''}${
+      status.segundo_factor !== 'activo' && status.segundo_factor_obligatorio ? ' Su rol lo exige: lo configura al entrar.' : ''
+    }</p>
     ${status.fallos ? html`<p class="kb-muted">${plural(status.fallos, 'intento fallido', 'intentos fallidos')} desde el último ingreso.</p>` : null}
     ${
       lock
@@ -36,6 +45,7 @@ export function AccountCard({ status, busy = false, onTemporary, onUnlock }) {
     <div class="kb-actions">
       <${Button} variant="secondary" busy=${busy} onClick=${onTemporary}>Dar contraseña temporal<//>
       ${lock ? html`<${Button} variant="secondary" busy=${busy} onClick=${onUnlock}>Desbloquear<//>` : null}
+      ${status.segundo_factor !== 'ninguno' ? html`<${Button} variant="danger" busy=${busy} onClick=${onRemoveFactor}>Quitar segundo factor<//>` : null}
     </div>
   </section>`;
 }

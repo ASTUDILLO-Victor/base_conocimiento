@@ -64,7 +64,12 @@ Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb s
   demás sesiones de esa persona. «Salir» también cierra la sesión en el servidor. Cinco intentos
   fallidos hacen esperar 1 minuto, y más fallos, más espera (§5); el administrador ve en el usuario
   si la cuenta está bloqueada y la desbloquea. El token personal sigue sirviendo para Claude Code:
-  renovarlo desde el panel ya no cambia la sesión.
+  renovarlo desde el panel ya no cambia la sesión. Revisores y administradores configuran además un
+  **segundo factor** en «Mi cuenta» (la clave en Google o Microsoft Authenticator, un código para
+  confirmarla y diez códigos de respaldo que se muestran una vez); hasta tenerlo, el panel solo muestra
+  esa página, y desde entonces el ingreso pide el código después de la contraseña. Si alguien pierde
+  el teléfono, el administrador lo quita desde el usuario («Quitar segundo factor») o con
+  `kb usuarios quitar-2fa`, que también sirve para el propio administrador.
 - Un token de un lector o de un contribuidor no entra («El panel es para revisores y
   administradores»).
 - Si el token deja de valer a mitad del trabajo (vencido, renovado o revocado: el servidor responde

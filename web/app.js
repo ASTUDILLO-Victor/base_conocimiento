@@ -91,8 +91,8 @@ function App() {
   useEffect(() => {
     if (restoring) return;
     if (!session && path !== '/login') navigate('/login');
-    // A temporary password is changed before anything else (ADR-023).
-    else if (session?.mustChange && path !== '/cuenta') navigate('/cuenta');
+    // A temporary password is changed, and the second factor a role needs is set up, before anything else (ADR-023).
+    else if ((session?.mustChange || session?.mustEnroll) && path !== '/cuenta') navigate('/cuenta');
     else if (session && path === '/login') navigate(startPage(session.user));
   }, [restoring, session, path]);
 
@@ -100,7 +100,7 @@ function App() {
   // the administrator's (a reviewer gets a 403), and it follows the server every minute, on coming back
   // to the tab and on going to another page. Not while a temporary password waits to be changed: the
   // server would refuse it (ADR-023).
-  const admin = Boolean(session && !session.mustChange && hasRole(session.user.role, 'admin'));
+  const admin = Boolean(session && !session.mustChange && !session.mustEnroll && hasRole(session.user.role, 'admin'));
   /** @type {import('./hooks/useApi.js').ApiState<import('./core/types.js').VaultReport>} */
   const status = useApi(admin ? '/status' : null);
   useEffect(() => {

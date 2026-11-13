@@ -5,7 +5,7 @@ import { Input } from '../components/atoms/Input.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
-import { describeError } from '../core/errors.js';
+import { ApiError, describeError } from '../core/errors.js';
 import { html, useEffect, useState } from '../core/html.js';
 import { signIn, signInMode, signInWithPassword, useSignIn } from '../hooks/useSession.js';
 import { useTitle } from '../hooks/useTitle.js';
@@ -14,7 +14,8 @@ import { showToast } from '../hooks/useToast.js';
 /**
  * Signing in, as the server says: with user and password when the accounts live in the database
  * (ADR-023), or with the pasted token of a reviewer or an administrator. The server decides whether
- * the person may enter (ADR-018). Once signed in, the panel takes the session where it starts (`app.js`).
+ * the person may enter (ADR-018). An account with a second factor is asked for its code after the
+ * password (`TOTP_REQUIRED`), in the same form. Once signed in, the panel takes the session where it starts (`app.js`).
  */
 export function LoginPage() {
   useTitle('Ingresar');
@@ -23,6 +24,8 @@ export function LoginPage() {
   const [user, setUser] = useState(ended?.user ?? '');
   const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
+  const [code, setCode] = useState('');
+  const [needsCode, setNeedsCode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(/** @type {ReturnType<typeof describeError> | null} */ (null));
 
@@ -31,7 +34,7 @@ export function LoginPage() {
   }, []);
 
   const withPassword = mode === 'contrasena';
-  const ready = withPassword ? user.trim() !== '' && password !== '' : token.trim() !== '';
+  const ready = withPassword ? user.trim() !== '' && password !== '' && (!needsCode || code.trim() !== '') : token.trim() !== '';
 
   const submit = async (/** @type {Event} */ event) => {
     event.preventDefault();
@@ -39,12 +42,18 @@ export function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      const signedIn = withPassword ? await signInWithPassword(user.trim(), password) : await signIn(token.trim());
+      const signedIn = withPassword ? await signInWithPassword(user.trim(), password, needsCode ? code.trim() : undefined) : await signIn(token.trim());
       showToast({ kind: 'ok', title: `Sesión iniciada como ${signedIn.name}` });
     } catch (failure) {
-      setError(describeError(failure));
-      setPassword('');
       setBusy(false);
+      // The password was right: the same form asks for the code, keeping what was typed.
+      if (failure instanceof ApiError && failure.code === 'TOTP_REQUIRED') {
+        setNeedsCode(true);
+        return;
+      }
+      setError(describeError(failure));
+      setCode('');
+      if (!needsCode) setPassword('');
     }
   };
 
@@ -54,7 +63,18 @@ export function LoginPage() {
         <//>
         <${Field} id="contrasena" label="Contraseña">
           <${Input} id="contrasena" type="password" value=${password} onInput=${setPassword} autocomplete="current-password" required autofocus=${user !== ''} />
-        <//>`
+        <//>
+        ${
+          needsCode
+            ? html`<${Field}
+                id="codigo"
+                label="Código de verificación"
+                hint="Los 6 números de su aplicación de autenticación, o uno de sus códigos de respaldo."
+              >
+                <${Input} id="codigo" value=${code} onInput=${setCode} autocomplete="one-time-code" maxLength=${12} describedBy="codigo-hint" required autofocus />
+              <//>`
+            : null
+        }`
     : html`<${Field} id="token" label="Token de administrador o de revisor" hint="Pegue el token que recibió al crear su usuario. Se guarda solo en esta pestaña.">
         <${Input} id="token" type="password" value=${token} onInput=${setToken} autocomplete="off" describedBy="token-hint" required autofocus />
       <//>`;

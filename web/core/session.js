@@ -43,6 +43,13 @@ export function requirePasswordChange() {
   navigate('/cuenta');
 }
 
+/** The server said the role of the session needs a second factor it does not have: it is set up before anything else. */
+export function requireSecondFactor() {
+  const session = appStore.get().session;
+  if (session && !session.mustEnroll) appStore.set({ session: { ...session, mustEnroll: true } });
+  navigate('/cuenta');
+}
+
 /**
  * What the panel says about the token of the session near its end: the same whole days the server
  * counts for the MCP (`tokenNotice` of `src/service/health.ts`), from `TOKEN_NOTICE_DAYS` on.
