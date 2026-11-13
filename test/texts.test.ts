@@ -115,6 +115,8 @@ const REVIEWED = new Set([
   ],
   // First person, said by the administrator: the button «Ya lo guardé» of the panel.
   ...['guardé'],
+  // Leaked passwords the policy refuses (src/access/passwords.ts): data, not text for anyone to read.
+  ...['cambiame', 'changeme'],
   // English in code and comments (PowerShell's [Runtime.InteropServices.Marshal] in the server guide).
   ...['basename', 'came', 'dirname', 'filename', 'frame', 'hostname', 'name', 'names', 'rename', 'runtime', 'same', 'scheme', 'time', 'username'],
 ]);

@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { after, before, beforeEach, test } from 'node:test';
+import { type Database, openDatabase } from '../src/access/db.ts';
+import { MysqlAccounts, PASSWORD_HISTORY } from '../src/access/mysql-accounts.ts';
+import { MysqlUserBackend } from '../src/access/mysql-users.ts';
+import { PasswordHasher } from '../src/access/passwords.ts';
+import { type NewUser, UserStore } from '../src/access/users.ts';
+import { holdTestDatabase, resetTestDatabase, TEST_MYSQL, testDatabase, WITHOUT_MYSQL } from './mysql-helpers.ts';
+
+const FAST = { N: 2 ** 10, r: 8, p: 1, keylen: 64 };
+const NOW = new Date('2026-11-13T15:00:00Z');
+const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+const sha256 = (token: string) => createHash('sha256').update(token).digest();
+
+let db: Database | undefined;
+let release: (() => Promise<void>) | undefined;
+
+before(async () => {
+  if (!TEST_MYSQL) return;
+  release = await holdTestDatabase();
+  const { config, password } = testDatabase();
+  db = openDatabase(config, password);
+});
+
+beforeEach(async () => {
+  if (TEST_MYSQL) await resetTestDatabase();
+});
+
+after(async () => {
+  await db?.close();
+  await release?.();
+});
+
+function person(user: string): NewUser {
+  return { user, name: `Nombre ${user}`, email: `${user}@viamatica.test`, role: 'revisor', projects: ['ERP'], validDays: 30 };
+}
+
+/** The accounts over the test database, with these users created. */
+async function accountsWith(...names: string[]): Promise<{ accounts: MysqlAccounts; users: UserStore }> {
+  const users = new UserStore(new MysqlUserBackend(db!, 0));
+  await users.load();
+  for (const name of names) await users.create(person(name), NOW);
+  return { accounts: new MysqlAccounts(db!), users };
+}
+
+test('la contraseña se guarda con sus parámetros, la anterior pasa al historial, que guarda solo las últimas', { skip: WITHOUT_MYSQL }, async () => {
+  const { accounts } = await accountsWith('mcardenas');
+  const hasher = new PasswordHasher(4, FAST);
+  assert.equal(await accounts.password('mcardenas'), undefined, 'sin contraseña todavía');
+
+  const first = await hasher.hash('la primera de todas');
+  await accounts.setPassword('mcardenas', first, true, NOW);
+  const stored = await accounts.password('mcardenas');
+  assert.deepEqual(stored, { ...first, mustChange: true, created: NOW.toISOString() });
+  assert.equal(await hasher.verify('la primera de todas', stored), true);
+  assert.deepEqual(await accounts.previousPasswords('mcardenas'), []);
+
+  const passwords = [first];
+  for (let index = 2; index <= PASSWORD_HISTORY + 3; index++) {
+    passwords.push(await hasher.hash(`la número ${index} de muchas`));
+    await accounts.setPassword('mcardenas', passwords.at(-1)!, false, later(index));
+  }
+  const previous = await accounts.previousPasswords('mcardenas');
+  assert.equal(previous.length, PASSWORD_HISTORY);
+  assert.deepEqual(previous, passwords.slice(-PASSWORD_HISTORY - 1, -1).reverse(), 'las anteriores, de la más nueva a la más vieja');
+  const [kept] = await db!.rows<{ count: number | string }>('SELECT COUNT(*) AS count FROM contrasena_historial');
+  assert.equal(Number(kept?.count), PASSWORD_HISTORY, 'las más viejas se borran de la tabla');
+  assert.equal((await accounts.password('mcardenas'))?.mustChange, false);
+
+  const rehashed = await new PasswordHasher(4, { ...FAST, N: 2 ** 11 }).hash('la número 8 de muchas');
+  await accounts.rehashPassword('mcardenas', rehashed);
+  assert.deepEqual((await accounts.password('mcardenas'))?.params, rehashed.params);
+  assert.equal((await accounts.previousPasswords('mcardenas')).length, PASSWORD_HISTORY, 'recalcular no suma al historial');
+});
+
+test('un usuario revocado no tiene contraseña que valga ni se le puede poner una', { skip: WITHOUT_MYSQL }, async () => {
+  const { accounts, users } = await accountsWith('dcrespo');
+  const hasher = new PasswordHasher(4, FAST);
+  await accounts.setPassword('dcrespo', await hasher.hash('una contraseña buena'), false, NOW);
+  await users.revoke('dcrespo');
+  assert.equal(await accounts.password('dcrespo'), undefined);
+  await assert.rejects(accounts.setPassword('dcrespo', await hasher.hash('otra contraseña buena'), false, NOW), /no hay un usuario activo dcrespo/);
+  await assert.rejects(accounts.setPassword('nadie', await hasher.hash('otra contraseña buena'), false, NOW), /no hay un usuario activo nadie/);
+});
+
+test('los fallos se cuentan por nombre desde el último éxito o desbloqueo, y por dirección en una ventana', { skip: WITHOUT_MYSQL }, async () => {
+  const { accounts } = await accountsWith('jagurto');
+  const attempt = (user: string, success: boolean, minute: number, address = '10.10.80.68') =>
+    accounts.recordAttempt({ user, address, channel: 'panel', factor: 'contrasena', success }, later(minute));
+  await attempt('jagurto', false, 0);
+  await attempt('jagurto', true, 1);
+  await attempt('JAgurto ', false, 2);
+  await attempt('jagurto', false, 3, '10.10.80.70');
+  await attempt('no-existe', false, 4);
+  assert.deepEqual(await accounts.failuresOf('jagurto'), [later(3), later(2)], 'después del éxito, sin importar mayúsculas ni dirección');
+  assert.deepEqual(await accounts.failuresOf('no-existe'), [later(4)], 'un nombre sin cuenta también se cuenta');
+  assert.equal(await accounts.failuresFrom('10.10.80.68', later(0)), 3);
+  assert.equal(await accounts.failuresFrom('10.10.80.68', later(2)), 2);
+
+  await accounts.unlock('jagurto', 'cli', later(5));
+  assert.deepEqual(await accounts.failuresOf('jagurto'), [], 'el desbloqueo empieza la cuenta de nuevo');
+});
+
+test('una sesión del panel vale hasta que vence, se cierra o se revoca el usuario; se pueden cerrar todas menos una', { skip: WITHOUT_MYSQL }, async () => {
+  const { accounts, users } = await accountsWith('vastudillo', 'mcardenas');
+  const open = (user: string, token: string, minutes = 480, scope: '' | 'cambiar_contrasena' = '') =>
+    accounts.createSession({ user, tokenHash: sha256(token), expires: later(minutes), address: '127.0.0.1', scope }, NOW);
+  await open('vastudillo', 'kbp_uno');
+  await open('vastudillo', 'kbp_dos', 480, 'cambiar_contrasena');
+  await open('vastudillo', 'kbp_tres');
+  await open('mcardenas', 'kbp_cuatro', 10);
+
+  assert.deepEqual(await accounts.session(sha256('kbp_uno'), NOW), { user: 'vastudillo', expires: later(480).toISOString(), scope: '' });
+  assert.equal((await accounts.session(sha256('kbp_dos'), NOW))?.scope, 'cambiar_contrasena');
+  assert.equal(await accounts.session(sha256('kbp_inventado'), NOW), undefined);
+  assert.equal(await accounts.session(sha256('kbp_cuatro'), later(10)), undefined, 'vencida');
+
+  assert.equal(await accounts.revokeSession(sha256('kbp_uno'), NOW), true);
+  assert.equal(await accounts.revokeSession(sha256('kbp_uno'), NOW), false, 'ya estaba cerrada');
+  assert.equal(await accounts.session(sha256('kbp_uno'), NOW), undefined);
+
+  assert.equal(await accounts.revokeSessions('vastudillo', NOW, sha256('kbp_tres')), 1, 'solo la de cambiar contraseña');
+  assert.equal(await accounts.session(sha256('kbp_dos'), NOW), undefined);
+  assert.equal((await accounts.session(sha256('kbp_tres'), NOW))?.user, 'vastudillo', 'la que se exceptúa sigue');
+
+  await users.revoke('vastudillo');
+  assert.equal(await accounts.session(sha256('kbp_tres'), NOW), undefined, 'revocar al usuario cierra sus sesiones');
+
+  await open('mcardenas', 'kbp_seis');
+  await db!.run("UPDATE usuario SET activo = 0 WHERE nombre_usuario = 'mcardenas'");
+  assert.equal(await accounts.session(sha256('kbp_seis'), NOW), undefined, 'un usuario desactivado a mano en la base tampoco entra');
+  await assert.rejects(open('vastudillo', 'kbp_cinco'), /no hay un usuario activo vastudillo/);
+});
