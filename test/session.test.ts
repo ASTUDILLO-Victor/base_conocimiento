@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { PasswordHasher } from '../src/access/passwords.ts';
+import type { KbConfig } from '../src/config.ts';
+import { createHttpApp, listenPanel } from '../src/http/app.ts';
+import type { KnowledgeService } from '../src/service/knowledge-service.ts';
+import { ADMIN, createFixture, type Fixture, openService } from './helpers.ts';
+import { MemoryAccounts } from './memory-accounts.ts';
+
+/** Signing in to the panel with a password (ADR-023): sessions, their channel and what a temporary password allows. */
+
+const FAST = { N: 2 ** 10, r: 8, p: 1, keylen: 64 };
+
+let fx: Fixture;
+let service: KnowledgeService;
+let panel: string;
+let mcp: string;
+let filePanel: string;
+let adminToken: string;
+const servers: Server[] = [];
+let changes = 0;
+
+interface Answer {
+  status: number;
+  headers: Headers;
+  // biome-ignore lint/suspicious/noExplicitAny: each test reads the answer of a different route.
+  body: any;
+}
+
+async function open(server: Server | undefined): Promise<string> {
+  assert.ok(server);
+  servers.push(server);
+  if (!server.listening) await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+async function call(method: string, url: string, options: { token?: string; json?: unknown; base?: string } = {}): Promise<Answer> {
+  const headers: Record<string, string> = { accept: 'application/json, text/event-stream' };
+  if (options.token) headers['authorization'] = `Bearer ${options.token}`;
+  if (options.json !== undefined) headers['content-type'] = 'application/json';
+  const response = await fetch(`${options.base ?? panel}${url}`, {
+    method,
+    headers,
+    body: options.json === undefined ? undefined : JSON.stringify(options.json),
+  });
+  const text = await response.text();
+  return {
+    status: response.status,
+    headers: response.headers,
+    body: response.headers.get('content-type')?.includes('application/json') ? JSON.parse(text) : text,
+  };
+}
+
+const signIn = (usuario: string, contrasena: string) => call('POST', '/api/admin/session', { json: { usuario, contrasena } });
+
+/** A full session of `user`: a temporary password, the first sign-in and the change it asks for. */
+async function fullSession(user: string, nueva = `una frase propia y larga, la ${++changes}`): Promise<string> {
+  const { contrasena } = await service.setTemporaryPassword(ADMIN, user, 'prueba');
+  const first = await signIn(user, contrasena);
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const changed = await call('PUT', '/api/admin/me/contrasena', { token: first.body.data.token, json: { actual: contrasena, nueva } });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  return changed.body.data.token;
+}
+
+before(async () => {
+  fx = await createFixture();
+  adminToken = await fx.users.create({ user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 });
+  await fx.users.create({ user: 'rita', name: 'Rita Revisora', email: 'rita@test.local', role: 'revisor', projects: ['ERP'], validDays: 30 });
+  await fx.users.create({ user: 'luis', name: 'Luis Lector', email: 'luis@test.local', role: 'lector', projects: ['ERP'], validDays: 30 });
+  const accounts = new MemoryAccounts((user) => fx.users.list().some((record) => record.user === user && record.active));
+  service = await openService(fx, { accounts, passwords: new PasswordHasher(4, FAST) });
+  const config: KbConfig = { ...fx.config, port: 8787, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
+  const app = createHttpApp(service, fx.users, config);
+  panel = await open(listenPanel(app, config));
+  mcp = await open(app.listen(0, '127.0.0.1'));
+  const fileApp = createHttpApp(fx.service, fx.users, config);
+  filePanel = await open(listenPanel(fileApp, config));
+});
+
+after(async () => {
+  await Promise.all(servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
+  await fx.cleanup();
+});
+
+test('con usuarios.json el panel sigue entrando con el token y no hay inicio de sesión con contraseña', async () => {
+  assert.deepEqual((await call('GET', '/api/admin/session', { base: filePanel })).body, { ok: true, data: { modo: 'token' } });
+  const refused = await call('POST', '/api/admin/session', { base: filePanel, json: { usuario: 'jefa', contrasena: 'lo que sea de largo' } });
+  assert.deepEqual([refused.status, refused.body.error.code], [501, 'NOT_CONFIGURED']);
+  assert.equal((await call('GET', '/api/admin/me', { base: filePanel, token: adminToken })).status, 200);
+});
+
+test('con la base, la contraseña temporal abre una sesión que solo sirve para cambiarla; después, una completa', async () => {
+  assert.deepEqual((await call('GET', '/api/admin/session')).body, { ok: true, data: { modo: 'contrasena' } });
+  const { contrasena } = await service.setTemporaryPassword(ADMIN, 'jefa', 'prueba');
+  const wrong = await signIn('jefa', 'no es la contraseña');
+  assert.deepEqual([wrong.status, wrong.body.error.code, wrong.body.error.message], [401, 'INVALID_CREDENTIALS', 'Usuario o contraseña incorrectos']);
+  const invalid = await call('POST', '/api/admin/session', { json: { usuario: 'jefa' } });
+  assert.deepEqual([invalid.status, invalid.body.error.code], [400, 'INVALID_ARGUMENT']);
+
+  const first = await signIn('jefa', contrasena);
+  assert.equal(first.status, 201);
+  const temporary = first.body.data.token as string;
+  assert.match(temporary, /^kbp_[\w-]{43}$/);
+  assert.deepEqual([first.body.data.debe_cambiar, first.body.data.usuario.user], [true, 'jefa']);
+  assert.equal(first.headers.get('cache-control'), 'no-store');
+
+  assert.equal((await call('GET', '/api/admin/me', { token: temporary })).status, 200);
+  const blocked = await call('GET', '/api/admin/users', { token: temporary });
+  assert.deepEqual([blocked.status, blocked.body.error.code], [403, 'PASSWORD_CHANGE_REQUIRED']);
+  const short = await call('PUT', '/api/admin/me/contrasena', { token: temporary, json: { actual: contrasena, nueva: 'corta' } });
+  assert.deepEqual([short.status, short.body.error.details.problemas[0].campo], [400, 'nueva']);
+
+  const changed = await call('PUT', '/api/admin/me/contrasena', { token: temporary, json: { actual: contrasena, nueva: 'la del sistema es larga' } });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  const token = changed.body.data.token as string;
+  assert.equal(changed.body.data.debe_cambiar, false);
+  assert.equal((await call('GET', '/api/admin/me', { token: temporary })).status, 401, 'la sesión temporal se cerró');
+  assert.equal((await call('GET', '/api/admin/users', { token })).status, 200);
+
+  const out = await call('DELETE', '/api/admin/session', { token });
+  assert.deepEqual([out.status, out.body.data], [200, { cerrada: true }]);
+  assert.equal((await call('GET', '/api/admin/me', { token })).status, 401);
+});
+
+test('cada token en su canal: el kb_ ya no abre el panel y una sesión kbp_ no abre /mcp ni la API de documentos', async () => {
+  assert.equal((await call('GET', '/api/admin/me', { token: adminToken })).status, 401, 'con la base, el panel es solo con contraseña');
+  const session = await fullSession('jefa', 'otra del sistema, larga');
+  const rpc = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} };
+  assert.equal((await call('POST', '/mcp', { base: mcp, token: session, json: rpc })).status, 401);
+  assert.equal((await call('GET', '/api/documents?project=ERP', { base: mcp, token: session })).status, 401);
+  assert.equal((await call('POST', '/mcp', { base: mcp, token: adminToken, json: rpc })).status, 200, 'el kb_ sigue sirviendo a los agentes');
+});
+
+test('cinco fallos frenan el nombre con 429 y Retry-After; el administrador da contraseñas, ve la cuenta y desbloquea; un revisor no', async () => {
+  for (let index = 0; index < 5; index++) assert.equal((await signIn('rita', `equivocada ${index}`)).status, 401);
+  const locked = await signIn('rita', 'cualquiera');
+  assert.deepEqual([locked.status, locked.body.error.code, locked.headers.get('retry-after')], [429, 'ACCOUNT_LOCKED', '60']);
+
+  const admin = await fullSession('jefa', 'la tercera del sistema');
+  const status = await call('GET', '/api/admin/users/rita/cuenta', { token: admin });
+  assert.deepEqual([status.body.data.contrasena, status.body.data.fallos, Boolean(status.body.data.bloqueo)], ['ninguna', 5, true]);
+  const unlocked = await call('POST', '/api/admin/users/rita/desbloquear', { token: admin });
+  assert.deepEqual([unlocked.status, unlocked.body.data], [200, { usuario: 'rita', desbloqueado: true }]);
+  const given = await call('POST', '/api/admin/users/rita/contrasena', { token: admin });
+  assert.equal(given.status, 200);
+  assert.match(given.body.data.contrasena, /^[\w]{4}(-[\w]{4}){3}$/);
+
+  const rita = await fullSession('rita');
+  const forbidden = await call('POST', '/api/admin/users/luis/contrasena', { token: rita });
+  assert.deepEqual([forbidden.status, forbidden.body.error.code], [403, 'FORBIDDEN']);
+  assert.equal((await call('GET', '/api/admin/users/rita/cuenta', { token: rita })).status, 200, 'la propia, sí');
+
+  const { contrasena } = await service.setTemporaryPassword(ADMIN, 'luis', 'prueba');
+  const reader = await signIn('luis', contrasena);
+  assert.equal(reader.status, 201, 'un lector puede tener contraseña');
+  const notPanel = await call('GET', '/api/admin/me', { token: reader.body.data.token });
+  assert.deepEqual([notPanel.status, notPanel.body.error.message], [403, 'El panel es para revisores y administradores']);
+});

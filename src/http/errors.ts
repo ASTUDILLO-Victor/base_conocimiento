@@ -28,6 +28,13 @@ export function statusOf(code: KbErrorCode): number {
   return STATUS[code];
 }
 
+/** Seconds to wait before trying again: an account or address that failed too often, or passwords being checked at their limit. */
+function retryAfter(error: KbError): number | undefined {
+  if (error.code === 'BUSY') return 5;
+  const seconds = (error.details as { reintentar_en_segundos?: unknown } | undefined)?.reintentar_en_segundos;
+  return error.code === 'ACCOUNT_LOCKED' && typeof seconds === 'number' ? seconds : undefined;
+}
+
 export function sendApiError(res: Response, status: number, code: string, message: string, extra: Record<string, unknown> = {}): void {
   const requestId = res.locals['requestId'] as string | undefined;
   res.status(status).json({ ok: false, error: { code, message, ...extra, ...(requestId ? { request_id: requestId } : {}) } });
@@ -40,6 +47,8 @@ export const apiErrorHandler: ErrorRequestHandler = (error, _req, res, next) => 
     return;
   }
   if (error instanceof KbError) {
+    const wait = retryAfter(error);
+    if (wait !== undefined) res.set('Retry-After', String(wait));
     sendApiError(res, statusOf(error.code), error.code, error.message, {
       details: error.details ?? null,
       ...(error.suggestion ? { sugerencia: error.suggestion } : {}),

@@ -10,7 +10,7 @@ import { createMcpRoute } from '../mcp/http.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { createAdminRouter } from './admin/router.ts';
 import { createAdminStatic } from './admin/static.ts';
-import { createTokenVerifier } from './auth.ts';
+import { createPanelVerifier, createTokenVerifier } from './auth.ts';
 import { createDocumentsRouter } from './documents/router.ts';
 import { apiErrorHandler, apiNotFound } from './errors.ts';
 import { baseHeaders, errorHandler, markPanelRequest, panelGate } from './middleware.ts';
@@ -91,7 +91,7 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
   app.use('/api/documents', createDocumentsRouter(service, verifier, config));
   if (config.admin.enabled) {
     const ownListener = panelHasOwnListener(config);
-    app.use('/api/admin', createAdminRouter(service, verifier, config, ownListener));
+    app.use('/api/admin', createAdminRouter(service, createPanelVerifier(service, users), config, ownListener));
     app.use('/admin', panelGate(ownListener), createAdminStatic(options.webDir ?? WEB_DIR));
   }
   app.use('/api', apiNotFound);

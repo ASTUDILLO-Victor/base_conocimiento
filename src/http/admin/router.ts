@@ -21,6 +21,7 @@ import {
   historyQuery,
   moduleBody,
   newUserBody,
+  passwordChangeBody,
   projectBody,
   projectHistoryQuery,
   proposalsQuery,
@@ -28,6 +29,7 @@ import {
   renewBody,
   searchQuery,
   sectionQuery,
+  signInBody,
   userPatchBody,
 } from './schemas.ts';
 
@@ -39,19 +41,36 @@ import {
  */
 export function createAdminRouter(service: KnowledgeService, verifier: OAuthTokenVerifier, config: KbConfig, ownListener: boolean): Router {
   const router = Router();
-  router.use(
-    panelGate(ownListener),
-    rateLimit(config.limits.requestsPerMinutePerIp, (req) => req.ip ?? 'desconocido', apiLimited),
-    watchRejectedTokens(service, 'panel'),
-    requireBearerAuth({ verifier }),
-    requirePanelAccess,
-    requestContext('panel'),
-  );
+  const address = (req: Request) => req.ip ?? 'desconocido';
+  router.use(panelGate(ownListener), rateLimit(config.limits.requestsPerMinutePerIp, address, apiLimited));
+
+  // ---------------------------------------------------------------- signing in (ADR-023): before the token, since it is how one is got
+  router.get('/session', (_req, res) => {
+    res.json({ ok: true, data: { modo: service.accountsEnabled() ? 'contrasena' : 'token' } });
+  });
+  router.post('/session', async (req, res) => {
+    const body = signInBody.parse(req.body ?? {});
+    const session = await service.signIn({ user: body.usuario, password: body.contrasena, address: address(req) });
+    res.status(201).json({ ok: true, served_commit: service.servedCommit(), data: session });
+  });
+
+  router.use(watchRejectedTokens(service, 'panel'), requireBearerAuth({ verifier }), requirePanelAccess, requestContext('panel'));
 
   const route = jsonRoute(service);
   const id = (req: Request) => String(req.params['id']);
 
   // ---------------------------------------------------------------- session, vault and audit trail
+  router.delete(
+    '/session',
+    route((req, actor) => service.signOut(actor, req.auth!.token)),
+  );
+  router.put(
+    '/me/contrasena',
+    route((req, actor) => {
+      const body = passwordChangeBody.parse(req.body);
+      return service.changePassword(actor, { actual: body.actual, nueva: body.nueva, address: address(req) });
+    }),
+  );
   router.get(
     '/me',
     route((_req, actor) => service.getUser(actor, actor.user)),
@@ -151,6 +170,18 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.delete(
     '/users/:user',
     route((req, actor) => service.revokeUser(actor, String(req.params['user']))),
+  );
+  router.get(
+    '/users/:user/cuenta',
+    route((req, actor) => service.accountStatus(actor, String(req.params['user']))),
+  );
+  router.post(
+    '/users/:user/contrasena',
+    route((req, actor) => service.setTemporaryPassword(actor, String(req.params['user']), address(req))),
+  );
+  router.post(
+    '/users/:user/desbloquear',
+    route((req, actor) => service.unlockUser(actor, String(req.params['user']), address(req))),
   );
 
   // ---------------------------------------------------------------- projects and modules

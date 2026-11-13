@@ -53,6 +53,15 @@ export const userPatchBody = z
 
 export const renewBody = z.object({ dias: days.default(180) });
 
+// ---------------------------------------------------------------- sessions and passwords (ADR-023)
+
+/** Bounded before any hashing: the policy says the rest, and a long body must not cost scrypt. */
+const secret = z.string().min(1).max(1024);
+
+export const signInBody = z.object({ usuario: z.string().min(1).max(200), contrasena: secret });
+
+export const passwordChangeBody = z.object({ actual: secret, nueva: secret });
+
 // ---------------------------------------------------------------- projects and modules
 
 export const projectBody = z.object({

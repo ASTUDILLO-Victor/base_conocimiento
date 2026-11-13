@@ -241,6 +241,11 @@ export class KnowledgeService {
 
   // ---------------------------------------------------------------- passwords and panel sessions (ADR-023)
 
+  /** Passwords and panel sessions exist: the accounts live in the database. */
+  accountsEnabled(): boolean {
+    return this.ctx.deps.accounts !== undefined;
+  }
+
   signIn(input: accounts.SignInInput) {
     return accounts.signIn(this.ctx, input);
   }

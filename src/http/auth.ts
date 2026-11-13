@@ -43,6 +43,28 @@ export function createTokenVerifier(users: UserStore): OAuthTokenVerifier {
   };
 }
 
+/**
+ * The panel's verifier. With the accounts in the database (ADR-023) it takes only the sessions opened
+ * with a password (`kbp_`): the token of an agent or a script never opens the panel (E3). With
+ * `usuarios.json`, the personal tokens, as always.
+ */
+export function createPanelVerifier(service: KnowledgeService, users: UserStore): OAuthTokenVerifier {
+  if (!service.accountsEnabled()) return createTokenVerifier(users);
+  return {
+    async verifyAccessToken(token) {
+      const session = await service.panelSession(token);
+      if (!session) throw new OAuthError(OAuthErrorCode.InvalidToken, 'Sesión inválida, vencida o cerrada');
+      return {
+        token,
+        clientId: session.usuario.user,
+        scopes: session.scope ? [session.scope] : [],
+        expiresAt: Math.floor(Date.parse(session.vence) / 1000),
+        extra: { user: session.usuario, scope: session.scope },
+      };
+    },
+  };
+}
+
 /** The actor of a verified request, as the channel it came through presents it. */
 export function actorFromAuth(auth: { extra?: Record<string, unknown> } | undefined, channel: TokenChannel): Actor | undefined {
   const user = auth?.extra?.['user'] as PublicUser | undefined;
@@ -74,9 +96,16 @@ export const requirePanelAccess: RequestHandler = (req, res, next) => {
     res.status(403).json({ ok: false, error: { code: 'FORBIDDEN', message: 'El panel es para revisores y administradores' } });
     return;
   }
+  if (req.auth?.extra?.['scope'] === 'cambiar_contrasena' && !WHILE_CHANGING.has(`${req.method} ${req.path}`)) {
+    res.status(403).json({ ok: false, error: { code: 'PASSWORD_CHANGE_REQUIRED', message: 'Cambie la contraseña temporal antes de seguir' } });
+    return;
+  }
   res.locals['actor'] = actor;
   next();
 };
+
+/** What a session opened with a temporary password may do: see whose it is, change the password, sign out. */
+const WHILE_CHANGING: ReadonlySet<string> = new Set(['GET /me', 'PUT /me/contrasena', 'DELETE /session']);
 
 /** After the token check of the documents API: the actor, as the `api` channel presents it, goes in `res.locals.actor`. */
 export const requireApiActor: RequestHandler = (req, res, next) => {
