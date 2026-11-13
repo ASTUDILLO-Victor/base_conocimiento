@@ -5,6 +5,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import { AuditLog } from '../src/access/audit.ts';
+import { SecretBox } from '../src/access/crypto-box.ts';
 import { exportUsers, migrateUsers, openUserStore } from '../src/access/open-users.ts';
 import { UserStore } from '../src/access/users.ts';
 import { exists } from '../src/backup/archivos.ts';
@@ -137,7 +138,13 @@ test('un respaldo cifrado se restaura con la clave; sin ella, o con otra, no que
   const fx = await fixtureWithContent();
   try {
     const tmpdir = path.join(fx.root, 'temporales');
-    const { folder } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos'), passphrase: PASSPHRASE, tmpdir });
+    await SecretBox.open(fx.config.configDir);
+    const { folder, manifest } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos'), passphrase: PASSPHRASE, tmpdir });
+    assert.ok(
+      manifest.archivos.some((file) => file.ruta === 'config/clave.key'),
+      'la clave de los segundos factores viaja, cifrada',
+    );
+    assert.ok(!(await readdir(folder, { recursive: true })).some((name) => String(name).endsWith('clave.key')), 'nunca en claro');
     const vault = path.join(fx.root, 'copia', 'vault');
     const config = path.join(fx.root, 'copia', 'config');
     await assert.rejects(
@@ -153,6 +160,11 @@ test('un respaldo cifrado se restaura con la clave; sin ella, o con otra, no que
     assert.equal(result.ok, true);
     assert.equal(await new LocalGit(vault).head(), await fx.git.head());
     assert.equal(await readFile(path.join(config, 'usuarios.json'), 'utf8'), await readFile(path.join(fx.config.configDir, 'usuarios.json'), 'utf8'));
+    assert.deepEqual(
+      await readFile(path.join(config, 'clave.key')),
+      await readFile(path.join(fx.config.configDir, 'clave.key')),
+      'la misma clave: los mismos códigos',
+    );
     assert.deepEqual(await readdir(tmpdir), []);
   } finally {
     await fx.cleanup();

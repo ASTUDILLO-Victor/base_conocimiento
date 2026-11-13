@@ -506,10 +506,28 @@ test('/healthz responde sin token y sin datos del vault: si funciona y cuándo s
 test('un token rechazado se cuenta y se audita una vez por dirección y minuto, con la dirección; una solicitud sin token no es un intento', async () => {
   const month = new Date().toISOString().slice(0, 7);
   const attempts = async () => (await fx.audit.read(month, { tool: 'autenticar', limit: 1000 })).records;
-  const before = (await attempts()).length;
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  // The server audits a rejected token without making the request wait: count once the writes in flight have landed.
+  const settled = async (minimum = 0) => {
+    let lines = await attempts();
+    for (let i = 0; i < 100 && lines.length < minimum; i++) {
+      await pause(50);
+      lines = await attempts();
+    }
+    for (;;) {
+      await pause(200);
+      const again = await attempts();
+      if (again.length === lines.length) return again;
+      lines = again;
+    }
+  };
+  const before = (await settled()).length;
   for (let i = 0; i < 2; i++) assert.equal((await raw(url, { headers: { authorization: 'Bearer kb_no-es-un-token' } })).status, 401);
-  const after = await attempts();
-  assert.ok(after.length >= 1 && after.length <= before + 1, `una línea por dirección y minuto: ${before} → ${after.length}`);
+  const after = await settled(before + 1);
+  assert.ok(
+    after.length >= before + 1 && after.length <= before + 2,
+    `una línea por dirección y minuto (dos si el minuto cambió en medio): ${before} → ${after.length}`,
+  );
   const line = after[0]!;
   assert.deepEqual(
     [line.user, line.role, line.authenticated, line.client, line.code, line.address],
@@ -517,7 +535,7 @@ test('un token rechazado se cuenta y se audita una vez por dirección y minuto, 
   );
 
   assert.equal((await raw(url)).status, 401, 'sin cabecera también es 401');
-  assert.equal((await attempts()).length, after.length, 'pero no es un intento');
+  assert.equal((await settled()).length, after.length, 'pero no es un intento');
   const probe = (await (await fetch(new URL('/healthz', url))).json()) as { avisos: string[] };
   assert.ok(probe.avisos.includes('tokens_rechazados'));
   assert.ok(fx.service.status().avisos.some((aviso) => /token\(s\) rechazados en la última hora/.test(aviso)));

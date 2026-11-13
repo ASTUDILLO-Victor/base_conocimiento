@@ -142,7 +142,9 @@ con [`docs/sql/kb_usuarios-v1.sql`](docs/sql/kb_usuarios-v1.sql) (MySQL 5.7 o po
   (lo que se haya cambiado en la base después no vuelve).
 - **Respaldo**: `kb respaldo` lee los usuarios de la base (la tarea programada necesita
   `KB_DB_PASSWORD`, además de `KB_RESPALDO_CLAVE`) y los guarda, con el hash de cada token, como el
-  `config/usuarios.json` del respaldo, cifrado como lo demás. Si la base no responde, el respaldo se
+  `config/usuarios.json` del respaldo, cifrado como lo demás. También lleva `clave.key`, la clave de
+  este servidor que cifra los segundos factores guardados en la base: sin ella no sirven, y por eso el
+  respaldo debe ir cifrado. Si la base no responde, el respaldo se
   hace igual con el vault y la auditoría, y el problema sale en la consola y en `problemas` del
   manifiesto. `kb restaurar` deja esa copia aparte, como `usuarios.json.respaldo`, porque la base
   sigue siendo la fuente; solo si la base se perdió, el DBA la vuelve a crear con el script, se

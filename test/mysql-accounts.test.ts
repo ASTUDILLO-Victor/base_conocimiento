@@ -132,3 +132,43 @@ test('una sesión del panel vale hasta que vence, se cierra o se revoca el usuar
   assert.equal(await accounts.session(sha256('kbp_seis'), NOW), undefined, 'un usuario desactivado a mano en la base tampoco entra');
   await assert.rejects(open('vastudillo', 'kbp_cinco'), /no hay un usuario activo vastudillo/);
 });
+
+test('el segundo factor se configura, se confirma con sus códigos de respaldo, no repite un código y se quita entero', { skip: WITHOUT_MYSQL }, async () => {
+  const { accounts, users } = await accountsWith('jagurto', 'rita');
+  const sealed = (byte: number) => ({ ciphertext: Buffer.alloc(20, byte), iv: Buffer.alloc(12, byte), tag: Buffer.alloc(16, byte) });
+  const mac = (code: string) => sha256(code);
+  assert.equal(await accounts.secondFactor('jagurto'), undefined);
+
+  await accounts.startSecondFactor('jagurto', sealed(1), NOW);
+  await accounts.startSecondFactor('jagurto', sealed(2), NOW);
+  assert.deepEqual(await accounts.secondFactor('jagurto'), { sealed: sealed(2), confirmed: null, lastStep: null }, 'uno sin confirmar se reemplaza');
+  assert.equal(await accounts.useStep('jagurto', 100), false, 'sin confirmar no cuenta');
+
+  await accounts.confirmSecondFactor('jagurto', 100, [mac('aaaa-bbbb'), mac('cccc-dddd')], later(1));
+  assert.deepEqual(await accounts.secondFactor('jagurto'), { sealed: sealed(2), confirmed: later(1).toISOString(), lastStep: 100 });
+  await assert.rejects(accounts.startSecondFactor('jagurto', sealed(3), NOW), /jagurto ya tiene un segundo factor: quítelo antes de configurar otro/);
+  await assert.rejects(accounts.confirmSecondFactor('jagurto', 101, [], NOW), /jagurto no tiene un segundo factor por confirmar/);
+
+  assert.equal(await accounts.useStep('jagurto', 100), false, 'el código con el que se confirmó ya está usado');
+  assert.equal(await accounts.useStep('jagurto', 101), true);
+  assert.equal(await accounts.useStep('jagurto', 101), false, 'el mismo código no vale dos veces');
+  assert.equal(await accounts.useStep('rita', 101), false, 'sin segundo factor no hay paso que usar');
+
+  assert.equal(await accounts.backupCodesLeft('jagurto'), 2);
+  assert.equal(await accounts.useBackupCode('jagurto', mac('aaaa-bbbb'), NOW), true);
+  assert.equal(await accounts.useBackupCode('jagurto', mac('aaaa-bbbb'), NOW), false, 'un código de respaldo sirve una vez');
+  assert.equal(await accounts.useBackupCode('rita', mac('cccc-dddd'), NOW), false, 'ni sirve para otra cuenta');
+  assert.equal(await accounts.backupCodesLeft('jagurto'), 1);
+  await accounts.renewBackupCodes('jagurto', [mac('eeee-ffff'), mac('gggg-hhhh'), mac('iiii-jjjj')], NOW);
+  assert.equal(await accounts.backupCodesLeft('jagurto'), 3);
+  assert.equal(await accounts.useBackupCode('jagurto', mac('cccc-dddd'), NOW), false, 'los anteriores dejan de valer');
+
+  assert.equal(await accounts.removeSecondFactor('jagurto'), true);
+  assert.equal(await accounts.secondFactor('jagurto'), undefined);
+  assert.equal(await accounts.backupCodesLeft('jagurto'), 0, 'con sus códigos de respaldo');
+  assert.equal(await accounts.removeSecondFactor('jagurto'), false);
+
+  await accounts.startSecondFactor('rita', sealed(4), NOW);
+  await users.revoke('rita');
+  assert.equal(await accounts.secondFactor('rita'), undefined, 'el de un usuario revocado no cuenta');
+});

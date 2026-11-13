@@ -1,7 +1,8 @@
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { AuditLog } from '../access/audit.ts';
+import { KEY_FILE } from '../access/crypto-box.ts';
 import { LocalGit } from '../vault/git.ts';
 import { VaultRepository } from '../vault/repository.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
@@ -137,6 +138,11 @@ async function restoreConfig(clear: string | undefined, manifest: BackupManifest
     const target = path.join(config, inDatabase ? USERS_SET_ASIDE : 'usuarios.json');
     await copyFile(path.join(clear, USERS_IN_BACKUP), target);
     if (inDatabase) setAside = target;
+  }
+  // The key of the second factors: the same server, the same codes (ADR-023).
+  if (clear !== undefined && files.includes(`config/${KEY_FILE}`)) {
+    await copyFile(path.join(clear, 'config', KEY_FILE), path.join(config, KEY_FILE));
+    await chmod(path.join(config, KEY_FILE), 0o600);
   }
   await mkdir(path.join(config, 'auditoria'));
   for (const ruta of files.filter((file) => file.startsWith('auditoria/'))) await copyFile(path.join(clear!, ruta), path.join(config, ruta));

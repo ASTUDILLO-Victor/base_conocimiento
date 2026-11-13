@@ -1,4 +1,5 @@
 import { type AttemptChannel, type AttemptFactor, attemptedName, LOCKED_UNTIL_UNLOCKED } from './attempts.ts';
+import type { Sealed } from './crypto-box.ts';
 import { type Database, fromSqlDate, type Sql, toSqlDate } from './db.ts';
 import type { PasswordHash, ScryptParams } from './passwords.ts';
 import { UserStoreError } from './users.ts';
@@ -31,6 +32,15 @@ export interface NewSession {
   expires: Date;
   address: string;
   scope: SessionScope;
+}
+
+/** The second factor of a user (TOTP): its secret sealed with `clave.key`, and whether it was confirmed. */
+export interface StoredFactor {
+  sealed: Sealed;
+  /** When the owner proved the phone makes the right codes; until then the factor does not count. */
+  confirmed: string | null;
+  /** The last 30-second step whose code was used: no code counts twice. */
+  lastStep: number | null;
 }
 
 export interface PanelSession {
@@ -195,6 +205,107 @@ export class MysqlAccounts {
       tokenHash,
     ]);
     return affectedRows > 0;
+  }
+
+  /** The second factor of an active user, confirmed or still being set up. */
+  async secondFactor(user: string): Promise<StoredFactor | undefined> {
+    const [row] = await this.db.rows<{ ciphertext: Buffer; iv: Buffer; tag: Buffer; confirmed: string | null; lastStep: number | string | null }>(
+      `SELECT f.secreto_cifrado AS ciphertext, f.iv, f.etiqueta AS tag, f.confirmado_en AS confirmed, f.ultimo_paso_usado AS lastStep
+         FROM segundo_factor f JOIN usuario u ON u.id = f.usuario_id
+        WHERE u.nombre_usuario = ? AND u.activo = 1`,
+      [user],
+    );
+    if (!row) return undefined;
+    return {
+      sealed: { ciphertext: Buffer.from(row.ciphertext), iv: Buffer.from(row.iv), tag: Buffer.from(row.tag) },
+      confirmed: row.confirmed === null ? null : fromSqlDate(row.confirmed),
+      lastStep: row.lastStep === null ? null : Number(row.lastStep),
+    };
+  }
+
+  /** Starts setting up a second factor: a new secret, not confirmed, that replaces one not confirmed either. */
+  async startSecondFactor(user: string, sealed: Sealed, now = new Date()): Promise<void> {
+    await this.db.transaction(async (sql) => {
+      const id = await this.activeId(sql, user);
+      const [current] = await sql.rows<{ confirmed: string | null }>('SELECT confirmado_en AS confirmed FROM segundo_factor WHERE usuario_id = ? FOR UPDATE', [
+        id,
+      ]);
+      if (current?.confirmed) throw new UserStoreError(`${user} ya tiene un segundo factor: quítelo antes de configurar otro`);
+      await sql.run(
+        `INSERT INTO segundo_factor (usuario_id, secreto_cifrado, iv, etiqueta, creado_en, confirmado_en, ultimo_paso_usado)
+         VALUES (?, ?, ?, ?, ?, NULL, NULL)
+         ON DUPLICATE KEY UPDATE secreto_cifrado = VALUES(secreto_cifrado), iv = VALUES(iv), etiqueta = VALUES(etiqueta),
+                                 creado_en = VALUES(creado_en), confirmado_en = NULL, ultimo_paso_usado = NULL`,
+        [id, sealed.ciphertext, sealed.iv, sealed.tag, toSqlDate(now)],
+      );
+    });
+  }
+
+  /** The owner proved the phone with the code of `step`: the factor counts from now, with these backup codes (their MACs). */
+  async confirmSecondFactor(user: string, step: number, backupCodes: readonly Buffer[], now = new Date()): Promise<void> {
+    await this.db.transaction(async (sql) => {
+      const id = await this.activeId(sql, user);
+      const { affectedRows } = await sql.run(
+        'UPDATE segundo_factor SET confirmado_en = ?, ultimo_paso_usado = ? WHERE usuario_id = ? AND confirmado_en IS NULL',
+        [toSqlDate(now), step, id],
+      );
+      if (affectedRows !== 1) throw new UserStoreError(`${user} no tiene un segundo factor por confirmar`);
+      await this.replaceBackupCodes(sql, id, backupCodes, now);
+    });
+  }
+
+  /** New backup codes for a confirmed factor: the previous ones stop working. */
+  async renewBackupCodes(user: string, backupCodes: readonly Buffer[], now = new Date()): Promise<void> {
+    await this.db.transaction(async (sql) => {
+      const id = await this.activeId(sql, user);
+      await this.replaceBackupCodes(sql, id, backupCodes, now);
+    });
+  }
+
+  private async replaceBackupCodes(sql: Sql, id: number, backupCodes: readonly Buffer[], now: Date): Promise<void> {
+    await sql.run('DELETE FROM codigo_respaldo WHERE usuario_id = ?', [id]);
+    for (const code of backupCodes) await sql.run('INSERT INTO codigo_respaldo (usuario_id, hash, creado_en) VALUES (?, ?, ?)', [id, code, toSqlDate(now)]);
+  }
+
+  /**
+   * Marks the code of `step` as used, only if it is later than the last one: one statement, so two
+   * requests with the same code cannot both pass. False when the code was already used.
+   */
+  async useStep(user: string, step: number): Promise<boolean> {
+    const { affectedRows } = await this.db.run(
+      `UPDATE segundo_factor f JOIN usuario u ON u.id = f.usuario_id SET f.ultimo_paso_usado = ?
+        WHERE u.nombre_usuario = ? AND f.confirmado_en IS NOT NULL AND (f.ultimo_paso_usado IS NULL OR f.ultimo_paso_usado < ?)`,
+      [step, user, step],
+    );
+    return affectedRows === 1;
+  }
+
+  /** Spends one backup code (by its MAC); false when it does not exist or was already used. */
+  async useBackupCode(user: string, code: Buffer, now = new Date()): Promise<boolean> {
+    const { affectedRows } = await this.db.run(
+      `UPDATE codigo_respaldo c JOIN usuario u ON u.id = c.usuario_id SET c.usado_en = ?
+        WHERE u.nombre_usuario = ? AND c.hash = ? AND c.usado_en IS NULL`,
+      [toSqlDate(now), user, code],
+    );
+    return affectedRows === 1;
+  }
+
+  async backupCodesLeft(user: string): Promise<number> {
+    const [row] = await this.db.rows<{ count: number | string }>(
+      `SELECT COUNT(*) AS count FROM codigo_respaldo c JOIN usuario u ON u.id = c.usuario_id WHERE u.nombre_usuario = ? AND c.usado_en IS NULL`,
+      [user],
+    );
+    return Number(row?.count ?? 0);
+  }
+
+  /** Removes the second factor and its backup codes; false when there was none. */
+  async removeSecondFactor(user: string): Promise<boolean> {
+    return this.db.transaction(async (sql) => {
+      const id = await this.activeId(sql, user);
+      await sql.run('DELETE FROM codigo_respaldo WHERE usuario_id = ?', [id]);
+      const { affectedRows } = await sql.run('DELETE FROM segundo_factor WHERE usuario_id = ?', [id]);
+      return affectedRows > 0;
+    });
   }
 
   /** Closes every open session of the user but `except` (the one changing its password stays); returns how many. */

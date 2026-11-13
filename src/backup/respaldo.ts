@@ -2,6 +2,7 @@ import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from
 import os from 'node:os';
 import path from 'node:path';
 import { AuditLog } from '../access/audit.ts';
+import { KEY_FILE } from '../access/crypto-box.ts';
 import { exportUsers } from '../access/open-users.ts';
 import type { KbConfig } from '../config.ts';
 import { ID_PREFIX } from '../knowledge/types.ts';
@@ -11,8 +12,12 @@ import { BackupCipher, ENCRYPTED_SUFFIX } from './cifrado.ts';
 
 export const BUNDLE_FILE = 'vault.bundle';
 export const MANIFEST_FILE = 'manifiesto.json';
-/** The files of the configuration folder a backup carries. `tls/` stays on the server: the private key never leaves it. */
-export const CONFIG_FILES = ['kb.config.json', 'usuarios.json'];
+/**
+ * The files of the configuration folder a backup carries. `tls/` stays on the server: the private key
+ * never leaves it. `clave.key` does travel: without it, the second factors kept in the accounts
+ * database cannot be used on the restored server (ADR-023), which is why backups are encrypted.
+ */
+export const CONFIG_FILES = ['kb.config.json', 'usuarios.json', KEY_FILE];
 /** The users inside a backup: `usuarios.json`, or the export of the accounts database in the same form. */
 export const USERS_IN_BACKUP = 'config/usuarios.json';
 const FOLDER_PREFIX = 'kb-respaldo-';
