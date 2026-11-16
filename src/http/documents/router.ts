@@ -1,10 +1,10 @@
-import { requireBearerAuth, type OAuthTokenVerifier } from '@modelcontextprotocol/express';
+import type { OAuthTokenVerifier } from '@modelcontextprotocol/express';
 import { type Request, Router } from 'express';
 import type { KbConfig } from '../../config.ts';
 import { repositoryField } from '../../mcp/schemas.ts';
 import type { KnowledgeService } from '../../service/knowledge-service.ts';
 import { documentQuery, documentsQuery, documentVersionQuery } from '../admin/schemas.ts';
-import { requireApiActor, watchRejectedTokens } from '../auth.ts';
+import { requireApiActor, requireToken, watchRejectedTokens } from '../auth.ts';
 import { rateLimit, requestContext } from '../middleware.ts';
 import { apiLimited, fileOf, jsonRoute, rawFile } from '../respond.ts';
 
@@ -22,7 +22,7 @@ export function createDocumentsRouter(service: KnowledgeService, verifier: OAuth
     // Before authentication, per address: bounds token guessing. After it, per user: fair use.
     rateLimit(config.limits.requestsPerMinutePerIp, (req) => req.ip ?? 'desconocido', apiLimited),
     watchRejectedTokens(service, 'api'),
-    requireBearerAuth({ verifier }),
+    requireToken(verifier),
     rateLimit(config.limits.requestsPerMinute, (req) => req.auth?.clientId ?? req.ip ?? 'anonimo', apiLimited),
     requireApiActor,
     requestContext('api'),

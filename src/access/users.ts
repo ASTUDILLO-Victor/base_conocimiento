@@ -178,6 +178,7 @@ export class UserStore {
   /** Records the backend holds that the store cannot trust; written back untouched, so nothing is lost. */
   private unreadable: unknown[] = [];
   private problem: string | undefined;
+  private checking: Promise<void> | undefined;
 
   /** A configuration folder (its `usuarios.json`) or a backend. */
   constructor(where: string | UserBackend) {
@@ -194,10 +195,20 @@ export class UserStore {
   /**
    * Reloads when the users changed (`force`: always): the administrator creates and revokes users with
    * the CLI while the server runs, and a revoked token must stop working at once, not at the next
-   * restart. A backend that cannot be read keeps the users known so far.
+   * restart. A backend that cannot be read keeps the users known so far. Requests that arrive while a
+   * check is under way wait for that one: a slow database is asked once, not once per request.
    */
   async refresh(force = false): Promise<void> {
-    if (!force && !(await this.backend.changed())) return;
+    if (force) return this.reload();
+    this.checking ??= (async () => {
+      if (await this.backend.changed()) await this.reload();
+    })().finally(() => {
+      this.checking = undefined;
+    });
+    return this.checking;
+  }
+
+  private async reload(): Promise<void> {
     try {
       await this.load();
       this.problem = undefined;

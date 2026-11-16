@@ -13,7 +13,7 @@ import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listen } from '../src/http/app.ts';
 import { RULES } from '../src/mcp/texts.ts';
-import { ADMIN, createFixture, type Fixture } from './helpers.ts';
+import { ADMIN, createFixture, type Fixture, openService } from './helpers.ts';
 
 let fx: Fixture;
 let server: Server;
@@ -71,9 +71,9 @@ function raw(
   });
 }
 
-/** A second server over the same vault, with its own limits. */
-async function serve(config: KbConfig): Promise<{ url: URL; close: () => Promise<void> }> {
-  const extra = createHttpApp(fx.service, users, config).listen(0, '127.0.0.1');
+/** A second server over the same vault, with its own limits (and, with `service`, its own counters). */
+async function serve(config: KbConfig, service = fx.service): Promise<{ url: URL; close: () => Promise<void> }> {
+  const extra = createHttpApp(service, users, config).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => extra.once('listening', () => resolve()));
   return {
     url: new URL(`http://127.0.0.1:${(extra.address() as AddressInfo).port}/mcp`),
@@ -503,7 +503,7 @@ test('/healthz responde sin token y sin datos del vault: si funciona y cuándo s
   assert.equal((await fetch(new URL('/healthz', url))).status, 200);
 });
 
-test('un token rechazado se cuenta y se audita una vez por dirección y minuto, con la dirección; una solicitud sin token no es un intento', async () => {
+test('un token rechazado se cuenta y se audita una vez por dirección y minuto, con la dirección; una solicitud sin token no es un intento', async (t) => {
   const month = new Date().toISOString().slice(0, 7);
   const attempts = async () => (await fx.audit.read(month, { tool: 'autenticar', limit: 1000 })).records;
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -521,8 +521,13 @@ test('un token rechazado se cuenta y se audita una vez por dirección y minuto, 
       lines = again;
     }
   };
+  // A service of its own: the tests before this one reject tokens from this same address, often within
+  // the same minute, and only the first rejection of each minute is audited.
+  const service = await openService(fx);
+  const own = await serve(fx.config, service);
+  t.after(own.close);
   const before = (await settled()).length;
-  for (let i = 0; i < 2; i++) assert.equal((await raw(url, { headers: { authorization: 'Bearer kb_no-es-un-token' } })).status, 401);
+  for (let i = 0; i < 2; i++) assert.equal((await raw(own.url, { headers: { authorization: 'Bearer kb_no-es-un-token' } })).status, 401);
   const after = await settled(before + 1);
   assert.ok(
     after.length >= before + 1 && after.length <= before + 2,
@@ -534,11 +539,11 @@ test('un token rechazado se cuenta y se audita una vez por dirección y minuto, 
     ['desconocido', '', false, 'http', 'TOKEN_RECHAZADO', '127.0.0.1'],
   );
 
-  assert.equal((await raw(url)).status, 401, 'sin cabecera también es 401');
+  assert.equal((await raw(own.url)).status, 401, 'sin cabecera también es 401');
   assert.equal((await settled()).length, after.length, 'pero no es un intento');
-  const probe = (await (await fetch(new URL('/healthz', url))).json()) as { avisos: string[] };
+  const probe = (await (await fetch(new URL('/healthz', own.url))).json()) as { avisos: string[] };
   assert.ok(probe.avisos.includes('tokens_rechazados'));
-  assert.ok(fx.service.status().avisos.some((aviso) => /token\(s\) rechazados en la última hora/.test(aviso)));
+  assert.ok(service.status().avisos.some((aviso) => /token\(s\) rechazados en la última hora/.test(aviso)));
 });
 
 test('create_entry por MCP exige el repositorio en que trabaja el agente y rechaza uno que ningún proyecto declara', async () => {

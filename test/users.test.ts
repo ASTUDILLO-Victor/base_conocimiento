@@ -5,6 +5,8 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import { canAccessProject } from '../src/access/roles.ts';
+import { type Database, DatabaseError } from '../src/access/db.ts';
+import { MysqlUserBackend } from '../src/access/mysql-users.ts';
 import { UserStore, type NewUser } from '../src/access/users.ts';
 import { firstAdmin } from '../src/cli/identity.ts';
 import { contentVersion } from '../src/vault/repository.ts';
@@ -441,4 +443,86 @@ test('los tokens que vencen en menos de 14 días se listan con nombre, y el esta
     JSON.stringify(avisos),
   );
   assert.ok(fx.service.probe().avisos.includes('tokens_por_vencer'));
+});
+
+/** A database for `MysqlUserBackend` that answers every query with `answer`. */
+function fakeDatabase(answer: (statement: string) => Promise<unknown[]>): Database {
+  return {
+    where: 'kb_usuarios en 10.0.0.1:3306',
+    rows: async <T>(statement: string) => (await answer(statement)) as T[],
+    run: async () => ({ insertId: 0, affectedRows: 0 }),
+    transaction: () => Promise.reject(new Error('sin transacciones en esta prueba')),
+    close: async () => undefined,
+  };
+}
+
+const ANA = {
+  user: 'ana',
+  name: 'Ana Lectora',
+  email: 'ana@viamatica.test',
+  role: 'lector',
+  allProjects: 1,
+  active: 1,
+  created: '2026-11-01 00:00:00.000',
+  tokenSha256: 'a'.repeat(64),
+  expires: '2099-01-01 00:00:00.000',
+  tokenRevoked: null,
+};
+
+test('con la base caída los usuarios ya leídos siguen, y se le vuelve a preguntar pasado refreshMs, no en cada pedido', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  let queries = 0;
+  let down = false;
+  const users = new UserStore(
+    new MysqlUserBackend(
+      fakeDatabase(async (statement) => {
+        queries++;
+        if (down) throw new DatabaseError('kb_usuarios en 10.0.0.1:3306: no responde (ETIMEDOUT)', 'ETIMEDOUT');
+        return statement.includes('usuario_proyecto') ? [] : [ANA];
+      }),
+      5000,
+    ),
+  );
+  await users.load();
+  assert.equal(queries, 2, 'una lectura: los usuarios y sus proyectos');
+  down = true;
+  t.mock.timers.tick(5000);
+  await users.refresh();
+  assert.equal(queries, 3);
+  assert.match(users.problems()[0] ?? '', /no responde \(ETIMEDOUT\)/);
+  assert.equal(users.find('ana')?.name, 'Ana Lectora', 'los usuarios leídos antes siguen');
+  await users.refresh();
+  await users.refresh();
+  assert.equal(queries, 3, 'recién fallada, no se le vuelve a preguntar en cada pedido');
+  down = false;
+  t.mock.timers.tick(5000);
+  await users.refresh();
+  assert.equal(queries, 5);
+  assert.deepEqual(users.problems(), []);
+});
+
+test('los pedidos que llegan mientras se leen los usuarios esperan esa lectura: una, no una por pedido', async () => {
+  let queries = 0;
+  let open: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const users = new UserStore(
+    new MysqlUserBackend(
+      fakeDatabase(async (statement) => {
+        queries++;
+        await gate;
+        return statement.includes('usuario_proyecto') ? [] : [ANA];
+      }),
+      0,
+    ),
+  );
+  const pending = Promise.all([users.refresh(), users.refresh(), users.refresh(), users.refresh()]);
+  await new Promise((resolve) => setImmediate(resolve));
+  open();
+  await pending;
+  assert.equal(queries, 2, 'una lectura para los cuatro pedidos');
+  assert.equal(users.find('ana')?.email, 'ana@viamatica.test');
+  await users.refresh(true);
+  assert.equal(queries, 4, 'una escritura lee siempre');
 });

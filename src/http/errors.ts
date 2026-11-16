@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 import * as z from 'zod/v4';
+import { DatabaseError } from '../access/db.ts';
 import { KbError, type KbErrorCode } from '../service/errors.ts';
 
 /** Errors of the administration API: the service's code, its HTTP status and the request id to find it in the audit trail. */
@@ -41,6 +42,26 @@ export function sendApiError(res: Response, status: number, code: string, messag
   res.status(status).json({ ok: false, error: { code, message, ...extra, ...(requestId ? { request_id: requestId } : {}) } });
 }
 
+/** The last database failure the console heard of: the same one is told again only after a minute. */
+let reported = { message: '', at: Number.NEGATIVE_INFINITY };
+
+/**
+ * The accounts database failed (ADR-023): 503 `DATABASE_UNAVAILABLE` for whoever asked, without the
+ * server's address, and the reason for the console, where the administrator looks. One that does not
+ * answer may pass: `Retry-After`.
+ */
+export function sendDatabaseFailure(res: Response, error: DatabaseError, now = Date.now()): void {
+  if (error.message !== reported.message || now - reported.at >= 60_000) {
+    reported = { message: error.message, at: now };
+    console.error(`[kb] ${error.message}`);
+  }
+  if (error.unavailable) res.set('Retry-After', '5');
+  const message = error.unavailable
+    ? 'La base de cuentas no responde; intente de nuevo en unos segundos'
+    : 'La base de cuentas no está disponible; el administrador ve el motivo en la consola del servidor';
+  sendApiError(res, 503, 'DATABASE_UNAVAILABLE', message);
+}
+
 /** For every `/api/*` route, including the errors of the body parsers that run before the route. */
 export const apiErrorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   if (res.headersSent) {
@@ -68,6 +89,10 @@ export const apiErrorHandler: ErrorRequestHandler = (error, _req, res, next) => 
   }
   if (status === 400) {
     sendApiError(res, 400, 'INVALID_ARGUMENT', 'El cuerpo de la solicitud no es JSON válido');
+    return;
+  }
+  if (error instanceof DatabaseError) {
+    sendDatabaseFailure(res, error);
     return;
   }
   console.error('[kb-mcp] error de la API:', error);

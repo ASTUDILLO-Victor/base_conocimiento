@@ -44,6 +44,11 @@ export function plural(count, one, many) {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** The backup codes of the second factor still unused, as a sentence: «Le quedan 3 códigos de respaldo». @param {number} count */
+export function backupCodesLeft(count) {
+  return `Le ${count === 1 ? 'queda' : 'quedan'} ${plural(count, 'código de respaldo', 'códigos de respaldo')}`;
+}
+
 /** The first characters of a commit, enough to find it with `git show`. @param {string | undefined} sha */
 export function shortSha(sha) {
   return sha ? sha.slice(0, 7) : '—';

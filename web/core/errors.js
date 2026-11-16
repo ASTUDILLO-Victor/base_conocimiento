@@ -22,6 +22,7 @@ const MESSAGES = {
   TOTP_REQUIRED: 'Falta el código de verificación',
   SECOND_FACTOR_REQUIRED: 'Configure el segundo factor para seguir',
   BUSY: 'El servidor está ocupado; intente de nuevo en unos segundos',
+  DATABASE_UNAVAILABLE: 'La base de cuentas no está disponible',
   NOT_CONFIGURED: 'Este servidor no usa contraseñas',
   UNAUTHORIZED: 'La sesión no es válida o venció',
   NETWORK: 'No se pudo conectar con el servidor',
@@ -62,6 +63,11 @@ function problemText(problem) {
   return typeof problem?.field === 'string' && typeof problem.message === 'string' ? `${problem.field}: ${problem.message}` : undefined;
 }
 
+/** A wrong code of the second factor: an `INVALID_CREDENTIALS` too, though the password was right. @param {ApiError} error */
+function wrongCode(error) {
+  return error.code === 'INVALID_CREDENTIALS' && /** @type {{ factor?: unknown } | null | undefined} */ (error.details)?.factor === 'totp';
+}
+
 /**
  * What to show for an error: a title by code, the server's message as the detail and the problems the
  * service listed: those of a note (`{ field, message }` in `details.problemas` or `details.hallazgos`),
@@ -71,7 +77,7 @@ function problemText(problem) {
  */
 export function describeError(error) {
   if (error instanceof ApiError) {
-    const title = MESSAGES[/** @type {keyof typeof MESSAGES} */ (error.code)] ?? MESSAGES.INTERNAL;
+    const title = wrongCode(error) ? 'Código de verificación incorrecto' : (MESSAGES[/** @type {keyof typeof MESSAGES} */ (error.code)] ?? MESSAGES.INTERNAL);
     const problems = [...listed(error, 'problemas'), ...listed(error, 'hallazgos'), ...listed(error, 'motivos')]
       .map(problemText)
       .filter((problem) => problem !== undefined);

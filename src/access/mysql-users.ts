@@ -28,6 +28,8 @@ export class MysqlUserBackend implements UserBackend {
   /**
    * `refreshMs`: how old the users read may be before a request reads them again. The database has no
    * cheap mark of change, and a revocation from the CLI must take effect within seconds, not at restart.
+   * It counts from the last attempt, not the last success: while the database does not answer, a request
+   * every `refreshMs` waits for it, not every request.
    */
   constructor(db: Database, refreshMs = 5000) {
     this.db = db;
@@ -40,6 +42,7 @@ export class MysqlUserBackend implements UserBackend {
   }
 
   async read(): Promise<unknown[]> {
+    this.readAt = Date.now();
     const users = await this.db.rows<UserRow>(
       `SELECT u.nombre_usuario AS user, u.nombre AS name, u.email, u.rol AS role, u.todos_los_proyectos AS allProjects,
               u.activo AS active, u.creado_en AS created, LOWER(HEX(t.hash)) AS tokenSha256, t.expira_en AS expires,
@@ -57,7 +60,6 @@ export class MysqlUserBackend implements UserBackend {
     )) {
       projects.set(user, [...(projects.get(user) ?? []), project]);
     }
-    this.readAt = Date.now();
     // A user without a personal token, or with a broken date, does not pass the store's schema: kept aside, never authenticates.
     return users.map((row) => ({
       user: row.user,

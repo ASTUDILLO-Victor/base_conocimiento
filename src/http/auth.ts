@@ -1,9 +1,11 @@
 import type { OAuthTokenVerifier } from '@modelcontextprotocol/express';
-import { OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
+import { bearerAuthChallengeResponse, OAuthError, OAuthErrorCode, verifyBearerToken } from '@modelcontextprotocol/server';
 import type { RequestHandler } from 'express';
+import { DatabaseError } from '../access/db.ts';
 import { type Actor, hasRole } from '../access/roles.ts';
 import { UserStore, type PublicUser } from '../access/users.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
+import { sendDatabaseFailure } from './errors.ts';
 import { rejectedTokens } from './middleware.ts';
 
 /**
@@ -62,6 +64,34 @@ export function createPanelVerifier(service: KnowledgeService, users: UserStore)
         extra: { user: session.usuario, scope: session.scope },
       };
     },
+  };
+}
+
+/**
+ * The token check of every route that takes one: `requireBearerAuth` of the SDK, with its same 401 and
+ * 403, except for what it would turn into a bare 500 nobody hears of. A database that fails while
+ * checking the token answers 503 and tells the console why (ADR-023); any other failure is told to the
+ * console before its 500.
+ */
+export function requireToken(verifier: OAuthTokenVerifier): RequestHandler {
+  const options = { verifier };
+  return async (req, res, next) => {
+    try {
+      req.auth = await verifyBearerToken(req.headers.authorization, options);
+    } catch (error) {
+      if (error instanceof DatabaseError) {
+        sendDatabaseFailure(res, error);
+        return;
+      }
+      if (!(error instanceof OAuthError)) console.error('[kb] error al verificar el token:', error);
+      const response = bearerAuthChallengeResponse(error);
+      const challenge = response.headers.get('WWW-Authenticate');
+      if (challenge !== null) res.set('WWW-Authenticate', challenge);
+      const body = error instanceof OAuthError ? error : new OAuthError(OAuthErrorCode.ServerError, 'Internal Server Error');
+      res.status(response.status).json(body.toResponseObject());
+      return;
+    }
+    next();
   };
 }
 

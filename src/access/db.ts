@@ -21,6 +21,14 @@ export interface Database extends Sql {
   close(): Promise<void>;
 }
 
+/** How long one statement may take, from asking the pool for a connection to its answer. */
+export const STATEMENT_TIMEOUT_MS = 10_000;
+
+/** The database could not be reached or stopped answering: the network's codes (`ETIMEDOUT`…) and the driver's (`PROTOCOL_CONNECTION_LOST`). */
+function unreachable(code: string | undefined): boolean {
+  return code !== undefined && (/^E[A-Z]+$/.test(code) || code.startsWith('PROTOCOL_'));
+}
+
 /** A failure of the database, said for the administrator; `code` is MySQL's (`ER_DUP_ENTRY`, `ECONNREFUSED`…). */
 export class DatabaseError extends Error {
   readonly code: string | undefined;
@@ -28,6 +36,11 @@ export class DatabaseError extends Error {
   constructor(message: string, code: string | undefined) {
     super(message);
     this.code = code;
+  }
+
+  /** It did not answer, which may pass: worth trying again. A refusal (access denied, a missing table) does not pass by itself. */
+  get unavailable(): boolean {
+    return unreachable(this.code);
   }
 }
 
@@ -52,19 +65,43 @@ function describe(error: unknown, where: string, user: string): DatabaseError {
         ? 'la base no existe: créela con docs/sql/kb_usuarios-v1.sql'
         : code === 'ER_DBACCESS_DENIED_ERROR' || code === 'ER_TABLEACCESS_DENIED_ERROR'
           ? `el usuario ${user} no tiene permiso sobre la base: el DBA se lo da con GRANT`
-          : code && /^E[A-Z]+$/.test(code)
+          : unreachable(code)
             ? `no responde (${code})`
             : (message ?? String(error));
   return new DatabaseError(`${where}: ${reason}`, code);
 }
 
+/** A connection of the pool whose statements are bounded in time. */
+interface Lease {
+  readonly connection: PoolConnection;
+  /** `work` on this connection, or `ETIMEDOUT` when its time runs out: the connection is then destroyed. */
+  bounded<T>(work: Promise<T>): Promise<T>;
+  /** Back to the pool; a destroyed one already left it, and mysql2 ignores its release. */
+  end(): void;
+}
+
+/** `work`, or an `ETIMEDOUT` error after `ms`; `giveUp` lets go of what `work` holds. */
+function within<T>(work: Promise<T>, ms: number, giveUp: () => void): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      giveUp();
+      reject(Object.assign(new Error(`sin respuesta en ${ms} ms`), { code: 'ETIMEDOUT' }));
+    }, ms);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
+
 /**
- * A small pool with statements prepared on the server (the values never become SQL). The connection
- * opens on the first query and gives up after 5 seconds, so a database that is down is an error, not a
- * hang. `password` comes from `KB_DB_PASSWORD`.
+ * A small pool with statements prepared on the server (the values never become SQL). A connection opens
+ * on the first query and gives up after 5 seconds; a statement gives up after `statementTimeoutMs`
+ * (10 seconds) and its connection is destroyed, never handed out again: a database that is down, or a
+ * network that stalls an open connection, is an error, not a hang. mysql2's own `timeout` would not do:
+ * it does not cover preparing the statement. `password` comes from `KB_DB_PASSWORD`.
  */
-export function openDatabase(config: DatabaseConfig, password: string | undefined): Database {
+export function openDatabase(config: DatabaseConfig, password: string | undefined, options: { statementTimeoutMs?: number } = {}): Database {
   const where = `${config.database} en ${config.host}:${config.port}`;
+  const timeoutMs = options.statementTimeoutMs ?? STATEMENT_TIMEOUT_MS;
   if (!password) throw new DatabaseError(`${where}: falta la variable ${DATABASE_PASSWORD_VARIABLE} con la contraseña del usuario ${config.user}`, undefined);
   const pool: Pool = mysql.createPool({
     host: config.host,
@@ -81,10 +118,27 @@ export function openDatabase(config: DatabaseConfig, password: string | undefine
     ...(config.tls ? { ssl: { rejectUnauthorized: true } } : {}),
   });
   const failure = (error: unknown) => describe(error, where, config.user);
-  const sqlOf = (target: Pool | PoolConnection): Sql => ({
+
+  /** A connection, waited for no longer than a statement: when every one is stuck, the pool queue would wait forever. */
+  const lease = async (): Promise<Lease> => {
+    const pending = pool.getConnection();
+    const connection = await within(pending, timeoutMs, () => {
+      pending.then(
+        (late) => late.release(),
+        () => undefined,
+      );
+    });
+    return {
+      connection,
+      bounded: (work) => within(work, timeoutMs, () => connection.destroy()),
+      end: () => connection.release(),
+    };
+  };
+
+  const sqlOf = ({ connection, bounded }: Lease): Sql => ({
     async rows<T>(statement: string, params: SqlValue[] = []) {
       try {
-        const [rows] = await target.execute<RowDataPacket[]>(statement, params);
+        const [rows] = await bounded(connection.execute<RowDataPacket[]>(statement, params));
         return rows as T[];
       } catch (error) {
         throw failure(error);
@@ -92,39 +146,85 @@ export function openDatabase(config: DatabaseConfig, password: string | undefine
     },
     async run(statement: string, params: SqlValue[] = []) {
       try {
-        const [result] = await target.execute<ResultSetHeader>(statement, params);
+        const [result] = await bounded(connection.execute<ResultSetHeader>(statement, params));
         return { insertId: result.insertId, affectedRows: result.affectedRows };
       } catch (error) {
         throw failure(error);
       }
     },
   });
+
+  /** One statement, on a connection of its own. */
+  const once = async <T>(use: (sql: Sql) => Promise<T>): Promise<T> => {
+    let held: Lease;
+    try {
+      held = await lease();
+    } catch (error) {
+      throw failure(error);
+    }
+    try {
+      return await use(sqlOf(held));
+    } finally {
+      held.end();
+    }
+  };
+
   return {
     where,
-    ...sqlOf(pool),
+    rows: <T>(statement: string, params?: SqlValue[]) => once((sql) => sql.rows<T>(statement, params)),
+    run: (statement: string, params?: SqlValue[]) => once((sql) => sql.run(statement, params)),
     async transaction(work) {
-      let connection: PoolConnection;
+      let held: Lease | undefined;
       try {
-        connection = await pool.getConnection();
-        await connection.beginTransaction();
+        held = await lease();
+        await held.bounded(held.connection.beginTransaction());
       } catch (error) {
+        held?.end();
         throw failure(error);
       }
       try {
-        const result = await work(sqlOf(connection));
-        await connection.commit().catch((error: unknown) => {
+        const result = await work(sqlOf(held));
+        await held.bounded(held.connection.commit()).catch((error: unknown) => {
           throw failure(error);
         });
         return result;
       } catch (error) {
-        await connection.rollback().catch(() => undefined);
+        // On a connection that ran out of time and was destroyed this fails at once: the server rolls
+        // back what it had begun when the connection goes.
+        await held.bounded(held.connection.rollback()).catch(() => undefined);
         throw error;
       } finally {
-        connection.release();
+        held.end();
       }
     },
     async close() {
       await pool.end();
     },
   };
+}
+
+/**
+ * `open`, tried again while the database does not answer (the network, a restart of the database
+ * server): up to `attempts` times, waiting 5, 10, 15… seconds in between, never more than 30. A refusal
+ * (access denied, a missing table) does not pass by waiting and ends it at once.
+ */
+export async function retryWhileUnavailable<T>(
+  open: () => Promise<T>,
+  {
+    attempts = 6,
+    waitMs = 5000,
+    log = (line: string) => console.error(line),
+    sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  }: { attempts?: number; waitMs?: number; log?: (line: string) => void; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await open();
+    } catch (error) {
+      if (!(error instanceof DatabaseError && error.unavailable) || attempt >= attempts) throw error;
+      const wait = Math.min(waitMs * attempt, 30_000);
+      log(`[kb] ${error.message}; vuelve a intentar en ${wait / 1000} s (intento ${attempt + 1} de ${attempts})`);
+      await sleep(wait);
+    }
+  }
 }

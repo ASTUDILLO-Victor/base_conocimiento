@@ -7,6 +7,7 @@ import { BackupCodesReveal } from '../components/organisms/BackupCodesReveal.js'
 import { SecondFactorSetup } from '../components/organisms/SecondFactorSetup.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
+import { backupCodesLeft } from '../core/format.js';
 import { navigate } from '../core/router.js';
 import { isPasswordSession } from '../core/session.js';
 import { html, useState } from '../core/html.js';
@@ -89,7 +90,7 @@ export function AccountPage() {
       : factor
         ? html`<section class="kb-card kb-stack" aria-labelledby="segundo-factor-titulo">
             <h2 id="segundo-factor-titulo" class="kb-heading kb-heading--2">Verificación en dos pasos</h2>
-            <p>Activa: el ingreso pide el código de su aplicación. Le quedan ${factor.codigos_respaldo ?? 0} código(s) de respaldo sin usar.</p>
+            <p>Activa: el ingreso pide el código de su aplicación. ${backupCodesLeft(factor.codigos_respaldo ?? 0)} sin usar.</p>
           </section>`
         : null;
 

@@ -1,4 +1,4 @@
-import { requireBearerAuth, type OAuthTokenVerifier } from '@modelcontextprotocol/express';
+import type { OAuthTokenVerifier } from '@modelcontextprotocol/express';
 import { type Request, Router } from 'express';
 import { ROLES, type Actor } from '../../access/roles.ts';
 import type { KbConfig } from '../../config.ts';
@@ -7,7 +7,7 @@ import { SECTIONS } from '../../knowledge/templates.ts';
 import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../../knowledge/types.ts';
 import { createEntryInput, proposeInput, restoreInput, reviewInput, updateEntryInput } from '../../mcp/schemas.ts';
 import type { KnowledgeService } from '../../service/knowledge-service.ts';
-import { requirePanelAccess, watchRejectedTokens } from '../auth.ts';
+import { requirePanelAccess, requireToken, watchRejectedTokens } from '../auth.ts';
 import { apiNotFound } from '../errors.ts';
 import { panelGate, rateLimit, requestContext } from '../middleware.ts';
 import { apiLimited, fileOf, jsonRoute, rawFile } from '../respond.ts';
@@ -62,7 +62,7 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     res.status(201).json({ ok: true, served_commit: service.servedCommit(), data: session });
   });
 
-  router.use(watchRejectedTokens(service, 'panel'), requireBearerAuth({ verifier }), requirePanelAccess, requestContext('panel'));
+  router.use(watchRejectedTokens(service, 'panel'), requireToken(verifier), requirePanelAccess, requestContext('panel'));
 
   const route = jsonRoute(service);
   const id = (req: Request) => String(req.params['id']);

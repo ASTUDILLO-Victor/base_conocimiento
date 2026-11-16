@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
+import type { Response } from 'express';
+import { DatabaseError } from '../src/access/db.ts';
 import { PasswordHasher } from '../src/access/passwords.ts';
 import { base32Decode, totpAt } from '../src/access/totp.ts';
 import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
+import { sendDatabaseFailure } from '../src/http/errors.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
 import { ADMIN, createFixture, type Fixture, openService } from './helpers.ts';
 import { MemoryAccounts } from './memory-accounts.ts';
@@ -15,6 +18,7 @@ import { MemoryAccounts } from './memory-accounts.ts';
 const FAST = { N: 2 ** 10, r: 8, p: 1, keylen: 64 };
 
 let fx: Fixture;
+let accounts: MemoryAccounts;
 let service: KnowledgeService;
 let panel: string;
 let mcp: string;
@@ -85,7 +89,7 @@ before(async () => {
   adminToken = await fx.users.create({ user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 });
   await fx.users.create({ user: 'rita', name: 'Rita Revisora', email: 'rita@test.local', role: 'revisor', projects: ['ERP'], validDays: 30 });
   await fx.users.create({ user: 'luis', name: 'Luis Lector', email: 'luis@test.local', role: 'lector', projects: ['ERP'], validDays: 30 });
-  const accounts = new MemoryAccounts((user) => fx.users.list().some((record) => record.user === user && record.active));
+  accounts = new MemoryAccounts((user) => fx.users.list().some((record) => record.user === user && record.active));
   service = await openService(fx, { accounts, passwords: new PasswordHasher(4, FAST) });
   const config: KbConfig = { ...fx.config, port: 8787, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
   const app = createHttpApp(service, fx.users, config);
@@ -204,4 +208,69 @@ test('el administrador quita el segundo factor de un revisor que perdió el tel�
   assert.deepEqual([back.status, back.body.data.configurar_segundo_factor], [201, true]);
   const blocked = await call('GET', '/api/admin/proposals', { token: back.body.data.token });
   assert.deepEqual([blocked.status, blocked.body.error.code], [403, 'SECOND_FACTOR_REQUIRED']);
+});
+
+test('si la base de cuentas no responde al verificar la sesión, el panel recibe 503 sin la dirección del servidor y la consola el motivo', async (t) => {
+  const token = await fullSession('jefa');
+  const logged = t.mock.method(console, 'error', () => undefined);
+  const down = t.mock.method(accounts, 'session', async () => {
+    throw new DatabaseError('kb_usuarios en 10.9.8.7:3306: no responde (ETIMEDOUT)', 'ETIMEDOUT');
+  });
+  const answer = await call('GET', '/api/admin/me', { token });
+  assert.deepEqual([answer.status, answer.body.error.code, answer.headers.get('retry-after')], [503, 'DATABASE_UNAVAILABLE', '5']);
+  assert.doesNotMatch(JSON.stringify(answer.body), /10\.9\.8\.7/, 'la dirección del servidor de bases no sale del servidor');
+  assert.ok(logged.mock.calls.some((logCall) => String(logCall.arguments[0]).includes('10.9.8.7:3306: no responde (ETIMEDOUT)')));
+  down.mock.restore();
+  assert.equal((await call('GET', '/api/admin/me', { token })).status, 200, 'vuelta la base, la misma sesión sigue');
+});
+
+test('si la base de cuentas no responde al iniciar sesión, 503; un fallo que no es de la base al verificar, 500 con el motivo en la consola', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  const down = t.mock.method(accounts, 'failuresFrom', async () => {
+    throw new DatabaseError('kb_usuarios en 10.9.8.8:3306: no responde (ECONNRESET)', 'ECONNRESET');
+  });
+  const refused = await signIn('luis', 'una contraseña cualquiera');
+  assert.deepEqual([refused.status, refused.body.error.code], [503, 'DATABASE_UNAVAILABLE']);
+  down.mock.restore();
+
+  const token = await fullSession('jefa');
+  t.mock.method(accounts, 'session', async () => {
+    throw new TypeError('se rompió otra cosa');
+  });
+  const broken = await call('GET', '/api/admin/me', { token });
+  assert.deepEqual([broken.status, broken.body.error], [500, 'server_error']);
+  assert.ok(logged.mock.calls.some((logCall) => String(logCall.arguments[0]).includes('error al verificar el token')));
+});
+
+test('la consola oye el mismo fallo de la base una vez por minuto, y un rechazo de la base no pide volver a intentar', (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  const headers: Record<string, string> = {};
+  const answers: unknown[] = [];
+  const res = {
+    locals: {},
+    set(name: string, value: string) {
+      headers[name] = value;
+      return this;
+    },
+    status() {
+      return this;
+    },
+    json(body: unknown) {
+      answers.push(body);
+      return this;
+    },
+  } as unknown as Response;
+  const down = new DatabaseError('kb_usuarios en 10.9.8.9:3306: no responde (ETIMEDOUT)', 'ETIMEDOUT');
+  sendDatabaseFailure(res, down, 1_000_000);
+  sendDatabaseFailure(res, down, 1_030_000);
+  assert.equal(logged.mock.callCount(), 1, 'el mismo, dentro del minuto: una vez');
+  sendDatabaseFailure(res, down, 1_060_000);
+  assert.equal(logged.mock.callCount(), 2, 'pasado el minuto, otra vez');
+  assert.equal(headers['Retry-After'], '5');
+
+  delete headers['Retry-After'];
+  sendDatabaseFailure(res, new DatabaseError('kb_usuarios en 10.9.8.9:3306: acceso denegado al usuario kb_app', 'ER_ACCESS_DENIED_ERROR'), 1_061_000);
+  assert.equal(logged.mock.callCount(), 3, 'otro fallo, aunque sea dentro del minuto');
+  assert.equal(headers['Retry-After'], undefined);
+  assert.match(JSON.stringify(answers.at(-1)), /no está disponible/);
 });

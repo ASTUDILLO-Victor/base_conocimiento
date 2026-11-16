@@ -1018,6 +1018,21 @@ test('los avisos muestran los problemas de un archivo y los motivos de un cambio
   assert.deepEqual([formatDay(undefined), formatDay('sin fecha')], ['—', 'sin fecha']);
 });
 
+test('un código del segundo factor equivocado no se titula como contraseña incorrecta, y los códigos de respaldo se cuentan en buen castellano', async () => {
+  const { ApiError, describeError } = await webModule<ErrorsModule>('core/errors.js');
+  const wrongCode = describeError(new ApiError(401, 'INVALID_CREDENTIALS', 'El código no es correcto o ya se usó', { factor: 'totp' }));
+  assert.deepEqual([wrongCode.title, wrongCode.detail], ['Código de verificación incorrecto', 'El código no es correcto o ya se usó']);
+  assert.equal(describeError(new ApiError(401, 'INVALID_CREDENTIALS', 'Usuario o contraseña incorrectos')).title, 'Usuario o contraseña incorrectos');
+  const down = describeError(new ApiError(503, 'DATABASE_UNAVAILABLE', 'La base de cuentas no responde; intente de nuevo en unos segundos'));
+  assert.equal(down.title, 'La base de cuentas no está disponible');
+
+  const { backupCodesLeft } = await webModule<{ backupCodesLeft(count: number): string }>('core/format.js');
+  assert.deepEqual(
+    [backupCodesLeft(10), backupCodesLeft(1), backupCodesLeft(0)],
+    ['Le quedan 10 códigos de respaldo', 'Le queda 1 código de respaldo', 'Le quedan 0 códigos de respaldo'],
+  );
+});
+
 test('el panel solo ofrece las secciones que el servidor reemplaza, y guardar varias a la vez no depende del orden', async () => {
   const entries = await webModule<
     EntriesModule & {

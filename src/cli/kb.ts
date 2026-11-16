@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { AuditLog } from '../access/audit.ts';
+import { retryWhileUnavailable } from '../access/db.ts';
 import { isRole, type Actor } from '../access/roles.ts';
 import { accountsOf, migrateUsers, openUserStore } from '../access/open-users.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
@@ -410,7 +411,9 @@ async function main(): Promise<number> {
     // Before opening the vault: a server that will not start must not commit pending edits either.
     const exposure = panelExposureIssue(config);
     if (exposure) throw new Error(exposure);
-    const users = await openUsers(config);
+    // A server started with its machine, or by a service manager, may come up before the network to the
+    // accounts database: it waits for it a while instead of ending at once.
+    const users = await retryWhileUnavailable(() => openUsers(config));
     const service = await openService(config, users);
     const running = await startServer(service, users, config, {
       // The first failure and then one in ten: the scheduler already backs off, and the console must stay readable.

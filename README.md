@@ -131,7 +131,14 @@ con [`docs/sql/kb_usuarios-v1.sql`](docs/sql/kb_usuarios-v1.sql) (MySQL 5.7 o po
   sobre `kb_usuarios` y nada más, creado por el DBA desde la IP del servidor de la kb. Nunca una cuenta
   personal.
 - **Al arrancar** se comprueba que estén las tablas y la versión del esquema que este código necesita;
-  si no, `kb serve` y la CLI se detienen con el motivo.
+  si no, `kb serve` y la CLI se detienen con el motivo. Si la base no responde, `kb serve` vuelve a
+  intentar hasta 6 veces en algo más de un minuto, con el motivo en la consola, antes de detenerse; la
+  CLI se detiene a la primera.
+- **Si la base deja de responder** con el servidor en marcha: cada consulta se abandona a los 10
+  segundos y su conexión se descarta, de modo que nada queda colgado. Los tokens de los agentes siguen
+  valiendo con los usuarios ya leídos (la base se vuelve a consultar cada 5 segundos, no en cada
+  pedido); el panel y el ingreso con contraseña responden 503 `DATABASE_UNAVAILABLE`, y la consola dice
+  el motivo una vez por minuto.
 - **Pasar los usuarios de hoy**: con `auth.database` ya puesta, `kb usuarios migrar` copia todos los
   usuarios de `usuarios.json` con sus tokens en una sola transacción (todos o ninguno) y renombra el
   archivo a `usuarios.json.migrado-AAAAMMDD`: los tokens que el equipo ya tiene siguen valiendo. No

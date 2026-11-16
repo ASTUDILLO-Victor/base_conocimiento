@@ -1,5 +1,5 @@
 // @ts-check
-import { formatDateTime, plural } from '../../core/format.js';
+import { backupCodesLeft, formatDateTime, plural } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { Button } from '../atoms/Button.js';
 import { Heading } from '../atoms/Heading.js';
@@ -28,7 +28,7 @@ export function AccountCard({ status, busy = false, onTemporary, onUnlock, onRem
   return html`<section class="kb-card kb-stack" aria-labelledby="cuenta-titulo">
     <${Heading} level=${2} id="cuenta-titulo">Contraseña del panel<//>
     <p>${PASSWORD[status.contrasena]}</p>
-    <p>${FACTOR[status.segundo_factor]}${status.segundo_factor === 'activo' ? ` Le quedan ${status.codigos_respaldo ?? 0} código(s) de respaldo.` : ''}${
+    <p>${FACTOR[status.segundo_factor]}${status.segundo_factor === 'activo' ? ` ${backupCodesLeft(status.codigos_respaldo ?? 0)}.` : ''}${
       status.segundo_factor !== 'activo' && status.segundo_factor_obligatorio ? ' Su rol lo exige: lo configura al entrar.' : ''
     }</p>
     ${status.fallos ? html`<p class="kb-muted">${plural(status.fallos, 'intento fallido', 'intentos fallidos')} desde el último ingreso.</p>` : null}

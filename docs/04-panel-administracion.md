@@ -259,7 +259,7 @@ Fuera de este sobre quedan el 401, en el formato de OAuth del verificador de tok
 | `RATE_LIMITED`; `ACCOUNT_LOCKED` (demasiados fallos del nombre o de la dirección; `details.hasta` y `details.reintentar_en_segundos`, `null` si espera a un administrador; `Retry-After`) | 429 |
 | `WRITE_FAILED`; `INTERNAL` para un error inesperado | 500 |
 | `NOT_CONFIGURED` (contraseñas sin las cuentas en la base) | 501 |
-| `VAULT_NOT_INITIALIZED`; `BUSY` (demasiadas contraseñas en verificación a la vez; `Retry-After: 5`) | 503 |
+| `VAULT_NOT_INITIALIZED`; `BUSY` (demasiadas contraseñas en verificación a la vez; `Retry-After: 5`); `DATABASE_UNAVAILABLE` (la base de cuentas no responde, con `Retry-After: 5`, o rechaza la consulta; también al verificar la sesión; el motivo, en la consola del servidor) | 503 |
 
 Las listas de una query van separadas por comas (`tipo=fix,modulo`); `limit` y `cursor` paginan.
 
