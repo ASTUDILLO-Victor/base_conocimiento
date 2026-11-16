@@ -274,6 +274,14 @@ export class KnowledgeService {
     return accounts.unlockUser(this.ctx, actor, user, address);
   }
 
+  issueReset(actor: Actor, user: string, input: { withSecondFactor: boolean }) {
+    return accounts.issueReset(this.ctx, actor, user, input);
+  }
+
+  redeemReset(input: accounts.ResetInput) {
+    return accounts.redeemReset(this.ctx, input);
+  }
+
   startSecondFactor(actor: Actor) {
     return accounts.startSecondFactor(this.ctx, actor);
   }

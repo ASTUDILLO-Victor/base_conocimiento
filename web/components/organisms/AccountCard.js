@@ -13,7 +13,7 @@ const FACTOR = {
 };
 
 const PASSWORD = {
-  ninguna: 'Sin contraseña: no entra al panel hasta recibir una temporal.',
+  ninguna: 'Sin contraseña: no entra hasta recibir una temporal o un enlace para elegirla.',
   temporal: 'Temporal: la cambia la próxima vez que entre.',
   propia: 'Propia.',
 };
@@ -21,9 +21,9 @@ const PASSWORD = {
 /**
  * The panel password of a user (ADR-023), for the administrator: whether it has one, the failed sign-ins
  * since the last good one, whether the account waits, its second factor, and what can be done about it.
- * @param {{ status: AccountStatus, busy?: boolean, onTemporary: () => void, onUnlock: () => void, onRemoveFactor: () => void }} props
+ * @param {{ status: AccountStatus, busy?: boolean, onTemporary: () => void, onReset: () => void, onUnlock: () => void, onRemoveFactor: () => void }} props
  */
-export function AccountCard({ status, busy = false, onTemporary, onUnlock, onRemoveFactor }) {
+export function AccountCard({ status, busy = false, onTemporary, onReset, onUnlock, onRemoveFactor }) {
   const lock = status.bloqueo;
   return html`<section class="kb-card kb-stack" aria-labelledby="cuenta-titulo">
     <${Heading} level=${2} id="cuenta-titulo">Contraseña del panel<//>
@@ -43,6 +43,7 @@ export function AccountCard({ status, busy = false, onTemporary, onUnlock, onRem
         : null
     }
     <div class="kb-actions">
+      <${Button} variant="secondary" busy=${busy} onClick=${onReset}>Enlace para elegir contraseña<//>
       <${Button} variant="secondary" busy=${busy} onClick=${onTemporary}>Dar contraseña temporal<//>
       ${lock ? html`<${Button} variant="secondary" busy=${busy} onClick=${onUnlock}>Desbloquear<//>` : null}
       ${status.segundo_factor !== 'ninguno' ? html`<${Button} variant="danger" busy=${busy} onClick=${onRemoveFactor}>Quitar segundo factor<//>` : null}

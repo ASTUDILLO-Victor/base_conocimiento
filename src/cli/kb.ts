@@ -39,6 +39,9 @@ Uso:
                                                      "auth.database" (contraseña en KB_DB_PASSWORD)
   kb usuarios contrasena <usuario>                    contraseña temporal para el panel, que el usuario
                                                      cambia al entrar; también desbloquea la cuenta
+  kb usuarios restablecer <usuario> [--con-2fa]       enlace de un solo uso, por 24 horas, para que el
+                                                     usuario elija su contraseña (necesita "publicUrl");
+                                                     --con-2fa también le quita el segundo factor
   kb usuarios desbloquear <usuario>                   abre una cuenta bloqueada por intentos fallidos
   kb usuarios quitar-2fa <usuario>                    quita el segundo factor (teléfono perdido); también
                                                      el propio, sin código: la salida del administrador
@@ -160,6 +163,7 @@ async function main(): Promise<number> {
       de: { type: 'string' },
       a: { type: 'string' },
       conservar: { type: 'string' },
+      'con-2fa': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -317,7 +321,10 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  if (command === 'usuarios' && ['crear', 'listar', 'revocar', 'renovar', 'contrasena', 'desbloquear', 'quitar-2fa'].includes(subcommand ?? '')) {
+  if (
+    command === 'usuarios' &&
+    ['crear', 'listar', 'revocar', 'renovar', 'contrasena', 'restablecer', 'desbloquear', 'quitar-2fa'].includes(subcommand ?? '')
+  ) {
     // Through the service: every change is audited and the user's USR note is kept in the vault.
     const users = await openUsers(config);
     if (subcommand === 'crear') {
@@ -364,6 +371,16 @@ async function main(): Promise<number> {
       const { contrasena } = await service.setTemporaryPassword(operator, argument, 'cli');
       console.log(
         `Contraseña temporal de ${argument} (se muestra UNA sola vez; la cambia al entrar al panel, y sus sesiones abiertas se cerraron):\n\n${contrasena}\n`,
+      );
+      return 0;
+    }
+    if (subcommand === 'restablecer') {
+      const withSecondFactor = values['con-2fa'] === true;
+      const { enlace, vence } = await service.issueReset(operator, argument, { withSecondFactor });
+      console.log(
+        `Enlace para que ${argument} elija una contraseña nueva (se muestra UNA sola vez; sirve una vez, hasta ${vence}${
+          withSecondFactor ? ', y también le quita el segundo factor' : ''
+        }). Entréguelo por un canal privado, después de confirmar quién lo pide:\n\n${enlace}\n`,
       );
       return 0;
     }

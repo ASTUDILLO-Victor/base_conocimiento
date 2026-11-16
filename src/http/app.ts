@@ -8,6 +8,7 @@ import type { UserStore } from '../access/users.ts';
 import type { KbConfig } from '../config.ts';
 import { createMcpRoute } from '../mcp/http.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
+import { createAccountRouter } from './account/router.ts';
 import { createAdminRouter } from './admin/router.ts';
 import { createAdminStatic } from './admin/static.ts';
 import { createPanelVerifier, createTokenVerifier } from './auth.ts';
@@ -89,6 +90,8 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
   app.all('/mcp', ...createMcpRoute(service, verifier, config));
   // On the same listener as `/mcp`, never behind the panel's gate: a developer's script reaches it from the network.
   app.use('/api/documents', createDocumentsRouter(service, verifier, config));
+  // The pages for whoever has a password and may not reach the panel (U-D6); only with the accounts in the database.
+  if (service.accountsEnabled()) app.use(createAccountRouter(service, config));
   if (config.admin.enabled) {
     const ownListener = panelHasOwnListener(config);
     app.use('/api/admin', createAdminRouter(service, createPanelVerifier(service, users), config, ownListener));

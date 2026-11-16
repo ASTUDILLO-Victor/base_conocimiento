@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ADDRESS_LIMIT, accountLock, addressLimited, attemptedName, type Lock } from '../access/attempts.ts';
 import { SecretBox } from '../access/crypto-box.ts';
 import type { SessionScope, StoredFactor } from '../access/mysql-accounts.ts';
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PasswordBusyError, passwordProblem, temporaryPassword } from '../access/passwords.ts';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PasswordBusyError, type PasswordHash, passwordProblem, temporaryPassword } from '../access/passwords.ts';
 import { type Actor, hasRole, type Role } from '../access/roles.ts';
 import { base32Encode, matchingStep, otpauthUri, TOTP } from '../access/totp.ts';
 import type { PublicUser } from '../access/users.ts';
@@ -80,6 +80,34 @@ export interface SecondFactorSetup {
   cuenta: string;
 }
 
+/** A link to set a new password, as the administrator hands it over (ADR-023). */
+export interface IssuedReset {
+  usuario: string;
+  /** Shown once: whoever has it sets the password, so it goes by a private channel. */
+  enlace: string;
+  vence: string;
+  /** Using it also removes the second factor. */
+  reinicia_segundo_factor: boolean;
+}
+
+export interface ResetInput {
+  /** The code of the link. */
+  code: string;
+  password: string;
+  address: string;
+}
+
+/** Where the link to set a new password points, on the server's public address. */
+export const RESET_PATH = '/cuenta/restablecer';
+/** How long that link works: a day to hand it over and use it. */
+export const RESET_HOURS = 24;
+const REUSED_PASSWORD = 'La contraseña nueva no puede ser una de las últimas que usó';
+const INVALID_LINK = 'El enlace no es válido, venció o ya se usó: pida otro al administrador';
+
+function resetCodeHash(code: string): Buffer {
+  return createHash('sha256').update(code, 'utf8').digest();
+}
+
 /** Backup codes issued for a second factor: shown once, kept only as MACs. */
 export const BACKUP_CODES = 10;
 const BACKUP_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -141,8 +169,26 @@ async function checking<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+function fieldError(campo: string, mensaje: string): KbError {
+  return new KbError('INVALID_ARGUMENT', mensaje, { problemas: [{ campo, mensaje }] });
+}
+
 function invalidField(campo: string, mensaje: string): never {
-  throw new KbError('INVALID_ARGUMENT', mensaje, { problemas: [{ campo, mensaje }] });
+  throw fieldError(campo, mensaje);
+}
+
+/** What the password policy finds in `password` for `user`, as a sentence; undefined when it passes. */
+function policyProblem(ctx: ServiceContext, password: string, user: string): string | undefined {
+  const problem = passwordProblem(password, user, ctx.deps.config.auth.passwordMinLength ?? PASSWORD_MIN_LENGTH);
+  return problem ? `${problem[0]!.toUpperCase()}${problem.slice(1)}` : undefined;
+}
+
+/** Whether `password` is the current password of `user` or one of the last few. */
+async function usedBefore(ctx: ServiceContext, accounts: AccountPort, user: string, password: string, current?: PasswordHash): Promise<boolean> {
+  for (const previous of [...(current ? [current] : []), ...(await accounts.previousPasswords(user))]) {
+    if (await checking(() => ctx.passwords.verify(password, previous))) return true;
+  }
+  return false;
 }
 
 function lockError(lock: Lock, at: Date): KbError {
@@ -182,6 +228,48 @@ async function scopeFor(accounts: AccountPort, usuario: PublicUser, mustChange: 
   return '';
 }
 
+/** An address that failed too often lately, with whatever names or links, waits before anything is checked. */
+async function addressLockError(accounts: AccountPort, address: string, at: Date): Promise<KbError | undefined> {
+  if (!addressLimited(await accounts.failuresFrom(address, new Date(at.getTime() - ADDRESS_LIMIT.windowMs)))) return undefined;
+  return new KbError('ACCOUNT_LOCKED', 'Demasiados intentos fallidos desde esta dirección: espere unos minutos y vuelva a intentar', {
+    hasta: new Date(at.getTime() + ADDRESS_LIMIT.windowMs).toISOString(),
+    reintentar_en_segundos: ADDRESS_LIMIT.windowMs / 1000,
+  });
+}
+
+/**
+ * The audit line of an attempt made without a session (signing in, using a link), and the refusal that
+ * writes it before it goes up. The line names the account only when it exists.
+ */
+function attemptAudit(
+  ctx: ServiceContext,
+  attempt: { client: string; requestId: string; tool: string; known: PublicUser | undefined; address: string; at: Date },
+) {
+  const { known } = attempt;
+  const audit = (result: 'ok' | 'error', code?: string) =>
+    ctx.deps.audit.record(
+      {
+        user: known?.user ?? 'desconocido',
+        role: known?.role ?? '',
+        authenticated: result === 'ok',
+        client: attempt.client,
+        request_id: attempt.requestId,
+        tool: attempt.tool,
+        ids: known ? [`USR-${known.user}`] : [],
+        result,
+        ...(code ? { code } : {}),
+        address: attempt.address,
+        served: ctx.state.head,
+      },
+      attempt.at,
+    );
+  const refuse = async (error: KbError): Promise<never> => {
+    await audit('error', error.code);
+    throw error;
+  };
+  return { audit, refuse };
+}
+
 /** Opens a session of `scope` for an active user: the token goes back once, its hash to the database. */
 async function openSession(accounts: AccountPort, usuario: PublicUser, scope: SessionScope, address: string, at: Date): Promise<Session> {
   const token = `${SESSION_PREFIX}${randomBytes(32).toString('base64url')}`;
@@ -213,36 +301,10 @@ export async function signIn(ctx: ServiceContext, input: SignInInput): Promise<S
       await ctx.deps.users.refresh();
       const name = attemptedName(input.user);
       const known = activeUser(ctx, name);
-      const audit = (result: 'ok' | 'error', code?: string) =>
-        ctx.deps.audit.record(
-          {
-            user: known?.user ?? 'desconocido',
-            role: known?.role ?? '',
-            authenticated: result === 'ok',
-            client,
-            request_id: request.requestId,
-            tool: 'iniciar_sesion',
-            ids: known ? [`USR-${known.user}`] : [],
-            result,
-            ...(code ? { code } : {}),
-            address: input.address,
-            served: ctx.state.head,
-          },
-          at,
-        );
-      const refuse = async (error: KbError): Promise<never> => {
-        await audit('error', error.code);
-        throw error;
-      };
+      const { audit, refuse } = attemptAudit(ctx, { client, requestId: request.requestId, tool: 'iniciar_sesion', known, address: input.address, at });
 
-      if (addressLimited(await accounts.failuresFrom(input.address, new Date(at.getTime() - ADDRESS_LIMIT.windowMs)))) {
-        await refuse(
-          new KbError('ACCOUNT_LOCKED', 'Demasiados intentos fallidos desde esta dirección: espere unos minutos y vuelva a intentar', {
-            hasta: new Date(at.getTime() + ADDRESS_LIMIT.windowMs).toISOString(),
-            reintentar_en_segundos: ADDRESS_LIMIT.windowMs / 1000,
-          }),
-        );
-      }
+      const waiting = await addressLockError(accounts, input.address, at);
+      if (waiting) await refuse(waiting);
       const lock = accountLock(await accounts.failuresOf(name), at);
       if (lock) await refuse(lockError(lock, at));
 
@@ -304,8 +366,8 @@ export function changePassword(ctx: ServiceContext, actor: Actor, change: Passwo
     const at = now(ctx);
     const lock = accountLock(await accounts.failuresOf(actor.user), at);
     if (lock) throw lockError(lock, at);
-    const problem = passwordProblem(change.nueva, actor.user, ctx.deps.config.auth.passwordMinLength ?? PASSWORD_MIN_LENGTH);
-    if (problem) invalidField('nueva', `${problem[0]!.toUpperCase()}${problem.slice(1)}`);
+    const problem = policyProblem(ctx, change.nueva, actor.user);
+    if (problem) invalidField('nueva', problem);
     const stored = await accounts.password(actor.user);
     if (!(await checking(() => ctx.passwords.verify(change.actual, stored)))) {
       await accounts.recordAttempt({ user: actor.user, address: change.address, channel: 'cuenta', factor: 'contrasena', success: false }, at);
@@ -313,10 +375,7 @@ export function changePassword(ctx: ServiceContext, actor: Actor, change: Passwo
         problemas: [{ campo: 'actual', mensaje: 'No es la contraseña actual.' }],
       });
     }
-    for (const previous of [stored!, ...(await accounts.previousPasswords(actor.user))]) {
-      if (await checking(() => ctx.passwords.verify(change.nueva, previous)))
-        invalidField('nueva', 'La contraseña nueva no puede ser una de las últimas que usó');
-    }
+    if (await usedBefore(ctx, accounts, actor.user, change.nueva, stored)) invalidField('nueva', REUSED_PASSWORD);
     await accounts.setPassword(actor.user, await checking(() => ctx.passwords.hash(change.nueva)), false, at);
     await accounts.recordAttempt({ user: actor.user, address: change.address, channel: 'cuenta', factor: 'contrasena', success: true }, at);
     await accounts.revokeSessions(actor.user, at);
@@ -382,6 +441,85 @@ export function unlockUser(ctx: ServiceContext, actor: Actor, user: string, addr
     if (!activeUser(ctx, user)) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
     await accounts.unlock(user, address, now(ctx));
     return { value: { usuario: user, desbloqueado: true }, ids: [`USR-${user}`] };
+  });
+}
+
+/**
+ * The administrator issues a link for an active user to set a new password: its owner forgot it, or has
+ * none yet. It works once and for a day, only its hash is kept, and a new one cancels those not used.
+ * `withSecondFactor` also removes the second factor when the link is used: the phone was lost with the
+ * backup codes. The administrator hands it over by a private channel, after making sure who asks: there
+ * is no public "forgot my password" (S5).
+ */
+export function issueReset(ctx: ServiceContext, actor: Actor, user: string, input: { withSecondFactor: boolean }) {
+  return trackOperation(ctx, actor, 'emitir_restablecimiento', 'write', async () => {
+    requireRole(actor, 'admin');
+    const accounts = accountsOf(ctx);
+    const base = ctx.deps.config.publicUrl;
+    if (!base) {
+      throw new KbError(
+        'NOT_CONFIGURED',
+        'Falta "publicUrl" en kb.config.json: la dirección con que el equipo entra al servidor, como https://kb-murano.viamatica.com:8787, de donde sale el enlace',
+      );
+    }
+    const at = now(ctx);
+    await ctx.deps.users.refresh();
+    if (!activeUser(ctx, user)) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
+    const code = randomBytes(32).toString('base64url');
+    const expires = new Date(at.getTime() + RESET_HOURS * 3_600_000);
+    await accounts.createReset({ user, hash: resetCodeHash(code), issuedBy: actor.user, withSecondFactor: input.withSecondFactor, expires }, at);
+    const issued: IssuedReset = {
+      usuario: user,
+      enlace: `${base}${RESET_PATH}?codigo=${code}`,
+      vence: expires.toISOString(),
+      reinicia_segundo_factor: input.withSecondFactor,
+    };
+    return { value: issued, ids: [`USR-${user}`] };
+  });
+}
+
+/**
+ * Whoever has a link sets the new password with it, without a session. A link that does not exist,
+ * expired, was used or is of a user no longer active answers the same (S5), and counts against the
+ * address. The new password follows the policy and is none of the last few, checked before the link is
+ * spent: a refused one does not cost it. Then every session of the user closes, the account opens if it
+ * was locked and, when the link says so, the second factor goes: whoever needs one by role sets up a new
+ * one at the next sign-in.
+ */
+export async function redeemReset(ctx: ServiceContext, input: ResetInput): Promise<{ usuario: string; segundo_factor_quitado: boolean }> {
+  const accounts = accountsOf(ctx);
+  const at = now(ctx);
+  const client = 'cuenta';
+  return withRequest({ client }, async (request) => {
+    ctx.inflight.enter();
+    try {
+      const hash = resetCodeHash(input.code);
+      const stored = await accounts.reset(hash, at);
+      await ctx.deps.users.refresh();
+      const known = stored ? activeUser(ctx, stored.user) : undefined;
+      const { audit, refuse } = attemptAudit(ctx, { client, requestId: request.requestId, tool: 'restablecer_contrasena', known, address: input.address, at });
+
+      const waiting = await addressLockError(accounts, input.address, at);
+      if (waiting) await refuse(waiting);
+      if (!stored || !known) {
+        await accounts.recordAttempt({ user: '', address: input.address, channel: 'cuenta', factor: 'restablecimiento', success: false }, at);
+        return await refuse(new KbError('INVALID_CREDENTIALS', INVALID_LINK));
+      }
+      const problem = policyProblem(ctx, input.password, known.user);
+      if (problem) await refuse(fieldError('nueva', problem));
+      if (await usedBefore(ctx, accounts, known.user, input.password, await accounts.password(known.user))) await refuse(fieldError('nueva', REUSED_PASSWORD));
+      const password = await checking(() => ctx.passwords.hash(input.password));
+      // Spent now, not when it was read: two requests with the same link cannot both set a password.
+      if (!(await accounts.useReset(hash, at))) await refuse(new KbError('INVALID_CREDENTIALS', INVALID_LINK));
+      await accounts.setPassword(known.user, password, false, at);
+      await accounts.revokeSessions(known.user, at);
+      const removed = stored.withSecondFactor && (await accounts.removeSecondFactor(known.user));
+      await accounts.unlock(known.user, input.address, at);
+      await audit('ok');
+      return { usuario: known.user, segundo_factor_quitado: removed };
+    } finally {
+      ctx.inflight.leave();
+    }
   });
 }
 

@@ -71,6 +71,9 @@ export const ownPasswordBody = z.object({ contrasena: secret });
 
 export const removeSecondFactorBody = z.object({ contrasena: secret, codigo: code.min(1) });
 
+/** A link to set a new password; `segundo_factor` also removes the second factor when it is used. */
+export const resetBody = z.object({ segundo_factor: z.boolean().optional() });
+
 // ---------------------------------------------------------------- projects and modules
 
 export const projectBody = z.object({

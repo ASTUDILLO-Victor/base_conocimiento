@@ -128,6 +128,33 @@ test('una contraseña escrita en el archivo detiene la carga diciendo que va en 
   await assert.rejects(loadConfig(dir), /auth\.database\.host: debe ser un texto.*auth\.database\.user: debe ser un texto/);
 });
 
+test('publicUrl es la dirección del servidor por https, o http en localhost, sin ruta; queda como origen', async () => {
+  const vaultDir = path.join(dir, 'vault');
+  await configWith({ vaultDir });
+  assert.equal((await loadConfig(dir)).publicUrl, undefined);
+  for (const [written, kept] of [
+    ['https://kb-murano.viamatica.com:8787', 'https://kb-murano.viamatica.com:8787'],
+    ['https://KB.Empresa:443/', 'https://kb.empresa'],
+    ['http://localhost:8787/', 'http://localhost:8787'],
+    ['http://[::1]:8787', 'http://[::1]:8787'],
+  ]) {
+    await configWith({ vaultDir, publicUrl: written });
+    assert.equal((await loadConfig(dir)).publicUrl, kept, written);
+  }
+  for (const refused of [
+    'http://kb.empresa:8787',
+    'https://kb.empresa/kb',
+    'https://kb.empresa/?a=1',
+    'https://kb.empresa/#x',
+    'https://yo@kb.empresa',
+    'kb.empresa:8787',
+    '',
+  ]) {
+    await configWith({ vaultDir, publicUrl: refused });
+    await assert.rejects(loadConfig(dir), /publicUrl: debe ser la dirección con que el equipo entra al servidor/, refused);
+  }
+});
+
 test('las rutas relativas del archivo se resuelven contra su carpeta, no contra el directorio de trabajo', async () => {
   await configWith({ vaultDir: 'vault', tls: { certFile: 'tls/fullchain.pem', keyFile: 'tls/privkey.pem' } });
   const config = await loadConfig(dir);

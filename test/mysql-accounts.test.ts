@@ -174,3 +174,33 @@ test('el segundo factor se configura, se confirma con sus códigos de respaldo, 
   await users.revoke('rita');
   assert.equal(await accounts.secondFactor('rita'), undefined, 'el de un usuario revocado no cuenta');
 });
+
+test('un enlace para restablecer vale una vez y hasta que vence; uno nuevo anula los anteriores; el de un revocado no vale', {
+  skip: WITHOUT_MYSQL,
+}, async () => {
+  const { accounts, users } = await accountsWith('vastudillo', 'jagurto', 'rita');
+  const issue = (user: string, code: string, withSecondFactor = false, expires = later(24 * 60)) =>
+    accounts.createReset({ user, hash: sha256(code), issuedBy: 'vastudillo', withSecondFactor, expires }, NOW);
+
+  await issue('jagurto', 'primero', true);
+  assert.deepEqual(await accounts.reset(sha256('primero'), later(1)), { user: 'jagurto', withSecondFactor: true });
+  assert.equal(await accounts.reset(sha256('otro'), later(1)), undefined);
+  assert.equal(await accounts.reset(sha256('primero'), later(24 * 60)), undefined, 'vencido');
+  assert.equal(await accounts.useReset(sha256('primero'), later(24 * 60)), false, 'vencido, no se gasta');
+
+  await issue('jagurto', 'segundo');
+  assert.equal(await accounts.reset(sha256('primero'), later(1)), undefined, 'el nuevo anula el anterior sin usar');
+  const both = await Promise.all([accounts.useReset(sha256('segundo'), later(2)), accounts.useReset(sha256('segundo'), later(2))]);
+  assert.deepEqual(both.sort(), [false, true], 'dos pedidos con el mismo enlace: solo uno pasa');
+  assert.equal(await accounts.reset(sha256('segundo'), later(3)), undefined, 'usado');
+
+  await issue('rita', 'de-rita');
+  await users.revoke('rita');
+  assert.equal(await accounts.reset(sha256('de-rita'), later(1)), undefined, 'de un usuario revocado');
+  assert.equal(await accounts.useReset(sha256('de-rita'), later(1)), false);
+  await assert.rejects(issue('rita', 'otro-de-rita'), /no hay un usuario activo rita/);
+  await assert.rejects(
+    accounts.createReset({ user: 'jagurto', hash: sha256('x'), issuedBy: 'rita', withSecondFactor: false, expires: later(60) }, NOW),
+    /no hay un usuario activo rita/,
+  );
+});

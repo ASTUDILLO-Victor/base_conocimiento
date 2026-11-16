@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
+import { ADDRESS_LIMIT } from '../src/access/attempts.ts';
 import { PasswordHasher } from '../src/access/passwords.ts';
 import { base32Decode, base32Encode, hotp, totpAt, totpStep } from '../src/access/totp.ts';
+import { RESET_HOURS } from '../src/service/accounts.ts';
 import { KbError } from '../src/service/errors.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
 import { ADMIN, actor, createFixture, type Fixture, openService } from './helpers.ts';
@@ -336,4 +338,142 @@ test('el administrador quita el segundo factor de otro sin código y le cierra l
   );
   await service.removeSecondFactor({ ...admin, client: 'cli' }, 'tomas', { address: 'cli' });
   assert.equal((await service.accountStatus(admin, 'tomas')).segundo_factor, 'ninguno', 'por la CLI del servidor, sin código: la salida si perdió el teléfono');
+});
+
+const PUBLIC_URL = 'https://kb.test:8787';
+
+/** The service with the address the team reaches it at: the base of the links it hands out. */
+function withPublicUrl(): Promise<KnowledgeService> {
+  return openService(fx, { accounts, passwords: new PasswordHasher(4, FAST), now: () => clock, config: { ...fx.config, publicUrl: PUBLIC_URL } });
+}
+
+const codeOf = (link: string) => new URL(link).searchParams.get('codigo') ?? '';
+
+/** An administrator that exists, as the one running the CLI or the panel: a link records who issued it. */
+async function boss() {
+  await fx.service.createUser(ADMIN, { user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 });
+  return actor('jefa', 'admin');
+}
+
+test('el administrador emite un enlace de un solo uso por 24 horas; con él el usuario elige su contraseña, se le cierran las sesiones y se desbloquea', async () => {
+  const jefa = await boss();
+  await assert.rejects(service.issueReset(jefa, 'jagurto', { withSecondFactor: false }), rejectsWith('NOT_CONFIGURED', /Falta "publicUrl"/));
+  const linked = await withPublicUrl();
+  await assert.rejects(linked.issueReset(actor('mcardenas', 'revisor'), 'jagurto', { withSecondFactor: false }), rejectsWith('FORBIDDEN'));
+  await assert.rejects(linked.issueReset(jefa, 'nadie', { withSecondFactor: false }), rejectsWith('NOT_FOUND'));
+
+  const { contrasena: temporal } = await linked.setTemporaryPassword(ADMIN, 'jagurto', HERE);
+  const open = await linked.signIn({ user: 'jagurto', password: temporal, address: HERE });
+  for (let i = 0; i < 5; i++) await assert.rejects(linked.signIn({ user: 'jagurto', password: 'no es la de él', address: HERE }));
+  assert.ok((await linked.accountStatus(ADMIN, 'jagurto')).bloqueo, 'cinco fallos la bloquean');
+
+  const issued = await linked.issueReset(jefa, 'jagurto', { withSecondFactor: false });
+  assert.match(issued.enlace, /^https:\/\/kb\.test:8787\/cuenta\/restablecer\?codigo=[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual([issued.usuario, issued.vence, issued.reinicia_segundo_factor], ['jagurto', '2026-11-14T15:00:00.000Z', false]);
+  const code = codeOf(issued.enlace);
+
+  await assert.rejects(linked.redeemReset({ code, password: 'corta', address: HERE }), (error: unknown) => {
+    assert.ok(error instanceof KbError && error.code === 'INVALID_ARGUMENT');
+    assert.match(JSON.stringify(error.details), /"campo":"nueva"/);
+    return true;
+  });
+  later(60);
+  assert.deepEqual(
+    await linked.redeemReset({ code, password: 'mi frase nueva y bien larga', address: HERE }),
+    { usuario: 'jagurto', segundo_factor_quitado: false },
+    'una contraseña rechazada no gastó el enlace',
+  );
+  const status = await linked.accountStatus(ADMIN, 'jagurto');
+  assert.deepEqual([status.contrasena, status.fallos, status.bloqueo], ['propia', 0, undefined], 'propia, y la cuenta desbloqueada');
+  assert.equal(await linked.panelSession(open.token), undefined, 'las sesiones abiertas se cerraron');
+  assert.equal((await linked.signIn({ user: 'jagurto', password: 'mi frase nueva y bien larga', address: HERE })).debe_cambiar, false);
+
+  await assert.rejects(
+    linked.redeemReset({ code, password: 'otra frase distinta y larga', address: HERE }),
+    rejectsWith('INVALID_CREDENTIALS', /^El enlace no es válido, venció o ya se usó/),
+  );
+  const again = codeOf((await linked.issueReset(jefa, 'jagurto', { withSecondFactor: false })).enlace);
+  await assert.rejects(
+    linked.redeemReset({ code: again, password: 'mi frase nueva y bien larga', address: HERE }),
+    rejectsWith('INVALID_ARGUMENT', /una de las últimas/),
+  );
+
+  const older = codeOf((await linked.issueReset(jefa, 'jagurto', { withSecondFactor: false })).enlace);
+  const newer = codeOf((await linked.issueReset(jefa, 'jagurto', { withSecondFactor: false })).enlace);
+  await assert.rejects(
+    linked.redeemReset({ code: older, password: 'otra frase distinta y larga', address: HERE }),
+    rejectsWith('INVALID_CREDENTIALS'),
+    'uno nuevo anula los anteriores sin usar',
+  );
+  later(RESET_HOURS * 3600 + 1);
+  await assert.rejects(
+    linked.redeemReset({ code: newer, password: 'otra frase distinta y larga', address: HERE }),
+    rejectsWith('INVALID_CREDENTIALS'),
+    'vencido',
+  );
+  for (const wrong of ['', 'no-es-un-codigo', 'x'.repeat(5000)]) {
+    await assert.rejects(
+      linked.redeemReset({ code: wrong, password: 'otra frase distinta y larga', address: HERE }),
+      rejectsWith('INVALID_CREDENTIALS', /^El enlace no es válido/),
+    );
+  }
+
+  const revoked = codeOf((await linked.issueReset(jefa, 'jagurto', { withSecondFactor: false })).enlace);
+  await fx.service.revokeUser(ADMIN, 'jagurto');
+  await assert.rejects(
+    linked.redeemReset({ code: revoked, password: 'otra frase distinta y larga', address: HERE }),
+    rejectsWith('INVALID_CREDENTIALS'),
+    'de un usuario revocado, no sirve',
+  );
+
+  const month = clock.toISOString().slice(0, 7);
+  const lines = JSON.stringify((await fx.audit.read(month, { limit: 1000 })).records);
+  for (const secret of [code, again, older, newer, revoked]) assert.ok(!lines.includes(secret), 'ningún código llega a la auditoría');
+  const redeemed = (await fx.audit.read(month, { tool: 'restablecer_contrasena', limit: 1000 })).records;
+  assert.deepEqual(
+    redeemed.filter((line) => line.result === 'ok').map((line) => [line.user, line.address]),
+    [['jagurto', HERE]],
+  );
+  assert.ok((await fx.audit.read(month, { tool: 'emitir_restablecimiento', limit: 1000 })).records.length >= 5);
+});
+
+test('con el segundo factor, el enlace también lo quita: el revisor que perdió el teléfono y sus códigos configura uno nuevo al entrar', async () => {
+  const jefa = await boss();
+  const linked = await withPublicUrl();
+  const { contrasena: temporal } = await linked.setTemporaryPassword(ADMIN, 'mcardenas', HERE);
+  const me = actor('mcardenas', 'revisor');
+  await linked.changePassword(me, { actual: temporal, nueva: 'una frase propia y larga', address: HERE });
+  const key = base32Decode((await linked.startSecondFactor(me)).clave);
+  await linked.confirmSecondFactor(me, { codigo: totpAt(key, clock), address: HERE });
+
+  const plain = codeOf((await linked.issueReset(jefa, 'mcardenas', { withSecondFactor: false })).enlace);
+  await linked.redeemReset({ code: plain, password: 'la segunda frase propia', address: HERE });
+  assert.equal((await linked.accountStatus(ADMIN, 'mcardenas')).segundo_factor, 'activo', 'sin pedirlo, el factor se queda');
+
+  const issued = await linked.issueReset(jefa, 'mcardenas', { withSecondFactor: true });
+  assert.equal(issued.reinicia_segundo_factor, true);
+  assert.deepEqual(await linked.redeemReset({ code: codeOf(issued.enlace), password: 'la tercera frase propia', address: HERE }), {
+    usuario: 'mcardenas',
+    segundo_factor_quitado: true,
+  });
+  assert.equal((await linked.accountStatus(ADMIN, 'mcardenas')).segundo_factor, 'ninguno');
+  const session = await linked.signIn({ user: 'mcardenas', password: 'la tercera frase propia', address: HERE });
+  assert.equal(session.configurar_segundo_factor, true, 'entra sin código y solo puede configurar uno nuevo');
+});
+
+test('los enlaces equivocados cuentan contra la dirección: a los 30 se frena aunque el siguiente sea bueno; desde otra dirección sirve', async () => {
+  const jefa = await boss();
+  const linked = await withPublicUrl();
+  for (let i = 0; i < ADDRESS_LIMIT.failures; i++) {
+    await assert.rejects(
+      linked.redeemReset({ code: `adivinado-${i}`, password: 'una frase cualquiera larga', address: HERE }),
+      rejectsWith('INVALID_CREDENTIALS'),
+    );
+  }
+  const code = codeOf((await linked.issueReset(jefa, 'jagurto', { withSecondFactor: false })).enlace);
+  await assert.rejects(
+    linked.redeemReset({ code, password: 'una frase cualquiera larga', address: HERE }),
+    rejectsWith('ACCOUNT_LOCKED', /desde esta dirección/),
+  );
+  assert.equal((await linked.redeemReset({ code, password: 'una frase cualquiera larga', address: '10.10.80.99' })).usuario, 'jagurto');
 });

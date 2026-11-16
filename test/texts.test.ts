@@ -118,7 +118,7 @@ const REVIEWED = new Set([
   // Leaked passwords the policy refuses (src/access/passwords.ts): data, not text for anyone to read.
   ...['cambiame', 'changeme'],
   // English in code and comments (PowerShell's [Runtime.InteropServices.Marshal] in the server guide).
-  ...['basename', 'came', 'dirname', 'filename', 'frame', 'hostname', 'name', 'names', 'rename', 'runtime', 'same', 'scheme', 'time', 'username'],
+  ...['basename', 'came', 'dirname', 'filename', 'frame', 'hostname', 'name', 'names', 'pathname', 'rename', 'runtime', 'same', 'scheme', 'time', 'username'],
 ]);
 
 /** The texts of the repository a person or an agent reads: code (strings and templates), the panel, scripts, the kit, README and documentation. */

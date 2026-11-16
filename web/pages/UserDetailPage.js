@@ -7,8 +7,10 @@ import { ConfirmDialog } from '../components/molecules/ConfirmDialog.js';
 import { EmptyState } from '../components/molecules/EmptyState.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
+import { Checkbox } from '../components/atoms/Checkbox.js';
 import { AccountCard } from '../components/organisms/AccountCard.js';
 import { PasswordReveal } from '../components/organisms/PasswordReveal.js';
+import { ResetReveal } from '../components/organisms/ResetReveal.js';
 import { TokenReveal } from '../components/organisms/TokenReveal.js';
 import { UserDetails } from '../components/organisms/UserDetails.js';
 import { UserForm } from '../components/organisms/UserForm.js';
@@ -30,11 +32,13 @@ import { useUserFormData } from '../hooks/useUserFormData.js';
  * @typedef {import('../core/types.js').PanelUser} PanelUser
  * @typedef {import('../core/types.js').IssuedToken} IssuedToken
  * @typedef {import('../core/types.js').IssuedPassword} IssuedPassword
+ * @typedef {import('../core/types.js').IssuedReset} IssuedReset
  * @typedef {import('../core/types.js').AccountStatus} AccountStatus
  * @typedef {import('../core/users.js').UserValues} UserValues
  */
 
 const LEAVE = 'El token nuevo se muestra una sola vez: si sale ahora, se pierde y hay que renovarlo otra vez. ¿Salir de todos modos?';
+const LEAVE_RESET = 'El enlace se muestra una sola vez: si sale ahora, se pierde y hay que dar otro. ¿Salir de todos modos?';
 const LEAVE_PASSWORD = 'La contraseña temporal se muestra una sola vez: si sale ahora, se pierde y hay que dar otra. ¿Salir de todos modos?';
 
 /**
@@ -56,11 +60,13 @@ export function UserDetailPage({ params }) {
   /** @type {import('../hooks/useApi.js').ApiState<PanelUser>} */
   const user = useApi(known ? path : null);
   const [mode, setMode] = useState(/** @type {'view' | 'edit'} */ ('view'));
-  const [dialog, setDialog] = useState(/** @type {'renew' | 'revoke' | 'temporary' | 'factor' | null} */ (null));
+  const [dialog, setDialog] = useState(/** @type {'renew' | 'revoke' | 'temporary' | 'reset' | 'factor' | null} */ (null));
   const [days, setDays] = useState('180');
   const [daysError, setDaysError] = useState('');
   const [issued, setIssued] = useState(/** @type {IssuedToken | null} */ (null));
   const [temporary, setTemporary] = useState(/** @type {IssuedPassword | null} */ (null));
+  const [reset, setReset] = useState(/** @type {IssuedReset | null} */ (null));
+  const [withFactor, setWithFactor] = useState(false);
   /** @type {import('../hooks/useApi.js').ApiState<AccountStatus>} */
   const account = useApi(known && passwords ? `${path}/cuenta` : null);
   const form = useUserFormData(mode === 'edit');
@@ -82,6 +88,9 @@ export function UserDetailPage({ params }) {
   const giveTemporary = useAction(async () => {
     setTemporary(/** @type {IssuedPassword} */ (await api.post(`${path}/contrasena`)));
   });
+  const issueReset = useAction(async () => {
+    setReset(/** @type {IssuedReset} */ (await api.post(`${path}/restablecer`, { segundo_factor: withFactor })));
+  });
   const unlock = useAction(async () => {
     await api.post(`${path}/desbloquear`);
     showToast({ kind: 'ok', title: `Se desbloqueó a ${name}`, detail: 'Puede volver a iniciar sesión.' });
@@ -96,7 +105,10 @@ export function UserDetailPage({ params }) {
     });
     account.reload();
   });
-  const release = useLeaveGuard(renew.busy || issued !== null || temporary !== null, temporary ? LEAVE_PASSWORD : LEAVE);
+  const release = useLeaveGuard(
+    renew.busy || issued !== null || temporary !== null || reset !== null,
+    temporary ? LEAVE_PASSWORD : reset ? LEAVE_RESET : LEAVE,
+  );
 
   // The closed dialog gives the focus back to «Revocar», which goes away when the revoked user arrives.
   useEffect(() => {
@@ -152,6 +164,14 @@ export function UserDetailPage({ params }) {
     await removeFactor.run();
     setDialog(null);
   };
+  const openReset = () => {
+    setWithFactor(false);
+    setDialog('reset');
+  };
+  const confirmReset = async () => {
+    await issueReset.run();
+    setDialog(null);
+  };
   const confirmTemporary = async () => {
     await giveTemporary.run();
     setDialog(null);
@@ -172,6 +192,18 @@ export function UserDetailPage({ params }) {
     };
     return html`<${PageTemplate} title=${self ? 'Su token nuevo' : 'Token renovado'}>
       <${TokenReveal} user=${issued.usuario} token=${issued.token} self=${self} sessionFollows=${!passwords} onDone=${done} />
+    <//>`;
+  }
+
+  if (reset) {
+    const done = () => {
+      release();
+      setReset(null);
+      account.reload();
+      focusLater(PAGE_TITLE);
+    };
+    return html`<${PageTemplate} title="Enlace para elegir contraseña">
+      <${ResetReveal} reset=${reset} name=${name} onDone=${done} />
     <//>`;
   }
 
@@ -215,8 +247,9 @@ export function UserDetailPage({ params }) {
         data.active && account.data
           ? html`<${AccountCard}
               status=${account.data}
-              busy=${giveTemporary.busy || unlock.busy || removeFactor.busy}
+              busy=${giveTemporary.busy || issueReset.busy || unlock.busy || removeFactor.busy}
               onTemporary=${() => setDialog('temporary')}
+              onReset=${openReset}
               onUnlock=${() => unlock.run()}
               onRemoveFactor=${() => setDialog('factor')}
             />`
@@ -284,6 +317,23 @@ export function UserDetailPage({ params }) {
               onConfirm=${confirmTemporary}
               onCancel=${() => setDialog(null)}
             />
+            <${ConfirmDialog}
+              id="enlace-contrasena"
+              open=${dialog === 'reset'}
+              title=${`¿Dar a ${data.name} un enlace para elegir su contraseña?`}
+              description="Para quien la olvidó o todavía no tiene: el enlace sirve una vez y por 24 horas, y se muestra una sola vez. Al usarlo, su contraseña cambia y sus sesiones se cierran. Uno nuevo anula los anteriores sin usar."
+              confirmLabel="Dar enlace"
+              busy=${issueReset.busy}
+              onConfirm=${confirmReset}
+              onCancel=${() => setDialog(null)}
+            >
+              <${Checkbox}
+                id="enlace-segundo-factor"
+                checked=${withFactor}
+                onChange=${setWithFactor}
+                label="También quitarle el segundo factor (perdió el teléfono y los códigos de respaldo)"
+              />
+            <//>
             <${ConfirmDialog}
               id="quitar-segundo-factor"
               open=${dialog === 'factor'}

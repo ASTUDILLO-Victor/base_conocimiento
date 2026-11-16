@@ -10,12 +10,15 @@ import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { sendDatabaseFailure } from '../src/http/errors.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
-import { ADMIN, createFixture, type Fixture, openService } from './helpers.ts';
+import { ADMIN, actor, createFixture, type Fixture, openService } from './helpers.ts';
 import { MemoryAccounts } from './memory-accounts.ts';
 
 /** Signing in to the panel with a password (ADR-023): sessions, their channel and what a temporary password allows. */
 
 const FAST = { N: 2 ** 10, r: 8, p: 1, keylen: 64 };
+const PUBLIC_URL = 'https://kb.test:8787';
+/** The administrator of the fixture as an actor: a link records who issued it, a user that exists. */
+const ADMIN_JEFA = actor('jefa', 'admin');
 
 let fx: Fixture;
 let accounts: MemoryAccounts;
@@ -90,8 +93,8 @@ before(async () => {
   await fx.users.create({ user: 'rita', name: 'Rita Revisora', email: 'rita@test.local', role: 'revisor', projects: ['ERP'], validDays: 30 });
   await fx.users.create({ user: 'luis', name: 'Luis Lector', email: 'luis@test.local', role: 'lector', projects: ['ERP'], validDays: 30 });
   accounts = new MemoryAccounts((user) => fx.users.list().some((record) => record.user === user && record.active));
-  service = await openService(fx, { accounts, passwords: new PasswordHasher(4, FAST) });
-  const config: KbConfig = { ...fx.config, port: 8787, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
+  service = await openService(fx, { accounts, passwords: new PasswordHasher(4, FAST), config: { ...fx.config, publicUrl: PUBLIC_URL } });
+  const config: KbConfig = { ...fx.config, publicUrl: PUBLIC_URL, port: 8787, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
   const app = createHttpApp(service, fx.users, config);
   panel = await open(listenPanel(app, config));
   mcp = await open(app.listen(0, '127.0.0.1'));
@@ -273,4 +276,93 @@ test('la consola oye el mismo fallo de la base una vez por minuto, y un rechazo 
   assert.equal(logged.mock.callCount(), 3, 'otro fallo, aunque sea dentro del minuto');
   assert.equal(headers['Retry-After'], undefined);
   assert.match(JSON.stringify(answers.at(-1)), /no está disponible/);
+});
+
+/** The page to choose a new password, on the listener of `/mcp`: what a browser gets, as text. */
+async function resetPage(method: 'GET' | 'POST', options: { code?: string; fields?: Record<string, string>; origin?: string } = {}) {
+  const query = options.code === undefined ? '' : `?codigo=${encodeURIComponent(options.code)}`;
+  const headers: Record<string, string> = options.fields ? { 'content-type': 'application/x-www-form-urlencoded' } : {};
+  if (options.origin) headers['origin'] = options.origin;
+  const response = await fetch(`${mcp}/cuenta/restablecer${method === 'GET' ? query : ''}`, {
+    method,
+    headers,
+    body: options.fields ? new URLSearchParams(options.fields).toString() : undefined,
+  });
+  return { status: response.status, headers: response.headers, text: await response.text() };
+}
+
+const codeOf = (link: string) => new URL(link).searchParams.get('codigo') ?? '';
+
+test('el administrador da desde el panel un enlace para elegir contraseña, con la dirección pública; un revisor no puede', async () => {
+  const boss = await fullSession('jefa');
+  const issued = await call('POST', '/api/admin/users/luis/restablecer', { token: boss, json: { segundo_factor: false } });
+  assert.equal(issued.status, 201, JSON.stringify(issued.body));
+  assert.match(issued.body.data.enlace, /^https:\/\/kb\.test:8787\/cuenta\/restablecer\?codigo=[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual([issued.body.data.usuario, issued.body.data.reinicia_segundo_factor], ['luis', false]);
+  const withFactor = await call('POST', '/api/admin/users/luis/restablecer', { token: boss, json: { segundo_factor: true } });
+  assert.equal(withFactor.body.data.reinicia_segundo_factor, true);
+  const wrong = await call('POST', '/api/admin/users/luis/restablecer', { token: boss, json: { segundo_factor: 'sí' } });
+  assert.deepEqual([wrong.status, wrong.body.error.code], [400, 'INVALID_ARGUMENT']);
+
+  const reviewer = await fullSession('rita');
+  const refused = await call('POST', '/api/admin/users/luis/restablecer', { token: reviewer, json: {} });
+  assert.deepEqual([refused.status, refused.body.error.code], [403, 'FORBIDDEN']);
+});
+
+test('la página del enlace: el GET no lo gasta, una contraseña rechazada tampoco, el POST la guarda una vez, y nada se ejecuta en ella', async () => {
+  const { enlace } = await service.issueReset(ADMIN_JEFA, 'luis', { withSecondFactor: false });
+  const code = codeOf(enlace);
+
+  for (let i = 0; i < 2; i++) {
+    const shown = await resetPage('GET', { code });
+    assert.equal(shown.status, 200, 'abrirlo, aunque sea dos veces (la vista previa de un chat), no lo gasta');
+    assert.match(shown.headers.get('content-type') ?? '', /^text\/html/);
+    const csp = shown.headers.get('content-security-policy') ?? '';
+    assert.match(csp, /default-src 'none'/);
+    assert.match(csp, /frame-ancestors 'none'/);
+    assert.doesNotMatch(csp, /script-src/);
+    assert.equal(shown.headers.get('x-frame-options'), 'DENY');
+    assert.equal(shown.headers.get('cache-control'), 'no-store');
+    assert.equal(shown.headers.get('referrer-policy'), 'no-referrer');
+    assert.ok(shown.text.includes(`<input type="hidden" name="codigo" value="${code}">`));
+    assert.ok(shown.text.includes('<form method="post" action="/cuenta/restablecer">'));
+    assert.doesNotMatch(shown.text, /<script/i);
+  }
+  const missing = await resetPage('GET');
+  assert.deepEqual([missing.status, /Falta el código del enlace/.test(missing.text)], [400, true]);
+  const hostile = await resetPage('GET', { code: '"><script>alert(1)</script>' });
+  assert.doesNotMatch(hostile.text, /<script>alert/, 'el código va escapado');
+  assert.ok(hostile.text.includes('value="&#34;&#62;&#60;script&#62;alert(1)&#60;/script&#62;"'));
+
+  const mismatch = await resetPage('POST', { fields: { codigo: code, nueva: 'una frase nueva y larga', repetida: 'otra frase distinta' } });
+  assert.equal(mismatch.status, 400);
+  assert.match(mismatch.text, /Las dos contraseñas no coinciden/);
+  assert.ok(mismatch.text.includes(`value="${code}"`), 'el formulario conserva el código');
+  const short = await resetPage('POST', { fields: { codigo: code, nueva: 'corta', repetida: 'corta' } });
+  assert.equal(short.status, 400);
+  assert.match(short.text, /role="alert"/);
+  assert.ok(short.text.includes(`value="${code}"`));
+
+  const foreign = await resetPage('POST', {
+    fields: { codigo: code, nueva: 'el puente viejo del río, largo', repetida: 'el puente viejo del río, largo' },
+    origin: 'https://otro.sitio',
+  });
+  assert.equal(foreign.status, 403, 'un formulario de otro sitio no llega');
+
+  const saved = await resetPage('POST', {
+    fields: { codigo: code, nueva: 'el puente viejo del río, largo', repetida: 'el puente viejo del río, largo' },
+    origin: 'http://localhost:8787',
+  });
+  assert.equal(saved.status, 200, saved.text);
+  assert.match(saved.text, /<h1>Contraseña guardada<\/h1>/);
+  assert.equal((await signIn('luis', 'el puente viejo del río, largo')).status, 201, 'entra con la contraseña que eligió');
+  const again = await resetPage('POST', { fields: { codigo: code, nueva: 'otra frase del puente, larga', repetida: 'otra frase del puente, larga' } });
+  assert.deepEqual([again.status, /El enlace no es válido, venció o ya se usó/.test(again.text)], [400, true]);
+});
+
+test('sin las cuentas en la base la página no existe; muchas visitas desde una dirección se frenan', async () => {
+  assert.equal((await fetch(`${filePanel}/cuenta/restablecer?codigo=x`)).status, 404);
+  let status = 0;
+  for (let i = 0; i < 25 && status !== 429; i++) status = (await resetPage('GET', { code: 'cualquiera' })).status;
+  assert.equal(status, 429);
 });

@@ -53,6 +53,24 @@ export interface PanelSession {
   scope: SessionScope;
 }
 
+/** A link an administrator issues for a user to set a new password. */
+export interface NewReset {
+  user: string;
+  /** SHA-256 of the code in the link: the code itself is never stored. */
+  hash: Buffer;
+  /** The administrator who issued it. */
+  issuedBy: string;
+  /** Using it also removes the second factor: the phone was lost with the backup codes. */
+  withSecondFactor: boolean;
+  expires: Date;
+}
+
+/** A link that still works: not used, not expired, of an active user. */
+export interface StoredReset {
+  user: string;
+  withSecondFactor: boolean;
+}
+
 interface HashRow {
   algorithm: string;
   params: unknown;
@@ -178,6 +196,41 @@ export class MysqlAccounts {
   /** An administrator opens a locked account: an attempt that counts as a success, so the count starts again. */
   async unlock(user: string, address: string, now = new Date()): Promise<void> {
     await this.recordAttempt({ user, address, channel: 'cuenta', factor: 'restablecimiento', success: true }, now);
+  }
+
+  /** A new link for an active user to set the password: the ones it had and did not use stop working. */
+  async createReset(reset: NewReset, now = new Date()): Promise<void> {
+    await this.db.transaction(async (sql) => {
+      const id = await this.activeId(sql, reset.user);
+      const issuer = await this.activeId(sql, reset.issuedBy);
+      await sql.run('UPDATE restablecimiento SET usado_en = ? WHERE usuario_id = ? AND usado_en IS NULL', [toSqlDate(now), id]);
+      await sql.run(
+        `INSERT INTO restablecimiento (usuario_id, hash, emitido_por, reinicia_segundo_factor, emitido_en, expira_en)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [id, reset.hash, issuer, reset.withSecondFactor ? 1 : 0, toSqlDate(now), toSqlDate(reset.expires)],
+      );
+    });
+  }
+
+  /** The link of that code (its SHA-256), while it works. */
+  async reset(hash: Buffer, now = new Date()): Promise<StoredReset | undefined> {
+    const [row] = await this.db.rows<{ user: string; withSecondFactor: number }>(
+      `SELECT u.nombre_usuario AS user, r.reinicia_segundo_factor AS withSecondFactor
+         FROM restablecimiento r JOIN usuario u ON u.id = r.usuario_id
+        WHERE r.hash = ? AND r.usado_en IS NULL AND r.expira_en > ? AND u.activo = 1`,
+      [hash, toSqlDate(now)],
+    );
+    return row ? { user: row.user, withSecondFactor: row.withSecondFactor === 1 } : undefined;
+  }
+
+  /** Spends the link of that code: one statement, so two requests with it cannot both pass. False when it no longer works. */
+  async useReset(hash: Buffer, now = new Date()): Promise<boolean> {
+    const { affectedRows } = await this.db.run(
+      `UPDATE restablecimiento r JOIN usuario u ON u.id = r.usuario_id SET r.usado_en = ?
+        WHERE r.hash = ? AND r.usado_en IS NULL AND r.expira_en > ? AND u.activo = 1`,
+      [toSqlDate(now), hash, toSqlDate(now)],
+    );
+    return affectedRows === 1;
   }
 
   async createSession(session: NewSession, now = new Date()): Promise<void> {

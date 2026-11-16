@@ -29,6 +29,7 @@ import {
   relatedQuery,
   removeSecondFactorBody,
   renewBody,
+  resetBody,
   searchQuery,
   secondFactorCodeBody,
   sectionQuery,
@@ -205,6 +206,13 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.post(
     '/users/:user/contrasena',
     route((req, actor) => service.setTemporaryPassword(actor, String(req.params['user']), address(req))),
+  );
+  router.post(
+    '/users/:user/restablecer',
+    route(
+      (req, actor) => service.issueReset(actor, String(req.params['user']), { withSecondFactor: resetBody.parse(req.body ?? {}).segundo_factor === true }),
+      201,
+    ),
   );
   router.post(
     '/users/:user/desbloquear',

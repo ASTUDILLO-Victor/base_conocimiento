@@ -45,16 +45,20 @@ export function sendApiError(res: Response, status: number, code: string, messag
 /** The last database failure the console heard of: the same one is told again only after a minute. */
 let reported = { message: '', at: Number.NEGATIVE_INFINITY };
 
-/**
- * The accounts database failed (ADR-023): 503 `DATABASE_UNAVAILABLE` for whoever asked, without the
- * server's address, and the reason for the console, where the administrator looks. One that does not
- * answer may pass: `Retry-After`.
- */
-export function sendDatabaseFailure(res: Response, error: DatabaseError, now = Date.now()): void {
+/** The reason a database failure gives, for the console, where the administrator looks: once a minute, not on every request. */
+export function reportDatabaseFailure(error: DatabaseError, now = Date.now()): void {
   if (error.message !== reported.message || now - reported.at >= 60_000) {
     reported = { message: error.message, at: now };
     console.error(`[kb] ${error.message}`);
   }
+}
+
+/**
+ * The accounts database failed (ADR-023): 503 `DATABASE_UNAVAILABLE` for whoever asked, without the
+ * server's address, and the reason for the console. One that does not answer may pass: `Retry-After`.
+ */
+export function sendDatabaseFailure(res: Response, error: DatabaseError, now = Date.now()): void {
+  reportDatabaseFailure(error, now);
   if (error.unavailable) res.set('Retry-After', '5');
   const message = error.unavailable
     ? 'La base de cuentas no responde; intente de nuevo en unos segundos'

@@ -44,6 +44,11 @@ export interface KbConfig {
    * no passwords. `passwordMinLength`: 12 when absent.
    */
   auth: { database?: DatabaseConfig; passwordMinLength?: number };
+  /**
+   * The address the team reaches the server at, as an origin (`https://kb-murano.viamatica.com:8787`):
+   * the base of the links the server hands out, such as the one to set a new password (ADR-023).
+   */
+  publicUrl?: string;
 }
 
 /** The MySQL database the accounts live in (`docs/sql/kb_usuarios-v1.sql`); its password is only in `KB_DB_PASSWORD`. */
@@ -82,6 +87,18 @@ const text = z.string().min(1);
 const positiveInt = z.number().int().positive();
 const port = z.number().int().min(1).max(65535);
 
+/** An origin over HTTPS, or over HTTP on the server itself: a link sent in clear could be read on the way. */
+function isPublicUrl(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  return (url.protocol === 'https:' || (url.protocol === 'http:' && local)) && url.pathname === '/' && !url.search && !url.hash && !url.username;
+}
+
+const publicUrl = z
+  .string()
+  .refine(isPublicUrl, 'debe ser la dirección con que el equipo entra al servidor, como https://kb.empresa:8787: https (http solo en localhost) y sin ruta');
+
 /**
  * What `kb.config.json` may say. Strict: the administrator edits this file by hand, and a misspelt key
  * (`alowedHosts`) ignored in silence would switch a protection off without anyone noticing.
@@ -115,6 +132,7 @@ const fileSchema = z.strictObject({
       passwordMinLength: z.number().int().min(12).max(64).optional(),
     })
     .optional(),
+  publicUrl: publicUrl.optional(),
 });
 
 /** Keys under which someone might write a password: it goes in an environment variable, never in the file. */
@@ -210,7 +228,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
   const vaultDir =
     envVault !== undefined ? path.resolve(envVault) : settings.vaultDir !== undefined ? path.resolve(resolvedConfigDir, settings.vaultDir) : undefined;
   if (!vaultDir) throw new Error(`Falta "vaultDir" en ${file} (o la variable KB_VAULT)`);
-  const { tls, auth, ...rest } = settings;
+  const { tls, auth, publicUrl: address, ...rest } = settings;
   return {
     ...DEFAULTS,
     ...rest,
@@ -222,6 +240,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
       ...(auth?.passwordMinLength ? { passwordMinLength: auth.passwordMinLength } : {}),
     },
     ...(tls ? { tls: { certFile: path.resolve(resolvedConfigDir, tls.certFile), keyFile: path.resolve(resolvedConfigDir, tls.keyFile) } } : {}),
+    ...(address ? { publicUrl: new URL(address).origin } : {}),
     port: parsePort(process.env['KB_PORT'], settings.port),
     vaultDir,
     configDir: resolvedConfigDir,

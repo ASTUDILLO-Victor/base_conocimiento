@@ -91,6 +91,11 @@ del sistema o páginas del panel: `kb usuarios crear` y el panel los rechazan.
   `admin.host` queda fuera de loopback sin `tls`. Ver [Panel de administración](#panel-de-administración).
 - **Red**: escuchar solo en la red interna o VPN, siempre con TLS (`tls` o un proxy inverso HTTPS).
   Abrir el puerto requiere autorización.
+- **Dirección pública**: `publicUrl` es la dirección con que el equipo entra al servidor, solo el origen
+  (`"publicUrl": "https://kb-murano.viamatica.com:8787"`; `http` solo en `localhost`). De ella salen los
+  enlaces que el servidor entrega, como el de `kb usuarios restablecer` o el del panel; sin ella, esos
+  enlaces no se emiten. El enlace lleva a `/cuenta/restablecer`, una página del propio servidor en el
+  puerto del MCP (el panel queda en loopback): ahí el usuario elige su contraseña.
 - **Límites**: `requestsPerMinutePerIp` se cuenta por dirección antes de autenticar (frena la adivinación
   de tokens); `requestsPerMinute`, por usuario; `maxRequestBytes` acota el cuerpo HTTP. Detrás de un proxy
   inverso, `trustProxy: true` para que el límite por dirección vea al cliente real. `allowedOrigins` se
@@ -294,6 +299,7 @@ diseño de Viamatica, en tema claro u oscuro según el sistema operativo. Cada p
 | Revocar un token | `node src/cli/kb.ts usuarios revocar <usuario> --config C:\kb\config` |
 | Renovar un token (el anterior deja de funcionar) | `node src/cli/kb.ts usuarios renovar <usuario> --config C:\kb\config --dias 180` |
 | Dar una contraseña temporal para el panel (con las cuentas en MySQL; se muestra una vez, el usuario la cambia al entrar, y desbloquea la cuenta) | `node src/cli/kb.ts usuarios contrasena <usuario> --config C:\kb\config` |
+| Dar un enlace para que el usuario elija su contraseña: la olvidó o todavía no tiene (con las cuentas en MySQL y `publicUrl`; sirve una vez y por 24 horas, se muestra una vez y se entrega por un canal privado tras confirmar quién lo pide; `--con-2fa` también le quita el segundo factor) | `node src/cli/kb.ts usuarios restablecer <usuario> --config C:\kb\config` |
 | Desbloquear una cuenta bloqueada por intentos fallidos | `node src/cli/kb.ts usuarios desbloquear <usuario> --config C:\kb\config` |
 | Quitar el segundo factor de quien perdió el teléfono (también el propio del administrador, sin código); al entrar configura uno nuevo | `node src/cli/kb.ts usuarios quitar-2fa <usuario> --config C:\kb\config` |
 | Pasar los usuarios a la base MySQL (una vez, con `auth.database` puesta) | `node src/cli/kb.ts usuarios migrar --config C:\kb\config` (ver [Cuentas en MySQL](#cuentas-en-mysql)) |
