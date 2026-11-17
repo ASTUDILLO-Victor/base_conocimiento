@@ -275,6 +275,10 @@ test('Claude Code de punta a punta con el cliente del SDK: se registra, la perso
     const tools = (await client.listTools()).tools.map((tool) => tool.name);
     assert.ok(tools.includes('create_entry'), 'una contribuidora registra');
     assert.ok(!tools.includes('audit_vault'), 'y no audita: eso es del administrador');
+    const answer = (await client.callTool({ name: 'get_entry', arguments: { id: 'PRY-ERP' } })) as { content: { text: string }[] };
+    const envelope = JSON.parse(answer.content[0]!.text) as Record<string, unknown>;
+    assert.deepEqual([envelope['ok'], envelope['rol']], [true, 'contribuidor']);
+    assert.equal('expira_en_dias' in envelope, false, 'Claude Code renueva su conexión: el vencimiento del token personal no le dice nada');
   } finally {
     await client.close();
   }

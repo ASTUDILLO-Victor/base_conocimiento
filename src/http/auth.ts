@@ -85,7 +85,7 @@ export function createMcpVerifier(service: KnowledgeService, personal: OAuthToke
         scopes: [],
         expiresAt: Math.floor(Date.parse(grant.vence) / 1000),
         resource: new URL(grant.recurso),
-        extra: { user: grant.usuario },
+        extra: { user: grant.usuario, oauth: true },
       };
     },
   };
@@ -124,7 +124,11 @@ export function actorFromAuth(auth: { extra?: Record<string, unknown> } | undefi
   const user = auth?.extra?.['user'] as PublicUser | undefined;
   if (!user) return undefined;
   const { client, agent } = CHANNELS[channel];
-  return UserStore.toActor(user, true, client, agent);
+  const actor = UserStore.toActor(user, true, client, agent);
+  if (!auth?.extra?.['oauth']) return actor;
+  // Signed in with OAuth, the client renews its own tokens: the personal token's expiry says nothing about this connection.
+  const { expires: _personal, ...renewed } = actor;
+  return renewed;
 }
 
 /** Counts and audits the tokens a channel rejects, and tells the console once per address and minute. */
