@@ -15,6 +15,13 @@ fecha_decision: 2026-11-12
 > Aprobada por el usuario el 2026-11-12 con el plan detallado de la etapa 4 (pasos U0 a U6) del plan
 > de los pedidos de los jefes. La base `kb_usuarios` la creó el usuario ese mismo día en el servidor
 > de bases de Viamatica con [`docs/sql/kb_usuarios-v1.sql`](../../sql/kb_usuarios-v1.sql).
+>
+> Anotada el 2026-11-17, al escribir OAuth (paso U5, con sus decisiones aprobadas ese día): el token
+> de acceso vale 12 horas y no 8 (una jornada: si Claude Code no lo renueva, la persona entra una vez
+> por día); el registro de clientes es solo dinámico (RFC 7591), sin documentos de metadatos por URL
+> (CIMD), que obligarían al servidor a salir a internet; no hay scopes OAuth, porque lo que cada uno
+> puede hacer sale de su rol; el administrador registra a mano un cliente para un Claude Code que no se
+> registre solo (`kb clientes registrar`), y quitar un cliente corta sus tokens al instante.
 
 ## Contexto
 Hoy cada persona entra con un token `kb_` de 256 bits que emite el administrador, que se guarda como
@@ -51,7 +58,7 @@ agente por canal, no por token, así que un script con el token de un revisor pu
    lo entrega por un canal privado. No hay una opción pública para recuperar la contraseña.
 6. **La kb es su propio servidor de autorización OAuth 2.1** para `/mcp`: metadata, registro dinámico
    limitado a direcciones de loopback, página de login en el navegador, PKCE S256, token de acceso de
-   8 horas y de refresco de 30 días que rota (el reuso de uno ya usado revoca toda la familia). Lo
+   12 horas y de refresco de 30 días que rota (el reuso de uno ya usado revoca toda la familia). Lo
    escribe la kb con express, zod y `node:crypto`: el SDK no lo trae, y sumar el SDK v1 solo para eso
    duplicaría el SDK.
 7. **Cada token sirve en un solo canal**: el de acceso OAuth en `/mcp`, el de sesión del panel en

@@ -1,12 +1,14 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { attemptedName } from '../access/attempts.ts';
 import type { NextTokens } from '../access/mysql-oauth.ts';
+import type { Actor } from '../access/roles.ts';
 import type { PublicUser } from '../access/users.ts';
 import { accountsOf, activeUser, attemptAudit, checkCredentials, secondFactorRequired, type SignInInput } from './accounts.ts';
-import { now, type ServiceContext } from './context.ts';
+import { now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import type { OAuthPort } from './ports.ts';
 import { withRequest } from './request-context.ts';
+import { trackOperation } from './tracking.ts';
 
 /**
  * The server as an OAuth 2.1 authorization server for its own MCP endpoint (ADR-023): Claude Code
@@ -485,4 +487,74 @@ export async function oauthGrant(ctx: ServiceContext, token: string): Promise<OA
   await ctx.deps.users.refresh();
   const usuario = activeUser(ctx, grant.user);
   return usuario ? { usuario, cliente: grant.clientId, recurso: grant.resource, vence: grant.expires } : undefined;
+}
+
+// ---------------------------------------------------------------- the administrator's side
+
+/** A client as the administrator sees it: who it is, how it came, and when it was last used. */
+export interface ClientSummary {
+  client_id: string;
+  nombre: string;
+  origen: 'dinamico' | 'manual';
+  registrado: string;
+  ultimo_uso: string | null;
+  vueltas: string[];
+}
+
+/** The clients that may ask for tokens, the oldest first. */
+export function listClients(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'listar_clientes', 'read', async () => {
+    requireRole(actor, 'admin');
+    const clients = await oauthOf(ctx).oauth.clients();
+    const value: ClientSummary[] = clients.map((client) => ({
+      client_id: client.id,
+      nombre: client.name,
+      origen: client.origin,
+      registrado: client.registered,
+      ultimo_uso: client.lastUsed,
+      vueltas: [...client.redirectUris],
+    }));
+    return { value };
+  });
+}
+
+/** The ports a person may give Claude Code for its callback: not the reserved ones. */
+const CALLBACK_PORTS = { min: 1024, max: 65_535 };
+
+/**
+ * The administrator registers a client for a Claude Code that cannot register itself (`claude mcp add
+ * --client-id … --callback-port …`): the way out when registration fails. It is never pruned nor counted
+ * in the cap of the clients that register themselves.
+ */
+export function registerManualClient(ctx: ServiceContext, actor: Actor, input: { name: string; port: number }) {
+  return trackOperation(ctx, actor, 'registrar_cliente', 'write', async () => {
+    requireRole(actor, 'admin');
+    const { oauth } = oauthOf(ctx);
+    const name = input.name.trim().slice(0, 100);
+    if (!name) throw new KbError('INVALID_ARGUMENT', 'Indique el nombre del cliente, por ejemplo "Claude Code de dfranco"');
+    if (!Number.isInteger(input.port) || input.port < CALLBACK_PORTS.min || input.port > CALLBACK_PORTS.max) {
+      throw new KbError('INVALID_ARGUMENT', `El puerto de vuelta va de ${CALLBACK_PORTS.min} a ${CALLBACK_PORTS.max}`);
+    }
+    const id = `${CLIENT_PREFIX}${randomBytes(16).toString('base64url')}`;
+    const redirect = `http://localhost:${input.port}/callback`;
+    const metadata = {
+      client_name: name,
+      redirect_uris: [redirect],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none',
+    };
+    await oauth.createClient({ id, name, origin: 'manual', metadata, redirectUris: [redirect] }, now(ctx));
+    const comando = `claude mcp add --transport http --client-id ${id} --callback-port ${input.port} kb ${resourceOf(ctx)}`;
+    return { value: { client_id: id, nombre: name, vuelta: redirect, comando }, ids: [id] };
+  });
+}
+
+/** The administrator removes a client: its pending requests go, and every token it got stops working now. */
+export function removeOAuthClient(ctx: ServiceContext, actor: Actor, clientId: string) {
+  return trackOperation(ctx, actor, 'quitar_cliente', 'write', async () => {
+    requireRole(actor, 'admin');
+    if (!(await oauthOf(ctx).oauth.removeClient(clientId, now(ctx)))) throw new KbError('NOT_FOUND', `No hay un cliente ${clientId}`);
+    return { value: { client_id: clientId, quitado: true }, ids: [clientId] };
+  });
 }

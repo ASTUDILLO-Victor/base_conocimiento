@@ -78,7 +78,7 @@ async function grantedRequest(oauth: MysqlOAuth, id: string, user: string, code:
   assert.equal(await oauth.grantAuthorization(id, user, sha256(code), at), true);
 }
 
-test('los clientes: se registran con sus vueltas, se listan, se podan los que nadie usó y quitarlos deja sus tokens sin renovar', {
+test('los clientes: se registran con sus vueltas, se listan, se podan los que nadie usó y quitarlos corta sus tokens', {
   skip: WITHOUT_MYSQL,
 }, async () => {
   const { oauth } = await oauthWith('dfranco');
@@ -120,7 +120,11 @@ test('los clientes: se registran con sus vueltas, se listan, se podan los que na
     { kind: 'invalid' },
     'sin el cliente no se renueva',
   );
-  assert.equal(await oauth.removeClient('kbcl_dos'), true);
+  await oauth.issueTokens({ ...tokens('dfranco', 'c', 'familia-c'), clientId: 'kbcl_dos' }, later(300));
+  assert.ok(await oauth.accessGrant(sha256('acceso-c'), later(310)));
+  assert.equal(await oauth.removeClient('kbcl_dos', later(320)), true);
+  assert.equal(await oauth.accessGrant(sha256('acceso-c'), later(330)), undefined, 'quitado por el administrador, su acceso se corta ya');
+  assert.ok(await oauth.accessGrant(sha256('acceso-a'), later(330)), 'y solo el suyo');
   assert.equal(await oauth.removeClient('kbcl_dos'), false);
 });
 

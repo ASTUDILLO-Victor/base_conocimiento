@@ -140,10 +140,16 @@ export class MysqlOAuth {
     return Number(row?.count ?? 0);
   }
 
-  /** Removes a client with its redirects and pending requests; its tokens stop refreshing. False when there was none. */
-  async removeClient(id: string): Promise<boolean> {
-    const { affectedRows } = await this.db.run('DELETE FROM cliente_oauth WHERE id = ?', [id]);
-    return affectedRows > 0;
+  /**
+   * The administrator removes a client with its redirects and pending requests, and revokes its tokens:
+   * the deletion alone would leave its access tokens working until they expire. False when there was none.
+   */
+  async removeClient(id: string, now = new Date()): Promise<boolean> {
+    return this.db.transaction(async (sql) => {
+      await sql.run("UPDATE token SET revocado_en = ? WHERE cliente_id = ? AND tipo IN ('acceso', 'refresco') AND revocado_en IS NULL", [toSqlDate(now), id]);
+      const { affectedRows } = await sql.run('DELETE FROM cliente_oauth WHERE id = ?', [id]);
+      return affectedRows > 0;
+    });
   }
 
   /** Removes the clients that registered themselves and were not used since `idleSince`; returns how many. */

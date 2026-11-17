@@ -498,3 +498,66 @@ test('la auditoría registra cada paso de OAuth sin códigos, tokens ni contrase
   }
   assert.ok(lines.includes(flow.client.client_id), 'el registro nombra al cliente');
 });
+
+test('el administrador lista, registra a mano y quita clientes; quitar uno corta ya sus tokens; nadie más puede', async () => {
+  const tokens = await connect('dfranco');
+  later(60);
+  const manual = await service.registerManualOAuthClient(ADMIN, { name: '  Claude Code de dfranco  ', port: 8080 });
+  assert.match(manual.client_id, /^kbcl_[\w-]{22}$/);
+  assert.deepEqual([manual.nombre, manual.vuelta], ['Claude Code de dfranco', 'http://localhost:8080/callback']);
+  assert.equal(manual.comando, `claude mcp add --transport http --client-id ${manual.client_id} --callback-port 8080 kb ${RESOURCE}`);
+
+  const listed = await service.listOAuthClients(ADMIN);
+  assert.deepEqual(
+    listed.map((client) => [client.client_id, client.origen, client.vueltas]),
+    [
+      [tokens.clientId, 'dinamico', [REDIRECT]],
+      [manual.client_id, 'manual', ['http://localhost:8080/callback']],
+    ],
+  );
+  assert.ok(listed[0]!.ultimo_uso, 'el que emitió tokens tiene uso');
+
+  // The manual client signs in like any other, on any loopback port of its path (RFC 8252 §7.3).
+  const { challenge } = pkce();
+  const request = await service.startAuthorization({
+    client_id: manual.client_id,
+    redirect_uri: 'http://localhost:8080/callback',
+    response_type: 'code',
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    resource: RESOURCE,
+  });
+  assert.match(request.cliente, /Claude Code de dfranco/);
+
+  for (const [input, pattern] of [
+    [{ name: ' ', port: 8080 }, /nombre/],
+    [{ name: 'x', port: 80 }, /de 1024 a 65535/],
+    [{ name: 'x', port: 70_000 }, /de 1024 a 65535/],
+    [{ name: 'x', port: 8080.5 }, /de 1024 a 65535/],
+  ] as const) {
+    await assert.rejects(service.registerManualOAuthClient(ADMIN, input), rejectsWith('INVALID_ARGUMENT', pattern));
+  }
+  const reviewer = actor('mcardenas', 'revisor');
+  await assert.rejects(service.listOAuthClients(reviewer), rejectsWith('FORBIDDEN'));
+  await assert.rejects(service.registerManualOAuthClient(reviewer, { name: 'x', port: 8080 }), rejectsWith('FORBIDDEN'));
+  await assert.rejects(service.removeOAuthClient(reviewer, tokens.clientId), rejectsWith('FORBIDDEN'));
+
+  assert.ok(await service.oauthGrant(tokens.access_token));
+  await service.removeOAuthClient(ADMIN, tokens.clientId);
+  assert.equal(await service.oauthGrant(tokens.access_token), undefined, 'el acceso se corta ya, no a las 12 horas');
+  await assert.rejects(service.refreshTokens({ refreshToken: tokens.refresh_token, clientId: tokens.clientId, address: HERE }), oauthError('invalid_grant'));
+  await assert.rejects(service.removeOAuthClient(ADMIN, tokens.clientId), rejectsWith('NOT_FOUND'));
+  assert.deepEqual(
+    (await service.listOAuthClients(ADMIN)).map((client) => client.client_id),
+    [manual.client_id],
+  );
+
+  const month = new Date().toISOString().slice(0, 7);
+  for (const [tool, ok] of [
+    ['registrar_cliente', 1],
+    ['quitar_cliente', 1],
+  ] as const) {
+    const lines = (await fx.audit.read(month, { tool, limit: 50 })).records.filter((line) => line.user === 'admin' && line.result === 'ok');
+    assert.equal(lines.length, ok, tool);
+  }
+});

@@ -45,6 +45,10 @@ Uso:
   kb usuarios desbloquear <usuario>                   abre una cuenta bloqueada por intentos fallidos
   kb usuarios quitar-2fa <usuario>                    quita el segundo factor (teléfono perdido); también
                                                      el propio, sin código: la salida del administrador
+  kb clientes listar                                  los clientes OAuth (Claude Code) que piden tokens
+  kb clientes registrar --nombre <n> --puerto <p>     cliente a mano para un Claude Code que no se registra
+                                                     solo; muestra el "claude mcp add" que lo usa
+  kb clientes quitar <client_id>                      quita el cliente y corta ya todos sus tokens
   kb modulo crear --proyecto ERP --codigo AFI --titulo <título> [--descripcion <texto>]
                   [--repositorio <url, una de las del proyecto>] [--rama <rama principal>]
   kb doc registrar <archivo> --proyecto ERP [--modulo AFI|MOD-ERP-AFI] [--titulo <t>]
@@ -66,7 +70,7 @@ Uso:
                                                      carpeta kb-respaldo-… o un archivo .bundle, en carpetas
                                                      vacías, y compara el resultado con el manifiesto
 
-Identidad: proyecto, modulo, doc, usuarios, reparar y validar se ejecutan como un administrador activo,
+Identidad: proyecto, modulo, doc, usuarios, clientes, reparar y validar se ejecutan como un administrador activo,
 tomado de --usuario <usuario>, de la variable KB_USER o de la cuenta del sistema operativo, en ese
 orden. Mientras no haya ningún administrador, "kb usuarios crear <usuario> --rol admin" crea el primero.
 
@@ -164,6 +168,7 @@ async function main(): Promise<number> {
       de: { type: 'string' },
       a: { type: 'string' },
       conservar: { type: 'string' },
+      puerto: { type: 'string' },
       'con-2fa': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -397,6 +402,44 @@ async function main(): Promise<number> {
     }
     await service.revokeUser(operator, argument);
     console.log(`Usuario ${argument} revocado; su ficha USR-${argument} queda archivada`);
+    return 0;
+  }
+
+  if (command === 'clientes' && ['listar', 'registrar', 'quitar'].includes(subcommand ?? '')) {
+    // Claude Code's OAuth clients (ADR-023): only with the accounts in the database and "publicUrl".
+    const { service, operator } = await openAsOperator(config, values.usuario);
+    if (subcommand === 'listar') {
+      const listed = await service.listOAuthClients(operator);
+      if (!listed.length) {
+        console.log('No hay clientes registrados: Claude Code se registra solo la primera vez que un usuario se conecta');
+        return 0;
+      }
+      console.table(
+        listed.map((client) => ({
+          client_id: client.client_id,
+          nombre: client.nombre,
+          origen: client.origen,
+          registrado: client.registrado.slice(0, 16).replace('T', ' '),
+          ultimo_uso: client.ultimo_uso?.slice(0, 16).replace('T', ' ') ?? '-',
+        })),
+      );
+      return 0;
+    }
+    if (subcommand === 'registrar') {
+      if (!values.nombre || !values.puerto) throw new Error('Uso: kb clientes registrar --nombre <nombre> --puerto <puerto de vuelta>');
+      const client = await service.registerManualOAuthClient(operator, { name: values.nombre, port: Number(values.puerto) });
+      console.log(
+        `Cliente ${client.client_id} registrado (${client.nombre}; vuelve a ${client.vuelta}). En el equipo del usuario, en una terminal:
+
+${client.comando}
+
+y después, dentro de Claude Code: /mcp → kb → Authenticate`,
+      );
+      return 0;
+    }
+    if (!argument) throw new Error('Uso: kb clientes quitar <client_id>');
+    await service.removeOAuthClient(operator, argument);
+    console.log(`Cliente ${argument} quitado: sus tokens dejaron de funcionar y quien lo usaba tiene que volver a conectarse`);
     return 0;
   }
 

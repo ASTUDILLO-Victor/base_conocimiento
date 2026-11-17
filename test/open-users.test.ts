@@ -224,6 +224,21 @@ test('la CLI migra y después trabaja con la base, y cada comando termina: la co
   const noFactor = await kb(['usuarios', 'quitar-2fa', 'jagurto']);
   assert.match(noFactor.stderr, /\[NOT_FOUND\] jagurto no tiene segundo factor/);
 
+  const withoutAddress = await kb(['clientes', 'listar']);
+  assert.match(withoutAddress.stderr, /\[NOT_CONFIGURED\].*"publicUrl"/);
+  await writeFile(configFile, JSON.stringify({ ...config, auth: { database: testDatabase().config }, publicUrl: 'https://kb.test:8787' }));
+  const manual = await kb(['clientes', 'registrar', '--nombre', 'Claude Code de Jorge', '--puerto', '8080']);
+  assert.equal(manual.code, 0, manual.stderr);
+  const clientId = /Cliente (kbcl_[\w-]{22}) registrado/.exec(manual.stdout)?.[1];
+  assert.ok(clientId, manual.stdout);
+  assert.match(manual.stdout, new RegExp(`claude mcp add --transport http --client-id ${clientId} --callback-port 8080 kb https://kb\\.test:8787/mcp`));
+  assert.match((await kb(['clientes', 'listar'])).stdout, new RegExp(`${clientId}.*Claude Code de Jorge.*manual`));
+  const removed = await kb(['clientes', 'quitar', clientId]);
+  assert.equal(removed.code, 0, removed.stderr);
+  assert.match(removed.stdout, /sus tokens dejaron de funcionar/);
+  assert.match((await kb(['clientes', 'listar'])).stdout, /No hay clientes registrados/);
+  assert.match((await kb(['clientes', 'registrar', '--nombre', 'x'])).stderr, /Uso: kb clientes registrar/);
+
   const withoutPassword = await kb(['usuarios', 'listar'], { KB_DB_PASSWORD: '' });
   assert.notEqual(withoutPassword.code, 0);
   assert.match(withoutPassword.stderr, /falta la variable KB_DB_PASSWORD/);
@@ -232,5 +247,7 @@ test('la CLI migra y después trabaja con la base, y cada comando termina: la co
   assert.match(audit, /"tool":"migrar_usuarios","ids":\["USR-vastudillo"\]/);
   assert.match(audit, /"user":"vastudillo".*"tool":"fijar_contrasena_temporal","ids":\["USR-jagurto"\],"result":"ok"/);
   assert.match(audit, /"tool":"desbloquear_usuario","ids":\["USR-jagurto"\],"result":"ok"/);
+  assert.match(audit, new RegExp(`"client":"cli".*"tool":"registrar_cliente","ids":\\["${clientId}"\\],"result":"ok"`));
+  assert.match(audit, new RegExp(`"tool":"quitar_cliente","ids":\\["${clientId}"\\],"result":"ok"`));
   assert.ok(!audit.includes(temporary.stdout.trim().split('\n').at(-1)!), 'la contraseña temporal no se audita');
 });

@@ -349,4 +349,16 @@ export class KnowledgeService {
   oauthGrant(token: string) {
     return oauth.oauthGrant(this.ctx, token);
   }
+
+  listOAuthClients(actor: Actor) {
+    return oauth.listClients(this.ctx, actor);
+  }
+
+  registerManualOAuthClient(actor: Actor, input: { name: string; port: number }) {
+    return oauth.registerManualClient(this.ctx, actor, input);
+  }
+
+  removeOAuthClient(actor: Actor, clientId: string) {
+    return oauth.removeOAuthClient(this.ctx, actor, clientId);
+  }
 }

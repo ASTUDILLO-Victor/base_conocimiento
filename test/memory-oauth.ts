@@ -64,7 +64,12 @@ export class MemoryOAuth implements OAuthPort {
     return [...this.registered.values()].filter((client) => client.origin === 'dinamico').length;
   }
 
-  async removeClient(id: string): Promise<boolean> {
+  async removeClient(id: string, now = new Date()): Promise<boolean> {
+    for (const token of this.tokens.values()) if (token.clientId === id && !token.revoked) token.revoked = now;
+    return this.drop(id);
+  }
+
+  private drop(id: string): boolean {
     for (const [key, request] of this.requests) if (request.clientId === id) this.requests.delete(key);
     for (const token of this.tokens.values()) if (token.clientId === id) token.clientId = null;
     return this.registered.delete(id);
@@ -74,7 +79,7 @@ export class MemoryOAuth implements OAuthPort {
     let count = 0;
     for (const client of [...this.registered.values()]) {
       if (client.origin === 'dinamico' && new Date(client.lastUsed ?? client.registered) < idleSince) {
-        await this.removeClient(client.id);
+        this.drop(client.id);
         count++;
       }
     }

@@ -166,7 +166,38 @@ con [`docs/sql/kb_usuarios-v1.sql`](docs/sql/kb_usuarios-v1.sql) (MySQL 5.7 o po
   pruebas contra MySQL, que rehacen las tablas de esa base; nunca apuntarla a `kb_usuarios`. Sin la
   variable, esas pruebas se saltan.
 
+### Claude Code con OAuth
+
+Con `auth.database` **y** `publicUrl`, el servidor es también el servidor de autorización OAuth 2.1 de
+su `/mcp` (ADR-023): el desarrollador conecta Claude Code sin token, entrando en una página del
+servidor con su usuario, su contraseña y, si lo tiene, el código de su segundo factor. Sin alguna de
+las dos, nada de esto existe y todo sigue con los tokens `kb_`.
+
+- **Conectar**: `claude mcp add --transport http kb https://kb-murano.viamatica.com:8787/mcp` y, dentro
+  de Claude Code, `/mcp` → `kb` → *Authenticate*: se abre el navegador con la página «Conectar Claude
+  Code» y, al terminar, el navegador vuelve a Claude Code. `kb serve` muestra ese comando al arrancar.
+  La dirección debe ser la de `publicUrl`: con la IP, el token se rechaza.
+- **Antes de conectar**: el usuario necesita una contraseña propia (la elige con el enlace de
+  `kb usuarios restablecer`; una temporal no sirve en esa página) y, desde revisor, el segundo factor
+  configurado en el panel.
+- **Vigencias**: el acceso dura 12 horas y Claude Code lo renueva con un token de renovación que dura
+  30 días y cambia en cada uso; si Claude Code no lo renueva, la persona vuelve a entrar una vez por día.
+- **Cortar el acceso**: revocar al usuario, cambiar o restablecer su contraseña, o que el administrador
+  le quite el segundo factor cierran también sus conexiones de Claude Code. `kb clientes listar` muestra
+  los clientes registrados y `kb clientes quitar <client_id>` quita uno y corta sus tokens al instante.
+- **Si el registro automático falla**: `kb clientes registrar --nombre "Claude Code de <usuario>"
+  --puerto 8080` crea un cliente a mano y muestra el `claude mcp add --client-id … --callback-port 8080 …`
+  que el desarrollador corre en su equipo.
+- **Sin navegador no hay OAuth**: `claude -p`, la integración continua y las pruebas de humo siguen con
+  un token `kb_`. Durante la transición, los `kb_` siguen valiendo en todos los canales.
+- **Rutas**, en el mismo puerto que `/mcp`: `/.well-known/oauth-protected-resource/mcp`,
+  `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/authorize`, `/oauth/token` y
+  `/oauth/revoke`. Amenazas y controles: S8 a S12 en [`seguridad.md`](docs/02-diseno/seguridad.md).
+
 ## Conexión de un desarrollador (Claude Code)
+
+Con OAuth activo, el desarrollador no necesita token: ver [Claude Code con OAuth](#claude-code-con-oauth).
+Los pasos que siguen son los del token `kb_`.
 
 1. El administrador crea el usuario (`kb usuarios crear …`) y le entrega el token por un canal seguro.
    El alta queda en la auditoría y crea la ficha `USR-<usuario>` en el vault (por eso el vault ya
@@ -302,6 +333,9 @@ diseño de Viamatica, en tema claro u oscuro según el sistema operativo. Cada p
 | Dar un enlace para que el usuario elija su contraseña: la olvidó o todavía no tiene (con las cuentas en MySQL y `publicUrl`; sirve una vez y por 24 horas, se muestra una vez y se entrega por un canal privado tras confirmar quién lo pide; `--con-2fa` también le quita el segundo factor) | `node src/cli/kb.ts usuarios restablecer <usuario> --config C:\kb\config` |
 | Desbloquear una cuenta bloqueada por intentos fallidos | `node src/cli/kb.ts usuarios desbloquear <usuario> --config C:\kb\config` |
 | Quitar el segundo factor de quien perdió el teléfono (también el propio del administrador, sin código); al entrar configura uno nuevo | `node src/cli/kb.ts usuarios quitar-2fa <usuario> --config C:\kb\config` |
+| Ver los clientes OAuth (Claude Code) registrados | `node src/cli/kb.ts clientes listar --config C:\kb\config` |
+| Registrar a mano un cliente OAuth para un Claude Code que no se registra solo (muestra el `claude mcp add` que lo usa) | `node src/cli/kb.ts clientes registrar --nombre "Claude Code de <usuario>" --puerto 8080 --config C:\kb\config` |
+| Quitar un cliente OAuth (sus tokens dejan de funcionar al instante) | `node src/cli/kb.ts clientes quitar <client_id> --config C:\kb\config` |
 | Pasar los usuarios a la base MySQL (una vez, con `auth.database` puesta) | `node src/cli/kb.ts usuarios migrar --config C:\kb\config` (ver [Cuentas en MySQL](#cuentas-en-mysql)) |
 | Acreditar a un usuario lo firmado con un nombre que nunca fue usuario (una sola vez, por ejemplo `administrador`) | `node src/cli/kb.ts reparar identidad --de administrador --a <usuario> --config C:\kb\config` |
 | Auditar el vault | `node src/cli/kb.ts validar --config C:\kb\config` (código 1 si hay problemas) |
