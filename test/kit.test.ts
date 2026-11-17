@@ -114,6 +114,8 @@ test('el hook de inicio corre el recordatorio del plugin: nombra todas las skill
   const { SKILLS, reminder } = (await import(script.href)) as { SKILLS: string; reminder(env: Record<string, string>): string[] };
   for (const skill of await skillFolders()) assert.ok(SKILLS.includes(`/kb:${skill}`), `el recordatorio nombra /kb:${skill}`);
   assert.deepEqual(reminder({ KB_TOKEN: 'kb_x', KB_URL: 'https://kb.interno:8787' }), [SKILLS], 'con todo definido, solo las skills');
+  assert.deepEqual(reminder({ KB_AUTH: 'oauth' }), [SKILLS], 'con OAuth no hacen falta KB_TOKEN ni KB_URL');
+  assert.equal(reminder({ KB_AUTH: 'token' }).length, 3, 'con token, sí');
   const missing = reminder({});
   assert.equal(missing.length, 3);
   assert.match(missing[1]!, /KB_TOKEN/);
@@ -166,6 +168,12 @@ test('el instalador del kit: PowerShell con BOM, nombres de los manifiestos, tok
   const plugin = await manifest(new URL('.claude-plugin/plugin.json', PLUGIN));
   assert.ok(script.includes(`$marketplace = '${market.name}'`) && script.includes(`$plugin = '${plugin.name}@${market.name}'`));
   assert.match(script, /--header 'Authorization: Bearer \$\{KB_TOKEN\}'/, 'comillas simples: Claude Code guarda el nombre de la variable, no el token');
+  // OAuth (ADR-023): the installer asks the server, adds the MCP without a header and tells the hook.
+  assert.match(script, /\[ValidateSet\('auto', 'oauth', 'token'\)\]\[string\]\$Modo = 'auto'/);
+  assert.ok(script.includes('"$Url/.well-known/oauth-protected-resource/mcp"'), 'pregunta al servidor si ofrece OAuth');
+  assert.match(script, /^\s*& claude mcp add --transport http --scope user kb "\$Url\/mcp"\r?$/m, 'con OAuth, sin cabecera');
+  assert.ok(script.includes("SetEnvironmentVariable('KB_AUTH', $Modo, 'User')"), 'el recordatorio sabe la forma');
+  assert.ok(script.includes("-match 'Authorization:'"), 'reconoce una instalación con token por su cabecera');
 
   const format = /\$tokenFormat = '([^']+)'/.exec(script)?.[1];
   assert.ok(format, 'el instalador valida la forma del token');

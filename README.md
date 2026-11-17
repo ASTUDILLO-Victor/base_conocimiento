@@ -264,6 +264,14 @@ como un zip:
    (pide el token una vez, sin mostrarlo, y comprueba su forma); dice si el servidor responde; agrega
    el MCP `kb` si falta (con el texto `${KB_TOKEN}` en la cabecera); agrega la carpeta como
    marketplace e instala o actualiza el plugin. Se puede repetir sin romper nada.
+
+   **Con OAuth** (kit 0.7.0, servidor con [Claude Code con OAuth](#claude-code-con-oauth)): el
+   instalador pregunta al servidor si lo ofrece y, en una instalación nueva, agrega el MCP `kb` sin
+   cabecera y no pide token; después, en Claude Code, `/mcp` → `kb` → *Authenticate* una sola vez.
+   Guarda la forma elegida en la variable de usuario `KB_AUTH` (`oauth` o `token`), para que el
+   recordatorio no pida `KB_TOKEN`. Una instalación que ya entra con token la conserva; para pasarla a
+   OAuth: `powershell -NoProfile -ExecutionPolicy Bypass -File C:\kb-kit\instalar.ps1 -Modo oauth`
+   (quita la conexión con token y agrega la nueva). `-Modo token` hace lo contrario.
 3. Después cierra todas las ventanas de Claude Code, VS Code, PowerShell y cmd y las vuelve a abrir.
 
 Claude Code lee el plugin desde `C:\kb-kit`: esa carpeta no se borra. Una versión nueva es un zip
@@ -281,7 +289,7 @@ El plugin trae además el agente `kb:orquestador`, que lleva una tarea de punta 
 al empezar, plan corto, cambio y prueba, `/kb:cerrar` al terminar) en los proyectos sin orquestador
 propio (Murano V2 y los nuevos; en Murano V3 se usa `mv3-orquestador`), y un recordatorio al abrir
 Claude Code (hook `SessionStart`, `hooks/recordatorio.mjs`): nombra las skills y avisa si faltan
-`KB_TOKEN` o `KB_URL`, sin usar la red. `kit/CLAUDE-bloque.md` es el bloque para el `CLAUDE.md` de cada
+`KB_TOKEN` o `KB_URL` (con `KB_AUTH=oauth` no hacen falta), sin usar la red. `kit/CLAUDE-bloque.md` es el bloque para el `CLAUDE.md` de cada
 repositorio: las reglas de arriba y la línea de las skills.
 
 Cada cambio del kit sube `version` en `kit/plugins/kb/.claude-plugin/plugin.json` (sin eso,
