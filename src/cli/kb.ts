@@ -445,6 +445,7 @@ async function main(): Promise<number> {
       console.error('[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost; use un proxy HTTPS o configure "tls".');
     }
     if (running.panelUrl) console.error(`[kb] Panel de administración en ${running.panelUrl}`);
+    if (service.oauthEnabled()) console.error(`[kb] Claude Code entra con OAuth: claude mcp add --transport http kb ${service.oauthResource()}`);
     const certificate = certificateWarning(readCertificate(config));
     if (certificate) console.error(`[kb] AVISO: ${certificate}`);
     console.error('[kb] Ctrl+C apaga el servidor en orden: termina la escritura en curso y cierra las conexiones.');

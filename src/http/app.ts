@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { fileURLToPath } from 'node:url';
-import { createMcpExpressApp } from '@modelcontextprotocol/express';
+import { createMcpExpressApp, getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/express';
 import type { Express } from 'express';
 import type { UserStore } from '../access/users.ts';
 import type { KbConfig } from '../config.ts';
@@ -11,10 +11,11 @@ import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { createAccountRouter } from './account/router.ts';
 import { createAdminRouter } from './admin/router.ts';
 import { createAdminStatic } from './admin/static.ts';
-import { createPanelVerifier, createTokenVerifier } from './auth.ts';
+import { createMcpVerifier, createPanelVerifier, createTokenVerifier } from './auth.ts';
 import { createDocumentsRouter } from './documents/router.ts';
 import { apiErrorHandler, apiNotFound } from './errors.ts';
 import { baseHeaders, errorHandler, markPanelRequest, panelGate } from './middleware.ts';
+import { createOAuthRouter } from './oauth/router.ts';
 import { certificateWarning, readCertificate } from './warnings.ts';
 
 /** The HTTP server: the health probe, the MCP endpoint, the documents API (ADR-019) and, when enabled, the administration panel (ADR-015). */
@@ -87,7 +88,15 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
     const avisos = [...probe.avisos, ...(certificateWarning(certificate) ? ['certificado_por_vencer'] : [])];
     res.status(probe.ok ? 200 : 503).json({ ...probe, avisos });
   });
-  app.all('/mcp', ...createMcpRoute(service, verifier, config));
+  if (service.oauthEnabled()) {
+    // Claude Code signs in through the browser (ADR-023): the discovery documents, the sign-in page and
+    // the token endpoint; the MCP endpoint takes the access tokens it gets and says, in its 401, where to start.
+    app.use(createOAuthRouter(service));
+    const discovery = { resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(new URL(service.oauthResource())) };
+    app.all('/mcp', ...createMcpRoute(service, createMcpVerifier(service, verifier), config, discovery));
+  } else {
+    app.all('/mcp', ...createMcpRoute(service, verifier, config));
+  }
   // On the same listener as `/mcp`, never behind the panel's gate: a developer's script reaches it from the network.
   app.use('/api/documents', createDocumentsRouter(service, verifier, config));
   // The pages for whoever has a password and may not reach the panel (U-D6); only with the accounts in the database.

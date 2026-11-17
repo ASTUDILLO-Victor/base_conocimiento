@@ -1,4 +1,4 @@
-import express, { type Request, type RequestHandler, type Response, Router } from 'express';
+import express, { type Request, Router } from 'express';
 import { DatabaseError } from '../../access/db.ts';
 import { PASSWORD_MIN_LENGTH } from '../../access/passwords.ts';
 import type { KbConfig } from '../../config.ts';
@@ -7,7 +7,7 @@ import { KbError } from '../../service/errors.ts';
 import type { KnowledgeService } from '../../service/knowledge-service.ts';
 import { reportDatabaseFailure } from '../errors.ts';
 import { rateLimit } from '../middleware.ts';
-import { escapeHtml, PAGE_CSP, page, problem } from './pages.ts';
+import { escapeHtml, pageHeaders, problem, sendPage } from './pages.ts';
 
 /** Requests per minute and address to these pages: a person types a password, a script guesses. */
 const PAGE_REQUESTS_PER_MINUTE = 20;
@@ -15,19 +15,7 @@ const PAGE_REQUESTS_PER_MINUTE = 20;
 const FORM_LIMIT = '8kb';
 const TITLE = 'Elegir una contraseña nueva';
 
-/**
- * `same-origin`, not the server's usual `no-referrer`: with it a browser sends `Origin: null` with the
- * form, and the server refuses it as it refuses any other site. The page loads nothing from elsewhere,
- * so the address with the code goes, as `Referer`, only to this same server.
- */
-const pageHeaders: RequestHandler = (_req, res, next) => {
-  res.set({ 'Content-Security-Policy': PAGE_CSP, 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
-  next();
-};
-
-function send(res: Response, status: number, title: string, body: string): void {
-  res.status(status).type('html').send(page(title, body));
-}
+const send = sendPage;
 
 /** The form, with the code of the link kept in it and, after a refused attempt, why. */
 function form(code: string, minLength: number, refusal?: string): string {
@@ -62,7 +50,7 @@ export function createAccountRouter(service: KnowledgeService, config: KbConfig)
   const minLength = config.auth.passwordMinLength ?? PASSWORD_MIN_LENGTH;
   const limited = rateLimit(PAGE_REQUESTS_PER_MINUTE, address);
 
-  router.get(RESET_PATH, limited, pageHeaders, (req, res) => {
+  router.get(RESET_PATH, limited, pageHeaders(), (req, res) => {
     const code = typeof req.query['codigo'] === 'string' ? req.query['codigo'] : '';
     if (!code) {
       send(res, 400, TITLE, problem('Falta el código del enlace: abra el enlace completo que le dio el administrador.'));
@@ -71,7 +59,7 @@ export function createAccountRouter(service: KnowledgeService, config: KbConfig)
     send(res, 200, TITLE, form(code, minLength));
   });
 
-  router.post(RESET_PATH, limited, pageHeaders, express.urlencoded({ extended: false, limit: FORM_LIMIT }), async (req, res) => {
+  router.post(RESET_PATH, limited, pageHeaders(), express.urlencoded({ extended: false, limit: FORM_LIMIT }), async (req, res) => {
     const code = fieldOf(req, 'codigo');
     const password = fieldOf(req, 'nueva');
     if (password !== fieldOf(req, 'repetida')) {

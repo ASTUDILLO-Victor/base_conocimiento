@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { RequestHandler, Response } from 'express';
 
 /**
  * The pages the server writes itself, for whoever reaches it without the panel (ADR-023, U-D6): setting
@@ -21,16 +22,41 @@ const STYLE = [
   'button{width:100%;padding:.625rem 1rem;border:0;border-radius:10px;background:var(--accent);color:var(--accent-text);font:inherit;font-weight:600;cursor:pointer}',
   '.hint{margin:-.75rem 0 1rem;color:var(--muted);font-size:.8125rem;line-height:1.125rem}',
   '.error{padding:.75rem;border-radius:10px;background:var(--danger-soft);color:var(--danger)}',
+  'button.secondary{margin-top:.5rem;background:transparent;color:var(--accent);border:1px solid var(--border)}',
 ].join('');
 
-/** What these pages may use: their own style and nothing else; forms only to this server; never inside a frame. */
-export const PAGE_CSP = [
-  "default-src 'none'",
-  `style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'`,
-  "base-uri 'none'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ');
+/**
+ * What these pages may use: their own style and nothing else; forms only to this server, and to
+ * `formTargets` when the server answers a form by sending the browser there (browsers check the
+ * redirect too); never inside a frame.
+ */
+export function pageCsp(formTargets: readonly string[] = []): string {
+  return [
+    "default-src 'none'",
+    `style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'`,
+    "base-uri 'none'",
+    `form-action ${["'self'", ...formTargets].join(' ')}`,
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+export const PAGE_CSP = pageCsp();
+
+/**
+ * The headers of these pages. `same-origin`, not the server's usual `no-referrer`: with it a browser
+ * sends `Origin: null` with a form, and the server refuses it as it refuses any other site. The pages
+ * load nothing from elsewhere, so their address goes, as `Referer`, only to this same server.
+ */
+export function pageHeaders(csp = PAGE_CSP): RequestHandler {
+  return (_req, res, next) => {
+    res.set({ 'Content-Security-Policy': csp, 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
+    next();
+  };
+}
+
+export function sendPage(res: Response, status: number, title: string, body: string): void {
+  res.status(status).type('html').send(page(title, body));
+}
 
 /** Text made safe for HTML, in an element or in an attribute between double quotes. */
 export function escapeHtml(text: string): string {

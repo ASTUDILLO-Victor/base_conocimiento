@@ -68,13 +68,37 @@ export function createPanelVerifier(service: KnowledgeService, users: UserStore)
 }
 
 /**
+ * The MCP endpoint's verifier with OAuth (ADR-023): an access token Claude Code got by signing in
+ * (`kba_`), only if it was issued for this endpoint (RFC 8707); any other token, as `personal` takes it.
+ * An access token never opens the documents API or the panel: those keep their own verifiers.
+ */
+export function createMcpVerifier(service: KnowledgeService, personal: OAuthTokenVerifier): OAuthTokenVerifier {
+  return {
+    async verifyAccessToken(token) {
+      if (!token.startsWith('kba_')) return personal.verifyAccessToken(token);
+      const grant = await service.oauthGrant(token);
+      if (!grant) throw new OAuthError(OAuthErrorCode.InvalidToken, 'Token inválido, vencido o revocado');
+      if (grant.recurso !== service.oauthResource()) throw new OAuthError(OAuthErrorCode.InvalidToken, 'El token se emitió para otra dirección del servidor');
+      return {
+        token,
+        clientId: grant.usuario.user,
+        scopes: [],
+        expiresAt: Math.floor(Date.parse(grant.vence) / 1000),
+        resource: new URL(grant.recurso),
+        extra: { user: grant.usuario },
+      };
+    },
+  };
+}
+
+/**
  * The token check of every route that takes one: `requireBearerAuth` of the SDK, with its same 401 and
  * 403, except for what it would turn into a bare 500 nobody hears of. A database that fails while
  * checking the token answers 503 and tells the console why (ADR-023); any other failure is told to the
- * console before its 500.
+ * console before its 500. With `resourceMetadataUrl`, the 401 says where to find how to sign in (RFC 9728).
  */
-export function requireToken(verifier: OAuthTokenVerifier): RequestHandler {
-  const options = { verifier };
+export function requireToken(verifier: OAuthTokenVerifier, discovery: { resourceMetadataUrl?: string } = {}): RequestHandler {
+  const options = { verifier, ...discovery };
   return async (req, res, next) => {
     try {
       req.auth = await verifyBearerToken(req.headers.authorization, options);
@@ -84,7 +108,7 @@ export function requireToken(verifier: OAuthTokenVerifier): RequestHandler {
         return;
       }
       if (!(error instanceof OAuthError)) console.error('[kb] error al verificar el token:', error);
-      const response = bearerAuthChallengeResponse(error);
+      const response = bearerAuthChallengeResponse(error, discovery);
       const challenge = response.headers.get('WWW-Authenticate');
       if (challenge !== null) res.set('WWW-Authenticate', challenge);
       const body = error instanceof OAuthError ? error : new OAuthError(OAuthErrorCode.ServerError, 'Internal Server Error');
