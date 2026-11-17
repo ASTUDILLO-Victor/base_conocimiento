@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { ADDRESS_LIMIT, accountLock, addressLimited, attemptedName, type Lock } from '../access/attempts.ts';
+import { ADDRESS_LIMIT, type AttemptChannel, accountLock, addressLimited, attemptedName, type Lock } from '../access/attempts.ts';
 import { SecretBox } from '../access/crypto-box.ts';
-import type { SessionScope, StoredFactor } from '../access/mysql-accounts.ts';
+import type { SessionScope, StoredFactor, StoredPassword } from '../access/mysql-accounts.ts';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PasswordBusyError, type PasswordHash, passwordProblem, temporaryPassword } from '../access/passwords.ts';
 import { type Actor, hasRole, type Role } from '../access/roles.ts';
 import { base32Encode, matchingStep, otpauthUri, TOTP } from '../access/totp.ts';
@@ -152,7 +152,7 @@ function grouped(key: string): string {
   return key.replace(/(.{4})(?=.)/g, '$1 ');
 }
 
-function accountsOf(ctx: ServiceContext): AccountPort {
+export function accountsOf(ctx: ServiceContext): AccountPort {
   if (!ctx.deps.accounts) {
     throw new KbError('NOT_CONFIGURED', 'Las contraseñas existen solo con las cuentas en la base de datos ("auth.database" en la configuración)');
   }
@@ -205,7 +205,7 @@ function lockError(lock: Lock, at: Date): KbError {
   });
 }
 
-function activeUser(ctx: ServiceContext, user: string): PublicUser | undefined {
+export function activeUser(ctx: ServiceContext, user: string): PublicUser | undefined {
   return ctx.deps.users.list().find((record) => record.user === user && record.active);
 }
 
@@ -241,7 +241,7 @@ async function addressLockError(accounts: AccountPort, address: string, at: Date
  * The audit line of an attempt made without a session (signing in, using a link), and the refusal that
  * writes it before it goes up. The line names the account only when it exists.
  */
-function attemptAudit(
+export function attemptAudit(
   ctx: ServiceContext,
   attempt: { client: string; requestId: string; tool: string; known: PublicUser | undefined; address: string; at: Date },
 ) {
@@ -299,42 +299,64 @@ export async function signIn(ctx: ServiceContext, input: SignInInput): Promise<S
     ctx.inflight.enter();
     try {
       await ctx.deps.users.refresh();
-      const name = attemptedName(input.user);
-      const known = activeUser(ctx, name);
+      const known = activeUser(ctx, attemptedName(input.user));
       const { audit, refuse } = attemptAudit(ctx, { client, requestId: request.requestId, tool: 'iniciar_sesion', known, address: input.address, at });
-
-      const waiting = await addressLockError(accounts, input.address, at);
-      if (waiting) await refuse(waiting);
-      const lock = accountLock(await accounts.failuresOf(name), at);
-      if (lock) await refuse(lockError(lock, at));
-
-      const stored = input.password.length <= PASSWORD_MAX_LENGTH * 4 ? await accounts.password(name) : undefined;
-      const matches = await checking(() => ctx.passwords.verify(input.password, stored));
-      if (!matches || !stored || !known) {
-        await accounts.recordAttempt({ user: input.user, address: input.address, channel: 'panel', factor: 'contrasena', success: false }, at);
-        await refuse(new KbError('INVALID_CREDENTIALS', 'Usuario o contraseña incorrectos'));
-      }
-      const factor = await accounts.secondFactor(name);
-      if (factor?.confirmed) {
-        if (!input.code?.trim()) {
-          await refuse(
-            new KbError('TOTP_REQUIRED', 'Escriba el código de su aplicación de autenticación, o uno de sus códigos de respaldo', { factor: 'totp' }),
-          );
-        }
-        if (!(await secondFactorMatches(ctx, accounts, name, factor, input.code!, at))) {
-          await accounts.recordAttempt({ user: name, address: input.address, channel: 'panel', factor: 'totp', success: false }, at);
-          await refuse(new KbError('INVALID_CREDENTIALS', 'El código no es correcto o ya se usó', { factor: 'totp' }));
-        }
-      }
-      await accounts.recordAttempt({ user: name, address: input.address, channel: 'panel', factor: 'contrasena', success: true }, at);
-      if (ctx.passwords.needsRehash(stored!)) await accounts.rehashPassword(name, await checking(() => ctx.passwords.hash(input.password)));
-      const session = await openSession(accounts, known!, await scopeFor(accounts, known!, stored!.mustChange), input.address, at);
+      const { usuario, stored } = await checkCredentials(ctx, accounts, { input, known, channel: 'panel', at, refuse });
+      const session = await openSession(accounts, usuario, await scopeFor(accounts, usuario, stored.mustChange), input.address, at);
       await audit('ok');
       return session;
     } finally {
       ctx.inflight.leave();
     }
   });
+}
+
+/**
+ * The checks of signing in, on any channel: a name or an address that failed too often is refused before
+ * any password is checked; a wrong password, a missing account or one without a password answer the same;
+ * with a second factor, the code too. Every failure is recorded where the lock is derived from, and goes
+ * up through `refuse`, which audits it. `known` is the active user of the name typed, if any.
+ */
+export async function checkCredentials(
+  ctx: ServiceContext,
+  accounts: AccountPort,
+  check: { input: SignInInput; known: PublicUser | undefined; channel: AttemptChannel; at: Date; refuse: (error: KbError) => Promise<never> },
+): Promise<{ usuario: PublicUser; stored: StoredPassword }> {
+  const { input, known, channel, at, refuse } = check;
+  const name = attemptedName(input.user);
+  const waiting = await addressLockError(accounts, input.address, at);
+  if (waiting) await refuse(waiting);
+  const lock = accountLock(await accounts.failuresOf(name), at);
+  if (lock) await refuse(lockError(lock, at));
+
+  const stored = input.password.length <= PASSWORD_MAX_LENGTH * 4 ? await accounts.password(name) : undefined;
+  const matches = await checking(() => ctx.passwords.verify(input.password, stored));
+  if (!matches || !stored || !known) {
+    await accounts.recordAttempt({ user: input.user, address: input.address, channel, factor: 'contrasena', success: false }, at);
+    return refuse(new KbError('INVALID_CREDENTIALS', 'Usuario o contraseña incorrectos'));
+  }
+  const factor = await accounts.secondFactor(name);
+  if (factor?.confirmed) {
+    if (!input.code?.trim()) {
+      await refuse(new KbError('TOTP_REQUIRED', 'Escriba el código de su aplicación de autenticación, o uno de sus códigos de respaldo', { factor: 'totp' }));
+    }
+    if (!(await secondFactorMatches(ctx, accounts, name, factor, input.code!, at))) {
+      await accounts.recordAttempt({ user: name, address: input.address, channel, factor: 'totp', success: false }, at);
+      await refuse(new KbError('INVALID_CREDENTIALS', 'El código no es correcto o ya se usó', { factor: 'totp' }));
+    }
+  }
+  await accounts.recordAttempt({ user: name, address: input.address, channel, factor: 'contrasena', success: true }, at);
+  if (ctx.passwords.needsRehash(stored)) await accounts.rehashPassword(name, await checking(() => ctx.passwords.hash(input.password)));
+  return { usuario: known, stored };
+}
+
+/**
+ * Closes every session of the user: the panel's and, with OAuth, Claude Code's, which has to sign in
+ * again. What a new password, a used link or a lost phone call for (ADR-023).
+ */
+async function closeSessions(ctx: ServiceContext, accounts: AccountPort, user: string, at: Date): Promise<void> {
+  await accounts.revokeSessions(user, at);
+  await ctx.deps.oauth?.revokeUserTokens(user, at);
 }
 
 /** The user and scope of an open panel session; undefined for any other token or one that is closed. */
@@ -378,7 +400,7 @@ export function changePassword(ctx: ServiceContext, actor: Actor, change: Passwo
     if (await usedBefore(ctx, accounts, actor.user, change.nueva, stored)) invalidField('nueva', REUSED_PASSWORD);
     await accounts.setPassword(actor.user, await checking(() => ctx.passwords.hash(change.nueva)), false, at);
     await accounts.recordAttempt({ user: actor.user, address: change.address, channel: 'cuenta', factor: 'contrasena', success: true }, at);
-    await accounts.revokeSessions(actor.user, at);
+    await closeSessions(ctx, accounts, actor.user, at);
     await ctx.deps.users.refresh();
     const usuario = activeUser(ctx, actor.user);
     if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${actor.user}`);
@@ -401,7 +423,7 @@ export function setTemporaryPassword(ctx: ServiceContext, actor: Actor, user: st
     if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
     const password = temporaryPassword();
     await accounts.setPassword(user, await checking(() => ctx.passwords.hash(password)), true, at);
-    await accounts.revokeSessions(user, at);
+    await closeSessions(ctx, accounts, user, at);
     await accounts.unlock(user, address, at);
     return { value: { usuario, contrasena: password }, ids: [`USR-${user}`] };
   });
@@ -512,7 +534,7 @@ export async function redeemReset(ctx: ServiceContext, input: ResetInput): Promi
       // Spent now, not when it was read: two requests with the same link cannot both set a password.
       if (!(await accounts.useReset(hash, at))) await refuse(new KbError('INVALID_CREDENTIALS', INVALID_LINK));
       await accounts.setPassword(known.user, password, false, at);
-      await accounts.revokeSessions(known.user, at);
+      await closeSessions(ctx, accounts, known.user, at);
       const removed = stored.withSecondFactor && (await accounts.removeSecondFactor(known.user));
       await accounts.unlock(known.user, input.address, at);
       await audit('ok');
@@ -637,7 +659,7 @@ export function removeSecondFactor(ctx: ServiceContext, actor: Actor, user: stri
       }
     }
     await accounts.removeSecondFactor(user);
-    if (!owner) await accounts.revokeSessions(user, at);
+    if (!owner) await closeSessions(ctx, accounts, user, at);
     return { value: { usuario: user, quitado: true }, ids: [`USR-${user}`] };
   });
 }

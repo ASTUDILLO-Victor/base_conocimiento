@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { DatabaseConfig, KbConfig } from '../config.ts';
 import { DATABASE_PASSWORD_VARIABLE, type Database, openDatabase } from './db.ts';
 import { MysqlAccounts } from './mysql-accounts.ts';
+import { MysqlOAuth } from './mysql-oauth.ts';
 import { MysqlUserBackend } from './mysql-users.ts';
 import { checkSchema } from './schema.ts';
 import { FileUserBackend, readRecords, type UserRecord, UserStore, UserStoreError } from './users.ts';
@@ -50,16 +51,21 @@ export async function openUserStore(config: KbConfig, env: NodeJS.ProcessEnv = p
     await users.close();
     throw error;
   }
-  ACCOUNTS.set(users, new MysqlAccounts(db));
+  ACCOUNTS.set(users, { accounts: new MysqlAccounts(db), oauth: new MysqlOAuth(db) });
   return users;
 }
 
-/** The passwords and panel sessions of each store opened on the database, over its same connection. */
-const ACCOUNTS = new WeakMap<UserStore, MysqlAccounts>();
+/** The passwords, panel sessions and OAuth of each store opened on the database, over its same connection. */
+const ACCOUNTS = new WeakMap<UserStore, { accounts: MysqlAccounts; oauth: MysqlOAuth }>();
 
 /** The passwords and panel sessions next to the users of `users`; none when they live in `usuarios.json`. */
 export function accountsOf(users: UserStore): MysqlAccounts | undefined {
-  return ACCOUNTS.get(users);
+  return ACCOUNTS.get(users)?.accounts;
+}
+
+/** The OAuth clients and tokens next to the users of `users`; none when they live in `usuarios.json`. */
+export function oauthOf(users: UserStore): MysqlOAuth | undefined {
+  return ACCOUNTS.get(users)?.oauth;
 }
 
 /**

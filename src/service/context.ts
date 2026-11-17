@@ -13,7 +13,7 @@ import { relativePathIssues } from '../vault/paths.ts';
 import { toEntry, type LoadProblem } from '../vault/repository.ts';
 import { KbError, type Suggestion } from './errors.ts';
 import { PasswordHasher } from '../access/passwords.ts';
-import type { AccountPort, AuditPort, GitPort, IndexPort, UserPort, VaultPort } from './ports.ts';
+import type { AccountPort, AuditPort, GitPort, IndexPort, OAuthPort, UserPort, VaultPort } from './ports.ts';
 import { RejectedTokens } from './rejected-tokens.ts';
 import { currentRequestId } from './request-context.ts';
 
@@ -26,6 +26,8 @@ export interface ServiceDeps {
   users: UserPort;
   /** Passwords and panel sessions; absent with `usuarios.json`. */
   accounts?: AccountPort;
+  /** OAuth clients and tokens, next to the accounts; absent with `usuarios.json`. */
+  oauth?: OAuthPort;
   /** Checks passwords; a test passes cheaper parameters. */
   passwords?: PasswordHasher;
   now?: () => Date;

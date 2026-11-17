@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { AuditLog } from '../access/audit.ts';
 import { retryWhileUnavailable } from '../access/db.ts';
 import { isRole, type Actor } from '../access/roles.ts';
-import { accountsOf, migrateUsers, openUserStore } from '../access/open-users.ts';
+import { accountsOf, migrateUsers, oauthOf, openUserStore } from '../access/open-users.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
 import { PASSPHRASE_VARIABLE, passphraseFromEnvironment } from '../backup/cifrado.ts';
 import { createBackup } from '../backup/respaldo.ts';
@@ -96,6 +96,7 @@ async function openService(config: KbConfig, users?: UserStore, options: { sync?
     audit,
     users: store,
     accounts: accountsOf(store),
+    oauth: oauthOf(store),
   });
   const { entries, problems, vaultProblem, temporariesRemoved } = await service.start(options);
   console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);

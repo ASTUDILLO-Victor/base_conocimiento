@@ -1,6 +1,7 @@
 import type { Actor } from '../access/roles.ts';
 import type { NewUser, UserPatch } from '../access/users.ts';
 import * as accounts from './accounts.ts';
+import * as oauth from './oauth.ts';
 import * as auditTrail from './audit-trail.ts';
 import { createContext, now, type ServiceContext, type ServiceDeps } from './context.ts';
 import * as documents from './documents.ts';
@@ -296,5 +297,56 @@ export class KnowledgeService {
 
   removeSecondFactor(actor: Actor, user: string, input: { contrasena?: string; codigo?: string; address: string }) {
     return accounts.removeSecondFactor(this.ctx, actor, user, input);
+  }
+
+  // ---------------------------------------------------------------- OAuth for Claude Code (ADR-023)
+
+  /** Claude Code can sign in with OAuth: accounts in the database and a `publicUrl`. */
+  oauthEnabled(): boolean {
+    return oauth.oauthEnabled(this.ctx);
+  }
+
+  oauthIssuer() {
+    return oauth.issuerOf(this.ctx);
+  }
+
+  oauthResource() {
+    return oauth.resourceOf(this.ctx);
+  }
+
+  registerOAuthClient(metadata: unknown, address: string) {
+    return oauth.registerClient(this.ctx, metadata, address);
+  }
+
+  startAuthorization(params: oauth.AuthorizationParams) {
+    return oauth.startAuthorization(this.ctx, params);
+  }
+
+  pendingAuthorization(solicitud: string) {
+    return oauth.pendingAuthorization(this.ctx, solicitud);
+  }
+
+  authorize(input: oauth.AuthorizeInput) {
+    return oauth.authorize(this.ctx, input);
+  }
+
+  denyAuthorization(solicitud: string) {
+    return oauth.denyAuthorization(this.ctx, solicitud);
+  }
+
+  exchangeCode(input: oauth.CodeExchange) {
+    return oauth.exchangeCode(this.ctx, input);
+  }
+
+  refreshTokens(input: oauth.RefreshInput) {
+    return oauth.refreshTokens(this.ctx, input);
+  }
+
+  revokeOAuthToken(input: { token: string; address: string }) {
+    return oauth.revokeOAuthToken(this.ctx, input);
+  }
+
+  oauthGrant(token: string) {
+    return oauth.oauthGrant(this.ctx, token);
   }
 }

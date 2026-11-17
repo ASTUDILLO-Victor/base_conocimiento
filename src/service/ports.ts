@@ -1,5 +1,6 @@
 import type { AuditLog } from '../access/audit.ts';
 import type { MysqlAccounts } from '../access/mysql-accounts.ts';
+import type { MysqlOAuth } from '../access/mysql-oauth.ts';
 import type { UserStore } from '../access/users.ts';
 import type { LocalGit } from '../vault/git.ts';
 import type { VaultRepository } from '../vault/repository.ts';
@@ -78,6 +79,31 @@ export type AccountPort = Pick<
   | 'useBackupCode'
   | 'backupCodesLeft'
   | 'removeSecondFactor'
+>;
+
+/**
+ * The clients, requests and tokens of OAuth, with which Claude Code signs in (ADR-023): only with the
+ * accounts in the database.
+ */
+export type OAuthPort = Pick<
+  MysqlOAuth,
+  | 'createClient'
+  | 'client'
+  | 'clients'
+  | 'dynamicClients'
+  | 'removeClient'
+  | 'pruneClients'
+  | 'createAuthorization'
+  | 'pendingAuthorization'
+  | 'grantAuthorization'
+  | 'denyAuthorization'
+  | 'spendCode'
+  | 'issueTokens'
+  | 'accessGrant'
+  | 'rotateRefresh'
+  | 'revokeToken'
+  | 'revokeAuthorization'
+  | 'revokeUserTokens'
 >;
 
 /** Users and token hashes kept outside the vault: what the user use cases read and change. */
