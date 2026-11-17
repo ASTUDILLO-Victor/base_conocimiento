@@ -39,6 +39,7 @@ const TYPE_LABELS = {
   documento: 'Documento',
   usuario: 'Usuario',
   propuesta: 'Propuesta',
+  tabla: 'Tabla de la base de datos',
 };
 
 /** @param {string} type */
@@ -141,8 +142,16 @@ const LOCKED = new Set([
   'titulo_generado',
 ]);
 
-/** Fields another page owns: a document's file, a project's or module's code (it is part of the ID). */
-const OWNED = { documento: ['archivo', 'formato', 'version', 'sha256', 'tamano_bytes'], modulo: ['codigo_modulo'], proyecto: ['codigo'] };
+/**
+ * Fields another page or command owns: a document's file, a project's or module's code (it is part of the ID), and what
+ * `kb bd importar` writes in a table of the database (the next import would overwrite it).
+ */
+const OWNED = {
+  documento: ['archivo', 'formato', 'version', 'sha256', 'tamano_bytes'],
+  modulo: ['codigo_modulo'],
+  proyecto: ['codigo'],
+  tabla: ['nombre', 'esquema', 'clase', 'motor', 'prefijo', 'comentario', 'columnas', 'claves_primarias', 'claves_foraneas', 'generado_en'],
+};
 
 /** Notes the panel does not edit here, and why: users have their page, proposals are reviewed and the project index is generated. */
 const NOT_EDITED = {

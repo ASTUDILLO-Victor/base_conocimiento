@@ -1,4 +1,5 @@
 import { slugify } from './ids.ts';
+import { TABLES_WITHOUT_GROUP } from './tables.ts';
 import { RECORD_TYPES, type Entry, type EntryType } from './types.ts';
 
 /**
@@ -11,9 +12,11 @@ export interface FolderInput {
   projectSlug?: string;
   moduleFolder?: string;
   user?: string;
+  /** The folder of a table of the database, from `tableGroup` (`tables.ts`). */
+  tableGroup?: string;
 }
 
-export function folderFor({ type, projectSlug, moduleFolder, user }: FolderInput): string {
+export function folderFor({ type, projectSlug, moduleFolder, user, tableGroup }: FolderInput): string {
   if (type === 'usuario') return `_Usuarios/${user}`;
   if (type === 'propuesta') return '_Propuestas';
   const project = `Proyectos/${projectSlug}`;
@@ -40,6 +43,9 @@ export function folderFor({ type, projectSlug, moduleFolder, user }: FolderInput
     case 'documento':
       // A module's documents live with the module; the rest, with the project.
       return moduleFolder ? `${project}/Modulos/${moduleFolder}/doc` : `${project}/doc`;
+    case 'tabla':
+      // Hundreds of tables in one folder would be unreadable in Obsidian: one folder per prefix.
+      return `${project}/BaseDatos/${tableGroup ?? TABLES_WITHOUT_GROUP}`;
   }
 }
 

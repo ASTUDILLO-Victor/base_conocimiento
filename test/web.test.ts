@@ -785,8 +785,9 @@ test('los valores de cada campo con lista cerrada son los del esquema, y el pane
   const { FIELD_OPTIONS } = await webModule<EntriesModule>('core/entries.js');
   const schema = JSON.parse(await readFile(fileURLToPath(new URL('../policy/frontmatter.schema.json', import.meta.url)), 'utf8')) as Record<string, unknown>;
   const enums = schemaEnums(schema);
-  // These the server sets or another page manages: the type, the origin, a proposal's state, kind and proposed origin, a user's role.
-  const managed = new Set(['tipo', 'origen', 'estado_propuesta', 'tipo_cambio', 'origen_propuesto', 'rol']);
+  // These the server sets or another page or command manages: the type, the origin, a proposal's state, kind and proposed
+  // origin, a user's role, and whether a table of the database is a table or a view (kb bd importar).
+  const managed = new Set(['tipo', 'origen', 'estado_propuesta', 'tipo_cambio', 'origen_propuesto', 'rol', 'clase']);
   assert.deepEqual(Object.keys(FIELD_OPTIONS).sort(), [...enums.keys()].filter((name) => !managed.has(name)).sort());
   for (const [name, values] of Object.entries(FIELD_OPTIONS)) assert.deepEqual(values, enums.get(name), name);
 });

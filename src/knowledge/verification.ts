@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { ParsedNote } from './note.ts';
-import type { Frontmatter } from './types.ts';
+import { VERIFIABLE_TYPES, type EntryType, type Frontmatter } from './types.ts';
 
 /**
  * The fields that say what an entry claims: the title, how far a change or a decision got, the
@@ -15,8 +15,12 @@ export function needsReverification(before: ParsedNote, after: ParsedNote): bool
   return REVERIFY_FIELDS.some((field) => !isDeepStrictEqual(before.frontmatter[field], after.frontmatter[field]));
 }
 
-/** Sends the entry back to the verification queue: `pendiente`, without who verified it or when. */
+/**
+ * Sends the entry back to the verification queue: `pendiente`, without who verified it or when. A type outside
+ * the queue keeps what it has: a table of the database is `no-verificable` by nature (ADR-024), not by a verdict.
+ */
 export function resetVerification(frontmatter: Frontmatter): Frontmatter {
+  if (!VERIFIABLE_TYPES.includes(frontmatter['tipo'] as EntryType)) return frontmatter;
   frontmatter['verificacion'] = 'pendiente';
   delete frontmatter['verificado_por'];
   delete frontmatter['fecha_verificacion'];

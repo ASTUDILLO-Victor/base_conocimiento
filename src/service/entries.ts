@@ -2,8 +2,9 @@ import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
 import { EVIDENCE_FIELDS, EVIDENCED_TYPES, isChangeOfMind, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
 import { codeSlug, MODULE_CODE, PROJECT_CODE, projectCodeFromId, recordId, slugify } from '../knowledge/ids.ts';
-import { appendToSection, getSection, linkTarget, listSections, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
+import { appendToSection, getSection, linkTarget, listSections, normalizeTitle, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
+import { TABLE_GENERATED_FIELDS, TABLE_GENERATED_SECTIONS } from '../knowledge/tables.ts';
 import { stripAccents } from '../knowledge/text.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { needsReverification, resetVerification } from '../knowledge/verification.ts';
@@ -623,10 +624,28 @@ function settleStateChange(ctx: ServiceContext, previous: Frontmatter, next: Fro
   else if (before === 'resuelto') delete next['fecha_resolucion'];
 }
 
+/** In a `tabla` note, what `kb bd importar` writes: the next import would overwrite any other edit (ADR-024). */
+function assertNotGenerated(note: ParsedNote, operation: UpdateOperation): void {
+  if (note.frontmatter['tipo'] !== 'tabla') return;
+  let part: string | undefined;
+  if (operation.op === 'set_field' && TABLE_GENERATED_FIELDS.has(operation.campo)) part = operation.campo;
+  if (operation.op === 'replace_section' || operation.op === 'append_section') {
+    const wanted = normalizeTitle(operation.seccion);
+    if (TABLE_GENERATED_SECTIONS.some((title) => normalizeTitle(title) === wanted)) part = operation.seccion;
+  }
+  if (part !== undefined) {
+    throw new KbError(
+      'INVALID_ARGUMENT',
+      `"${part}" lo escribe la importación del mapa de la base de datos (kb bd importar); lo propio va en Descripción o Notas`,
+    );
+  }
+}
+
 function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, operations: UpdateOperation[]): ParsedNote {
   const frontmatter: Frontmatter = structuredClone(note.frontmatter);
   let body = note.body;
   for (const operation of operations) {
+    assertNotGenerated(note, operation);
     switch (operation.op) {
       case 'set_field': {
         const { campo, valor } = operation;

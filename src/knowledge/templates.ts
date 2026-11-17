@@ -15,6 +15,7 @@ export const SECTIONS: Record<EntryType, readonly string[]> = {
   documento: ['Resumen', 'Notas de versión'],
   usuario: [],
   propuesta: ['Motivo', 'Cambio propuesto', 'Resolución'],
+  tabla: ['Descripción', 'Columnas', 'Índices', 'Relaciones', 'Notas'],
 };
 
 /** Builds a body with the type's sections in order; unknown provided sections are appended. */

@@ -10,7 +10,7 @@ export const USER_NAME = /^[a-z0-9][a-z0-9._-]{0,38}[a-z0-9]$/;
 
 const RECORD_ID = /^(FIX|FUN|ONV|DEC|CON|DOC|PRP)-[A-Z0-9]{2,8}-\d{8}-[0-9A-Z]{4}$/;
 const ENTITY_ID =
-  /^(?:(?:PRY|IDX)-[A-Z0-9]{2,8}|MOD-[A-Z0-9]{2,8}-[A-Z0-9]{2,8}|OPC-[A-Z0-9]{2,8}-[A-Z0-9]{2,8}-[A-Z0-9-]{2,40}|ARQ-[A-Z0-9]{2,8}-[A-Z0-9-]{2,40}|USR-[a-z0-9._-]{2,40})$/;
+  /^(?:(?:PRY|IDX)-[A-Z0-9]{2,8}|MOD-[A-Z0-9]{2,8}-[A-Z0-9]{2,8}|OPC-[A-Z0-9]{2,8}-[A-Z0-9]{2,8}-[A-Z0-9-]{2,40}|ARQ-[A-Z0-9]{2,8}-[A-Z0-9-]{2,40}|TBL-[A-Z0-9]{2,8}-[A-Z0-9_]{1,64}|USR-[a-z0-9._-]{2,40})$/;
 
 export function randomSuffix(): string {
   let suffix = '';

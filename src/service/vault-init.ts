@@ -103,6 +103,7 @@ const TYPE_FIELDS: Partial<Record<EntryType, string[]>> = {
     'fecha_creacion: {{date:YYYY-MM-DD}}',
   ],
   documento: ['archivo: doc/', 'formato: pdf', 'version: "1"', 'sha256: ""', 'afecta: []'],
+  tabla: ['nombre: ""', 'esquema: ""', 'clase: tabla', 'columnas: []', 'claves_primarias: []', 'claves_foraneas: []', 'generado_en: {{date:YYYY-MM-DD}}'],
 };
 
 function template(type: EntryType): string {

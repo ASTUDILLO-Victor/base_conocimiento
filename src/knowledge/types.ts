@@ -12,6 +12,7 @@ export const ENTRY_TYPES = [
   'documento',
   'usuario',
   'propuesta',
+  'tabla',
 ] as const;
 
 export type EntryType = (typeof ENTRY_TYPES)[number];
@@ -30,6 +31,7 @@ export const ID_PREFIX: Record<EntryType, string> = {
   documento: 'DOC',
   usuario: 'USR',
   propuesta: 'PRP',
+  tabla: 'TBL',
 };
 
 /** Types identified by prefix-project-date-suffix instead of a semantic name. */
@@ -59,8 +61,12 @@ export type AgentCreatableType = (typeof AGENT_CREATABLE_TYPES)[number];
 
 export const CHANGE_TYPES: ReadonlySet<EntryType> = new Set<EntryType>(['fix', 'funcionalidad', 'opcion-nueva']);
 
-/** The knowledge a reviewer checks. Users, proposals and the generated indexes are born `verificacion: pendiente` too, but nobody verifies them. */
-export const VERIFIABLE_TYPES: readonly EntryType[] = ENTRY_TYPES.filter((type) => type !== 'usuario' && type !== 'propuesta' && type !== 'indice');
+/**
+ * The knowledge a reviewer checks. Users, proposals and the generated indexes are born `verificacion: pendiente` too, but nobody
+ * verifies them; the map of the database is born `no-verificable`: it is read from the database itself (ADR-024).
+ */
+const NOT_VERIFIED: ReadonlySet<EntryType> = new Set<EntryType>(['usuario', 'propuesta', 'indice', 'tabla']);
+export const VERIFIABLE_TYPES: readonly EntryType[] = ENTRY_TYPES.filter((type) => !NOT_VERIFIED.has(type));
 
 /**
  * The states of a change and of a decision; `policy/frontmatter.schema.json` lists the same values.

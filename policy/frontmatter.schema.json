@@ -13,7 +13,7 @@
     "tipo": {
       "enum": [
         "proyecto", "indice", "modulo", "opcion", "arquitectura", "decision",
-        "conocimiento", "fix", "funcionalidad", "opcion-nueva", "documento", "usuario", "propuesta"
+        "conocimiento", "fix", "funcionalidad", "opcion-nueva", "documento", "usuario", "propuesta", "tabla"
       ]
     },
     "titulo": { "type": "string", "minLength": 3, "maxLength": 120 },
@@ -199,6 +199,26 @@
           "solicitante": { "$ref": "#/$defs/autor" },
           "revisado_por": { "$ref": "#/$defs/autor" },
           "fecha_revision": { "$ref": "#/$defs/fecha" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "tipo": { "const": "tabla" } } },
+      "then": {
+        "description": "Una tabla o vista de la base de datos del proyecto (ADR-024): la escribe kb bd importar desde la estructura de una base de desarrollo, sin filas ni valores.",
+        "required": ["nombre", "esquema", "clase", "columnas", "generado_en"],
+        "properties": {
+          "id": { "pattern": "^TBL-[A-Z0-9]{2,8}-[A-Z0-9_]{1,64}$" },
+          "nombre": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "esquema": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "clase": { "enum": ["tabla", "vista"] },
+          "motor": { "type": "string" },
+          "prefijo": { "type": "string" },
+          "comentario": { "type": "string" },
+          "columnas": { "type": "array", "items": { "type": "string" } },
+          "claves_primarias": { "type": "array", "items": { "type": "string" } },
+          "claves_foraneas": { "$ref": "#/$defs/wikilinks" },
+          "generado_en": { "$ref": "#/$defs/fecha" }
         }
       }
     },
