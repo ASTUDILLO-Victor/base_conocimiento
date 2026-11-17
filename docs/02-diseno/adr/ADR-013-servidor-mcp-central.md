@@ -49,4 +49,8 @@ Decisiones del usuario; documentación del SDK v2 (`createMcpHandler`, `requireB
 - **Active Directory u OAuth corporativo**: más integrado, más complejo; candidato para una v2 si se pide SSO.
   _Desde ADR-023 (2026-11-12), las cuentas tienen contraseña y segundo factor en MySQL, y la kb es su
   propio servidor de autorización OAuth 2.1 para Claude Code; el `kb_` queda para cuentas de servicio._
+  _Desde el 2026-11-17 (paso U6), el corte es una fecha: con `auth.personalTokensUntil`, el `kb_` de una
+  persona avisa en cada respuesta las dos semanas previas y deja de servir ese día; el de una cuenta de
+  servicio (`kb usuarios crear --servicio`: un script o la integración continua, hasta contribuidor, sin
+  contraseña) sigue._
 - **Sin autenticación en red interna**: viola §7.1. Descartada.

@@ -11,7 +11,7 @@ import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { createAccountRouter } from './account/router.ts';
 import { createAdminRouter } from './admin/router.ts';
 import { createAdminStatic } from './admin/static.ts';
-import { createMcpVerifier, createPanelVerifier, createTokenVerifier } from './auth.ts';
+import { createMcpVerifier, createPanelVerifier, createTokenVerifier, withPersonalTokenCut } from './auth.ts';
 import { createDocumentsRouter } from './documents/router.ts';
 import { apiErrorHandler, apiNotFound } from './errors.ts';
 import { baseHeaders, errorHandler, markPanelRequest, panelGate } from './middleware.ts';
@@ -80,7 +80,8 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
   if (config.trustProxy !== undefined) app.set('trust proxy', config.trustProxy);
   app.use(baseHeaders);
 
-  const verifier = createTokenVerifier(users);
+  // A personal token is refused from `auth.personalTokensUntil`, on every channel that takes one (ADR-023).
+  const verifier = withPersonalTokenCut(service, createTokenVerifier(users));
   // No token and no vault data: the probe learns whether the server works (503 when it does not) and why, as codes.
   const certificate = readCertificate(config);
   app.get('/healthz', (_req, res) => {

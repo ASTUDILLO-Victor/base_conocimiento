@@ -41,9 +41,11 @@ export interface KbConfig {
   admin: { enabled: boolean; host: string; port: number };
   /**
    * Accounts (ADR-023): without `database`, users and their tokens stay in `usuarios.json` and there are
-   * no passwords. `passwordMinLength`: 12 when absent.
+   * no passwords. `passwordMinLength`: 12 when absent. `personalTokensUntil` (`AAAA-MM-DD`): from that
+   * day, at the server's midnight, the personal tokens of people stop working and they enter with OAuth;
+   * those of service accounts go on. Only with `database` and `publicUrl`.
    */
-  auth: { database?: DatabaseConfig; passwordMinLength?: number };
+  auth: { database?: DatabaseConfig; passwordMinLength?: number; personalTokensUntil?: string };
   /**
    * The address the team reaches the server at, as an origin (`https://kb-murano.viamatica.com:8787`):
    * the base of the links the server hands out, such as the one to set a new password (ADR-023).
@@ -130,6 +132,15 @@ const fileSchema = z.strictObject({
     .strictObject({
       database: z.strictObject({ host: text, port: port.optional(), database: text.optional(), user: text, tls: z.boolean().optional() }).optional(),
       passwordMinLength: z.number().int().min(12).max(64).optional(),
+      personalTokensUntil: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, 'una fecha AAAA-MM-DD')
+        // Zod runs this check even when the pattern failed: a date that does not parse must not throw.
+        .refine((day) => {
+          const time = Date.parse(`${day}T00:00:00Z`);
+          return !Number.isNaN(time) && new Date(time).toISOString().startsWith(day);
+        }, 'una fecha que existe')
+        .optional(),
     })
     .optional(),
   publicUrl: publicUrl.optional(),
@@ -229,6 +240,11 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     envVault !== undefined ? path.resolve(envVault) : settings.vaultDir !== undefined ? path.resolve(resolvedConfigDir, settings.vaultDir) : undefined;
   if (!vaultDir) throw new Error(`Falta "vaultDir" en ${file} (o la variable KB_VAULT)`);
   const { tls, auth, publicUrl: address, ...rest } = settings;
+  if (auth?.personalTokensUntil && !(auth.database && address)) {
+    throw new Error(
+      `"auth.personalTokensUntil" en ${file} corta los tokens personales: exige "auth.database" y "publicUrl", para que el equipo entre con OAuth`,
+    );
+  }
   return {
     ...DEFAULTS,
     ...rest,
@@ -238,6 +254,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     auth: {
       ...(auth?.database ? { database: { ...DATABASE_DEFAULTS, ...auth.database } } : {}),
       ...(auth?.passwordMinLength ? { passwordMinLength: auth.passwordMinLength } : {}),
+      ...(auth?.personalTokensUntil ? { personalTokensUntil: auth.personalTokensUntil } : {}),
     },
     ...(tls ? { tls: { certFile: path.resolve(resolvedConfigDir, tls.certFile), keyFile: path.resolve(resolvedConfigDir, tls.keyFile) } } : {}),
     ...(address ? { publicUrl: new URL(address).origin } : {}),

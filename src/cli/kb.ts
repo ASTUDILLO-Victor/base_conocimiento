@@ -501,6 +501,8 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     }
     if (running.panelUrl) console.error(`[kb] Panel de administración en ${running.panelUrl}`);
     if (service.oauthEnabled()) console.error(`[kb] Claude Code entra con OAuth: claude mcp add --transport http kb ${service.oauthResource()}`);
+    const until = config.auth.personalTokensUntil;
+    if (until) console.error(`[kb] Los tokens personales de las personas sirven hasta el ${until}; los de las cuentas de servicio siguen.`);
     const certificate = certificateWarning(readCertificate(config));
     if (certificate) console.error(`[kb] AVISO: ${certificate}`);
     console.error('[kb] Ctrl+C apaga el servidor en orden: termina la escritura en curso y cierra las conexiones.');

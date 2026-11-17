@@ -189,7 +189,14 @@ las dos, nada de esto existe y todo sigue con los tokens `kb_`.
   --puerto 8080` crea un cliente a mano y muestra el `claude mcp add --client-id … --callback-port 8080 …`
   que el desarrollador corre en su equipo.
 - **Sin navegador no hay OAuth**: `claude -p`, la integración continua y las pruebas de humo siguen con
-  un token `kb_`. Durante la transición, los `kb_` siguen valiendo en todos los canales.
+  un token `kb_`, de una **cuenta de servicio** (`kb usuarios crear <nombre> --servicio`: hasta
+  contribuidor, sin contraseña). Durante la transición, los `kb_` de las personas también valen.
+- **Cortar los tokens de las personas**: `"auth": { "personalTokensUntil": "2026-12-01" }` (con
+  `auth.database` y `publicUrl`). Las dos semanas previas, cada respuesta del MCP a quien todavía entra
+  con su `kb_` personal trae en `aviso_token` desde cuándo deja de servir y cómo pasar a OAuth
+  (`C:\kb-kit\instalar.ps1 -Modo oauth`); desde la medianoche de ese día, en la hora del servidor, ese
+  token recibe un 401 con el mismo texto en `/mcp` y en `/api/documents`. Los de las cuentas de servicio
+  siguen. `kb serve` muestra la fecha al arrancar. Para postergarlo, se cambia la fecha y se reinicia.
 - **Rutas**, en el mismo puerto que `/mcp`: `/.well-known/oauth-protected-resource/mcp`,
   `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/authorize`, `/oauth/token` y
   `/oauth/revoke`. Amenazas y controles: S8 a S12 en [`seguridad.md`](docs/02-diseno/seguridad.md).
@@ -349,7 +356,7 @@ diseño de Viamatica, en tema claro u oscuro según el sistema operativo. Cada p
 | Acreditar a un usuario lo firmado con un nombre que nunca fue usuario (una sola vez, por ejemplo `administrador`) | `node src/cli/kb.ts reparar identidad --de administrador --a <usuario> --config C:\kb\config` |
 | Auditar el vault | `node src/cli/kb.ts validar --config C:\kb\config` (código 1 si hay problemas) |
 | Verificar la auditoría | `node src/cli/kb.ts auditoria verificar --config C:\kb\config` |
-| Probar un despliegue | `$env:KB_URL="https://kb.interno:8787/mcp"; $env:KB_TOKEN="kb_..."; node scripts/prueba-humo.ts ERP` |
+| Probar un despliegue (con el token de la cuenta de servicio `prueba-humo`: el de una persona deja de servir con el corte) | `$env:KB_URL="https://kb.interno:8787/mcp"; $env:KB_TOKEN="kb_..."; node scripts/prueba-humo.ts ERP` |
 | Respaldo (cifrado si existe `KB_RESPALDO_CLAVE`; a diario, por tarea programada; con las cuentas en MySQL, también `KB_DB_PASSWORD`) | `node src/cli/kb.ts respaldo D:\respaldos --conservar 30 --config C:\kb\config` |
 | Restaurar un respaldo en carpetas nuevas y compararlo con su manifiesto (simulacro mensual) | `node src/cli/kb.ts restaurar D:\respaldos\kb-respaldo-20261105-1300 --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config` |
 | Crear un módulo | `node src/cli/kb.ts modulo crear --config C:\kb\config --proyecto ERP --codigo AFI --titulo "Activos Fijos"` |

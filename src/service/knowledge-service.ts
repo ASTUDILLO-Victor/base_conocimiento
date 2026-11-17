@@ -11,6 +11,7 @@ import * as projects from './projects.ts';
 import * as proposals from './proposals.ts';
 import { noteRejectedToken } from './rejected-tokens.ts';
 import * as sync from './sync.ts';
+import * as personalTokens from './personal-tokens.ts';
 import * as uploads from './uploads.ts';
 import * as users from './users.ts';
 
@@ -193,6 +194,16 @@ export class KnowledgeService {
 
   listModules(actor: Actor, input: { project: string }) {
     return projects.listModules(this.ctx, actor, input);
+  }
+
+  /** Why the personal token of `user` no longer works, once `auth.personalTokensUntil` has come (ADR-023). */
+  personalTokenCut(user: { service?: boolean }) {
+    return personalTokens.personalTokenCut(this.ctx, user);
+  }
+
+  /** The notice, in the weeks before that day, for whoever still enters with a personal token. */
+  personalTokenNotice(actor: Actor) {
+    return personalTokens.personalTokenNotice(this.ctx, actor);
   }
 
   /** A ticket of one use for `/kb:doc` to upload a document without a token on the machine (ADR-023). */

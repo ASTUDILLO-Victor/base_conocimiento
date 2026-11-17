@@ -40,6 +40,7 @@ export function createTokenVerifier(users: UserStore): OAuthTokenVerifier {
         created: record.created,
         expires: record.expires,
         active: record.active,
+        ...(record.service ? { service: true as const } : {}),
       };
       return { token, clientId: record.user, scopes: [], expiresAt: Math.floor(Date.parse(record.expires) / 1000), extra: { user } };
     },
@@ -88,6 +89,22 @@ export function createMcpVerifier(service: KnowledgeService, personal: OAuthToke
         resource: new URL(grant.recurso),
         extra: { user: grant.usuario, oauth: true },
       };
+    },
+  };
+}
+
+/**
+ * The personal tokens after `auth.personalTokensUntil` (ADR-023): a person's is refused with the way to
+ * enter now, and its 401 still carries `resource_metadata`, so Claude Code can offer to sign in; a
+ * service account's goes on.
+ */
+export function withPersonalTokenCut(service: KnowledgeService, personal: OAuthTokenVerifier): OAuthTokenVerifier {
+  return {
+    async verifyAccessToken(token) {
+      const info = await personal.verifyAccessToken(token);
+      const cut = service.personalTokenCut((info.extra?.['user'] as PublicUser | undefined) ?? {});
+      if (cut) throw new OAuthError(OAuthErrorCode.InvalidToken, cut);
+      return info;
     },
   };
 }

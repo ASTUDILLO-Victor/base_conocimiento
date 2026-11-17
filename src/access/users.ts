@@ -360,6 +360,7 @@ export class UserStore {
       expires: record.expires,
       client,
       agent,
+      ...(record.service ? { service: true } : {}),
     };
   }
 }

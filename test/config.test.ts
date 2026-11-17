@@ -110,6 +110,22 @@ test('sin auth.database las cuentas siguen en usuarios.json; con ella, el puerto
   await assert.rejects(loadConfig(dir), /auth\.passwordMinLength: debe ser un entero mayor que 11/, 'menos de 12 no se acepta');
   await configWith({ vaultDir: path.join(dir, 'vault'), auth: { passwordMinLength: 65 } });
   await assert.rejects(loadConfig(dir), /auth\.passwordMinLength: debe ser un entero hasta 64/);
+
+  const database = { host: 'bd', user: 'kb_app' };
+  const withOAuth = { vaultDir: path.join(dir, 'vault'), publicUrl: 'https://kb.test:8787' };
+  await configWith({ ...withOAuth, auth: { database, personalTokensUntil: '2026-12-01' } });
+  assert.equal((await loadConfig(dir)).auth.personalTokensUntil, '2026-12-01');
+  for (const [settings, why] of [
+    [{ vaultDir: withOAuth.vaultDir, auth: { database, personalTokensUntil: '2026-12-01' } }, 'sin publicUrl'],
+    [{ ...withOAuth, auth: { personalTokensUntil: '2026-12-01' } }, 'sin la base'],
+  ] as const) {
+    await configWith(settings);
+    await assert.rejects(loadConfig(dir), /"auth\.personalTokensUntil" .* exige "auth\.database" y "publicUrl"/, why);
+  }
+  for (const day of ['2026-02-30', '1/12/2026']) {
+    await configWith({ ...withOAuth, auth: { database, personalTokensUntil: day } });
+    await assert.rejects(loadConfig(dir), /auth\.personalTokensUntil/, day);
+  }
 });
 
 test('una contraseña escrita en el archivo detiene la carga diciendo que va en KB_DB_PASSWORD; sin servidor o usuario, también', async () => {

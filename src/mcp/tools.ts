@@ -57,7 +57,8 @@ function withHint(data: unknown): unknown {
  * many days their token has left (and warns near the end).
  */
 async function execute(service: KnowledgeService, actor: Actor, task: () => Promise<unknown>): Promise<ToolResult> {
-  const caller = { rol: actor.role, ...tokenNotice(actor.expires, service.now()) };
+  // Before the cut of the personal tokens, its notice replaces that of the token's own expiry (ADR-023).
+  const caller = { rol: actor.role, ...tokenNotice(actor.expires, service.now()), ...service.personalTokenNotice(actor) };
   try {
     const data = withHint(await task());
     return toResult({ ok: true, served_commit: service.servedCommit(), ...caller, data });
