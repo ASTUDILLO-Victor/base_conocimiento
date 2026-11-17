@@ -16,6 +16,7 @@ import { PasswordHasher } from '../access/passwords.ts';
 import type { AccountPort, AuditPort, GitPort, IndexPort, OAuthPort, UserPort, VaultPort } from './ports.ts';
 import { RejectedTokens } from './rejected-tokens.ts';
 import { currentRequestId } from './request-context.ts';
+import { UploadTickets } from './upload-tickets.ts';
 
 export interface ServiceDeps {
   config: KbConfig;
@@ -92,6 +93,8 @@ export interface ServiceContext {
   readonly inflight: Inflight;
   readonly rejected: RejectedTokens;
   readonly passwords: PasswordHasher;
+  /** The upload tickets of `/kb:doc`, in memory (ADR-023). */
+  readonly uploads: UploadTickets;
   readonly state: ServiceState;
 }
 
@@ -102,6 +105,7 @@ export function createContext(deps: ServiceDeps): ServiceContext {
     inflight: new Inflight(),
     rejected: new RejectedTokens(),
     passwords: deps.passwords ?? new PasswordHasher(),
+    uploads: new UploadTickets(),
     state: { head: '', problems: [] },
   };
 }

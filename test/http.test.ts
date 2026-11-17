@@ -139,7 +139,7 @@ test('un revisor por MCP no revisa ni verifica (eso lo hace una persona); un adm
   assert.match(verify.error?.pista ?? '', /panel de administración/);
 
   const admin = await connect(await users.create({ user: 'jefa', name: 'Jefa', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 }));
-  assert.equal((await admin.listTools()).tools.length, 12, 'sin review_proposal');
+  assert.equal((await admin.listTools()).tools.length, 13, 'sin review_proposal; con request_upload');
   const restoreSchema = (await admin.listTools()).tools.find((tool) => tool.name === 'restore_version')?.inputSchema as { required?: string[] };
   assert.deepEqual(restoreSchema.required?.sort(), ['id', 'motivo'], 'commit y expected_version son opcionales: una entrada eliminada no tiene versión actual');
   const report = payload(await admin.callTool({ name: 'audit_vault', arguments: {} }));

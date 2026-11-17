@@ -6,7 +6,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { UserStore } from '../src/access/users.ts';
 import { createHttpApp } from '../src/http/app.ts';
-import { createFixture, type Fixture } from './helpers.ts';
+import { actor, createFixture, type Fixture } from './helpers.ts';
 
 /** The documents API (ADR-019) on the MCP endpoint's listener: a developer's script brings their own token. */
 
@@ -143,4 +143,26 @@ test('sin token, con un rol o un proyecto que no alcanzan, con un repositorio aj
 
   const missing = await call('GET', '/api/documents/no/existe');
   assert.deepEqual([missing.status, missing.body.error.code], [404, 'NOT_FOUND']);
+});
+
+test('un ticket de /kb:doc sube un documento una sola vez, a nombre de quien lo pidió, y no sirve para otra cosa', async () => {
+  const { ticket } = await fx.service.requestUpload(actor('dev', 'contribuidor', ['ERP']));
+  const listed = await call('GET', '/api/documents?project=ERP', { token: ticket });
+  assert.deepEqual([listed.status, listed.body.error.code], [403, 'FORBIDDEN'], 'listar no es subir');
+  const mcp = await fetch(`${base}/mcp`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${ticket}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: '{}',
+  });
+  assert.equal(mcp.status, 401, 'ni abre el MCP');
+
+  const query = new URLSearchParams({ project: 'ERP', fileName: 'Plan de pagos.pdf', repositorio: ERP_REPO });
+  const created = await call('POST', `/api/documents?${query}`, { token: ticket, bytes: PDF('pagos') });
+  assert.equal(created.status, 201, `lo de antes no lo gastó: ${JSON.stringify(created.body)}`);
+  const line = (await auditLines()).findLast((record) => record['tool'] === 'registrar_documento')!;
+  assert.deepEqual([line['user'], line['client'], line['ids']], ['dev', 'api', [created.body.data.id]]);
+
+  const again = await call('POST', `/api/documents?${new URLSearchParams({ project: 'ERP', fileName: 'Otro.pdf' })}`, { token: ticket, bytes: PDF('otro') });
+  assert.deepEqual([again.status, again.body.error], [401, 'invalid_token']);
+  assert.match(again.body.error_description, /ya usado: pida otro/);
 });

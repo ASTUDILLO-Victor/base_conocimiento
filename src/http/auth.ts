@@ -5,6 +5,7 @@ import { DatabaseError } from '../access/db.ts';
 import { type Actor, hasRole } from '../access/roles.ts';
 import { UserStore, type PublicUser } from '../access/users.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
+import { isUploadTicket } from '../service/upload-tickets.ts';
 import { sendDatabaseFailure } from './errors.ts';
 import { rejectedTokens } from './middleware.ts';
 
@@ -87,6 +88,22 @@ export function createMcpVerifier(service: KnowledgeService, personal: OAuthToke
         resource: new URL(grant.recurso),
         extra: { user: grant.usuario, oauth: true },
       };
+    },
+  };
+}
+
+/**
+ * The documents API's verifier (ADR-023): an upload ticket of `/kb:doc` (`kbu_`), which this check
+ * spends, for the user that asked for it; any other token, as `personal` takes it.
+ */
+export function createDocumentsVerifier(service: KnowledgeService, personal: OAuthTokenVerifier): OAuthTokenVerifier {
+  return {
+    async verifyAccessToken(token) {
+      if (!isUploadTicket(token)) return personal.verifyAccessToken(token);
+      const spent = await service.uploadTicketUser(token);
+      if (!spent) throw new OAuthError(OAuthErrorCode.InvalidToken, 'Ticket de subida inválido, vencido o ya usado: pida otro');
+      const user = spent.usuario;
+      return { token, clientId: user.user, scopes: [], expiresAt: Math.floor(spent.vence.getTime() / 1000), extra: { user, ticket: true } };
     },
   };
 }

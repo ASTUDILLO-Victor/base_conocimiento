@@ -40,6 +40,7 @@ before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'kb-subir-'));
   await writeFile(path.join(dir, 'Manual de cobranza.pdf'), PDF('cobranza'));
   await writeFile(path.join(dir, 'Manual de cobranza v2.pdf'), PDF('cobranza v2'));
+  await writeFile(path.join(dir, 'Plan de pagos.pdf'), PDF('pagos'));
 });
 
 after(async () => {
@@ -83,7 +84,15 @@ test('arma la solicitud con los metadatos en la query y el token en la cabecera'
   assert.equal(script.moduleId('ERP', 'mod-erp-cxc'), 'MOD-ERP-CXC');
   assert.equal(script.moduleId('ERP', undefined), undefined);
 
-  assert.throws(() => script.buildRequest({ file: 'x.pdf', proyecto: 'ERP' }, { KB_URL: 'http://x' }), /KB_TOKEN/);
+  const ticketed = script.buildRequest({ file: 'x.pdf', proyecto: 'ERP', ticket: 'kbu_abc', servidor: 'https://kb.otro:8787/mcp' }, ENV);
+  assert.equal(new URL(ticketed.url).origin, 'https://kb.otro:8787', 'el servidor de request_upload manda sobre KB_URL');
+  assert.equal(ticketed.headers.Authorization, 'Bearer kbu_abc', 'y el ticket sobre KB_TOKEN');
+  assert.equal(
+    script.buildRequest({ file: 'x.pdf', proyecto: 'ERP', ticket: 'kbu_abc', servidor: 'https://kb.otro:8787' }, {}).method,
+    'POST',
+    'sin variables',
+  );
+  assert.throws(() => script.buildRequest({ file: 'x.pdf', proyecto: 'ERP' }, { KB_URL: 'http://x' }), /--ticket.*KB_TOKEN/);
   assert.throws(() => script.buildRequest({ file: 'x.pdf', proyecto: 'ERP' }, { KB_TOKEN: 'kb_x' }), /KB_URL/);
   assert.throws(() => script.buildRequest({ file: 'x.pdf' }, ENV), /--proyecto/);
   assert.throws(() => script.buildRequest({}, ENV), /archivo/);
@@ -108,7 +117,7 @@ test('describe lo que respondió el servidor, con el código de salida', () => {
   });
   assert.deepEqual(script.describe({ status: 401, body: { error: 'invalid_token', error_description: 'Token inválido, vencido o revocado' }, text: '' }), {
     code: 1,
-    lines: ['invalid_token: Token inválido, vencido o revocado. Revise KB_TOKEN.'],
+    lines: ['invalid_token: Token inválido, vencido o revocado. Pida otro ticket con request_upload, o revise KB_TOKEN.'],
   });
   const duplicate = {
     ok: false,
@@ -174,6 +183,21 @@ test('como proceso, sube un documento real y una versión nueva, y explica un re
       return true;
     },
   );
+  // With OAuth there is no KB_TOKEN nor KB_URL: the agent passes what request_upload answered.
+  const { KB_TOKEN: _token, KB_URL: _url, ...bare } = env;
+  const { ticket } = await fx.service.requestUpload(actor('dev', 'contribuidor', ['ERP']));
+  const withTicket = [SCRIPT, path.join(dir, 'Plan de pagos.pdf'), '--proyecto', 'ERP', '--ticket', ticket, '--servidor', base];
+  const third = await run(process.execPath, withTicket, { ...options, env: bare });
+  assert.match(third.stdout, /^Documento DOC-ERP-\d{8}-[0-9A-Z]{4} registrado: Proyectos\/muranov2-erp\/doc\/Plan de pagos\.pdf/);
+  const thirdId = /DOC-ERP-\d{8}-[0-9A-Z]{4}/.exec(third.stdout)![0];
+  const uploaded = await fx.service.get(actor('dev', 'contribuidor', ['ERP']), { id: thirdId });
+  assert.match(String(uploaded.frontmatter['creado_por']), /^\[\[USR-dev/, 'a nombre de quien pidió el ticket');
+  await assert.rejects(run(process.execPath, withTicket, { ...options, env: bare }), (error: { code: number; stderr: string }) => {
+    assert.equal(error.code, 1);
+    assert.match(error.stderr, /^invalid_token: .*ya usado.*Pida otro ticket con request_upload/);
+    return true;
+  });
+
   const help = await run(process.execPath, [SCRIPT, '--ayuda'], options);
   assert.match(help.stdout, /^Uso: node kb-subir\.mjs/);
 });

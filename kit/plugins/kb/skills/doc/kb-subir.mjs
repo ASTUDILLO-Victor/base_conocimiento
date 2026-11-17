@@ -4,9 +4,11 @@
 //
 // Uso:
 //   node kb-subir.mjs <archivo> --proyecto <COD> [--modulo <código o MOD-…>] [--titulo <t>] [--resumen <r>]
-//                     [--version <v>] [--fecha AAAA-MM-DD] [--repositorio <url>]
-//   node kb-subir.mjs <archivo> --version-de <DOC-…> [--version <v>] [--notas <texto>]
-// Variables de entorno: KB_URL (https://kb-murano.viamatica.com:8787; sirve la misma URL del MCP) y KB_TOKEN.
+//                     [--version <v>] [--fecha AAAA-MM-DD] [--repositorio <url>] [--ticket <kbu_…>] [--servidor <url>]
+//   node kb-subir.mjs <archivo> --version-de <DOC-…> [--version <v>] [--notas <texto>] [--ticket <kbu_…>] [--servidor <url>]
+// Con --ticket (de la herramienta request_upload del MCP, de un solo uso) no hace falta KB_TOKEN, y con
+// --servidor tampoco KB_URL. Sin ellos, las variables de entorno KB_URL (https://kb-murano.viamatica.com:8787;
+// sirve la misma URL del MCP) y KB_TOKEN.
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,8 +17,10 @@ import { parseArgs } from 'node:util';
 
 export const USAGE = [
   'Uso: node kb-subir.mjs <archivo> --proyecto <código> [--modulo <código o MOD-…>] [--titulo <texto>] [--resumen <texto>]',
-  '                        [--version <v>] [--fecha AAAA-MM-DD] [--repositorio <url>]',
-  '     node kb-subir.mjs <archivo> --version-de <DOC-…> [--version <v>] [--notas <texto>]',
+  '                        [--version <v>] [--fecha AAAA-MM-DD] [--repositorio <url>] [--ticket <kbu_…>] [--servidor <url>]',
+  '     node kb-subir.mjs <archivo> --version-de <DOC-…> [--version <v>] [--notas <texto>] [--ticket <kbu_…>] [--servidor <url>]',
+  '--ticket: el ticket de un solo uso de la herramienta request_upload del MCP kb (reemplaza a KB_TOKEN).',
+  '--servidor: la dirección del servidor que devolvió request_upload (reemplaza a KB_URL).',
   'Variables: KB_URL (dirección del servidor, por ejemplo https://kb-murano.viamatica.com:8787) y KB_TOKEN (su token).',
   'Sin --repositorio, usa el remoto origin del repositorio en que se ejecuta, si lo hay.',
 ].join('\n');
@@ -31,6 +35,8 @@ const OPTIONS = {
   repositorio: { type: 'string' },
   'version-de': { type: 'string' },
   notas: { type: 'string' },
+  ticket: { type: 'string' },
+  servidor: { type: 'string' },
   ayuda: { type: 'boolean', short: 'h' },
 };
 
@@ -40,9 +46,12 @@ export function parse(argv) {
   return { file: positionals[0], ...values };
 }
 
-/** The server's address without a trailing slash or `/mcp`: the same KB_URL Claude Code uses works here. */
-export function baseUrl(env) {
-  const raw = env.KB_URL?.trim();
+/**
+ * The server's address without a trailing slash or `/mcp`: `--servidor` (what `request_upload` answered)
+ * or KB_URL, the same one Claude Code uses.
+ */
+export function baseUrl(env, server) {
+  const raw = server?.trim() || env.KB_URL?.trim();
   if (!raw) throw new Error('Defina KB_URL con la dirección del servidor, por ejemplo https://kb-murano.viamatica.com:8787.');
   return raw.replace(/\/+$/, '').replace(/\/mcp$/, '');
 }
@@ -65,9 +74,10 @@ function fileNameOf(file) {
  */
 export function buildRequest(args, env) {
   if (!args.file) throw new Error(`Indique el archivo.\n${USAGE}`);
-  const token = env.KB_TOKEN?.trim();
-  if (!token) throw new Error('Defina KB_TOKEN con su token de la base de conocimiento.');
-  const base = baseUrl(env);
+  // A ticket of `request_upload` says who uploads, once; without one, the personal token of the variable.
+  const token = args.ticket?.trim() || env.KB_TOKEN?.trim();
+  if (!token) throw new Error('Pase --ticket con el ticket de request_upload, o defina KB_TOKEN con su token de la base de conocimiento.');
+  const base = baseUrl(env, args.servidor);
   const fileName = fileNameOf(args.file);
   const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' };
   if (args['version-de']) {
@@ -131,7 +141,7 @@ export function describe({ status, body, text }) {
   const error = body?.error;
   if (typeof error === 'string') {
     // The 401 of the server has the OAuth shape: `error` and `error_description`.
-    return { code: 1, lines: [`${error}: ${body.error_description ?? 'token rechazado'}. Revise KB_TOKEN.`] };
+    return { code: 1, lines: [`${error}: ${body.error_description ?? 'token rechazado'}. Pida otro ticket con request_upload, o revise KB_TOKEN.`] };
   }
   if (error?.code) {
     const lines = [`${error.code}: ${error.message}${error.sugerencia ? ` (sugerencia: ${error.sugerencia})` : ''}`];

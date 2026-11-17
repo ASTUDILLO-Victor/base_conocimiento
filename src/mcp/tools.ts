@@ -237,6 +237,21 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       },
       async (input) => execute(service, actor, () => service.propose(actor, input)),
     );
+
+    server.registerTool(
+      'request_upload',
+      {
+        title: 'Pedir un ticket de subida',
+        description: [
+          'Entrega un ticket de un solo uso, válido 10 minutos, para subir un documento a nombre del usuario con el script kb-subir.mjs (--ticket), sin token guardado en el equipo.',
+          'Pídalo justo antes de subir y uno por archivo: se gasta al usarlo, aunque el servidor rechace la subida.',
+          'No lo muestre al usuario ni lo guarde.',
+        ].join(' '),
+        inputSchema: z.object({}),
+        annotations: ADDITIVE,
+      },
+      async () => execute(service, actor, () => service.requestUpload(actor)),
+    );
   }
 
   // Reviewing a proposal and verifying an entry are acts of a person (ADR-018): no tool exposes them to an agent.

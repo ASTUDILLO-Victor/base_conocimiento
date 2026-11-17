@@ -393,7 +393,11 @@ en el puerto del MCP, con las mismas reglas que la CLI y el panel (`docs/02-dise
 
 Desde Claude Code, con el kit instalado, `/kb:doc <archivo>` identifica el proyecto con
 `get_project`, lee el documento, redacta el resumen, llama al script e informa el `DOC-…`; ante un
-duplicado pregunta si va como versión nueva.
+duplicado pregunta si va como versión nueva. Antes de subir pide al MCP un ticket con
+`request_upload` y se lo pasa al script (`--ticket`, y `--servidor` con la dirección que devuelve):
+el ticket sirve una sola vez, 10 minutos y solo para subir, así que con OAuth el equipo del
+desarrollador no necesita `KB_TOKEN` ni `KB_URL`. Con un servidor anterior, sin esa herramienta, el
+script usa las variables.
 
 ## Desarrollo
 

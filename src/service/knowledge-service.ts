@@ -11,6 +11,7 @@ import * as projects from './projects.ts';
 import * as proposals from './proposals.ts';
 import { noteRejectedToken } from './rejected-tokens.ts';
 import * as sync from './sync.ts';
+import * as uploads from './uploads.ts';
 import * as users from './users.ts';
 
 export type { AuditQuery, AuditSelection } from './audit-trail.ts';
@@ -192,6 +193,15 @@ export class KnowledgeService {
 
   listModules(actor: Actor, input: { project: string }) {
     return projects.listModules(this.ctx, actor, input);
+  }
+
+  /** A ticket of one use for `/kb:doc` to upload a document without a token on the machine (ADR-023). */
+  requestUpload(actor: Actor) {
+    return uploads.requestUpload(this.ctx, actor);
+  }
+
+  uploadTicketUser(ticket: string) {
+    return uploads.uploadTicketUser(this.ctx, ticket);
   }
 
   registerDocument(actor: Actor, input: documents.DocumentInput) {

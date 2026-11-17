@@ -6,9 +6,11 @@ description: Sube un documento (PDF, Word, Excel, PowerPoint, imagen, CSV…) a 
 # /kb:doc — subir un documento a la base de conocimiento
 
 Un archivo binario no viaja por el MCP: lo sube el script `kb-subir.mjs`, que está en la carpeta de
-esta skill, con el token del usuario (`KB_TOKEN`) contra `POST /api/documents` del
-servidor (`KB_URL`). El servidor escribe la ficha `DOC-…`, valida el formato y detecta duplicados;
-el resumen lo redacta usted después de leer el archivo.
+esta skill, contra `POST /api/documents` del servidor. Para decir quién sube, el script usa un ticket
+de un solo uso que usted pide al MCP con `request_upload` (en el equipo no queda ningún token
+guardado) o, con un servidor que no ofrece esa herramienta, el token del usuario (`KB_TOKEN`). El
+servidor escribe la ficha `DOC-…`, valida el formato y detecta duplicados; el resumen lo redacta usted
+después de leer el archivo.
 
 ## Pasos
 
@@ -29,14 +31,19 @@ el resumen lo redacta usted después de leer el archivo.
    administrador.
 5. **Título y fecha.** Título corto desde la portada o el nombre del archivo (`--titulo`); fecha del
    documento si figura (`--fecha AAAA-MM-DD`); versión si la trae (`--version`).
-6. **Subida.** Ejecute, desde el repositorio del proyecto:
+6. **Ticket.** Justo antes de subir, consulte `request_upload` del MCP `kb`: devuelve `ticket` (vale
+   una vez y 10 minutos, hasta `vence`) y, si el servidor la conoce, `servidor`. Pida uno por archivo
+   y por intento, porque se gasta al usarlo aunque el servidor rechace la subida. No lo muestre al
+   usuario ni lo guarde en ningún archivo. Si el MCP no tiene `request_upload` (un servidor anterior),
+   siga sin ticket: el script usa `KB_TOKEN`.
+7. **Subida.** Ejecute, desde el repositorio del proyecto:
    ```
-   node "${CLAUDE_PLUGIN_ROOT}/skills/doc/kb-subir.mjs" "<archivo>" --proyecto <CODIGO> --modulo <MOD-…> --titulo "<título>" --resumen "<resumen>" [--fecha AAAA-MM-DD] [--version <v>]
+   node "${CLAUDE_PLUGIN_ROOT}/skills/doc/kb-subir.mjs" "<archivo>" --proyecto <CODIGO> --modulo <MOD-…> --titulo "<título>" --resumen "<resumen>" --ticket "<ticket>" --servidor "<servidor>" [--fecha AAAA-MM-DD] [--version <v>]
    ```
-   `KB_URL` y `KB_TOKEN` deben estar definidos en el entorno (los mismos de la conexión al MCP;
-   `KB_URL` admite la URL del MCP). Si faltan, el script lo dice y termina con 2: pida al usuario que
-   los defina.
-7. **Resultado.** Informe el `DOC-…` y la ruta que devolvió el script. Si el usuario trabaja en una
+   Sin `servidor` en la respuesta de `request_upload`, omita `--servidor`: el script usa `KB_URL`
+   (admite la URL del MCP). Sin ticket, omita `--ticket`: el script usa `KB_TOKEN`. Si falta lo que
+   necesita, el script lo dice y termina con 2: pida al usuario que defina la variable que nombra.
+8. **Resultado.** Informe el `DOC-…` y la ruta que devolvió el script. Si el usuario trabaja en una
    entrada relacionada (fix, opción, módulo), ofrezca enlazarla con `update_entry` (`add_relation` en
    `relacionados`).
 
@@ -44,10 +51,10 @@ el resumen lo redacta usted después de leer el archivo.
 
 | Respuesta | Qué hacer |
 |---|---|
-| `POSSIBLE_DUPLICATE` con `nueva_version_documento` | Ya existe un `DOC-…` con ese mismo archivo o ese nombre. Pregunte si es una versión nueva; si lo es, repita con `--version-de <DOC-…> --notas "<qué cambió>"` |
+| `POSSIBLE_DUPLICATE` con `nueva_version_documento` | Ya existe un `DOC-…` con ese mismo archivo o ese nombre. Pregunte si es una versión nueva; si lo es, pida otro ticket y repita con `--version-de <DOC-…> --notas "<qué cambió>"` |
 | `WRONG_PROJECT` con `usar_proyecto_del_repositorio` | El repositorio es de otro proyecto (`details.proyectos`): use ese código |
 | `NOT_FOUND` con `registrar_repositorio` | Ningún proyecto declara el repositorio: lo agrega el administrador |
 | `FORBIDDEN` | El usuario no tiene rol contribuidor o no tiene ese proyecto: lo resuelve el administrador |
 | `INVALID_ARGUMENT` con `problemas` | Formato no permitido, macros, archivo que no corresponde a su extensión o secreto en un archivo de texto: explique el problema y no lo reintente sin cambiar el archivo |
 | `TOO_LARGE` | Supera el límite del servidor (50 MB): pida al administrador |
-| `invalid_token` (401) | El token venció o fue revocado: el usuario pide uno nuevo al administrador |
+| `invalid_token` (401) | Con ticket: venció o ya se usó; pida otro con `request_upload` y repita una sola vez. Sin ticket: el token del usuario venció o fue revocado, y pide uno nuevo al administrador |
