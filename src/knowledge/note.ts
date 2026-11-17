@@ -6,6 +6,8 @@ const FRONTMATTER_BLOCK = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/;
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const FENCE = /^(`{3,}|~{3,})/;
 const WIKILINK = /\[\[([^[\]|#]+)(?:#[^[\]|]*)?(?:\|[^[\]]*)?\]\]/g;
+/** A code span: a run of backticks up to the next run of the same length, within a paragraph (no blank line). */
+const INLINE_CODE = /(?<!`)(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/g;
 
 export class NoteFormatError extends Error {}
 
@@ -147,8 +149,47 @@ function isPlaceholder(text: string): boolean {
   return text === '' || text === PLACEHOLDER;
 }
 
+/**
+ * `text` with `change` applied to what is not code. A `[[…]]` in a fenced block or a code span is code,
+ * not a link, as Obsidian reads it: an agent writing `const [[a]] = rows` links nothing.
+ */
+function outsideCode(text: string, change: (prose: string) => string): string {
+  const parts: string[] = [];
+  let prose = '';
+  let fence: string | undefined;
+  const flush = () => {
+    let last = 0;
+    for (const span of prose.matchAll(INLINE_CODE)) {
+      parts.push(change(prose.slice(last, span.index)), span[0]);
+      last = span.index + span[0].length;
+    }
+    parts.push(change(prose.slice(last)));
+    prose = '';
+  };
+  for (const line of text.split(/(?<=\n)/)) {
+    const marker = FENCE.exec(line.trim())?.[1];
+    if (fence) {
+      parts.push(line);
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = undefined;
+    } else if (marker) {
+      flush();
+      fence = marker;
+      parts.push(line);
+    } else {
+      prose += line;
+    }
+  }
+  flush();
+  return parts.join('');
+}
+
 export function extractLinks(text: string): string[] {
-  return [...text.matchAll(WIKILINK)].map((match) => match[1]!.trim());
+  const links: string[] = [];
+  outsideCode(text, (prose) => {
+    for (const match of prose.matchAll(WIKILINK)) links.push(match[1]!.trim());
+    return prose;
+  });
+  return links;
 }
 
 export function linksFromFrontmatter(frontmatter: Frontmatter): string[] {
@@ -171,10 +212,12 @@ export function linkKey(target: string): string {
   return noteName(target).toLowerCase();
 }
 
-/** Points every wikilink to the note named `from` at the note named `to`, keeping heading and alias. */
+/** Points every wikilink to the note named `from` at the note named `to`, keeping heading and alias; code stays as written. */
 export function relink(text: string, from: string, to: string): string {
-  return text.replace(/\[\[([^[\]|#]+)((?:#[^[\]|]*)?(?:\|[^[\]]*)?)\]\]/g, (link, target: string, rest: string) =>
-    linkKey(target.trim()) === linkKey(from) ? `[[${to}${rest}]]` : link,
+  return outsideCode(text, (prose) =>
+    prose.replace(/\[\[([^[\]|#]+)((?:#[^[\]|]*)?(?:\|[^[\]]*)?)\]\]/g, (link, target: string, rest: string) =>
+      linkKey(target.trim()) === linkKey(from) ? `[[${to}${rest}]]` : link,
+    ),
   );
 }
 

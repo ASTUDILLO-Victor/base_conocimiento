@@ -119,6 +119,35 @@ test('los enlaces internos se extraen con alias y encabezados', () => {
   assert.deepEqual(extractLinks('Ver [[OPC-ERP-FAC-NC|Nota]] y [[PRY-ERP#Objetivo]].'), ['OPC-ERP-FAC-NC', 'PRY-ERP']);
 });
 
+test('un [[…]] dentro de código no es un enlace, como en Obsidian; fuera del código, sí', () => {
+  // The case that `kb validar` reported as a broken link on 2026-11-17.
+  assert.deepEqual(extractLinks('- `getSaldoMovimientos` desestructura `[[datosSaldos]]`: ver [[OPC-ERP-FAC-NC]].'), ['OPC-ERP-FAC-NC']);
+  assert.deepEqual(extractLinks('``const [[a]] = `x` ``, [[MOD-ERP-AFI]]'), ['MOD-ERP-AFI'], 'un tramo de dos comillas puede llevar una adentro');
+  const body = [
+    'Antes [[PRY-ERP]].',
+    '```ts',
+    'const [[filas]] = await sql.query();',
+    '```',
+    '~~~~',
+    '[[tampoco]]',
+    '~~~',
+    'sigue el bloque: el cierre debe ser tan largo como la apertura [[tampoco2]]',
+    '~~~~',
+    'Después [[MOD-ERP-AFI]].',
+  ].join('\n');
+  assert.deepEqual(extractLinks(body), ['PRY-ERP', 'MOD-ERP-AFI']);
+  assert.deepEqual(
+    extractLinks('Una comilla ` suelta.\n\nNo tapa lo que sigue: [[OPC-ERP-FAC-NC]] y `ni esto [[x]]`.'),
+    ['OPC-ERP-FAC-NC'],
+    'una comilla sin cierre en el párrafo no convierte en código lo que viene después',
+  );
+  assert.equal(
+    relink('Ver [[USR-a]] y `[[USR-a]]`.\n```\n[[USR-a]]\n```\n', 'USR-a', 'USR-b'),
+    'Ver [[USR-b]] y `[[USR-a]]`.\n```\n[[USR-a]]\n```\n',
+    'renombrar no toca el código',
+  );
+});
+
 test('reenlazar cambia solo los enlaces a esa nota, como los resuelve el índice, y conserva encabezado y alias', () => {
   const text =
     'creado_por: "[[USR-administrador]]"\nVer [[usr-Administrador|el admin]], [[_Usuarios/administrador/USR-administrador.md#Perfil]], [[USR-administrador2]] y USR-administrador.';
