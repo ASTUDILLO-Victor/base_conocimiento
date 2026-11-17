@@ -323,7 +323,9 @@ test('la página del enlace: el GET no lo gasta, una contraseña rechazada tampo
     assert.doesNotMatch(csp, /script-src/);
     assert.equal(shown.headers.get('x-frame-options'), 'DENY');
     assert.equal(shown.headers.get('cache-control'), 'no-store');
-    assert.equal(shown.headers.get('referrer-policy'), 'no-referrer');
+    // With no-referrer a browser sends the form with `Origin: null`, which the server refuses (seen in the browser).
+    assert.equal(shown.headers.get('referrer-policy'), 'same-origin');
+    assert.ok(shown.text.includes('<meta name="referrer" content="same-origin">'));
     assert.ok(shown.text.includes(`<input type="hidden" name="codigo" value="${code}">`));
     assert.ok(shown.text.includes('<form method="post" action="/cuenta/restablecer">'));
     assert.doesNotMatch(shown.text, /<script/i);
@@ -348,6 +350,11 @@ test('la página del enlace: el GET no lo gasta, una contraseña rechazada tampo
     origin: 'https://otro.sitio',
   });
   assert.equal(foreign.status, 403, 'un formulario de otro sitio no llega');
+  const anonymous = await resetPage('POST', {
+    fields: { codigo: code, nueva: 'el puente viejo del río, largo', repetida: 'el puente viejo del río, largo' },
+    origin: 'null',
+  });
+  assert.equal(anonymous.status, 403, 'ni uno que no dice de dónde viene');
 
   const saved = await resetPage('POST', {
     fields: { codigo: code, nueva: 'el puente viejo del río, largo', repetida: 'el puente viejo del río, largo' },

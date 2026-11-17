@@ -203,7 +203,7 @@ export function UserDetailPage({ params }) {
       focusLater(PAGE_TITLE);
     };
     return html`<${PageTemplate} title="Enlace para elegir contraseña">
-      <${ResetReveal} reset=${reset} name=${name} onDone=${done} />
+      <${ResetReveal} reset=${reset} name=${user.data?.name ?? name} onDone=${done} />
     <//>`;
   }
 

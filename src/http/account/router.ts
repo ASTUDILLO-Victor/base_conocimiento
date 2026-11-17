@@ -15,8 +15,13 @@ const PAGE_REQUESTS_PER_MINUTE = 20;
 const FORM_LIMIT = '8kb';
 const TITLE = 'Elegir una contraseña nueva';
 
+/**
+ * `same-origin`, not the server's usual `no-referrer`: with it a browser sends `Origin: null` with the
+ * form, and the server refuses it as it refuses any other site. The page loads nothing from elsewhere,
+ * so the address with the code goes, as `Referer`, only to this same server.
+ */
 const pageHeaders: RequestHandler = (_req, res, next) => {
-  res.set({ 'Content-Security-Policy': PAGE_CSP, 'X-Frame-Options': 'DENY' });
+  res.set({ 'Content-Security-Policy': PAGE_CSP, 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
   next();
 };
 
