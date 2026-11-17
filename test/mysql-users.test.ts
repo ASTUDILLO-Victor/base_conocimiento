@@ -220,3 +220,20 @@ test('los usuarios se vuelven a leer cuando pasa refreshMs, no en cada pedido', 
   await backend.read();
   assert.equal(await backend.changed(), false, 'recién leído, no');
 });
+
+test('una cuenta de servicio se guarda como tal en la base, se lee así desde otro proceso y no cambia al editarla', { skip: WITHOUT_MYSQL }, async () => {
+  const db = connect();
+  const users = await store(db);
+  const token = await users.create(person('prueba-humo', { service: true, role: 'lector', projects: ['*'] }));
+  await users.create(person('dfranco'));
+  const [row] = await db.rows<{ tipo: string }>("SELECT tipo_cuenta AS tipo FROM usuario WHERE nombre_usuario = 'prueba-humo'");
+  assert.equal(row?.tipo, 'servicio');
+
+  const other = await store();
+  assert.equal(other.verify(token)?.service, true, 'otro proceso la lee como cuenta de servicio');
+  assert.equal('service' in other.list().find((record) => record.user === 'dfranco')!, false, 'una persona no lleva la marca');
+  await other.update('prueba-humo', { name: 'Humo' });
+  await other.renew('prueba-humo', 30);
+  const [after] = await db.rows<{ tipo: string }>("SELECT tipo_cuenta AS tipo FROM usuario WHERE nombre_usuario = 'prueba-humo'");
+  assert.equal(after?.tipo, 'servicio', 'editarla o renovar su token no la vuelve persona');
+});

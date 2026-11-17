@@ -1,4 +1,4 @@
-import { isRole, type Actor, type Role } from '../access/roles.ts';
+import { hasRole, isRole, type Actor, type Role } from '../access/roles.ts';
 import { MAX_TOKEN_DAYS, RESERVED_USER_NAMES, UserStoreError, type NewUser, type PublicUser, type UserPatch } from '../access/users.ts';
 import { PROJECT_CODE, USER_NAME } from '../knowledge/ids.ts';
 import { parseNote, relink, serializeNote } from '../knowledge/note.ts';
@@ -205,7 +205,14 @@ export function createUser(ctx: ServiceContext, actor: Actor, input: NewUser) {
       role: checkRole(input.role),
       projects: checkProjects(ctx, input.projects),
       validDays: checkDays(input.validDays),
+      ...(input.service ? { service: true } : {}),
     };
+    if (data.service) {
+      if (!ctx.deps.accounts) {
+        throw new KbError('NOT_CONFIGURED', 'Las cuentas de servicio existen solo con las cuentas en la base de datos ("auth.database")');
+      }
+      checkServiceRole(data.role);
+    }
     return ctx.mutex.run(async () => {
       await ctx.deps.users.refresh();
       if (ctx.deps.users.list().some((record) => record.user === user && record.active)) {
@@ -216,6 +223,15 @@ export function createUser(ctx: ServiceContext, actor: Actor, input: NewUser) {
       return { value: { usuario: findUser(ctx, user, true), token }, ids: [`USR-${user}`], commit };
     });
   });
+}
+
+/** The most a service account may be: a token kept by a script never reviews nor administers (ADR-023). */
+const SERVICE_MAX_ROLE: Role = 'contribuidor';
+
+function checkServiceRole(role: Role): void {
+  if (role !== SERVICE_MAX_ROLE && hasRole(role, SERVICE_MAX_ROLE)) {
+    invalid(`Una cuenta de servicio llega como mucho a ${SERVICE_MAX_ROLE}: un script no revisa ni administra`);
+  }
 }
 
 /** Changes name, email, role, projects or expiry of an active user. An administrator cannot demote itself. */
@@ -236,6 +252,7 @@ export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patc
     return ctx.mutex.run(async () => {
       await ctx.deps.users.refresh();
       const current = findUser(ctx, user, true);
+      if (current.service && changes.role !== undefined) checkServiceRole(changes.role);
       const subject = { user, name: changes.name ?? current.name, role: changes.role ?? current.role };
       const commit = await commitProfile(ctx, actor, subject, 'editar-usuario');
       const usuario = await inStore(() => ctx.deps.users.update(user, changes));

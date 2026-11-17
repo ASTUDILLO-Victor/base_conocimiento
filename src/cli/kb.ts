@@ -33,6 +33,9 @@ Uso:
                     [--rama <rama principal>]
   kb usuarios crear <usuario> --nombre <n> --email <e> --rol <lector|contribuidor|revisor|admin>
                     --proyectos <ERP,ASM|*> [--dias 180]   vigencia del token: de 1 a 365 días
+                    [--servicio]                     cuenta de un script o de CI, no de una persona: solo
+                                                     token, sin contraseña; rol hasta contribuidor (con
+                                                     "auth.database")
   kb usuarios renovar <usuario> [--dias 180]          token nuevo; el anterior deja de funcionar
   kb usuarios listar | kb usuarios revocar <usuario>
   kb usuarios migrar                                  pasa usuarios.json, con sus tokens, a la base de
@@ -170,6 +173,7 @@ async function main(): Promise<number> {
       conservar: { type: 'string' },
       puerto: { type: 'string' },
       'con-2fa': { type: 'boolean' },
+      servicio: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -343,11 +347,18 @@ async function main(): Promise<number> {
         role: values.rol,
         projects: list(values.proyectos),
         validDays: Number(values.dias ?? 180),
+        ...(values.servicio ? { service: true } : {}),
       };
       // Nobody can vouch for the first administrator yet: it registers itself.
       const operator = needsFirstAdmin(users) ? firstAdmin(input) : cliOperator(users, identitySources(values.usuario));
       const service = await openService(config, users, { sync: false });
       const { token } = await service.createUser(operator, input);
+      if (input.service) {
+        console.log(
+          `Cuenta de servicio ${argument} creada (${values.rol}). Token (se muestra UNA sola vez; guárdelo en los secretos del script o de la integración continua, nunca en un repositorio):\n\n${token}\n`,
+        );
+        return 0;
+      }
       console.log(`Usuario ${argument} creado (${values.rol}). Token (se muestra UNA sola vez):\n\n${token}\n`);
       return 0;
     }
@@ -356,10 +367,11 @@ async function main(): Promise<number> {
     if (subcommand === 'listar') {
       const listed = await service.listUsers(operator);
       console.table(
-        listed.map(({ user, name, role, projects, expires, active }) => ({
+        listed.map(({ user, name, role, projects, expires, active, service: isService }) => ({
           user,
           name,
           role,
+          tipo: isService ? 'servicio' : 'persona',
           projects: projects.join(','),
           expires: expires.slice(0, 10),
           active,

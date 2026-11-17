@@ -331,7 +331,8 @@ export async function checkCredentials(
 
   const stored = input.password.length <= PASSWORD_MAX_LENGTH * 4 ? await accounts.password(name) : undefined;
   const matches = await checking(() => ctx.passwords.verify(input.password, stored));
-  if (!matches || !stored || !known) {
+  // A service account never signs in, even with a password someone wrote into the database by hand.
+  if (!matches || !stored || !known || known.service) {
     await accounts.recordAttempt({ user: input.user, address: input.address, channel, factor: 'contrasena', success: false }, at);
     return refuse(new KbError('INVALID_CREDENTIALS', 'Usuario o contraseña incorrectos'));
   }
@@ -413,6 +414,13 @@ export function changePassword(ctx: ServiceContext, actor: Actor, change: Passwo
  * first sign-in. It replaces the one the user had, closes the user's sessions and opens the account if it
  * was locked: this is also how an account comes back when its owner forgot the password.
  */
+/** A service account enters only with its token (ADR-023): it never gets a password, nor a link to choose one. */
+function refuseServiceAccount(usuario: PublicUser): void {
+  if (usuario.service) {
+    throw new KbError('INVALID_ARGUMENT', `${usuario.user} es una cuenta de servicio: entra solo con su token y no tiene contraseña`);
+  }
+}
+
 export function setTemporaryPassword(ctx: ServiceContext, actor: Actor, user: string, address: string) {
   return trackOperation(ctx, actor, 'fijar_contrasena_temporal', 'write', async () => {
     requireRole(actor, 'admin');
@@ -421,6 +429,7 @@ export function setTemporaryPassword(ctx: ServiceContext, actor: Actor, user: st
     await ctx.deps.users.refresh();
     const usuario = activeUser(ctx, user);
     if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
+    refuseServiceAccount(usuario);
     const password = temporaryPassword();
     await accounts.setPassword(user, await checking(() => ctx.passwords.hash(password)), true, at);
     await closeSessions(ctx, accounts, user, at);
@@ -486,7 +495,9 @@ export function issueReset(ctx: ServiceContext, actor: Actor, user: string, inpu
     }
     const at = now(ctx);
     await ctx.deps.users.refresh();
-    if (!activeUser(ctx, user)) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
+    const usuario = activeUser(ctx, user);
+    if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
+    refuseServiceAccount(usuario);
     const code = randomBytes(32).toString('base64url');
     const expires = new Date(at.getTime() + RESET_HOURS * 3_600_000);
     await accounts.createReset({ user, hash: resetCodeHash(code), issuedBy: actor.user, withSecondFactor: input.withSecondFactor, expires }, at);

@@ -1031,6 +1031,13 @@ test('un código del segundo factor equivocado no se titula como contraseña inc
     [backupCodesLeft(10), backupCodesLeft(1), backupCodesLeft(0)],
     ['Le quedan 10 códigos de respaldo', 'Le queda 1 código de respaldo', 'Le quedan 0 códigos de respaldo'],
   );
+
+  const { accountRoleLabel } = await webModule<{ accountRoleLabel(user: { role: string; service?: boolean }): string }>('core/format.js');
+  assert.deepEqual(
+    [accountRoleLabel({ role: 'lector', service: true }), accountRoleLabel({ role: 'lector' })],
+    ['Lector · cuenta de servicio', 'Lector'],
+    'el panel distingue la cuenta de un script de la de una persona',
+  );
 });
 
 test('el panel solo ofrece las secciones que el servidor reemplaza, y guardar varias a la vez no depende del orden', async () => {

@@ -239,6 +239,25 @@ test('la CLI migra y después trabaja con la base, y cada comando termina: la co
   assert.match((await kb(['clientes', 'listar'])).stdout, /No hay clientes registrados/);
   assert.match((await kb(['clientes', 'registrar', '--nombre', 'x'])).stderr, /Uso: kb clientes registrar/);
 
+  const robot = await kb([
+    'usuarios',
+    'crear',
+    'prueba-humo',
+    '--servicio',
+    '--rol',
+    'lector',
+    '--nombre',
+    'Prueba de humo',
+    '--email',
+    'humo@viamatica.test',
+    '--proyectos',
+    '*',
+  ]);
+  assert.equal(robot.code, 0, robot.stderr);
+  assert.match(robot.stdout, /^Cuenta de servicio prueba-humo creada \(lector\)\. Token \(se muestra UNA sola vez; guárdelo en los secretos/);
+  assert.match((await kb(['usuarios', 'listar'])).stdout, /prueba-humo.*servicio/);
+  assert.match((await kb(['usuarios', 'contrasena', 'prueba-humo'])).stderr, /\[INVALID_ARGUMENT\] prueba-humo es una cuenta de servicio/);
+
   const withoutPassword = await kb(['usuarios', 'listar'], { KB_DB_PASSWORD: '' });
   assert.notEqual(withoutPassword.code, 0);
   assert.match(withoutPassword.stderr, /falta la variable KB_DB_PASSWORD/);

@@ -244,7 +244,7 @@ export function UserDetailPage({ params }) {
     content = html`<${UserDetails} user=${data} self=${self} />
       ${account.error ? html`<${ErrorBanner} ...${account.error} onRetry=${account.reload} />` : null}
       ${
-        data.active && account.data
+        data.active && !data.service && account.data
           ? html`<${AccountCard}
               status=${account.data}
               busy=${giveTemporary.busy || issueReset.busy || unlock.busy || removeFactor.busy}

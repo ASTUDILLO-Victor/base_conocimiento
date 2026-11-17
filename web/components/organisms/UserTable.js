@@ -1,5 +1,5 @@
 // @ts-check
-import { formatDate, projectsLabel, roleLabel } from '../../core/format.js';
+import { accountRoleLabel, formatDate, projectsLabel } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { Link } from '../atoms/Link.js';
 import { UserStatus } from '../molecules/UserStatus.js';
@@ -11,7 +11,7 @@ import { DataTable } from './DataTable.js';
 const COLUMNS = [
   { key: 'user', label: 'Usuario', nowrap: true, render: (user) => html`<${Link} to=${`/usuarios/${user.user}`}>${user.user}<//>` },
   { key: 'name', label: 'Nombre', render: (user) => user.name },
-  { key: 'role', label: 'Rol', nowrap: true, render: (user) => roleLabel(user.role) },
+  { key: 'role', label: 'Rol', nowrap: true, render: (user) => accountRoleLabel(user) },
   { key: 'projects', label: 'Proyectos', render: (user) => projectsLabel(user.projects) },
   { key: 'expires', label: 'Vence', nowrap: true, render: (user) => formatDate(user.expires) },
   { key: 'status', label: 'Estado', nowrap: true, render: (user) => html`<${UserStatus} user=${user} />` },

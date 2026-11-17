@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { canAccessProject } from '../src/access/roles.ts';
 import { type Database, DatabaseError } from '../src/access/db.ts';
 import { MysqlUserBackend } from '../src/access/mysql-users.ts';
-import { UserStore, type NewUser } from '../src/access/users.ts';
+import { readRecords, UserStore, type NewUser } from '../src/access/users.ts';
 import { firstAdmin } from '../src/cli/identity.ts';
 import { contentVersion } from '../src/vault/repository.ts';
 import { actor, ADMIN, createFixture, openService, unreliableGit, type Fixture } from './helpers.ts';
@@ -525,4 +525,27 @@ test('los pedidos que llegan mientras se leen los usuarios esperan esa lectura: 
   assert.equal(users.find('ana')?.email, 'ana@viamatica.test');
   await users.refresh(true);
   assert.equal(queries, 4, 'una escritura lee siempre');
+});
+
+test('la marca de cuenta de servicio vale solo como true: un usuarios.json tocado a mano con otro valor deja el registro aparte', () => {
+  const record = {
+    user: 'prueba-humo',
+    name: 'Prueba de humo',
+    email: 'humo@test.local',
+    role: 'lector',
+    projects: ['*'],
+    tokenSha256: 'a'.repeat(64),
+    created: '2026-11-17T15:00:00.000Z',
+    expires: '2027-02-15T15:00:00.000Z',
+    active: true,
+  };
+  const { users, unreadable } = readRecords([{ ...record, service: true }, record, { ...record, user: 'otro', service: 'si' }]);
+  assert.deepEqual(
+    users.map((user) => [user.user, user.service]),
+    [
+      ['prueba-humo', true],
+      ['prueba-humo', undefined],
+    ],
+  );
+  assert.equal(unreadable.length, 1, 'nunca autentica');
 });

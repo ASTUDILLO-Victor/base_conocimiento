@@ -7,6 +7,7 @@ interface UserRow {
   email: string;
   role: string;
   allProjects: number;
+  accountType: 'persona' | 'servicio';
   active: number;
   created: string;
   tokenSha256: string | null;
@@ -45,7 +46,7 @@ export class MysqlUserBackend implements UserBackend {
     this.readAt = Date.now();
     const users = await this.db.rows<UserRow>(
       `SELECT u.nombre_usuario AS user, u.nombre AS name, u.email, u.rol AS role, u.todos_los_proyectos AS allProjects,
-              u.activo AS active, u.creado_en AS created, LOWER(HEX(t.hash)) AS tokenSha256, t.expira_en AS expires,
+              u.tipo_cuenta AS accountType, u.activo AS active, u.creado_en AS created, LOWER(HEX(t.hash)) AS tokenSha256, t.expira_en AS expires,
               t.revocado_en AS tokenRevoked
          FROM usuario u
          LEFT JOIN (SELECT usuario_id, MAX(id) AS id FROM token WHERE tipo = 'personal' GROUP BY usuario_id) ultimo ON ultimo.usuario_id = u.id
@@ -72,6 +73,7 @@ export class MysqlUserBackend implements UserBackend {
       expires: row.expires === null ? null : fromSqlDate(row.expires),
       // A token revoked by hand in the database cuts the user off like a revocation.
       active: row.active === 1 && row.tokenRevoked === null,
+      ...(row.accountType === 'servicio' ? { service: true } : {}),
     }));
   }
 
@@ -102,21 +104,22 @@ export class MysqlUserBackend implements UserBackend {
   private async write(sql: Sql, record: UserRecord, now: string): Promise<void> {
     const all = record.projects.includes('*') ? 1 : 0;
     const active = record.active ? 1 : 0;
+    const accountType = record.service ? 'servicio' : 'persona';
     const [existing] = await sql.rows<{ id: number }>('SELECT id FROM usuario WHERE nombre_usuario = ? FOR UPDATE', [record.user]);
     let id: number;
     if (existing) {
       id = existing.id;
       await sql.run(
-        `UPDATE usuario SET nombre = ?, email = ?, rol = ?, todos_los_proyectos = ?, activo = ?, creado_en = ?,
+        `UPDATE usuario SET nombre = ?, email = ?, rol = ?, tipo_cuenta = ?, todos_los_proyectos = ?, activo = ?, creado_en = ?,
                 revocado_en = IF(? = 1, NULL, COALESCE(revocado_en, ?))
           WHERE id = ?`,
-        [record.name, record.email, record.role, all, active, toSqlDate(record.created), active, now, id],
+        [record.name, record.email, record.role, accountType, all, active, toSqlDate(record.created), active, now, id],
       );
     } else {
       ({ insertId: id } = await sql.run(
-        `INSERT INTO usuario (nombre_usuario, nombre, email, rol, todos_los_proyectos, activo, creado_en, revocado_en)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [record.user, record.name, record.email, record.role, all, active, toSqlDate(record.created), active ? null : now],
+        `INSERT INTO usuario (nombre_usuario, nombre, email, rol, tipo_cuenta, todos_los_proyectos, activo, creado_en, revocado_en)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [record.user, record.name, record.email, record.role, accountType, all, active, toSqlDate(record.created), active ? null : now],
       ));
     }
     await sql.run('DELETE FROM usuario_proyecto WHERE usuario_id = ?', [id]);

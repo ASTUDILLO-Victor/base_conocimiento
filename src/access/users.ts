@@ -16,6 +16,12 @@ export interface UserRecord {
   created: string;
   expires: string;
   active: boolean;
+  /**
+   * A service account (ADR-023): a script or a pipeline, never a person. It enters only with its token,
+   * has no password, second factor nor OAuth, and keeps its token when the personal ones are cut. Absent
+   * for a person.
+   */
+  service?: true;
 }
 
 /** A user as anyone outside this store sees it: never the token hash. */
@@ -28,6 +34,8 @@ export interface NewUser {
   role: Role;
   projects: string[];
   validDays: number;
+  /** A service account instead of a person; only with the accounts in the database. */
+  service?: boolean;
 }
 
 /** Fields an administrator may change on an active user; `expires` is an ISO 8601 date or date-time. */
@@ -85,6 +93,7 @@ const recordSchema = z.looseObject({
   created: z.string(),
   expires: z.string().refine((value) => !Number.isNaN(Date.parse(value))),
   active: z.boolean(),
+  service: z.literal(true).optional(),
 });
 
 /** The records the store can trust, and the rest as they came. */
@@ -278,6 +287,7 @@ export class UserStore {
       created: now.toISOString(),
       expires: expires.toISOString(),
       active: true,
+      ...(input.service ? { service: true as const } : {}),
     };
     this.users = this.users.filter((candidate) => candidate.user !== input.user);
     this.users.push(record);

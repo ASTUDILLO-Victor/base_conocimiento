@@ -59,6 +59,14 @@ export function roleLabel(role) {
   return ROLES[/** @type {keyof typeof ROLES} */ (role)] ?? role;
 }
 
+/**
+ * The role of a user, and whether it is a service account (ADR-023): a script that enters only with its token.
+ * @param {{ role: string, service?: boolean }} user
+ */
+export function accountRoleLabel(user) {
+  return user.service ? `${roleLabel(user.role)} · cuenta de servicio` : roleLabel(user.role);
+}
+
 /** @param {string[]} projects Project codes, or `['*']` for every project. */
 export function projectsLabel(projects) {
   return projects.includes('*') ? 'Todos' : projects.join(', ');

@@ -3,7 +3,7 @@
  * What the administration API answers in `data`, as the panel reads it. Types only: no page imports
  * this module at run time.
  *
- * @typedef {{ user: string, name: string, email: string, role: string, projects: string[], created: string, expires: string, active: boolean }} PanelUser
+ * @typedef {{ user: string, name: string, email: string, role: string, projects: string[], created: string, expires: string, active: boolean, service?: boolean }} PanelUser
  * @typedef {{ usuario: PanelUser, token: string }} IssuedToken A user and its new token, which the server returns only once.
  * @typedef {{ usuario: PanelUser, contrasena: string }} IssuedPassword A user and its temporary password (ADR-023), returned only once.
  * @typedef {{ usuario: string, enlace: string, vence: string, reinicia_segundo_factor: boolean }} IssuedReset A link for a user to choose a new password (ADR-023), returned only once.

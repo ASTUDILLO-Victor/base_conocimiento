@@ -1,5 +1,5 @@
 // @ts-check
-import { formatDateTime, projectsLabel, roleLabel } from '../../core/format.js';
+import { accountRoleLabel, formatDateTime, projectsLabel } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { EntryRef } from '../atoms/EntryRef.js';
 import { Link } from '../atoms/Link.js';
@@ -20,6 +20,8 @@ export function UserDetails({ user, self }) {
       Este usuario está revocado y su token no funciona; su ficha en el vault queda archivada y sigue como autora de lo que escribió. Para darle
       acceso otra vez, <${Link} to="/usuarios/nuevo">créelo de nuevo<//> con el mismo usuario: recibe un token nuevo y la ficha vuelve a estar vigente.
     </p>`;
+  } else if (user.service) {
+    note = html`<p class="kb-muted">Es una cuenta de servicio: la usa un script o la integración continua, entra solo con su token y no tiene contraseña ni segundo factor.</p>`;
   } else if (self) {
     note = html`<p class="kb-muted">Es su propio usuario: no puede revocarlo ni quitarse el rol de administrador. Si renueva el token, el panel sigue con el nuevo.</p>`;
   }
@@ -29,7 +31,7 @@ export function UserDetails({ user, self }) {
           { label: 'Usuario', value: html`<code>${user.user}</code>` },
           { label: 'Nombre', value: user.name },
           { label: 'Correo', value: user.email },
-          { label: 'Rol', value: roleLabel(user.role) },
+          { label: 'Rol', value: accountRoleLabel(user) },
           { label: 'Proyectos', value: projectsLabel(user.projects) },
           { label: 'Creado', value: formatDateTime(user.created) },
           { label: 'El token vence', value: html`${formatDateTime(user.expires)} <${UserStatus} user=${user} />` },

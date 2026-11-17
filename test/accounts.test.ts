@@ -5,6 +5,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { ADDRESS_LIMIT } from '../src/access/attempts.ts';
 import { PasswordHasher } from '../src/access/passwords.ts';
 import { base32Decode, base32Encode, hotp, totpAt, totpStep } from '../src/access/totp.ts';
+import type { NewUser } from '../src/access/users.ts';
 import { RESET_HOURS } from '../src/service/accounts.ts';
 import { KbError } from '../src/service/errors.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
@@ -476,4 +477,30 @@ test('los enlaces equivocados cuentan contra la dirección: a los 30 se frena au
     rejectsWith('ACCOUNT_LOCKED', /desde esta dirección/),
   );
   assert.equal((await linked.redeemReset({ code, password: 'una frase cualquiera larga', address: '10.10.80.99' })).usuario, 'jagurto');
+});
+
+test('una cuenta de servicio: solo con la base, hasta contribuidor, sin contraseña, enlace ni ingreso; su token entra como siempre', async () => {
+  const robot: NewUser = { user: 'prueba-humo', name: 'Prueba de humo', email: 'prueba-humo@test.local', role: 'lector', projects: ['*'], validDays: 90 };
+  await assert.rejects(fx.service.createUser(ADMIN, { ...robot, service: true }), rejectsWith('NOT_CONFIGURED', /"auth\.database"/));
+  for (const role of ['revisor', 'admin'] as const) {
+    await assert.rejects(service.createUser(ADMIN, { ...robot, role, service: true }), rejectsWith('INVALID_ARGUMENT', /como mucho a contribuidor/));
+  }
+  const { usuario, token } = await service.createUser(ADMIN, { ...robot, service: true });
+  assert.equal(usuario.service, true);
+  assert.equal(fx.users.verify(token)?.user, 'prueba-humo', 'entra con su token');
+  const person = fx.users.list().find((record) => record.user === 'jagurto')!;
+  assert.equal('service' in person, false, 'una persona no lleva la marca');
+
+  await service.updateUser(ADMIN, 'prueba-humo', { role: 'contribuidor' });
+  await assert.rejects(service.updateUser(ADMIN, 'prueba-humo', { role: 'revisor' }), rejectsWith('INVALID_ARGUMENT', /como mucho a contribuidor/));
+  await service.updateUser(ADMIN, 'jagurto', { role: 'revisor' });
+
+  await assert.rejects(service.setTemporaryPassword(ADMIN, 'prueba-humo', HERE), rejectsWith('INVALID_ARGUMENT', /cuenta de servicio/));
+  fx.config.publicUrl = 'https://kb.test:8787';
+  await assert.rejects(service.issueReset(ADMIN, 'prueba-humo', { withSecondFactor: false }), rejectsWith('INVALID_ARGUMENT', /cuenta de servicio/));
+
+  // A password written into the database by hand still does not open a session.
+  const hasher = new PasswordHasher(4, FAST);
+  await accounts.setPassword('prueba-humo', await hasher.hash('una contraseña puesta a mano'), false, clock);
+  await assert.rejects(service.signIn({ user: 'prueba-humo', password: 'una contraseña puesta a mano', address: HERE }), rejectsWith('INVALID_CREDENTIALS'));
 });
