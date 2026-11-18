@@ -10,6 +10,7 @@ import { UserStore, type NewUser } from '../access/users.ts';
 import { PASSPHRASE_VARIABLE, passphraseFromEnvironment } from '../backup/cifrado.ts';
 import { createBackup } from '../backup/respaldo.ts';
 import { restoreBackup } from '../backup/restaurar.ts';
+import { extractFromServer, SCHEMA_PASSWORD_VARIABLE } from '../schema-map/mysql-schema.ts';
 import { defaultConfigDir, loadConfig, readConfigFile, resolveConfig, type KbConfig } from '../config.ts';
 import { panelExposureIssue } from '../http/app.ts';
 import { onShutdownSignal, startServer } from '../http/lifecycle.ts';
@@ -59,6 +60,11 @@ Uso:
                                                      agrega un documento (Word, Excel, PowerPoint, PDF…)
   kb doc actualizar <DOC-id> <archivo> [--version <v>] [--notas <texto>]
                                                      reemplaza un documento por una versión nueva
+  kb bd extraer --host <servidor> --usuario-bd <usuario> --esquema <base> --salida <archivo.json>
+                [--puerto 3306] [--tls]              lee la estructura de una base MySQL de desarrollo
+                                                     (tablas, columnas, claves e índices; nunca filas) con
+                                                     un usuario de solo lectura; su contraseña va en la
+                                                     variable KB_BD_PASSWORD
   kb reparar identidad --de <nombre> --a <usuario>   acredita a un usuario lo firmado con un nombre
                                                      que nunca fue usuario registrado
   kb validar                                         audita el vault (código 1 si hay problemas)
@@ -172,6 +178,11 @@ async function main(): Promise<number> {
       a: { type: 'string' },
       conservar: { type: 'string' },
       puerto: { type: 'string' },
+      host: { type: 'string' },
+      'usuario-bd': { type: 'string' },
+      esquema: { type: 'string' },
+      salida: { type: 'string' },
+      tls: { type: 'boolean' },
       'con-2fa': { type: 'boolean' },
       servicio: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
@@ -237,6 +248,32 @@ async function main(): Promise<number> {
         `Los usuarios viven en la base de "auth.database"; su copia del respaldo quedó en ${result.usersSetAside}. Solo si la base se perdió: el DBA la vuelve a crear con docs/sql/kb_usuarios-v1.sql, se renombra esa copia a usuarios.json y se corre "kb usuarios migrar --config ${result.configDir}".`,
       );
     }
+    return 0;
+  }
+
+  if (command === 'bd' && subcommand === 'extraer') {
+    // Before the configuration is read: it runs on any computer that reaches the development database, kb server or not.
+    const { host, esquema: schema, salida: output } = values;
+    const user = values['usuario-bd'];
+    const port = Number(values.puerto ?? 3306);
+    if (!host || !user || !schema || !output || !Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error(
+        `Uso: kb bd extraer --host <servidor> --usuario-bd <usuario> --esquema <base> --salida <archivo.json> [--puerto 3306] [--tls]; la contraseña en la variable ${SCHEMA_PASSWORD_VARIABLE}`,
+      );
+    }
+    const model = await extractFromServer({ host, port, user, schema, tls: values.tls ?? false, password: process.env[SCHEMA_PASSWORD_VARIABLE] });
+    const file = path.resolve(output);
+    await writeFile(
+      file,
+      `${JSON.stringify(model, null, 2)}
+`,
+      'utf8',
+    );
+    const views = model.tablas.filter((table) => table.clase === 'vista').length;
+    const keys = model.tablas.reduce((total, table) => total + table.claves_foraneas.length, 0);
+    console.log(`${model.esquema} (MySQL ${model.version_motor}): ${model.tablas.length - views} tablas, ${views} vistas, ${keys} claves foráneas → ${file}`);
+    if (model.rutinas) console.log(`${model.rutinas} procedimiento(s) o función(es): no entran en el mapa.`);
+    console.log('Revise el archivo y después impórtelo en el servidor de la kb con "kb bd importar".');
     return 0;
   }
 

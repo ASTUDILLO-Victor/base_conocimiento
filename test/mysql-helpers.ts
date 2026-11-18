@@ -53,9 +53,12 @@ export async function resetTestDatabase({ schema = true } = {}): Promise<void> {
   const { host, port, database, user } = config;
   const connection = await mysql.createConnection({ host, port, database, user, password, multipleStatements: true });
   try {
-    const [tables] = await connection.query<mysql.RowDataPacket[]>('SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()');
+    const [tables] = await connection.query<mysql.RowDataPacket[]>(
+      'SELECT table_name AS name, table_type AS type FROM information_schema.tables WHERE table_schema = DATABASE()',
+    );
     await connection.query('SET FOREIGN_KEY_CHECKS = 0');
-    for (const { name } of tables) await connection.query(`DROP TABLE IF EXISTS \`${String(name)}\``);
+    // A view left by a test that stopped half way is not a table: DROP TABLE would fail on it.
+    for (const { name, type } of tables) await connection.query(`DROP ${type === 'VIEW' ? 'VIEW' : 'TABLE'} IF EXISTS \`${String(name)}\``);
     await connection.query('SET FOREIGN_KEY_CHECKS = 1');
     if (schema) {
       const script = (await readFile(SCRIPT, 'utf8')).replace(/^CREATE DATABASE [^;]*;$/m, '').replace(/^USE [^;]*;$/m, '');

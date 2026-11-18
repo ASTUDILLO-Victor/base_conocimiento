@@ -56,11 +56,11 @@ export function fromSqlDate(value: string): string {
   return new Date(`${value.replace(' ', 'T')}Z`).toISOString();
 }
 
-function describe(error: unknown, where: string, user: string): DatabaseError {
+function describe(error: unknown, where: string, user: string, passwordVariable: string): DatabaseError {
   const { code, message } = error as { code?: string; message?: string };
   const reason =
     code === 'ER_ACCESS_DENIED_ERROR'
-      ? `acceso denegado al usuario ${user}: revise la variable ${DATABASE_PASSWORD_VARIABLE} y los permisos que dio el DBA`
+      ? `acceso denegado al usuario ${user}: revise la variable ${passwordVariable} y los permisos que dio el DBA`
       : code === 'ER_BAD_DB_ERROR'
         ? 'la base no existe: créela con docs/sql/kb_usuarios-v1.sql'
         : code === 'ER_DBACCESS_DENIED_ERROR' || code === 'ER_TABLEACCESS_DENIED_ERROR'
@@ -97,12 +97,18 @@ function within<T>(work: Promise<T>, ms: number, giveUp: () => void): Promise<T>
  * on the first query and gives up after 5 seconds; a statement gives up after `statementTimeoutMs`
  * (10 seconds) and its connection is destroyed, never handed out again: a database that is down, or a
  * network that stalls an open connection, is an error, not a hang. mysql2's own `timeout` would not do:
- * it does not cover preparing the statement. `password` comes from `KB_DB_PASSWORD`.
+ * it does not cover preparing the statement. `password` comes from `KB_DB_PASSWORD`, or from the variable
+ * named in `passwordVariable` for another database (the one the map of the database is read from).
  */
-export function openDatabase(config: DatabaseConfig, password: string | undefined, options: { statementTimeoutMs?: number } = {}): Database {
+export function openDatabase(
+  config: DatabaseConfig,
+  password: string | undefined,
+  options: { statementTimeoutMs?: number; passwordVariable?: string } = {},
+): Database {
   const where = `${config.database} en ${config.host}:${config.port}`;
   const timeoutMs = options.statementTimeoutMs ?? STATEMENT_TIMEOUT_MS;
-  if (!password) throw new DatabaseError(`${where}: falta la variable ${DATABASE_PASSWORD_VARIABLE} con la contraseña del usuario ${config.user}`, undefined);
+  const passwordVariable = options.passwordVariable ?? DATABASE_PASSWORD_VARIABLE;
+  if (!password) throw new DatabaseError(`${where}: falta la variable ${passwordVariable} con la contraseña del usuario ${config.user}`, undefined);
   const pool: Pool = mysql.createPool({
     host: config.host,
     port: config.port,
@@ -117,7 +123,7 @@ export function openDatabase(config: DatabaseConfig, password: string | undefine
     charset: 'utf8mb4_unicode_ci',
     ...(config.tls ? { ssl: { rejectUnauthorized: true } } : {}),
   });
-  const failure = (error: unknown) => describe(error, where, config.user);
+  const failure = (error: unknown) => describe(error, where, config.user, passwordVariable);
 
   /** A connection, waited for no longer than a statement: when every one is stuck, the pool queue would wait forever. */
   const lease = async (): Promise<Lease> => {
