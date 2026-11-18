@@ -18,6 +18,8 @@ export interface AuditEvent {
   served?: string;
   /** Where a rejected token came from: the one fact the administrator can act on. */
   address?: string;
+  /** How much a bulk write did, such as the tables an import of the map of the database added, changed or retired. */
+  counts?: Record<string, number>;
 }
 
 export interface AuditFilter {

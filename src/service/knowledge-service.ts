@@ -9,6 +9,7 @@ import * as entries from './entries.ts';
 import * as health from './health.ts';
 import * as projects from './projects.ts';
 import * as proposals from './proposals.ts';
+import * as schemaMap from './schema-map.ts';
 import { noteRejectedToken } from './rejected-tokens.ts';
 import * as sync from './sync.ts';
 import * as personalTokens from './personal-tokens.ts';
@@ -33,6 +34,7 @@ export type {
   ValidateInput,
 } from './entries.ts';
 export type { ProjectInput } from './projects.ts';
+export type { ImportSchemaInput } from './schema-map.ts';
 export type { VaultReport } from './health.ts';
 export type { ChangeKind, NewEntryInput, ProposalQuery, ProposalState, ProposeInput, ReviewInput } from './proposals.ts';
 
@@ -229,6 +231,11 @@ export class KnowledgeService {
 
   readDocument(actor: Actor, input: { id: string }) {
     return documents.readDocument(this.ctx, actor, input);
+  }
+
+  /** The map of the database of a project from the model of `kb bd extraer` (ADR-024). */
+  importSchema(actor: Actor, input: schemaMap.ImportSchemaInput) {
+    return schemaMap.importSchema(this.ctx, actor, input);
   }
 
   // ---------------------------------------------------------------- users (administrator)

@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { promisify } from 'node:util';
+import { getSection } from '../src/knowledge/note.ts';
+import { ADMIN, actor, createFixture, type Fixture } from './helpers.ts';
+import { sampleModel, sampleTables } from './schema-models.ts';
+
+const run = promisify(execFile);
+const dev = actor('dev1', 'contribuidor', 'all', true);
+const reviewer = actor('rev1', 'revisor');
+const ASSETS = 'Proyectos/muranov2-erp/BaseDatos/con_/TBL-ERP-CON_ASIENTOS.md';
+
+let fx: Fixture;
+
+before(async () => {
+  fx = await createFixture();
+});
+
+after(() => fx.cleanup());
+
+async function filesOf(commit: string): Promise<string[]> {
+  const { stdout } = await run('git', ['-c', 'core.quotepath=off', 'show', '--name-only', '--format=', commit], { cwd: fx.config.vaultDir, windowsHide: true });
+  return stdout.split('\n').filter(Boolean).sort();
+}
+
+async function subjectOf(commit: string): Promise<string> {
+  const { stdout } = await run('git', ['log', '-1', '--format=%s', commit], { cwd: fx.config.vaultDir, windowsHide: true });
+  return stdout.trim();
+}
+
+async function lastAudit(): Promise<Record<string, unknown>> {
+  const month = fx.service.now().toISOString().slice(0, 7);
+  const text = await readFile(path.join(fx.config.configDir, 'auditoria', `${month}.jsonl`), 'utf8');
+  return JSON.parse(text.trimEnd().split('\n').at(-1)!) as Record<string, unknown>;
+}
+
+const tableCount = async () => (await fx.service.list(ADMIN, { tipo: ['tabla'], incluir_inactivas: true, limit: 100 })).total;
+
+test('la simulación dice qué haría y no escribe nada', async () => {
+  const head = fx.service.servedCommit();
+  const result = await fx.service.importSchema(ADMIN, { project: 'erp', model: sampleModel(), dryRun: true });
+  assert.equal(result.simulacion, true);
+  assert.equal(result.commit, undefined);
+  assert.deepEqual(result.nuevas, ['TBL-ERP-CON_ASIENTOS', 'TBL-ERP-CON_CUENTAS', 'TBL-ERP-EMPRESAS', 'TBL-ERP-V_SALDOS']);
+  assert.deepEqual(result.comentarios_omitidos, [{ tabla: 'con_asientos', columna: 'clave_banco' }]);
+  assert.equal(result.rutinas, 2);
+  assert.equal(fx.service.servedCommit(), head);
+  assert.equal(await tableCount(), 0);
+  const audit = await lastAudit();
+  assert.equal(audit['tool'], 'importar_bd');
+  assert.deepEqual(audit['counts'], { nuevas: 4, cambiadas: 0, obsoletas: 0, sin_cambios: 0 });
+  assert.equal(audit['commit'], undefined);
+});
+
+test('importar escribe una nota por tabla en un solo commit, auditado con los números, y el vault queda válido', async () => {
+  const result = await fx.service.importSchema(ADMIN, { project: 'ERP', model: sampleModel() });
+  assert.ok(result.commit);
+  assert.equal(result.simulacion, false);
+  assert.equal(await subjectOf(result.commit), 'kb(bd): ERP maestra_empresa — nuevas 4, cambiadas 0, obsoletas 0');
+  assert.deepEqual(await filesOf(result.commit), [
+    'Proyectos/muranov2-erp/BaseDatos/_otras/TBL-ERP-EMPRESAS.md',
+    'Proyectos/muranov2-erp/BaseDatos/con_/TBL-ERP-CON_ASIENTOS.md',
+    'Proyectos/muranov2-erp/BaseDatos/con_/TBL-ERP-CON_CUENTAS.md',
+    'Proyectos/muranov2-erp/BaseDatos/v/TBL-ERP-V_SALDOS.md',
+  ]);
+  const audit = await lastAudit();
+  assert.equal(audit['commit'], result.commit);
+  assert.deepEqual(audit['counts'], { nuevas: 4, cambiadas: 0, obsoletas: 0, sin_cambios: 0 });
+  assert.deepEqual(audit['ids'], result.nuevas);
+
+  const report = await fx.service.auditVault(ADMIN);
+  assert.deepEqual(report.metadatos, []);
+  assert.deepEqual(report.enlaces_rotos, []);
+  const assets = await fx.service.get(ADMIN, { id: 'TBL-ERP-CON_ASIENTOS' });
+  assert.equal(assets.ruta, ASSETS);
+  assert.ok(assets.links.out.includes('TBL-ERP-CON_CUENTAS'), 'la clave foránea es un enlace del grafo');
+  assert.ok(!JSON.stringify(assets).includes('Sup3rS3creta'));
+});
+
+test('importar otra vez la misma estructura no hace commit', async () => {
+  const head = fx.service.servedCommit();
+  const result = await fx.service.importSchema(ADMIN, { project: 'ERP', model: sampleModel(undefined, '2026-11-30T12:00:00.000Z') });
+  assert.equal(result.commit, undefined);
+  assert.deepEqual([result.nuevas, result.cambiadas, result.obsoletas, result.sin_cambios], [[], [], [], 4]);
+  assert.equal(fx.service.servedCommit(), head);
+  assert.deepEqual((await lastAudit())['counts'], { nuevas: 0, cambiadas: 0, obsoletas: 0, sin_cambios: 4 });
+});
+
+test('una columna cambiada y una tabla quitada tocan solo esas dos notas; la descripción que escribió el agente queda', async () => {
+  const version = (await fx.service.get(ADMIN, { id: 'TBL-ERP-CON_ASIENTOS' })).version;
+  await fx.service.update(dev, {
+    id: 'TBL-ERP-CON_ASIENTOS',
+    expected_version: version,
+    operaciones: [{ op: 'replace_section', seccion: 'Descripción', contenido: 'Cabecera de cada asiento; el detalle va en con_asientos_detalle.' }],
+  });
+  const tables = sampleTables().filter((table) => table.nombre !== 'empresas');
+  tables[0]!.columnas[1] = { nombre: 'cuenta_id', tipo: 'bigint(20) unsigned', nulo: false };
+  const result = await fx.service.importSchema(ADMIN, { project: 'ERP', model: sampleModel(tables, '2026-12-01T12:00:00.000Z') });
+  assert.deepEqual([result.nuevas, result.cambiadas, result.obsoletas, result.sin_cambios], [[], ['TBL-ERP-CON_ASIENTOS'], ['TBL-ERP-EMPRESAS'], 2]);
+  assert.deepEqual(await filesOf(result.commit!), [
+    'Proyectos/muranov2-erp/BaseDatos/_otras/TBL-ERP-EMPRESAS.md',
+    'Proyectos/muranov2-erp/BaseDatos/con_/TBL-ERP-CON_ASIENTOS.md',
+  ]);
+  const assets = await fx.service.get(ADMIN, { id: 'TBL-ERP-CON_ASIENTOS' });
+  assert.equal(getSection(String(assets['body']), 'Descripción'), 'Cabecera de cada asiento; el detalle va en con_asientos_detalle.');
+  assert.match(getSection(String(assets['body']), 'Columnas')!, /\| cuenta_id \| bigint\(20\) unsigned \|/);
+  assert.equal(assets.frontmatter['verificacion'], 'no-verificable');
+  const companies = await fx.service.get(ADMIN, { id: 'TBL-ERP-EMPRESAS' });
+  assert.equal(companies.frontmatter['estado'], 'obsoleto');
+  const current = await fx.service.list(ADMIN, { tipo: ['tabla'], limit: 100 });
+  assert.ok(!current.entries.some((entry) => entry.id === 'TBL-ERP-EMPRESAS'), 'una obsoleta sale de lo vigente');
+});
+
+test('solo el administrador importa, y un modelo vacío, de otro esquema o con nombres que chocan no escribe nada', async () => {
+  const head = fx.service.servedCommit();
+  await assert.rejects(fx.service.importSchema(reviewer, { project: 'ERP', model: sampleModel() }), { code: 'FORBIDDEN' });
+  await assert.rejects(fx.service.importSchema(ADMIN, { project: 'ERP', model: sampleModel([]) }), {
+    code: 'INVALID_ARGUMENT',
+    message: /no tiene tablas/,
+  });
+  await assert.rejects(fx.service.importSchema(ADMIN, { project: 'ERP', model: { ...sampleModel(), esquema: 'otra_empresa' } }), {
+    code: 'INVALID_ARGUMENT',
+    message: /viene del esquema maestra_empresa y este modelo es de otra_empresa/,
+  });
+  const tables = sampleTables();
+  await assert.rejects(fx.service.importSchema(ADMIN, { project: 'ERP', model: sampleModel([...tables, { ...tables[2]!, nombre: 'Empresas' }]) }), {
+    code: 'INVALID_ARGUMENT',
+    message: /empresas y Empresas/,
+  });
+  await assert.rejects(fx.service.importSchema(ADMIN, { project: 'NOEXISTE', model: sampleModel() }), { code: 'NOT_FOUND' });
+  // A secret outside the comments (here, in a type) is not cleaned: the whole import stops and says which table.
+  const leaking = sampleTables();
+  leaking[1]!.columnas[2] = { nombre: 'codigo', tipo: "enum('token=abcdefghijklmnopqrstuvwxyz')", nulo: false };
+  await assert.rejects(
+    fx.service.importSchema(ADMIN, { project: 'ERP', model: sampleModel(leaking) }),
+    (error: Error & { code?: string; details?: unknown }) => {
+      assert.equal(error.code, 'VALIDATION_FAILED');
+      assert.match(error.message, /no se escribió nada/);
+      assert.deepEqual(error.details, {
+        problemas: [{ id: 'TBL-ERP-CON_CUENTAS', field: 'contenido', message: 'posible secreto (asignacion_clave_o_token)' }],
+      });
+      return true;
+    },
+  );
+  assert.equal(fx.service.servedCommit(), head);
+  assert.equal((await lastAudit())['result'], 'error');
+});
+
+test('una tabla obsoleta que la base vuelve a tener vuelve a estar vigente, en la misma nota', async () => {
+  const result = await fx.service.importSchema(ADMIN, { project: 'ERP', model: sampleModel(undefined, '2026-12-02T12:00:00.000Z') });
+  assert.deepEqual([result.nuevas, result.cambiadas, result.obsoletas], [[], ['TBL-ERP-CON_ASIENTOS', 'TBL-ERP-EMPRESAS'], []]);
+  const companies = await fx.service.get(ADMIN, { id: 'TBL-ERP-EMPRESAS' });
+  assert.equal(companies.frontmatter['estado'], 'vigente');
+  assert.equal(companies.ruta, 'Proyectos/muranov2-erp/BaseDatos/_otras/TBL-ERP-EMPRESAS.md');
+});

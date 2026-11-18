@@ -9,6 +9,8 @@ export interface Tracked<T> {
   ids?: string[];
   commit?: string;
   restricted?: boolean;
+  /** How much a bulk write did; the audit line keeps it. */
+  counts?: Record<string, number>;
 }
 
 /**
@@ -36,7 +38,15 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
     try {
       const result = await task();
       if (kind !== 'read' || result.restricted) {
-        await ctx.deps.audit.record({ ...who, tool, ids: result.ids ?? [], result: 'ok', commit: result.commit, served: ctx.state.head });
+        await ctx.deps.audit.record({
+          ...who,
+          tool,
+          ids: result.ids ?? [],
+          result: 'ok',
+          commit: result.commit,
+          served: ctx.state.head,
+          ...(result.counts ? { counts: result.counts } : {}),
+        });
       }
       return result.value;
     } catch (error) {
