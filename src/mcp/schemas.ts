@@ -50,6 +50,11 @@ export const createEntryInput = z.object({
   modulo: entryId.optional(),
   afecta: z.array(entryId).max(30).optional(),
   relacionados: z.array(entryId).max(30).optional(),
+  tablas: z
+    .array(entryId)
+    .max(30)
+    .optional()
+    .describe('Tablas de la base de datos que toca, por su ID (TBL-<PRY>-<NOMBRE>): búsquelas con search_knowledge y tipo ["tabla"]'),
   allow_similar: z.boolean().optional(),
   estado: stateField,
 });
@@ -95,7 +100,7 @@ export const updateEntryInput = z.object({
         z.object({ op: z.literal('set_field'), campo: z.string().min(1).max(60), valor: fieldValue }),
         z.object({ op: z.literal('replace_section'), seccion: z.string().min(1).max(120), contenido: sectionContent }),
         z.object({ op: z.literal('append_section'), seccion: z.string().min(1).max(120), contenido: sectionContent }),
-        z.object({ op: z.literal('add_relation'), campo: z.enum(['afecta', 'relacionados', 'reemplaza']), destino_id: entryId }),
+        z.object({ op: z.literal('add_relation'), campo: z.enum(['afecta', 'relacionados', 'reemplaza', 'tablas']), destino_id: entryId }),
       ]),
     )
     .min(1)

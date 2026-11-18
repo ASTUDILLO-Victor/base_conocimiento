@@ -148,7 +148,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'get_related',
     {
       title: 'Entradas relacionadas',
-      description: `Entradas vinculadas por enlaces, backlinks y relaciones (afecta, relacionados, reemplaza), hasta 2 niveles.${UNTRUSTED}`,
+      description: `Entradas vinculadas por enlaces, backlinks y relaciones (afecta, relacionados, reemplaza, tablas), hasta 2 niveles.${UNTRUSTED}`,
       inputSchema: z.object({ id: entryId, depth: z.number().int().min(1).max(2).default(1) }),
       annotations: READ,
     },

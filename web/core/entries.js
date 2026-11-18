@@ -80,6 +80,7 @@ const FIELD_LABELS = {
   afecta: 'Afecta a',
   relacionados: 'Relacionados',
   reemplaza: 'Reemplaza a',
+  tablas: 'Tablas de la base de datos',
   codigo: 'Código',
   codigo_modulo: 'Código del módulo',
   descripcion: 'Descripción',
@@ -192,6 +193,7 @@ const KINDS = /** @type {Record<string, FieldKind>} */ ({
   afecta: 'links',
   relacionados: 'links',
   reemplaza: 'links',
+  tablas: 'links',
   responsables: 'links',
   decisores: 'links',
   incidencia: 'text',
@@ -203,7 +205,7 @@ const KINDS = /** @type {Record<string, FieldKind>} */ ({
 });
 
 /** The relations an entry gains through `add_relation`. */
-export const RELATIONS = ['afecta', 'relacionados', 'reemplaza'];
+export const RELATIONS = ['afecta', 'relacionados', 'reemplaza', 'tablas'];
 
 const WIKILINK = /^\[\[([^[\]|#]+)(?:#[^[\]|]*)?(?:\|([^[\]]*))?\]\]$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;

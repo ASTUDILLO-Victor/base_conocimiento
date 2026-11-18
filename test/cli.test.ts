@@ -7,6 +7,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { sampleModel } from './schema-models.ts';
 
 /**
  * The CLI as an administrator runs it: a separate process, configured only through its arguments and
@@ -164,6 +165,43 @@ test('proyecto crear y modulo crear firman como el administrador que ejecuta el 
     await git('log', '-1', '--format=%an <%ae>|%(trailers:key=KB-Actor,valueonly,separator=)|%(trailers:key=KB-Client,valueonly,separator=)'),
     'Jefa de Sistemas <jefa@test.local>|jefa|cli',
   );
+});
+
+test('bd importar valida el archivo antes de abrir el vault, simula con --dry-run y después importa en un commit', async () => {
+  const model = path.join(root, 'maestra_empresa.json');
+  await writeFile(model, JSON.stringify(sampleModel()), 'utf8');
+  const head = await git('rev-parse', 'HEAD');
+
+  const usage = await kb(['bd', 'importar', model], JEFA);
+  assert.equal(usage.code, 1);
+  assert.match(usage.stderr, /Uso: kb bd importar <modelo\.json> --proyecto <código>/);
+  const notJson = path.join(root, 'no-es-json.json');
+  await writeFile(notJson, '{ esto no es JSON', 'utf8');
+  const broken = await kb(['bd', 'importar', notJson, '--proyecto', 'ERP'], JEFA);
+  assert.equal(broken.code, 1);
+  assert.match(broken.stderr, /no se puede leer como JSON/);
+  const notModel = path.join(root, 'otro.json');
+  await writeFile(notModel, JSON.stringify({ tablas: [] }), 'utf8');
+  const wrong = await kb(['bd', 'importar', notModel, '--proyecto', 'ERP'], JEFA);
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.stderr, /no es un modelo de base de datos de kb bd extraer/);
+
+  const dryRun = await kb(['bd', 'importar', model, '--proyecto', 'ERP', '--dry-run'], JEFA);
+  assert.equal(dryRun.code, 0, dryRun.stderr);
+  assert.match(dryRun.stdout, /nuevas 4, cambiadas 0, obsoletas 0, sin cambios 0/);
+  assert.match(dryRun.stdout, /comentarios omitidos porque parecían secretos: con_asientos\.clave_banco/);
+  assert.match(dryRun.stdout, /Simulación: no se escribió nada/);
+  assert.equal(await git('rev-parse', 'HEAD'), head);
+
+  const imported = await kb(['bd', 'importar', model, '--proyecto', 'ERP'], JEFA);
+  assert.equal(imported.code, 0, imported.stderr);
+  assert.match(imported.stdout, /Importado en el commit [0-9a-f]{8}\./);
+  assert.equal(
+    await git('log', '-1', '--format=%s|%(trailers:key=KB-Actor,valueonly,separator=)'),
+    'kb(bd): ERP maestra_empresa — nuevas 4, cambiadas 0, obsoletas 0|jefa',
+  );
+  const again = await kb(['bd', 'importar', model, '--proyecto', 'ERP'], JEFA);
+  assert.match(again.stdout, /Nada cambió: no hizo falta un commit\./);
 });
 
 test('la CLI nunca adivina quién la usa: un nombre desconocido, revocado o sin rol de administrador sale con 1 y no escribe', async () => {

@@ -4,7 +4,10 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
-import { getSection } from '../src/knowledge/note.ts';
+import { isoDate } from '../src/knowledge/ids.ts';
+import { getSection, serializeNote } from '../src/knowledge/note.ts';
+import { toEntry } from '../src/vault/repository.ts';
+import { KnowledgeIndex } from '../src/vault/search-index.ts';
 import { ADMIN, actor, createFixture, type Fixture } from './helpers.ts';
 import { sampleModel, sampleTables } from './schema-models.ts';
 
@@ -49,6 +52,7 @@ test('la simulación dice qué haría y no escribe nada', async () => {
   assert.equal(result.rutinas, 2);
   assert.equal(fx.service.servedCommit(), head);
   assert.equal(await tableCount(), 0);
+  assert.equal((await fx.service.project(dev, { project: 'ERP' })).mapa_bd, null, 'sin mapa todavía');
   const audit = await lastAudit();
   assert.equal(audit['tool'], 'importar_bd');
   assert.deepEqual(audit['counts'], { nuevas: 4, cambiadas: 0, obsoletas: 0, sin_cambios: 0 });
@@ -112,6 +116,7 @@ test('una columna cambiada y una tabla quitada tocan solo esas dos notas; la des
   assert.equal(companies.frontmatter['estado'], 'obsoleto');
   const current = await fx.service.list(ADMIN, { tipo: ['tabla'], limit: 100 });
   assert.ok(!current.entries.some((entry) => entry.id === 'TBL-ERP-EMPRESAS'), 'una obsoleta sale de lo vigente');
+  assert.equal((await fx.service.project(dev, { project: 'ERP' })).mapa_bd?.tablas, 3, 'y de la cuenta del mapa');
 });
 
 test('solo el administrador importa, y un modelo vacío, de otro esquema o con nombres que chocan no escribe nada', async () => {
@@ -155,4 +160,85 @@ test('una tabla obsoleta que la base vuelve a tener vuelve a estar vigente, en l
   const companies = await fx.service.get(ADMIN, { id: 'TBL-ERP-EMPRESAS' });
   assert.equal(companies.frontmatter['estado'], 'vigente');
   assert.equal(companies.ruta, 'Proyectos/muranov2-erp/BaseDatos/_otras/TBL-ERP-EMPRESAS.md');
+});
+
+test('get_project dice de qué esquema es el mapa, cuántas tablas vigentes tiene y de cuándo es la última extracción que lo cambió', async () => {
+  const project = await fx.service.project(dev, { project: 'ERP' });
+  assert.deepEqual(project.mapa_bd, { esquema: 'maestra_empresa', tablas: 4, generado_en: isoDate(new Date('2026-12-02T12:00:00.000Z')) });
+});
+
+test('una entrada enlaza las tablas que toca, solo del mapa de su proyecto, y el grafo llega a ellas', async () => {
+  await fx.service.createProject(ADMIN, {
+    codigo: 'MV3',
+    nombre: 'murano_v3',
+    slug: 'murano-v3',
+    descripcion: 'Murano V3 en Node con TypeORM',
+    tecnologias: ['Node', 'MySQL'],
+    repositorios: ['https://gitlab.viamatica.com/murano3/murano-v3.git'],
+  });
+  await fx.service.importSchema(ADMIN, { project: 'MV3', model: sampleModel() });
+
+  const created = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Los asientos se cuadran por cuenta contable',
+    secciones: { Descripción: 'El debe y el haber de cada asiento suman cero por cuenta.' },
+    tablas: ['TBL-ERP-CON_ASIENTOS'],
+  });
+  const read = () => fx.service.get(dev, { id: created.id });
+  assert.deepEqual((await read()).frontmatter['tablas'], ['[[TBL-ERP-CON_ASIENTOS|Tabla con_asientos]]']);
+  const relate = async (destino_id: string) =>
+    fx.service.update(dev, { id: created.id, expected_version: (await read()).version, operaciones: [{ op: 'add_relation', campo: 'tablas', destino_id }] });
+  await relate('TBL-ERP-CON_CUENTAS');
+  assert.deepEqual((await read()).frontmatter['tablas'], ['[[TBL-ERP-CON_ASIENTOS|Tabla con_asientos]]', '[[TBL-ERP-CON_CUENTAS|Tabla con_cuentas]]']);
+  const related = await fx.service.related(dev, { id: created.id, depth: 1 });
+  assert.ok(related.nodes.some((node) => node.id === 'TBL-ERP-CON_CUENTAS'));
+  assert.ok((await fx.service.get(dev, { id: 'TBL-ERP-CON_ASIENTOS' })).links.in.includes(created.id), 'la tabla sabe quién la nombra');
+
+  const notMapped = { code: 'INVALID_ARGUMENT', message: /no es una tabla del mapa de la base de datos del proyecto ERP/ };
+  await assert.rejects(relate('PRY-ERP'), notMapped);
+  await assert.rejects(relate('TBL-MV3-CON_ASIENTOS'), notMapped, 'una tabla de otro proyecto');
+  await assert.rejects(
+    fx.service.update(dev, {
+      id: created.id,
+      expected_version: (await read()).version,
+      operaciones: [{ op: 'set_field', campo: 'tablas', valor: ['[[TBL-MV3-EMPRESAS]]'] }],
+    }),
+    notMapped,
+    'set_field comprueba lo mismo',
+  );
+  await assert.rejects(
+    fx.service.create(dev, {
+      project: 'ERP',
+      tipo: 'decision',
+      titulo: 'Todas las tablas nuevas en InnoDB',
+      estado: 'propuesta',
+      tablas: ['TBL-ERP-EMPRESAS'],
+    }),
+    { code: 'INVALID_ARGUMENT', message: /Las entradas de tipo decision no enlazan tablas/ },
+  );
+});
+
+test('la búsqueda encuentra una tabla por su esquema, su prefijo o una de sus columnas', () => {
+  const frontmatter = {
+    id: 'TBL-ERP-T1',
+    tipo: 'tabla',
+    titulo: 'Saldos por cliente',
+    aliases: ['t1'],
+    proyecto: '[[PRY-ERP]]',
+    nombre: 't1',
+    esquema: 'maestra_empresa',
+    prefijo: 'cxc',
+    // Nothing the title, the ID or the alias say: only the frontmatter can find it.
+    columnas: ['fecha_vencimiento'],
+  };
+  const index = new KnowledgeIndex();
+  index.rebuild([toEntry('Proyectos/muranov2-erp/BaseDatos/_otras/TBL-ERP-T1.md', serializeNote(frontmatter, '# Saldos por cliente'))]);
+  for (const query of ['maestra_empresa', 'cxc', 'fecha_vencimiento']) {
+    assert.deepEqual(
+      index.query(query, {}).map((hit) => hit.entry.id),
+      ['TBL-ERP-T1'],
+      query,
+    );
+  }
 });

@@ -31,7 +31,7 @@ interface IndexedDocument {
   aliases: string;
   tags: string;
   descripcion: string;
-  /** Frontmatter an agent searches by: module code, incident, commits, code paths and artefacts. */
+  /** Frontmatter an agent searches by: module code, incident, commits, code paths, artefacts, and the columns, schema and prefix of a table. */
   meta: string;
   body: string;
 }
@@ -41,6 +41,9 @@ const RESOLVED_PROPOSALS = new Set(['aprobada', 'rechazada']);
 function normalizeTerm(term: string): string {
   return stripAccents(term).toLowerCase();
 }
+
+/** The frontmatter fields `meta` is made of. */
+const META_FIELDS = ['codigo_modulo', 'incidencia', 'commits', 'rutas_codigo', 'artefactos', 'columnas', 'esquema', 'prefijo'];
 
 function stringList(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
@@ -121,7 +124,7 @@ export class KnowledgeIndex {
       aliases: stringList(frontmatter['aliases']).join(' '),
       tags: stringList(frontmatter['tags']).join(' '),
       descripcion: typeof frontmatter['descripcion'] === 'string' ? frontmatter['descripcion'] : '',
-      meta: ['codigo_modulo', 'incidencia', 'commits', 'rutas_codigo', 'artefactos'].flatMap((field) => stringList(frontmatter[field])).join(' '),
+      meta: META_FIELDS.flatMap((field) => stringList(frontmatter[field])).join(' '),
       body: entry.body,
     };
     if (this.search.has(entry.id)) this.search.replace(document);

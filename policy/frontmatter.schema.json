@@ -33,6 +33,7 @@
     "relacionados": { "$ref": "#/$defs/wikilinks" },
     "reemplaza": { "$ref": "#/$defs/wikilinks" },
     "afecta": { "$ref": "#/$defs/wikilinks" },
+    "tablas": { "$ref": "#/$defs/wikilinks" },
     "fuentes": {
       "type": "array",
       "items": { "type": "string", "pattern": "^(repo|redmine|engram|doc|url):\\S+" }

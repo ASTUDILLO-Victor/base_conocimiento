@@ -59,7 +59,7 @@ export type UpdateOperation =
   | { op: 'set_field'; campo: string; valor: FieldValue }
   | { op: 'replace_section'; seccion: string; contenido: string }
   | { op: 'append_section'; seccion: string; contenido: string }
-  | { op: 'add_relation'; campo: 'afecta' | 'relacionados' | 'reemplaza'; destino_id: string };
+  | { op: 'add_relation'; campo: 'afecta' | 'relacionados' | 'reemplaza' | 'tablas'; destino_id: string };
 
 export interface CreateInput {
   project: string;
@@ -70,6 +70,8 @@ export interface CreateInput {
   modulo?: string;
   afecta?: string[];
   relacionados?: string[];
+  /** The tables of the map of the database it touches (TBL-…), of the same project (ADR-024). */
+  tablas?: string[];
   origen?: 'ia' | 'humano';
   allow_similar?: boolean;
   /** The git remote the writer works in; it must be one of the project's repositories, and a change keeps it as evidence (ADR-020). */
@@ -93,7 +95,9 @@ export interface SimilarEntry {
 
 const NOT_AGENT_EDITABLE: ReadonlySet<EntryType> = new Set(['indice', 'usuario', 'propuesta', 'documento']);
 const MANAGED_FIELDS = new Set(['actualizado', 'actualizado_por', 'verificado_por', 'fecha_verificacion', 'aliases']);
-const RELATION_FIELDS = new Set(['afecta', 'relacionados', 'reemplaza', 'modulo']);
+const RELATION_FIELDS = new Set(['afecta', 'relacionados', 'reemplaza', 'modulo', 'tablas']);
+/** The types that name the tables of the database they touch (ADR-024). */
+const TABLE_LINK_TYPES: ReadonlySet<string> = new Set(['modulo', 'opcion', 'fix', 'funcionalidad', 'opcion-nueva', 'conocimiento']);
 /** The types whose entries name a repository: a change, as its evidence, and a module, as where its code lives. */
 const REPOSITORY_FIELD_TYPES: ReadonlySet<string> = new Set([...EVIDENCED_TYPES, 'modulo']);
 /** The fields whose change makes a resolved entry show its evidence again. */
@@ -312,10 +316,22 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
         // A proposed, replaced or rejected decision is not one to follow.
         decisiones_vigentes: listOf(['decision'], 10, (entry) => entry.frontmatter['estado_decision'] === 'aceptada'),
         documentos: listOf(['documento'], 50),
+        mapa_bd: databaseMap(ctx, code),
         pendientes_de_verificacion: ctx.deps.index.list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'pendiente' }).length,
       },
     };
   });
+}
+
+/**
+ * The map of the database of a project (ADR-024), or null when it has none: its schema, how many tables are
+ * current, and the newest extraction that changed one, so an agent can tell how old the map is.
+ */
+function databaseMap(ctx: ServiceContext, code: string): { esquema: string; tablas: number; generado_en: string } | null {
+  const tables = ctx.deps.index.list({ project: code, types: ['tabla'], activeOnly: true });
+  if (!tables.length) return null;
+  const dates = tables.map((table) => String(table.frontmatter['generado_en'] ?? '')).sort();
+  return { esquema: String(tables[0]!.frontmatter['esquema']), tablas: tables.length, generado_en: dates.at(-1)! };
 }
 
 export function getRelated(ctx: ServiceContext, actor: Actor, input: RelatedInput) {
@@ -554,6 +570,7 @@ export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInp
   else if (input.modulo) frontmatter['modulo'] = linkTo(ctx, actor, input.modulo, ['modulo']);
   if (input.afecta?.length) frontmatter['afecta'] = input.afecta.map((target) => linkTo(ctx, actor, target));
   if (input.relacionados?.length) frontmatter['relacionados'] = input.relacionados.map((target) => linkTo(ctx, actor, target));
+  if (input.tablas?.length) frontmatter['tablas'] = input.tablas.map((target) => tableLink(ctx, actor, input.tipo, code, target));
   if (CHANGE_TYPES.has(input.tipo)) frontmatter['responsable'] ??= userLink(author);
   if (EVIDENCED_TYPES.has(input.tipo)) {
     // The repository is part of the evidence of a change, kept without credentials (ADR-020).
@@ -624,6 +641,26 @@ function settleStateChange(ctx: ServiceContext, previous: Frontmatter, next: Fro
   else if (before === 'resuelto') delete next['fecha_resolucion'];
 }
 
+/** The project of a note, by the link in its frontmatter. */
+function projectCodeOf(frontmatter: Frontmatter): string | undefined {
+  return projectCodeFromId(linkTarget(frontmatter['proyecto']) ?? '');
+}
+
+/**
+ * A link in `tablas`: from an entry of a type that names the tables it touches, to a table of the map of the
+ * database of its own project (ADR-024).
+ */
+function tableLink(ctx: ServiceContext, actor: Actor, type: unknown, projectCode: string | undefined, id: string): string {
+  if (typeof type !== 'string' || !TABLE_LINK_TYPES.has(type)) {
+    throw new KbError('INVALID_ARGUMENT', `Las entradas de tipo ${String(type)} no enlazan tablas de la base de datos`);
+  }
+  const target = entryOrThrow(ctx, actor, id);
+  if (target.type !== 'tabla' || target.projectCode !== projectCode) {
+    throw new KbError('INVALID_ARGUMENT', `${id} no es una tabla del mapa de la base de datos del proyecto ${projectCode ?? '(sin proyecto)'}`);
+  }
+  return linkTo(ctx, actor, id);
+}
+
 /** In a `tabla` note, what `kb bd importar` writes: the next import would overwrite any other edit (ADR-024). */
 function assertNotGenerated(note: ParsedNote, operation: UpdateOperation): void {
   if (note.frontmatter['tipo'] !== 'tabla') return;
@@ -681,7 +718,7 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
           frontmatter[campo] = valor.map((value) => {
             const id = ctx.deps.index.resolveLink(linkTarget(value) ?? value);
             if (!id) throw new KbError('NOT_FOUND', `No existe la entrada enlazada en "${campo}": ${value}`);
-            return linkTo(ctx, actor, id);
+            return campo === 'tablas' ? tableLink(ctx, actor, frontmatter['tipo'], projectCodeOf(frontmatter), id) : linkTo(ctx, actor, id);
           });
           break;
         }
@@ -709,7 +746,10 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
         body = appendToSection(body, operation.seccion, operation.contenido);
         break;
       case 'add_relation': {
-        const link = linkTo(ctx, actor, operation.destino_id);
+        const link =
+          operation.campo === 'tablas'
+            ? tableLink(ctx, actor, frontmatter['tipo'], projectCodeOf(frontmatter), operation.destino_id)
+            : linkTo(ctx, actor, operation.destino_id);
         const current = Array.isArray(frontmatter[operation.campo]) ? (frontmatter[operation.campo] as string[]) : [];
         const targetId = operation.destino_id;
         const already = current.some((value) => ctx.deps.index.resolveLink(linkTarget(value) ?? '') === targetId);

@@ -81,6 +81,7 @@ const OBSIDIAN: Record<string, unknown> = {
       afecta: 'multitext',
       relacionados: 'multitext',
       reemplaza: 'multitext',
+      tablas: 'multitext',
       tecnologias: 'multitext',
       repositorios: 'multitext',
       responsables: 'multitext',

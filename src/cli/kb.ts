@@ -10,6 +10,7 @@ import { UserStore, type NewUser } from '../access/users.ts';
 import { PASSPHRASE_VARIABLE, passphraseFromEnvironment } from '../backup/cifrado.ts';
 import { createBackup } from '../backup/respaldo.ts';
 import { restoreBackup } from '../backup/restaurar.ts';
+import { parseSchemaModel } from '../schema-map/model.ts';
 import { extractFromServer, SCHEMA_PASSWORD_VARIABLE } from '../schema-map/mysql-schema.ts';
 import { defaultConfigDir, loadConfig, readConfigFile, resolveConfig, type KbConfig } from '../config.ts';
 import { panelExposureIssue } from '../http/app.ts';
@@ -65,6 +66,9 @@ Uso:
                                                      (tablas, columnas, claves e índices; nunca filas) con
                                                      un usuario de solo lectura; su contraseña va en la
                                                      variable KB_BD_PASSWORD
+  kb bd importar <modelo.json> --proyecto MV3 [--dry-run]
+                                                     convierte ese archivo en las notas de las tablas del
+                                                     proyecto, en un commit; --dry-run solo dice qué haría
   kb reparar identidad --de <nombre> --a <usuario>   acredita a un usuario lo firmado con un nombre
                                                      que nunca fue usuario registrado
   kb validar                                         audita el vault (código 1 si hay problemas)
@@ -79,7 +83,7 @@ Uso:
                                                      carpeta kb-respaldo-… o un archivo .bundle, en carpetas
                                                      vacías, y compara el resultado con el manifiesto
 
-Identidad: proyecto, modulo, doc, usuarios, clientes, reparar y validar se ejecutan como un administrador activo,
+Identidad: proyecto, modulo, doc, bd importar, usuarios, clientes, reparar y validar se ejecutan como un administrador activo,
 tomado de --usuario <usuario>, de la variable KB_USER o de la cuenta del sistema operativo, en ese
 orden. Mientras no haya ningún administrador, "kb usuarios crear <usuario> --rol admin" crea el primero.
 
@@ -185,6 +189,7 @@ async function main(): Promise<number> {
       tls: { type: 'boolean' },
       'con-2fa': { type: 'boolean' },
       servicio: { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -273,7 +278,7 @@ async function main(): Promise<number> {
     const keys = model.tablas.reduce((total, table) => total + table.claves_foraneas.length, 0);
     console.log(`${model.esquema} (MySQL ${model.version_motor}): ${model.tablas.length - views} tablas, ${views} vistas, ${keys} claves foráneas → ${file}`);
     if (model.rutinas) console.log(`${model.rutinas} procedimiento(s) o función(es): no entran en el mapa.`);
-    console.log('Revise el archivo y después impórtelo en el servidor de la kb con "kb bd importar".');
+    console.log(`Revise el archivo y después impórtelo en el servidor de la kb: kb bd importar "${file}" --proyecto <código> --dry-run, y sin --dry-run.`);
     return 0;
   }
 
@@ -342,6 +347,38 @@ async function main(): Promise<number> {
       ...(values.notas ? { notas: values.notas } : {}),
     });
     console.log(`Documento ${result.id} actualizado a la versión ${result.version}: ${result.archivo} (commit ${result.commit.slice(0, 8)})`);
+    return 0;
+  }
+
+  if (command === 'bd' && subcommand === 'importar') {
+    if (!argument || !values.proyecto) throw new Error('Uso: kb bd importar <modelo.json> --proyecto <código> [--dry-run]');
+    // The model is checked before the vault is opened: a wrong file stops here and touches nothing.
+    const file = path.resolve(argument);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await readFile(file, 'utf8'));
+    } catch (error) {
+      throw new Error(`${file} no se puede leer como JSON: ${(error as Error).message}`);
+    }
+    const model = parseSchemaModel(raw, file);
+    const dryRun = values['dry-run'] ?? false;
+    const { service, operator } = await openAsOperator(config, values.usuario);
+    const result = await service.importSchema(operator, { project: values.proyecto, model, dryRun });
+    const some = (ids: string[]) => `${ids.slice(0, 20).join(', ')}${ids.length > 20 ? ` y ${ids.length - 20} más` : ''}`;
+    console.log(`${result.proyecto} ← ${result.esquema} (extraído el ${result.extraido_en}): ${result.tablas} tablas y vistas`);
+    console.log(
+      `  nuevas ${result.nuevas.length}, cambiadas ${result.cambiadas.length}, obsoletas ${result.obsoletas.length}, sin cambios ${result.sin_cambios}`,
+    );
+    if (result.nuevas.length) console.log(`  nuevas: ${some(result.nuevas)}`);
+    if (result.cambiadas.length) console.log(`  cambiadas: ${some(result.cambiadas)}`);
+    if (result.obsoletas.length) console.log(`  obsoletas (la base ya no las tiene; quedan como obsoletas, no se borran): ${some(result.obsoletas)}`);
+    if (result.comentarios_omitidos.length) {
+      const where = result.comentarios_omitidos.map((omitted) => (omitted.columna ? `${omitted.tabla}.${omitted.columna}` : omitted.tabla));
+      console.log(`  comentarios omitidos porque parecían secretos: ${some(where)}`);
+    }
+    if (result.rutinas) console.log(`  ${result.rutinas} procedimiento(s) o función(es): no entran en el mapa.`);
+    if (dryRun) console.log('Simulación: no se escribió nada. Sin --dry-run, importa.');
+    else console.log(result.commit ? `Importado en el commit ${result.commit.slice(0, 8)}.` : 'Nada cambió: no hizo falta un commit.');
     return 0;
   }
 
