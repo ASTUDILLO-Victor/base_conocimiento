@@ -364,6 +364,8 @@ diseño de Viamatica, en tema claro u oscuro según el sistema operativo. Cada p
 | Agregar un documento | `node src/cli/kb.ts doc registrar "C:\docs\Plan de pruebas.xlsx" --config C:\kb\config --proyecto ERP --modulo AFI` |
 | Leer la estructura de la base de desarrollo de un proyecto (con el usuario de solo lectura del DBA; contraseña en `KB_BD_PASSWORD`, ver [Mapa de la base de datos](#mapa-de-la-base-de-datos-kb-bd)) | `node src/cli/kb.ts bd extraer --host <servidor> --usuario-bd <usuario> --esquema maestra_empresa --salida C:\Temp\maestra_empresa.json` |
 | Importar esa estructura como el mapa de la base del proyecto (primero con `--dry-run`) | `node src/cli/kb.ts bd importar C:\Temp\maestra_empresa.json --proyecto MV3 --dry-run --config C:\kb\config` |
+| Guardar el grafo de código de un repositorio, hecho con graphify (ver [Grafos de código](#grafos-de-código-kb-grafo)) | `node src/cli/kb.ts grafo subir C:\kb-grafos\MV3\gateway\graphify-out\graph.json --proyecto MV3 --repositorio https://gitlab.viamatica.com/murano1/muranov3-ia/backend/gateway.git --rama master --config C:\kb\config` |
+| Ver los grafos guardados, o borrar uno | `node src/cli/kb.ts grafo listar --proyecto MV3 --config C:\kb\config` · `node src/cli/kb.ts grafo borrar --proyecto MV3 --repositorio gateway --rama master --config C:\kb\config` |
 | Versión nueva de un documento | `node src/cli/kb.ts doc actualizar DOC-ERP-20261028-7K3Q "C:\docs\Plan de pruebas v2.xlsx" --config C:\kb\config --notas "Agrega casos de baja"` |
 
 Con el panel encendido, también se hacen desde ahí las tareas de usuarios, proyectos, módulos y
@@ -453,6 +455,34 @@ extraído antes de importarlo y para que el servidor de la kb no necesite llegar
 - Los agentes encuentran las tablas con `search_knowledge` y `tipo: ["tabla"]` (por nombre, columna,
   esquema o prefijo), las enlazan desde un fix, una funcionalidad, una opción, un módulo o un
   conocimiento con `tablas`, y ven la antigüedad del mapa en `mapa_bd` de `get_project`.
+
+## Grafos de código (`kb grafo`)
+
+El grafo que graphify hace de un repositorio (símbolos, archivos y quién llama o importa a quién; sin
+el código) se guarda en el servidor, uno por repositorio y rama, fuera del vault:
+`<configuración>\grafos\<proyecto>\<repo>\<rama>\` (ADR-025). El servidor nunca clona ni corre
+graphify: recibe el `graph.json` ya hecho, lo comprueba, lo compacta en un proceso aparte y lo guarda.
+Hay tres formas de subirlo:
+
+- En el servidor, con la CLI: `kb grafo subir <graph.json> --proyecto MV3 --repositorio <url> --rama <rama>`.
+- Desde otro equipo o desde un pipeline, con el script `scripts/kb-grafo.mjs` (solo Node 20 o más) y el
+  token de una **cuenta de servicio** del proyecto (`kb usuarios crear … --servicio`) en `KB_TOKEN`:
+  ```powershell
+  node scripts\kb-grafo.mjs graphify-out\graph.json --proyecto MV3 --repositorio https://gitlab.viamatica.com/murano1/muranov3-ia/backend/gateway.git --rama master
+  ```
+- Por `POST /api/graphs`, que es lo que hace el script (contratos-mcp §2).
+
+- `--repositorio` es una de las URL de la ficha del proyecto; la capa de contratos entre repositorios se
+  sube como `_contratos`. El commit es el que graphify anotó en el grafo (`built_at_commit`); `--commit`
+  lo da cuando falta y, si los dos están, deben coincidir.
+- El mismo archivo otra vez no cambia nada. Un grafo con más de un 20 % menos de nodos que el actual
+  (`graphs.shrinkTolerance`) se rechaza y queda el actual: si la reducción es correcta (se quitó código o
+  cambió `.graphifyignore`), `--forzar`.
+- Suben el administrador y las cuentas de servicio; el token de una persona no. Un texto que parece un
+  secreto se guarda sin ese texto, y el resultado lo dice.
+- Tamaño máximo `graphs.maxGraphBytes` (200 MB); el proceso que lo compacta usa hasta
+  `graphs.prepareMemoryMb` (4096 MB). Un grafo de 180 MB se compacta en unos segundos a 30 MB.
+- El respaldo no lleva los grafos: se vuelven a construir desde GitLab.
 
 ## Desarrollo
 

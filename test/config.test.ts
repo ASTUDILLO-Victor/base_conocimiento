@@ -42,7 +42,7 @@ test('sin vaultDir la carga falla diciendo dónde falta; con solo vaultDir, todo
   assert.equal(config.limits.maxBodyBytes, 200 * 1024);
   assert.equal(config.manualAuthor.name, 'Administrador KB');
   assert.deepEqual(config.admin, { enabled: false, host: '127.0.0.1', port: 8788 }, 'el panel viene apagado y en loopback');
-  assert.deepEqual(config.graphs, { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 3, unloadAfterMinutes: 30 });
+  assert.deepEqual(config.graphs, { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 3, unloadAfterMinutes: 30, shrinkTolerance: 0.2 });
 });
 
 test('los límites, el autor manual, el panel y los grafos se combinan campo por campo con los valores por defecto', async () => {
@@ -58,7 +58,7 @@ test('los límites, el autor manual, el panel y los grafos se combinan campo por
   assert.equal(config.limits.maxBodyBytes, 200 * 1024);
   assert.deepEqual(config.manualAuthor, { name: 'Administrador KB', email: 'admin@empresa' });
   assert.deepEqual(config.admin, { enabled: true, host: '127.0.0.1', port: 8788 });
-  assert.deepEqual(config.graphs, { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 5, unloadAfterMinutes: 30 });
+  assert.deepEqual(config.graphs, { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 5, unloadAfterMinutes: 30, shrinkTolerance: 0.2 });
 });
 
 test('KB_VAULT y KB_PORT reemplazan vaultDir y port; KB_CONFIG_DIR elige la carpeta por defecto', async () => {

@@ -77,6 +77,22 @@ en la query: `project`, `fileName`, `modulo?`, `titulo?`, `resumen?`, `version?`
 `request_id` que vuelve en `X-Request-Id`. Es la ruta que usa el script `kb-subir.mjs` desde la
 máquina del desarrollador.
 
+**API de grafos** (ADR-025): `POST /api/graphs`, `GET /api/graphs` y `DELETE /api/graphs` responden en
+el mismo puerto que `/mcp`, con el mismo token, límites y sobre que la API de documentos. El
+`graph.json` de graphify viaja como cuerpo `application/octet-stream` (un cuerpo `application/json`
+lo lee antes el analizador general, con su límite de 1 MB) y el servidor lo escribe a un temporal a
+medida que llega, hasta `graphs.maxGraphBytes` (413 si lo supera). Los metadatos van en la query:
+`project`, `repositorio` (una URL de la ficha del proyecto, o `_contratos` para la capa de contratos
+entre repositorios), `rama`, `commit?` (sin él, el `built_at_commit` del grafo; si los dos están y no
+coinciden, 400), `fecha_commit?`, `graphify?` y `forzar?`. Suben el administrador y las cuentas de
+servicio con acceso al proyecto, nunca el token de una persona. El mismo archivo otra vez responde
+`cambio: false`; un grafo con menos nodos que el actual por más de `graphs.shrinkTolerance` responde
+409 `GRAPH_SHRUNK` con la sugerencia `forzar_subida` y deja el actual. `GET` lista los grafos de los
+proyectos que el usuario ve (`project?`); `DELETE` (`project`, `repositorio` como URL o nombre, `rama`)
+es solo del administrador. La auditoría registra `subir_grafo` y `borrar_grafo` con el módulo del
+repositorio (o el proyecto) en `ids` y los números en `counts`. Es la ruta del script
+`scripts/kb-grafo.mjs`.
+
 ## 3. Lectura (rol lector o superior)
 
 | Herramienta | Entrada | Salida |

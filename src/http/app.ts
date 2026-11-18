@@ -13,6 +13,7 @@ import { createAdminRouter } from './admin/router.ts';
 import { createAdminStatic } from './admin/static.ts';
 import { createMcpVerifier, createPanelVerifier, createTokenVerifier, withPersonalTokenCut } from './auth.ts';
 import { createDocumentsRouter } from './documents/router.ts';
+import { createGraphsRouter } from './graphs/router.ts';
 import { apiErrorHandler, apiNotFound } from './errors.ts';
 import { baseHeaders, errorHandler, markPanelRequest, panelGate } from './middleware.ts';
 import { createOAuthRouter } from './oauth/router.ts';
@@ -100,6 +101,8 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
   }
   // On the same listener as `/mcp`, never behind the panel's gate: a developer's script reaches it from the network.
   app.use('/api/documents', createDocumentsRouter(service, verifier, config));
+  // The builder of the code graphs uploads them here, with a service account's token (ADR-025).
+  app.use('/api/graphs', createGraphsRouter(service, verifier, config));
   // The pages for whoever has a password and may not reach the panel (U-D6); only with the accounts in the database.
   if (service.accountsEnabled()) app.use(createAccountRouter(service, config));
   if (config.admin.enabled) {

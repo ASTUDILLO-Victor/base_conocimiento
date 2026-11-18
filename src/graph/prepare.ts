@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
@@ -49,6 +50,13 @@ export class GraphPrepareError extends Error {
 export const GRAPH_FILE = 'graph.json';
 export const COMPACT_FILE = 'compacto.json';
 export const STATS_FILE = 'stats.json';
+
+/** The SHA-256 of a file, read as a stream: telling an upload already stored needs neither the memory nor the worker. */
+export async function fileSha256(file: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
+  return hash.digest('hex');
+}
 
 /** Checks, compacts and describes the graph in this thread; `prepareInWorker` is what the server calls. */
 export async function prepareGraph(input: PrepareInput): Promise<PreparedGraph> {

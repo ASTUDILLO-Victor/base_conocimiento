@@ -7,6 +7,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { miniGraph } from './graph-fixtures.ts';
 import { sampleModel } from './schema-models.ts';
 
 /**
@@ -202,6 +203,47 @@ test('bd importar valida el archivo antes de abrir el vault, simula con --dry-ru
   );
   const again = await kb(['bd', 'importar', model, '--proyecto', 'ERP'], JEFA);
   assert.match(again.stdout, /Nada cambió: no hizo falta un commit\./);
+});
+
+test('grafo subir guarda el grafo de un repositorio del proyecto, listar lo muestra y borrar lo quita', async () => {
+  const repository = 'https://gitlab.test/erp/muranov2_erp.git';
+  const graph = path.join(root, 'graph.json');
+  await writeFile(graph, JSON.stringify(miniGraph()), 'utf8');
+  const bigger = miniGraph();
+  for (const index of [1, 2, 3]) bigger.nodes.push({ ...bigger.nodes[8]!, id: `extra_${index}`, label: `Extra${index}` });
+  const biggerFile = path.join(root, 'graph-mas-grande.json');
+  await writeFile(biggerFile, JSON.stringify(bigger), 'utf8');
+  const upload = (file: string, ...extra: string[]) =>
+    kb(['grafo', 'subir', file, '--proyecto', 'ERP', '--repositorio', repository, '--rama', 'develop', ...extra], JEFA);
+
+  const usage = await kb(['grafo', 'subir', graph, '--proyecto', 'ERP'], JEFA);
+  assert.equal(usage.code, 1);
+  assert.match(usage.stderr, /Uso: kb grafo subir <graph\.json> --proyecto <código> --repositorio <url> --rama <rama>/);
+  const first = await upload(biggerFile, '--graphify', '0.9.57');
+  assert.equal(first.code, 0, first.stderr);
+  assert.match(first.stdout, /^ERP muranov2_erp \(develop\) commit a1b2c3d4e5f6: 12 nodos, 11 aristas: guardado\.$/m);
+  assert.match(first.stdout, /1 arista\(s\) hacia nodos que no están en el grafo: se descartaron/);
+  assert.match((await upload(biggerFile)).stdout, /es el mismo archivo que ya estaba; nada cambió/);
+
+  const shrunk = await upload(graph);
+  assert.equal(shrunk.code, 1);
+  assert.match(shrunk.stderr, /\[GRAPH_SHRUNK\] El grafo nuevo tiene 9 nodos y el actual 12/);
+  assert.match(shrunk.stderr, /repita la subida con --forzar/);
+  const forced = await upload(graph, '--forzar');
+  assert.equal(forced.code, 0, forced.stderr);
+  assert.match(forced.stdout, /antes tenía 12 nodos/);
+  const line = (await auditLines()).findLast((record) => record['tool'] === 'subir_grafo' && record['result'] === 'ok')!;
+  assert.deepEqual([line['user'], line['client']], ['jefa', 'cli']);
+
+  const listed = await kb(['grafo', 'listar'], JEFA);
+  assert.match(listed.stdout, /^ERP muranov2_erp \(develop\) commit a1b2c3d4e5f6: 9 nodos, 11 aristas; subido el \S+ por jefa$/m);
+  const removed = await kb(['grafo', 'borrar', '--proyecto', 'ERP', '--repositorio', 'muranov2_erp', '--rama', 'develop'], JEFA);
+  assert.equal(removed.code, 0, removed.stderr);
+  assert.match(removed.stdout, /: borrado\.$/m);
+  assert.match((await kb(['grafo', 'listar', '--proyecto', 'ERP'], JEFA)).stdout, /No hay grafos guardados\./);
+  const again = await kb(['grafo', 'borrar', '--proyecto', 'ERP', '--repositorio', 'muranov2_erp', '--rama', 'develop'], JEFA);
+  assert.equal(again.code, 1);
+  assert.match(again.stderr, /\[NOT_FOUND\] No hay grafo de muranov2_erp en la rama develop del proyecto ERP/);
 });
 
 test('la CLI nunca adivina quién la usa: un nombre desconocido, revocado o sin rol de administrador sale con 1 y no escribe', async () => {

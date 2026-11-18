@@ -33,6 +33,9 @@ export interface GraphStoreOptions {
   now?: () => number;
 }
 
+/** The folder of the store inside the configuration folder. */
+export const GRAPHS_DIR = 'grafos';
+
 const MANIFEST_FILE = 'manifest.json';
 const STAGING = '.temporal';
 const SWEEP_MS = 60_000;

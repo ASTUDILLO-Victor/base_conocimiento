@@ -21,7 +21,9 @@ export type KbErrorCode =
   /** Too many passwords being checked at once: try again in a few seconds. */
   | 'BUSY'
   /** Passwords exist only with the accounts in the database ("auth.database"). */
-  | 'NOT_CONFIGURED';
+  | 'NOT_CONFIGURED'
+  /** The code graph uploaded has far fewer nodes than the current one: it is kept unless the upload is forced. */
+  | 'GRAPH_SHRUNK';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never
@@ -83,6 +85,8 @@ export const SUGGESTIONS = [
   'declarar_evidencia',
   /** Reopening or discarding a change is explained: repeat the update with the reason, which goes to the history. */
   'indicar_motivo',
+  /** The new code graph is much smaller than the current one: if that is right (code removed, ignore rules changed), upload it again forcing it. */
+  'forzar_subida',
 ] as const;
 
 export type Suggestion = (typeof SUGGESTIONS)[number];

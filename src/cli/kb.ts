@@ -69,6 +69,13 @@ Uso:
   kb bd importar <modelo.json> --proyecto MV3 [--dry-run]
                                                      convierte ese archivo en las notas de las tablas del
                                                      proyecto, en un commit; --dry-run solo dice qué haría
+  kb grafo subir <graph.json> --proyecto MV3 --repositorio <url> --rama <rama>
+                 [--commit <sha>] [--fecha-commit <fecha ISO>] [--graphify <versión>] [--forzar]
+                                                     guarda el grafo de código que hizo graphify de ese
+                                                     repositorio y rama; --forzar acepta uno con muchos
+                                                     menos nodos que el actual
+  kb grafo listar [--proyecto MV3]                   los grafos guardados, con su commit y su tamaño
+  kb grafo borrar --proyecto MV3 --repositorio <url o nombre> --rama <rama>
   kb reparar identidad --de <nombre> --a <usuario>   acredita a un usuario lo firmado con un nombre
                                                      que nunca fue usuario registrado
   kb validar                                         audita el vault (código 1 si hay problemas)
@@ -83,7 +90,7 @@ Uso:
                                                      carpeta kb-respaldo-… o un archivo .bundle, en carpetas
                                                      vacías, y compara el resultado con el manifiesto
 
-Identidad: proyecto, modulo, doc, bd importar, usuarios, clientes, reparar y validar se ejecutan como un administrador activo,
+Identidad: proyecto, modulo, doc, bd importar, grafo, usuarios, clientes, reparar y validar se ejecutan como un administrador activo,
 tomado de --usuario <usuario>, de la variable KB_USER o de la cuenta del sistema operativo, en ese
 orden. Mientras no haya ningún administrador, "kb usuarios crear <usuario> --rol admin" crea el primero.
 
@@ -190,6 +197,10 @@ async function main(): Promise<number> {
       'con-2fa': { type: 'boolean' },
       servicio: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
+      commit: { type: 'string' },
+      'fecha-commit': { type: 'string' },
+      graphify: { type: 'string' },
+      forzar: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -382,6 +393,49 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  if (command === 'grafo' && (subcommand === 'subir' || subcommand === 'listar' || subcommand === 'borrar')) {
+    const describeGraph = (graph: { repo: string; rama: string; commit: string; nodos: number; aristas: number }) =>
+      `${graph.repo} (${graph.rama}) commit ${graph.commit.slice(0, 12)}: ${graph.nodos} nodos, ${graph.aristas} aristas`;
+    if (subcommand === 'subir') {
+      if (!argument || !values.proyecto || !values.repositorio || !values.rama) {
+        throw new Error('Uso: kb grafo subir <graph.json> --proyecto <código> --repositorio <url> --rama <rama> [--commit <sha>] [--forzar]');
+      }
+      const { service, operator } = await openAsOperator(config, values.usuario);
+      const result = await service.uploadGraph(operator, {
+        project: values.proyecto,
+        repositorio: values.repositorio,
+        rama: values.rama,
+        file: path.resolve(argument),
+        ...(values.commit ? { commit: values.commit } : {}),
+        ...(values['fecha-commit'] ? { fecha_commit: values['fecha-commit'] } : {}),
+        ...(values.graphify ? { graphify: values.graphify } : {}),
+        forzar: values.forzar ?? false,
+      });
+      if (!result.cambio) {
+        console.log(`${result.proyecto} ${describeGraph(result)}: es el mismo archivo que ya estaba; nada cambió.`);
+        return 0;
+      }
+      console.log(`${result.proyecto} ${describeGraph(result)}: guardado.`);
+      if ('nodos_antes' in result && result.nodos_antes !== undefined) console.log(`  antes tenía ${result.nodos_antes} nodos.`);
+      if (result.omitidos) console.log(`  ${result.omitidos} nodo(s) con un texto que parecía un secreto: se guardaron sin ese texto.`);
+      if (result.colgantes) console.log(`  ${result.colgantes} arista(s) hacia nodos que no están en el grafo: se descartaron.`);
+      return 0;
+    }
+    const { service, operator } = await openAsOperator(config, values.usuario);
+    if (subcommand === 'listar') {
+      const { grafos } = await service.listGraphs(operator, values.proyecto ? { project: values.proyecto } : {});
+      if (!grafos.length) console.log('No hay grafos guardados.');
+      for (const graph of grafos) console.log(`${graph.proyecto} ${describeGraph(graph)}; subido el ${graph.subido_en} por ${graph.subido_por}`);
+      return 0;
+    }
+    if (!values.proyecto || !values.repositorio || !values.rama) {
+      throw new Error('Uso: kb grafo borrar --proyecto <código> --repositorio <url o nombre> --rama <rama>');
+    }
+    const removed = await service.removeGraph(operator, { project: values.proyecto, repositorio: values.repositorio, rama: values.rama });
+    console.log(`${removed.proyecto} ${describeGraph(removed)}: borrado.`);
+    return 0;
+  }
+
   if (command === 'usuarios' && subcommand === 'migrar') {
     // The administrator is one of usuarios.json: the database has nobody yet.
     const source = new UserStore(config.configDir);
@@ -562,6 +616,7 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     // accounts database: it waits for it a while instead of ending at once.
     const users = await retryWhileUnavailable(() => openUsers(config));
     const service = await openService(config, users);
+    await service.discardUnfinishedGraphUploads();
     const running = await startServer(service, users, config, {
       // The first failure and then one in ten: the scheduler already backs off, and the console must stay readable.
       onSyncError: (error, failures) => {

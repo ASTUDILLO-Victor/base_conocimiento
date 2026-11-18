@@ -24,6 +24,7 @@ const STATUS: Record<KbErrorCode, number> = {
   ACCOUNT_LOCKED: 429,
   BUSY: 503,
   NOT_CONFIGURED: 501,
+  GRAPH_SHRUNK: 409,
 };
 
 export function statusOf(code: KbErrorCode): number {

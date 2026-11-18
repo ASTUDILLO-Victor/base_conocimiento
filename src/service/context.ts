@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import { canAccessProject, hasRole, type Actor, type Role } from '../access/roles.ts';
 import type { KbConfig } from '../config.ts';
 import { isoDate, PROJECT_CODE } from '../knowledge/ids.ts';
@@ -17,6 +18,7 @@ import type { AccountPort, AuditPort, GitPort, IndexPort, OAuthPort, UserPort, V
 import { RejectedTokens } from './rejected-tokens.ts';
 import { currentRequestId } from './request-context.ts';
 import { UploadTickets } from './upload-tickets.ts';
+import { GRAPHS_DIR, GraphStore } from '../graph/store.ts';
 
 export interface ServiceDeps {
   config: KbConfig;
@@ -31,6 +33,8 @@ export interface ServiceDeps {
   oauth?: OAuthPort;
   /** Checks passwords; a test passes cheaper parameters. */
   passwords?: PasswordHasher;
+  /** The code graphs; by default in `<configDir>/grafos`. */
+  graphs?: GraphStore;
   now?: () => Date;
 }
 
@@ -95,6 +99,8 @@ export interface ServiceContext {
   readonly passwords: PasswordHasher;
   /** The upload tickets of `/kb:doc`, in memory (ADR-023). */
   readonly uploads: UploadTickets;
+  /** The code graphs of the projects (ADR-025), outside the vault. */
+  readonly graphs: GraphStore;
   readonly state: ServiceState;
 }
 
@@ -106,6 +112,7 @@ export function createContext(deps: ServiceDeps): ServiceContext {
     rejected: new RejectedTokens(),
     passwords: deps.passwords ?? new PasswordHasher(),
     uploads: new UploadTickets(),
+    graphs: deps.graphs ?? new GraphStore(path.join(deps.config.configDir, GRAPHS_DIR), deps.config.graphs),
     state: { head: '', problems: [] },
   };
 }

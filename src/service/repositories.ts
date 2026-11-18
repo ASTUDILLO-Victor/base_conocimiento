@@ -18,6 +18,11 @@ export function normalizeRepoUrl(url: string): string {
     .replace(':', '/');
 }
 
+/** The repository's own name, the last part of its URL in lower case: `…/backend/gateway.git` → `gateway`. */
+export function repositoryName(url: string): string {
+  return normalizeRepoUrl(url).split('/').pop() ?? '';
+}
+
 /** The URL as it can be shown back: without the user or token an https clone may carry. */
 export function shownRepoUrl(url: string): string {
   return url.trim().replace(/^([a-z+]+:\/\/)[^@/]+@/i, '$1');

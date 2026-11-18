@@ -6,6 +6,7 @@ import * as auditTrail from './audit-trail.ts';
 import { createContext, now, type ServiceContext, type ServiceDeps } from './context.ts';
 import * as documents from './documents.ts';
 import * as entries from './entries.ts';
+import * as graphs from './graphs.ts';
 import * as health from './health.ts';
 import * as projects from './projects.ts';
 import * as proposals from './proposals.ts';
@@ -33,6 +34,7 @@ export type {
   UpdateOperation,
   ValidateInput,
 } from './entries.ts';
+export type { GraphQuery, RemoveGraphInput, UploadGraphInput } from './graphs.ts';
 export type { ProjectInput } from './projects.ts';
 export type { ImportSchemaInput } from './schema-map.ts';
 export type { VaultReport } from './health.ts';
@@ -236,6 +238,25 @@ export class KnowledgeService {
   /** The map of the database of a project from the model of `kb bd extraer` (ADR-024). */
   importSchema(actor: Actor, input: schemaMap.ImportSchemaInput) {
     return schemaMap.importSchema(this.ctx, actor, input);
+  }
+
+  // ---------------------------------------------------------------- code graphs (ADR-025)
+
+  uploadGraph(actor: Actor, input: graphs.UploadGraphInput) {
+    return graphs.uploadGraph(this.ctx, actor, input);
+  }
+
+  listGraphs(actor: Actor, query?: graphs.GraphQuery) {
+    return graphs.listGraphs(this.ctx, actor, query);
+  }
+
+  removeGraph(actor: Actor, input: graphs.RemoveGraphInput) {
+    return graphs.removeGraph(this.ctx, actor, input);
+  }
+
+  /** What uploads cut short left behind; the server clears it when it starts, before anyone uploads. */
+  discardUnfinishedGraphUploads() {
+    return graphs.discardUnfinishedUploads(this.ctx);
   }
 
   // ---------------------------------------------------------------- users (administrator)

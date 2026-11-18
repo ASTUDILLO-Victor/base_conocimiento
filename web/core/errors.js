@@ -24,6 +24,7 @@ const MESSAGES = {
   BUSY: 'El servidor está ocupado; intente de nuevo en unos segundos',
   DATABASE_UNAVAILABLE: 'La base de cuentas no está disponible',
   NOT_CONFIGURED: 'Este servidor no usa contraseñas',
+  GRAPH_SHRUNK: 'El grafo nuevo tiene muchos menos nodos que el actual',
   UNAUTHORIZED: 'La sesión no es válida o venció',
   NETWORK: 'No se pudo conectar con el servidor',
   ABORTED: 'Se canceló el envío',

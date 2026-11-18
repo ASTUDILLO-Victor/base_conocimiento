@@ -54,9 +54,10 @@ export interface KbConfig {
   /**
    * Code graphs (ADR-025), kept in `<configDir>/grafos`. `maxGraphBytes`: largest `graph.json` accepted;
    * `prepareMemoryMb`: memory the worker that checks and compacts an upload may use; `maxLoaded` graphs stay
-   * in memory, and each leaves it after `unloadAfterMinutes` without use.
+   * in memory, and each leaves it after `unloadAfterMinutes` without use. A new version with fewer nodes
+   * than the current one by more than `shrinkTolerance` (a share) is refused unless it is forced.
    */
-  graphs: { maxGraphBytes: number; prepareMemoryMb: number; maxLoaded: number; unloadAfterMinutes: number };
+  graphs: { maxGraphBytes: number; prepareMemoryMb: number; maxLoaded: number; unloadAfterMinutes: number; shrinkTolerance: number };
 }
 
 /** The MySQL database the accounts live in (`docs/sql/kb_usuarios-v1.sql`); its password is only in `KB_DB_PASSWORD`. */
@@ -89,7 +90,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
   quietSeconds: 20,
   admin: { enabled: false, host: '127.0.0.1', port: 8788 },
   auth: {},
-  graphs: { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 3, unloadAfterMinutes: 30 },
+  graphs: { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 3, unloadAfterMinutes: 30, shrinkTolerance: 0.2 },
 };
 
 const text = z.string().min(1);
@@ -157,6 +158,7 @@ const fileSchema = z.strictObject({
       prepareMemoryMb: z.number().int().min(256).optional(),
       maxLoaded: positiveInt.optional(),
       unloadAfterMinutes: positiveInt.optional(),
+      shrinkTolerance: z.number().min(0).max(1).optional(),
     })
     .optional(),
 });
