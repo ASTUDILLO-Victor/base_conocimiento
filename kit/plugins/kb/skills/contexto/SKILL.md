@@ -19,7 +19,7 @@ de unas 60 líneas.
 
 1. **Proyecto.** Ejecute `git remote get-url origin` en el repositorio en que trabaja y consulte
    `get_project` con esa URL. Tome el código del proyecto y, de la respuesta, `modulos`,
-   `modulos_del_repositorio`, `decisiones_vigentes`, `cambios_recientes` y `documentos`; del sobre,
+   `modulos_del_repositorio`, `decisiones_vigentes`, `cambios_recientes`, `documentos` y `mapa_bd`; del sobre,
    `rol` y `aviso_token` si viene. Si la respuesta trae `otros_proyectos`, otra ficha también declara
    este repositorio: dígalo en Desconocidos. Si responde `NOT_FOUND` con `registrar_repositorio`, el repositorio no está en ninguna ficha:
    dígalo, siga solo con el código (pasos 4 a 6) y marque como Desconocido todo lo de la base.
@@ -39,6 +39,15 @@ de unas 60 líneas.
      afectados», «Reglas de negocio», «Decisión»), solo las entradas que de verdad tocan la tarea; de
      las demás bastan el ID y el título. Con `get_related` (profundidad 1) siga los enlaces de la más
      relevante.
+   - **Si la tarea toca datos** (una tabla, una columna, un reporte, una consulta, una migración) y
+     `mapa_bd` no es null, el proyecto tiene el mapa de su base de datos: busque con
+     `search_knowledge`, `tipo` ["tabla"] y en `query` el nombre de la tabla o de la columna (o el
+     prefijo del módulo, como `con` o `cxc`). De cada tabla que importe lea con `get_entry` las
+     secciones «Columnas» y «Relaciones», y «Descripción» y «Notas» si tienen texto; con
+     `get_related` vea las tablas relacionadas y los fixes u opciones que la nombran. El mapa
+     muestra la base como estaba en `generado_en` de `mapa_bd`: una columna que el código usa y el
+     mapa no tiene es una inconsistencia (paso 6). Con `mapa_bd` en null, las tablas salen solo del
+     código (paso 4).
 4. **Código.** Busque con Grep y Glob los símbolos, rutas, mensajes y tablas que nombran la tarea y
    las entradas leídas (el campo `rutas_codigo` y la sección «Archivos afectados»). Si el repositorio
    ya tiene `graphify-out/graph.json`, puede consultar ese grafo (`graphify query "<síntoma>"`); si no
@@ -50,6 +59,8 @@ de unas 60 líneas.
      repositorio, o un resuelto sin `commits`;
    - una decisión aceptada que el código contradice;
    - rutas de «Archivos afectados» que ya no existen;
+   - una tabla o una columna que el código usa y el mapa de la base no tiene, o que el mapa tiene y el
+     código ya no usa;
    - dos entradas que dicen cosas distintas sobre lo mismo.
 7. **Informe.** Responda con estas secciones, en este orden, cada una corta:
 
@@ -66,7 +77,8 @@ de unas 60 líneas.
    - Negocio: reglas de negocio y opciones del sistema involucradas.
    - Arquitectura: módulo, servicios y capas que toca, y las decisiones vigentes que aplican.
    - Código: archivos y símbolos clave.
-   - Contratos: endpoints, eventos, tablas o interfaces que cruzan módulos o servicios.
+   - Contratos: endpoints, eventos, tablas (con su ID `TBL-…` si están en el mapa) o interfaces que
+     cruzan módulos o servicios.
    - Tests: los que existen y los que faltan.
    - Restricciones: decisiones aceptadas, fixes previos que no hay que romper, datos sensibles.
    - Desconocidos: lo que hay que preguntar o averiguar antes de cambiar código.

@@ -64,6 +64,9 @@ Se registra una sola vez por tarea: si en esta sesión ya lo registró un orques
    - `titulo` corto y fácil de buscar, con la incidencia al principio si la hay (por ejemplo «Rm-26489:
      Fecha de retención sin contar feriados»);
    - `afecta` en un fix o una funcionalidad: el módulo y, si corresponde, la opción (sus IDs);
+   - `tablas`: si el cambio tocó tablas de la base y el proyecto tiene el mapa (`mapa_bd` en
+     `get_project`), sus IDs `TBL-…` (búsquelas con `search_knowledge` y `tipo` ["tabla"]); en una
+     entrada que ya existe, con `add_relation` y el campo `tablas`;
    - `campos`: en un fix o una funcionalidad, `rama` (la rama actual), `commits` (los SHA) y
      `commits_en_rama` (lo que comprobó en el paso 1); `incidencia` y `severidad` (critica, alta,
      media o baja) si se conocen; en conocimiento, `subtipo`;

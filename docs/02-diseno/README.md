@@ -26,7 +26,7 @@ fecha: 2026-10-28
 | [`ciclo-del-conocimiento.md`](ciclo-del-conocimiento.md) | para la dirección: cómo entra una entrada, cómo se verifica, qué es una propuesta (diez líneas y un diagrama) |
 | [`mapeo-engram.md`](mapeo-engram.md) | mapeo, normalización de proyectos, procedimiento y retiro |
 | [`trazabilidad-criterios.md`](trazabilidad-criterios.md) | 14 criterios y §7 → diseño → evidencia |
-| [`adr/`](adr/) | ADR-001 … ADR-023 (ADR-020: la evidencia de un cambio resuelto y la reverificación; ADR-021: el kit de Claude Code; ADR-022: un proyecto con varios repositorios y las familias de forks; ADR-023: cuentas con contraseña y segundo factor en MySQL, y OAuth para los agentes) |
+| [`adr/`](adr/) | ADR-001 … ADR-024 (ADR-020: la evidencia de un cambio resuelto y la reverificación; ADR-021: el kit de Claude Code; ADR-022: un proyecto con varios repositorios y las familias de forks; ADR-023: cuentas con contraseña y segundo factor en MySQL, y OAuth para los agentes; ADR-024: el mapa de la base de datos de un proyecto) |
 | [`../sql/`](../sql/) | `kb_usuarios-v1.sql`: la base de las cuentas en MySQL (ADR-023), que corre el DBA o el administrador |
 | [`../04-panel-administracion.md`](../04-panel-administracion.md) | panel de administración: encendido, pantallas, API `/api/admin`, seguridad y prueba de humo |
 
@@ -63,6 +63,7 @@ fecha: 2026-10-28
 | 9 | Fixes con evidencia: «resuelto» exige repositorio, rama y commits; `verificado` deja de ser un estado; lo verificado vuelve a la cola si cambia lo que afirma | **resuelta** (2026-11-11, ADR-020); rige en el servidor real desde el despliegue de la etapa 3 |
 | 10 | Varios repositorios: un proyecto por producto (MV3 con un módulo por microservicio y el repositorio de cada uno), un repositorio de un solo proyecto, y los forks unidos por `familia` | **resuelta** (2026-11-11, ADR-022); familias y repositorios de los módulos de MV3 se cargan al desplegar la etapa 3 |
 | 11 | Cuentas: usuario, contraseña y segundo factor en MySQL (`kb_usuarios`), OAuth 2.1 para Claude Code, cada token en un solo canal, recuperación por un enlace del administrador | **resuelta** (2026-11-12, ADR-023); se construye en la etapa 4 (U1 a U6); la base ya existe en el servidor de bases |
+| 12 | Mapa de la base de datos: la estructura de una base de desarrollo (nunca sus datos) como una nota `tabla` por tabla, con un usuario de solo lectura, en dos pasos (`kb bd extraer` y `kb bd importar`) | **resuelta** (2026-11-17, ADR-024); hecha en la etapa 5 (B1 a B5); falta la importación real de MV3 con el usuario de solo lectura del DBA |
 
 ## 4. Avance (2026-11-09)
 

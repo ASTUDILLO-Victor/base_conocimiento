@@ -286,7 +286,7 @@ nuevo descomprimido en el mismo lugar y `instalar.cmd` otra vez.
 
 | Skill | Para qué |
 |---|---|
-| `/kb:contexto <tarea>` | antes de empezar: arma el contexto de la tarea (Context Pack) con lo que dicen la base y el código, cada dato marcado como declarado, observado, inferido o desconocido; no escribe en la base |
+| `/kb:contexto <tarea>` | antes de empezar: arma el contexto de la tarea (Context Pack) con lo que dicen la base y el código, cada dato marcado como declarado, observado, inferido o desconocido, y si la tarea toca datos, las tablas del mapa de la base; no escribe en la base |
 | `/kb:cerrar` | al terminar: propone el estado según git (con commit y probado, `resuelto`; si no, `en-analisis`), lo confirma con el usuario y registra o completa la entrada sin duplicar |
 | `/kb:qa [proyecto, módulo o ID]` | para QA: lo resuelto que espera verificación, del que más espera al más nuevo, con sus commits, cómo probarlo y alertas (sin evidencia, commit no encontrado); se verifica en el panel |
 | `/kb:lider [proyecto]` | para el líder: pendientes de verificar por módulo, resueltos sin evidencia o que esperan más de 14 días, estancados de más de 90, propuestas abiertas y actividad de la semana, con quién resuelve cada cosa |
@@ -362,6 +362,8 @@ diseño de Viamatica, en tema claro u oscuro según el sistema operativo. Cada p
 | Crear un módulo | `node src/cli/kb.ts modulo crear --config C:\kb\config --proyecto ERP --codigo AFI --titulo "Activos Fijos"` |
 | Crear un módulo en un proyecto de varios repositorios, con el repositorio de su código (uno de los del proyecto) y su rama principal | `node src/cli/kb.ts modulo crear --config C:\kb\config --proyecto MV3 --codigo FIN --titulo Financiero --repositorio https://gitlab.viamatica.com/murano1/muranov3-ia/backend/financiero.git --rama vastudillo` |
 | Agregar un documento | `node src/cli/kb.ts doc registrar "C:\docs\Plan de pruebas.xlsx" --config C:\kb\config --proyecto ERP --modulo AFI` |
+| Leer la estructura de la base de desarrollo de un proyecto (con el usuario de solo lectura del DBA; contraseña en `KB_BD_PASSWORD`, ver [Mapa de la base de datos](#mapa-de-la-base-de-datos-kb-bd)) | `node src/cli/kb.ts bd extraer --host <servidor> --usuario-bd <usuario> --esquema maestra_empresa --salida C:\Temp\maestra_empresa.json` |
+| Importar esa estructura como el mapa de la base del proyecto (primero con `--dry-run`) | `node src/cli/kb.ts bd importar C:\Temp\maestra_empresa.json --proyecto MV3 --dry-run --config C:\kb\config` |
 | Versión nueva de un documento | `node src/cli/kb.ts doc actualizar DOC-ERP-20261028-7K3Q "C:\docs\Plan de pruebas v2.xlsx" --config C:\kb\config --notas "Agrega casos de baja"` |
 
 Con el panel encendido, también se hacen desde ahí las tareas de usuarios, proyectos, módulos y
@@ -414,6 +416,43 @@ duplicado pregunta si va como versión nueva. Antes de subir pide al MCP un tick
 el ticket sirve una sola vez, 10 minutos y solo para subir, así que con OAuth el equipo del
 desarrollador no necesita `KB_TOKEN` ni `KB_URL`. Con un servidor anterior, sin esa herramienta, el
 script usa las variables.
+
+## Mapa de la base de datos (`kb bd`)
+
+La estructura de la base de desarrollo de un proyecto (tablas, vistas, columnas, claves e índices;
+**nunca filas ni valores**) queda en la base como una nota `tabla` por tabla, en
+`Proyectos/<proyecto>/BaseDatos/<prefijo>/` (ADR-024). Se hace en dos pasos, para revisar lo
+extraído antes de importarlo y para que el servidor de la kb no necesite llegar a la base de datos:
+
+1. **Extraer**, en un equipo que llegue a la base de desarrollo, con un usuario de **solo lectura**
+   que da el DBA (`SELECT` y `SHOW VIEW` sobre el esquema; la extracción se niega si el usuario puede
+   escribir). La contraseña va solo en la variable `KB_BD_PASSWORD`; esta línea la pide sin mostrarla
+   (Windows PowerShell 5.1 o PowerShell 7):
+   ```powershell
+   $env:KB_BD_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de la base' -AsSecureString)).Password
+   node src/cli/kb.ts bd extraer --host <servidor> --usuario-bd <usuario> --esquema maestra_empresa --salida C:\Temp\maestra_empresa.json
+   Remove-Item Env:KB_BD_PASSWORD
+   ```
+   Con `--puerto` si no es 3306 y `--tls` si el servidor de bases lo pide. El resultado es un JSON que
+   se puede leer: revíselo antes de seguir.
+2. **Importar**, en el servidor de la kb, primero simulando y después de verdad:
+   ```powershell
+   node src/cli/kb.ts bd importar C:\Temp\maestra_empresa.json --proyecto MV3 --dry-run --config C:\kb\config
+   node src/cli/kb.ts bd importar C:\Temp\maestra_empresa.json --proyecto MV3 --config C:\kb\config
+   ```
+   Muestra las tablas nuevas, cambiadas y obsoletas, y los comentarios omitidos; todo va en un commit.
+
+- Cuando cambia la estructura de la base se repiten los dos pasos: solo se reescriben las notas que
+  cambiaron, y una importación sin cambios no hace commit.
+- Cada nota tiene «Descripción» y «Notas» para lo que el equipo sabe de la tabla y la base no dice
+  (para qué sirve, quién la llena); las escriben personas y agentes, y la importación las conserva.
+  «Columnas», «Índices» y «Relaciones» las reescribe cada importación, y nadie más las edita.
+- Una tabla que la base ya no tiene queda `obsoleto`, nunca se borra; si vuelve, vuelve a `vigente`.
+- Un comentario de columna que parece un secreto se omite y se informa; un proyecto tiene un solo
+  esquema de referencia; los procedimientos y funciones se cuentan, pero no se importan.
+- Los agentes encuentran las tablas con `search_knowledge` y `tipo: ["tabla"]` (por nombre, columna,
+  esquema o prefijo), las enlazan desde un fix, una funcionalidad, una opción, un módulo o un
+  conocimiento con `tablas`, y ven la antigüedad del mapa en `mapa_bd` de `get_project`.
 
 ## Desarrollo
 

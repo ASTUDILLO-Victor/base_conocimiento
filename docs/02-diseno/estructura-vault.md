@@ -52,6 +52,9 @@ BaseConocimiento/
         │   ├── Fixes/             ← FIX-…
         │   ├── FuncionalidadesNuevas/ ← FUN-…
         │   └── OpcionesNuevas/    ← ONV-…
+        ├── BaseDatos/             ← mapa de la base de datos (ADR-024), lo escribe kb bd importar
+        │   ├── <prefijo>/         ← TBL-<COD>-<NOMBRE>.md, una por tabla o vista (con_/, cxc/…)
+        │   └── _otras/            ← las tablas sin prefijo
         └── doc/                   ← archivos originales + DOC-… (metadatos de cada archivo)
 ```
 
@@ -63,6 +66,7 @@ BaseConocimiento/
 | Sin `Proyectos/*/Usuarios/` | La autoría verdadera está en el historial (commits con el usuario verificado, ADR-005); el equipo se declara en la ficha (`responsables`). Evita duplicar documentos por usuario |
 | `_Propuestas/` | Cola visible en Obsidian de los cambios sensibles pendientes de revisión |
 | `Arquitectura/Decisiones/` y `Conocimiento/` | Hacen falta para recibir lo que hoy guarda Engram (decisiones, patrones, hallazgos) |
+| `BaseDatos/<prefijo>/` | Cientos de tablas en una carpeta serían ilegibles en Obsidian; el prefijo del nombre agrupa las de un mismo módulo (ADR-024) |
 | Archivos nombrados por ID | `Proyecto.md` o `Modulo.md` repetidos en cada carpeta generan enlaces ambiguos en Obsidian. El ID es único y estable |
 
 ## 3. Proyectos y códigos
@@ -97,6 +101,7 @@ BaseConocimiento/
 | opcion | `OPC-<COD>-<MOD>-<SLUG>` | `OPC-ERP-AFI-DEPRECIACION.md` |
 | arquitectura | `ARQ-<COD>-<SLUG>` | `ARQ-ERP-VISION-GENERAL.md` |
 | usuario | `USR-<usuario>` | `USR-vastudillo.md` |
+| tabla | `TBL-<COD>-<NOMBRE>` (el nombre de la tabla en mayúsculas ASCII; cualquier otro carácter, `_`; hasta 64) | `TBL-MV3-CON_ASIENTOS.md` |
 | fix, funcionalidad, opcion-nueva, decision, conocimiento, documento | `<FIX\|FUN\|ONV\|DEC\|CON\|DOC>-<COD>-<AAAAMMDD>-<XXXX>` | `FIX-ERP-20261028-7K3Q nota-credito-duplicada.md` |
 
 - `XXXX` = 4 caracteres `[0-9A-Z]`: aleatorio cuando crea el servidor (MCP o CLI), y `HHmm` cuando una
@@ -122,7 +127,7 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 | Campo | Obligatorio | Valores / notas |
 |---|---|---|
 | `id` | sí | §4 |
-| `tipo` | sí | proyecto, indice, modulo, opcion, arquitectura, decision, conocimiento, fix, funcionalidad, opcion-nueva, documento, usuario |
+| `tipo` | sí | proyecto, indice, modulo, opcion, arquitectura, decision, conocimiento, fix, funcionalidad, opcion-nueva, documento, usuario, propuesta, tabla |
 | `titulo` | sí | ≤ 120 caracteres |
 | `aliases` | sí | incluye el título |
 | `proyecto` | sí (salvo usuario) | enlace a la ficha |
@@ -134,6 +139,7 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 | `creado`, `actualizado` | sí | fechas |
 | `creado_por`, `actualizado_por` | sí | enlace `USR-…` o `desconocido`; lo completa el servidor con el usuario verificado (token por MCP, administrador registrado en la CLI; ADR-005). La fuente de verdad es el historial |
 | `relacionados`, `reemplaza` | no | listas de enlaces |
+| `tablas` | no | enlaces a las tablas del mapa de la base de datos del mismo proyecto (`TBL-…`); solo en módulo, opción, fix, funcionalidad, opción nueva y conocimiento (ADR-024) |
 | `fuentes` | no (recomendado) | evidencia: `repo:<repo>@<commit>:<ruta>#L10-L40`, `redmine:#25424`, `engram:<id>`, `doc:<DOC-id>` |
 | `tags` | no | vocabulario controlado en `_Sistema/Configuracion/kb.yaml` |
 
@@ -152,6 +158,7 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 | opcion-nueva | `opcion` (enlace a OPC), `modulo`, `roles[]`, `responsable`, `fecha_creacion` + cumplimiento | Propósito · Dependencias · Archivos relacionados (el comportamiento vive en la ficha OPC) |
 | documento | `archivo` (ruta relativa en `doc/`), `formato`, `version`, `sha256`, `tamano_bytes`, `fecha_documento`, `afecta[]` | Resumen · Notas de versión |
 | usuario | `usuario` (el mismo de `usuarios.json`), `nombre`, `rol`; los proyectos permitidos viven solo en `usuarios.json` | — |
+| tabla | lo escribe `kb bd importar` (ADR-024): `nombre`, `esquema`, `clase` (tabla, vista), `motor`, `prefijo`, `comentario`, `columnas[]` (nombres), `claves_primarias[]`, `claves_foraneas[]` (enlaces a las tablas del mapa), `generado_en` (la extracción que cambió la nota); `origen: codigo`, `verificacion: no-verificable` | Descripción · Columnas · Índices · Relaciones · Notas. Columnas, Índices y Relaciones las reescribe cada importación; Descripción y Notas las escriben personas y agentes, y se conservan |
 | propuesta | `estado_propuesta` (pendiente, aprobada, rechazada), `entrada`, `tipo_cambio` (crear, eliminar, archivar, reemplazar_cuerpo, renombrar, mover, otro), `version_base`, `solicitante`, `revisado_por`, `fecha_revision`; en `crear`: `tipo_entrada`, `origen_propuesto`, `titulo_propuesto`, y `entrada` recién al aprobarla | Motivo · Cambio propuesto (en `crear`, la entrada como JSON en un bloque ````json`) · Resolución |
 
 **Cumplimiento** (reutilizado de las specs de hipocampo): `datos_personales`, `datos_pago`,
@@ -160,6 +167,12 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 
 **Migrados de Engram**: `engram_id`, `engram_sync_id`, `engram_tipo`, `engram_clave_tema`,
 `engram_creado`, `engram_revisiones`, `engram_maquina`, `titulo_generado`.
+
+**Mapa de la base de datos** (ADR-024): `kb bd extraer` lee la estructura de una base de desarrollo
+(nunca filas ni valores por omisión) a un JSON, y `kb bd importar` lo convierte en una nota `tabla`
+por tabla o vista, en un commit. Una nota sin cambios no se reescribe; una tabla que ya no está
+queda `obsoleto`, nunca se borra. Un proyecto tiene un solo esquema de referencia, y
+`get_project` informa su `mapa_bd`.
 
 **Sin duplicación**: un registro de cambio (FIX, FUN, ONV) describe el *evento* y enlaza en `afecta`
 a las fichas vivas (MOD, OPC). La ficha es la única que describe el comportamiento; sus vistas Bases
