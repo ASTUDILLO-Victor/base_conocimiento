@@ -51,6 +51,12 @@ export interface KbConfig {
    * the base of the links the server hands out, such as the one to set a new password (ADR-023).
    */
   publicUrl?: string;
+  /**
+   * Code graphs (ADR-025), kept in `<configDir>/grafos`. `maxGraphBytes`: largest `graph.json` accepted;
+   * `prepareMemoryMb`: memory the worker that checks and compacts an upload may use; `maxLoaded` graphs stay
+   * in memory, and each leaves it after `unloadAfterMinutes` without use.
+   */
+  graphs: { maxGraphBytes: number; prepareMemoryMb: number; maxLoaded: number; unloadAfterMinutes: number };
 }
 
 /** The MySQL database the accounts live in (`docs/sql/kb_usuarios-v1.sql`); its password is only in `KB_DB_PASSWORD`. */
@@ -83,6 +89,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
   quietSeconds: 20,
   admin: { enabled: false, host: '127.0.0.1', port: 8788 },
   auth: {},
+  graphs: { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 3, unloadAfterMinutes: 30 },
 };
 
 const text = z.string().min(1);
@@ -144,6 +151,14 @@ const fileSchema = z.strictObject({
     })
     .optional(),
   publicUrl: publicUrl.optional(),
+  graphs: z
+    .strictObject({
+      maxGraphBytes: positiveInt.optional(),
+      prepareMemoryMb: z.number().int().min(256).optional(),
+      maxLoaded: positiveInt.optional(),
+      unloadAfterMinutes: positiveInt.optional(),
+    })
+    .optional(),
 });
 
 /** Keys under which someone might write a password: it goes in an environment variable, never in the file. */
@@ -251,6 +266,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     limits: { ...DEFAULTS.limits, ...settings.limits },
     manualAuthor: { ...DEFAULTS.manualAuthor, ...settings.manualAuthor },
     admin: { ...DEFAULTS.admin, ...settings.admin },
+    graphs: { ...DEFAULTS.graphs, ...settings.graphs },
     auth: {
       ...(auth?.database ? { database: { ...DATABASE_DEFAULTS, ...auth.database } } : {}),
       ...(auth?.passwordMinLength ? { passwordMinLength: auth.passwordMinLength } : {}),

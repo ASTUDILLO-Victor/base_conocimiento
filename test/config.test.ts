@@ -42,15 +42,23 @@ test('sin vaultDir la carga falla diciendo dónde falta; con solo vaultDir, todo
   assert.equal(config.limits.maxBodyBytes, 200 * 1024);
   assert.equal(config.manualAuthor.name, 'Administrador KB');
   assert.deepEqual(config.admin, { enabled: false, host: '127.0.0.1', port: 8788 }, 'el panel viene apagado y en loopback');
+  assert.deepEqual(config.graphs, { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 3, unloadAfterMinutes: 30 });
 });
 
-test('los límites, el autor manual y el panel se combinan campo por campo con los valores por defecto', async () => {
-  await configWith({ vaultDir: path.join(dir, 'vault'), limits: { requestsPerMinute: 5 }, manualAuthor: { email: 'admin@empresa' }, admin: { enabled: true } });
+test('los límites, el autor manual, el panel y los grafos se combinan campo por campo con los valores por defecto', async () => {
+  await configWith({
+    vaultDir: path.join(dir, 'vault'),
+    limits: { requestsPerMinute: 5 },
+    manualAuthor: { email: 'admin@empresa' },
+    admin: { enabled: true },
+    graphs: { maxLoaded: 5 },
+  });
   const config = await loadConfig(dir);
   assert.equal(config.limits.requestsPerMinute, 5);
   assert.equal(config.limits.maxBodyBytes, 200 * 1024);
   assert.deepEqual(config.manualAuthor, { name: 'Administrador KB', email: 'admin@empresa' });
   assert.deepEqual(config.admin, { enabled: true, host: '127.0.0.1', port: 8788 });
+  assert.deepEqual(config.graphs, { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 5, unloadAfterMinutes: 30 });
 });
 
 test('KB_VAULT y KB_PORT reemplazan vaultDir y port; KB_CONFIG_DIR elige la carpeta por defecto', async () => {
@@ -73,7 +81,13 @@ test('un kb.config.json que no es JSON detiene la carga: nunca se toma como vac�
 });
 
 test('una clave mal escrita o un valor del tipo equivocado detienen la carga con todos los problemas en un solo mensaje', async () => {
-  await configWith({ vaultDir: path.join(dir, 'vault'), alowedHosts: ['kb'], limits: { maxBodyBytes: '200k', maxOperations: 0 }, admin: { enabled: 'si' } });
+  await configWith({
+    vaultDir: path.join(dir, 'vault'),
+    alowedHosts: ['kb'],
+    limits: { maxBodyBytes: '200k', maxOperations: 0 },
+    admin: { enabled: 'si' },
+    graphs: { prepareMemoryMb: 64, maxLoad: 2 },
+  });
   await assert.rejects(loadConfig(dir), (error: Error) => {
     assert.match(error.message, /^.*kb\.config\.json: /);
     for (const expected of [
@@ -81,6 +95,8 @@ test('una clave mal escrita o un valor del tipo equivocado detienen la carga con
       'limits.maxBodyBytes: debe ser un número',
       'limits.maxOperations: debe ser un entero mayor que 0',
       'admin.enabled: debe ser verdadero o falso',
+      'graphs.prepareMemoryMb: debe ser un entero mayor que 255',
+      'graphs.maxLoad: clave desconocida',
     ]) {
       assert.ok(error.message.includes(expected), `${expected} ∉ ${error.message}`);
     }
