@@ -15,6 +15,12 @@ fecha_decision: 2026-11-17
 > Aprobada por el usuario el 2026-11-17 con el plan detallado de la etapa 5 del plan de los pedidos de
 > los jefes (decisiones 1 a 9). Hecha en `kb-mcp` en `82db7fe` (B1, el tipo), `799f0e7` (B2, el
 > extractor), `2bcde29` (B3, la importación) y `cb807ae` (B4, la CLI, la relación y la búsqueda).
+>
+> Anotada el 2026-11-19: el mapa de BVG se importó de una copia con fecha en el nombre
+> (`murano_bvg_16julio2026`), y cada copia nueva lleva otra fecha. `kb bd importar --reemplazar-esquema
+> <anterior>` pasa el mapa al esquema del modelo: sus tablas se reescriben con el nombre nuevo y las que
+> faltan quedan `obsoleto` con el esquema del que venían. El esquema del mapa es el de sus tablas
+> vigentes; sin la opción, un modelo de otro esquema se sigue rechazando.
 
 ## Contexto
 Un agente que trabaja en Murano V3 necesita saber qué guarda cada tabla, qué columnas tiene y con qué
@@ -47,7 +53,8 @@ cambio, sí es un hecho que la propia base declara.
    `clase`, `motor`, `prefijo`, `comentario`, `columnas`, `claves_primarias`, `claves_foraneas` y
    `generado_en`, y las secciones «Columnas», «Índices» y «Relaciones») lo rechaza `update_entry`.
 4. **Un esquema de referencia por proyecto.** La importación se niega si el mapa del proyecto vino de
-   otro esquema, si el modelo no tiene tablas (un usuario sin permisos ve un esquema vacío, y eso
+   otro esquema (salvo que el administrador diga cuál reemplaza con `--reemplazar-esquema`: una copia
+   más nueva de la misma base con otro nombre), si el modelo no tiene tablas (un usuario sin permisos ve un esquema vacío, y eso
    retiraría el mapa entero) o si dos nombres darían la misma nota (`Usuario` y `usuario`).
 5. **Lo que desaparece queda obsoleto, nunca se borra**: puede tener una descripción escrita a mano
    y enlaces. Si la tabla vuelve, la misma nota vuelve a `vigente`; una archivada por el administrador

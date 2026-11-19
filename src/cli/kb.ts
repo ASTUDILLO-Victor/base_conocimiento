@@ -66,9 +66,11 @@ Uso:
                                                      (tablas, columnas, claves e índices; nunca filas) con
                                                      un usuario de solo lectura; su contraseña va en la
                                                      variable KB_BD_PASSWORD
-  kb bd importar <modelo.json> --proyecto MV3 [--dry-run]
+  kb bd importar <modelo.json> --proyecto MV3 [--dry-run] [--reemplazar-esquema <anterior>]
                                                      convierte ese archivo en las notas de las tablas del
-                                                     proyecto, en un commit; --dry-run solo dice qué haría
+                                                     proyecto, en un commit; --dry-run solo dice qué haría;
+                                                     --reemplazar-esquema pasa el mapa a una copia más nueva
+                                                     de la misma base que tiene otro nombre
   kb grafo subir <graph.json> --proyecto MV3 --repositorio <url> --rama <rama>
                  [--commit <sha>] [--fecha-commit <fecha ISO>] [--graphify <versión>] [--forzar]
                                                      guarda el grafo de código que hizo graphify de ese
@@ -192,6 +194,7 @@ async function main(): Promise<number> {
       host: { type: 'string' },
       'usuario-bd': { type: 'string' },
       esquema: { type: 'string' },
+      'reemplazar-esquema': { type: 'string' },
       salida: { type: 'string' },
       tls: { type: 'boolean' },
       'con-2fa': { type: 'boolean' },
@@ -362,7 +365,7 @@ async function main(): Promise<number> {
   }
 
   if (command === 'bd' && subcommand === 'importar') {
-    if (!argument || !values.proyecto) throw new Error('Uso: kb bd importar <modelo.json> --proyecto <código> [--dry-run]');
+    if (!argument || !values.proyecto) throw new Error('Uso: kb bd importar <modelo.json> --proyecto <código> [--dry-run] [--reemplazar-esquema <anterior>]');
     // The model is checked before the vault is opened: a wrong file stops here and touches nothing.
     const file = path.resolve(argument);
     let raw: unknown;
@@ -374,9 +377,11 @@ async function main(): Promise<number> {
     const model = parseSchemaModel(raw, file);
     const dryRun = values['dry-run'] ?? false;
     const { service, operator } = await openAsOperator(config, values.usuario);
-    const result = await service.importSchema(operator, { project: values.proyecto, model, dryRun });
+    const replaces = values['reemplazar-esquema'];
+    const result = await service.importSchema(operator, { project: values.proyecto, model, dryRun, ...(replaces !== undefined ? { replaces } : {}) });
     const some = (ids: string[]) => `${ids.slice(0, 20).join(', ')}${ids.length > 20 ? ` y ${ids.length - 20} más` : ''}`;
     console.log(`${result.proyecto} ← ${result.esquema} (extraído el ${result.extraido_en}): ${result.tablas} tablas y vistas`);
+    if (result.reemplaza) console.log(`  el mapa pasa del esquema ${result.reemplaza} al ${result.esquema}: sus tablas se reescriben con el esquema nuevo`);
     console.log(
       `  nuevas ${result.nuevas.length}, cambiadas ${result.cambiadas.length}, obsoletas ${result.obsoletas.length}, sin cambios ${result.sin_cambios}`,
     );

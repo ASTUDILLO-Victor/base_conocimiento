@@ -450,8 +450,13 @@ extraído antes de importarlo y para que el servidor de la kb no necesite llegar
   (para qué sirve, quién la llena); las escriben personas y agentes, y la importación las conserva.
   «Columnas», «Índices» y «Relaciones» las reescribe cada importación, y nadie más las edita.
 - Una tabla que la base ya no tiene queda `obsoleto`, nunca se borra; si vuelve, vuelve a `vigente`.
-- Un comentario de columna que parece un secreto se omite y se informa; un proyecto tiene un solo
-  esquema de referencia; los procedimientos y funciones se cuentan, pero no se importan.
+- Un comentario de columna que parece un secreto se omite y se informa; los procedimientos y
+  funciones se cuentan, pero no se importan.
+- Un proyecto tiene un solo esquema de referencia: un modelo de otro esquema se rechaza. Si es una
+  copia más nueva de la misma base con otro nombre (por ejemplo, con otra fecha), se importa diciendo
+  cuál reemplaza: `--reemplazar-esquema murano_bvg_16julio2026`. Las tablas pasan al esquema nuevo y
+  las que la copia no tiene quedan `obsoleto` con el esquema del que venían. Conviene simularlo antes
+  con `--dry-run`.
 - Los agentes encuentran las tablas con `search_knowledge` y `tipo: ["tabla"]` (por nombre, columna,
   esquema o prefijo), las enlazan desde un fix, una funcionalidad, una opción, un módulo o un
   conocimiento con `tablas`, y ven la antigüedad del mapa en `mapa_bd` de `get_project`.

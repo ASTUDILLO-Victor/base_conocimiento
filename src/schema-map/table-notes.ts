@@ -111,7 +111,7 @@ export function planTableNotes(input: TableNotesInput): TableNotesPlan {
 }
 
 /** A table the database no longer has stays as `obsoleto` (or as the administrator archived it): never deleted. */
-const RETIRED: ReadonlySet<string> = new Set(['obsoleto', 'archivado']);
+export const RETIRED: ReadonlySet<string> = new Set(['obsoleto', 'archivado']);
 
 function withoutSecrets(table: SchemaTable, omitted: OmittedComment[]): SchemaTable {
   const clean = (text: string | undefined, where: OmittedComment): string | undefined => {

@@ -6,6 +6,7 @@ import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import { isoDate } from '../src/knowledge/ids.ts';
 import { getSection, serializeNote } from '../src/knowledge/note.ts';
+import type { SchemaModel } from '../src/schema-map/model.ts';
 import { toEntry } from '../src/vault/repository.ts';
 import { KnowledgeIndex } from '../src/vault/search-index.ts';
 import { ADMIN, actor, createFixture, type Fixture } from './helpers.ts';
@@ -216,6 +217,75 @@ test('una entrada enlaza las tablas que toca, solo del mapa de su proyecto, y el
       tablas: ['TBL-ERP-EMPRESAS'],
     }),
     { code: 'INVALID_ARGUMENT', message: /Las entradas de tipo decision no enlazan tablas/ },
+  );
+});
+
+/** The same database under another name, as a newer copy of it: its own foreign keys point to the new name. */
+function copyOf(model: SchemaModel, schema: string): SchemaModel {
+  const tablas = model.tablas.map((table) => ({
+    ...table,
+    claves_foraneas: table.claves_foraneas.map((key) => (key.esquema_destino === model.esquema ? { ...key, esquema_destino: schema } : key)),
+  }));
+  return { ...model, esquema: schema, tablas };
+}
+
+test('una copia más nueva de la base con otro nombre pasa el mapa a su esquema solo si se dice cuál reemplaza; la tabla que falta queda obsoleta con el suyo', async () => {
+  const copy = copyOf(
+    sampleModel(
+      sampleTables().filter((table) => table.nombre !== 'empresas'),
+      '2026-12-20T12:00:00.000Z',
+    ),
+    'maestra_empresa_20dic',
+  );
+  const head = fx.service.servedCommit();
+  await assert.rejects(fx.service.importSchema(ADMIN, { project: 'MV3', model: copy }), {
+    code: 'INVALID_ARGUMENT',
+    message:
+      /^El mapa de MV3 viene del esquema maestra_empresa y este modelo es de maestra_empresa_20dic: .*copia más nueva de la misma base, impórtelo con --reemplazar-esquema maestra_empresa$/,
+  });
+  await assert.rejects(fx.service.importSchema(ADMIN, { project: 'MV3', model: copy, replaces: 'otra_empresa' }), {
+    code: 'INVALID_ARGUMENT',
+    message: /viene del esquema maestra_empresa, no de otra_empresa: no se reemplazó nada/,
+  });
+  await assert.rejects(fx.service.importSchema(ADMIN, { project: 'MV3', model: copy, replaces: 'maestra_empresa_20dic' }), {
+    code: 'INVALID_ARGUMENT',
+    message: /El modelo ya es del esquema maestra_empresa_20dic/,
+  });
+  await assert.rejects(fx.service.importSchema(ADMIN, { project: 'ERP', model: sampleModel(), replaces: 'otra_empresa' }), {
+    code: 'INVALID_ARGUMENT',
+    message: /El mapa de ERP no viene del esquema otra_empresa: no hay nada que reemplazar/,
+  });
+  assert.equal(fx.service.servedCommit(), head);
+
+  const simulated = await fx.service.importSchema(ADMIN, { project: 'MV3', model: copy, replaces: 'maestra_empresa', dryRun: true });
+  assert.equal(simulated.reemplaza, 'maestra_empresa');
+  assert.deepEqual([simulated.cambiadas, simulated.obsoletas], [['TBL-MV3-CON_ASIENTOS', 'TBL-MV3-CON_CUENTAS', 'TBL-MV3-V_SALDOS'], ['TBL-MV3-EMPRESAS']]);
+  assert.equal(fx.service.servedCommit(), head, 'la simulación no escribe');
+
+  const result = await fx.service.importSchema(ADMIN, { project: 'MV3', model: copy, replaces: 'maestra_empresa' });
+  assert.equal(await subjectOf(result.commit!), 'kb(bd): MV3 maestra_empresa_20dic (reemplaza maestra_empresa) — nuevas 0, cambiadas 3, obsoletas 1');
+  for (const id of result.cambiadas) assert.equal((await fx.service.get(ADMIN, { id })).frontmatter['esquema'], 'maestra_empresa_20dic', id);
+  const assets = await fx.service.get(ADMIN, { id: 'TBL-MV3-CON_ASIENTOS' });
+  assert.match(getSection(String(assets['body']), 'Relaciones')!, /[[TBL-MV3-CON_CUENTAS|con_cuentas]]/, 'sus claves siguen enlazando las tablas del mapa');
+  const gone = await fx.service.get(ADMIN, { id: 'TBL-MV3-EMPRESAS' });
+  assert.deepEqual([gone.frontmatter['estado'], gone.frontmatter['esquema']], ['obsoleto', 'maestra_empresa']);
+  assert.equal((await fx.service.project(dev, { project: 'MV3' })).mapa_bd?.esquema, 'maestra_empresa_20dic');
+  assert.equal(
+    (await fx.service.importSchema(ADMIN, { project: 'MV3', model: copy })).commit,
+    undefined,
+    'la obsoleta con el esquema viejo no frena la siguiente',
+  );
+
+  const back = await fx.service.importSchema(ADMIN, {
+    project: 'MV3',
+    model: copyOf(sampleModel(undefined, '2026-12-21T12:00:00.000Z'), 'maestra_empresa_20dic'),
+  });
+  assert.deepEqual(back.cambiadas, ['TBL-MV3-EMPRESAS']);
+  const revived = await fx.service.get(ADMIN, { id: 'TBL-MV3-EMPRESAS' });
+  assert.deepEqual(
+    [revived.frontmatter['estado'], revived.frontmatter['esquema']],
+    ['vigente', 'maestra_empresa_20dic'],
+    'si vuelve, vuelve con el esquema nuevo',
   );
 });
 

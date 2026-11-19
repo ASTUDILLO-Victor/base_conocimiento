@@ -171,8 +171,9 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 **Mapa de la base de datos** (ADR-024): `kb bd extraer` lee la estructura de una base de desarrollo
 (nunca filas ni valores por omisión) a un JSON, y `kb bd importar` lo convierte en una nota `tabla`
 por tabla o vista, en un commit. Una nota sin cambios no se reescribe; una tabla que ya no está
-queda `obsoleto`, nunca se borra. Un proyecto tiene un solo esquema de referencia, y
-`get_project` informa su `mapa_bd`.
+queda `obsoleto`, nunca se borra. Un proyecto tiene un solo esquema de referencia, el de sus tablas
+vigentes (`--reemplazar-esquema` lo pasa a una copia más nueva de la misma base), y `get_project`
+informa su `mapa_bd`.
 
 **Sin duplicación**: un registro de cambio (FIX, FUN, ONV) describe el *evento* y enlaza en `afecta`
 a las fichas vivas (MOD, OPC). La ficha es la única que describe el comportamiento; sus vistas Bases

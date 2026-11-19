@@ -203,6 +203,17 @@ test('bd importar valida el archivo antes de abrir el vault, simula con --dry-ru
   );
   const again = await kb(['bd', 'importar', model, '--proyecto', 'ERP'], JEFA);
   assert.match(again.stdout, /Nada cambió: no hizo falta un commit\./);
+
+  // A newer copy of the same database under another name: refused until the command says which one it replaces.
+  const copy = path.join(root, 'maestra_empresa_20dic.json');
+  await writeFile(copy, JSON.stringify({ ...sampleModel(), esquema: 'maestra_empresa_20dic' }), 'utf8');
+  const refused = await kb(['bd', 'importar', copy, '--proyecto', 'ERP'], JEFA);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /impórtelo con --reemplazar-esquema maestra_empresa/);
+  const moved = await kb(['bd', 'importar', copy, '--proyecto', 'ERP', '--reemplazar-esquema', 'maestra_empresa'], JEFA);
+  assert.equal(moved.code, 0, moved.stderr);
+  assert.match(moved.stdout, /el mapa pasa del esquema maestra_empresa al maestra_empresa_20dic/);
+  assert.equal(await git('log', '-1', '--format=%s'), 'kb(bd): ERP maestra_empresa_20dic (reemplaza maestra_empresa) — nuevas 0, cambiadas 4, obsoletas 0');
 });
 
 test('grafo subir guarda el grafo de un repositorio del proyecto, listar lo muestra y borrar lo quita', async () => {
