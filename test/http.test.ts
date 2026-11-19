@@ -139,7 +139,7 @@ test('un revisor por MCP no revisa ni verifica (eso lo hace una persona); un adm
   assert.match(verify.error?.pista ?? '', /panel de administración/);
 
   const admin = await connect(await users.create({ user: 'jefa', name: 'Jefa', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 }));
-  assert.equal((await admin.listTools()).tools.length, 13, 'sin review_proposal; con request_upload');
+  assert.equal((await admin.listTools()).tools.length, 17, 'sin review_proposal; con request_upload y las 4 del grafo');
   const restoreSchema = (await admin.listTools()).tools.find((tool) => tool.name === 'restore_version')?.inputSchema as { required?: string[] };
   assert.deepEqual(restoreSchema.required?.sort(), ['id', 'motivo'], 'commit y expected_version son opcionales: una entrada eliminada no tiene versión actual');
   const report = payload(await admin.callTool({ name: 'audit_vault', arguments: {} }));
@@ -323,6 +323,12 @@ test('un lector solo ve las herramientas de lectura', async () => {
   const names = (await client.listTools()).tools.map((tool) => tool.name);
   assert.ok(names.includes('search_knowledge'));
   assert.ok(names.includes('get_project'));
+  assert.deepEqual(
+    names.filter((name) => name.startsWith('graph_')),
+    ['graph_query', 'graph_explain', 'graph_path', 'graph_summary'],
+    'el grafo de código es lectura',
+  );
+  assert.equal(names.length, 11);
   assert.ok(!names.includes('create_entry'));
   assert.ok(!names.includes('review_proposal'));
 });

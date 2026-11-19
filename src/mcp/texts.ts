@@ -50,4 +50,8 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
   declarar_evidencia:
     'Un cambio es resuelto solo con commit: repita create_entry con la URL del remoto en repositorio y, en campos, rama (la rama donde está el commit) y commits (sus SHA); si todavía no hay commit, registre estado en-analisis. En una entrada existente, complete esos campos con set_field de update_entry.',
   indicar_motivo: 'Repita update_entry con motivo: por qué se reabre o se descarta el cambio. El motivo queda en el historial de la entrada.',
+  usar_codigo_local:
+    'La base no tiene ese grafo de código: siga con el código local (Grep, o graphify-out si el repositorio lo tiene) y avise al administrador. get_project lista en grafos los que hay.',
+  elegir_grafo:
+    'Repita la consulta (graph_query, graph_explain, graph_path o graph_summary) con repositorio igual a uno de details.repositorios (sirve la URL de git remote get-url origin) o con rama igual a una de details.ramas.',
 };

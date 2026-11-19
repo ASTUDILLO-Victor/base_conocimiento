@@ -87,6 +87,10 @@ export const SUGGESTIONS = [
   'indicar_motivo',
   /** The new code graph is much smaller than the current one: if that is right (code removed, ignore rules changed), upload it again forcing it. */
   'forzar_subida',
+  /** There is no code graph of that project, repository or branch: go on with the local code, and tell an administrator. */
+  'usar_codigo_local',
+  /** The project has graphs of several repositories or branches: repeat naming one of `details.repositorios` or `details.ramas`. */
+  'elegir_grafo',
 ] as const;
 
 export type Suggestion = (typeof SUGGESTIONS)[number];

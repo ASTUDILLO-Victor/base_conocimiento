@@ -190,6 +190,88 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     async (input) => execute(service, actor, () => service.validate(actor, input)),
   );
 
+  // The code graphs of the project (ADR-025): built by graphify from the main branch of each repository.
+  const graphTarget = {
+    project: projectCode,
+    repositorio: z
+      .string()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe(
+        'URL del repositorio (la de git remote get-url origin) o su nombre, como gateway; _contratos para los contratos entre repositorios. Sin él, el único grafo del proyecto',
+      ),
+    rama: z.string().min(1).max(250).optional().describe('Sin ella, la rama principal del módulo del repositorio o la del proyecto'),
+  };
+  const budget = z.number().int().min(200).max(20000).default(2000).describe('Tamaño máximo de la respuesta, en tokens aproximados');
+  const GRAPH_NOTE = ' Cada respuesta dice la rama, el commit y cuántos días tiene: el código local puede ser más nuevo.';
+
+  server.registerTool(
+    'graph_query',
+    {
+      title: 'Consultar el grafo de código',
+      description: `Busca en el grafo de código del proyecto (símbolos, archivos y quién llama o importa a quién, hecho con graphify) los nodos que mejor coinciden con la pregunta y los recorre unos saltos alrededor; devuelve líneas NODE y EDGE. Úselo antes de buscar con grep.${GRAPH_NOTE}${UNTRUSTED}`,
+      inputSchema: z.object({
+        ...graphTarget,
+        query: z.string().min(2).max(500).describe('Nombres de símbolos, archivos o palabras del síntoma'),
+        mode: z.enum(['bfs', 'dfs']).default('bfs').describe('bfs: lo más cercano a todo lo encontrado; dfs: una cadena larga de llamadas'),
+        depth: z.number().int().min(1).max(6).default(3),
+        budget,
+      }),
+      annotations: READ,
+    },
+    async (input) => execute(service, actor, () => service.graphQuery(actor, input)),
+  );
+
+  server.registerTool(
+    'graph_explain',
+    {
+      title: 'Explicar un nodo del grafo',
+      description: `Un nodo del grafo de código, por su nombre, la ruta de su archivo o su id: dónde está, su comunidad, su grado y cada vecino, saliente (-->) y entrante (<--), con la relación y la línea.${GRAPH_NOTE}${UNTRUSTED}`,
+      inputSchema: z.object({
+        ...graphTarget,
+        node: z.string().min(1).max(300),
+        relation: z.string().max(60).optional().describe('Solo los vecinos por esa relación: calls, imports, method…'),
+        budget,
+      }),
+      annotations: READ,
+    },
+    async (input) => execute(service, actor, () => service.graphExplain(actor, input)),
+  );
+
+  server.registerTool(
+    'graph_path',
+    {
+      title: 'Camino entre dos nodos',
+      description: `El camino más corto entre dos símbolos del grafo de código, siguiendo quién llama o importa a quién; cada paso dice su relación.${GRAPH_NOTE}${UNTRUSTED}`,
+      inputSchema: z.object({
+        ...graphTarget,
+        source: z.string().min(1).max(300),
+        target: z.string().min(1).max(300),
+        undirected: z.boolean().default(false).describe('Ignora el sentido de las aristas'),
+        max_hops: z.number().int().min(1).max(20).default(8),
+      }),
+      annotations: READ,
+    },
+    async (input) => execute(service, actor, () => service.graphPath(actor, input)),
+  );
+
+  server.registerTool(
+    'graph_summary',
+    {
+      title: 'Resumen del grafo',
+      description: `Qué tiene el grafo de código: cuántos nodos y aristas, por relación y confianza, los símbolos más conectados (nodos dios) y las comunidades más grandes; con community, los miembros de esa comunidad.${GRAPH_NOTE}${UNTRUSTED}`,
+      inputSchema: z.object({
+        ...graphTarget,
+        community: z.number().int().min(0).optional(),
+        top: z.number().int().min(1).max(50).default(10),
+        budget,
+      }),
+      annotations: READ,
+    },
+    async (input) => execute(service, actor, () => service.graphSummary(actor, input)),
+  );
+
   if (hasRole(actor.role, 'contribuidor')) {
     server.registerTool(
       'create_entry',

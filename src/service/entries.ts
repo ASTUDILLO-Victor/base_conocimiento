@@ -49,6 +49,7 @@ import {
   type VaultWrite,
 } from './context.ts';
 import { KbError } from './errors.ts';
+import { graphsOfProject } from './graph-queries.ts';
 import { assertRepositoryOf, normalizeRepoUrl, shownRepoUrl, visibleOwnersOf } from './repositories.ts';
 import { listingSummary, moduleSummary, paginate, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
@@ -317,6 +318,8 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
         decisiones_vigentes: listOf(['decision'], 10, (entry) => entry.frontmatter['estado_decision'] === 'aceptada'),
         documentos: listOf(['documento'], 50),
         mapa_bd: databaseMap(ctx, code),
+        // The code graphs of the project (ADR-025): which repositories and branches, which commit, how old.
+        grafos: await graphsOfProject(ctx, code),
         pendientes_de_verificacion: ctx.deps.index.list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'pendiente' }).length,
       },
     };

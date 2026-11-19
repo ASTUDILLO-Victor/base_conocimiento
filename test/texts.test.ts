@@ -21,6 +21,10 @@ const TOOLS = [
   'request_upload',
   'audit_vault',
   'restore_version',
+  'graph_query',
+  'graph_explain',
+  'graph_path',
+  'graph_summary',
 ];
 /** A tool, an agent-only parameter, a CLI command or a CLI option. */
 const CHANNEL_WORDS = new RegExp(

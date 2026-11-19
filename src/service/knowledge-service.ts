@@ -6,6 +6,7 @@ import * as auditTrail from './audit-trail.ts';
 import { createContext, now, type ServiceContext, type ServiceDeps } from './context.ts';
 import * as documents from './documents.ts';
 import * as entries from './entries.ts';
+import * as graphQueries from './graph-queries.ts';
 import * as graphs from './graphs.ts';
 import * as health from './health.ts';
 import * as projects from './projects.ts';
@@ -34,6 +35,7 @@ export type {
   UpdateOperation,
   ValidateInput,
 } from './entries.ts';
+export type { GraphExplainInput, GraphPathInput, GraphQueryInput, GraphSummaryInput } from './graph-queries.ts';
 export type { GraphQuery, RemoveGraphInput, UploadGraphInput } from './graphs.ts';
 export type { ProjectInput } from './projects.ts';
 export type { ImportSchemaInput } from './schema-map.ts';
@@ -252,6 +254,22 @@ export class KnowledgeService {
 
   removeGraph(actor: Actor, input: graphs.RemoveGraphInput) {
     return graphs.removeGraph(this.ctx, actor, input);
+  }
+
+  graphQuery(actor: Actor, input: graphQueries.GraphQueryInput) {
+    return graphQueries.graphQuery(this.ctx, actor, input);
+  }
+
+  graphExplain(actor: Actor, input: graphQueries.GraphExplainInput) {
+    return graphQueries.graphExplain(this.ctx, actor, input);
+  }
+
+  graphPath(actor: Actor, input: graphQueries.GraphPathInput) {
+    return graphQueries.graphPath(this.ctx, actor, input);
+  }
+
+  graphSummary(actor: Actor, input: graphQueries.GraphSummaryInput) {
+    return graphQueries.graphSummary(this.ctx, actor, input);
   }
 
   /** What uploads cut short left behind; the server clears it when it starts, before anyone uploads. */
