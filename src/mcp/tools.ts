@@ -199,7 +199,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       .max(300)
       .optional()
       .describe(
-        'URL del repositorio (la de git remote get-url origin) o su nombre, como gateway; _contratos para los contratos entre repositorios. Sin él, el único grafo del proyecto',
+        'URL del repositorio (la de git remote get-url origin) o su nombre, como gateway; _contratos para los contratos entre repositorios. Sin él, el único repositorio del proyecto o, si tiene varios, todos unidos por los contratos (cada nodo dice su repositorio)',
       ),
     rama: z.string().min(1).max(250).optional().describe('Sin ella, la rama principal del módulo del repositorio o la del proyecto'),
   };
@@ -243,7 +243,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'graph_path',
     {
       title: 'Camino entre dos nodos',
-      description: `El camino más corto entre dos símbolos del grafo de código, siguiendo quién llama o importa a quién; cada paso dice su relación.${GRAPH_NOTE}${UNTRUSTED}`,
+      description: `El camino más corto entre dos símbolos del grafo de código, siguiendo quién llama o importa a quién; cada paso dice su relación. Sin repositorio cruza de un repositorio a otro por los contratos; source y target aceptan también el id exacto (gateway::src_server).${GRAPH_NOTE}${UNTRUSTED}`,
       inputSchema: z.object({
         ...graphTarget,
         source: z.string().min(1).max(300),

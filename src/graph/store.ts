@@ -5,9 +5,10 @@ import { PROJECT_CODE } from '../knowledge/ids.ts';
 import { WINDOWS_RESERVED } from '../knowledge/text.ts';
 import type { CompactGraph } from './compact.ts';
 import { type LoadedGraph, loadGraph } from './loaded.ts';
-import { type GraphManifest, parseManifest, REPO_NAME } from './manifest.ts';
+import { type GraphManifest, OVERLAY_REPO, parseManifest, REPO_NAME } from './manifest.ts';
 import { COMPACT_FILE, type PreparedGraph, STATS_FILE } from './prepare.ts';
 import type { GraphStats } from './stats.ts';
+import { type UnionPart, unionGraphs } from './union.ts';
 
 /**
  * The code graphs of the projects, outside the vault (`<configDir>/grafos`): one per repository and branch.
@@ -195,11 +196,43 @@ export class GraphStore {
       this.#loading.set(loadingId, loading);
     }
     const graph = await loading;
+    this.#keep(id, manifest.sha256, graph);
+    return { manifest, graph };
+  }
+
+  /** Keeps `graph` in memory as the most recently used, dropping the oldest past `maxLoaded`. */
+  #keep(id: string, sha256: string, graph: LoadedGraph): void {
     this.#resident.delete(id);
-    this.#resident.set(id, { sha256: manifest.sha256, graph, usedAt: this.#now() });
+    this.#resident.set(id, { sha256, graph, usedAt: this.#now() });
     while (this.#resident.size > this.#options.maxLoaded) this.#resident.delete(this.#resident.keys().next().value!);
     this.#sweeper ??= setInterval(() => this.#sweep(), SWEEP_MS).unref();
-    return { manifest, graph };
+  }
+
+  /**
+   * The graphs `members` names (one per repository, the contracts overlay among them) joined as one. The
+   * union stays in memory like a single graph, under the project's name, and is joined again when any of
+   * its members changes; the members themselves are read without staying.
+   */
+  async loadUnion(project: string, members: GraphManifest[]): Promise<LoadedGraph> {
+    this.#sweep();
+    const id = `${project}/*`;
+    const ordered = [...members].sort((a, b) => a.repo.localeCompare(b.repo));
+    const signature = ordered.map((member) => `${member.repo}@${member.rama}:${member.sha256}`).join(',');
+    const resident = this.#resident.get(id);
+    if (resident?.sha256 === signature) {
+      this.#resident.delete(id);
+      this.#resident.set(id, { ...resident, usedAt: this.#now() });
+      return resident.graph;
+    }
+    const loadingId = `${id}@${signature}`;
+    let loading = this.#loading.get(loadingId);
+    if (!loading) {
+      loading = this.#join(ordered).finally(() => this.#loading.delete(loadingId));
+      this.#loading.set(loadingId, loading);
+    }
+    const graph = await loading;
+    this.#keep(id, signature, graph);
+    return graph;
   }
 
   /** The keys of the graphs in memory, the most recently used last. */
@@ -223,10 +256,28 @@ export class GraphStore {
   }
 
   async #read(key: GraphKey, manifest: GraphManifest): Promise<LoadedGraph> {
+    return loadGraph(await this.#compactOf(key, manifest));
+  }
+
+  /** The compact graph of a manifest: the one in memory if it is that version, else from its file. */
+  async #compactOf(key: GraphKey, manifest: GraphManifest): Promise<CompactGraph> {
+    const resident = this.#resident.get(keyText(key));
+    if (resident?.sha256 === manifest.sha256) return resident.graph.graph;
     const file = path.join(this.dirOf(key), manifest.sha256.slice(0, 16), COMPACT_FILE);
     const raw = await readJson(file);
     if (raw === undefined) throw new Error(`falta ${file}: el manifiesto nombra un grafo que no está`);
-    return loadGraph(raw as CompactGraph);
+    return raw as CompactGraph;
+  }
+
+  async #join(members: GraphManifest[]): Promise<LoadedGraph> {
+    const parts: UnionPart[] = [];
+    let overlay: CompactGraph | undefined;
+    for (const member of members) {
+      const graph = await this.#compactOf({ project: member.proyecto, repo: member.repo, branch: member.rama }, member);
+      if (member.repo === OVERLAY_REPO) overlay = graph;
+      else parts.push({ repo: member.repo, graph });
+    }
+    return loadGraph(unionGraphs(parts, overlay));
   }
 
   #sweep(): void {

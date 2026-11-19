@@ -29,6 +29,8 @@ const SOURCE = 0.5;
 const MAX_SEEDS = 3;
 const SEED_GAP = 0.2;
 const MIN_HUB = 50;
+/** Files an ambiguous name lists at most. */
+const MAX_CANDIDATES = 20;
 
 /** Words of a text as the search compares them: without accents, in lower case, split at anything but a letter or a digit (`_` too). */
 export function searchTokens(text: string): string[] {
@@ -250,8 +252,13 @@ function clean(text: string): string {
   return text.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim();
 }
 
+/** A node's label; in a union, with its repository, since the same name lives in several. */
 function labelOf(loaded: LoadedGraph, node: number): string {
-  return clean(loaded.graph.nodes.label[node]!);
+  const label = clean(loaded.graph.nodes.label[node]!);
+  if (!loaded.graph.union) return label;
+  const id = loaded.graph.nodes.id[node]!;
+  const at = id.indexOf('::');
+  return at > 0 ? `${label} (${clean(id.slice(0, at))})` : label;
 }
 
 function fileOf(loaded: LoadedGraph, node: number): string {
@@ -351,19 +358,24 @@ export function queryGraph(loaded: LoadedGraph, question: string, options: { mod
   );
 }
 
-/** The node a name refers to: by its file path, its exact label or id, the start of it, or a part of it, in that order. */
+/**
+ * The node a name refers to: by its file path, its exact label or id, the start of it, or a part of it, in
+ * that order. A path may leave out the folders in front (in a union, the repository's).
+ */
 function findTiers(loaded: LoadedGraph, name: string): number[][] {
   const index = indexOf(loaded);
   const term = searchTokens(name).join(' ');
   if (!term) return [];
   const wanted = normalizeLabel(name).trim();
+  const isPath = name.includes('/');
   const tiers: number[][] = [[], [], [], []];
   for (let node = 0; node < loaded.norm.length; node++) {
     const norm = loaded.norm[node]!;
     const bare = index.bare[node]!;
     const tokens = index.tokens[node]!;
     const id = index.ids[node]!;
-    if (term === index.fileTokens[node]) tiers[0]!.push(node);
+    const file = index.fileTokens[node]!;
+    if (term === file || (isPath && file.endsWith(` ${term}`))) tiers[0]!.push(node);
     else if ([norm, bare, tokens, id].includes(term) || [norm, bare, normalizeLabel(id)].includes(wanted)) tiers[1]!.push(node);
     else if ([norm, bare, tokens, id].some((text) => text.startsWith(term)) || norm.startsWith(wanted) || bare.startsWith(wanted)) tiers[2]!.push(node);
     else if (norm.includes(term) || tokens.includes(term) || norm.includes(wanted)) tiers[3]!.push(node);
@@ -382,9 +394,12 @@ function resolveNode(loaded: LoadedGraph, name: string): { node: number } | { me
   const byFile = new Map<string, number>();
   for (const node of winning) if (!byFile.has(fileOf(loaded, node))) byFile.set(fileOf(loaded, node), node);
   if (byFile.size > 1) {
-    const listing = [...byFile].map(([file, node]) => `  ${file || '(sin archivo)'}\n    id: ${clean(loaded.graph.nodes.id[node]!)}`).join('\n');
+    // A name common to many files (`index.ts` across a union) would list them all: the first ones say enough.
+    const shown = [...byFile].slice(0, MAX_CANDIDATES);
+    const listing = shown.map(([file, node]) => `  ${file || '(sin archivo)'}\n    id: ${clean(loaded.graph.nodes.id[node]!)}`).join('\n');
+    const more = byFile.size > shown.length ? `\n  … y ${byFile.size - shown.length} archivos más` : '';
     return {
-      message: `"${clean(name)}" es ambiguo: coincide con nodos de ${byFile.size} archivos.\n${listing}\nRepita con la ruta del archivo o el id completo.`,
+      message: `"${clean(name)}" es ambiguo: coincide con nodos de ${byFile.size} archivos.\n${listing}${more}\nRepita con la ruta del archivo o el id completo.`,
     };
   }
   return { node: winning[0]! };
@@ -419,8 +434,10 @@ export function explainNode(loaded: LoadedGraph, name: string, options: { relati
   return cutLines([...lines, ...outgoing, ...incoming], options.budget, 'Filtre por relación (relation) o pregunte por otro nodo.');
 }
 
-/** The endpoint a text names for a path: the best match whose label has every word of the text, or simply the best. */
+/** The endpoint a text names for a path: the node with that id, else the best match whose label has every word of the text, or simply the best. */
 function pathEnd(loaded: LoadedGraph, text: string): { node: number; warning?: string } | undefined {
+  const byId = indexOf(loaded).ids.indexOf(text.trim().toLowerCase());
+  if (byId >= 0) return { node: byId };
   const terms = [...new Set(text.toLowerCase().split(/\s+/).flatMap(searchTokens))];
   if (!terms.length) return undefined;
   const { ranked } = scoreNodes(loaded, terms);

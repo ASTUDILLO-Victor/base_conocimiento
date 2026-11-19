@@ -53,5 +53,5 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
   usar_codigo_local:
     'La base no tiene ese grafo de código: siga con el código local (Grep, o graphify-out si el repositorio lo tiene) y avise al administrador. get_project lista en grafos los que hay.',
   elegir_grafo:
-    'Repita la consulta (graph_query, graph_explain, graph_path o graph_summary) con repositorio igual a uno de details.repositorios (sirve la URL de git remote get-url origin) o con rama igual a una de details.ramas.',
+    'Repita la consulta (graph_query, graph_explain, graph_path o graph_summary) con rama igual a una de details.ramas (o de las de details.omitidos), o con repositorio para consultar uno solo (sirve la URL de git remote get-url origin).',
 };

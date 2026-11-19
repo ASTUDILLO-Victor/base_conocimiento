@@ -34,6 +34,12 @@ async function upload(project: string, repositorio: string, rama: string, extra:
   return fx.service.uploadGraph(ADMIN, { project, repositorio, rama, file, ...rest });
 }
 
+/** An answer about one graph, not a union: it names its repository and branch. */
+function single<T extends object>(answer: T): T & { repo: string; rama: string } {
+  assert.ok(!('union' in answer), 'la respuesta de un solo grafo');
+  return answer as T & { repo: string; rama: string };
+}
+
 async function rejection(promise: Promise<unknown>): Promise<KbError> {
   const error = await promise.then(
     () => assert.fail('debía rechazarse'),
@@ -97,18 +103,15 @@ test('get_project lista los grafos del proyecto con su rama, su commit, sus día
   assert.deepEqual((await fx.service.project(ADMIN, { project: 'ERP' })).grafos.length, 1);
 });
 
-test('sin repositorio vale el único grafo del proyecto; con varios hay que decir cuál, por URL o por nombre', async () => {
+test('sin repositorio vale el único grafo de código del proyecto; con repositorio, ese, por URL o por nombre', async () => {
   // The contracts are not a repository of code: with one more, the project still has one.
   await upload('ERP', '_contratos', 'master', { raw: contractsOverlay(), commit: 'abcdef1' });
-  const solo = await fx.service.graphQuery(ADMIN, { project: 'ERP', query: 'server' });
+  const solo = single(await fx.service.graphQuery(ADMIN, { project: 'ERP', query: 'server' }));
   assert.deepEqual([solo.repo, solo.rama], ['muranov2_erp', 'master']);
   assert.match(solo.texto, /^Recorrido: BFS profundidad=3 \| Inicio: \[Server\]/);
 
-  const several = await rejection(fx.service.graphQuery(reader, { project: 'MV3', query: 'server' }));
-  assert.deepEqual([several.code, several.suggestion], ['INVALID_ARGUMENT', 'elegir_grafo']);
-  assert.match(several.message, /El proyecto MV3 tiene grafos de varios repositorios \(_contratos, financiero, gateway\): indique cuál/);
-  const byUrl = await fx.service.graphQuery(reader, { project: 'MV3', repositorio: GATEWAY, query: 'server' });
-  const byName = await fx.service.graphQuery(reader, { project: 'MV3', repositorio: 'Gateway', query: 'server' });
+  const byUrl = single(await fx.service.graphQuery(reader, { project: 'MV3', repositorio: GATEWAY, query: 'server' }));
+  const byName = single(await fx.service.graphQuery(reader, { project: 'MV3', repositorio: 'Gateway', query: 'server' }));
   assert.deepEqual([byUrl.repo, byName.repo], ['gateway', 'gateway']);
   const unknown = await rejection(fx.service.graphQuery(reader, { project: 'MV3', repositorio: 'ventas', query: 'server' }));
   assert.deepEqual(
@@ -126,8 +129,12 @@ test('sin repositorio vale el único grafo del proyecto; con varios hay que deci
 });
 
 test('sin rama vale la principal del módulo del repositorio, si no la del proyecto; la rama pedida debe existir', async () => {
-  assert.equal((await fx.service.graphExplain(reader, { project: 'MV3', repositorio: 'gateway', node: 'Server' })).rama, 'master', 'la del módulo GW');
-  assert.equal((await fx.service.graphExplain(reader, { project: 'MV3', repositorio: 'financiero', node: 'Server' })).rama, 'development', 'la del proyecto');
+  assert.equal(single(await fx.service.graphExplain(reader, { project: 'MV3', repositorio: 'gateway', node: 'Server' })).rama, 'master', 'la del módulo GW');
+  assert.equal(
+    single(await fx.service.graphExplain(reader, { project: 'MV3', repositorio: 'financiero', node: 'Server' })).rama,
+    'development',
+    'la del proyecto',
+  );
   const feature = await fx.service.graphExplain(reader, { project: 'MV3', repositorio: 'gateway', rama: 'feature/x', node: 'Nuevo' });
   assert.match(feature.texto, /^Nodo: Nuevo/);
   const missing = await rejection(fx.service.graphExplain(reader, { project: 'MV3', repositorio: 'gateway', rama: 'qa', node: 'Server' }));
@@ -136,7 +143,7 @@ test('sin rama vale la principal del módulo del repositorio, si no la del proye
   await upload('ERP', ERP_REPO, 'qa');
   const branches = await rejection(fx.service.graphExplain(ADMIN, { project: 'ERP', node: 'Server' }));
   assert.deepEqual([branches.code, branches.details, branches.suggestion], ['INVALID_ARGUMENT', { ramas: ['master', 'qa'] }, 'elegir_grafo']);
-  assert.equal((await fx.service.graphExplain(ADMIN, { project: 'ERP', rama: 'qa', node: 'Server' })).rama, 'qa');
+  assert.equal(single(await fx.service.graphExplain(ADMIN, { project: 'ERP', rama: 'qa', node: 'Server' })).rama, 'qa');
 });
 
 test('camino, resumen y comunidad responden sobre el grafo elegido y dicen de qué commit son', async () => {
@@ -194,4 +201,51 @@ test('por MCP un lector consulta el grafo; sin grafos el error lo dice', async (
   } finally {
     await client.close();
   }
+});
+
+test('sin repositorio, los repositorios del proyecto se consultan unidos por los contratos, cada uno en su rama principal', async () => {
+  const overlay = contractsOverlay();
+  overlay.links.push({ ...overlay.links[0]!, source: 'gateway::src_app_server', target: 'financiero::src_rutas', context: 'URL_MS_FINANCIERO' });
+  await upload('MV3', '_contratos', 'development', { raw: overlay, commit: 'abcdef2' });
+
+  const union = await fx.service.graphQuery(reader, { project: 'MV3', query: 'server gateway', depth: 1 });
+  assert.ok('union' in union);
+  assert.deepEqual(
+    union.grafos.map((graph) => `${graph.repo}@${graph.rama}:${graph.dias_desde_commit}`),
+    ['_contratos@development:0', 'financiero@development:0', 'gateway@master:10'],
+  );
+  assert.deepEqual([union.contratos_sin_resolver, union.omitidos], [4, undefined]);
+  assert.match(union.texto, /^Recorrido: BFS profundidad=1 \| Inicio: \[Server \(gateway\)\] \| 7 nodos\n/);
+  assert.ok(union.texto.includes('NODE Server (gateway) [src=gateway/src/app.ts loc=L5 community=gateway::app.ts]'));
+  assert.ok(
+    union.texto.includes('EDGE Server (gateway) --HTTP_CALL [DECLARED context=URL_MS_FINANCIERO]--> rutas (financiero) at=environments/ms-financiero.env:L36'),
+    'la arista del contrato cruza de un repositorio a otro',
+  );
+
+  const route = await fx.service.graphPath(reader, { project: 'MV3', source: 'gateway::src_app_server', target: 'financiero::src_db_consultar' });
+  assert.match(route.texto, /^Camino más corto \(3 saltos\):\n {2}Server \(gateway\) --HTTP_CALL \[DECLARED\]--> rutas \(financiero\)/);
+  const summary = await fx.service.graphSummary(reader, { project: 'MV3', top: 1 });
+  assert.deepEqual(
+    [summary['union'], summary['nodos'], summary['aristas'], summary['comunidades'], summary['externos'], summary['nodos_dios']],
+    [true, 19, 26, 7, 4, [{ id: 'gateway::src_app_server', etiqueta: 'Server', grado: 6, archivo: 'gateway/src/app.ts' }]],
+  );
+  const community = await fx.service.graphSummary(reader, { project: 'MV3', community: 3 });
+  assert.match(String(community['texto']), /^Comunidad 3: gateway::app\.ts \(3 nodos\)\n {2}Server \(gateway\) \[gateway\/src\/app\.ts\]/);
+
+  // With a branch, each repository on it; the ones without it are left out and named. The contracts keep theirs.
+  const qa = await fx.service.graphExplain(reader, { project: 'MV3', rama: 'qa', node: 'financiero::src_nuevo' });
+  assert.ok('union' in qa);
+  assert.deepEqual(
+    [qa.grafos.map((graph) => `${graph.repo}@${graph.rama}`), qa.omitidos],
+    [['_contratos@development', 'financiero@qa'], [{ repo: 'gateway', ramas: ['feature/x', 'master'] }]],
+  );
+  assert.match(qa.texto, /^Nodo: Nuevo \(financiero\)/);
+  const nowhere = await rejection(fx.service.graphQuery(reader, { project: 'MV3', rama: 'nada', query: 'server' }));
+  assert.deepEqual([nowhere.code, nowhere.suggestion], ['INVALID_ARGUMENT', 'elegir_grafo']);
+  assert.match(nowhere.message, /No se pueden unir los grafos de MV3: ningún repositorio tiene grafo en la rama nada/);
+
+  await upload('BVG', '_contratos', 'master', { raw: contractsOverlay(), commit: 'abcdef1' });
+  const onlyContracts = await rejection(fx.service.graphQuery(ADMIN, { project: 'BVG', query: 'server' }));
+  assert.deepEqual([onlyContracts.code, onlyContracts.suggestion], ['NOT_FOUND', 'usar_codigo_local']);
+  assert.match(onlyContracts.message, /tiene solo la capa de contratos/);
 });

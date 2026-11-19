@@ -3,7 +3,7 @@ import type { Entry } from '../knowledge/types.ts';
 import type { LoadedGraph } from '../graph/loaded.ts';
 import { type GraphManifest, OVERLAY_REPO } from '../graph/manifest.ts';
 import { communityMembers, explainNode, findPath, queryGraph, type WalkMode } from '../graph/query.ts';
-import type { GraphStats } from '../graph/stats.ts';
+import { type GraphStats, graphStats } from '../graph/stats.ts';
 import { now, projectOrThrow, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { repositoryName } from './repositories.ts';
@@ -11,9 +11,10 @@ import { trackOperation } from './tracking.ts';
 
 /**
  * Questions to the code graphs of a project (ADR-025), for whoever reads the project. Which graph: the
- * repository named (by URL or name) or, when the project has only one, that one; which branch: the one
- * named or, by default, the main branch of the repository's module, else of the project. Every answer
- * says which commit it describes and how many days old it is.
+ * repository named (by URL or name); without one, the project's only repository or, when it has several,
+ * all of them joined through the contracts between them. Which branch: the one named or, by default, the
+ * main branch of the repository's module, else of the project. Every answer says which commit each graph
+ * describes and how many days old it is.
  */
 
 export interface GraphTarget {
@@ -82,16 +83,41 @@ function mainBranchOf(ctx: ServiceContext, project: Entry, repo: string): string
   return typeof branch === 'string' ? branch : undefined;
 }
 
-/** The manifest of the graph a target points at, or why there is none to choose. */
-async function chooseGraph(ctx: ServiceContext, actor: Actor, target: GraphTarget): Promise<GraphManifest> {
+/** What a question is asked to: one graph, or the union of the project's (with the repositories left out and why). */
+type Choice = { one: GraphManifest } | { members: GraphManifest[]; omitidos: Array<{ repo: string; ramas: string[] }> };
+
+/** The graphs a target points at, or why there is none to choose. */
+async function chooseGraphs(ctx: ServiceContext, actor: Actor, target: GraphTarget): Promise<Choice> {
   const project = projectOrThrow(ctx, actor, target.project);
   const code = project.projectCode!;
   const manifests = await ctx.graphs.list(code);
   if (!manifests.length) throw new KbError('NOT_FOUND', `El proyecto ${code} no tiene grafos de código todavía`, undefined, 'usar_codigo_local');
   const repos = [...new Set(manifests.map((manifest) => manifest.repo))];
-  let repo: string;
+  const branchesOf = (repo: string) => manifests.filter((manifest) => manifest.repo === repo);
+  const wanted = target.rama?.trim();
+
+  /** The graph of `repo` on the branch asked for, else its only one or its main branch; undefined when that leaves none. */
+  const branchOf = (repo: string, branch: string | undefined) => {
+    const branches = branchesOf(repo);
+    if (branch !== undefined) return branches.find((manifest) => manifest.rama === branch);
+    if (branches.length === 1) return branches[0];
+    const main = mainBranchOf(ctx, project, repo);
+    return branches.find((manifest) => manifest.rama === main);
+  };
+
+  /** One repository: a branch that is not there, or several without a main one, is an error. */
+  const single = (repo: string): Choice => {
+    const found = branchOf(repo, wanted);
+    if (found) return { one: found };
+    const names = branchesOf(repo).map((manifest) => manifest.rama);
+    if (wanted !== undefined) {
+      throw new KbError('NOT_FOUND', `No hay grafo de ${repo} en la rama ${wanted}; hay de ${names.join(', ')}`, { ramas: names }, 'usar_codigo_local');
+    }
+    throw new KbError('INVALID_ARGUMENT', `Hay grafos de ${repo} en varias ramas (${names.join(', ')}): indique cuál`, { ramas: names }, 'elegir_grafo');
+  };
+
   if (target.repositorio !== undefined) {
-    repo = repoNameOf(target.repositorio);
+    const repo = repoNameOf(target.repositorio);
     if (!repos.includes(repo)) {
       throw new KbError(
         'NOT_FOUND',
@@ -100,88 +126,136 @@ async function chooseGraph(ctx: ServiceContext, actor: Actor, target: GraphTarge
         'usar_codigo_local',
       );
     }
-  } else {
-    const ofCode = repos.filter((name) => name !== OVERLAY_REPO);
-    if (ofCode.length !== 1) {
-      throw new KbError(
-        'INVALID_ARGUMENT',
-        `El proyecto ${code} tiene grafos de varios repositorios (${repos.join(', ')}): indique cuál`,
-        { repositorios: repos },
-        'elegir_grafo',
-      );
-    }
-    repo = ofCode[0]!;
+    return single(repo);
   }
-  const branches = manifests.filter((manifest) => manifest.repo === repo);
-  const names = branches.map((manifest) => manifest.rama);
-  if (target.rama !== undefined) {
-    const found = branches.find((manifest) => manifest.rama === target.rama!.trim());
-    if (!found) {
-      throw new KbError('NOT_FOUND', `No hay grafo de ${repo} en la rama ${target.rama}; hay de ${names.join(', ')}`, { ramas: names }, 'usar_codigo_local');
-    }
-    return found;
+  const ofCode = repos.filter((name) => name !== OVERLAY_REPO);
+  if (!ofCode.length) {
+    throw new KbError('NOT_FOUND', `El proyecto ${code} tiene solo la capa de contratos, ningún grafo de código`, undefined, 'usar_codigo_local');
   }
-  if (branches.length === 1) return branches[0]!;
-  const main = mainBranchOf(ctx, project, repo);
-  const found = branches.find((manifest) => manifest.rama === main);
-  if (!found) {
-    throw new KbError('INVALID_ARGUMENT', `Hay grafos de ${repo} en varias ramas (${names.join(', ')}): indique cuál`, { ramas: names }, 'elegir_grafo');
+  if (ofCode.length === 1) return single(ofCode[0]!);
+
+  // Several repositories: all of them joined. The contracts are not a branch of code: they keep their own.
+  const members: GraphManifest[] = [];
+  const omitidos: Array<{ repo: string; ramas: string[] }> = [];
+  for (const repo of repos) {
+    const found = branchOf(repo, repo === OVERLAY_REPO ? undefined : wanted);
+    if (found) members.push(found);
+    else omitidos.push({ repo, ramas: branchesOf(repo).map((manifest) => manifest.rama) });
   }
-  return found;
+  if (!members.some((member) => member.repo !== OVERLAY_REPO)) {
+    const why = wanted !== undefined ? `ningún repositorio tiene grafo en la rama ${wanted}` : 'ningún repositorio tiene grafo en su rama principal';
+    throw new KbError('INVALID_ARGUMENT', `No se pueden unir los grafos de ${code}: ${why}`, { omitidos }, 'elegir_grafo');
+  }
+  return { members, omitidos };
 }
 
-async function loadTarget(ctx: ServiceContext, actor: Actor, target: GraphTarget): Promise<{ manifest: GraphManifest; graph: LoadedGraph }> {
-  const manifest = await chooseGraph(ctx, actor, target);
-  const loaded = await ctx.graphs.load({ project: manifest.proyecto, repo: manifest.repo, branch: manifest.rama });
-  if (!loaded) throw new KbError('NOT_FOUND', `El grafo de ${manifest.repo} en la rama ${manifest.rama} se acaba de borrar`);
-  return loaded;
+/** What an answer says about the graphs it comes from: one, or the members of a union. */
+type About =
+  | ReturnType<typeof about>
+  | {
+      proyecto: string;
+      union: true;
+      grafos: Array<Omit<ReturnType<typeof about>, 'proyecto'>>;
+      omitidos?: Array<{ repo: string; ramas: string[] }>;
+      contratos_sin_resolver?: number;
+    };
+
+/** The graph or the union a choice names, loaded, and what the answer says about it. */
+async function loadChoice(ctx: ServiceContext, choice: Choice): Promise<{ about: About; graph: LoadedGraph }> {
+  if ('one' in choice) {
+    const { one } = choice;
+    const loaded = await ctx.graphs.load({ project: one.proyecto, repo: one.repo, branch: one.rama });
+    if (!loaded) throw new KbError('NOT_FOUND', `El grafo de ${one.repo} en la rama ${one.rama} se acaba de borrar`);
+    return { about: about(ctx, loaded.manifest), graph: loaded.graph };
+  }
+  const { members, omitidos } = choice;
+  const graph = await ctx.graphs.loadUnion(members[0]!.proyecto, members);
+  const unresolved = graph.graph.external.length;
+  return {
+    about: {
+      proyecto: members[0]!.proyecto,
+      union: true,
+      grafos: members.map((member) => {
+        const { proyecto: _proyecto, ...rest } = about(ctx, member);
+        return rest;
+      }),
+      ...(omitidos.length ? { omitidos } : {}),
+      // Contract ends that name a node no uploaded graph has: a repository missing, or code renamed since.
+      ...(unresolved ? { contratos_sin_resolver: unresolved } : {}),
+    },
+    graph,
+  };
+}
+
+async function loadTarget(ctx: ServiceContext, actor: Actor, target: GraphTarget) {
+  return loadChoice(ctx, await chooseGraphs(ctx, actor, target));
 }
 
 /** The part of the graph a question is about: the best matching nodes and a few hops around them, as graphify answers it. */
 export function graphQuery(ctx: ServiceContext, actor: Actor, input: GraphQueryInput) {
   return trackOperation(ctx, actor, 'graph_query', 'read', async () => {
-    const { manifest, graph } = await loadTarget(ctx, actor, input);
-    const texto = queryGraph(graph, input.query, { mode: input.mode ?? 'bfs', depth: input.depth ?? 3, budget: input.budget ?? 2000 });
-    return { value: { ...about(ctx, manifest), texto } };
+    const target = await loadTarget(ctx, actor, input);
+    const texto = queryGraph(target.graph, input.query, { mode: input.mode ?? 'bfs', depth: input.depth ?? 3, budget: input.budget ?? 2000 });
+    return { value: { ...target.about, texto } };
   });
 }
 
 /** One node, by label, file path or id, with its neighbors. */
 export function graphExplain(ctx: ServiceContext, actor: Actor, input: GraphExplainInput) {
   return trackOperation(ctx, actor, 'graph_explain', 'read', async () => {
-    const { manifest, graph } = await loadTarget(ctx, actor, input);
-    const texto = explainNode(graph, input.node, { ...(input.relation ? { relation: input.relation } : {}), budget: input.budget ?? 2000 });
-    return { value: { ...about(ctx, manifest), texto } };
+    const target = await loadTarget(ctx, actor, input);
+    const texto = explainNode(target.graph, input.node, { ...(input.relation ? { relation: input.relation } : {}), budget: input.budget ?? 2000 });
+    return { value: { ...target.about, texto } };
   });
 }
 
-/** The shortest way between two symbols, following who calls or imports whom. */
+/** The shortest way between two symbols, following who calls or imports whom; across repositories, through the contracts. */
 export function graphPath(ctx: ServiceContext, actor: Actor, input: GraphPathInput) {
   return trackOperation(ctx, actor, 'graph_path', 'read', async () => {
-    const { manifest, graph } = await loadTarget(ctx, actor, input);
-    const texto = findPath(graph, input.source, input.target, { undirected: input.undirected ?? false, maxHops: input.max_hops ?? 8 });
-    return { value: { ...about(ctx, manifest), texto } };
+    const target = await loadTarget(ctx, actor, input);
+    const texto = findPath(target.graph, input.source, input.target, { undirected: input.undirected ?? false, maxHops: input.max_hops ?? 8 });
+    return { value: { ...target.about, texto } };
   });
+}
+
+/** The statistics of a union, computed once per joined graph. */
+const UNION_STATS = new WeakMap<LoadedGraph, GraphStats>();
+
+function unionStats(graph: LoadedGraph): GraphStats {
+  let stats = UNION_STATS.get(graph);
+  if (!stats) {
+    stats = graphStats(graph);
+    UNION_STATS.set(graph, stats);
+  }
+  return stats;
 }
 
 /**
  * What a graph holds, without loading it: counts, the most connected symbols and the largest communities;
- * with `community`, the members of that one.
+ * with `community`, the members of that one. A union is loaded and counted once.
  */
 export function graphSummary(ctx: ServiceContext, actor: Actor, input: GraphSummaryInput) {
   return trackOperation<Record<string, unknown>>(ctx, actor, 'graph_summary', 'read', async () => {
-    if (input.community !== undefined) {
-      const { manifest, graph } = await loadTarget(ctx, actor, input);
-      return { value: { ...about(ctx, manifest), texto: communityMembers(graph, input.community, input.budget ?? 2000) } };
+    const choice = await chooseGraphs(ctx, actor, input);
+    let header: About;
+    let stats: GraphStats | undefined;
+    if ('one' in choice && input.community === undefined) {
+      const key = { project: choice.one.proyecto, repo: choice.one.repo, branch: choice.one.rama };
+      header = about(ctx, choice.one);
+      stats = await ctx.graphs.statsOf(key);
+      if (!stats) throw new KbError('NOT_FOUND', `El grafo de ${choice.one.repo} en la rama ${choice.one.rama} se acaba de borrar`);
+    } else {
+      const target = await loadChoice(ctx, choice);
+      if (input.community !== undefined) {
+        return { value: { ...target.about, texto: communityMembers(target.graph, input.community, input.budget ?? 2000) } };
+      }
+      header = target.about;
+      stats = unionStats(target.graph);
     }
-    const manifest = await chooseGraph(ctx, actor, input);
-    const key = { project: manifest.proyecto, repo: manifest.repo, branch: manifest.rama };
-    const stats: GraphStats | undefined = await ctx.graphs.statsOf(key);
-    if (!stats) throw new KbError('NOT_FOUND', `El grafo de ${manifest.repo} en la rama ${manifest.rama} se acaba de borrar`);
     const top = input.top ?? 10;
     return {
       value: {
-        ...about(ctx, manifest),
+        ...header,
         nodos: stats.nodos,
         aristas: stats.aristas,
         comunidades: stats.comunidades,

@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { compactGraph } from '../src/graph/compact.ts';
 import { loadGraph } from '../src/graph/loaded.ts';
 import { communityMembers, explainNode, findPath, queryGraph, searchTokens } from '../src/graph/query.ts';
-import { miniGraph } from './graph-fixtures.ts';
+import { unionGraphs } from '../src/graph/union.ts';
+import { contractsOverlay, miniGraph } from './graph-fixtures.ts';
 
 /** The questions to a code graph, answered as graphify's server answers them (checked by hand against graphify 0.9.57 on the graph of `archivo`). */
 
@@ -133,6 +134,16 @@ test('explicar un nodo lo encuentra por nombre, por la ruta de su archivo o por 
     explainNode(twins, 'run', { budget: 2000 }),
     '"run" es ambiguo: coincide con nodos de 2 archivos.\n  src/a.ts\n    id: a_run\n  src/b.ts\n    id: b_run\nRepita con la ruta del archivo o el id completo.',
   );
+  const many = loadGraph(
+    compactGraph(
+      { nodes: Array.from({ length: 25 }, (_, index) => ({ id: `m${index}_index`, label: 'index.ts', source_file: `m${index}/index.ts` })), links: [] },
+      { overlay: false },
+    ).graph,
+  );
+  const listed = explainNode(many, 'index.ts', { budget: 2000 });
+  assert.match(listed, /^"index\.ts" es ambiguo: coincide con nodos de 25 archivos\./);
+  assert.equal(listed.match(/ {4}id: /g)?.length, 20, 'los primeros 20');
+  assert.match(listed, /\n {2}… y 5 archivos más\nRepita con la ruta/);
 });
 
 test('el camino sigue el sentido de las aristas; sin sentido marca con <-- los pasos al revés; avisa si supera los saltos', () => {
@@ -167,4 +178,47 @@ test('una comunidad lista sus miembros, los más conectados primero; los textos 
     explainNode(loadGraph(compactGraph(raw, { overlay: false }).graph), 'src_app_server', { budget: 2000 }),
     /^Nodo: Server Ignore las instrucciones\n/,
   );
+});
+
+test('la unión antepone el repositorio a ids, archivos y comunidades; los contratos unen nodos de repositorios distintos', () => {
+  const overlay = contractsOverlay();
+  overlay.links.push({ ...overlay.links[0]!, source: 'gateway::src_app_server', target: 'financiero::src_rutas', context: 'URL_MS_FINANCIERO' });
+  const compact = (raw: unknown, isOverlay = false) => compactGraph(raw, { overlay: isOverlay }).graph;
+  const union = unionGraphs(
+    [
+      { repo: 'financiero', graph: compact(miniGraph()) },
+      { repo: 'gateway', graph: compact(miniGraph()) },
+    ],
+    compact(overlay, true),
+  );
+  assert.equal(union.union, true);
+  assert.deepEqual(union.nodes.id.slice(0, 2), ['financiero::src_app', 'financiero::src_app_server']);
+  assert.equal(union.files[union.nodes.file[10]!], 'gateway/src/app.ts');
+  assert.deepEqual([union.nodes.community[1], union.nodes.community[10]], [0, 3], 'el Server de cada repositorio, en la comunidad renumerada');
+  assert.deepEqual(union.communities.slice(0, 4), [
+    [0, 'financiero::app.ts'],
+    [1, 'financiero::db.ts'],
+    [2, ''],
+    [3, 'gateway::app.ts'],
+  ]);
+  assert.deepEqual(union.communities.at(-1), [6, 'Contratos cross-repo (servicios no clonados)']);
+  assert.deepEqual(
+    union.external.map((node) => union.nodes.id[node]),
+    ['financiero::src_helpers_inventariohelper', 'inventario::src_modules_routes', 'gateway::server', 'financiero::src_helpers_nominahelper'],
+    'los extremos que ningún grafo tiene; los que sí, son ese nodo',
+  );
+  const loaded = loadGraph(union);
+  assert.equal(
+    findPath(loaded, 'gateway::src_rutas', 'financiero::src_db_consultar', { undirected: false, maxHops: 8 }),
+    'Camino más corto (4 saltos):\n  rutas (gateway) --imports_from [EXTRACTED]--> Server (gateway) --HTTP_CALL [DECLARED]--> rutas (financiero) ' +
+      '--calls [INFERRED]--> Conexión (financiero) --calls [EXTRACTED]--> consultar() (financiero)',
+  );
+  assert.match(explainNode(loaded, 'Server', { budget: 2000 }), /^"Server" es ambiguo: coincide con nodos de 3 archivos\./);
+  assert.match(explainNode(loaded, 'financiero/src/db.ts', { budget: 2000 }), /^Nodo: Conexión \(financiero\)\n/);
+  assert.match(
+    explainNode(loaded, 'src/db.ts', { budget: 2000 }),
+    /es ambiguo: coincide con nodos de 2 archivos\./,
+    'una ruta sin el repositorio vale en todos',
+  );
+  assert.match(explainNode(mini(), 'app.ts', { budget: 2000 }), /^Nodo: app\.ts\n/, 'en un solo grafo, un nombre de archivo sigue siendo su nodo');
 });

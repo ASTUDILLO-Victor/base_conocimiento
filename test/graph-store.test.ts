@@ -166,3 +166,20 @@ test('un manifiesto que nombra un compacto que no está da un error claro, y al 
   assert.deepEqual((await readdir(store.root)).sort(), ['MV3']);
   await store.clearStaging();
 });
+
+test('la unión de un proyecto queda en memoria como un grafo más y se arma de nuevo cuando cambia uno de sus grafos', async () => {
+  const store = await newStore();
+  const financiero: GraphKey = { project: 'MV3', repo: 'financiero', branch: 'development' };
+  const contracts: GraphKey = { project: 'MV3', repo: '_contratos', branch: 'development' };
+  const members = [await saveGraph(store, GATEWAY), await saveGraph(store, financiero), await saveGraph(store, contracts, contractsOverlay())];
+  const union = await store.loadUnion('MV3', members);
+  assert.equal(union.graph.nodes.id.length, 9 + 9 + 1 + 4, 'los dos repositorios, el nodo propio de los contratos y sus 4 extremos sin grafo');
+  assert.ok(union.graph.nodes.id.includes('absent::nomina'), 'los contratos se unen con sus propios nombres, no como un repositorio más');
+  assert.deepEqual(store.residentKeys(), ['MV3/*'], 'los grafos de la unión se leen sin quedar en memoria');
+  assert.equal(await store.loadUnion('MV3', [...members].reverse()), union, 'los mismos grafos, en otro orden, son la misma unión');
+
+  const changed = [members[0]!, await saveGraph(store, financiero, grown()), members[2]!];
+  const again = await store.loadUnion('MV3', changed);
+  assert.notEqual(again, union);
+  assert.equal(again.graph.nodes.id.length, 24);
+});

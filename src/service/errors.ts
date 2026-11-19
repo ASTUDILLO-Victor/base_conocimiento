@@ -89,7 +89,7 @@ export const SUGGESTIONS = [
   'forzar_subida',
   /** There is no code graph of that project, repository or branch: go on with the local code, and tell an administrator. */
   'usar_codigo_local',
-  /** The project has graphs of several repositories or branches: repeat naming one of `details.repositorios` or `details.ramas`. */
+  /** A repository has graphs of several branches and none is the main one, or no repository has the branch asked for: repeat naming a branch (`details.ramas`, `details.omitidos`) or a repository. */
   'elegir_grafo',
 ] as const;
 

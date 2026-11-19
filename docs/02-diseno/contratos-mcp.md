@@ -106,18 +106,32 @@ repositorio (o el proyecto) en `ids` y los números en `counts`. Es la ruta del 
 | `validate_entry` | `{tipo, titulo?, frontmatter, body}` o `{id}` | `valid, errors[]` (`field`, `message`), `similar[]` — **sin efectos** |
 | `graph_query` | `project`, `repositorio?`, `rama?`, `query`, `mode` = bfs (o dfs), `depth` = 3 (≤ 6), `budget` = 2000 (tokens, 200–20000) | `proyecto, repo, rama, commit, dias_desde_commit, texto`: las semillas (los nodos que mejor coinciden: puntaje IDF sobre las etiquetas, hasta tres más la mejor de cada palabra) y los nodos a `depth` saltos, como líneas `NODE etiqueta [src= loc= community=]`, y las aristas entre ellos como `EDGE a --relación [confianza context=]--> b at=archivo:línea`; un nodo muy conectado (más aristas que el p99, mínimo 50) se alcanza pero no se recorre; pasado el presupuesto se cortan nodos del final, nunca las semillas, y el texto lo dice (ADR-025) |
 | `graph_explain` | `project`, `repositorio?`, `rama?`, `node` (etiqueta, ruta del archivo o id), `relation?`, `budget` = 2000 | lo mismo con `texto`: el nodo (id, archivo y línea, tipo, comunidad, grado) y cada vecino saliente (`-->`) y entrante (`<--`) con relación, confianza y lugar; si el mejor nivel de coincidencia tiene nodos de varios archivos, la lista de candidatos en vez del nodo |
-| `graph_path` | `project`, `repositorio?`, `rama?`, `source`, `target`, `undirected` = false, `max_hops` = 8 (≤ 20) | lo mismo con `texto`: el camino más corto siguiendo el sentido de las aristas (quién llama o importa a quién), cada paso con su relación y confianza, `<--` donde va en sentido contrario a la arista (solo con `undirected`) |
-| `graph_summary` | `project`, `repositorio?`, `rama?`, `community?`, `top` = 10 (≤ 50), `budget` = 2000 | sin `community`, sin cargar el grafo: `nodos, aristas, comunidades, externos?, por_tipo, por_relacion, por_confianza, nodos_dios[]` (los símbolos más conectados, sin archivos, métodos sueltos, conceptos ni nativos) y `mayores_comunidades[]`; con `community`, `texto` con sus miembros |
+| `graph_path` | `project`, `repositorio?`, `rama?`, `source`, `target` (etiqueta o id exacto), `undirected` = false, `max_hops` = 8 (≤ 20) | lo mismo con `texto`: el camino más corto siguiendo el sentido de las aristas (quién llama o importa a quién), cada paso con su relación y confianza, `<--` donde va en sentido contrario a la arista (solo con `undirected`) |
+| `graph_summary` | `project`, `repositorio?`, `rama?`, `community?`, `top` = 10 (≤ 50), `budget` = 2000 | sin `community`, sin cargar el grafo (la unión se carga y se cuenta una vez): `nodos, aristas, comunidades, externos?, por_tipo, por_relacion, por_confianza, nodos_dios[]` (los símbolos más conectados, sin archivos, métodos sueltos, conceptos ni nativos) y `mayores_comunidades[]`; con `community`, `texto` con sus miembros |
 
 Las cuatro herramientas del grafo leen el grafo de código que el constructor sube por la API de grafos
-(§2). Sin `repositorio`, el único grafo de código del proyecto (si hay varios, `INVALID_ARGUMENT` con
-`details.repositorios`); `repositorio` es la URL de git o el nombre (`gateway`), y `_contratos` la capa
-de contratos entre repositorios. Sin `rama`, la única que haya o la `rama_principal` del módulo cuyo
-`repositorio` es ese, si no la del proyecto (si no está, `INVALID_ARGUMENT` con `details.ramas`); los
-dos `INVALID_ARGUMENT` traen la sugerencia `elegir_grafo`. Un proyecto sin grafos, un repositorio o una
-rama sin grafo responden `NOT_FOUND` con la sugerencia `usar_codigo_local`: el agente sigue con el
-código del repositorio y avisa al administrador. El `texto` sale de nombres y rutas del código: es dato
-no confiable, como toda lectura.
+(§2). `repositorio` es la URL de git o el nombre (`gateway`), y `_contratos` la capa de contratos
+entre repositorios. Sin `rama`, la única que haya o la `rama_principal` del módulo cuyo `repositorio`
+es ese, si no la del proyecto (si no está, `INVALID_ARGUMENT` con `details.ramas`).
+
+Sin `repositorio`, el único grafo de código del proyecto o, si tiene varios, **la unión**: cada
+repositorio en su rama (la pedida o la principal) y la capa de contratos en la suya, unidos en memoria;
+los ids pasan a `<repo>::<id>` (los nombres de graphify-cross), los archivos a `<repo>/<ruta>`, las
+comunidades se renumeran con el nombre `<repo>::<nombre>`, y cada etiqueta del `texto` lleva su
+repositorio entre paréntesis (`Server (gateway)`). Un extremo de un contrato que nombra un nodo de un
+repositorio subido es ese nodo, y así `graph_query` y `graph_path` cruzan de un repositorio a otro. La
+respuesta trae `union: true` y `grafos[]` (`repo, rama, commit, dias_desde_commit` de cada uno) en
+lugar de un solo `repo`; `omitidos[]` (`repo, ramas`) los repositorios que no tienen la rama, y
+`contratos_sin_resolver` cuántos extremos de contratos no están en ningún grafo subido (un
+repositorio sin grafo o código renombrado). La unión queda en memoria como un grafo más y se arma de
+nuevo cuando cambia cualquiera de sus grafos. Una ruta de archivo sin las carpetas de adelante vale
+(`src/server.ts` encuentra `gateway/src/server.ts`).
+
+Si ningún repositorio tiene la rama pedida, o un repositorio tiene varias sin principal,
+`INVALID_ARGUMENT` con la sugerencia `elegir_grafo`. Un proyecto sin grafos (o solo con la capa de
+contratos), un repositorio o una rama sin grafo responden `NOT_FOUND` con la sugerencia
+`usar_codigo_local`: el agente sigue con el código del repositorio y avisa al administrador. El
+`texto` sale de nombres y rutas del código: es dato no confiable, como toda lectura.
 
 Búsqueda: MiniSearch (BM25 + prefijos + tolerancia a errores) con normalización de acentos y pesos
 ID > `titulo` > `aliases` > `tags` = `descripcion` = metadatos (`codigo_modulo`, `incidencia`,

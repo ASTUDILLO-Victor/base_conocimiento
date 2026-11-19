@@ -36,6 +36,8 @@ export interface CompactGraph {
   communities: Array<[number, string]>;
   /** Nodes an overlay points at that live in another graph: they join it in the union of the project. */
   external: number[];
+  /** Only in memory, on the union of a project's graphs: ids are `<repo>::<id>`, and answers name each node's repository. */
+  union?: true;
   edges: {
     source: number[];
     target: number[];
@@ -66,7 +68,7 @@ export class GraphFormatError extends Error {
 }
 
 /** Strings stored once, named by their position. */
-class Table {
+export class Table {
   readonly values: string[] = [];
   readonly #index = new Map<string, number>();
   of(value: unknown): number {
