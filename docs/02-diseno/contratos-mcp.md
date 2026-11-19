@@ -86,7 +86,10 @@ medida que llega, hasta `graphs.maxGraphBytes` (413 si lo supera). Los metadatos
 entre repositorios), `rama`, `commit?` (sin él, el `built_at_commit` del grafo; si los dos están y no
 coinciden, 400), `fecha_commit?`, `graphify?` y `forzar?`. Suben el administrador y las cuentas de
 servicio con acceso al proyecto, nunca el token de una persona. El mismo archivo otra vez responde
-`cambio: false`; un grafo con menos nodos que el actual por más de `graphs.shrinkTolerance` responde
+`cambio: false` sin procesarlo y anota en el manifiesto `comprobado_en`: el constructor lo vuelve a
+enviar aunque el repositorio no cambie, y un grafo que no envía hace más de `graphs.staleAfterDays`
+(7 días) es un aviso en `/healthz` (`grafos_desactualizados`), en el estado del panel y en
+`audit_vault`: el constructor puede haberse detenido; un grafo con menos nodos que el actual por más de `graphs.shrinkTolerance` responde
 409 `GRAPH_SHRUNK` con la sugerencia `forzar_subida` y deja el actual. `GET` lista los grafos de los
 proyectos que el usuario ve (`project?`); `DELETE` (`project`, `repositorio` como URL o nombre, `rama`)
 es solo del administrador. La auditoría registra `subir_grafo` y `borrar_grafo` con el módulo del
@@ -184,7 +187,7 @@ forma canónica. Así se quita una relación: con la lista sin ella.
 
 | Herramienta | Rol | Efecto |
 |---|---|---|
-| `audit_vault` | admin | sin parámetros → informe sin cambios: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos (incluye secretos), documentos sin ficha, sin archivo o alterados, problemas de carga, cola de verificación, propuestas pendientes y las colas de cambios `resueltos_sin_evidencia`, `resueltos_sin_verificar` (más de 14 días) y `cambios_estancados` (más de 90 días sin actualizar), como listas de IDs (`estructura-vault.md` §9) |
+| `audit_vault` | admin | sin parámetros → informe sin cambios: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos (incluye secretos), documentos sin ficha, sin archivo o alterados, problemas de carga, cola de verificación, propuestas pendientes y las colas de cambios `resueltos_sin_evidencia`, `resueltos_sin_verificar` (más de 14 días) y `cambios_estancados` (más de 90 días sin actualizar), como listas de IDs (`estructura-vault.md` §9); `grafos_desactualizados` (`PRY/repo@rama` que su constructor no envía hace más de `graphs.staleAfterDays` días: un aviso, no un problema) |
 | `restore_version` | admin | `id`, `commit?`, `expected_version?`, `motivo` → restaura como **commit nuevo** (nunca reescribe historial). Entrada existente: `commit` y `expected_version` obligatorios (INVALID_ARGUMENT si faltan). Entrada **eliminada** (ya no está en el índice pero sí en el historial): se omite `expected_version`; sin `commit` vuelve la última versión antes del borrado, con `commit` la de ese commit; vuelve a su ruta original con el adjunto que se borró junto a ella; responde también `ruta`. Lo restaurado vuelve a `verificacion: pendiente`, aunque esa versión estuviera verificada (ADR-020) |
 
 La revisión de propuestas y la verificación de entradas son actos de una persona (ADR-018): no hay

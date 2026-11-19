@@ -64,6 +64,7 @@
  *   resueltos_sin_evidencia: string[],
  *   resueltos_sin_verificar: string[],
  *   cambios_estancados: string[],
+ *   grafos_desactualizados: string[],
  * }} HealthData
  * @typedef {{
  *   ts: string,

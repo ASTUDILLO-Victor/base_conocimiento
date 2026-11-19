@@ -183,3 +183,25 @@ test('la unión de un proyecto queda en memoria como un grafo más y se arma de 
   assert.notEqual(again, union);
   assert.equal(again.graph.nodes.id.length, 24);
 });
+
+test('el almacén recuerda el último listado sin leer el disco; lo que guarda otro proceso aparece en el listado siguiente', async () => {
+  const store = await newStore();
+  const other = new GraphStore(store.root, { maxLoaded: 3, unloadAfterMinutes: 30 });
+  const saved = await saveGraph(store, GATEWAY);
+  assert.deepEqual(store.known(), [saved], 'lo que guarda lo recuerda');
+  assert.deepEqual(other.known(), [], 'otro proceso no lo ve hasta listar');
+  await other.list();
+  assert.deepEqual(other.known(), [saved]);
+
+  assert.equal((await store.confirm(GATEWAY, new Date('2026-11-20T08:00:00.000Z')))?.comprobado_en, '2026-11-20T08:00:00.000Z');
+  assert.equal((await store.manifestOf(GATEWAY))?.comprobado_en, '2026-11-20T08:00:00.000Z', 'el manifiesto lo guarda');
+  assert.equal(store.known()[0]?.comprobado_en, '2026-11-20T08:00:00.000Z');
+  assert.equal(await store.confirm({ ...GATEWAY, branch: 'otra' }, new Date()), undefined);
+
+  await other.list('ERP');
+  assert.deepEqual(other.known(), [saved], 'listar un proyecto deja los demás como estaban');
+  await store.remove(GATEWAY);
+  assert.deepEqual(store.known(), []);
+  await other.list('MV3');
+  assert.deepEqual(other.known(), []);
+});

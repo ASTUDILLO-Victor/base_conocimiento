@@ -111,6 +111,13 @@ export function healthChecks(report) {
       'Reportados o en análisis sin ninguna actualización en más de 90 días: conviene retomarlos o descartarlos con motivo. Nada cambia solo.',
       report.cambios_estancados.map((id) => ({ refs: [id] })),
     ),
+    check(
+      'warning',
+      'grafos_desactualizados',
+      'Grafos de código sin enviar',
+      'Grafos que su constructor no envía hace más de los días configurados (graphs.staleAfterDays): puede haberse detenido. Es un aviso y no cuenta como problema.',
+      report.grafos_desactualizados.map((graph) => ({ detail: graph })),
+    ),
     {
       key: 'pendientes_de_verificacion',
       label: 'Pendientes de verificación',

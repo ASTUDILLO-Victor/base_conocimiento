@@ -4,7 +4,10 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { VERIFIABLE_TYPES } from '../src/knowledge/types.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
+import { miniGraph } from './graph-fixtures.ts';
 import { ADMIN, createFixture, openService, type Fixture } from './helpers.ts';
+
+const ERP_REPO = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
 
 let fx: Fixture;
 let service: KnowledgeService;
@@ -174,4 +177,32 @@ test('las colas de cambios: resueltos sin commits, resueltos sin verificar a los
 
   await handEdit(open.ruta, 'estado: vigente', 'estado: archivado');
   assert.deepEqual(await queues('2027-02-01T12:00:00.000Z'), [[bare.id], [bare.id], []], 'archivado, no espera a nadie');
+});
+
+test('un grafo de código que su constructor no envía hace más de staleAfterDays es un aviso; volver a enviarlo lo renueva', async () => {
+  const file = path.join(fx.config.configDir, 'grafo-salud.json');
+  await writeFile(file, JSON.stringify(miniGraph()));
+  const target = { project: 'ERP', repositorio: ERP_REPO, rama: 'master' };
+  clock = new Date('2027-03-01T10:00:00.000Z');
+  await service.uploadGraph(ADMIN, { ...target, file });
+  const stale = () => service.status().avisos.filter((aviso) => aviso.includes('grafo(s) de código'));
+  assert.deepEqual(stale(), []);
+
+  clock = new Date('2027-03-09T11:00:00.000Z');
+  assert.deepEqual(stale(), ['1 grafo(s) de código sin enviar hace más de 7 días (¿se detuvo el constructor?): ERP/muranov2_erp@master (8 días)']);
+  assert.ok(service.probe().avisos.includes('grafos_desactualizados'));
+  const audit = await service.auditVault(ADMIN);
+  assert.deepEqual(audit.grafos_desactualizados, ['ERP/muranov2_erp@master']);
+
+  // Nothing changed in the repository: the builder sends the same file, and that is enough.
+  assert.equal((await service.uploadGraph(ADMIN, { ...target, file })).cambio, false);
+  assert.deepEqual(stale(), []);
+  assert.ok(!service.probe().avisos.includes('grafos_desactualizados'));
+  assert.equal((await service.listGraphs(ADMIN, { project: 'ERP' })).grafos[0]?.comprobado_en, '2027-03-09T11:00:00.000Z');
+  assert.deepEqual((await service.auditVault(ADMIN)).grafos_desactualizados, []);
+
+  clock = new Date('2027-04-01T10:00:00.000Z');
+  assert.equal(stale().length, 1);
+  await service.removeGraph(ADMIN, { ...target });
+  assert.deepEqual(stale(), [], 'borrado, deja de contar');
 });

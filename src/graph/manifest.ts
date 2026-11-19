@@ -26,6 +26,8 @@ const manifestSchema = z.strictObject({
   /** graphify's version, if whoever uploaded it said so. */
   graphify: z.string().min(1).max(40).optional(),
   subido_en: z.iso.datetime(),
+  /** The last time its builder sent this same file again: it still is the graph of the branch. */
+  comprobado_en: z.iso.datetime().optional(),
   subido_por: z.string().min(1),
   canal: z.string().min(1),
   /** SHA-256 of the `graph.json` uploaded: names the folder of this version. */

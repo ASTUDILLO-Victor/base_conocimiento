@@ -272,6 +272,11 @@ export class KnowledgeService {
     return graphQueries.graphSummary(this.ctx, actor, input);
   }
 
+  /** Reads the graphs' manifests again, so the health probe sees one saved by another process (the CLI, the builder). */
+  async refreshGraphs(): Promise<void> {
+    await this.ctx.graphs.list();
+  }
+
   /** What uploads cut short left behind; the server clears it when it starts, before anyone uploads. */
   discardUnfinishedGraphUploads() {
     return graphs.discardUnfinishedUploads(this.ctx);

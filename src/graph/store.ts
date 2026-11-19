@@ -77,6 +77,13 @@ async function exists(target: string): Promise<boolean> {
   }
 }
 
+/** Writes the manifest whole, then renames it over the old one: a reader finds one or the other, never half. */
+async function writeManifest(branchDir: string, manifest: GraphManifest): Promise<void> {
+  const temporary = path.join(branchDir, `${MANIFEST_FILE}.${randomBytes(4).toString('hex')}.tmp`);
+  await writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`);
+  await rename(temporary, path.join(branchDir, MANIFEST_FILE));
+}
+
 interface Resident {
   sha256: string;
   graph: LoadedGraph;
@@ -90,6 +97,7 @@ export class GraphStore {
   /** In the order they were last used, the oldest first. */
   readonly #resident = new Map<string, Resident>();
   readonly #loading = new Map<string, Promise<LoadedGraph>>();
+  #known: GraphManifest[] = [];
   #sweeper: NodeJS.Timeout | undefined;
 
   constructor(root: string, options: GraphStoreOptions) {
@@ -125,13 +133,36 @@ export class GraphStore {
     const versionDir = path.join(branchDir, version);
     if (await exists(versionDir)) await rm(prepared.dir, { recursive: true, force: true });
     else await rename(prepared.dir, versionDir);
-    const temporary = path.join(branchDir, `${MANIFEST_FILE}.${randomBytes(4).toString('hex')}.tmp`);
-    await writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`);
-    await rename(temporary, path.join(branchDir, MANIFEST_FILE));
+    await writeManifest(branchDir, manifest);
     for (const entry of await readdir(branchDir, { withFileTypes: true })) {
       if (entry.isDirectory() && entry.name !== version) await rm(path.join(branchDir, entry.name), { recursive: true, force: true });
     }
     this.#resident.delete(keyText(key));
+    this.#remember(manifest);
+  }
+
+  /** Notes that the builder sent the current graph of `key` again at `at`: its manifest so noted, or undefined if there is none. */
+  async confirm(key: GraphKey, at: Date): Promise<GraphManifest | undefined> {
+    const manifest = await this.manifestOf(key);
+    if (!manifest) return undefined;
+    const confirmed = { ...manifest, comprobado_en: at.toISOString() };
+    await writeManifest(this.dirOf(key), confirmed);
+    this.#remember(confirmed);
+    return confirmed;
+  }
+
+  /**
+   * The graphs as the last listing of them all found them, without reading the disk: what a health probe
+   * reads on every request. Empty until the first listing; a graph saved by another process shows up at
+   * the next one.
+   */
+  known(): readonly GraphManifest[] {
+    return this.#known;
+  }
+
+  #remember(manifest: GraphManifest): void {
+    const id = keyText({ project: manifest.proyecto, repo: manifest.repo, branch: manifest.rama });
+    this.#known = [...this.#known.filter((other) => keyText({ project: other.proyecto, repo: other.repo, branch: other.rama }) !== id), manifest];
   }
 
   async manifestOf(key: GraphKey): Promise<GraphManifest | undefined> {
@@ -161,7 +192,9 @@ export class GraphStore {
         }
       }
     }
-    return manifests.sort((a, b) => a.proyecto.localeCompare(b.proyecto) || a.repo.localeCompare(b.repo) || a.rama.localeCompare(b.rama));
+    manifests.sort((a, b) => a.proyecto.localeCompare(b.proyecto) || a.repo.localeCompare(b.repo) || a.rama.localeCompare(b.rama));
+    this.#known = project === undefined ? manifests : [...this.#known.filter((other) => other.proyecto !== project), ...manifests];
+    return manifests;
   }
 
   /** What the current graph of `key` holds, without loading it. */
@@ -245,7 +278,9 @@ export class GraphStore {
     const branchDir = this.dirOf(key);
     const had = await exists(branchDir);
     await rm(branchDir, { recursive: true, force: true });
-    this.#resident.delete(keyText(key));
+    const id = keyText(key);
+    this.#resident.delete(id);
+    this.#known = this.#known.filter((other) => keyText({ project: other.proyecto, repo: other.repo, branch: other.rama }) !== id);
     return had;
   }
 

@@ -690,10 +690,12 @@ test('el informe de salud del panel muestra cada comprobación del servidor y cu
     resueltos_sin_evidencia: ['FIX-ERP-20261030-OP56'],
     resueltos_sin_verificar: ['FIX-ERP-20261030-OP56', 'FUN-ERP-20261030-QR78'],
     cambios_estancados: ['FIX-ERP-20261030-ST90'],
+    grafos_desactualizados: ['MV3/front@development'],
   };
   assert.equal(problemCount(report), 5, 'el contenido duplicado es un aviso y las colas de cambios son trabajo pendiente, como en kb validar');
   const checks = Object.fromEntries(healthChecks(report).map((check) => [check.key, check]));
   assert.deepEqual([checks['contenido_duplicado']!.kind, checks['contenido_duplicado']!.count], ['warning', 1]);
+  assert.deepEqual([checks['grafos_desactualizados']!.kind, checks['grafos_desactualizados']!.findings], ['warning', [{ detail: 'MV3/front@development' }]]);
   assert.deepEqual([checks['propuestas_pendientes']!.kind, checks['propuestas_pendientes']!.count], ['pending', 2]);
   assert.deepEqual(
     ['resueltos_sin_evidencia', 'resueltos_sin_verificar', 'cambios_estancados'].map((key) => [checks[key]!.kind, checks[key]!.count]),

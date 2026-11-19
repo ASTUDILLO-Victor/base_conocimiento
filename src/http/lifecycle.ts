@@ -24,6 +24,9 @@ export interface StartServerOptions {
   onSyncError?: SyncSchedulerOptions['onError'];
 }
 
+/** How often the server reads the graphs' manifests again (ADR-025). */
+const GRAPH_REFRESH_MS = 60_000;
+
 /** A failure to bind is one line the administrator can act on, not a stack trace. */
 function listening(server: Server, what: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -57,6 +60,10 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
     onError: options.onSyncError,
   });
   scheduler.start();
+  // The health probe reads the graphs from memory: a listing now and every minute keeps it current.
+  await service.refreshGraphs().catch(() => undefined);
+  const graphWatch = setInterval(() => void service.refreshGraphs().catch(() => undefined), GRAPH_REFRESH_MS);
+  graphWatch.unref();
 
   const bound: KbConfig = {
     ...config,
@@ -67,6 +74,7 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
     mcpUrl: mcpUrl(bound),
     ...(config.admin.enabled ? { panelUrl: panelUrl(bound) } : {}),
     async stop() {
+      clearInterval(graphWatch);
       await scheduler.stop();
       const closing = [closed(server), ...(panel ? [closed(panel)] : [])];
       await service.idle();

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
+import type { GraphManifest } from '../graph/manifest.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
 import { EVIDENCED_TYPES, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
 import { type Entry, INACTIVE_STATES, VERIFIABLE_TYPES } from '../knowledge/types.ts';
@@ -133,11 +134,34 @@ function expiringTokens(ctx: ServiceContext): string | undefined {
   return `${soon.length} token(s) vencen en menos de ${TOKEN_NOTICE_DAYS} días: ${named}`;
 }
 
+/**
+ * The code graphs whose builder has not sent them for more than `graphs.staleAfterDays` (ADR-025): the
+ * builder sends the same file again when nothing changed, so a quiet repository is not stale, a stopped
+ * builder is.
+ */
+function staleGraphs(ctx: ServiceContext, manifests: readonly GraphManifest[]): Array<{ grafo: string; dias: number }> {
+  const at = now(ctx).getTime();
+  return manifests
+    .map((manifest) => ({
+      grafo: `${manifest.proyecto}/${manifest.repo}@${manifest.rama}`,
+      dias: Math.floor((at - Date.parse(manifest.comprobado_en ?? manifest.subido_en)) / DAY_MS),
+    }))
+    .filter(({ dias }) => dias > ctx.deps.config.graphs.staleAfterDays);
+}
+
+function staleGraphsWarning(ctx: ServiceContext): string | undefined {
+  const stale = staleGraphs(ctx, ctx.graphs.known());
+  if (!stale.length) return undefined;
+  const named = stale.map(({ grafo, dias }) => `${grafo} (${dias} días)`).join(', ');
+  return `${stale.length} grafo(s) de código sin enviar hace más de ${ctx.deps.config.graphs.staleAfterDays} días (¿se detuvo el constructor?): ${named}`;
+}
+
 /** Reads only the in-memory state, so a health probe can call it on every request. */
 export function status(ctx: ServiceContext): VaultStatus {
   const { state, deps } = ctx;
   const expiring = expiringTokens(ctx);
   const rejected = ctx.rejected.recent(now(ctx).getTime());
+  const graphs = staleGraphsWarning(ctx);
   return {
     served_commit: state.head,
     entradas: deps.index.size(),
@@ -154,6 +178,7 @@ export function status(ctx: ServiceContext): VaultStatus {
       ...deps.users.warnings(),
       ...(expiring ? [expiring] : []),
       ...(rejected ? [`${rejected} token(s) rechazados en la última hora (la auditoría dice desde dónde)`] : []),
+      ...(graphs ? [graphs] : []),
     ],
   };
 }
@@ -173,6 +198,7 @@ export function probe(ctx: ServiceContext): Probe {
     ...(deps.users.warnings().length ? ['usuarios_registros_ilegibles'] : []),
     ...(deps.users.expiringSoon(TOKEN_NOTICE_DAYS, at).length ? ['tokens_por_vencer'] : []),
     ...(ctx.rejected.recent(at.getTime()) ? ['tokens_rechazados'] : []),
+    ...(staleGraphs(ctx, ctx.graphs.known()).length ? ['grafos_desactualizados'] : []),
   ];
   return { ok: problemas.length === 0, ...(state.lastSync ? { ultima_sincronizacion: state.lastSync } : {}), problemas, avisos };
 }
@@ -213,6 +239,7 @@ export function auditVault(ctx: ServiceContext, actor: Actor) {
       byContent.set(key, [...(byContent.get(key) ?? []), entry.id]);
     }
     const metadata = entries.map((entry) => ({ id: entry.id, problemas: issuesFor(ctx, entry.path, entry) })).filter((item) => item.problemas.length);
+    const graphs = await ctx.graphs.list();
 
     // Each attachment must have its DOC note and still match the hash recorded when it was registered.
     const documents = entries.filter((entry) => entry.type === 'documento');
@@ -238,6 +265,8 @@ export function auditVault(ctx: ServiceContext, actor: Actor) {
         pendientes_de_verificacion: pendingVerification(entries),
         propuestas_pendientes: pendingProposals(entries),
         ...changeQueues(entries, now(ctx)),
+        // The code graphs whose builder went quiet (ADR-025); the list of graphs itself is `kb grafo listar`.
+        grafos_desactualizados: staleGraphs(ctx, graphs).map(({ grafo }) => grafo),
       },
     };
   });

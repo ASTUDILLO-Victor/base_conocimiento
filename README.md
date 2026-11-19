@@ -475,7 +475,11 @@ Hay tres formas de subirlo:
 - `--repositorio` es una de las URL de la ficha del proyecto; la capa de contratos entre repositorios se
   sube como `_contratos`. El commit es el que graphify anotó en el grafo (`built_at_commit`); `--commit`
   lo da cuando falta y, si los dos están, deben coincidir.
-- El mismo archivo otra vez no cambia nada. Un grafo con más de un 20 % menos de nodos que el actual
+- El mismo archivo otra vez no cambia nada, pero queda anotado que llegó (`comprobado_en`): el
+  constructor lo envía aunque el repositorio no cambie. Un grafo que no llega hace más de
+  `graphs.staleAfterDays` (7) días es un aviso en `/healthz` (`grafos_desactualizados`), en el panel y en
+  `kb validar`/`audit_vault`: el constructor puede haberse detenido.
+- Un grafo con más de un 20 % menos de nodos que el actual
   (`graphs.shrinkTolerance`) se rechaza y queda el actual: si la reducción es correcta (se quitó código o
   cambió `.graphifyignore`), `--forzar`.
 - Suben el administrador y las cuentas de servicio; el token de una persona no. Un texto que parece un

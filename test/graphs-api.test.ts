@@ -173,7 +173,8 @@ test('el administrador sube un grafo; el mismo archivo otra vez no cambia nada, 
 
   const again = await fx.service.uploadGraph(ADMIN, { project: 'MV3', repositorio: GATEWAY, rama: 'master', file: files['mini.json']! });
   assert.equal(again.cambio, false);
-  assert.equal(again.subido_en, first.subido_en, 'el manifiesto no se reescribió');
+  assert.equal(again.subido_en, first.subido_en, 'no se procesó de nuevo: la fecha de subida es la misma');
+  assert.ok(again.comprobado_en, 'solo se anota que el constructor lo volvió a enviar');
   assert.deepEqual(await stagingLeft(), []);
 });
 

@@ -59,6 +59,7 @@ function graphSummary(manifest: GraphManifest) {
     ...(manifest.fecha_commit ? { fecha_commit: manifest.fecha_commit } : {}),
     subido_en: manifest.subido_en,
     subido_por: manifest.subido_por,
+    ...(manifest.comprobado_en ? { comprobado_en: manifest.comprobado_en } : {}),
     nodos: manifest.nodos,
     aristas: manifest.aristas,
     comunidades: manifest.comunidades,
@@ -130,8 +131,10 @@ export function uploadGraph(ctx: ServiceContext, actor: Actor, input: UploadGrap
     const previous = await ctx.graphs.manifestOf(key);
     const sha256 = await fileSha256(input.file);
     if (previous && previous.sha256 === sha256) {
+      // Nothing to process, but the builder is alive and the graph still describes the branch: the freshness warning counts from here.
+      const confirmed = (await ctx.graphs.confirm(key, now(ctx))) ?? previous;
       const counts: Record<string, number> = { nodos: previous.nodos, aristas: previous.aristas };
-      return { value: { ...graphSummary(previous), cambio: false }, ids, counts };
+      return { value: { ...graphSummary(confirmed), cambio: false }, ids, counts };
     }
 
     const { graphs } = ctx.deps.config;
