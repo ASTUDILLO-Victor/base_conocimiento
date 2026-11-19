@@ -1,0 +1,67 @@
+# Índice de specs — kb-mcp
+
+> Actualizado: 2026-11-19. Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
+> adaptado a kb-mcp (ver «Formato» abajo). Un agente redacta; una persona revisa, corrige y firma pasando la
+> spec de `borrador` a `lista`. Tras `cerrada` no se edita: git es el historial.
+
+## Programa: Etapa 6 replanteada — grafos de código (aprobado el 2026-11-19)
+
+Origen: `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (las 9 decisiones, aprobadas el
+2026-11-19). Ya hecho y reutilizado: almacén y formato compacto (`c439cb1`), subida (`678aaa5`), consultas
+(`a29c1b3`), unión multi-repo (`25f4352`), aviso de grafo viejo y prueba de carga (`ff36a23`).
+
+| ID | Paso | Estado | Horas | Depende de | Qué |
+|---|---|---|---|---|---|
+| [SC-2026-001](SC-2026-001-mcp-grafos-aparte.md) | R1 | borrador | 5 | — | Las herramientas del grafo salen del MCP `kb` a un MCP aparte, `kb-grafos`, en `/grafos/mcp` del mismo servidor |
+| [SC-2026-002](SC-2026-002-config-grafos-administrable.md) | R2 | borrador | 8 | 001 | Configuración de los grafos (repositorios, ramas, perfiles, reglas de contratos) guardada y editable por API, auditada y en el respaldo |
+| [SC-2026-003](SC-2026-003-contratos-por-reglas.md) | R3 | borrador | 12 | 002 | Generador de contratos entre repositorios por reglas editables, en TypeScript; reemplaza `generar_contratos.py` |
+| [SC-2026-004](SC-2026-004-constructor-de-grafos.md) | R4 | borrador | 14 | 002, 003 | `kb constructor`: proceso aparte que vigila GitLab, construye con graphify, genera contratos, sube por la API y reporta su estado |
+| [SC-2026-005](SC-2026-005-webhooks-gitlab.md) | R5 | borrador | 3 | 004 | Receptor opcional de webhooks de push de GitLab que adelanta la construcción |
+| [SC-2026-006](SC-2026-006-panel-de-grafos.md) | R6 | borrador | 16 | 002, 004 | Panel: Proyecto → Grafos, Proyecto → Contratos (con vista previa), Sistema → Constructor, avisos en Inicio |
+| [SC-2026-007](SC-2026-007-instalacion-del-constructor.md) | R7 | borrador | 4 | 004 | Instalación del constructor en el servidor como servicio, requisitos y guía |
+| [SC-2026-008](SC-2026-008-integracion-kit-y-mv3.md) | R8 | borrador | 8 | 001 | Kit `kb` y mv3-kit consultan `kb-grafos`; graphify local pasa a opcional |
+| [SC-2026-009](SC-2026-009-cierre-etapa-6.md) | R9 | borrador | 6 | todas | ADR-025, seguridad, documentación, manuales, construir MV3 y V2 en el servidor real |
+
+Total ≈ 76 h. Orden sugerido: 001 → 002 + 003 → 004 → 006 → 005 → 007 → 008 → 009.
+
+### Rutas y archivos que comparten las specs
+
+| Ruta o archivo | Quién lo usa | Lo define |
+|---|---|---|
+| `/grafos/mcp` (MCP `kb-grafos`, herramientas `graph_*`) | agentes de Claude Code | SC-2026-001 |
+| `<configDir>/grafos/config.json` · `GET /api/admin/graphs/config` · `PUT …/config/proyectos/:code` · `PUT …/config/constructor` | panel; el constructor la recibe en su plan | SC-2026-002 |
+| `src/graph/contracts/` (`extractSources`, `buildContracts`) y el bloque `contratos` de `config.json` | constructor; servidor para la vista previa | SC-2026-003 |
+| `GET /api/graphs/plan` · `POST /api/graphs/status` · `POST /api/admin/graphs/rebuild` · `<configDir>/grafos/estado.json` | constructor; panel («Reconstruir ahora») | SC-2026-004 |
+| `POST /api/graphs/gitlab` | GitLab | SC-2026-005 |
+| `GET /api/admin/graphs` · `GET /api/admin/graphs/builder` · `POST /api/admin/graphs/contracts/preview` | panel | SC-2026-006 |
+| `herramientas/instalar-constructor.ps1` · `C:kb-grafosespejos` (ruta corta: graphify falla con rutas de más de 260 caracteres) | instalación en el servidor | SC-2026-007 |
+
+Prerrequisito fuera del programa: **cuentas en MySQL activadas en el servidor real** (`auth.database`). Las piden el
+login del panel con usuario y contraseña y la cuenta de servicio con la que sube el constructor (SC-2026-004).
+
+## Formato (adaptado de la plantilla `spec-cambio.md`)
+
+- Encabezado YAML: `id`, `tipo: cambio`, `clase` (funcion | contrato | refactor | bug), `estado` (borrador | lista |
+  en-implementacion | verificada | cerrada | abandonada), `nivel` (bajo | medio | alto), `autor` (la persona que firma),
+  `creada`, `actualizada`, `programa`, `paso`, `horas`, `depende_de`, `repos`, `modulos` (rutas reales),
+  `cumplimiento` (los 4 indicadores contestados: `datos_personales`, `datos_pago`, `toca_auth`,
+  `toca_multitenencia`), `requiere_aprobacion_humana`.
+- Secciones obligatorias: Problema (≤ 5 líneas) · Evidencia (`ruta:línea` verificadas contra el código, con fecha) ·
+  Comportamiento esperado · Criterios de aceptación (cada uno `[mecanico]` con comando y código de salida, o
+  `[manual]`; al menos uno mecánico) · Alcance · Fuera de alcance (nunca vacío) · Para revisar (preguntas abiertas
+  y puntos que conviene decidir al leer) · Trazas.
+- Secciones si aplican: Contrato (herramientas MCP, rutas HTTP, archivos de configuración: forma exacta, errores con
+  el sobre de la kb `{ ok, data | error: { code, message, details, sugerencia?, pista? } }`) · Datos · UI (ruta del
+  panel, rol, componentes) · Alternativas descartadas.
+- Tamaño: hasta 2 páginas. Si no entra, se parte el cambio.
+- Idioma: español neutro con imperativo formal, como el resto de la documentación de kb-mcp.
+
+## Checklist para pasar a `lista` (DoR adaptado)
+
+1. Toda la Evidencia cita `ruta:línea` que existe hoy.
+2. Hay al menos un criterio `[mecanico]` con comando exacto y código de salida.
+3. Si crea o cambia un contrato (herramienta MCP, ruta HTTP, archivo de configuración), la sección Contrato está completa.
+4. Los 4 indicadores de `cumplimiento` están contestados; si `toca_auth: true`, `requiere_aprobacion_humana: true` y
+   revisión de seguridad antes de cerrar.
+5. «Fuera de alcance» tiene al menos una línea real.
+6. «Para revisar» quedó contestado (o sus preguntas pasaron a otra spec).
