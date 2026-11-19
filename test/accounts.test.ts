@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { ADDRESS_LIMIT } from '../src/access/attempts.ts';
 import { PasswordHasher } from '../src/access/passwords.ts';
+import { qrModules, qrPath } from '../src/access/qr.ts';
 import { base32Decode, base32Encode, hotp, totpAt, totpStep } from '../src/access/totp.ts';
 import type { NewUser } from '../src/access/users.ts';
 import { RESET_HOURS } from '../src/service/accounts.ts';
@@ -245,6 +246,7 @@ test('el segundo factor se configura con la clave, se confirma con un código y 
   assert.match(first.clave, /^[A-Z2-7]{4}( [A-Z2-7]{4}){7}$/, 'la clave en grupos de cuatro, para escribirla en la app');
   assert.deepEqual([first.emisor, first.cuenta], ['KB Viamatica', 'mcardenas']);
   assert.ok(first.enlace.startsWith(`otpauth://totp/KB%20Viamatica%3Amcardenas?secret=${base32Encode(base32Decode(first.clave))}&`));
+  assert.deepEqual(first.qr, { lado: 57, trazo: qrPath(qrModules(first.enlace)) }, 'el mismo enlace como QR: versión 8 más la zona en blanco');
   const setup = await service.startSecondFactor(me);
   assert.notEqual(setup.clave, first.clave, 'empezar de nuevo antes de confirmar da otra clave');
   const key = base32Decode(setup.clave);

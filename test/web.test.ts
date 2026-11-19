@@ -376,6 +376,23 @@ test('los componentes del sistema de diseño: los estados llevan punto y texto, 
     'una etiqueta que no es un estado va sin punto',
   );
 
+  const { QrCode } = await webModule<{ QrCode(props: { side: number; path: string; label: string }): VNode }>('components/atoms/QrCode.js');
+  const qr = QrCode({ side: 29, path: 'M4 4h7v1h-7z', label: 'Código QR para agregar KB Viamatica (jefa) a la aplicación' });
+  assert.deepEqual(
+    [qr.type, qr.props.class, qr.props.viewBox, qr.props.role, qr.props['aria-label']],
+    ['svg', 'kb-qr', '0 0 29 29', 'img', 'Código QR para agregar KB Viamatica (jefa) a la aplicación'],
+  );
+  assert.deepEqual(
+    nodesOf(qr)
+      .slice(1)
+      .map((node) => [node.type, node.props.fill, node.props.d ?? node.props.width]),
+    [
+      ['rect', '#ffffff', 29],
+      ['path', '#000000', 'M4 4h7v1h-7z'],
+    ],
+    'negro sobre blanco en los dos temas, con la zona en blanco dentro del cuadro',
+  );
+
   const { VerificationBadge } = await webModule<{ VerificationBadge(props: { value: unknown }): VNode }>('components/molecules/VerificationBadge.js');
   const { ProposalState } = await webModule<{ ProposalState(props: { value: unknown }): VNode }>('components/molecules/ProposalState.js');
   const { UserStatus } = await webModule<{ UserStatus(props: { user: { active: boolean; expires: string } }): VNode }>('components/molecules/UserStatus.js');

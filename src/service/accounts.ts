@@ -3,6 +3,7 @@ import { ADDRESS_LIMIT, type AttemptChannel, accountLock, addressLimited, attemp
 import { SecretBox } from '../access/crypto-box.ts';
 import type { SessionScope, StoredFactor, StoredPassword } from '../access/mysql-accounts.ts';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PasswordBusyError, type PasswordHash, passwordProblem, temporaryPassword } from '../access/passwords.ts';
+import { QR_QUIET_ZONE, qrModules, qrPath } from '../access/qr.ts';
 import { type Actor, hasRole, type Role } from '../access/roles.ts';
 import { base32Encode, matchingStep, otpauthUri, TOTP } from '../access/totp.ts';
 import type { PublicUser } from '../access/users.ts';
@@ -72,12 +73,14 @@ export interface AccountStatus {
   codigos_respaldo?: number;
 }
 
-/** What setting up a second factor shows its owner once: the key to type in the app, and the same as a link. */
+/** What setting up a second factor shows its owner once: the key to type in the app, and the same as a link and a QR. */
 export interface SecondFactorSetup {
   clave: string;
   enlace: string;
   emisor: string;
   cuenta: string;
+  /** The link as a QR code: SVG path data of the dark modules on a square of `lado` modules, quiet zone included. */
+  qr: { lado: number; trazo: string };
 }
 
 /** A link to set a new password, as the administrator hands it over (ADR-023). */
@@ -557,8 +560,8 @@ export async function redeemReset(ctx: ServiceContext, input: ResetInput): Promi
 }
 
 /**
- * The owner starts setting up its second factor: a new secret, shown once as the key to type in the app
- * and as an otpauth link. It does not count until it is confirmed with a code.
+ * The owner starts setting up its second factor: a new secret, shown once as the key to type in the app,
+ * as an otpauth link and as its QR code. It does not count until it is confirmed with a code.
  */
 export function startSecondFactor(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'configurar_segundo_factor', 'write', async () => {
@@ -568,7 +571,15 @@ export function startSecondFactor(ctx: ServiceContext, actor: Actor) {
     }
     const secret = randomBytes(TOTP.secretBytes);
     await accounts.startSecondFactor(actor.user, (await secretsOf(ctx)).seal(secret, sealContext(actor.user)), now(ctx));
-    const setup: SecondFactorSetup = { clave: grouped(base32Encode(secret)), enlace: otpauthUri(secret, actor.user), emisor: TOTP.issuer, cuenta: actor.user };
+    const enlace = otpauthUri(secret, actor.user);
+    const modules = qrModules(enlace);
+    const setup: SecondFactorSetup = {
+      clave: grouped(base32Encode(secret)),
+      enlace,
+      emisor: TOTP.issuer,
+      cuenta: actor.user,
+      qr: { lado: modules.length + 2 * QR_QUIET_ZONE, trazo: qrPath(modules) },
+    };
     return { value: setup, ids: [`USR-${actor.user}`] };
   });
 }
