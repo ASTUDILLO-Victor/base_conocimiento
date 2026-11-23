@@ -2,11 +2,11 @@
 id: SC-2026-008-integracion-kit-y-mv3
 tipo: cambio
 clase: funcion
-estado: borrador
+estado: lista
 nivel: medio
 autor: vastudillo                 # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-19
+actualizada: 2026-11-23
 programa: Etapa 6 replanteada — grafos de código
 paso: R8
 horas: 8
@@ -17,7 +17,7 @@ modulos:
   - kb-mcp/kit/plugins/kb/agents/orquestador.md
   - kb-mcp/kit/plugins/kb/.claude-plugin/plugin.json
   - kb-mcp/kit/instalar.ps1
-  - AmbienteErpIA/guarda/tooling-agentes/tooling/{cablear-repos,doctor}.mjs
+  - AmbienteErpIA/guarda/tooling-agentes/tooling/{cablear-repos,doctor}.mjs   # antes, sincronizar desde .claude/tooling/
   - AmbienteErpIA/guarda/skills/alta-repo/SKILL.md
   - AmbienteErpIA/guarda/plantilla-CLAUDE-raiz.md
   - AmbienteErpIA/guarda/Install-EngramObsidianGraphify.ps1
@@ -39,7 +39,13 @@ Los agentes consultan hoy el grafo local de cada PC (`graphify query`, `graphify
 specs exige `generar_contratos.py`. Con el MCP `kb-grafos` (SC-2026-001) y los contratos centrales (SC-2026-003) eso
 queda viejo: cada PC mantiene 676 MB, Python y un grafo que envejece sin aviso.
 
-## Evidencia (verificada contra el código el 2026-11-19)
+## Evidencia (verificada contra el código el 2026-11-19 y de nuevo el 2026-11-23)
+- **La fuente del mv3-kit está atrasada** (2026-11-23): `AmbienteErpIA/.claude/tooling/cablear-repos.mjs` (19/11 13:40,
+  con `--topologia`, C4 de `hipocampo/specs/SC-2026-003b`) y `.claude/tooling/doctor.mjs` difieren de
+  `guarda/tooling-agentes/tooling/{cablear-repos,doctor}.mjs` (11/11), que es lo que se empaqueta.
+- **Programa que se cruza**: `AmbienteErpIA/hipocampo/specs/SC-2026-003a` (en implementación: entre otras cosas, el
+  doctor da por frescos grafos atrasados), `003b` y `003c` (lista: topología, `CLAUDE.md`, skills) tocan las mismas
+  piezas que esta spec.
 - `kit/plugins/kb/skills/contexto/SKILL.md:53`: el Context Pack solo usa el grafo si hay `graphify-out/graph.json` local.
 - `kit/plugins/kb/.claude-plugin/plugin.json:3`: versión `0.8.0`. `kit/instalar.ps1:59` (`claude mcp get kb`) y
   `:119-123` (`claude mcp add … kb`): el instalador solo conoce el MCP `kb`.
@@ -62,18 +68,25 @@ queda viejo: cada PC mantiene 676 MB, Python y un grafo que envejece sin aviso.
 1. **Kit `kb` 0.9.0**: `/kb:contexto` suma la sección **Grafo**: si `kb-grafos` está conectado y el proyecto tiene
    grafo, usa `graph_query` con los términos de la tarea y `graph_path` entre los símbolos nombrados, e informa rama,
    commit y días (y si el código local es más nuevo); con `usar_codigo_local` o sin el MCP cae a `graphify-out` local
-   y, si no hay, a Grep, sin error. `kb:orquestador` sigue el mismo orden. `kit/instalar.ps1` agrega `kb-grafos`
-   (`$Url/grafos/mcp`, misma cabecera) solo si falta, y acepta `-SinGrafos`.
-2. **mv3-kit 3.4.0** (zip de respaldo de las tres fuentes antes de editar): la Regla 3 del rastreador consulta primero
+   y, si no hay, a Grep, sin error. `kb:orquestador` sigue el mismo orden. `kit/instalar.ps1` pregunta si se agrega
+   `kb-grafos` (`$Url/grafos/mcp`, misma cabecera), con «no» por omisión mientras solo MV3 tenga grafos (SC-2026-001);
+   `-ConGrafos` lo agrega sin preguntar, y si ya está no lo toca.
+2. **mv3-kit 3.4.0**. Antes de editar: zip de respaldo de las tres fuentes; sincronizar
+   `guarda/tooling-agentes/tooling/` desde `.claude/tooling/` (la copia viva, más nueva) y revisar contra
+   `hipocampo/specs/SC-2026-003a`–`c` qué ya cambió, para no pisarlo. El instalador del mv3-kit registra `kb-grafos`
+   sin preguntar. La Regla 3 del rastreador consulta primero
    `mcp__kb-grafos__*` (sin `repositorio`: la unión con contratos) y el grafo local solo si existe y es más nuevo; el
    implementador busca consumidores con `graph_query`; el verificador comprueba contratos con `graph_summary` /
    `graph_query` sobre `_contratos` (o el panel) en vez de `contracts-graph.json`; `doctor` verifica `kb-grafos`
    conectado y marca graphify local como OPCIONAL; `cablear-repos` y los instaladores instalan graphify solo con
    `--con-graphify`; `alta-repo` da de alta el repo en el grafo central (URL en la ficha y activarlo en el panel).
+   `generar_contratos.py` y `construir-grafo-cross.ps1` quedan marcados como obsoletos y no se instalan por omisión
+   (se borran en SC-2026-009). Se mantiene en `settings.json` el `deny` de `Read` sobre los `graph.json` locales.
 3. **Metodología**: DoR #4 y la plantilla piden «los contratos centrales no muestran `env_gap` nuevo ni ancla
-   perdida»; la clave `engram:` sale de la plantilla.
-4. **V2**: la sección `## graphify` de los seis `CLAUDE.md` pasa a nombrar `kb-grafos` primero (texto propuesto en la
-   spec; aplicarlo es un commit en cada repo).
+   perdida»; la clave `engram:` de la plantilla se reemplaza por `kb:` (opcional: el ID de la entrada de la base que
+   registra lo resuelto, que completa `/kb:cerrar`).
+4. **V2**: la sección `## graphify` de los seis `CLAUDE.md` pasa a nombrar `kb-grafos` primero. La spec trae el texto;
+   el commit lo hace cada equipo en su repo y el administrador comprueba que quedó.
 
 ## Criterios de aceptación
 1. `[mecanico]` `node --test test/kit.test.ts` sale 0 (las herramientas `graph_*` que nombran las skills existen en
@@ -81,9 +94,11 @@ queda viejo: cada PC mantiene 676 MB, Python y un grafo que envejece sin aviso.
 2. `[mecanico]` `claude plugin validate --strict kit/plugins/kb` sale 0.
 3. `[mecanico]` `rg -n "generar_contratos|engram:" AmbienteErpIA/guarda/metodologia-specs/plantillas AmbienteErpIA/guarda/metodologia-specs/checklists`
    sale 1 (sin coincidencias).
-4. `[mecanico]` `python empaquetar.py` en AmbienteErpIA arma `mv3-kit-v3.4.0.zip` y sale 0; `node .claude/tooling/doctor.mjs`
+4. `[mecanico]` antes de empaquetar, `diff -q` entre `guarda/tooling-agentes/tooling/X` y `.claude/tooling/X` solo
+   muestra los cambios de esta spec (ninguna mejora del 19/11 perdida).
+5. `[mecanico]` `python empaquetar.py` en AmbienteErpIA arma `mv3-kit-v3.4.0.zip` y sale 0; `node .claude/tooling/doctor.mjs`
    en el workspace dice «ambiente LISTO» con `kb-grafos` OK.
-5. `[manual]` `claude -p "/kb:contexto …"` en un repo de MV3: con `kb-grafos` trae la sección Grafo con rama, commit y
+6. `[manual]` `claude -p "/kb:contexto …"` en un repo de MV3: con `kb-grafos` trae la sección Grafo con rama, commit y
    días; sin él, cae a Grep sin error.
 
 ## Alcance
@@ -95,13 +110,19 @@ queda viejo: cada PC mantiene 676 MB, Python y un grafo que envejece sin aviso.
 - Borrar los `graphify-out` locales o desinstalar graphify de las PCs.
 - El zip Linux del mv3-kit (a `guarda-linux` le sigue faltando `verificar-ambiente.md`).
 - Engram en manuales y runbooks fuera de la metodología de specs.
+- Commitear en los repos de V2: lo hace cada equipo.
+- Borrar `generar_contratos.py` y `construir-grafo-cross.ps1`: SC-2026-009.
+- Lo que resuelven `hipocampo/specs/SC-2026-003a`–`c`: se respeta, no se rehace.
 
-## Para revisar
-1. ¿`kit/instalar.ps1` agrega `kb-grafos` por omisión (con `-SinGrafos` para no hacerlo) o solo si se pide?
-2. ¿La clave `engram:` se quita o se reemplaza por `kb:` con el ID de la entrada en la base?
-3. ¿Los `CLAUDE.md` de V2 (versionados en cada repo) los cambia el administrador con un commit por repo o cada equipo?
-4. ¿`generar_contratos.py` y `construir-grafo-cross.ps1` se borran ahora o quedan hasta cerrar la etapa (SC-2026-009)?
-5. ¿Se mantiene la prohibición de `Read` sobre los `graph.json` locales en `settings.json`?
+## Para revisar (contestado el 2026-11-23)
+1. ¿El instalador agrega `kb-grafos` por omisión? **No: pregunta, con «no» por omisión** (SC-2026-001); `-ConGrafos`
+   lo agrega sin preguntar; el mv3-kit lo registra solo.
+2. ¿`engram:` se quita o pasa a `kb:`? **Pasa a `kb:`, opcional**, con el ID de la entrada que registra `/kb:cerrar`:
+   cada spec queda unida a su registro en la base.
+3. ¿Quién cambia los `CLAUDE.md` de V2? **Cada equipo, en su repo**, con el texto de la spec; el administrador comprueba.
+4. ¿Se borran ya los scripts de contratos? **No: en SC-2026-009**; la prueba de SC-2026-003 usa `generar_contratos.py`
+   para el resultado esperado. En 3.4.0 quedan obsoletos y sin instalar.
+5. ¿Sigue el `deny` de `Read` sobre los `graph.json` locales? **Sí**: pesan hasta 85 MB y graphify local sigue como opcional.
 
 ## Trazas
 - `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` §7 y decisiones 5 y 9.

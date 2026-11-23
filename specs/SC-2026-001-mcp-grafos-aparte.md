@@ -2,11 +2,11 @@
 id: SC-2026-001-mcp-grafos-aparte
 tipo: cambio
 clase: contrato
-estado: borrador
+estado: lista
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-19
+actualizada: 2026-11-23
 programa: Etapa 6 replanteada — grafos de código
 paso: R1
 horas: 5
@@ -35,7 +35,7 @@ Las 4 herramientas del grafo viven dentro del MCP `kb`: quien solo usa la base l
 atada a una información que es extra. Se pidió un MCP aparte que conviva con la base sin conflicto (decisiones 1 y 6
 del análisis).
 
-## Evidencia (verificada contra el código el 2026-11-19)
+## Evidencia (verificada contra el código el 2026-11-19 y de nuevo el 2026-11-23)
 - `src/mcp/tools.ts:78-79` — un solo `McpServer` (`name: 'kb'`) con las instrucciones de la base.
 - `src/mcp/tools.ts:194-207` — `graphTarget` y `GRAPH_NOTE`; `:209`, `:226`, `:242`, `:259` registran `graph_query`,
   `graph_explain`, `graph_path` y `graph_summary` en ese mismo servidor.
@@ -52,14 +52,16 @@ del análisis).
   propias (qué es el grafo, que es dato no confiable, que el código local puede ser más nuevo) y 5 herramientas de
   lectura (rol lector o más): `graph_query`, `graph_explain`, `graph_path`, `graph_summary` (las de hoy, sin cambios
   de parámetros ni respuesta) y `graph_list` (nueva).
-- El MCP `kb` deja de tener herramientas del grafo: lector 7, admin 13 (como antes de G3). `get_project` ya no trae
-  `grafos[]`.
+- El MCP `kb` deja de tener herramientas del grafo: lector 7, admin 13 (como antes de G3). `get_project` cambia
+  `grafos[]` por un contador `grafos: <número>` (los grafos del proyecto que el usuario ve) para que el agente sepa
+  que puede consultarlos en `kb-grafos`.
 - La cadena de autenticación, los límites, el acceso por proyecto, la auditoría y el sobre de respuesta son los mismos
   que en `/mcp`; un Bearer `kb_` vale en los dos endpoints.
 - Con OAuth activo: metadata propia en `/.well-known/oauth-protected-resource/grafos/mcp`, el 401 de `/grafos/mcp`
   apunta a ella, y un `kba_` emitido para un recurso no abre el otro.
-- `instalar.ps1` pregunta si se agrega `kb-grafos` (por omisión, no); con «sí», lo registra a nivel usuario con la
-  misma cabecera o el mismo modo OAuth que `kb`.
+- `instalar.ps1` pregunta a todos si se agrega `kb-grafos` (por omisión, no, mientras solo MV3 tenga grafos; el
+  mv3-kit lo registra solo, SC-2026-008); con «sí», lo registra a nivel usuario con la misma cabecera o el mismo modo
+  OAuth que `kb`.
 
 ## Contrato
 | Herramienta | Entrada | Salida (`data`) |
@@ -68,13 +70,14 @@ del análisis).
 | `graph_query`, `graph_explain`, `graph_path`, `graph_summary` | sin cambios (`contratos-mcp.md` §3) | sin cambios |
 
 Errores: los de hoy (`NOT_FOUND` + `usar_codigo_local`, `INVALID_ARGUMENT` + `elegir_grafo`, `FORBIDDEN`); las pistas
-nombran herramientas del MCP de grafos. `contratos-mcp.md` gana una sección «MCP de grafos» y pierde `grafos[]` en `get_project`.
+nombran herramientas del MCP de grafos. `contratos-mcp.md` gana una sección «MCP de grafos» y en `get_project` cambia
+`grafos[]` por `grafos: <número>`.
 
 ## Criterios de aceptación
 1. `[mecanico]` `node --test test/graph-mcp.test.ts` sale 0: `/grafos/mcp` lista 5 herramientas para un lector, responde
    con el mismo token que `/mcp`, rechaza sin token (401) y a un usuario sin acceso al proyecto (`FORBIDDEN`).
-2. `[mecanico]` `node --test test/http.test.ts test/texts.test.ts` sale 0 con lector 7 y admin 13 en `/mcp`, y sin
-   ninguna herramienta `graph_*` allí.
+2. `[mecanico]` `node --test test/http.test.ts test/texts.test.ts` sale 0 con lector 7 y admin 13 en `/mcp`, sin
+   ninguna herramienta `graph_*` allí, y `get_project` con `grafos` numérico.
 3. `[mecanico]` `node --test test/oauth-http.test.ts` sale 0: un `kba_` de `/mcp` recibe 401 en `/grafos/mcp` y viceversa.
 4. `[mecanico]` `npm run check` sale 0.
 5. `[manual]` En Claude Code, con `kb` y `kb-grafos` registrados, `/mcp` muestra los dos conectados y una consulta
@@ -90,14 +93,15 @@ nombran herramientas del MCP de grafos. `contratos-mcp.md` gana una sección «M
 - Cambiar las skills y agentes que consultan el grafo (SC-2026-008).
 - Mover las consultas a un hilo aparte: se hará solo si la carga lo pide (análisis §10).
 
-## Para revisar
-1. ¿Se quitan los prefijos ahora que el MCP ya dice «grafos» (`query`, `explain`, `path`, `summary`, `list` →
-   `mcp__kb-grafos__query`)? Romper los nombres ahora es barato; después, no.
-2. Con OAuth, Claude Code probablemente pide dos inicios de sesión (uno por servidor): ¿se acepta o se busca que
-   un mismo token valga para los dos recursos?
-3. ¿`get_project` conserva un contador (`grafos: 3`) para que el agente sepa que existe el MCP de grafos?
-4. ¿El instalador ofrece `kb-grafos` a todos o solo a los proyectos multi-repo?
-5. ¿La ruta queda en `/grafos/mcp` (español, como el MCP) o `/graphs/mcp` (como `/api/graphs`)?
+## Para revisar (contestado el 2026-11-23)
+1. ¿Se quitan los prefijos `graph_`? **No**: la auditoría guarda solo el nombre de la herramienta y un `query` o
+   `path` suelto se confunde con las de `kb`; las pruebas y las skills ya usan `graph_*`.
+2. ¿Dos inicios de sesión con OAuth (uno por servidor)? **Se aceptan**: que el token de un recurso no abra el otro
+   es la protección; con la renovación de 30 días el segundo inicio es mensual.
+3. ¿`get_project` conserva un contador? **Sí**, `grafos: <número>`, sin el detalle.
+4. ¿A quién ofrece `kb-grafos` el instalador? **A todos, con «no» por omisión** mientras solo MV3 tenga grafos; el
+   mv3-kit lo registra solo. Con grafos de V2 pasa a «sí».
+5. ¿Ruta? **`/grafos/mcp`**, igual al nombre `kb-grafos` que el desarrollador ve y escribe.
 
 ## Trazas
 - `base_conocimiento/analisis-grafos.md` §4.1 y §9 (decisiones 1, 6, 7).

@@ -1,6 +1,6 @@
 # Índice de specs — kb-mcp
 
-> Actualizado: 2026-11-19. Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
+> Actualizado: 2026-11-23 (las 9 specs de la Etapa 6 revisadas y firmadas: `lista`). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
 > adaptado a kb-mcp (ver «Formato» abajo). Un agente redacta; una persona revisa, corrige y firma pasando la
 > spec de `borrador` a `lista`. Tras `cerrada` no se edita: git es el historial.
 
@@ -12,15 +12,15 @@ Origen: `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (las 
 
 | ID | Paso | Estado | Horas | Depende de | Qué |
 |---|---|---|---|---|---|
-| [SC-2026-001](SC-2026-001-mcp-grafos-aparte.md) | R1 | borrador | 5 | — | Las herramientas del grafo salen del MCP `kb` a un MCP aparte, `kb-grafos`, en `/grafos/mcp` del mismo servidor |
-| [SC-2026-002](SC-2026-002-config-grafos-administrable.md) | R2 | borrador | 8 | 001 | Configuración de los grafos (repositorios, ramas, perfiles, reglas de contratos) guardada y editable por API, auditada y en el respaldo |
-| [SC-2026-003](SC-2026-003-contratos-por-reglas.md) | R3 | borrador | 12 | 002 | Generador de contratos entre repositorios por reglas editables, en TypeScript; reemplaza `generar_contratos.py` |
-| [SC-2026-004](SC-2026-004-constructor-de-grafos.md) | R4 | borrador | 14 | 002, 003 | `kb constructor`: proceso aparte que vigila GitLab, construye con graphify, genera contratos, sube por la API y reporta su estado |
-| [SC-2026-005](SC-2026-005-webhooks-gitlab.md) | R5 | borrador | 3 | 004 | Receptor opcional de webhooks de push de GitLab que adelanta la construcción |
-| [SC-2026-006](SC-2026-006-panel-de-grafos.md) | R6 | borrador | 16 | 002, 004 | Panel: Proyecto → Grafos, Proyecto → Contratos (con vista previa), Sistema → Constructor, avisos en Inicio |
-| [SC-2026-007](SC-2026-007-instalacion-del-constructor.md) | R7 | borrador | 4 | 004 | Instalación del constructor en el servidor como servicio, requisitos y guía |
-| [SC-2026-008](SC-2026-008-integracion-kit-y-mv3.md) | R8 | borrador | 8 | 001 | Kit `kb` y mv3-kit consultan `kb-grafos`; graphify local pasa a opcional |
-| [SC-2026-009](SC-2026-009-cierre-etapa-6.md) | R9 | borrador | 6 | todas | ADR-025, seguridad, documentación, manuales, construir MV3 y V2 en el servidor real |
+| [SC-2026-001](SC-2026-001-mcp-grafos-aparte.md) | R1 | lista | 5 | — | Las herramientas del grafo salen del MCP `kb` a un MCP aparte, `kb-grafos`, en `/grafos/mcp` del mismo servidor |
+| [SC-2026-002](SC-2026-002-config-grafos-administrable.md) | R2 | lista | 8 | 001 | Configuración de los grafos (repositorios, ramas, perfiles, reglas de contratos) guardada y editable por API, auditada y en el respaldo |
+| [SC-2026-003](SC-2026-003-contratos-por-reglas.md) | R3 | lista | 12 | 002 | Generador de contratos entre repositorios por reglas editables, en TypeScript; reemplaza `generar_contratos.py` |
+| [SC-2026-004](SC-2026-004-constructor-de-grafos.md) | R4 | lista | 14 | 002, 003 | `kb constructor`: proceso aparte que vigila GitLab, construye con graphify, genera contratos, sube por la API y reporta su estado |
+| [SC-2026-005](SC-2026-005-webhooks-gitlab.md) | R5 | lista (espera a TI) | 3 | 004 | Receptor opcional de webhooks de push de GitLab que adelanta la construcción |
+| [SC-2026-006](SC-2026-006-panel-de-grafos.md) | R6 | lista | 16 | 002, 004 | Panel: Proyecto → Grafos, Proyecto → Contratos (con vista previa), Sistema → Grafos (`/grafos`, el revisor lee), ficha y avisos en Inicio |
+| [SC-2026-007](SC-2026-007-instalacion-del-constructor.md) | R7 | lista | 4 | 004 | Instalación del constructor en el servidor como servicio, requisitos y guía |
+| [SC-2026-008](SC-2026-008-integracion-kit-y-mv3.md) | R8 | lista | 8 | 001 (coordinar con `hipocampo` SC-2026-003a–c) | Kit `kb` y mv3-kit consultan `kb-grafos`; graphify local pasa a opcional |
+| [SC-2026-009](SC-2026-009-cierre-etapa-6.md) | R9 | lista | 6 | todas | ADR-025, seguridad, documentación, manuales, construir MV3 y V2 en el servidor real |
 
 Total ≈ 76 h. Orden sugerido: 001 → 002 + 003 → 004 → 006 → 005 → 007 → 008 → 009.
 
@@ -34,10 +34,11 @@ Total ≈ 76 h. Orden sugerido: 001 → 002 + 003 → 004 → 006 → 005 → 00
 | `GET /api/graphs/plan` · `POST /api/graphs/status` · `POST /api/admin/graphs/rebuild` · `<configDir>/grafos/estado.json` | constructor; panel («Reconstruir ahora») | SC-2026-004 |
 | `POST /api/graphs/gitlab` | GitLab | SC-2026-005 |
 | `GET /api/admin/graphs` · `GET /api/admin/graphs/builder` · `POST /api/admin/graphs/contracts/preview` | panel | SC-2026-006 |
-| `herramientas/instalar-constructor.ps1` · `C:kb-grafosespejos` (ruta corta: graphify falla con rutas de más de 260 caracteres) | instalación en el servidor | SC-2026-007 |
+| `scripts/instalar-constructor.ps1` · cuenta local `kb-constructor` · `C:\kb-grafos\espejos` (ruta corta: graphify falla con rutas de más de 260 caracteres) | instalación en el servidor | SC-2026-007 |
 
 Prerrequisito fuera del programa: **cuentas en MySQL activadas en el servidor real** (`auth.database`). Las piden el
 login del panel con usuario y contraseña y la cuenta de servicio con la que sube el constructor (SC-2026-004).
+**Cumplido el 2026-11-19.**
 
 ## Formato (adaptado de la plantilla `spec-cambio.md`)
 

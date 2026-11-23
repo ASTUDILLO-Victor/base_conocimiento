@@ -2,11 +2,11 @@
 id: SC-2026-005-webhooks-gitlab
 tipo: cambio
 clase: funcion
-estado: borrador
+estado: lista                # se implementa cuando TI permita los webhooks de GitLab hacia la red interna
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-19
+actualizada: 2026-11-23
 programa: Etapa 6 replanteada — grafos de código
 paso: R5
 horas: 3
@@ -31,7 +31,7 @@ El constructor (SC-2026-004) revisa GitLab cada 5 minutos con `git ls-remote`. P
 se refleje en segundos, GitLab puede avisar con un webhook. Es un acelerador opcional: el sondeo sigue siendo la base
 (decisión 3), porque GitLab bloquea por defecto los webhooks hacia la red interna.
 
-## Evidencia (verificada contra el código el 2026-11-19)
+## Evidencia (verificada contra el código el 2026-11-19 y de nuevo el 2026-11-23)
 - `src/http/app.ts:103-105` — `/api/documents` y `/api/graphs` montados en el listener del MCP, antes de
   `apiNotFound` (`:113`): el lugar de la ruta nueva.
 - `src/http/graphs/router.ts:98-101` — la cadena de `/api/graphs`: límite por IP, `watchRejectedTokens`, token, límite
@@ -46,15 +46,19 @@ se refleje en segundos, GitLab puede avisar con un webhook. Es un acelerador opc
 ## Comportamiento esperado
 - `POST /api/graphs/gitlab` en el listener del MCP, con límite por IP y cuerpo JSON de hasta 1 MB.
 - Sin secreto configurado: 404 (la ruta no existe para quien no la activó).
-- `X-Gitlab-Token` se compara en tiempo constante contra el hash guardado en `grafos/config.json`; si no coincide,
-  401 y una línea de auditoría `webhook_rechazado` con la IP (como los tokens rechazados).
+- Un solo secreto para todos los proyectos. `X-Gitlab-Token` se compara en tiempo constante contra el hash guardado en
+  `grafos/config.json`; si no coincide, 401 y una línea de auditoría `webhook_rechazado` con la IP (como los tokens
+  rechazados).
 - Solo `X-Gitlab-Event: Push Hook`; otro evento responde 202 sin hacer nada.
 - Identifica el repositorio por `project.git_http_url` (o `web_url`) normalizado contra las fichas de los proyectos.
   Ignora (202) un repositorio desconocido o inactivo, una rama que no es la configurada (`ref` ≠ `refs/heads/<rama>`) y
   un borrado de rama (`after` en ceros).
-- Si corresponde, marca el repositorio para construir con el `after` recibido y responde **202 en el acto**: la
-  construcción la hace el constructor en su próximo ciclo (un minuto como mucho), nunca dentro de la petición.
-- Auditoría `aviso_gitlab` con el repositorio y el commit, una por aviso aceptado.
+- Si corresponde, marca el repositorio para revisar ya y responde **202 en el acto**: la construcción la hace el
+  constructor en su próximo ciclo (un minuto como mucho), nunca dentro de la petición. El constructor no usa el `after`
+  del aviso: toma la cabeza de la rama con `git ls-remote`, como en el sondeo, así un aviso falso no elige qué se
+  construye y, sin commit nuevo, no se construye nada.
+- Auditoría `aviso_gitlab` con el repositorio y el `after` (solo informativo), una por aviso aceptado. El trabajo que
+  resulta queda en el estado del constructor con `origen: webhook` (SC-2026-004), visible en el panel sin pantalla nueva.
 - El secreto se genera en el panel (SC-2026-006), se muestra una sola vez y se guarda solo su hash.
 
 ## Contrato
@@ -66,7 +70,8 @@ se refleje en segundos, GitLab puede avisar con un webhook. Es un acelerador opc
 
 ## Criterios de aceptación
 1. `[mecanico]` `node --test test/graphs-gitlab.test.ts` sale 0: sin secreto 404; secreto malo 401 y auditado; push a la
-   rama configurada marca el repositorio con su `after`; otra rama, borrado y evento distinto responden 202 sin marcar.
+   rama configurada marca el repositorio (el plan lo entrega con `pedido: webhook`, sin el `after`); otra rama, borrado
+   y evento distinto responden 202 sin marcar.
 2. `[mecanico]` `npm run check` sale 0.
 3. `[manual]` Con TI habiendo permitido la dirección: en GitLab → Settings → Webhooks del proyecto `gateway`, «Test →
    Push events» responde 202 y el panel muestra el repositorio en cola.
@@ -79,16 +84,15 @@ se refleje en segundos, GitLab puede avisar con un webhook. Es un acelerador opc
 - Webhooks de grupo (exigen Premium) y otros eventos (merge request, tag).
 - La firma HMAC nueva de GitLab (`webhook-signature`): se evalúa si la versión de la instancia la tiene.
 - Pedirle a TI el permiso de red: lo hace el administrador, con la dirección que muestra el panel.
+- Una lista de los últimos avisos en el panel: alcanza con la auditoría y el `origen` de cada trabajo.
+- Implementarla antes de que TI permita la red interna: hasta entonces el sondeo de 5 minutos cubre el caso.
 
-## Para revisar
-1. Ruta: el análisis decía `/api/grafos/gitlab`; esta spec usa `/api/graphs/gitlab` por consistencia con `/api/graphs`.
-   ¿Se acepta?
-2. ¿Un secreto para todos los proyectos o uno por proyecto (más trabajo al configurar, menos daño si se filtra)?
-3. ¿Vale la pena antes de que TI permita la red interna? Sin ese permiso GitLab no llega, y el sondeo de 5 minutos
-   ya cubre el caso.
-4. ¿Se usa el `after` del aviso para construir ese commit exacto, o el constructor siempre toma la cabeza de la rama
-   al momento de construir (más simple, igual de correcto)?
-5. ¿Hace falta que el panel muestre los últimos avisos recibidos, o alcanza con la auditoría?
+## Para revisar (contestado el 2026-11-23)
+1. ¿`/api/graphs/gitlab`? **Sí**: la usa GitLab, no una persona, y queda junto a `/api/graphs`.
+2. ¿Un secreto o uno por proyecto? **Uno**: filtrado, solo sirve para pedir «revisá ya»; el código igual viene de GitLab.
+3. ¿Vale la pena antes del permiso de TI? **No**: la spec queda `lista` y se implementa cuando TI lo permita.
+4. ¿`after` o cabeza de la rama? **Cabeza de la rama**: más simple y no confía en un commit que llega en la petición.
+5. ¿Lista de avisos en el panel? **No**: auditoría + `origen: webhook` en el estado del constructor.
 
 ## Trazas
 - `base_conocimiento/analisis-grafos.md` §5 y §9 (decisión 3).

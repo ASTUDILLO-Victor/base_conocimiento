@@ -2,11 +2,11 @@
 id: SC-2026-009-cierre-etapa-6
 tipo: cambio
 clase: funcion
-estado: borrador
+estado: lista
 nivel: medio
 autor: vastudillo                 # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-19
+actualizada: 2026-11-23
 programa: Etapa 6 replanteada — grafos de código
 paso: R9
 horas: 6
@@ -24,7 +24,7 @@ modulos:
 cumplimiento:
   datos_personales: false
   datos_pago: false
-  toca_auth: true                # crea en el servidor real la cuenta de servicio del constructor
+  toca_auth: true                # documenta la cuenta de servicio del constructor (se crea en SC-2026-007) y sus amenazas
   toca_multitenencia: false
 requiere_aprobacion_humana: true  # operaciones en el servidor real; el reinicio lo hace el usuario
 ---
@@ -35,36 +35,50 @@ requiere_aprobacion_humana: true  # operaciones en el servidor real; el reinicio
 El código del grafo menciona un ADR-025 que todavía no existe, la documentación cuenta herramientas que ya no son esas,
 y los grafos nunca se construyeron en el servidor real. Sin este cierre la etapa queda funcionando solo en pruebas.
 
-## Evidencia (verificada contra el código el 2026-11-19)
+## Evidencia (verificada contra el código el 2026-11-19 y de nuevo el 2026-11-23)
 - `docs/02-diseno/adr/`: el último es `ADR-024-mapa-de-la-base-de-datos.md`; `contratos-mcp.md:80` ya cita «(ADR-025)».
 - `docs/02-diseno/seguridad.md:44`: §3 Amenazas, sin las del grafo.
 - `docs/02-diseno/contratos-mcp.md:80` (API de grafos) y `:110` (`graph_query` dentro de §3, la lectura del MCP `kb`;
   pasa a una sección del MCP `kb-grafos`).
 - Conteos viejos: `docs/02-diseno/README.md:24` y `:101` («12 herramientas»), `trazabilidad-criterios.md:24`
   («7 herramientas de lectura»).
-- `README.md:250` «Base de conocimiento (MCP `kb`)», `:367` (fila de `kb grafo subir`), `:459` «Grafos de código».
+- `README.md:250` «Base de conocimiento (MCP `kb`)», `:367` (fila de `kb grafo subir`), `:464` «Grafos de código».
 - `docs/02-diseno/arquitectura-despliegue.md`: no menciona grafos ni el constructor (búsqueda sin coincidencias).
-- Servidor real: `C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor\kb.config.json` sin `auth.database`
-  (verificado 2026-11-19): la cuenta de servicio del constructor no se puede crear hasta activarla.
+- Servidor real: `C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor\kb.config.json` con `auth.database` desde
+  el 2026-11-19: la cuenta de servicio del constructor ya se puede crear (se crea en SC-2026-007).
+- `AmbienteErpIA/graphify-cross/` (2026-11-23): 230 MB (`merged-graph.json`, `merged+contracts.json`,
+  `contracts-graph.json`, `cache`).
 - Medidas de G4c (plan): unión de MV3 0,47 s y +30 MB; CASAV 172 MB → 28,7 MB en 4,5 s; peor consulta 1,04 s.
 
 ## Comportamiento esperado
-1. **ADR-025 «Grafo de código central»**: las 9 decisiones del análisis (MCP aparte en el mismo servidor, constructor
-   como proceso aparte, sondeo con `git ls-remote` y webhooks opcionales, credencial de solo lectura, contratos por
-   reglas, `get_project` sin grafos, permisos, V2, graphify local opcional), lo ya hecho en G1–G4, las medidas de G4c y
-   lo descartado (GitLab CI, segundo proceso para consultas, `generar_contratos.py`).
+1. **ADR-025 «Grafo de código central»**, con la historia completa: lo hecho en G1–G4 (almacén, subida, consultas,
+   unión, aviso de grafo viejo) y las medidas de G4c; el replanteo del 2026-11-19 y por qué (G5–G9 reemplazados); las 9
+   decisiones del análisis (MCP aparte en el mismo servidor, constructor como proceso aparte, sondeo con
+   `git ls-remote` y webhooks opcionales, credencial de solo lectura, contratos por reglas, `get_project` con solo un
+   contador de grafos, permisos, V2, graphify local opcional); lo resuelto al revisar las specs el 2026-11-23; y lo
+   descartado (GitLab CI, segundo proceso para consultas, `generar_contratos.py`).
 2. **`seguridad.md`** suma amenazas: grafo falso (solo admin o cuenta de servicio suben), grafo gigante
    (`maxGraphBytes`, hilo aparte), exposición de la estructura del código (solo quien lee el proyecto), credencial de
-   GitLab en la máquina del constructor (solo lectura, nunca en el panel ni el vault), webhook falsificado (secreto,
-   solo marca para construir), lectura de `.env` limitada a nombres de variables (nunca valores), cuenta de servicio del
-   constructor (rol ≤ contribuidor, revocable, auditada).
+   GitLab en la máquina del constructor (solo lectura, en variables de la cuenta local `kb-constructor`, distinta de la
+   del servidor; nunca en el panel ni el vault), espejos con los `.env` de `environments` (de ellos solo salen nombres
+   de variables, nunca valores; carpeta solo para `kb-constructor` y administradores), webhook falsificado (un solo
+   secreto; solo pide «revisar ya» y el constructor toma la cabeza de la rama desde GitLab), cuenta de servicio
+   `constructor-grafos` (rol ≤ contribuidor, revocable, auditada).
 3. **Documentación al día**: `arquitectura-despliegue.md` con el constructor y `/grafos/mcp`; `contratos-mcp.md` con
    la sección del MCP `kb-grafos`; README; conteos de herramientas corregidos; `specs/INDICE.md` con cada spec cerrada.
-4. **Servidor real**: con `auth.database` activa, cuenta de servicio del constructor creada; el constructor instalado
-   (SC-2026-007) construye y sube MV3 (10 repos + `_contratos`) y V2 (6 repos) con sus perfiles; `kb-grafos`
-   conectado desde el Claude Code del administrador; el usuario reinicia el servidor.
-5. **Manuales de Claude Docs** (admin y compañeros): cómo agregar `kb-grafos`, qué preguntarle, dónde se administra.
-   Memoria y `mejoras-pendientes.md` al día. Nada se sube a GitLab (el remoto se quitó el 2026-11-19).
+4. **Servidor real**: el constructor instalado (SC-2026-007, con la cuenta `constructor-grafos` creada allí) construye
+   y sube MV3 (10 repos + `_contratos`), que es lo obligatorio para cerrar. Después V2 (6 repos), empezando por CASAV
+   para armar el perfil `php` (`src/graph/perfiles/php.txt`, SC-2026-002); un repo de V2 que pida más trabajo queda
+   anotado en `mejoras-pendientes.md` y no frena el cierre. `kb-grafos` conectado desde el Claude Code del
+   administrador; el usuario reinicia el servidor.
+5. **Retiro de lo local**: con el `_contratos` del servidor real igual al de `generar_contratos.py` y el mv3-kit 3.4.0
+   instalado, se borran `generar_contratos.py` y `construir-grafo-cross.ps1` del mv3-kit y la carpeta
+   `AmbienteErpIA/graphify-cross/`, con un zip de respaldo en el Escritorio.
+6. **Manuales de Claude Docs** (admin y compañeros): cómo agregar `kb-grafos`, qué preguntarle, dónde se administra.
+   **Resumen para los jefes**: una página en Claude Docs (exportable a PDF) con qué es el grafo central, qué le da a cada
+   desarrollador, cómo se administra desde el panel y los números reales (repos, tiempos, tamaños), con un diagrama en
+   el estilo de Viamatica. Nota para la sesión de las guías PDF con lo que cambia para ellas. Memoria y
+   `mejoras-pendientes.md` al día. Nada se sube a GitLab (el remoto se quitó el 2026-11-19).
 
 ## Criterios de aceptación
 1. `[mecanico]` `npm run check` sale 0 (incluye la regla de textos sin voseo y el bloque `RULES` del README).
@@ -75,25 +89,28 @@ y los grafos nunca se construyeron en el servidor real. Sin este cierre la etapa
    muestra nada.
 5. `[manual]` Desde Claude Code del administrador, `graph_path` sin `repositorio`, de un componente del front a un
    repositorio de financiero, cruza por `_contratos`.
-6. `[manual]` El usuario revisa el ADR-025 y la sección nueva de `seguridad.md` antes del commit.
+6. `[manual]` El usuario revisa el ADR-025, la sección nueva de `seguridad.md` y el resumen para los jefes antes del commit.
 
 ## Alcance
 - ADR-025, `seguridad.md`, `arquitectura-despliegue.md`, `contratos-mcp.md`, READMEs, trazabilidad, índice de specs,
-  manuales, construir y subir los grafos reales, verificación del servidor real, memoria.
+  perfil `php`, manuales y resumen para los jefes, construir y subir los grafos reales, retiro de lo local con respaldo,
+  verificación del servidor real, memoria.
 
 ## Fuera de alcance
 - GitLab CI (G9 del plan anterior): sigue opcional, sin runner.
 - Activar OAuth en el servidor real: solo se exige `auth.database` (para la cuenta de servicio).
-- Guías PDF de `docs/05-guias`: las mantiene otra sesión; aquí solo se anota qué cambia para ellas.
+- Guías PDF de `docs/05-guias`: las mantiene otra sesión; aquí solo se le deja la nota de qué cambia.
 - Push a GitLab y reparto del kit a los compañeros.
+- Crear la cuenta `constructor-grafos`: SC-2026-007.
 
-## Para revisar
-1. ¿El ADR-025 cuenta también lo hecho en G1–G4 (almacén, subida, consultas, unión) o solo el replanteo?
-2. ¿V2 se construye en este cierre o después de ajustar sus perfiles de exclusión (CASAV pesa 180 MB)?
-3. ¿La cuenta de servicio del constructor se crea en este cierre o ya en SC-2026-004?
-4. ¿Las guías PDF se actualizan en este cierre o quedan para la sesión que las mantiene?
-5. ¿Se borra `graphify-cross/` de AmbienteErpIA al cerrar, o queda como respaldo?
-6. ¿Hace falta un resumen para los jefes (como el del ciclo del conocimiento) y en qué formato?
+## Para revisar (contestado el 2026-11-23)
+1. ¿El ADR-025 cuenta G1–G4 o solo el replanteo? **Todo**: el código y `contratos-mcp.md` ya lo citan para G1–G4; un
+   solo registro con la historia completa.
+2. ¿V2 en este cierre? **Sí, CASAV primero** (de ahí sale el perfil `php`); solo MV3 es obligatorio para cerrar.
+3. ¿Cuándo se crea `constructor-grafos`? **En SC-2026-007**, al instalar de verdad: el script pide su token.
+4. ¿Guías PDF? **Las mantiene su sesión**; el cierre le deja una nota con lo que cambia.
+5. ¿Se borra `graphify-cross/`? **Sí, al cerrar, con zip de respaldo**, cuando `_contratos` coincida y esté el mv3-kit 3.4.0.
+6. ¿Resumen para los jefes? **Sí: una página en Claude Docs**, exportable a PDF, con diagrama en el estilo de Viamatica.
 
 ## Trazas
 - `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (todas las secciones; riesgos en §10).

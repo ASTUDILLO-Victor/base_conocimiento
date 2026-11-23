@@ -2,11 +2,11 @@
 id: SC-2026-003-contratos-por-reglas
 tipo: cambio
 clase: funcion
-estado: borrador
+estado: lista
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-19
+actualizada: 2026-11-23
 programa: Etapa 6 replanteada — grafos de código
 paso: R3
 horas: 12
@@ -16,6 +16,7 @@ modulos:
   - kb-mcp/src/graph/contracts/
   - kb-mcp/test/graph-contracts.test.ts
   - kb-mcp/test/fixtures/contratos-mv3.json
+  - kb-mcp/test/fixtures/contratos-mv3-esperado.json
 cumplimiento:
   datos_personales: false
   datos_pago: false
@@ -32,11 +33,11 @@ entorno que graphify no resuelve. Hoy las une `generar_contratos.py`, un script 
 leída de un archivo que genera otro script, y que solo corre quien tiene el workspace de AmbienteErpIA. El servidor
 necesita generar esa capa por su cuenta, con reglas que el administrador edita en el panel.
 
-## Evidencia (verificada contra el código el 2026-11-19)
+## Evidencia (verificada contra el código el 2026-11-19 y de nuevo el 2026-11-23)
 - `AmbienteErpIA/guarda/generar_contratos.py:56-75`: `PRESENT_REPOS`, `PRESENT_SERVICES`, `ORIGIN_REPOS`,
   `AGGREGATOR_FILE` (`src/modules/routes.ts`; `src/routes/index.ts` en archivo), `GATEWAY_ENTRY_FILE = "server.js"`,
   `FRONT_PROXY_FILE`. `:77-106`: esa topología es el respaldo; la pisa `.claude/tooling/topologia.json`, que escribe
-  `cablear-repos.mjs --topologia` (`AmbienteErpIA/.claude/tooling/cablear-repos.mjs:14-17,167`).
+  `cablear-repos.mjs --topologia` (`AmbienteErpIA/.claude/tooling/cablear-repos.mjs:14-17`, `:240-269` `generarTopologia`).
 - `generar_contratos.py:163-178`: declaraciones `^\s*URL_MS_([A-Z0-9_]+)\s*=` en `environments/ms-<repo>.env`
   (nombre y línea; el valor no se usa). `:180-214`: consumidores en `<repo>/src` (`.ts`/`.js`, sin `*.spec.*` ni
   `*.test.*`, sin el archivo que declara `process.env.URL_MS_`, sin líneas de comentario). `:216-230`: elige el
@@ -49,8 +50,9 @@ necesita generar esa capa por su cuenta, con reglas que el administrador edita e
   el grafo → se informa y la arista no se emite (`:615`, salida 1); sin duplicados por (source, target, relation).
 - `generar_contratos.py:267-322`: `freshness_check` avisa si el `merged-graph.json` o los `.env` son más nuevos que
   la salida. `AmbienteErpIA/guarda/construir-grafo-cross.ps1:91-139`: `graphify global add`, `merge-graphs`, generador.
-- `AmbienteErpIA/graphify-cross/contracts-graph.json` (18/11 16:26): 39 aristas (28 `HTTP_CALL`, 9 `GATEWAY_ROUTE`,
-  2 `DEV_PROXY`; 37 `service`, 2 `repo-fallback`, 1 `env_gap`) y 4 nodos `absent::`.
+- `AmbienteErpIA/graphify-cross/contracts-graph.json` (19/11 12:01, generado con `topologia.json` de las 12:00):
+  40 aristas (29 `HTTP_CALL`, 9 `GATEWAY_ROUTE`, 2 `DEV_PROXY`; 38 `service`, 2 `repo-fallback`, 2 `env_gap`) y 4
+  nodos `absent::` (`academico`, `autorizacion-docs`, `importacion-bd`, `produccion`). La versión del 18/11 tenía 39.
 - `kb-mcp/src/graph/compact.ts:179-184,215`: la capa `_contratos` ya se acepta; sus extremos `repo::id` se vuelven
   nodos externos y la unión los resuelve (G4a `25f4352`; prueba de carga: 0 sin resolver).
 
@@ -70,12 +72,20 @@ necesita generar esa capa por su cuenta, con reglas que el administrador edita e
   `config/gateway.config.yml`, `/api/<servicio>/*`, entrada `server.js`); proxy del front (`front`, `proxy.conf.js`,
   `/api` → entrada del gateway, `/files` → ancla de archivo).
 - Los repos presentes son los que tienen grafo en el proyecto: desaparecen las listas fijas.
-- Un ancla faltante no tumba la capa: la arista no se emite y queda en `anclas_faltantes` (el panel la muestra).
+- Un ancla faltante no tumba la capa: la arista no se emite, queda en `anclas_faltantes` (el panel la muestra) y la
+  capa se sube con lo que sí se resolvió.
+- No hay aviso de frescura propio (`freshness_check`): el constructor regenera la capa cuando cambia cualquier repo del
+  proyecto, también `environments` (SC-2026-004), y si deja de enviarla avisa `grafos_desactualizados` (G4b).
+- Los nombres de los datos son los de graphify-cross (`absent::`, `anchor`, `env_gap`, `relation`…), sin traducir.
+- Los valores de los `.env` nunca salen del espejo: la protección de la carpeta de espejos es de SC-2026-007 y el riesgo
+  queda en `seguridad.md` (SC-2026-009).
 
 ## Criterios de aceptación
 1. `[mecanico]` `node --test test/graph-contracts.test.ts` sale 0: con `test/fixtures/contratos-mv3.json` (fuentes de
-   AmbienteErpIA reducidas a nombres de variables, rutas y líneas), las aristas (source, target, relation) son las
-   39 del `contracts-graph.json` actual, con los mismos 4 `absent::`, 1 `env_gap` y 2 `repo-fallback`.
+   AmbienteErpIA reducidas a nombres de variables, rutas y líneas) y el `contracts-graph.json` generado por
+   `generar_contratos.py` sobre esas mismas fuentes (`test/fixtures/contratos-mv3-esperado.json`, tomados juntos el día
+   de la implementación), las aristas (source, target, relation), los `absent::`, los `env_gap` y los `repo-fallback`
+   son los mismos. Al 2026-11-23 eso son 40 aristas, 4 `absent::`, 2 `env_gap` y 2 `repo-fallback`.
 2. `[mecanico]` la misma prueba: un `.env` de ejemplo con `URL_MS_X=http://10.0.0.1:9000` → ni la capa ni el informe
    contienen `10.0.0.1` ni nada a la derecha del `=`.
 3. `[mecanico]` la misma prueba: quitar el grafo de `nomina` vuelve `nomina` un `absent::`; cambiar el ancla de un repo
@@ -94,6 +104,8 @@ necesita generar esa capa por su cuenta, con reglas que el administrador edita e
 - Endpoint exacto de cada llamada (`${URL_MS_X}${endpoint}`): el destino sigue siendo el archivo de rutas, como hoy.
 - Contratos de V2 (`murano/` → `murano_ws/`, mapa SOAP): otra regla, otra spec.
 - Retirar `generar_contratos.py` y `construir-grafo-cross.ps1` del mv3-kit: SC-2026-008.
+- El aviso de frescura de `generar_contratos.py` (`freshness_check`): no se porta.
+- Quién edita las reglas: lo fija SC-2026-002 (lee un revisor, escribe solo el administrador).
 
 ## Contrato (reglas en `config.json` → `proyectos.<PRY>.contratos`)
 ```yaml
@@ -105,15 +117,17 @@ gateway: { repo: gateway, archivo: config/gateway.config.yml, ruta: "/api/<servi
 proxy: { repo: front, archivo: proxy.conf.js, claves: { /api: gateway, /files: archivo } }
 ```
 
-## Para revisar
-1. Si faltan anclas, ¿se sube igual la capa con lo que sí se resolvió (propuesta) o se rechaza entera como hoy?
-2. ¿El aviso de frescura (`freshness_check`) sigue haciendo falta, si el constructor regenera la capa cada vez que
-   cambia un repo o un `.env`?
-3. ¿Se conservan los nombres `absent::` y `anchor` de graphify-cross (propuesta, por compatibilidad con los agentes) o se
-   pasan a español (`ausente::`)?
-4. ¿Alguien más que el administrador puede editar reglas (por ejemplo un revisor de V3)?
-5. El `.env` de `environments` lleva secretos en el espejo del constructor: ¿alcanza con leer solo nombres y proteger la
-   carpeta, o se pide a V3 un archivo aparte solo con los nombres de los servicios?
+## Para revisar (contestado el 2026-11-23)
+1. ¿Capa parcial o rechazo entero si faltan anclas? **Parcial, con aviso en el panel**: un archivo de rutas renombrado
+   en un repo no puede dejar al proyecto sin ninguna conexión entre servicios.
+2. ¿Sigue el aviso de frescura? **No**: lo cubren la regeneración del constructor (también con cambios en
+   `environments`) y `grafos_desactualizados`.
+3. ¿`absent::`/`anchor` o español? **Se conservan**: son datos del formato de graphify, todo en inglés, y los agentes de
+   MV3 ya los conocen.
+4. ¿Otro rol edita reglas? **No, solo el administrador**; el revisor las lee (SC-2026-002).
+5. ¿Secretos de los `.env` en el espejo? **Se leen solo nombres y se protege la carpeta de espejos** (cuenta del
+   constructor y administradores, SC-2026-007); es lo mismo que ya ve quien lee ese repo en GitLab. Riesgo anotado en
+   `seguridad.md` (SC-2026-009). No se le pide nada a V3.
 
 ## Trazas
 - `base_conocimiento/analisis-grafos.md` §3 y §6 (decisión 5, aprobada el 2026-11-19).
