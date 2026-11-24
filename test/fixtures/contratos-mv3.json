@@ -1,0 +1,408 @@
+{
+  "nota": "Fuentes de AmbienteErpIA del 2026-11-24 leídas con las funciones de generar_contratos.py: solo nombres de variables, rutas y líneas.",
+  "fuentes": {
+    "declaraciones": {
+      "archivo": {
+        "seguridad": {
+          "variable": "URL_MS_SEGURIDAD",
+          "linea": 18
+        },
+        "paciente": {
+          "variable": "URL_MS_PACIENTE",
+          "linea": 19
+        }
+      },
+      "financiero": {
+        "seguridad": {
+          "variable": "URL_MS_SEGURIDAD",
+          "linea": 35
+        },
+        "inventario": {
+          "variable": "URL_MS_INVENTARIO",
+          "linea": 36
+        },
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "linea": 37
+        },
+        "autorizacion-docs": {
+          "variable": "URL_MS_AUTORIZACION_DOCS",
+          "linea": 38
+        },
+        "ventas": {
+          "variable": "URL_MS_VENTAS",
+          "linea": 39
+        },
+        "nomina": {
+          "variable": "URL_MS_NOMINA",
+          "linea": 40
+        }
+      },
+      "inventario": {
+        "seguridad": {
+          "variable": "URL_MS_SEGURIDAD",
+          "linea": 35
+        },
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "linea": 36
+        },
+        "ventas": {
+          "variable": "URL_MS_VENTAS",
+          "linea": 37
+        },
+        "financiero": {
+          "variable": "URL_MS_FINANCIERO",
+          "linea": 38
+        }
+      },
+      "nomina": {
+        "seguridad": {
+          "variable": "URL_MS_SEGURIDAD",
+          "linea": 35
+        },
+        "financiero": {
+          "variable": "URL_MS_FINANCIERO",
+          "linea": 36
+        },
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "linea": 37
+        }
+      },
+      "notificacion": {},
+      "paciente": {
+        "seguridad": {
+          "variable": "URL_MS_SEGURIDAD",
+          "linea": 46
+        },
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "linea": 47
+        },
+        "ventas": {
+          "variable": "URL_MS_VENTAS",
+          "linea": 48
+        }
+      },
+      "seguridad": {
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "linea": 48
+        },
+        "importacion-bd": {
+          "variable": "URL_MS_IMPORTACION_BD",
+          "linea": 49
+        },
+        "inventario": {
+          "variable": "URL_MS_INVENTARIO",
+          "linea": 50
+        }
+      },
+      "ventas": {
+        "seguridad": {
+          "variable": "URL_MS_SEGURIDAD",
+          "linea": 35
+        },
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "linea": 36
+        },
+        "financiero": {
+          "variable": "URL_MS_FINANCIERO",
+          "linea": 37
+        },
+        "inventario": {
+          "variable": "URL_MS_INVENTARIO",
+          "linea": 38
+        },
+        "paciente": {
+          "variable": "URL_MS_PACIENTE",
+          "linea": 39
+        },
+        "autorizacion-docs": {
+          "variable": "URL_MS_AUTORIZACION_DOCS",
+          "linea": 40
+        }
+      }
+    },
+    "usos": {
+      "archivo": {
+        "financiero": {
+          "variable": "URL_MS_FINANCIERO",
+          "archivos": {
+            "src/routes/reporteRouter.ts": [[13, true], [57, false]]
+          }
+        }
+      },
+      "financiero": {
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "archivos": {
+            "src/helpers/archivoHelper.ts": [[2, true], [7, false]]
+          }
+        },
+        "autorizacion-docs": {
+          "variable": "URL_MS_AUTORIZACION_DOCS",
+          "archivos": {
+            "src/helpers/autorizacionDocsHelper.ts": [[1, true], [4, false]]
+          }
+        },
+        "inventario": {
+          "variable": "URL_MS_INVENTARIO",
+          "archivos": {
+            "src/helpers/inventarioHelper.ts": [[1, true], [4, false]]
+          }
+        },
+        "nomina": {
+          "variable": "URL_MS_NOMINA",
+          "archivos": {
+            "src/helpers/nominaHelper.ts": [[1, true], [4, false]]
+          }
+        },
+        "seguridad": {
+          "variable": "URL_MS_SEGURIDAD",
+          "archivos": {
+            "src/helpers/seguridadHelper.ts": [[1, true], [5, false]]
+          }
+        },
+        "ventas": {
+          "variable": "URL_MS_VENTAS",
+          "archivos": {
+            "src/helpers/ventasHelper.ts": [[1, true], [4, false]]
+          }
+        }
+      },
+      "inventario": {
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "archivos": {
+            "src/helpers/archivoHelper.ts": [[3, true], [235, false], [245, false], [259, false], [273, false], [283, false]]
+          }
+        },
+        "financiero": {
+          "variable": "URL_MS_FINANCIERO",
+          "archivos": {
+            "src/helpers/financieroHelper.ts": [[2, true], [45, false], [61, false], [72, false], [89, false], [101, false]]
+          }
+        },
+        "seguridad": {
+          "variable": "URL_MS_SEGURIDAD",
+          "archivos": {
+            "src/helpers/seguridadHelper.ts": [[2, true], [9, false], [18, false], [26, false], [33, false]]
+          }
+        },
+        "ventas": {
+          "variable": "URL_MS_VENTAS",
+          "archivos": {
+            "src/helpers/ventasHelper.ts": [[2, true], [12, false], [21, false], [28, false]]
+          }
+        }
+      },
+      "nomina": {
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "archivos": {
+            "src/helpers/archivoHelper.ts": [[3, true], [234, false], [244, false], [258, false], [272, false], [282, false]]
+          }
+        },
+        "financiero": {
+          "variable": "URL_MS_FINANCIERO",
+          "archivos": {
+            "src/helpers/financieroHelper.ts": [[2, true], [12, false], [25, false]]
+          }
+        },
+        "seguridad": {
+          "variable": "URL_MS_SEGURIDAD",
+          "archivos": {
+            "src/helpers/seguridadHelper.ts": [[2, true], [9, false], [18, false], [26, false], [35, false], [49, false], [57, false], [69, false], [77, false]]
+          }
+        }
+      },
+      "notificacion": {
+        "financiero": {
+          "variable": "URL_MS_FINANCIERO",
+          "archivos": {
+            "src/modules/amortizacion-devengamiento/devengamientoCron.ts": [[8, false], [76, false]]
+          }
+        }
+      },
+      "paciente": {
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "archivos": {
+            "src/helpers/archivoHelper.ts": [[3, true], [144, false], [154, false], [164, false], [178, false], [188, false], [198, false]]
+          }
+        },
+        "seguridad": {
+          "variable": "URL_MS_SEGURIDAD",
+          "archivos": {
+            "src/helpers/seguridadHelper.ts": [
+              [2, true],
+              [9, false],
+              [18, false],
+              [29, false],
+              [39, false],
+              [46, false],
+              [58, false],
+              [66, false],
+              [77, false],
+              [88, false],
+              [95, false]
+            ]
+          }
+        },
+        "ventas": {
+          "variable": "URL_MS_VENTAS",
+          "archivos": {
+            "src/helpers/ventasHelper.ts": [[2, true], [12, false], [26, false]]
+          }
+        }
+      },
+      "seguridad": {
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "archivos": {
+            "src/helpers/archivoHelper.ts": [[2, true], [9, false], [28, false], [47, false], [66, false]]
+          }
+        },
+        "importacion-bd": {
+          "variable": "URL_MS_IMPORTACION_BD",
+          "archivos": {
+            "src/helpers/importacionBdHelper.ts": [[2, true], [10, false]]
+          }
+        },
+        "inventario": {
+          "variable": "URL_MS_INVENTARIO",
+          "archivos": {
+            "src/helpers/inventarioHelper.ts": [[2, true], [19, false], [33, false]]
+          }
+        }
+      },
+      "ventas": {
+        "archivo": {
+          "variable": "URL_MS_ARCHIVO",
+          "archivos": {
+            "src/helpers/archivoHelper.ts": [[3, true], [9, false], [19, false], [33, false], [43, false]]
+          }
+        },
+        "autorizacion-docs": {
+          "variable": "URL_MS_AUTORIZACION_DOCS",
+          "archivos": {
+            "src/helpers/autorizacionDocsHelper.ts": [[3, true], [9, false]]
+          }
+        },
+        "financiero": {
+          "variable": "URL_MS_FINANCIERO",
+          "archivos": {
+            "src/helpers/financieroHelper.ts": [[3, true], [13, false], [22, false], [37, false], [47, false]]
+          }
+        },
+        "inventario": {
+          "variable": "URL_MS_INVENTARIO",
+          "archivos": {
+            "src/helpers/inventarioHelper.ts": [[3, true], [9, false], [23, false]]
+          }
+        },
+        "paciente": {
+          "variable": "URL_MS_PACIENTE",
+          "archivos": {
+            "src/helpers/pacienteHelper.ts": [[3, true], [9, false]]
+          }
+        },
+        "seguridad": {
+          "variable": "URL_MS_SEGURIDAD",
+          "archivos": {
+            "src/helpers/seguridadHelper.ts": [
+              [3, true],
+              [10, false],
+              [19, false],
+              [28, false],
+              [41, false],
+              [50, false],
+              [62, false],
+              [70, false],
+              [81, false],
+              [92, false],
+              [99, false]
+            ]
+          }
+        }
+      }
+    },
+    "gateway": [
+      ["seguridad", 7],
+      ["paciente", 10],
+      ["financiero", 13],
+      ["inventario", 16],
+      ["ventas", 19],
+      ["nomina", 22],
+      ["produccion", 25],
+      ["academico", 28],
+      ["archivo", 31]
+    ],
+    "proxy": {
+      "/api": 29,
+      "/files": 35
+    }
+  },
+  "indice": {
+    "archivo": {
+      "src/routes/reporterouter.ts": "src_routes_reporterouter",
+      "src/routes/index.ts": "src_routes_index"
+    },
+    "financiero": {
+      "src/helpers/archivohelper.ts": "src_helpers_archivohelper",
+      "src/modules/routes.ts": "src_modules_routes",
+      "src/helpers/nominahelper.ts": "src_helpers_nominahelper",
+      "src/helpers/seguridadhelper.ts": "src_helpers_seguridadhelper",
+      "src/helpers/autorizaciondocshelper.ts": "src_helpers_autorizaciondocshelper",
+      "src/helpers/inventariohelper.ts": "src_helpers_inventariohelper",
+      "src/helpers/ventashelper.ts": "src_helpers_ventashelper"
+    },
+    "front": {
+      "proxy.conf.js": "proxy_conf"
+    },
+    "gateway": {
+      "server.js": "server"
+    },
+    "inventario": {
+      "src/helpers/financierohelper.ts": "src_helpers_financierohelper",
+      "src/helpers/archivohelper.ts": "src_helpers_archivohelper",
+      "src/helpers/seguridadhelper.ts": "src_helpers_seguridadhelper",
+      "src/helpers/ventashelper.ts": "src_helpers_ventashelper",
+      "src/modules/routes.ts": "src_modules_routes"
+    },
+    "nomina": {
+      "src/helpers/financierohelper.ts": "src_helpers_financierohelper",
+      "src/modules/routes.ts": "src_modules_routes",
+      "src/helpers/seguridadhelper.ts": "src_helpers_seguridadhelper",
+      "src/helpers/archivohelper.ts": "src_helpers_archivohelper"
+    },
+    "notificacion": {
+      "src/modules/amortizacion-devengamiento/devengamientocron.ts": "src_modules_amortizacion_devengamiento_devengamientocron",
+      "src/modules/routes.ts": "src_modules_routes"
+    },
+    "paciente": {
+      "src/helpers/seguridadhelper.ts": "src_helpers_seguridadhelper",
+      "src/helpers/ventashelper.ts": "src_helpers_ventashelper",
+      "src/modules/routes.ts": "src_modules_routes",
+      "src/helpers/archivohelper.ts": "src_helpers_archivohelper"
+    },
+    "seguridad": {
+      "src/helpers/importacionbdhelper.ts": "src_helpers_importacionbdhelper",
+      "src/helpers/archivohelper.ts": "src_helpers_archivohelper",
+      "src/helpers/inventariohelper.ts": "src_helpers_inventariohelper",
+      "src/modules/routes.ts": "src_modules_routes"
+    },
+    "ventas": {
+      "src/helpers/archivohelper.ts": "src_helpers_archivohelper",
+      "src/helpers/autorizaciondocshelper.ts": "src_helpers_autorizaciondocshelper",
+      "src/helpers/financierohelper.ts": "src_helpers_financierohelper",
+      "src/helpers/inventariohelper.ts": "src_helpers_inventariohelper",
+      "src/helpers/pacientehelper.ts": "src_helpers_pacientehelper",
+      "src/helpers/seguridadhelper.ts": "src_helpers_seguridadhelper",
+      "src/modules/routes.ts": "src_modules_routes"
+    }
+  }
+}

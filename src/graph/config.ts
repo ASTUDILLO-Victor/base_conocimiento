@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as z from 'zod/v4';
 import { PROJECT_CODE } from '../knowledge/ids.ts';
+import { contractRules } from './contracts/rules.ts';
 
 /**
  * What the builder graphs (ADR-025, SC-2026-002): which repositories of each project, on which branch, with
@@ -35,8 +36,8 @@ export const repoGraphConfig = z.strictObject({
   excluir: z.array(excludeLine).max(200).optional(),
 });
 
-/** The contracts between the repositories of a project: their rules arrive with SC-2026-003; until then, only empty. */
-export const contractsConfig = z.strictObject({});
+/** The rules of the contracts between the repositories of a project (SC-2026-003); what is left out takes its default. */
+export const contractsConfig = contractRules;
 
 /** A repository's URL as a key: never a name alone, nor `__proto__`. */
 const repoKey = z.string().trim().min(1).max(500).regex(/[/:]/, 'la URL del repositorio, como la lista la ficha del proyecto');

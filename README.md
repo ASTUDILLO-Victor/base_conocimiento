@@ -511,6 +511,16 @@ API del panel (`/api/admin/graphs/config`, docs/04 §5); cada cambio queda en la
 `configurar_grafos`. Un repositorio que sale de la ficha conserva su configuración y se muestra como
 huérfano.
 
+**Contratos entre repositorios** (SC-2026-003): en un proyecto de varios repositorios, la capa `_contratos`
+une los grafos con las llamadas entre servicios (`HTTP_CALL`, por la variable de la URL de cada servicio en
+`environments/ms-<repo>.env` y su uso en `src/`), las rutas del gateway (`GATEWAY_ROUTE`) y el proxy de
+desarrollo del front (`DEV_PROXY`); un servicio sin grafo en el proyecto queda como `absent::<servicio>`. La
+arma `src/graph/contracts/` como lo hacía `generar_contratos.py` en AmbienteErpIA (las mismas 40 aristas de
+MV3), con reglas que son datos del proyecto (`contratos` en `grafos\config.json`): cada una que falta toma el
+valor de MV3. De los `.env` lee solo los nombres de las variables y su línea, nunca un valor. Un ancla que no
+está en su grafo deja afuera solo sus aristas y queda en `anclas_faltantes`. La corre el constructor
+(SC-2026-004).
+
 **Consultarlos**: los grafos se consultan en un servidor MCP aparte, `kb-grafos`, en `/grafos/mcp` del
 mismo puerto (quien solo usa la base no recibe estas herramientas). Entra con el mismo token o, con
 OAuth, con su propio *Authenticate*:

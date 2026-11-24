@@ -2,11 +2,11 @@
 id: SC-2026-003-contratos-por-reglas
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-23
+actualizada: 2026-11-24
 programa: Etapa 6 replanteada — grafos de código
 paso: R3
 horas: 12
@@ -134,3 +134,13 @@ proxy: { repo: front, archivo: proxy.conf.js, claves: { /api: gateway, /files: a
 - Plan: `~/.claude/plans/mis-jefes-me-pidieron-buzzing-dongarra.md`, Etapa 6 y su replanteo.
 - G1 `c439cb1` (capa `_contratos` en el formato compacto), G2 `678aaa5` (subida), G4a `25f4352` (unión que resuelve
   los extremos), G4c (prueba de carga: 0 contratos sin resolver).
+- Implementación (2026-11-24): `src/graph/contracts/` (`rules.ts`, `build.ts`, `sources.ts`); las reglas son
+  `proyectos.<PRY>.contratos` de SC-2026-002 (`anclas` es `{ <repo>: <archivo> }`; `proxy.claves`, clave → repositorio:
+  el del gateway va a su entrada, otro a su ancla). Fixtures tomados juntos el 2026-11-24: las fuentes, leídas con las
+  funciones de `generar_contratos.py` importado como módulo, y la capa que ese script hizo con ellas contra los nodos
+  `L1` de `merged-graph.json` (idéntica a la del 23/11). Además, `extractSources` sobre los repos reales de
+  AmbienteErpIA da lo mismo que esos lectores (comprobación de una vez, no queda en las pruebas). Criterios 1–3 en
+  verde (graph-contracts 6/6); criterio 4: batería 497/499, las 2 de MySQL caídas por `ETIMEDOUT` en verde solas (18/18);
+  mutaciones 41/41 (`herramientas/mutaciones-sc003.json`). Diferencias deliberadas con el
+  script: `context` y `note` de DEV_PROXY y los textos de `note` (en español, sin la referencia fija a hipocampo); con
+  dos helpers del mismo nombre gana el primero por ruta, no el que lista el disco. Falta el criterio 5 (manual).
