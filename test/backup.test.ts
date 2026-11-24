@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { BackupCipher, ENCRYPTED_SUFFIX } from '../src/backup/cifrado.ts';
 import { BUNDLE_FILE, type BackupManifest, countEntries, createBackup, MANIFEST_FILE } from '../src/backup/respaldo.ts';
+import { restoreBackup } from '../src/backup/restaurar.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 
 const run = promisify(execFile);
@@ -261,6 +262,42 @@ test('con clave, al destino llega cada archivo cifrado y nada en claro; el manif
     await assert.rejects(createBackup({ config: fx.config, destination, passphrase, tmpdir }), /EISDIR|usuarios\.json/);
     assert.deepEqual(await readdir(tmpdir), []);
     assert.deepEqual(await readdir(destination), [path.basename(folder)]);
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('la configuración de los grafos viaja en el respaldo, cifrada, y vuelve al restaurar; los grafos mismos no viajan', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const erp = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
+    await fx.service.configureProjectGraphs(ADMIN, 'ERP', { repos: { [erp]: { activo: true, perfil: 'personalizado', excluir: ['vendor/'] } } });
+    const graphs = path.join(fx.config.configDir, 'grafos');
+    const original = await readFile(path.join(graphs, 'config.json'), 'utf8');
+    // A graph in the store: the builder makes it again, so it stays out of the backup.
+    await mkdir(path.join(graphs, 'ERP', 'muranov2_erp', 'master'), { recursive: true });
+    await writeFile(path.join(graphs, 'ERP', 'muranov2_erp', 'master', 'manifest.json'), '{}', 'utf8');
+
+    const passphrase = 'clave del respaldo de grafos';
+    const tmpdir = path.join(fx.root, 'temporal');
+    const { folder, manifest } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos'), passphrase, tmpdir });
+    assert.deepEqual(
+      manifest.archivos.map((file) => file.ruta).filter((ruta) => ruta.startsWith('config/')),
+      ['config/kb.config.json', 'config/grafos/config.json'],
+    );
+    assert.deepEqual(await readdir(path.join(folder, 'config', 'grafos')), [`config.json${ENCRYPTED_SUFFIX}`], 'cifrada, y sin los grafos');
+
+    const restored = path.join(fx.root, 'copia');
+    const result = await restoreBackup({
+      source: folder,
+      vaultDir: path.join(restored, 'vault'),
+      configDir: path.join(restored, 'config'),
+      passphrase,
+      tmpdir,
+    });
+    assert.ok(result.ok, JSON.stringify(result.comparaciones));
+    assert.deepEqual(await readdir(path.join(restored, 'config', 'grafos')), ['config.json']);
+    assert.equal(await readFile(path.join(restored, 'config', 'grafos', 'config.json'), 'utf8'), original);
   } finally {
     await fx.cleanup();
   }

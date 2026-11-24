@@ -87,7 +87,7 @@ function repoNameOf(repository: string): string {
 }
 
 /** The main branch of the module whose code lives in `repo`, else the project's. */
-function mainBranchOf(ctx: ServiceContext, project: Entry, repo: string): string | undefined {
+export function mainBranchOf(ctx: ServiceContext, project: Entry, repo: string): string | undefined {
   const module = ctx.deps.index
     .list({ project: project.projectCode!, types: ['modulo'], activeOnly: true })
     .find((entry) => typeof entry.frontmatter['repositorio'] === 'string' && repositoryName(entry.frontmatter['repositorio']) === repo);

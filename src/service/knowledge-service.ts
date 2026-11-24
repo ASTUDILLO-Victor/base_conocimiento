@@ -6,6 +6,7 @@ import * as auditTrail from './audit-trail.ts';
 import { createContext, now, type ServiceContext, type ServiceDeps } from './context.ts';
 import * as documents from './documents.ts';
 import * as entries from './entries.ts';
+import * as graphSettings from './graph-config.ts';
 import * as graphQueries from './graph-queries.ts';
 import * as graphs from './graphs.ts';
 import * as health from './health.ts';
@@ -35,6 +36,7 @@ export type {
   UpdateOperation,
   ValidateInput,
 } from './entries.ts';
+export type { BuilderInput, ProjectGraphInput } from './graph-config.ts';
 export type { GraphExplainInput, GraphListInput, GraphPathInput, GraphQueryInput, GraphSummaryInput } from './graph-queries.ts';
 export type { GraphQuery, RemoveGraphInput, UploadGraphInput } from './graphs.ts';
 export type { ProjectInput } from './projects.ts';
@@ -274,6 +276,19 @@ export class KnowledgeService {
 
   graphSummary(actor: Actor, input: graphQueries.GraphSummaryInput) {
     return graphQueries.graphSummary(this.ctx, actor, input);
+  }
+
+  /** What the builder graphs (SC-2026-002): a reviewer or more reads it, the administrator writes it. */
+  graphConfig(actor: Actor) {
+    return graphSettings.graphConfig(this.ctx, actor);
+  }
+
+  configureProjectGraphs(actor: Actor, project: string, input: graphSettings.ProjectGraphInput) {
+    return graphSettings.configureProjectGraphs(this.ctx, actor, project, input);
+  }
+
+  configureGraphBuilder(actor: Actor, input: graphSettings.BuilderInput) {
+    return graphSettings.configureGraphBuilder(this.ctx, actor, input);
   }
 
   /** Reads the graphs' manifests again, so the health probe sees one saved by another process (the CLI, the builder). */

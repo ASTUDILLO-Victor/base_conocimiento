@@ -1,0 +1,9 @@
+# Perfil: gateway / servicio config-driven muy chico
+# El constructor lo escribe como <espejo>/.graphifyignore (SC-2026-004); copia de AmbienteErpIA/guarda/perfiles
+
+# --- Solo interesa config/ (rutas del gateway) y server.js ---
+.engram/
+.git/
+graphify-out/
+node_modules/
+package-lock.json

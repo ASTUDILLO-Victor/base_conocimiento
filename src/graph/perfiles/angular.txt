@@ -1,0 +1,33 @@
+# Perfil: front Angular sobre plantilla de terceros
+# El constructor lo escribe como <espejo>/.graphifyignore (SC-2026-004); copia de AmbienteErpIA/guarda/perfiles
+
+# --- Raiz: solo interesa src/ ---
+.angular/
+.claude/
+.engram/
+.git/
+.vscode/
+graphify-out/
+node_modules/
+dist/
+coverage/
+config/
+docs/
+scripts/
+package-lock.json
+CLAUDE.md
+CREDITS
+LICENSE.md
+README.md
+RESUMEN_EJECUTIVO_IMPRESION.md
+angular.json
+tailwind.config.js
+transloco.config.js
+karma.conf.js
+vitest.config.ts
+eslint.config.js
+
+# --- src/: fuera assets y la plantilla de terceros ---
+src/assets/
+src/styles/
+src/@fuse/

@@ -18,6 +18,8 @@ import {
   documentsQuery,
   documentVersionQuery,
   entriesQuery,
+  graphBuilderBody,
+  graphProjectBody,
   historyQuery,
   moduleBody,
   newUserBody,
@@ -260,6 +262,20 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
         ...(body.descripcion ? { secciones: { Descripción: body.descripcion } } : {}),
       });
     }, 201),
+  );
+
+  // ---------------------------------------------------------------- what the graph builder graphs (SC-2026-002)
+  router.get(
+    '/graphs/config',
+    route((_req, actor) => service.graphConfig(actor)),
+  );
+  router.put(
+    '/graphs/config/proyectos/:codigo',
+    route((req, actor) => service.configureProjectGraphs(actor, String(req.params['codigo']), graphProjectBody.parse(req.body))),
+  );
+  router.put(
+    '/graphs/config/constructor',
+    route((req, actor) => service.configureGraphBuilder(actor, graphBuilderBody.parse(req.body))),
   );
 
   // ---------------------------------------------------------------- documents: the file travels as the raw body

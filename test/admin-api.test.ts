@@ -450,3 +450,44 @@ test('POST /entries acepta el estado de un cambio o una decisión, y lo rechaza 
   });
   assert.equal(knowledge.status, 400, JSON.stringify(knowledge.body));
 });
+
+test('la configuración de los grafos: el revisor la lee y recibe 403 al escribirla, el administrador la escribe, y un cuerpo inválido es 400 campo por campo', async () => {
+  const token = await users.create({
+    user: 'revisor-grafos',
+    name: 'Revisor de Grafos',
+    email: 'revisor-grafos@test.local',
+    role: 'revisor',
+    projects: ['*'],
+    validDays: 30,
+  });
+  const erp = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
+  const read = await call('GET', '/api/admin/graphs/config', { token });
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  assert.deepEqual(read.body.data.proyectos.ERP.repos, [
+    { repositorio: erp, configurado: false, activo: false, rama_efectiva: null, perfil_sugerido: 'personalizado' },
+  ]);
+
+  const body = { repos: { [erp]: { activo: true, perfil: 'personalizado', excluir: ['vendor/'] } } };
+  assert.equal((await call('PUT', '/api/admin/graphs/config/proyectos/ERP', { token, json: body })).status, 403);
+  assert.equal((await call('PUT', '/api/admin/graphs/config/constructor', { token, json: { paralelo: 2 } })).status, 403);
+
+  const saved = await call('PUT', '/api/admin/graphs/config/proyectos/ERP', { json: body });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual(saved.body.data, { proyecto: 'ERP', ...body });
+  const builder = await call('PUT', '/api/admin/graphs/config/constructor', { json: { paralelo: 2 } });
+  assert.deepEqual([builder.status, builder.body.data.paralelo, builder.body.data.intervaloMinutos], [200, 2, 5]);
+  assert.equal((await call('GET', '/api/admin/graphs/config', { token })).body.data.proyectos.ERP.repos[0].configurado, true);
+
+  const invalid = await call('PUT', '/api/admin/graphs/config/proyectos/ERP', { json: { repos: { [erp]: { activo: 'sí', perfil: 'php' } } } });
+  assert.deepEqual([invalid.status, invalid.body.error.code], [400, 'INVALID_ARGUMENT']);
+  assert.deepEqual(
+    invalid.body.error.details.problemas.map((problem: { campo: string }) => problem.campo),
+    [`repos.${erp}.activo`, `repos.${erp}.perfil`],
+  );
+  assert.equal((await call('PUT', '/api/admin/graphs/config/constructor', { json: { siempre: true } })).status, 400, 'una clave desconocida');
+  const foreign = await call('PUT', '/api/admin/graphs/config/proyectos/ERP', {
+    json: { repos: { 'https://gitlab.viamatica.com/murano1/otro/repo.git': { activo: true, perfil: 'node-ts' } } },
+  });
+  assert.deepEqual([foreign.status, foreign.body.error.code], [404, 'NOT_FOUND']);
+  assert.equal((await call('PUT', '/api/admin/graphs/config/proyectos/NOEXISTE', { json: { repos: {} } })).status, 404);
+});

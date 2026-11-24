@@ -3,11 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { AuditLog } from '../access/audit.ts';
 import { KEY_FILE } from '../access/crypto-box.ts';
+import { GRAPHS_DIR } from '../graph/store.ts';
 import { LocalGit } from '../vault/git.ts';
 import { VaultRepository } from '../vault/repository.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
 import { BackupCipher, CipherError, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE } from './cifrado.ts';
-import { BUNDLE_FILE, type BackupManifest, countEntries, MANIFEST_FILE, USERS_IN_BACKUP } from './respaldo.ts';
+import { BUNDLE_FILE, type BackupManifest, countEntries, GRAPH_CONFIG_IN_CONFIG, MANIFEST_FILE, USERS_IN_BACKUP } from './respaldo.ts';
 
 /** Where the users of the backup wait when the restored configuration keeps them in the database. */
 export const USERS_SET_ASIDE = 'usuarios.json.respaldo';
@@ -143,6 +144,11 @@ async function restoreConfig(clear: string | undefined, manifest: BackupManifest
   if (clear !== undefined && files.includes(`config/${KEY_FILE}`)) {
     await copyFile(path.join(clear, 'config', KEY_FILE), path.join(config, KEY_FILE));
     await chmod(path.join(config, KEY_FILE), 0o600);
+  }
+  // What the graph builder graphs; the graphs come back when it builds them again.
+  if (clear !== undefined && files.includes(`config/${GRAPH_CONFIG_IN_CONFIG}`)) {
+    await mkdir(path.join(config, GRAPHS_DIR), { recursive: true });
+    await copyFile(path.join(clear, 'config', GRAPH_CONFIG_IN_CONFIG), path.join(config, GRAPH_CONFIG_IN_CONFIG));
   }
   await mkdir(path.join(config, 'auditoria'));
   for (const ruta of files.filter((file) => file.startsWith('auditoria/'))) await copyFile(path.join(clear!, ruta), path.join(config, ruta));

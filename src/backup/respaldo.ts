@@ -5,6 +5,8 @@ import { AuditLog } from '../access/audit.ts';
 import { KEY_FILE } from '../access/crypto-box.ts';
 import { exportUsers } from '../access/open-users.ts';
 import type { KbConfig } from '../config.ts';
+import { GRAPH_CONFIG_FILE } from '../graph/config.ts';
+import { GRAPHS_DIR } from '../graph/store.ts';
 import { ID_PREFIX } from '../knowledge/types.ts';
 import { LocalGit } from '../vault/git.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
@@ -12,12 +14,14 @@ import { BackupCipher, ENCRYPTED_SUFFIX } from './cifrado.ts';
 
 export const BUNDLE_FILE = 'vault.bundle';
 export const MANIFEST_FILE = 'manifiesto.json';
+/** What the graph builder graphs (SC-2026-002); the graphs themselves do not travel: the builder makes them again. */
+export const GRAPH_CONFIG_IN_CONFIG = `${GRAPHS_DIR}/${GRAPH_CONFIG_FILE}`;
 /**
  * The files of the configuration folder a backup carries. `tls/` stays on the server: the private key
  * never leaves it. `clave.key` does travel: without it, the second factors kept in the accounts
  * database cannot be used on the restored server (ADR-023), which is why backups are encrypted.
  */
-export const CONFIG_FILES = ['kb.config.json', 'usuarios.json', KEY_FILE];
+export const CONFIG_FILES = ['kb.config.json', 'usuarios.json', KEY_FILE, GRAPH_CONFIG_IN_CONFIG];
 /** The users inside a backup: `usuarios.json`, or the export of the accounts database in the same form. */
 export const USERS_IN_BACKUP = 'config/usuarios.json';
 const FOLDER_PREFIX = 'kb-respaldo-';
@@ -179,6 +183,7 @@ export async function createBackup({
     for (const name of CONFIG_FILES) {
       const source = path.join(config.configDir, name);
       if (!(await exists(source))) continue;
+      await mkdir(path.dirname(path.join(staging, 'config', name)), { recursive: true });
       await copyFile(source, path.join(staging, 'config', name));
       copied.push(`config/${name}`);
     }

@@ -18,6 +18,7 @@ import type { AccountPort, AuditPort, GitPort, IndexPort, OAuthPort, UserPort, V
 import { RejectedTokens } from './rejected-tokens.ts';
 import { currentRequestId } from './request-context.ts';
 import { UploadTickets } from './upload-tickets.ts';
+import { GRAPH_CONFIG_FILE, GraphConfigFile } from '../graph/config.ts';
 import { GRAPHS_DIR, GraphStore } from '../graph/store.ts';
 
 export interface ServiceDeps {
@@ -101,10 +102,13 @@ export interface ServiceContext {
   readonly uploads: UploadTickets;
   /** The code graphs of the projects (ADR-025), outside the vault. */
   readonly graphs: GraphStore;
+  /** What the builder graphs, next to the graphs (SC-2026-002). */
+  readonly graphConfig: GraphConfigFile;
   readonly state: ServiceState;
 }
 
 export function createContext(deps: ServiceDeps): ServiceContext {
+  const graphs = deps.graphs ?? new GraphStore(path.join(deps.config.configDir, GRAPHS_DIR), deps.config.graphs);
   return {
     deps,
     mutex: new Mutex(),
@@ -112,7 +116,8 @@ export function createContext(deps: ServiceDeps): ServiceContext {
     rejected: new RejectedTokens(),
     passwords: deps.passwords ?? new PasswordHasher(),
     uploads: new UploadTickets(),
-    graphs: deps.graphs ?? new GraphStore(path.join(deps.config.configDir, GRAPHS_DIR), deps.config.graphs),
+    graphs,
+    graphConfig: new GraphConfigFile(path.join(graphs.root, GRAPH_CONFIG_FILE)),
     state: { head: '', problems: [] },
   };
 }

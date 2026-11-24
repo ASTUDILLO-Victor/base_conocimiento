@@ -498,7 +498,18 @@ Hay tres formas de subirlo:
   secreto se guarda sin ese texto, y el resultado lo dice.
 - Tamaño máximo `graphs.maxGraphBytes` (200 MB); el proceso que lo compacta usa hasta
   `graphs.prepareMemoryMb` (4096 MB). Un grafo de 180 MB se compacta en unos segundos a 30 MB.
-- El respaldo no lleva los grafos: se vuelven a construir desde GitLab.
+- El respaldo no lleva los grafos: se vuelven a construir desde GitLab. Sí lleva qué se grafica
+  (`grafos\config.json`).
+
+**Qué se grafica** (SC-2026-002): `<configuración>\grafos\config.json` dice, por proyecto, qué
+repositorios de la ficha grafica el constructor, en qué rama (por omisión, la `rama_principal` del módulo o
+del proyecto), con qué perfil de exclusiones (`node-ts`, `node-ts-vendor`, `angular`, `gateway`, o
+`personalizado`, que usa solo las exclusiones propias de `excluir`) y cada cuánto mira GitLab
+(`constructor`). Un repositorio de la ficha sin configurar queda inactivo hasta que el administrador lo
+active, con el perfil que sugiere su nombre. La lee un revisor o más y la escribe el administrador, por la
+API del panel (`/api/admin/graphs/config`, docs/04 §5); cada cambio queda en la auditoría como
+`configurar_grafos`. Un repositorio que sale de la ficha conserva su configuración y se muestra como
+huérfano.
 
 **Consultarlos**: los grafos se consultan en un servidor MCP aparte, `kb-grafos`, en `/grafos/mcp` del
 mismo puerto (quien solo usa la base no recibe estas herramientas). Entra con el mismo token o, con

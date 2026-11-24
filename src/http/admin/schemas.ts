@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { ROLES } from '../../access/roles.ts';
 import { MAX_TOKEN_DAYS } from '../../access/users.ts';
+import { builderConfig, projectGraphConfig } from '../../graph/config.ts';
 import { ENTRY_TYPES } from '../../knowledge/types.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { MAX_REPOSITORIES } from '../../service/projects.ts';
@@ -184,3 +185,9 @@ export const auditQuery = auditSelection.extend({ limit: limit(200, 50), cursor 
 
 /** The whole selection, without pages: what `GET /audit/export` hands over as JSONL. */
 export const auditExportQuery = auditSelection;
+
+/** The configuration of a project's code graphs, whole (SC-2026-002). */
+export const graphProjectBody = projectGraphConfig;
+
+/** The values of the graph builder to change; the rest stay. */
+export const graphBuilderBody = builderConfig.partial();

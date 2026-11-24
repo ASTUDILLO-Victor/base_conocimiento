@@ -1,0 +1,31 @@
+# Perfil: microservicio Node/TS con vendor propio (variante de node-ts)
+# El constructor lo escribe como <espejo>/.graphifyignore (SC-2026-004); copia de AmbienteErpIA/guarda/perfiles
+
+# --- Raiz: solo interesa src/ ---
+.claude/
+.engram/
+.git/
+.obsidian/
+graphify-out/
+node_modules/
+dist/
+build/
+coverage/
+__mocks__/
+package-lock.json
+REFACTOR_PLAN.md
+CLAUDE.md
+Readme.md
+Dockerfile
+Dockerfile.dev
+docker-compose.dev.yml
+jest.config.js
+jest.setup.js
+nodemon.json
+tsconfig.json
+.npmrc.docker
+
+# --- Ajuste 'archivo' (Fase 0): lib/ = JasperReports (terceros, 1033 arch.),
+#     public/ = data/uploads (runtime/estaticos). src/ es la fuente propia. ---
+lib/
+public/

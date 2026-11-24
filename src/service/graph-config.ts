@@ -1,0 +1,144 @@
+import { canAccessProject, type Actor } from '../access/roles.ts';
+import {
+  type BuilderConfig,
+  type ContractsConfig,
+  type GraphConfig,
+  PROFILES,
+  type ProjectGraphConfig,
+  type RepoGraphConfig,
+  suggestProfile,
+} from '../graph/config.ts';
+import { OVERLAY_REPO } from '../graph/manifest.ts';
+import type { Entry } from '../knowledge/types.ts';
+import { projectOrThrow, requireRole, type ServiceContext } from './context.ts';
+import { KbError } from './errors.ts';
+import { mainBranchOf } from './graph-queries.ts';
+import { checkBranch, repoKeyOf } from './graphs.ts';
+import { normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
+import { repositoriesOf } from './summaries.ts';
+import { trackOperation } from './tracking.ts';
+
+/**
+ * What the builder graphs (SC-2026-002), read by a reviewer or more and written by the administrator only:
+ * a wrong branch or profile would mislead every agent that reads the graph. Only a repository on the
+ * project's card can be configured; one taken off the card keeps its configuration, shown as orphaned.
+ */
+
+export interface ProjectGraphInput {
+  /** By the repository's URL, as the project's card lists it. */
+  repos: Record<string, RepoGraphConfig>;
+  contratos?: ContractsConfig;
+}
+
+export type BuilderInput = Partial<BuilderConfig>;
+
+/** A repository of the card as the configuration sees it: configured, or inactive with the profile it most likely needs. */
+function repoView(ctx: ServiceContext, project: Entry, url: string, settings: RepoGraphConfig | undefined) {
+  const name = repositoryName(url);
+  const branch = settings?.rama ?? mainBranchOf(ctx, project, name) ?? null;
+  if (settings) return { repositorio: shownRepoUrl(url), configurado: true, ...settings, rama_efectiva: branch };
+  const technologies = Array.isArray(project.frontmatter['tecnologias']) ? project.frontmatter['tecnologias'].map(String) : [];
+  return { repositorio: shownRepoUrl(url), configurado: false, activo: false, rama_efectiva: branch, perfil_sugerido: suggestProfile(name, technologies) };
+}
+
+/** The repositories configured for a project, by the normalized form of their URL. */
+function configuredOf(config: GraphConfig, code: string): Map<string, [string, RepoGraphConfig]> {
+  return new Map(Object.entries(config.proyectos[code]?.repos ?? {}).map(([url, settings]) => [normalizeRepoUrl(url), [url, settings]]));
+}
+
+/**
+ * The configuration as the panel shows it: for every project the actor sees, each repository of its card
+ * with its effective branch (configured or not), and the configured repositories no card lists any more.
+ */
+export function graphConfig(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'ver_config_grafos', 'read', async () => {
+    requireRole(actor, 'revisor');
+    const config = await ctx.graphConfig.read();
+    const cards = new Map(ctx.deps.index.list({ types: ['proyecto'] }).map((project) => [project.projectCode!, project]));
+    const codes = [...new Set([...cards.keys(), ...Object.keys(config.proyectos)])].filter((code) => canAccessProject(actor, code)).sort();
+    const proyectos: Record<string, unknown> = {};
+    const huerfanos: Array<Record<string, unknown>> = [];
+    for (const code of codes) {
+      const project = cards.get(code);
+      const configured = configuredOf(config, code);
+      const card = project ? repositoriesOf(project) : [];
+      for (const [normalized, [url, settings]] of configured) {
+        if (!card.some((repo) => normalizeRepoUrl(repo) === normalized)) huerfanos.push({ proyecto: code, repositorio: url, ...settings });
+      }
+      if (!project || (!card.length && !configured.size)) continue;
+      const contracts = config.proyectos[code]?.contratos;
+      proyectos[code] = {
+        repos: card.map((url) => repoView(ctx, project, url, configured.get(normalizeRepoUrl(url))?.[1])),
+        ...(contracts ? { contratos: contracts } : {}),
+      };
+    }
+    return { value: { version: config.version, constructor: config.constructor, perfiles: PROFILES, proyectos, huerfanos } };
+  });
+}
+
+/** What changed between two configurations of a project's repositories: the audit line counts it. */
+function changesOf(before: Record<string, RepoGraphConfig>, after: Record<string, RepoGraphConfig>): Record<string, number> {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  const counts = {
+    repos: Object.keys(after).length,
+    activos: Object.values(after).filter((repo) => repo.activo).length,
+    agregados: 0,
+    quitados: 0,
+    cambiados: 0,
+  };
+  for (const key of keys) {
+    if (!(key in before)) counts.agregados++;
+    else if (!(key in after)) counts.quitados++;
+    else if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) counts.cambiados++;
+  }
+  return counts;
+}
+
+/**
+ * Replaces the configuration of a project's repositories. Each one must be on the card, under a name no
+ * other repository of the card shares (their graphs would overwrite each other); it is kept under the
+ * URL as the card writes it. Without repositories nor contracts, the project leaves the configuration.
+ */
+export function configureProjectGraphs(ctx: ServiceContext, actor: Actor, code: string, input: ProjectGraphInput) {
+  return trackOperation(ctx, actor, 'configurar_grafos', 'write', async () => {
+    requireRole(actor, 'admin');
+    const project = projectOrThrow(ctx, actor, code);
+    const projectCode = project.projectCode!;
+    const repos: Record<string, RepoGraphConfig> = {};
+    for (const [url, settings] of Object.entries(input.repos)) {
+      const wanted = url.trim();
+      if (wanted === OVERLAY_REPO)
+        throw new KbError('INVALID_ARGUMENT', 'Los contratos entre repositorios se configuran en «contratos», no como un repositorio');
+      repoKeyOf(ctx, actor, project, wanted);
+      const onCard = repositoriesOf(project).find((repo) => normalizeRepoUrl(repo) === normalizeRepoUrl(wanted))!;
+      const key = shownRepoUrl(onCard);
+      if (key in repos) throw new KbError('INVALID_ARGUMENT', `El repositorio ${key} aparece dos veces`);
+      if (settings.rama !== undefined) checkBranch(settings.rama);
+      repos[key] = settings;
+    }
+    const entry: ProjectGraphConfig = { repos, ...(input.contratos ? { contratos: input.contratos } : {}) };
+    const counts = await ctx.graphConfig.update((current) => {
+      const proyectos = { ...current.proyectos };
+      const result = changesOf(proyectos[projectCode]?.repos ?? {}, repos);
+      if (Object.keys(repos).length || input.contratos) proyectos[projectCode] = entry;
+      else delete proyectos[projectCode];
+      return { next: { ...current, proyectos }, result };
+    });
+    return { value: { proyecto: projectCode, ...entry }, ids: [project.id], counts };
+  });
+}
+
+/** Changes the values of the builder that are given; the rest stay. */
+export function configureGraphBuilder(ctx: ServiceContext, actor: Actor, input: BuilderInput) {
+  return trackOperation(ctx, actor, 'configurar_grafos', 'write', async () => {
+    requireRole(actor, 'admin');
+    const given = Object.entries(input).filter(([, value]) => value !== undefined);
+    if (!given.length) throw new KbError('INVALID_ARGUMENT', 'Indique al menos un valor del constructor');
+    const { builder, changed } = await ctx.graphConfig.update((current) => {
+      const builder = { ...current.constructor, ...Object.fromEntries(given) } as BuilderConfig;
+      const changed = given.filter(([key, value]) => current.constructor[key as keyof BuilderConfig] !== value).length;
+      return { next: { ...current, constructor: builder }, result: { builder, changed } };
+    });
+    return { value: builder, counts: { cambiados: changed } };
+  });
+}

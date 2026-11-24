@@ -2,11 +2,11 @@
 id: SC-2026-002-config-grafos-administrable
 tipo: cambio
 clase: funcion
-estado: lista
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-23
+actualizada: 2026-11-24
 programa: Etapa 6 replanteada — grafos de código
 paso: R2
 horas: 8
@@ -128,3 +128,14 @@ que no existe.
 - `base_conocimiento/analisis-grafos.md` §4.3, §6 y §9 (decisiones 2, 7, 8).
 - Plan `~/.claude/plans/mis-jefes-me-pidieron-buzzing-dongarra.md`, Etapa 6 (replanteo del 2026-11-19).
 - Base reutilizada: `c439cb1` (G1, almacén), `678aaa5` (G2, subida), `ff36a23` (G4b, configuración `graphs`).
+- Implementación (2026-11-24): `src/graph/config.ts` (esquema, archivo, perfiles, sugerencia),
+  `src/service/graph-config.ts`, rutas en `src/http/admin/router.ts`, respaldo y restauración. Dos precisiones
+  al implementar: (1) `perfil_sugerido` sale del **nombre** del repositorio, con la misma regla de
+  `cablear-repos.mjs` (`gateway`, `front` → `angular`, `archivo` → `node-ts-vendor`; además `environments` y los
+  proyectos PHP → `personalizado`), porque el servidor no ve el código hasta que el constructor lo espeja
+  (SC-2026-004 puede afinarlo con el contenido); (2) `contratos` acepta solo `{}` hasta que SC-2026-003 defina
+  su esquema: nada sin validar entra al archivo.
+- Verificación (2026-11-24): criterios 1–3 en verde (graph-config 9/9, backup 8/8, admin-api 14/14); criterio 4:
+  batería completa 492/494, con las 2 caídas de MySQL por la red (la CLI de open-users a los 300 s y el cierre de
+  la conexión del candado en restaurar) en verde al repetirlas solas (14/14); mutaciones 30/30
+  (`herramientas/mutaciones-sc002.json`).

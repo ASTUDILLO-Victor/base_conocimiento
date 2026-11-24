@@ -81,7 +81,7 @@ function requireUploader(actor: Actor): void {
  * The name the graph of `repository` is kept under: the repository must be on the project's card, and no
  * other repository of the card may end in the same name.
  */
-function repoKeyOf(ctx: ServiceContext, actor: Actor, project: Entry, repository: string): string {
+export function repoKeyOf(ctx: ServiceContext, actor: Actor, project: Entry, repository: string): string {
   if (repository === OVERLAY_REPO) return OVERLAY_REPO;
   assertRepositoryOf(ctx, actor, project, repository);
   const name = repositoryName(repository);
@@ -96,7 +96,7 @@ function repoKeyOf(ctx: ServiceContext, actor: Actor, project: Entry, repository
   return name;
 }
 
-function checkBranch(branch: string): void {
+export function checkBranch(branch: string): void {
   if (!BRANCH.test(branch)) throw new KbError('INVALID_ARGUMENT', `Rama inválida: ${branch}`);
 }
 
