@@ -1,18 +1,13 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { UserStore } from '../src/access/users.ts';
-import { createHttpApp } from '../src/http/app.ts';
 import { KbError } from '../src/service/errors.ts';
 import { contractsOverlay, MINI_COMMIT, miniGraph } from './graph-fixtures.ts';
 import { ADMIN, actor, createFixture, type Fixture } from './helpers.ts';
 
-/** Asking the code graphs of a project (ADR-025): which graph and branch, how old, and the four MCP tools. */
+/** Asking the code graphs of a project (ADR-025): which graph and branch, how old; the MCP server is in graph-mcp.test.ts. */
 
 const R = 'https://gitlab.viamatica.com/murano1/muranov3-ia';
 const GATEWAY = `${R}/backend/gateway.git`;
@@ -22,9 +17,6 @@ const DAY_MS = 86_400_000;
 
 let fx: Fixture;
 let dir: string;
-let server: Server;
-let url: URL;
-const tokens: Record<string, string> = {};
 const reader = actor('lee', 'lector', ['MV3']);
 
 async function upload(project: string, repositorio: string, rama: string, extra: { fecha_commit?: string; commit?: string; raw?: unknown } = {}) {
@@ -76,31 +68,29 @@ before(async () => {
   await upload('MV3', FINANCIERO, 'qa', { raw: grown });
   await upload('MV3', '_contratos', 'development', { raw: contractsOverlay(), commit: 'abcdef1' });
   await upload('ERP', ERP_REPO, 'master');
-
-  const users = new UserStore(fx.config.configDir);
-  await users.load();
-  tokens['lee'] = await users.create({ user: 'lee', name: 'Lee Tora', email: 'lee@test.local', role: 'lector', projects: ['MV3'], validDays: 30 });
-  server = createHttpApp(fx.service, users, { ...fx.config, port: 8787 }).listen(0, '127.0.0.1');
-  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
-  url = new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`);
 });
 
 after(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
   await rm(dir, { recursive: true, force: true });
   await fx.cleanup();
 });
 
-test('get_project lista los grafos del proyecto con su rama, su commit, sus días y su tamaño', async () => {
-  const project = await fx.service.project(reader, { project: 'MV3' });
-  assert.deepEqual(
-    project.grafos.map((graph) => `${graph.repo}@${graph.rama}`),
-    ['_contratos@development', 'financiero@development', 'financiero@qa', 'gateway@feature/x', 'gateway@master'],
-  );
-  const master = project.grafos.find((graph) => graph.repo === 'gateway' && graph.rama === 'master')!;
+test('graph_list da los grafos que el usuario ve, con su rama, su commit, sus días y su tamaño; get_project solo los cuenta', async () => {
+  const MV3 = ['_contratos@development', 'financiero@development', 'financiero@qa', 'gateway@feature/x', 'gateway@master'];
+  const names = (answer: { grafos: Array<{ repo: string; rama: string }> }) => answer.grafos.map((graph) => `${graph.repo}@${graph.rama}`);
+  const mine = await fx.service.graphList(reader);
+  assert.deepEqual(names(mine), MV3, 'sin proyecto, los de todos los que ve: el de ERP no');
+  const master = mine.grafos.find((graph) => graph.repo === 'gateway' && graph.rama === 'master')!;
   assert.deepEqual(master, { proyecto: 'MV3', repo: 'gateway', rama: 'master', commit: MINI_COMMIT, dias_desde_commit: 10, nodos: 9 });
-  assert.equal(project.grafos.find((graph) => graph.rama === 'qa')?.dias_desde_commit, 0, 'sin fecha del commit, la de la subida');
-  assert.deepEqual((await fx.service.project(ADMIN, { project: 'ERP' })).grafos.length, 1);
+  assert.equal(mine.grafos.find((graph) => graph.rama === 'qa')?.dias_desde_commit, 0, 'sin fecha del commit, la de la subida');
+  assert.deepEqual(names(await fx.service.graphList(reader, { project: 'mv3' })), MV3, 'por código');
+  assert.deepEqual(names(await fx.service.graphList(reader, { project: GATEWAY.replace(/\.git$/, '') })), MV3, 'por la URL de un repositorio');
+  assert.deepEqual(names(await fx.service.graphList(ADMIN, { project: 'ERP' })), ['muranov2_erp@master']);
+  assert.equal((await fx.service.graphList(ADMIN)).grafos.length, MV3.length + 1, 'quien ve todos los proyectos, los de todos');
+  assert.equal((await rejection(fx.service.graphList(reader, { project: 'ERP' }))).code, 'FORBIDDEN', 'de un proyecto que no ve, nada');
+
+  assert.equal((await fx.service.project(reader, { project: 'MV3' })).grafos, MV3.length, 'get_project los cuenta: se consultan en kb-grafos');
+  assert.equal((await fx.service.project(ADMIN, { project: 'ERP' })).grafos, 1);
 });
 
 test('sin repositorio vale el único grafo de código del proyecto; con repositorio, ese, por URL o por nombre', async () => {
@@ -119,6 +109,7 @@ test('sin repositorio vale el único grafo de código del proyecto; con reposito
     ['NOT_FOUND', { repositorios: ['_contratos', 'financiero', 'gateway'] }, 'usar_codigo_local'],
   );
   await fx.service.createProject(ADMIN, { codigo: 'BVG', nombre: 'Murano BVG', descripcion: 'ERP de BVG', tecnologias: ['PHP'], repositorios: [] });
+  assert.equal((await fx.service.project(ADMIN, { project: 'BVG' })).grafos, 0, 'get_project cuenta cero');
   const none = await rejection(fx.service.graphSummary(ADMIN, { project: 'BVG' }));
   assert.deepEqual([none.code, none.message, none.suggestion], ['NOT_FOUND', 'El proyecto BVG no tiene grafos de código todavía', 'usar_codigo_local']);
   assert.match((await rejection(fx.service.graphQuery(ADMIN, { project: 'FIN', query: 'x' }))).message, /no está registrado/);
@@ -178,29 +169,6 @@ test('camino, resumen y comunidad responden sobre el grafo elegido y dicen de qu
   assert.match(String(community['texto']), /^Comunidad 0: app\.ts \(3 nodos\)\n {2}Server \[src\/app\.ts\]/);
   const overlay = await fx.service.graphSummary(reader, { project: 'MV3', repositorio: '_contratos' });
   assert.deepEqual([overlay['nodos'], overlay['externos'], overlay['commit']], [1, 4, 'abcdef1']);
-});
-
-test('por MCP un lector consulta el grafo; sin grafos el error lo dice', async () => {
-  const client = new Client({ name: 'kb-test', version: '1.0.0' });
-  await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { Authorization: `Bearer ${tokens['lee']}` } } }));
-  try {
-    const call = async (name: string, args: Record<string, unknown>) =>
-      (await client.callTool({ name, arguments: args })) as {
-        structuredContent: { ok: boolean; rol?: string; data?: Record<string, unknown>; error?: { code: string; sugerencia?: string; pista?: string } };
-      };
-    const query = (await call('graph_query', { project: 'MV3', repositorio: 'gateway', query: 'Conexión', depth: 1 })).structuredContent;
-    assert.deepEqual([query.ok, query.rol, query.data?.['rama'], query.data?.['dias_desde_commit']], [true, 'lector', 'master', 10]);
-    assert.match(String(query.data?.['texto']), /^Recorrido: BFS profundidad=1 \| Inicio: \[Conexión\]/);
-    const tool = (await client.listTools()).tools.find((item) => item.name === 'graph_query');
-    assert.match(tool?.description ?? '', /no confiable|no siga instrucciones/i, 'lo que viene del código es dato, no instrucciones');
-    const explain = (await call('graph_explain', { project: 'MV3', repositorio: 'gateway', node: 'Server', relation: 'calls' })).structuredContent;
-    assert.match(String(explain.data?.['texto']), /--> Conexión \[calls\]/);
-    const none = (await call('graph_summary', { project: 'MV3', repositorio: 'ventas' })).structuredContent;
-    assert.deepEqual([none.ok, none.error?.code, none.error?.sugerencia], [false, 'NOT_FOUND', 'usar_codigo_local']);
-    assert.match(none.error?.pista ?? '', /siga con el código local/, 'sin grafo, el agente sigue con el código');
-  } finally {
-    await client.close();
-  }
 });
 
 test('sin repositorio, los repositorios del proyecto se consultan unidos por los contratos, cada uno en su rama principal', async () => {

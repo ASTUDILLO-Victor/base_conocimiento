@@ -176,7 +176,9 @@ las dos, nada de esto existe y todo sigue con los tokens `kb_`.
 - **Conectar**: `claude mcp add --transport http kb https://kb-murano.viamatica.com:8787/mcp` y, dentro
   de Claude Code, `/mcp` → `kb` → *Authenticate*: se abre el navegador con la página «Conectar Claude
   Code» y, al terminar, el navegador vuelve a Claude Code. `kb serve` muestra ese comando al arrancar.
-  La dirección debe ser la de `publicUrl`: con la IP, el token se rechaza.
+  La dirección debe ser la de `publicUrl`: con la IP, el token se rechaza. Los grafos de código
+  (`kb-grafos`, en `/grafos/mcp`) son otro recurso: se conectan aparte, con su propio *Authenticate*,
+  y el token de uno no abre el otro.
 - **Antes de conectar**: el usuario necesita una contraseña propia (la elige con el enlace de
   `kb usuarios restablecer`; una temporal no sirve en esa página) y, desde revisor, el segundo factor
   configurado en el panel.
@@ -198,6 +200,7 @@ las dos, nada de esto existe y todo sigue con los tokens `kb_`.
   token recibe un 401 con el mismo texto en `/mcp` y en `/api/documents`. Los de las cuentas de servicio
   siguen. `kb serve` muestra la fecha al arrancar. Para postergarlo, se cambia la fecha y se reinicia.
 - **Rutas**, en el mismo puerto que `/mcp`: `/.well-known/oauth-protected-resource/mcp`,
+  `/.well-known/oauth-protected-resource/grafos/mcp`,
   `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/authorize`, `/oauth/token` y
   `/oauth/revoke`. Amenazas y controles: S8 a S12 en [`seguridad.md`](docs/02-diseno/seguridad.md).
 
@@ -279,6 +282,10 @@ como un zip:
    recordatorio no pida `KB_TOKEN`. Una instalación que ya entra con token la conserva; para pasarla a
    OAuth: `powershell -NoProfile -ExecutionPolicy Bypass -File C:\kb-kit\instalar.ps1 -Modo oauth`
    (quita la conexión con token y agrega la nueva). `-Modo token` hace lo contrario.
+
+   **Grafos de código**: el instalador pregunta si agrega también el MCP `kb-grafos`
+   (`<KB_URL>/grafos/mcp`, con la misma forma de entrar que `kb`); por omisión, no, mientras solo
+   Murano V3 tenga grafos. `-ConGrafos` lo agrega sin preguntar.
 3. Después cierra todas las ventanas de Claude Code, VS Code, PowerShell y cmd y las vuelve a abrir.
 
 Claude Code lee el plugin desde `C:\kb-kit`: esa carpeta no se borra. Una versión nueva es un zip
@@ -493,6 +500,18 @@ Hay tres formas de subirlo:
   `graphs.prepareMemoryMb` (4096 MB). Un grafo de 180 MB se compacta en unos segundos a 30 MB.
 - El respaldo no lleva los grafos: se vuelven a construir desde GitLab.
 
+**Consultarlos**: los grafos se consultan en un servidor MCP aparte, `kb-grafos`, en `/grafos/mcp` del
+mismo puerto (quien solo usa la base no recibe estas herramientas). Entra con el mismo token o, con
+OAuth, con su propio *Authenticate*:
+
+```powershell
+claude mcp add --transport http --scope user kb-grafos https://kb-murano.viamatica.com:8787/grafos/mcp --header 'Authorization: Bearer ${KB_TOKEN}'
+```
+
+Tiene 5 herramientas de lectura, para quien lee el proyecto: `graph_list` (qué grafos hay, de todos los
+proyectos que se ven o de uno), `graph_query`, `graph_explain`, `graph_path` y `graph_summary`
+(contratos-mcp §3.1). `get_project` del MCP `kb` solo dice cuántos grafos tiene el proyecto.
+
 ## Desarrollo
 
 ```bash
@@ -522,7 +541,7 @@ Estructura del código:
 | `src/access/` | roles, usuarios con tokens guardados como hash, auditoría encadenada |
 | `src/service/` | casos de uso compartidos por la CLI, el MCP y el panel (ADR-014): un módulo por tema (`entries`, `proposals`, `documents`, `projects`, `users`, `health`, `sync`, `sync-scheduler`, `audit-trail`) sobre una base común (`context`, `ports`, `tracking`, `request-context`, `errors`); `knowledge-service.ts` es la fachada y `vault-init.ts` crea el vault |
 | `src/http/` | servidor HTTP compartido: la aplicación y sus listeners (`app.ts`), el token y el actor por canal (`auth.ts`), límites y cabeceras (`middleware.ts`) y la API del panel (`admin/`) |
-| `src/mcp/` | adaptador MCP: la ruta `/mcp`, herramientas por rol, primitivas zod (`schemas.ts`), textos para el agente (`texts.ts`), stdio para desarrollo |
+| `src/mcp/` | adaptador MCP: las rutas `/mcp` (la base, herramientas por rol) y `/grafos/mcp` (los grafos de código, `graph-tools.ts`), el sobre de respuesta (`envelope.ts`), primitivas zod (`schemas.ts`), textos para el agente (`texts.ts`), stdio para desarrollo |
 | `src/cli/` | CLI `kb`, su identidad (`identity.ts`) y sus pistas |
 | `src/config.ts` | lectura de `kb.config.json` con valores por defecto y variables de entorno |
 | `web/` | el panel de administración, servido sin build (Preact y htm con un import map): `core/`, `hooks/`, componentes por nivel (átomos, moléculas, organismos y plantillas), que no llaman a la API, `pages/`, los contenedores que piden datos y cambios, `styles/` (los colores, la tipografía y los espacios del sistema de diseño de Viamatica, en `tokens.css`) y `fonts/` (Plus Jakarta Sans) |

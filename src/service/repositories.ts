@@ -1,6 +1,7 @@
 import { canAccessProject, type Actor } from '../access/roles.ts';
+import { PROJECT_CODE } from '../knowledge/ids.ts';
 import type { Entry } from '../knowledge/types.ts';
-import type { ServiceContext } from './context.ts';
+import { projectOrThrow, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { repositoriesOf } from './summaries.ts';
 
@@ -40,6 +41,23 @@ export function visibleOwnersOf(ctx: ServiceContext, actor: Actor, repository: s
     throw new KbError('NOT_FOUND', `Ningún proyecto declara el repositorio ${shownRepoUrl(repository)}`, undefined, 'registrar_repositorio');
   }
   return owners.filter((project) => canAccessProject(actor, project.projectCode!));
+}
+
+/** True when `wanted` names a project by its code (`ERP`), not by a repository's URL. */
+export function isProjectCode(wanted: string): boolean {
+  const text = wanted.trim();
+  return PROJECT_CODE.test(text.toUpperCase()) && !text.includes('/');
+}
+
+/**
+ * The projects `wanted` names: by code, that project; by a repository's URL, the projects the actor sees
+ * whose card lists it, the first one being the one to show (several, if a card was edited to share it).
+ */
+export function projectsNamed(ctx: ServiceContext, actor: Actor, wanted: string): [Entry, ...Entry[]] {
+  const owners = isProjectCode(wanted) ? [projectOrThrow(ctx, actor, wanted)] : visibleOwnersOf(ctx, actor, wanted);
+  const [first, ...others] = owners;
+  if (!first) throw new KbError('FORBIDDEN', `Sin acceso al proyecto del repositorio ${shownRepoUrl(wanted)}`, undefined, 'pedir_acceso');
+  return [first, ...others];
 }
 
 /**

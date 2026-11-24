@@ -4,9 +4,8 @@ import * as z from 'zod/v4';
 import { hasRole, type Actor } from '../access/roles.ts';
 import { SECTIONS } from '../knowledge/templates.ts';
 import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../knowledge/types.ts';
-import { KbError, type Suggestion } from '../service/errors.ts';
-import { tokenNotice } from '../service/health.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
+import { execute, READ } from './envelope.ts';
 import {
   commitSha,
   createEntryToolInput,
@@ -20,61 +19,20 @@ import {
   sectionContent,
   updateEntryInput,
 } from './schemas.ts';
-import { HINTS, INSTRUCTIONS, UNTRUSTED } from './texts.ts';
+import { INSTRUCTIONS, UNTRUSTED } from './texts.ts';
 
 /** The version in package.json, the one place it is set; `src/mcp/` and `dist/mcp/` are both two levels below it. */
 export const SERVER_VERSION = (JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 const SECTION_GUIDE = AGENT_CREATABLE_TYPES.map((type) => `${type}: ${SECTIONS[type].join(', ')}`).join('; ');
 
-type ToolResult = {
-  content: Array<{ type: 'text'; text: string }>;
-  structuredContent: Record<string, unknown>;
-  isError?: boolean;
-};
-
-const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const ADDITIVE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
 
-function toResult(payload: Record<string, unknown>, isError = false): ToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
-    structuredContent: payload,
-    ...(isError ? { isError: true } : {}),
-  };
-}
-
-/** A result that points at what to do next (`sugerencia`) gets the hint in the words of the tools, as an error does. */
-function withHint(data: unknown): unknown {
-  if (!data || typeof data !== 'object' || !('sugerencia' in data)) return data;
-  const hint = HINTS[(data as { sugerencia: Suggestion }).sugerencia];
-  return hint ? { ...data, pista: hint } : data;
-}
-
 /**
- * Every answer, with or without an error, says the caller's role (the skills of the kit adapt to it) and how
- * many days their token has left (and warns near the end).
+ * One server instance per request or connection, exposing only the tools the caller's role allows. The code
+ * graphs answer on a server of their own, `kb-grafos` (`graph-tools.ts`).
  */
-async function execute(service: KnowledgeService, actor: Actor, task: () => Promise<unknown>): Promise<ToolResult> {
-  // Before the cut of the personal tokens, its notice replaces that of the token's own expiry (ADR-023).
-  const caller = { rol: actor.role, ...tokenNotice(actor.expires, service.now()), ...service.personalTokenNotice(actor) };
-  try {
-    const data = withHint(await task());
-    return toResult({ ok: true, served_commit: service.servedCommit(), ...caller, data });
-  } catch (error) {
-    if (error instanceof KbError) {
-      // The service states the fact; the hint names the tools to use next.
-      const hint = error.suggestion ? HINTS[error.suggestion] : undefined;
-      const suggestion = error.suggestion ? { sugerencia: error.suggestion, ...(hint ? { pista: hint } : {}) } : {};
-      return toResult({ ok: false, ...caller, error: { code: error.code, message: error.message, details: error.details ?? null, ...suggestion } }, true);
-    }
-    console.error('[kb-mcp] error interno:', error);
-    return toResult({ ok: false, ...caller, error: { code: 'INTERNAL', message: 'Error interno del servidor' } }, true);
-  }
-}
-
-/** One server instance per request or connection, exposing only the tools the caller's role allows. */
 export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServer {
   const server = new McpServer({ name: 'kb', version: SERVER_VERSION }, { instructions: INSTRUCTIONS });
 
@@ -137,7 +95,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'get_project',
     {
       title: 'Resumen de proyecto',
-      description: `Ficha, módulos, cambios recientes, decisiones vigentes y documentos de un proyecto, por código (p. ej. ERP) o por la URL de su repositorio git.${UNTRUSTED}`,
+      description: `Ficha, módulos, cambios recientes, decisiones vigentes y documentos de un proyecto, por código (p. ej. ERP) o por la URL de su repositorio git; en "grafos", cuántos grafos de código tiene (se consultan con el servidor MCP kb-grafos).${UNTRUSTED}`,
       inputSchema: z.object({ project: z.string().min(2).max(300) }),
       annotations: READ,
     },
@@ -188,88 +146,6 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       annotations: READ,
     },
     async (input) => execute(service, actor, () => service.validate(actor, input)),
-  );
-
-  // The code graphs of the project (ADR-025): built by graphify from the main branch of each repository.
-  const graphTarget = {
-    project: projectCode,
-    repositorio: z
-      .string()
-      .min(1)
-      .max(300)
-      .optional()
-      .describe(
-        'URL del repositorio (la de git remote get-url origin) o su nombre, como gateway; _contratos para los contratos entre repositorios. Sin él, el único repositorio del proyecto o, si tiene varios, todos unidos por los contratos (cada nodo dice su repositorio)',
-      ),
-    rama: z.string().min(1).max(250).optional().describe('Sin ella, la rama principal del módulo del repositorio o la del proyecto'),
-  };
-  const budget = z.number().int().min(200).max(20000).default(2000).describe('Tamaño máximo de la respuesta, en tokens aproximados');
-  const GRAPH_NOTE = ' Cada respuesta dice la rama, el commit y cuántos días tiene: el código local puede ser más nuevo.';
-
-  server.registerTool(
-    'graph_query',
-    {
-      title: 'Consultar el grafo de código',
-      description: `Busca en el grafo de código del proyecto (símbolos, archivos y quién llama o importa a quién, hecho con graphify) los nodos que mejor coinciden con la pregunta y los recorre unos saltos alrededor; devuelve líneas NODE y EDGE. Úselo antes de buscar con grep.${GRAPH_NOTE}${UNTRUSTED}`,
-      inputSchema: z.object({
-        ...graphTarget,
-        query: z.string().min(2).max(500).describe('Nombres de símbolos, archivos o palabras del síntoma'),
-        mode: z.enum(['bfs', 'dfs']).default('bfs').describe('bfs: lo más cercano a todo lo encontrado; dfs: una cadena larga de llamadas'),
-        depth: z.number().int().min(1).max(6).default(3),
-        budget,
-      }),
-      annotations: READ,
-    },
-    async (input) => execute(service, actor, () => service.graphQuery(actor, input)),
-  );
-
-  server.registerTool(
-    'graph_explain',
-    {
-      title: 'Explicar un nodo del grafo',
-      description: `Un nodo del grafo de código, por su nombre, la ruta de su archivo o su id: dónde está, su comunidad, su grado y cada vecino, saliente (-->) y entrante (<--), con la relación y la línea.${GRAPH_NOTE}${UNTRUSTED}`,
-      inputSchema: z.object({
-        ...graphTarget,
-        node: z.string().min(1).max(300),
-        relation: z.string().max(60).optional().describe('Solo los vecinos por esa relación: calls, imports, method…'),
-        budget,
-      }),
-      annotations: READ,
-    },
-    async (input) => execute(service, actor, () => service.graphExplain(actor, input)),
-  );
-
-  server.registerTool(
-    'graph_path',
-    {
-      title: 'Camino entre dos nodos',
-      description: `El camino más corto entre dos símbolos del grafo de código, siguiendo quién llama o importa a quién; cada paso dice su relación. Sin repositorio cruza de un repositorio a otro por los contratos; source y target aceptan también el id exacto (gateway::src_server).${GRAPH_NOTE}${UNTRUSTED}`,
-      inputSchema: z.object({
-        ...graphTarget,
-        source: z.string().min(1).max(300),
-        target: z.string().min(1).max(300),
-        undirected: z.boolean().default(false).describe('Ignora el sentido de las aristas'),
-        max_hops: z.number().int().min(1).max(20).default(8),
-      }),
-      annotations: READ,
-    },
-    async (input) => execute(service, actor, () => service.graphPath(actor, input)),
-  );
-
-  server.registerTool(
-    'graph_summary',
-    {
-      title: 'Resumen del grafo',
-      description: `Qué tiene el grafo de código: cuántos nodos y aristas, por relación y confianza, los símbolos más conectados (nodos dios) y las comunidades más grandes; con community, los miembros de esa comunidad.${GRAPH_NOTE}${UNTRUSTED}`,
-      inputSchema: z.object({
-        ...graphTarget,
-        community: z.number().int().min(0).optional(),
-        top: z.number().int().min(1).max(50).default(10),
-        budget,
-      }),
-      annotations: READ,
-    },
-    async (input) => execute(service, actor, () => service.graphSummary(actor, input)),
   );
 
   if (hasRole(actor.role, 'contribuidor')) {

@@ -1,13 +1,15 @@
 ﻿# Instala el kit de la base de conocimiento para Claude Code en esta PC, para el usuario de Windows
 # que lo ejecuta. Se puede repetir sin romper nada: completa lo que falta y actualiza el plugin.
 # Uso: doble clic en instalar.cmd, o
-#      powershell -NoProfile -ExecutionPolicy Bypass -File instalar.ps1 [-Url https://servidor:8787] [-Modo auto|oauth|token]
+#      powershell -NoProfile -ExecutionPolicy Bypass -File instalar.ps1 [-Url https://servidor:8787] [-Modo auto|oauth|token] [-ConGrafos]
 # -Modo: cómo entra Claude Code a la base. oauth = con usuario y contraseña en el navegador, sin token
 # en la PC (ADR-023); token = con KB_TOKEN. auto (por omisión) conserva la forma ya configurada y, en
 # una instalación nueva, usa OAuth si el servidor lo ofrece. Para pasar de token a OAuth: -Modo oauth.
+# -ConGrafos: agrega también el servidor kb-grafos (grafos de código) sin preguntar; sin la opción, pregunta.
 param(
   [string]$Url = 'https://kb-murano.viamatica.com:8787',
-  [ValidateSet('auto', 'oauth', 'token')][string]$Modo = 'auto'
+  [ValidateSet('auto', 'oauth', 'token')][string]$Modo = 'auto',
+  [switch]$ConGrafos
 )
 
 # Las tildes se ven bien en cualquier consola, también si la salida va a un archivo.
@@ -123,6 +125,35 @@ if ($current) {
   if ($LASTEXITCODE -eq 0) { Done "kb agregado: $Url/mcp" } else { Fail 'claude mcp add no pudo agregar el servidor kb' }
 }
 
+Step 'Grafos de código (servidor MCP kb-grafos, opcional)'
+$graphsExisting = (& claude mcp get kb-grafos 2>&1 | Out-String)
+$graphsCurrent = ''
+if ($LASTEXITCODE -eq 0) { $graphsCurrent = if ($graphsExisting -match 'Authorization:') { 'token' } else { 'oauth' } }
+if ($graphsCurrent -and $graphsCurrent -ne $Modo) {
+  & claude mcp remove kb-grafos --scope user *> $null
+  if ($LASTEXITCODE -eq 0) { Done "Se quitó la conexión anterior de kb-grafos ($graphsCurrent): se agrega de nuevo como kb"; $ConGrafos = $true }
+  else { Fail "No se pudo quitar la conexión kb-grafos anterior ($graphsCurrent): quítela con claude mcp remove kb-grafos y vuelva a ejecutar el instalador." }
+  $graphsCurrent = ''
+}
+if ($graphsCurrent) {
+  Done 'El servidor kb-grafos ya estaba configurado'
+} else {
+  $addGraphs = [bool]$ConGrafos
+  if (-not $addGraphs) {
+    $answer = Read-Host '¿Agregar también los grafos de código (kb-grafos)? Hoy solo los tiene Murano V3. [s/N]'
+    $addGraphs = $answer.Trim() -match '^(s|si|sí)$'
+  }
+  if (-not $addGraphs) {
+    Done 'kb-grafos no se agregó (para agregarlo después: instalar.ps1 -ConGrafos)'
+  } elseif ($Modo -eq 'oauth') {
+    & claude mcp add --transport http --scope user kb-grafos "$Url/grafos/mcp"
+    if ($LASTEXITCODE -eq 0) { Done "kb-grafos agregado sin token: $Url/grafos/mcp" } else { Fail 'claude mcp add no pudo agregar el servidor kb-grafos' }
+  } else {
+    & claude mcp add --transport http --scope user kb-grafos "$Url/grafos/mcp" --header 'Authorization: Bearer ${KB_TOKEN}'
+    if ($LASTEXITCODE -eq 0) { Done "kb-grafos agregado: $Url/grafos/mcp" } else { Fail 'claude mcp add no pudo agregar el servidor kb-grafos' }
+  }
+}
+
 Step 'Plugin kb (skills /kb:...)'
 $listed = (& claude plugin marketplace list 2>&1 | Out-String)
 $source = [regex]::Match($listed, "$marketplace\s+Source: Folder \(([^)]+)\)").Groups[1].Value
@@ -137,7 +168,7 @@ if ($LASTEXITCODE -ne 0) { Fail "claude plugin install no pudo instalar $plugin"
 & claude plugin update $plugin --scope user *> $null
 
 Step 'Comprobación'
-& claude mcp list 2>&1 | Select-String -SimpleMatch 'kb:' | ForEach-Object { Write-Host "   $_" }
+& claude mcp list 2>&1 | Select-String -Pattern '^kb(-grafos)?:' | ForEach-Object { Write-Host "   $_" }
 & claude plugin list 2>&1 | Select-String -SimpleMatch -Context 0, 2 $plugin | ForEach-Object { Write-Host "   $_" }
 
 if ($script:problems) {
@@ -146,7 +177,7 @@ if ($script:problems) {
 }
 Write-Host "`nListo. Cierre todas las ventanas de Claude Code, VS Code, PowerShell y cmd, y vuelva a abrirlas: los programas abiertos no ven las variables nuevas." -ForegroundColor Green
 if ($Modo -eq 'oauth') {
-  Write-Host "Después abra Claude Code, escriba /mcp, elija kb y luego Authenticate: se abre el navegador para entrar con su usuario y su contraseña de la base (y el código, si tiene segundo factor). Se hace una sola vez; Claude Code renueva solo la conexión."
+  Write-Host "Después abra Claude Code, escriba /mcp, elija kb y luego Authenticate: se abre el navegador para entrar con su usuario y su contraseña de la base (y el código, si tiene segundo factor). Se hace una sola vez; Claude Code renueva solo la conexión. Si agregó kb-grafos, haga lo mismo con kb-grafos: es otra conexión."
 }
 Write-Host "Después, en un repositorio, pruebe /kb:contexto con una tarea. No borre esta carpeta ($kit): Claude Code lee el kit desde aquí."
 exit 0

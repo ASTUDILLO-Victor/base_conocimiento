@@ -1,7 +1,8 @@
 import type { OAuthTokenVerifier } from '@modelcontextprotocol/express';
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import { createMcpHandler, OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
+import { createMcpHandler, type McpServer, OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
 import type { RequestHandler } from 'express';
+import type { Actor } from '../access/roles.ts';
 import type { KbConfig } from '../config.ts';
 import { actorFromAuth, requireToken, watchRejectedTokens } from '../http/auth.ts';
 import { rateLimit } from '../http/middleware.ts';
@@ -9,21 +10,23 @@ import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { buildMcpServer } from './tools.ts';
 
 /**
- * The `/mcp` route: the MCP protocol over HTTP, for agents that bring a user's token. With OAuth, a
- * request without a valid one learns from the 401 where to sign in (`resourceMetadataUrl`).
+ * An MCP route: the MCP protocol over HTTP, for agents that bring a user's token, with the tools `build`
+ * gives (the base's on `/mcp`, the code graphs' on `/grafos/mcp`). With OAuth, a request without a valid
+ * token learns from the 401 where to sign in (`resourceMetadataUrl`).
  */
 export function createMcpRoute(
   service: KnowledgeService,
   verifier: OAuthTokenVerifier,
   config: KbConfig,
   discovery: { resourceMetadataUrl?: string } = {},
+  build: (service: KnowledgeService, actor: Actor) => McpServer = buildMcpServer,
 ): RequestHandler[] {
   const mcp = toNodeHandler(
     createMcpHandler(
       ({ authInfo }) => {
         const actor = actorFromAuth(authInfo, 'mcp');
         if (!actor) throw new OAuthError(OAuthErrorCode.InvalidToken, 'Solicitud MCP sin identidad verificada');
-        return buildMcpServer(service, actor);
+        return build(service, actor);
       },
       { onerror: (error) => console.error('[kb-mcp] MCP:', error) },
     ),

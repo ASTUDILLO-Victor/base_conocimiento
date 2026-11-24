@@ -19,6 +19,7 @@ import { certificateWarning, readCertificate } from '../http/warnings.ts';
 import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
 import { KnowledgeService } from '../service/knowledge-service.ts';
+import { GRAPHS_MCP_PATH } from '../service/oauth.ts';
 import { cliOperator, firstAdmin, identitySources, needsFirstAdmin } from './identity.ts';
 import { describeError } from './texts.ts';
 import { initVault } from '../service/vault-init.ts';
@@ -630,11 +631,15 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     });
     const everywhere = ['0.0.0.0', '::'].includes(config.host) ? ` (todas las interfaces; nombres aceptados: ${config.allowedHosts.join(', ')})` : '';
     console.error(`[kb] MCP escuchando en ${running.mcpUrl}${everywhere}`);
+    console.error(`[kb] Grafos de código (MCP kb-grafos) en ${running.graphsUrl}`);
     if (!config.tls && !['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
       console.error('[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost; use un proxy HTTPS o configure "tls".');
     }
     if (running.panelUrl) console.error(`[kb] Panel de administración en ${running.panelUrl}`);
-    if (service.oauthEnabled()) console.error(`[kb] Claude Code entra con OAuth: claude mcp add --transport http kb ${service.oauthResource()}`);
+    if (service.oauthEnabled()) {
+      console.error(`[kb] Claude Code entra con OAuth: claude mcp add --transport http kb ${service.oauthResource()}`);
+      console.error(`[kb] y a los grafos: claude mcp add --transport http kb-grafos ${service.oauthResource(GRAPHS_MCP_PATH)}`);
+    }
     const until = config.auth.personalTokensUntil;
     if (until) console.error(`[kb] Los tokens personales de las personas sirven hasta el ${until}; los de las cuentas de servicio siguen.`);
     const certificate = certificateWarning(readCertificate(config));

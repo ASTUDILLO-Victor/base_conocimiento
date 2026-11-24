@@ -5,6 +5,7 @@ import { DatabaseError } from '../access/db.ts';
 import { type Actor, hasRole } from '../access/roles.ts';
 import { UserStore, type PublicUser } from '../access/users.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
+import { MCP_PATH, type McpPath } from '../service/oauth.ts';
 import { isUploadTicket } from '../service/upload-tickets.ts';
 import { sendDatabaseFailure } from './errors.ts';
 import { rejectedTokens } from './middleware.ts';
@@ -70,17 +71,19 @@ export function createPanelVerifier(service: KnowledgeService, users: UserStore)
 }
 
 /**
- * The MCP endpoint's verifier with OAuth (ADR-023): an access token Claude Code got by signing in
- * (`kba_`), only if it was issued for this endpoint (RFC 8707); any other token, as `personal` takes it.
- * An access token never opens the documents API or the panel: those keep their own verifiers.
+ * An MCP endpoint's verifier with OAuth (ADR-023): an access token Claude Code got by signing in (`kba_`),
+ * only if it was issued for this endpoint (RFC 8707), so one for the base does not open the code graphs nor
+ * the other way round; any other token, as `personal` takes it. An access token never opens the documents
+ * API or the panel: those keep their own verifiers.
  */
-export function createMcpVerifier(service: KnowledgeService, personal: OAuthTokenVerifier): OAuthTokenVerifier {
+export function createMcpVerifier(service: KnowledgeService, personal: OAuthTokenVerifier, path: McpPath = MCP_PATH): OAuthTokenVerifier {
   return {
     async verifyAccessToken(token) {
       if (!token.startsWith('kba_')) return personal.verifyAccessToken(token);
       const grant = await service.oauthGrant(token);
       if (!grant) throw new OAuthError(OAuthErrorCode.InvalidToken, 'Token inválido, vencido o revocado');
-      if (grant.recurso !== service.oauthResource()) throw new OAuthError(OAuthErrorCode.InvalidToken, 'El token se emitió para otra dirección del servidor');
+      if (grant.recurso !== service.oauthResource(path))
+        throw new OAuthError(OAuthErrorCode.InvalidToken, 'El token se emitió para otra dirección del servidor');
       return {
         token,
         clientId: grant.usuario.user,

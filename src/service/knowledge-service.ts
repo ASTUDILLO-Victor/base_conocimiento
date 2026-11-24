@@ -35,7 +35,7 @@ export type {
   UpdateOperation,
   ValidateInput,
 } from './entries.ts';
-export type { GraphExplainInput, GraphPathInput, GraphQueryInput, GraphSummaryInput } from './graph-queries.ts';
+export type { GraphExplainInput, GraphListInput, GraphPathInput, GraphQueryInput, GraphSummaryInput } from './graph-queries.ts';
 export type { GraphQuery, RemoveGraphInput, UploadGraphInput } from './graphs.ts';
 export type { ProjectInput } from './projects.ts';
 export type { ImportSchemaInput } from './schema-map.ts';
@@ -256,6 +256,10 @@ export class KnowledgeService {
     return graphs.removeGraph(this.ctx, actor, input);
   }
 
+  graphList(actor: Actor, input?: graphQueries.GraphListInput) {
+    return graphQueries.graphList(this.ctx, actor, input);
+  }
+
   graphQuery(actor: Actor, input: graphQueries.GraphQueryInput) {
     return graphQueries.graphQuery(this.ctx, actor, input);
   }
@@ -382,8 +386,9 @@ export class KnowledgeService {
     return oauth.issuerOf(this.ctx);
   }
 
-  oauthResource() {
-    return oauth.resourceOf(this.ctx);
+  /** The resource the tokens of an MCP endpoint are for: `/mcp` (the base) or `/grafos/mcp` (the code graphs). */
+  oauthResource(path: oauth.McpPath = oauth.MCP_PATH) {
+    return oauth.resourceOf(this.ctx, path);
   }
 
   registerOAuthClient(metadata: unknown, address: string) {

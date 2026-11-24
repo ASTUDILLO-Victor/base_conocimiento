@@ -21,6 +21,7 @@ const TOOLS = [
   'request_upload',
   'audit_vault',
   'restore_version',
+  'graph_list',
   'graph_query',
   'graph_explain',
   'graph_path',

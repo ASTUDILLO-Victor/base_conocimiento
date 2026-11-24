@@ -103,16 +103,41 @@ repositorio (o el proyecto) en `ids` y los números en `counts`. Es la ruta del 
 | `search_knowledge` | `query`, `project?` o `familia?`, `tipo?[]`, `modulo?`, `estado?[]`, `tags?[]`, `incluir_inactivas?`, `limit` = 10 (≤ 50), `cursor?` | `results[]`: `id, titulo, tipo, proyecto, modulo, fragmento, version, actualizado, score` (un `documento` trae además `archivo`, `formato`, `version_documento`, `tamano_bytes`, `fecha_documento` y `resumen`); `next_cursor`. Con `tipo: ["tabla"]` busca en el mapa de la base de datos (ADR-024): una tabla se encuentra por su nombre, sus columnas, su esquema o su prefijo |
 | `list_entries` | `project?` o `familia?`, `tipo?[]`, `modulo?`, `estado?[]`, `verificacion?`, `actualizado_desde?`, `incluir_inactivas?`, `limit` = 50 (≤ 200), `cursor?` | solo metadatos (un `documento` trae además el archivo, el formato, la versión, el tamaño, la fecha y el resumen) |
 | `get_entry` | `id`, `section?` | `id, ruta, version` (SHA-256), `frontmatter`, `body` o `section`, `sections[]`, `links: {out[], in[]}`, `truncated` |
-| `get_project` | `project` (código o URL de un repo de la ficha) | ficha, `otros_proyectos[]` (por URL: los códigos de otros proyectos visibles cuya ficha también lista ese repositorio; la ficha es la del primero), `modulos_del_repositorio[]` (por URL: los módulos del proyecto cuyo `repositorio` es ese; `[]` por código), `modulos[]` (con `codigo_modulo`, `repositorio` y `rama_principal`), `cambios_recientes[]` (10), `decisiones_vigentes[]` (10, solo `estado_decision: aceptada`), `documentos[]`, `pendientes_de_verificacion` (lo que un revisor verifica: sin usuarios, propuestas, índices ni tablas), `mapa_bd` (`{esquema, tablas, generado_en}`: el esquema de referencia, cuántas tablas vigentes tiene y la fecha de la última extracción que cambió alguna, para ver cuán viejo es; `null` si el proyecto no tiene mapa, ADR-024), `grafos[]` (los grafos de código: `proyecto, repo, rama, commit, dias_desde_commit, nodos`, ADR-025). Las listas dejan fuera lo obsoleto o archivado |
+| `get_project` | `project` (código o URL de un repo de la ficha) | ficha, `otros_proyectos[]` (por URL: los códigos de otros proyectos visibles cuya ficha también lista ese repositorio; la ficha es la del primero), `modulos_del_repositorio[]` (por URL: los módulos del proyecto cuyo `repositorio` es ese; `[]` por código), `modulos[]` (con `codigo_modulo`, `repositorio` y `rama_principal`), `cambios_recientes[]` (10), `decisiones_vigentes[]` (10, solo `estado_decision: aceptada`), `documentos[]`, `pendientes_de_verificacion` (lo que un revisor verifica: sin usuarios, propuestas, índices ni tablas), `mapa_bd` (`{esquema, tablas, generado_en}`: el esquema de referencia, cuántas tablas vigentes tiene y la fecha de la última extracción que cambió alguna, para ver cuán viejo es; `null` si el proyecto no tiene mapa, ADR-024), `grafos` (cuántos grafos de código tiene el proyecto, contando la capa de contratos; se consultan en el MCP `kb-grafos`, §3.1, ADR-025). Las listas dejan fuera lo obsoleto o archivado |
 | `get_related` | `id`, `depth` = 1 (≤ 2) | `nodes[]`, `edges[]` de `{from, to}`: todo enlace del frontmatter (afecta, relacionados, reemplaza, tablas, modulo, claves_foraneas de una tabla…) o del cuerpo, en los dos sentidos (backlinks) |
 | `get_change_history` | `id` o `project`, `since?`, `autor?` (contribuciones de una persona), `limit` = 20, `diff?: {from, to}` | `ruta`, `commits[]`: `sha, date, author, email, subject, operation`; `diff: {diff, truncated}` acotado a `maxDiffBytes` (contenido no confiable, como toda lectura). Si el `id` fue eliminado, el historial es el de su archivo y trae `eliminada: true`, `eliminada_en` (commit del borrado) y `ultima_version` (commit anterior, el que `restore_version` usa por omisión) |
 | `validate_entry` | `{tipo, titulo?, frontmatter, body}` o `{id}` | `valid, errors[]` (`field`, `message`), `similar[]` — **sin efectos** |
+
+Búsqueda: MiniSearch (BM25 + prefijos + tolerancia a errores) con normalización de acentos y pesos
+ID > `titulo` > `aliases` > `tags` = `descripcion` = metadatos (`codigo_modulo`, `incidencia`,
+`commits`, `rutas_codigo`, `artefactos`) > cuerpo; filtros sobre el frontmatter. El filtro `modulo`
+trae lo que es del módulo por `modulo` y los cambios que lo afectan, directamente o a través de una de
+sus opciones. Un `project` que no existe responde `NOT_FOUND`. Con `familia` (por ejemplo
+`murano-v2`, los forks de un mismo producto) las dos lecturas recorren todos los proyectos de esa
+familia que el usuario ve; `project` y `familia` juntos responden `INVALID_ARGUMENT`, y una familia
+sin proyectos visibles, `NOT_FOUND` (ADR-022). Sin `estado` ni `incluir_inactivas`,
+las dos lecturas dejan fuera las entradas `obsoleto` o `archivado` y las propuestas ya resueltas; el
+panel pide siempre todo.
+
+### 3.1 MCP de grafos (`kb-grafos`, en `/grafos/mcp`)
+
+Los grafos de código se consultan en un servidor MCP aparte, `kb-grafos`, en `/grafos/mcp` del mismo
+proceso y puerto (SC-2026-001): quien solo usa la base no recibe estas herramientas. La cadena es la de
+`/mcp` (límite por IP, tokens rechazados, token, límite por usuario), con el mismo acceso por proyecto,
+la misma auditoría (canal `mcp`) y el mismo sobre (§2); un token `kb_` vale en los dos. Con OAuth es un
+recurso aparte (RFC 8707): sus metadatos están en `/.well-known/oauth-protected-resource/grafos/mcp`,
+su 401 apunta a ellos, y un `kba_` emitido para un endpoint no abre el otro. Las 5 herramientas son de
+lectura (rol lector o superior); el administrador no tiene más.
+
+| Herramienta | Entrada | Salida |
+|---|---|---|
+| `graph_list` | `project?` (código o URL de un repo de la ficha) | `grafos[]`: `proyecto, repo, rama, commit, dias_desde_commit, nodos` de los proyectos que el usuario ve, o de los que `project` nombra (por URL, los proyectos visibles cuya ficha lista ese repositorio); un proyecto que no ve, `FORBIDDEN` |
 | `graph_query` | `project`, `repositorio?`, `rama?`, `query`, `mode` = bfs (o dfs), `depth` = 3 (≤ 6), `budget` = 2000 (tokens, 200–20000) | `proyecto, repo, rama, commit, dias_desde_commit, texto`: las semillas (los nodos que mejor coinciden: puntaje IDF sobre las etiquetas, hasta tres más la mejor de cada palabra) y los nodos a `depth` saltos, como líneas `NODE etiqueta [src= loc= community=]`, y las aristas entre ellos como `EDGE a --relación [confianza context=]--> b at=archivo:línea`; un nodo muy conectado (más aristas que el p99, mínimo 50) se alcanza pero no se recorre; pasado el presupuesto se cortan nodos del final, nunca las semillas, y el texto lo dice (ADR-025) |
 | `graph_explain` | `project`, `repositorio?`, `rama?`, `node` (etiqueta, ruta del archivo o id), `relation?`, `budget` = 2000 | lo mismo con `texto`: el nodo (id, archivo y línea, tipo, comunidad, grado) y cada vecino saliente (`-->`) y entrante (`<--`) con relación, confianza y lugar; si el mejor nivel de coincidencia tiene nodos de varios archivos, la lista de candidatos en vez del nodo |
 | `graph_path` | `project`, `repositorio?`, `rama?`, `source`, `target` (etiqueta o id exacto), `undirected` = false, `max_hops` = 8 (≤ 20) | lo mismo con `texto`: el camino más corto siguiendo el sentido de las aristas (quién llama o importa a quién), cada paso con su relación y confianza, `<--` donde va en sentido contrario a la arista (solo con `undirected`) |
 | `graph_summary` | `project`, `repositorio?`, `rama?`, `community?`, `top` = 10 (≤ 50), `budget` = 2000 | sin `community`, sin cargar el grafo (la unión se carga y se cuenta una vez): `nodos, aristas, comunidades, externos?, por_tipo, por_relacion, por_confianza, nodos_dios[]` (los símbolos más conectados, sin archivos, métodos sueltos, conceptos ni nativos) y `mayores_comunidades[]`; con `community`, `texto` con sus miembros |
 
-Las cuatro herramientas del grafo leen el grafo de código que el constructor sube por la API de grafos
+Las herramientas del grafo leen el grafo de código que el constructor sube por la API de grafos
 (§2). `repositorio` es la URL de git o el nombre (`gateway`), y `_contratos` la capa de contratos
 entre repositorios. Sin `rama`, la única que haya o la `rama_principal` del módulo cuyo `repositorio`
 es ese, si no la del proyecto (si no está, `INVALID_ARGUMENT` con `details.ramas`).
@@ -136,16 +161,6 @@ contratos), un repositorio o una rama sin grafo responden `NOT_FOUND` con la sug
 `usar_codigo_local`: el agente sigue con el código del repositorio y avisa al administrador. El
 `texto` sale de nombres y rutas del código: es dato no confiable, como toda lectura.
 
-Búsqueda: MiniSearch (BM25 + prefijos + tolerancia a errores) con normalización de acentos y pesos
-ID > `titulo` > `aliases` > `tags` = `descripcion` = metadatos (`codigo_modulo`, `incidencia`,
-`commits`, `rutas_codigo`, `artefactos`) > cuerpo; filtros sobre el frontmatter. El filtro `modulo`
-trae lo que es del módulo por `modulo` y los cambios que lo afectan, directamente o a través de una de
-sus opciones. Un `project` que no existe responde `NOT_FOUND`. Con `familia` (por ejemplo
-`murano-v2`, los forks de un mismo producto) las dos lecturas recorren todos los proyectos de esa
-familia que el usuario ve; `project` y `familia` juntos responden `INVALID_ARGUMENT`, y una familia
-sin proyectos visibles, `NOT_FOUND` (ADR-022). Sin `estado` ni `incluir_inactivas`,
-las dos lecturas dejan fuera las entradas `obsoleto` o `archivado` y las propuestas ya resueltas; el
-panel pide siempre todo.
 
 ## 4. Escritura (rol contribuidor o superior; "ask" en Claude Code)
 
@@ -253,7 +268,9 @@ de modificación de los archivos pendientes. Los commits de otro proceso (la CLI
 
 - **Claude Code**: servidor MCP `kb` por HTTP en el scope de usuario, con la cabecera
   `Authorization: Bearer <token>` (desde una variable de entorno) y permisos `ask` para
-  `create_entry`, `update_entry`, `propose_change` y `restore_version`.
+  `create_entry`, `update_entry`, `propose_change` y `restore_version`. Los grafos de código, si se
+  quieren, en un segundo servidor `kb-grafos` (`<servidor>/grafos/mcp`, la misma cabecera; §3.1): el
+  instalador del kit lo pregunta y `-ConGrafos` lo agrega sin preguntar.
 - **Reglas para el agente**: las mismas en las instrucciones del servidor y en el bloque para el
   `CLAUDE.md` de cada repo (`RULES` en `src/mcp/texts.ts`): identificar el proyecto con `get_project` y
   la URL del repositorio, buscar con `search_knowledge` o `get_project` antes de investigar y registrar

@@ -4,7 +4,7 @@ import express, { type Request, type RequestHandler, type Response, Router } fro
 import { DatabaseError } from '../../access/db.ts';
 import { KbError } from '../../service/errors.ts';
 import type { KnowledgeService } from '../../service/knowledge-service.ts';
-import { OAuthFailure } from '../../service/oauth.ts';
+import { GRAPHS_MCP_PATH, OAuthFailure } from '../../service/oauth.ts';
 import { escapeHtml, pageCsp, pageHeaders, problem, sendPage } from '../account/pages.ts';
 import { reportDatabaseFailure } from '../errors.ts';
 import { rateLimit } from '../middleware.ts';
@@ -116,7 +116,11 @@ export function createOAuthRouter(service: KnowledgeService): Router {
     authorization_response_iss_parameter_supported: true,
   };
   const router = Router();
+  // A protected resource per MCP endpoint (RFC 9728), both pointing at this server to sign in.
   router.use(mcpAuthMetadataRouter({ oauthMetadata: metadata, resourceServerUrl: new URL(service.oauthResource()), resourceName: 'Base de conocimiento' }));
+  router.use(
+    mcpAuthMetadataRouter({ oauthMetadata: metadata, resourceServerUrl: new URL(service.oauthResource(GRAPHS_MCP_PATH)), resourceName: 'Grafos de código' }),
+  );
 
   const form = express.urlencoded({ extended: false, limit: FORM_LIMIT });
   const pageLimit = rateLimit(PAGE_REQUESTS_PER_MINUTE, address);

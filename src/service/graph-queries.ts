@@ -1,4 +1,4 @@
-import type { Actor } from '../access/roles.ts';
+import { canAccessProject, type Actor } from '../access/roles.ts';
 import type { Entry } from '../knowledge/types.ts';
 import type { LoadedGraph } from '../graph/loaded.ts';
 import { type GraphManifest, OVERLAY_REPO } from '../graph/manifest.ts';
@@ -6,7 +6,7 @@ import { communityMembers, explainNode, findPath, queryGraph, type WalkMode } fr
 import { type GraphStats, graphStats } from '../graph/stats.ts';
 import { now, projectOrThrow, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
-import { repositoryName } from './repositories.ts';
+import { projectsNamed, repositoryName } from './repositories.ts';
 import { trackOperation } from './tracking.ts';
 
 /**
@@ -16,6 +16,11 @@ import { trackOperation } from './tracking.ts';
  * main branch of the repository's module, else of the project. Every answer says which commit each graph
  * describes and how many days old it is.
  */
+
+export interface GraphListInput {
+  /** A project's code or the URL of one of its repositories; without it, every project the actor sees. */
+  project?: string;
+}
 
 export interface GraphTarget {
   project: string;
@@ -62,9 +67,16 @@ function about(ctx: ServiceContext, manifest: GraphManifest) {
   return { proyecto: manifest.proyecto, repo: manifest.repo, rama: manifest.rama, commit: manifest.commit, dias_desde_commit: daysOld(ctx, manifest) };
 }
 
-/** The graphs of a project as `get_project` lists them: which repositories and branches, which commit, how old, how big. */
-export async function graphsOfProject(ctx: ServiceContext, code: string) {
-  return (await ctx.graphs.list(code)).map((manifest) => ({ ...about(ctx, manifest), nodos: manifest.nodos }));
+/**
+ * The graphs the actor may ask, of every project they see or of the ones `project` names (by code or by a
+ * repository's URL): which repositories and branches, which commit, how old, how big.
+ */
+export function graphList(ctx: ServiceContext, actor: Actor, input: GraphListInput = {}) {
+  return trackOperation(ctx, actor, 'graph_list', 'read', async () => {
+    const named = input.project === undefined ? undefined : new Set(projectsNamed(ctx, actor, input.project).map((project) => project.projectCode!));
+    const manifests = (await ctx.graphs.list()).filter((manifest) => canAccessProject(actor, manifest.proyecto) && (!named || named.has(manifest.proyecto)));
+    return { value: { grafos: manifests.map((manifest) => ({ ...about(ctx, manifest), nodos: manifest.nodos })) } };
+  });
 }
 
 /** The name a repository's graph is kept under, from its URL or its name. */

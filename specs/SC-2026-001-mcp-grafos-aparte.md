@@ -2,11 +2,11 @@
 id: SC-2026-001-mcp-grafos-aparte
 tipo: cambio
 clase: contrato
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-23
+actualizada: 2026-11-24
 programa: Etapa 6 replanteada — grafos de código
 paso: R1
 horas: 5
@@ -107,3 +107,7 @@ nombran herramientas del MCP de grafos. `contratos-mcp.md` gana una sección «M
 - `base_conocimiento/analisis-grafos.md` §4.1 y §9 (decisiones 1, 6, 7).
 - Plan `~/.claude/plans/mis-jefes-me-pidieron-buzzing-dongarra.md`, Etapa 6 (replanteo del 2026-11-19).
 - Commits que esto reubica: `a29c1b3` (G3), `25f4352` (G4a), `ff36a23` (G4b).
+- Implementación (2026-11-24): criterios 1–3 en verde; criterio 4: `npm run check` 480/482, con las 2 caídas por
+  `ETIMEDOUT` hacia 172.16.1.172 (pruebas de cuentas con MySQL, que este cambio no toca) en verde al repetirlas
+  solas; mutaciones 17/17 (`herramientas/mutaciones-sc001.json`). Falta el criterio 5 (manual): reiniciar el
+  servidor real con este código y registrar `kb-grafos` en Claude Code.

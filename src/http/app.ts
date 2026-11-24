@@ -6,8 +6,11 @@ import { createMcpExpressApp, getOAuthProtectedResourceMetadataUrl } from '@mode
 import type { Express } from 'express';
 import type { UserStore } from '../access/users.ts';
 import type { KbConfig } from '../config.ts';
+import { buildGraphsMcpServer } from '../mcp/graph-tools.ts';
 import { createMcpRoute } from '../mcp/http.ts';
+import { buildMcpServer } from '../mcp/tools.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
+import { GRAPHS_MCP_PATH, MCP_PATH } from '../service/oauth.ts';
 import { createAccountRouter } from './account/router.ts';
 import { createAdminRouter } from './admin/router.ts';
 import { createAdminStatic } from './admin/static.ts';
@@ -22,6 +25,11 @@ import { certificateWarning, readCertificate } from './warnings.ts';
 /** The HTTP server: the health probe, the MCP endpoint, the documents API (ADR-019) and, when enabled, the administration panel (ADR-015). */
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+/** Each MCP endpoint and the server it answers with: the base, and the code graphs apart (ADR-025). */
+const MCP_SERVERS = [
+  [MCP_PATH, buildMcpServer],
+  [GRAPHS_MCP_PATH, buildGraphsMcpServer],
+] as const;
 /** The panel's pages, at the root of the repository: the same path from `src/http/` and from `dist/http/`. */
 const WEB_DIR = fileURLToPath(new URL('../../web/', import.meta.url));
 
@@ -51,9 +59,9 @@ function origin(tls: boolean, host: string, port: number): string {
   return `${tls ? 'https' : 'http'}://${urlHost(host)}:${port}`;
 }
 
-/** Where the MCP endpoint answers, as `kb serve` announces it. */
-export function mcpUrl(config: KbConfig): string {
-  return `${origin(Boolean(config.tls), config.host, config.port)}/mcp`;
+/** Where an MCP endpoint answers, as `kb serve` announces it: the base's, or the code graphs' (`/grafos/mcp`). */
+export function mcpUrl(config: KbConfig, path: string = MCP_PATH): string {
+  return `${origin(Boolean(config.tls), config.host, config.port)}${path}`;
 }
 
 /** Where the panel answers, as `kb serve` announces it: its own listener, or the MCP endpoint's when it shares it. */
@@ -90,14 +98,17 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
     const avisos = [...probe.avisos, ...(certificateWarning(certificate) ? ['certificado_por_vencer'] : [])];
     res.status(probe.ok ? 200 : 503).json({ ...probe, avisos });
   });
+  // The base on `/mcp` and, next to it, the code graphs on an MCP server of their own (ADR-025).
   if (service.oauthEnabled()) {
     // Claude Code signs in through the browser (ADR-023): the discovery documents, the sign-in page and
-    // the token endpoint; the MCP endpoint takes the access tokens it gets and says, in its 401, where to start.
+    // the token endpoint; each MCP endpoint takes the access tokens issued for it and says, in its 401, where to start.
     app.use(createOAuthRouter(service));
-    const discovery = { resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(new URL(service.oauthResource())) };
-    app.all('/mcp', ...createMcpRoute(service, createMcpVerifier(service, verifier), config, discovery));
+    for (const [path, build] of MCP_SERVERS) {
+      const discovery = { resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(new URL(service.oauthResource(path))) };
+      app.all(path, ...createMcpRoute(service, createMcpVerifier(service, verifier, path), config, discovery, build));
+    }
   } else {
-    app.all('/mcp', ...createMcpRoute(service, verifier, config));
+    for (const [path, build] of MCP_SERVERS) app.all(path, ...createMcpRoute(service, verifier, config, {}, build));
   }
   // On the same listener as `/mcp`, never behind the panel's gate: a developer's script reaches it from the network.
   app.use('/api/documents', createDocumentsRouter(service, verifier, config));

@@ -48,6 +48,7 @@ test('stop() deja terminar la escritura en curso con su línea de auditoría, co
   const service = await openService(fx, { git: slowGit(fx.git, 300) });
   const running = await startServer(service, users, { ...fx.config, port: 0, watchIntervalSeconds: 0.05, quietSeconds: 0 });
   assert.match(running.mcpUrl, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+  assert.equal(running.graphsUrl, running.mcpUrl.replace(/\/mcp$/, '/grafos/mcp'), 'los grafos, en el mismo puerto');
   assert.equal(running.panelUrl, undefined, 'el panel está apagado en la configuración de prueba');
   assert.equal((await fetch(new URL('/healthz', running.mcpUrl))).status, 200);
 

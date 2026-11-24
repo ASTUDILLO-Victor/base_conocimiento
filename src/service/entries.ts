@@ -1,7 +1,7 @@
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
 import { EVIDENCE_FIELDS, EVIDENCED_TYPES, isChangeOfMind, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
-import { codeSlug, MODULE_CODE, PROJECT_CODE, projectCodeFromId, recordId, slugify } from '../knowledge/ids.ts';
+import { codeSlug, MODULE_CODE, projectCodeFromId, recordId, slugify } from '../knowledge/ids.ts';
 import { appendToSection, getSection, linkTarget, listSections, normalizeTitle, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { TABLE_GENERATED_FIELDS, TABLE_GENERATED_SECTIONS } from '../knowledge/tables.ts';
@@ -49,8 +49,7 @@ import {
   type VaultWrite,
 } from './context.ts';
 import { KbError } from './errors.ts';
-import { graphsOfProject } from './graph-queries.ts';
-import { assertRepositoryOf, normalizeRepoUrl, shownRepoUrl, visibleOwnersOf } from './repositories.ts';
+import { assertRepositoryOf, isProjectCode, normalizeRepoUrl, projectsNamed, shownRepoUrl } from './repositories.ts';
 import { listingSummary, moduleSummary, paginate, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
@@ -290,18 +289,15 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
 export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuery) {
   return trackOperation(ctx, actor, 'get_project', 'read', async () => {
     const wanted = input.project.trim();
-    const byCode = PROJECT_CODE.test(wanted.toUpperCase()) && !wanted.includes('/');
     // By a repository: the first project that lists it, and the others the actor sees, if a card was edited to share it.
-    const owners = byCode ? [projectOrThrow(ctx, actor, wanted)] : visibleOwnersOf(ctx, actor, wanted);
-    const [project, ...others] = owners;
-    if (!project) throw new KbError('FORBIDDEN', `Sin acceso al proyecto del repositorio ${shownRepoUrl(wanted)}`, undefined, 'pedir_acceso');
+    const [project, ...others] = projectsNamed(ctx, actor, wanted);
     const code = project.projectCode!;
     // What is retired is not part of the project's picture: an archived module or decision stays out.
     const current = (types: EntryType[]) => ctx.deps.index.list({ project: code, types, activeOnly: true });
     const listOf = (types: EntryType[], limit: number, keep: (entry: Entry) => boolean = () => true) =>
       current(types).filter(keep).slice(0, limit).map(summary);
     const modules = current(['modulo']);
-    const repository = byCode ? undefined : normalizeRepoUrl(wanted);
+    const repository = isProjectCode(wanted) ? undefined : normalizeRepoUrl(wanted);
     return {
       value: {
         ficha: { ...summary(project), frontmatter: project.frontmatter, secciones: listSections(project.body).map((section) => section.title) },
@@ -318,8 +314,8 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
         decisiones_vigentes: listOf(['decision'], 10, (entry) => entry.frontmatter['estado_decision'] === 'aceptada'),
         documentos: listOf(['documento'], 50),
         mapa_bd: databaseMap(ctx, code),
-        // The code graphs of the project (ADR-025): which repositories and branches, which commit, how old.
-        grafos: await graphsOfProject(ctx, code),
+        // How many code graphs the project has (ADR-025): they are asked on the MCP server of their own, kb-grafos.
+        grafos: (await ctx.graphs.list(code)).length,
         pendientes_de_verificacion: ctx.deps.index.list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'pendiente' }).length,
       },
     };

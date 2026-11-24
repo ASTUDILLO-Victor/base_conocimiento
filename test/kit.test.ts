@@ -27,10 +27,10 @@ async function manifest(url: URL): Promise<Manifest> {
   return JSON.parse(await readFile(url, 'utf8')) as Manifest;
 }
 
-/** The MCP tools the server registers, read from its source: a skill may only name these. */
+/** The MCP tools the servers register (`kb` and `kb-grafos`), read from their source: a skill may only name these. */
 async function toolNames(): Promise<Set<string>> {
-  const source = await readFile(new URL('../src/mcp/tools.ts', import.meta.url), 'utf8');
-  return new Set([...source.matchAll(/registerTool\(\s*'([a-z_]+)'/g)].map((match) => match[1]!));
+  const sources = await Promise.all(['tools.ts', 'graph-tools.ts'].map((file) => readFile(new URL(`../src/mcp/${file}`, import.meta.url), 'utf8')));
+  return new Set(sources.flatMap((source) => [...source.matchAll(/registerTool\(\s*'([a-z_]+)'/g)].map((match) => match[1]!)));
 }
 
 /** The server's source and frontmatter schema: a field or parameter a skill names in backticks must appear there as a word. */

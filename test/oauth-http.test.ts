@@ -118,9 +118,9 @@ function form(path: string, fields: Record<string, string>) {
   return fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields) });
 }
 
-/** A raw MCP request with `token`: its status and headers, without a client in between. */
-async function mcpStatus(url: string, token?: string): Promise<{ status: number; headers: Headers }> {
-  const response = await fetch(`${url}/mcp`, {
+/** A raw MCP request with `token` to `endpoint` (the base's or the code graphs'): its status and headers, without a client in between. */
+async function mcpStatus(url: string, token?: string, endpoint = '/mcp'): Promise<{ status: number; headers: Headers }> {
+  const response = await fetch(`${url}${endpoint}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({
@@ -140,7 +140,7 @@ function pkce() {
 }
 
 /** A request opened by the service, as the GET of the page opens it, for a client registered through the service. */
-async function pendingRequest() {
+async function pendingRequest(resource?: string) {
   const client = await service.registerOAuthClient({ client_name: 'Claude Code (kb)', redirect_uris: [REDIRECT] }, 'prueba');
   const { verifier, challenge } = pkce();
   const request = await service.startAuthorization({
@@ -150,13 +150,14 @@ async function pendingRequest() {
     code_challenge: challenge,
     code_challenge_method: 'S256',
     state: 'xyz',
+    ...(resource ? { resource } : {}),
   });
   return { client, verifier, solicitud: request.solicitud };
 }
 
-/** Through the sign-in form and the token endpoint, as `user`: the pair Claude Code would keep. */
-async function connect(user: string, code?: string) {
-  const { client, verifier, solicitud } = await pendingRequest();
+/** Through the sign-in form and the token endpoint, as `user`, for `resource` (the base's by default): the pair Claude Code would keep. */
+async function connect(user: string, code?: string, resource?: string) {
+  const { client, verifier, solicitud } = await pendingRequest(resource);
   const answer = await submit({ solicitud, usuario: user, contrasena: PASSWORD, ...(code ? { codigo: code } : {}), accion: 'conectar' });
   assert.equal(answer.status, 302, await answer.text());
   const exchange = {
@@ -390,6 +391,43 @@ test('el token: errores de OAuth, la renovación, devolverlo, y el acceso solo a
   const elsewhere = await openService(fx, { accounts, oauth, config: { ...fx.config, publicUrl: 'https://kb.otra.direccion:8787' } });
   const fresh = await connect('dfranco');
   await assert.rejects(createMcpVerifier(elsewhere, createTokenVerifier(fx.users)).verifyAccessToken(fresh.access_token), /otra dirección del servidor/);
+});
+
+test('cada servidor MCP es un recurso aparte (RFC 8707): el token de la base no abre los grafos, ni al revés', async () => {
+  const graphs = `${base}/grafos/mcp`;
+  const refused = await mcpStatus(base, undefined, '/grafos/mcp');
+  assert.equal(refused.status, 401);
+  assert.match(refused.headers.get('www-authenticate') ?? '', new RegExp(`resource_metadata="${base}/\\.well-known/oauth-protected-resource/grafos/mcp"`));
+  const resource = await (await fetch(`${base}/.well-known/oauth-protected-resource/grafos/mcp`)).json();
+  assert.deepEqual(resource, { resource: graphs, authorization_servers: [base], resource_name: 'Grafos de código' });
+  assert.equal((await fetch(`${plain}/.well-known/oauth-protected-resource/grafos/mcp`)).status, 404, 'sin OAuth no hay metadatos');
+  assert.doesNotMatch((await mcpStatus(plain, undefined, '/grafos/mcp')).headers.get('www-authenticate') ?? '', /resource_metadata/);
+
+  const knowledge = await connect('dfranco');
+  assert.equal((await mcpStatus(base, knowledge.access_token)).status, 200);
+  assert.equal((await mcpStatus(base, knowledge.access_token, '/grafos/mcp')).status, 401, 'el de la base no abre los grafos');
+  const code = await connect('dfranco', undefined, graphs);
+  assert.equal((await mcpStatus(base, code.access_token, '/grafos/mcp')).status, 200);
+  assert.equal((await mcpStatus(base, code.access_token)).status, 401, 'el de los grafos no abre la base');
+  assert.equal((await mcpStatus(base, personalToken, '/grafos/mcp')).status, 200, 'el token personal entra en los dos');
+
+  const renewed = await form('/oauth/token', { grant_type: 'refresh_token', refresh_token: code.refresh_token, client_id: code.clientId, resource: graphs });
+  assert.equal(renewed.status, 200);
+  const next = (await renewed.json()) as { access_token: string };
+  assert.deepEqual(
+    [(await mcpStatus(base, next.access_token, '/grafos/mcp')).status, (await mcpStatus(base, next.access_token)).status],
+    [200, 401],
+    'la renovación sigue siendo para los grafos',
+  );
+  const client = await service.registerOAuthClient({ client_name: 'Claude Code (otro recurso)', redirect_uris: [REDIRECT] }, 'prueba');
+  const { challenge } = pkce();
+  const params = { client_id: client.client_id, redirect_uri: REDIRECT, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256' };
+  await assert.rejects(
+    service.startAuthorization({ ...params, resource: `${base}/otra/mcp` }),
+    (error: Error) => /solo para .*\/mcp o .*\/grafos\/mcp/.test(error.message),
+    'otro recurso del mismo servidor, no',
+  );
+  assert.ok((await service.startAuthorization({ ...params, resource: `${graphs}/` })).solicitud, 'el de los grafos, escrito con barra al final, sí');
 });
 
 test('el registro por HTTP: 201 con el cliente; una vuelta fuera de este equipo, 400 con el error de OAuth', async () => {

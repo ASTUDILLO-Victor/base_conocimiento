@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { UserStore } from '../access/users.ts';
 import type { KbConfig } from '../config.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
+import { GRAPHS_MCP_PATH } from '../service/oauth.ts';
 import { SyncScheduler, type SyncSchedulerOptions } from '../service/sync-scheduler.ts';
 import { createHttpApp, listen, listenPanel, mcpUrl, panelUrl } from './app.ts';
 
@@ -11,6 +12,8 @@ import { createHttpApp, listen, listenPanel, mcpUrl, panelUrl } from './app.ts';
 export interface RunningServer {
   /** Where the MCP endpoint answers; with port 0 in the configuration, the port the system chose. */
   mcpUrl: string;
+  /** Where the code graphs' MCP endpoint answers, on the same listener (ADR-025). */
+  graphsUrl: string;
   panelUrl?: string;
   /**
    * Stops accepting requests, lets the operations in flight finish (audit line included), then drops
@@ -72,6 +75,7 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   };
   return {
     mcpUrl: mcpUrl(bound),
+    graphsUrl: mcpUrl(bound, GRAPHS_MCP_PATH),
     ...(config.admin.enabled ? { panelUrl: panelUrl(bound) } : {}),
     async stop() {
       clearInterval(graphWatch);

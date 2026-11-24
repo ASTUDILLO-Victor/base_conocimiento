@@ -166,9 +166,20 @@ export function issuerOf(ctx: ServiceContext): string {
   return oauthOf(ctx).issuer;
 }
 
-/** The one resource the tokens are for (RFC 8707): the MCP endpoint at the public address. */
-export function resourceOf(ctx: ServiceContext): string {
-  return `${oauthOf(ctx).issuer}/mcp`;
+/** The MCP endpoint of the base and the one of the code graphs (ADR-025): each is a resource of its own. */
+export const MCP_PATH = '/mcp';
+export const GRAPHS_MCP_PATH = '/grafos/mcp';
+export type McpPath = typeof MCP_PATH | typeof GRAPHS_MCP_PATH;
+const MCP_PATHS: readonly McpPath[] = [MCP_PATH, GRAPHS_MCP_PATH];
+
+/** The resource the tokens of an MCP endpoint are for (RFC 8707): the endpoint at the public address. */
+export function resourceOf(ctx: ServiceContext, path: McpPath = MCP_PATH): string {
+  return `${oauthOf(ctx).issuer}${path}`;
+}
+
+/** The resource `given` names, however it is written, if it is one of this server's. */
+function knownResource(ctx: ServiceContext, given: string): string | undefined {
+  return MCP_PATHS.map((path) => resourceOf(ctx, path)).find((resource) => sameResource(given, resource));
 }
 
 /** The same resource however it is written: without a trailing slash, with the default port or not. */
@@ -308,7 +319,8 @@ export async function registerClient(ctx: ServiceContext, metadata: unknown, add
 /**
  * Checks an authorization request and opens it for the sign-in page. A client that is not registered or a
  * redirect it did not register stays on the server's page; any other problem goes back to the client. The
- * tokens are for this server's MCP endpoint only: a request for another resource is refused.
+ * tokens are for one of this server's MCP endpoints, the base's when the client does not say: a request for
+ * another resource is refused.
  */
 export async function startAuthorization(ctx: ServiceContext, params: AuthorizationParams): Promise<AuthorizationRequest> {
   const { oauth, issuer } = oauthOf(ctx);
@@ -327,9 +339,10 @@ export async function startAuthorization(ctx: ServiceContext, params: Authorizat
     throw back('invalid_request', 'Hace falta PKCE con code_challenge_method=S256');
   }
   if ((params.state?.length ?? 0) > MAX_STATE) throw back('invalid_request', `state de hasta ${MAX_STATE} caracteres`);
-  const resource = resourceOf(ctx);
-  if (params.resource !== undefined && !sameResource(params.resource, resource)) {
-    throw back('invalid_target', `Este servidor da tokens solo para ${resource}: configure esa dirección en Claude Code`);
+  const resource = params.resource === undefined ? resourceOf(ctx) : knownResource(ctx, params.resource);
+  if (!resource) {
+    const resources = MCP_PATHS.map((path) => resourceOf(ctx, path)).join(' o ');
+    throw back('invalid_target', `Este servidor da tokens solo para ${resources}: configure una de esas direcciones en Claude Code`);
   }
   const id = randomBytes(32).toString('base64url');
   const expires = new Date(at.getTime() + AUTHORIZATION_MINUTES * 60_000);
@@ -442,14 +455,16 @@ export async function exchangeCode(ctx: ServiceContext, input: CodeExchange): Pr
 
 /**
  * The client renews its pair with the refresh token (RFC 6749 §6), which rotates: the one presented stops
- * working. One presented again after the grace revokes its family: someone else had it.
+ * working. One presented again after the grace revokes its family: someone else had it. The new pair is
+ * for the resource of the family, the one its sign-in was for.
  */
 export async function refreshTokens(ctx: ServiceContext, input: RefreshInput): Promise<IssuedTokens> {
   const { oauth } = oauthOf(ctx);
   const at = now(ctx);
   return oauthRequest(ctx, async (requestId) => {
-    if (input.resource !== undefined && !sameResource(input.resource, resourceOf(ctx)))
-      throw new OAuthFailure('invalid_target', `Los tokens son para ${resourceOf(ctx)}`);
+    if (input.resource !== undefined && !knownResource(ctx, input.resource)) {
+      throw new OAuthFailure('invalid_target', `Los tokens son para ${MCP_PATHS.map((path) => resourceOf(ctx, path)).join(' o ')}`);
+    }
     const { tokens, next } = newPair(at, input.address);
     const outcome = input.refreshToken.startsWith(REFRESH_PREFIX)
       ? await oauth.rotateRefresh(hashOf(input.refreshToken), input.clientId, next, new Date(at.getTime() - REFRESH_GRACE_SECONDS * 1000), at)
