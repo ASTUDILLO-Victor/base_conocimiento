@@ -2,7 +2,7 @@
 id: SC-2026-001-mcp-grafos-aparte
 tipo: cambio
 clase: contrato
-estado: en-implementacion
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
@@ -111,3 +111,6 @@ nombran herramientas del MCP de grafos. `contratos-mcp.md` gana una sección «M
   `ETIMEDOUT` hacia 172.16.1.172 (pruebas de cuentas con MySQL, que este cambio no toca) en verde al repetirlas
   solas; mutaciones 17/17 (`herramientas/mutaciones-sc001.json`). Falta el criterio 5 (manual): reiniciar el
   servidor real con este código y registrar `kb-grafos` en Claude Code.
+- Criterio 5 (2026-11-24, servidor real reiniciado con `6f8f140` o posterior): el usuario registró `kb-grafos` con
+  `claude mcp add … --header 'Authorization: Bearer ${KB_TOKEN}'` (la misma cabecera que `kb`) y `/mcp` muestra los dos
+  conectados; `graph_list`, `graph_query` y `graph_path` sobre MV3 responden por `/grafos/mcp` con su token (cliente MCP).
