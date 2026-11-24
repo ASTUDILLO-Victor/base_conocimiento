@@ -2,7 +2,7 @@
 id: SC-2026-003-contratos-por-reglas
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
@@ -144,3 +144,7 @@ proxy: { repo: front, archivo: proxy.conf.js, claves: { /api: gateway, /files: a
   mutaciones 41/41 (`herramientas/mutaciones-sc003.json`). Diferencias deliberadas con el
   script: `context` y `note` de DEV_PROXY y los textos de `note` (en español, sin la referencia fija a hipocampo); con
   dos helpers del mismo nombre gana el primero por ruta, no el que lista el disco. Falta el criterio 5 (manual).
+- Criterio 5 (2026-11-24, servidor real): subidos los 10 grafos de MV3 de AmbienteErpIA (gateway en `master`, el resto en
+  `vastudillo`, de prueba hasta que los haga el constructor) y la capa armada con `src/graph/contracts` desde los mismos
+  repositorios (las 40 aristas, resueltas contra el grafo de cada repositorio); por `kb-grafos`, `graph_path` de
+  `financiero::src_helpers_inventariohelper` a `inventario::src_modules_routes` sale en 1 salto por `HTTP_CALL [DECLARED]`.

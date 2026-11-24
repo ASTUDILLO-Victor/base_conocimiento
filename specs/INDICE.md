@@ -1,6 +1,6 @@
 # Índice de specs — kb-mcp
 
-> Actualizado: 2026-11-24 (SC-2026-001 implementada, falta su criterio manual; SC-2026-002 verificada; SC-2026-003 implementada, falta su criterio manual; las demás, `lista`). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
+> Actualizado: 2026-11-24 (SC-2026-001 implementada, falta su criterio manual; SC-2026-002 verificada; SC-2026-003 verificada; las demás, `lista`). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
 > adaptado a kb-mcp (ver «Formato» abajo). Un agente redacta; una persona revisa, corrige y firma pasando la
 > spec de `borrador` a `lista`. Tras `cerrada` no se edita: git es el historial.
 
@@ -14,7 +14,7 @@ Origen: `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (las 
 |---|---|---|---|---|---|
 | [SC-2026-001](SC-2026-001-mcp-grafos-aparte.md) | R1 | en-implementacion (falta el criterio 5, manual) | 5 | — | Las herramientas del grafo salen del MCP `kb` a un MCP aparte, `kb-grafos`, en `/grafos/mcp` del mismo servidor |
 | [SC-2026-002](SC-2026-002-config-grafos-administrable.md) | R2 | verificada | 8 | 001 | Configuración de los grafos (repositorios, ramas, perfiles, reglas de contratos) guardada y editable por API, auditada y en el respaldo |
-| [SC-2026-003](SC-2026-003-contratos-por-reglas.md) | R3 | en-implementacion (falta el criterio 5, manual) | 12 | 002 | Generador de contratos entre repositorios por reglas editables, en TypeScript; reemplaza `generar_contratos.py` |
+| [SC-2026-003](SC-2026-003-contratos-por-reglas.md) | R3 | verificada | 12 | 002 | Generador de contratos entre repositorios por reglas editables, en TypeScript; reemplaza `generar_contratos.py` |
 | [SC-2026-004](SC-2026-004-constructor-de-grafos.md) | R4 | lista | 14 | 002, 003 | `kb constructor`: proceso aparte que vigila GitLab, construye con graphify, genera contratos, sube por la API y reporta su estado |
 | [SC-2026-005](SC-2026-005-webhooks-gitlab.md) | R5 | lista (espera a TI) | 3 | 004 | Receptor opcional de webhooks de push de GitLab que adelanta la construcción |
 | [SC-2026-006](SC-2026-006-panel-de-grafos.md) | R6 | lista | 16 | 002, 004 | Panel: Proyecto → Grafos, Proyecto → Contratos (con vista previa), Sistema → Grafos (`/grafos`, el revisor lee), ficha y avisos en Inicio |
