@@ -1,9 +1,8 @@
-import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import * as z from 'zod/v4';
 import { PROJECT_CODE } from '../knowledge/ids.ts';
 import { contractRules } from './contracts/rules.ts';
+import { JsonFile } from './json-file.ts';
 
 /**
  * What the builder graphs (ADR-025, SC-2026-002): which repositories of each project, on which branch, with
@@ -98,58 +97,10 @@ export function parseGraphConfig(raw: unknown, file: string): GraphConfig {
   return { version: GRAPH_CONFIG_VERSION, constructor: { ...DEFAULT_BUILDER, ...parsed.data.constructor }, proyectos: parsed.data.proyectos };
 }
 
-/**
- * The configuration file. Every change reads, changes and writes it one at a time, so two administrators
- * never undo each other's edit; it is written whole and then renamed over the old one, so a reader (the
- * builder, the backup) finds one or the other, never half.
- */
-export class GraphConfigFile {
-  readonly file: string;
-  #tail: Promise<unknown> = Promise.resolve();
-
+/** The configuration file: without one, the default configuration (nothing active). */
+export class GraphConfigFile extends JsonFile<GraphConfig> {
   constructor(file: string) {
-    this.file = file;
-  }
-
-  /** The configuration on disk, checked; the default one when there is no file. */
-  async read(): Promise<GraphConfig> {
-    let text: string;
-    try {
-      text = await readFile(this.file, 'utf8');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return defaultGraphConfig();
-      throw error;
-    }
-    let raw: unknown;
-    try {
-      raw = JSON.parse(text);
-    } catch (error) {
-      throw new Error(`${this.file} no es JSON válido: ${(error as Error).message}`);
-    }
-    return parseGraphConfig(raw, this.file);
-  }
-
-  /** Applies `change` to the current configuration and writes what it returns; `result` goes back to the caller. */
-  update<T>(change: (current: GraphConfig) => { next: GraphConfig; result: T }): Promise<T> {
-    const run = this.#tail.then(async () => {
-      const { next, result } = change(await this.read());
-      await this.#write(next);
-      return result;
-    });
-    this.#tail = run.catch(() => undefined);
-    return run;
-  }
-
-  async #write(config: GraphConfig): Promise<void> {
-    const checked = parseGraphConfig(config, this.file);
-    await mkdir(path.dirname(this.file), { recursive: true });
-    const temporary = `${this.file}.${randomBytes(4).toString('hex')}.tmp`;
-    try {
-      await writeFile(temporary, `${JSON.stringify(checked, null, 2)}\n`, 'utf8');
-      await rename(temporary, this.file);
-    } finally {
-      await rm(temporary, { force: true });
-    }
+    super(file, parseGraphConfig, defaultGraphConfig);
   }
 }
 

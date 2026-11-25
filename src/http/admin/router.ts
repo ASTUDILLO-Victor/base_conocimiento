@@ -19,6 +19,7 @@ import {
   documentVersionQuery,
   entriesQuery,
   graphBuilderBody,
+  graphRebuildBody,
   graphProjectBody,
   historyQuery,
   moduleBody,
@@ -272,6 +273,10 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.put(
     '/graphs/config/proyectos/:codigo',
     route((req, actor) => service.configureProjectGraphs(actor, String(req.params['codigo']), graphProjectBody.parse(req.body))),
+  );
+  router.post(
+    '/graphs/rebuild',
+    route((req, actor) => service.requestRebuild(actor, graphRebuildBody.parse(req.body)), 201),
   );
   router.put(
     '/graphs/config/constructor',

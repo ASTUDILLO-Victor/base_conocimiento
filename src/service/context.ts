@@ -18,6 +18,7 @@ import type { AccountPort, AuditPort, GitPort, IndexPort, OAuthPort, UserPort, V
 import { RejectedTokens } from './rejected-tokens.ts';
 import { currentRequestId } from './request-context.ts';
 import { UploadTickets } from './upload-tickets.ts';
+import { BUILDER_STATE_FILE, BuilderStateFile } from '../graph/builder-state.ts';
 import { GRAPH_CONFIG_FILE, GraphConfigFile } from '../graph/config.ts';
 import { GRAPHS_DIR, GraphStore } from '../graph/store.ts';
 
@@ -104,6 +105,8 @@ export interface ServiceContext {
   readonly graphs: GraphStore;
   /** What the builder graphs, next to the graphs (SC-2026-002). */
   readonly graphConfig: GraphConfigFile;
+  /** What the graph builder last reported, and the rebuilds asked of it (SC-2026-004). */
+  readonly builderState: BuilderStateFile;
   readonly state: ServiceState;
 }
 
@@ -118,6 +121,7 @@ export function createContext(deps: ServiceDeps): ServiceContext {
     uploads: new UploadTickets(),
     graphs,
     graphConfig: new GraphConfigFile(path.join(graphs.root, GRAPH_CONFIG_FILE)),
+    builderState: new BuilderStateFile(path.join(graphs.root, BUILDER_STATE_FILE)),
     state: { head: '', problems: [] },
   };
 }

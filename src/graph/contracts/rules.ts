@@ -19,10 +19,10 @@ const repoFile = z
   );
 
 /** A repository by the name its graph is kept under. */
-const repoName = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/, 'el nombre del repositorio, en minúsculas');
+export const repoName = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/, 'el nombre del repositorio, en minúsculas');
 
 /** A service as the variables name it once lowered: `URL_MS_AUTORIZACION_DOCS` → `autorizacion-docs`. */
-const serviceName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/, 'el nombre del servicio, en minúsculas y con guiones');
+export const serviceName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/, 'el nombre del servicio, en minúsculas y con guiones');
 
 /** A regular expression with a group `servicio`: the part of the variable's name that names the service. */
 const servicePattern = z

@@ -72,7 +72,7 @@ function graphSummary(manifest: GraphManifest) {
 }
 
 /** The administrator, or a service account of at least contributor: a person's token never uploads a graph. */
-function requireUploader(actor: Actor): void {
+export function requireUploader(actor: Actor): void {
   if (actor.role === 'admin' || (actor.service && hasRole(actor.role, 'contribuidor'))) return;
   throw new KbError('FORBIDDEN', 'Los grafos los suben el administrador y las cuentas de servicio del proyecto, no una persona');
 }

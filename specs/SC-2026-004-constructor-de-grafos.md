@@ -2,11 +2,11 @@
 id: SC-2026-004-constructor-de-grafos
 tipo: cambio
 clase: funcion
-estado: lista
+estado: verificada
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-23
+actualizada: 2026-11-25
 programa: Etapa 6 replanteada — grafos de código
 paso: R4
 horas: 14
@@ -145,3 +145,27 @@ de nadie ni frenar la base, mantenga los grafos de la rama principal y la capa d
 - `base_conocimiento/analisis-grafos.md` §4.2 y §5 (decisiones 2, 3 y 4, aprobadas el 2026-11-19).
 - Plan: `~/.claude/plans/mis-jefes-me-pidieron-buzzing-dongarra.md`, Etapa 6 (G5 en pausa, reemplazado por este paso).
 - G2 `678aaa5` (API de subida), G4b `ff36a23` (`comprobado_en`, aviso de grafo viejo), SC-2026-002, SC-2026-003.
+- Implementación en dos pasos (2026-11-24). **SC-004a, el servidor**: `src/service/graph-builder.ts` (`graphPlan`,
+  `reportBuilderStatus`, `requestRebuild`), `src/graph/builder-state.ts` (`estado.json` con zod estricto: un nombre de
+  variable con `=` es 400, nada de un `.env` entra al estado) y `src/graph/json-file.ts` (la escritura atómica con cola
+  que ya tenía `config.json`, ahora compartida); rutas `GET /api/graphs/plan`, `POST /api/graphs/status` y
+  `POST /api/admin/graphs/rebuild` (201); docs en `contratos-mcp.md` §2 y `docs/04` §5. Precisiones: el plan suma
+  `rama_contratos` por proyecto (la `rama_principal` del proyecto, que es la que eligen las consultas para la capa);
+  `rama: null` cuando no hay rama configurada ni principal (el constructor usa la rama por omisión del repositorio);
+  un pedido del panel reconstruye **de cero**; `POST /api/graphs/status` es telemetría de cada ciclo y, como una
+  sonda, solo un rechazo va a la auditoría. **SC-004b, el constructor**: un grafo sin cambios se reenvía **una vez
+  por día** y no en cada sondeo, porque cada subida queda en la auditoría (11 repositorios cada 5 minutos serían
+  ~3000 líneas por día) y el aviso de grafo viejo es a los 7 días.
+- **SC-004b** (2026-11-24): `src/builder/` (`builder.ts` el ciclo, `git.ts` los espejos con `fetch --depth 1` —graphify
+  solo necesita el árbol: `archivo` no trae sus 434 MB de historia—, `graphify.ts`, `server.ts` el cliente HTTP,
+  `state.ts` el estado local `constructor.json` y el bloqueo `.constructor.lock`, `run.ts` procesos con tiempo
+  límite y mensajes sin secretos) y `kb constructor [--una-vez] [--servidor] [--espejos]`. La credencial de GitLab
+  llega a git por un helper de una línea que solo nombra las variables `KB_GITLAB_TOKEN`/`KB_GITLAB_USUARIO`; sin
+  ellas, el administrador de credenciales de la cuenta. Criterios 1–4: `test/builder.test.ts` 7/7 (git local como
+  GitLab con `url.insteadOf`, graphify falso `test/fixtures/graphify-falso.mjs`). **Criterio 6** (2026-11-24): un
+  ciclo del constructor real (git contra GitLab con las credenciales guardadas del usuario, graphify 0.9.57) contra
+  un servidor de prueba con gateway y archivo: `gateway (master) dbb6a25a9e construido de cero en 115,7 s`,
+  `archivo (development) c7c9f87a2b construido de cero en 128,9 s`, la capa `_contratos` con 10 aristas y 0 anclas
+  faltantes, y el estado con espejos 193,1 MB y disco libre 634,4 GB.
+- Criterio 5 (2026-11-25): `npm run check` 511/511. Mutaciones 22/22 en SC-004a (`herramientas/mutaciones-sc004a.json`)
+  y 14/14 en SC-004b (`herramientas/mutaciones-sc004b.json`).

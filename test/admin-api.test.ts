@@ -491,3 +491,12 @@ test('la configuración de los grafos: el revisor la lee y recibe 403 al escribi
   assert.deepEqual([foreign.status, foreign.body.error.code], [404, 'NOT_FOUND']);
   assert.equal((await call('PUT', '/api/admin/graphs/config/proyectos/NOEXISTE', { json: { repos: {} } })).status, 404);
 });
+
+test('reconstruir ahora desde el panel: el administrador lo pide (201) para un repositorio activo; el revisor recibe 403; uno que no está activo, 404', async () => {
+  const asked = await call('POST', '/api/admin/graphs/rebuild', { json: { project: 'ERP' } });
+  assert.equal(asked.status, 201, JSON.stringify(asked.body));
+  assert.deepEqual(asked.body.data, { pedido: true, proyecto: 'ERP', repos: ['muranov2_erp'] });
+  assert.equal((await call('POST', '/api/admin/graphs/rebuild', { token: tokens['revisora'], json: { project: 'ERP' } })).status, 403);
+  assert.equal((await call('POST', '/api/admin/graphs/rebuild', { json: { project: 'ERP', repositorio: 'otro' } })).status, 404);
+  assert.equal((await call('POST', '/api/admin/graphs/rebuild', { json: { proyecto: 'ERP' } })).status, 400);
+});

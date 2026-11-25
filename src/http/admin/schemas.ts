@@ -191,3 +191,6 @@ export const graphProjectBody = projectGraphConfig;
 
 /** The values of the graph builder to change; the rest stay. */
 export const graphBuilderBody = builderConfig.partial();
+
+/** «Rebuild now»: one repository of the project, by its URL or its name, or all of them. */
+export const graphRebuildBody = z.strictObject({ project: projectCode, repositorio: z.string().min(1).max(300).optional() });

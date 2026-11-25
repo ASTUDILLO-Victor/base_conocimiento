@@ -9,6 +9,10 @@ import { accountsOf, migrateUsers, oauthOf, openUserStore } from '../access/open
 import { UserStore, type NewUser } from '../access/users.ts';
 import { PASSPHRASE_VARIABLE, passphraseFromEnvironment } from '../backup/cifrado.ts';
 import { createBackup } from '../backup/respaldo.ts';
+import { DEFAULT_MIRRORS, GraphBuilder } from '../builder/builder.ts';
+import { graphifyProgram } from '../builder/graphify.ts';
+import { BuilderServer } from '../builder/server.ts';
+import { acquireLock } from '../builder/state.ts';
 import { restoreBackup } from '../backup/restaurar.ts';
 import { parseSchemaModel } from '../schema-map/model.ts';
 import { extractFromServer, SCHEMA_PASSWORD_VARIABLE } from '../schema-map/mysql-schema.ts';
@@ -79,6 +83,12 @@ Uso:
                                                      menos nodos que el actual
   kb grafo listar [--proyecto MV3]                   los grafos guardados, con su commit y su tamaño
   kb grafo borrar --proyecto MV3 --repositorio <url o nombre> --rama <rama>
+  kb constructor [--una-vez] [--servidor <url>] [--espejos <carpeta>]
+                                                     construye los grafos desde GitLab con graphify y los
+                                                     sube, cada minuto, con la cuenta de servicio de KB_TOKEN
+                                                     (KB_URL: el servidor; los espejos, en --espejos,
+                                                     KB_ESPEJOS o la carpeta kb-grafos/espejos de C:);
+                                                     --una-vez hace un ciclo y termina
   kb reparar identidad --de <nombre> --a <usuario>   acredita a un usuario lo firmado con un nombre
                                                      que nunca fue usuario registrado
   kb validar                                         audita el vault (código 1 si hay problemas)
@@ -205,6 +215,9 @@ async function main(): Promise<number> {
       'fecha-commit': { type: 'string' },
       graphify: { type: 'string' },
       forzar: { type: 'boolean' },
+      'una-vez': { type: 'boolean' },
+      servidor: { type: 'string' },
+      espejos: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -214,6 +227,36 @@ async function main(): Promise<number> {
   if (!command || values.help) {
     console.log(HELP);
     return 0;
+  }
+
+  if (command === 'constructor') {
+    // A client of the server, like any other: it needs no configuration folder, only the server and its token.
+    const server = values.servidor?.trim() || process.env['KB_URL']?.trim();
+    const token = process.env['KB_TOKEN']?.trim();
+    if (!server) throw new Error('Defina KB_URL (o --servidor) con la dirección del servidor, por ejemplo https://kb-murano.viamatica.com:8787');
+    if (!token) throw new Error('Defina KB_TOKEN con el token de la cuenta de servicio del constructor');
+    const root = path.resolve(values.espejos ?? process.env['KB_ESPEJOS'] ?? DEFAULT_MIRRORS);
+    await mkdir(root, { recursive: true });
+    const release = await acquireLock(root);
+    const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
+    const builder = new GraphBuilder({ server: new BuilderServer(server, token), root, graphify: graphifyProgram(), log });
+    try {
+      if (values['una-vez']) {
+        const plan = await new BuilderServer(server, token).plan();
+        const jobs = await builder.cycle(plan);
+        const failed = jobs.filter((job) => job.resultado === 'error').length;
+        log(`${jobs.length} repositorio(s), ${failed} con error`);
+        return failed ? 1 : 0;
+      }
+      log(`constructor en ${root}, contra ${server}; Ctrl+C lo detiene`);
+      const stop = new AbortController();
+      process.once('SIGINT', () => stop.abort());
+      process.once('SIGTERM', () => stop.abort());
+      await builder.loop(stop.signal);
+      return 0;
+    } finally {
+      await release();
+    }
   }
 
   if (command === 'init') {

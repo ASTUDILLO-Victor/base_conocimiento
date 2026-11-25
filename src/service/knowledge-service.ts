@@ -1,11 +1,13 @@
 import type { Actor } from '../access/roles.ts';
 import type { NewUser, UserPatch } from '../access/users.ts';
+import type { BuilderStatus } from '../graph/builder-state.ts';
 import * as accounts from './accounts.ts';
 import * as oauth from './oauth.ts';
 import * as auditTrail from './audit-trail.ts';
 import { createContext, now, type ServiceContext, type ServiceDeps } from './context.ts';
 import * as documents from './documents.ts';
 import * as entries from './entries.ts';
+import * as graphBuilder from './graph-builder.ts';
 import * as graphSettings from './graph-config.ts';
 import * as graphQueries from './graph-queries.ts';
 import * as graphs from './graphs.ts';
@@ -36,6 +38,7 @@ export type {
   UpdateOperation,
   ValidateInput,
 } from './entries.ts';
+export type { PlannedProject, PlannedRepo, RebuildInput } from './graph-builder.ts';
 export type { BuilderInput, ProjectGraphInput } from './graph-config.ts';
 export type { GraphExplainInput, GraphListInput, GraphPathInput, GraphQueryInput, GraphSummaryInput } from './graph-queries.ts';
 export type { GraphQuery, RemoveGraphInput, UploadGraphInput } from './graphs.ts';
@@ -289,6 +292,19 @@ export class KnowledgeService {
 
   configureGraphBuilder(actor: Actor, input: graphSettings.BuilderInput) {
     return graphSettings.configureGraphBuilder(this.ctx, actor, input);
+  }
+
+  /** The graph builder (SC-2026-004): its plan, its report and the rebuilds the administrator asks. */
+  graphPlan(actor: Actor) {
+    return graphBuilder.graphPlan(this.ctx, actor);
+  }
+
+  reportBuilderStatus(actor: Actor, input: BuilderStatus) {
+    return graphBuilder.reportBuilderStatus(this.ctx, actor, input);
+  }
+
+  requestRebuild(actor: Actor, input: graphBuilder.RebuildInput) {
+    return graphBuilder.requestRebuild(this.ctx, actor, input);
   }
 
   /** Reads the graphs' manifests again, so the health probe sees one saved by another process (the CLI, the builder). */

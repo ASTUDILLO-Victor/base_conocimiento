@@ -1,0 +1,171 @@
+import { canAccessProject, type Actor } from '../access/roles.ts';
+import type { BuilderStatus } from '../graph/builder-state.ts';
+import type { Profile } from '../graph/config.ts';
+import { type ContractRules, resolveRules } from '../graph/contracts/rules.ts';
+import { now, projectOrThrow, requireRole, type ServiceContext } from './context.ts';
+import { KbError } from './errors.ts';
+import { mainBranchOf } from './graph-queries.ts';
+import { requireUploader } from './graphs.ts';
+import { normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
+import { repositoriesOf } from './summaries.ts';
+import { trackOperation } from './tracking.ts';
+
+/**
+ * The server's side of the graph builder (SC-2026-004): the plan it asks for every minute, the state it
+ * reports at the end of each cycle, and the «rebuild now» the administrator asks from the panel. The plan and
+ * the state are for the builder's service account (or the administrator); the builder never writes the audit
+ * trail nor reads the vault: the server records each graph when it receives it.
+ */
+
+export interface PlannedRepo {
+  url: string;
+  repo: string;
+  /** The configured branch, else the main branch of its module or of the project; null: the repository's default. */
+  rama: string | null;
+  perfil: Profile;
+  excluir: string[];
+  /** Read for the contracts (the variables files), never graphed. */
+  solo_fuente?: true;
+  pedido?: 'reconstruir';
+}
+
+export interface PlannedProject {
+  proyecto: string;
+  repos: PlannedRepo[];
+  /** With two or more repositories: the rules of their contracts and the branch the layer is kept under. */
+  contratos?: ContractRules;
+  rama_contratos?: string;
+}
+
+export interface RebuildInput {
+  project: string;
+  /** The repository's URL or its name; every active repository of the project when absent. */
+  repositorio?: string;
+}
+
+/** The main branch the project's card names, which the queries choose the contracts layer by. */
+function contractsBranch(ctx: ServiceContext, code: string): string {
+  const branch = ctx.deps.index.projectEntry(code)?.frontmatter['rama_principal'];
+  return typeof branch === 'string' && branch ? branch : 'principal';
+}
+
+/**
+ * What the builder has to keep up to date: for each project the actor sees, its active repositories still on
+ * the card, with their branch and profile, and the rebuilds asked; with two or more, the contracts' rules and
+ * the repository of the variables files, mirrored as a source only.
+ */
+export function graphPlan(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'plan_grafos', 'read', async () => {
+    requireUploader(actor);
+    const [config, state] = await Promise.all([ctx.graphConfig.read(), ctx.builderState.read()]);
+    const proyectos: PlannedProject[] = [];
+    for (const code of Object.keys(config.proyectos).sort()) {
+      const project = ctx.deps.index.projectEntry(code);
+      if (!project || !canAccessProject(actor, code)) continue;
+      const settings = config.proyectos[code]!;
+      const card = repositoriesOf(project);
+      const asked = new Set(state.pedidos.filter((pedido) => pedido.proyecto === code).map((pedido) => pedido.repo));
+      const planned = (url: string, fields: Omit<PlannedRepo, 'url' | 'repo' | 'rama'> & { rama?: string }): PlannedRepo => {
+        const repo = repositoryName(url);
+        const { rama, ...rest } = fields;
+        return {
+          url: shownRepoUrl(url),
+          repo,
+          rama: rama ?? mainBranchOf(ctx, project, repo) ?? null,
+          ...rest,
+          ...(asked.has(repo) ? { pedido: 'reconstruir' as const } : {}),
+        };
+      };
+      const repos = Object.entries(settings.repos)
+        .filter(([url, repo]) => repo.activo && card.some((listed) => normalizeRepoUrl(listed) === normalizeRepoUrl(url)))
+        .map(([url, repo]) => planned(url, { ...(repo.rama ? { rama: repo.rama } : {}), perfil: repo.perfil, excluir: repo.excluir ?? [] }));
+      if (!repos.length) continue;
+      if (repos.length < 2) {
+        proyectos.push({ proyecto: code, repos });
+        continue;
+      }
+      const rules = settings.contratos ?? {};
+      const variables = resolveRules(rules).variables.repo;
+      const source = card.find((url) => repositoryName(url) === variables);
+      if (source && !repos.some((repo) => repo.repo === variables)) repos.push(planned(source, { perfil: 'personalizado', excluir: [], solo_fuente: true }));
+      proyectos.push({ proyecto: code, repos, contratos: rules, rama_contratos: contractsBranch(ctx, code) });
+    }
+    const { intervaloMinutos, paralelo, reconstruirCadaDias, horaReconstruccion } = config.constructor;
+    return { value: { intervaloMinutos, paralelo, reconstruirCadaDias, horaReconstruccion, proyectos } };
+  });
+}
+
+/**
+ * Keeps what the builder reports at the end of a cycle: its heartbeat, its jobs (the last
+ * `constructor.registros`), the contracts report of each project, and it drops the rebuilds a job attended.
+ * Every cycle, like a health probe: only a failure reaches the audit trail.
+ */
+export function reportBuilderStatus(ctx: ServiceContext, actor: Actor, input: BuilderStatus) {
+  return trackOperation(ctx, actor, 'estado_constructor', 'read', async () => {
+    requireUploader(actor);
+    const projects = new Set([...input.trabajos.map((job) => job.proyecto), ...(input.contratos ?? []).map((one) => one.proyecto)]);
+    const foreign = [...projects].filter((code) => !canAccessProject(actor, code));
+    if (foreign.length) throw new KbError('FORBIDDEN', `Sin acceso a los proyectos ${foreign.join(', ')}`);
+    const { registros } = (await ctx.graphConfig.read()).constructor;
+    const at = now(ctx).toISOString();
+    const attended = await ctx.builderState.update((state) => {
+      const pedidos = state.pedidos.filter(
+        (pedido) =>
+          !input.trabajos.some((job) => job.proyecto === pedido.proyecto && job.repo === pedido.repo && Date.parse(job.inicio) >= Date.parse(pedido.pedido_en)),
+      );
+      const contratos = { ...state.contratos };
+      for (const { proyecto, informe, fuentes } of input.contratos ?? []) contratos[proyecto] = { en: at, informe, fuentes };
+      return {
+        next: {
+          ...state,
+          latido: at,
+          graphify: input.graphify,
+          espejos_bytes: input.espejos_bytes,
+          disco_libre_bytes: input.disco_libre_bytes,
+          trabajos: [...state.trabajos, ...input.trabajos].slice(-registros),
+          contratos,
+          pedidos,
+        },
+        result: state.pedidos.length - pedidos.length,
+      };
+    });
+    return { value: { recibido: true, pedidos_atendidos: attended } };
+  });
+}
+
+/** Asks the builder to rebuild one active repository of a project, or all of them, from scratch, in its next minute. */
+export function requestRebuild(ctx: ServiceContext, actor: Actor, input: RebuildInput) {
+  return trackOperation(ctx, actor, 'reconstruir_grafos', 'write', async () => {
+    requireRole(actor, 'admin');
+    const project = projectOrThrow(ctx, actor, input.project);
+    const code = project.projectCode!;
+    const card = repositoriesOf(project);
+    const settings = (await ctx.graphConfig.read()).proyectos[code];
+    const active = Object.entries(settings?.repos ?? {})
+      .filter(([url, repo]) => repo.activo && card.some((listed) => normalizeRepoUrl(listed) === normalizeRepoUrl(url)))
+      .map(([url]) => repositoryName(url));
+    const wanted = input.repositorio?.trim();
+    const named = wanted === undefined ? undefined : wanted.includes('/') || wanted.includes(':') ? repositoryName(wanted) : wanted.toLowerCase();
+    const repos = named === undefined ? active : active.filter((repo) => repo === named);
+    if (!repos.length) {
+      throw new KbError(
+        'NOT_FOUND',
+        named === undefined
+          ? `El proyecto ${code} no tiene repositorios activos para graficar`
+          : `${named} no es un repositorio activo de los grafos de ${code}`,
+      );
+    }
+    const at = now(ctx).toISOString();
+    await ctx.builderState.update((state) => ({
+      next: {
+        ...state,
+        pedidos: [
+          ...state.pedidos.filter((pedido) => pedido.proyecto !== code || !repos.includes(pedido.repo)),
+          ...repos.map((repo) => ({ proyecto: code, repo, pedido_en: at, pedido_por: actor.user })),
+        ],
+      },
+      result: undefined,
+    }));
+    return { value: { pedido: true, proyecto: code, repos }, ids: [project.id], counts: { repos: repos.length } };
+  });
+}

@@ -6,6 +6,7 @@ import type { OAuthTokenVerifier } from '@modelcontextprotocol/express';
 import { type Request, Router } from 'express';
 import * as z from 'zod/v4';
 import type { KbConfig } from '../../config.ts';
+import { builderStatus } from '../../graph/builder-state.ts';
 import { projectCode } from '../../mcp/schemas.ts';
 import { KbError } from '../../service/errors.ts';
 import type { KnowledgeService } from '../../service/knowledge-service.ts';
@@ -124,6 +125,15 @@ export function createGraphsRouter(service: KnowledgeService, verifier: OAuthTok
   router.delete(
     '/',
     route((req, actor) => service.removeGraph(actor, graphQuery.parse(req.query))),
+  );
+  // The graph builder (SC-2026-004): what to keep up to date, and how its last cycle went.
+  router.get(
+    '/plan',
+    route((_req, actor) => service.graphPlan(actor)),
+  );
+  router.post(
+    '/status',
+    route((req, actor) => service.reportBuilderStatus(actor, builderStatus.parse(req.body))),
   );
   return router;
 }

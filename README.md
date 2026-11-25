@@ -521,6 +521,22 @@ valor de MV3. De los `.env` lee solo los nombres de las variables y su línea, n
 está en su grafo deja afuera solo sus aristas y queda en `anclas_faltantes`. La corre el constructor
 (SC-2026-004).
 
+**El constructor** (SC-2026-004): `kb constructor` es un proceso aparte, junto al servidor, que mantiene los
+grafos sin que nadie los suba a mano. Cada minuto pide su plan al servidor (`GET /api/graphs/plan`) y cada
+`constructor.intervaloMinutos` (5) pregunta a GitLab por la cabeza de cada rama (`git ls-remote`, de a
+`constructor.paralelo`). Un repositorio que cambió se trae a su espejo (`C:\kb-grafos\espejos\<PRY>\<repo>`, o
+`--espejos`/`KB_ESPEJOS`; sin historia, `fetch --depth 1`), se le escribe el `.graphifyignore` de su perfil y se
+construye con graphify solo AST (`update`; de cero con `extract --code-only` una vez por semana, a la hora
+`constructor.horaReconstruccion`, cuando cambia la versión de graphify y con «reconstruir ahora» del panel). Uno
+que no cambió se reenvía una vez por día, para que el servidor sepa que el constructor vive. Después rehace los
+contratos del proyecto si algo cambió (también un commit en `environments`, que se espeja sin graficarlo) y
+manda el estado (`POST /api/graphs/status`). Un repositorio que falla no frena a los demás y espera 1, 2, 4…
+ciclos (hasta 12) antes de reintentarse; un solo constructor por carpeta de espejos. Entra con el token de la
+cuenta de servicio `constructor-grafos` en `KB_TOKEN` (y `KB_URL`); la credencial de GitLab sale de
+`KB_GITLAB_TOKEN` (y `KB_GITLAB_USUARIO`, el usuario del deploy token) o del administrador de credenciales de
+la cuenta que lo corre, y nunca aparece en los registros ni en el estado. `kb constructor --una-vez` hace un
+ciclo y termina.
+
 **Consultarlos**: los grafos se consultan en un servidor MCP aparte, `kb-grafos`, en `/grafos/mcp` del
 mismo puerto (quien solo usa la base no recibe estas herramientas). Entra con el mismo token o, con
 OAuth, con su propio *Authenticate*:
