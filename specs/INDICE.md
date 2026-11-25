@@ -19,7 +19,7 @@ Origen: `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (las 
 | [SC-2026-005](SC-2026-005-webhooks-gitlab.md) | R5 | lista (espera a TI) | 3 | 004 | Receptor opcional de webhooks de push de GitLab que adelanta la construcción; desde el 2026-11-25 también genera su secreto en el panel |
 | [SC-2026-006](SC-2026-006-panel-de-grafos.md) | R6 | verificada | 16 | 002, 004 | Panel: Proyecto → Grafos, Proyecto → Contratos (con vista previa), Sistema → Grafos (`/grafos`, el revisor lee), ficha y avisos en Inicio |
 | [SC-2026-007](SC-2026-007-instalacion-del-constructor.md) | R7 | en-implementacion (falta la instalación real) | 4 | 004 | Instalación del constructor en el servidor como servicio, requisitos y guía |
-| [SC-2026-008](SC-2026-008-integracion-kit-y-mv3.md) | R8 | lista | 8 | 001 (coordinar con `hipocampo` SC-2026-003a–c) | Kit `kb` y mv3-kit consultan `kb-grafos`; graphify local pasa a opcional |
+| [SC-2026-008](SC-2026-008-integracion-kit-y-mv3.md) | R8 | en-implementacion (008a hecha; 008b espera a hipocampo) | 8 | 001 (coordinar con `hipocampo` SC-2026-003a–c) | Kit `kb` y mv3-kit consultan `kb-grafos`; graphify local pasa a opcional |
 | [SC-2026-009](SC-2026-009-cierre-etapa-6.md) | R9 | lista | 6 | todas | ADR-025, seguridad, documentación, manuales, construir MV3 y V2 en el servidor real |
 
 Total ≈ 76 h. Orden sugerido: 001 → 002 + 003 → 004 → 006 → 005 → 007 → 008 → 009.

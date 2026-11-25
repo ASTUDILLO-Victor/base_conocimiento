@@ -98,6 +98,30 @@ test('cada skill y cada agente del kit lleva su nombre y nombra solo herramienta
   }
 });
 
+test('/kb:contexto y el orquestador consultan primero kb-grafos y caen al grafo local y a Grep sin error (SC-2026-008)', async () => {
+  const tools = await toolNames();
+  const graphSource = await readFile(new URL('../src/mcp/graph-tools.ts', import.meta.url), 'utf8');
+  const graphTools = [...graphSource.matchAll(/registerTool\(\s*'([a-z_]+)'/g)].map((match) => match[1]!);
+  const context = await readFile(new URL('skills/contexto/SKILL.md', PLUGIN), 'utf8');
+  const agent = await readFile(new URL('agents/orquestador.md', PLUGIN), 'utf8');
+  for (const [label, text] of [
+    ['contexto', context],
+    ['orquestador', agent],
+  ] as const) {
+    const named = [...text.matchAll(/`(graph_[a-z_]+)`/g)].map((match) => match[1]!);
+    assert.ok(named.includes('graph_query') && named.includes('graph_path'), `${label} consulta el grafo central`);
+    for (const name of named) assert.ok(graphTools.includes(name) && tools.has(name), `${label}: ${name} es una herramienta de kb-grafos`);
+    const central = text.indexOf('`kb-grafos`');
+    const local = text.indexOf('`graphify-out/graph.json`');
+    assert.ok(central >= 0 && local > central, `${label}: primero kb-grafos, después el grafo local`);
+  }
+  assert.ok(context.includes('`usar_codigo_local`') && context.includes('Nada de esto es un error'), 'sin grafo central sigue sin error');
+  assert.ok(context.includes('`dias_desde_commit`') && context.includes('git rev-list --count'), 'dice cuán viejo es el grafo frente al código local');
+  assert.match(context, /Objetivo · Negocio · Arquitectura · Grafo · Código/, 'el informe tiene la sección Grafo');
+  const plugin = await manifest(new URL('.claude-plugin/plugin.json', PLUGIN));
+  assert.ok(String(plugin.version) >= '0.9.0', 'kit 0.9.0 o posterior');
+});
+
 test('el hook de inicio corre el recordatorio del plugin: nombra todas las skills, avisa lo que falta y nunca falla', async () => {
   const hooks = JSON.parse(await readFile(new URL('hooks/hooks.json', PLUGIN), 'utf8')) as {
     hooks?: Record<string, Array<{ hooks: Array<{ command: string }> }>>;
@@ -236,9 +260,9 @@ test('/kb:lider resume el proyecto en cuatro partes y dice quién resuelve cada 
   assert.ok(text.replace(/\s+/g, ' ').includes('La espera se cuenta desde `fecha_resolucion`'), 'la misma regla que el panel (ADR-020)');
 });
 
-test('/kb:contexto arma el Context Pack: sus nueve secciones en orden y cada ítem con su marca de procedencia', async () => {
+test('/kb:contexto arma el Context Pack: sus diez secciones en orden (Grafo desde el kit 0.9.0) y cada ítem con su marca de procedencia', async () => {
   const text = await readFile(new URL('skills/contexto/SKILL.md', PLUGIN), 'utf8');
-  assert.ok(text.includes('Objetivo · Negocio · Arquitectura · Código · Contratos · Tests · Restricciones · Desconocidos · Referencias'));
+  assert.ok(text.includes('Objetivo · Negocio · Arquitectura · Grafo · Código · Contratos · Tests · Restricciones · Desconocidos · Referencias'));
   for (const mark of ['[Declarado]', '[Observado]', '[Inferido]', '[Desconocido]']) assert.ok(text.includes(`**${mark}**`), mark);
   assert.ok(text.includes('`git remote get-url origin`') && text.includes('`get_project`'), 'el proyecto sale de la URL del repositorio');
   assert.ok(text.includes('`modulos_del_repositorio`'), 'en un proyecto de varios repositorios, el módulo sale del repositorio (ADR-022)');

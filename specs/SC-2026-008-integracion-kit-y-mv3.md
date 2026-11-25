@@ -2,11 +2,11 @@
 id: SC-2026-008-integracion-kit-y-mv3
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo                 # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-23
+actualizada: 2026-11-25
 programa: Etapa 6 replanteada — grafos de código
 paso: R8
 horas: 8
@@ -129,3 +129,39 @@ queda viejo: cada PC mantiene 676 MB, Python y un grafo que envejece sin aviso.
 - Plan: `~/.claude/plans/mis-jefes-me-pidieron-buzzing-dongarra.md` (era G7 de la Etapa 6; K8 hizo mv3-kit 3.3.0).
 - Hecho antes: G3 `a29c1b3` (herramientas `graph_*`), G4a `25f4352` (unión con contratos).
 - Specs relacionadas: SC-2026-001 (MCP `kb-grafos`), SC-2026-003 (contratos), SC-2026-009 (cierre).
+- **SC-008a, el kit `kb` 0.9.0** (2026-11-25): `/kb:contexto` suma el paso y la sección **Grafo** (primero `kb-grafos`
+  con `graph_query`, `graph_path` y `graph_explain`, con rama, commit, `dias_desde_commit` y cuántos commits más nuevo es
+  el código local por `git rev-list --count`; con `usar_codigo_local` o sin el servidor, el grafo local si existe y si
+  no Grep, sin error); el informe pasa a diez secciones; `kb:orquestador` consulta en el mismo orden durante el cambio;
+  `plugin.json` 0.9.0; README. El instalador ya preguntaba por `kb-grafos` desde SC-2026-001. Criterio 1:
+  `test/kit.test.ts` con una prueba nueva (las `graph_*` que nombran existen en `kb-grafos`, el orden central → local,
+  la sección Grafo); criterio 2: `claude plugin validate --strict kit/plugins/kb` en verde.
+- **Hallazgo al empezar SC-008b** (2026-11-25): AmbienteErpIA está en pleno trabajo de otra sesión. El programa
+  `hipocampo/specs/SC-2026-003a` está en implementación (29 tareas hechas, 36 pendientes; `tasks.md` y siete
+  `.claude/tooling/*.mjs` cambiaron el mismo 25/11 entre las 13:46 y las 13:52), y ya armó un **mv3-kit 3.4.0** en
+  `Desktop\kitv3` (T23, con `sincronizar-kit.mjs`, que vuelca `.claude/` al payload, a la espera de su gate humano).
+  Además invierte en los contratos locales (`generar_contratos.py` con `topologia.json`, `contratos-desde-codigo.mjs`)
+  y quita `engram:` de la plantilla (T-lint-specs). `diff -rq .claude/tooling guarda/tooling-agentes/tooling` muestra
+  más de una docena de archivos distintos, no solo `cablear-repos` y `doctor`.
+
+### Texto para los `CLAUDE.md` de V2 (008c)
+Reemplaza la sección `## graphify` de `muranov2_erp`, `muranov2_erp2`, `muranov2_erp_asm`, `muranov2_erp_bvg`,
+`muranov2_erp_casav` y `muranov1_erp_fidu` (en inglés, como el bloque que escribe graphify). Lo commitea cada equipo en
+su repo; el administrador comprueba con `rg -n "kb-grafos" CLAUDE.md` en cada uno.
+
+```markdown
+## graphify
+
+The project's code graph is served by the `kb-grafos` MCP server, built from GitLab by the team's graph builder,
+when the server is connected and the project has a graph. This repository may also have a local one at graphify-out/.
+
+Rules:
+- For codebase questions, first use the `kb-grafos` tools when they are available: `graph_query` with the project
+  code and the question, `graph_path` between two symbols, `graph_explain` for one. Each answer gives the branch,
+  commit and age of the graph: the local code may be newer, so confirm recent changes with grep.
+- If `kb-grafos` is not connected, or it answers that the project has no graph (`usar_codigo_local`), use the local
+  graph when graphify-out/graph.json exists: `graphify query "<question>"`, `graphify path "<A>" "<B>"`,
+  `graphify explain "<concept>"`. Do not build one if it is missing.
+- Read graphify-out/GRAPH_REPORT.md only for a broad architecture review, and never read graph.json directly: it is large.
+- Whoever keeps a local graph refreshes it with `graphify update .` (AST only, no API cost).
+```

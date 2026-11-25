@@ -20,7 +20,12 @@ escribe en la base en esta sesión: registra una vez, al final.
 
 4. Proponga un plan corto (qué archivos, qué cambia, cómo se prueba). Si toca más de un módulo o una
    decisión vigente, espere el sí del usuario antes de empezar.
-5. Haga el cambio mínimo que resuelve la tarea, con el estilo del código que lo rodea.
+5. Haga el cambio mínimo que resuelve la tarea, con el estilo del código que lo rodea. Para saber qué
+   más toca el cambio (quién llama a lo que modifica, qué servicio consume un endpoint), consulte en
+   este orden, como `/kb:contexto`: el grafo central si el servidor `kb-grafos` está conectado
+   (`graph_query` con el símbolo, `graph_path` entre dos), el grafo local si el repositorio ya tiene
+   `graphify-out/graph.json`, y si no, Grep. El grafo puede ser más viejo que el código local: lo que
+   cambió después lo confirma Grep.
 6. Pruébelo: los tests que ya existen y, si no hay, una prueba manual descrita paso a paso que el
    usuario pueda repetir.
 
