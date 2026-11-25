@@ -144,6 +144,39 @@ queda viejo: cada PC mantiene 676 MB, Python y un grafo que envejece sin aviso.
   y quita `engram:` de la plantilla (T-lint-specs). `diff -rq .claude/tooling guarda/tooling-agentes/tooling` muestra
   más de una docena de archivos distintos, no solo `cablear-repos` y `doctor`.
 
+### SC-008b pasa al programa hipocampo (decisión del usuario, 2026-11-25)
+Para no pisar el trabajo en curso, esta sesión no toca AmbienteErpIA ni el roster: la sesión del programa
+`hipocampo/specs/SC-2026-003a`–`c` mete estos cambios como tareas en su próximo mv3-kit (el 3.4.0 de `Desktop\kitv3` o
+el que siga). Esta spec queda `en-implementacion` hasta que ese kit salga; sus criterios 3 a 6 se comprueban sobre él.
+
+1. **Instalador del mv3-kit**: registra `kb-grafos` sin preguntar (`claude mcp add --transport http --scope user
+   kb-grafos <servidor>/grafos/mcp`, con la misma cabecera de `KB_TOKEN` que `kb`, o sin cabecera con OAuth, como
+   `kit/instalar.ps1` de kb-mcp); si ya está, no lo toca.
+2. **`mv3-rastreador.md`** (Regla 3, `:51` y `:60-74`): primero `mcp__kb-grafos__graph_query`, `graph_path` y
+   `graph_explain` sin `repositorio` (la unión de los repositorios con los contratos), anotando rama, commit y días;
+   el grafo local solo si existe y es más nuevo; Grep al final. Su `tools` suma `mcp__kb-grafos__*`.
+3. **`mv3-implementador.md`** (`:38`, `:53`): los consumidores de lo que cambia, con `graph_query` y, desde un
+   endpoint, `graph_path`.
+4. **`mv3-verificador.md`** (`:114`, `:121`): los contratos con `graph_summary` o `graph_query` y `repositorio:
+   _contratos` (o Proyecto → Contratos del panel) en vez de `graphify-cross/contracts-graph.json`; `graphify . --update`
+   deja de ser obligatorio.
+5. **`doctor.mjs`**: «kb-grafos conectado» (`claude mcp get kb-grafos`) como OK o FALTA; graphify local, los grafos
+   por repo y el cross pasan a OPCIONAL (no hacen fallar el ambiente).
+6. **`cablear-repos.mjs`** e instaladores (`Install-EngramObsidianGraphify.ps1:169-181`): graphify solo con
+   `--con-graphify`.
+7. **`alta-repo/SKILL.md`** (`:3`, `:28-31`): dar de alta el repo en el grafo central (su URL en la ficha del proyecto
+   en la kb y activarlo en Proyecto → Grafos del panel) en vez de construir el grafo local.
+8. **`plantilla-CLAUDE-raiz.md`** (`:105`): el routing nombra `kb-grafos` primero.
+9. **Metodología**: DoR #4 (`checklists/dor-spec-cambio.md:14`) y el criterio de la plantilla
+   (`plantillas/spec-cambio.md:64`) piden «los contratos centrales (Proyecto → Contratos del panel, o `graph_query`
+   sobre `_contratos`) no muestran `env_gap` nuevo ni ancla perdida» en vez de `generar_contratos.py`; la clave
+   `engram:` (`:38`) pasa a `kb:`, opcional, con el ID que registra `/kb:cerrar`; `METODOLOGIA.md:33,102,181` igual.
+10. **`generar_contratos.py` y `construir-grafo-cross.ps1`** quedan obsoletos y fuera de la instalación por omisión (se
+    borran en SC-2026-009). El programa hoy los mejora (`topologia.json`, `contratos-desde-codigo.mjs`): lo que agregue
+    a la topología (servicios, rutas, ausentes explicados) se lleva como reglas a Proyecto → Contratos (SC-2026-003),
+    que es lo que lee el constructor.
+11. Se mantiene el `deny` de `Read` sobre los `graph.json` locales (`settings.json:15-17`).
+
 ### Texto para los `CLAUDE.md` de V2 (008c)
 Reemplaza la sección `## graphify` de `muranov2_erp`, `muranov2_erp2`, `muranov2_erp_asm`, `muranov2_erp_bvg`,
 `muranov2_erp_casav` y `muranov1_erp_fidu` (en inglés, como el bloque que escribe graphify). Lo commitea cada equipo en
