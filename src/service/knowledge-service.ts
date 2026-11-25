@@ -9,6 +9,7 @@ import * as documents from './documents.ts';
 import * as entries from './entries.ts';
 import * as graphBuilder from './graph-builder.ts';
 import * as graphSettings from './graph-config.ts';
+import * as graphPanel from './graph-panel.ts';
 import * as graphQueries from './graph-queries.ts';
 import * as graphs from './graphs.ts';
 import * as health from './health.ts';
@@ -40,6 +41,7 @@ export type {
 } from './entries.ts';
 export type { PlannedProject, PlannedRepo, RebuildInput } from './graph-builder.ts';
 export type { BuilderInput, ProjectGraphInput } from './graph-config.ts';
+export type { ContractsPreviewInput } from './graph-panel.ts';
 export type { GraphExplainInput, GraphListInput, GraphPathInput, GraphQueryInput, GraphSummaryInput } from './graph-queries.ts';
 export type { GraphQuery, RemoveGraphInput, UploadGraphInput } from './graphs.ts';
 export type { ProjectInput } from './projects.ts';
@@ -305,6 +307,19 @@ export class KnowledgeService {
 
   requestRebuild(actor: Actor, input: graphBuilder.RebuildInput) {
     return graphBuilder.requestRebuild(this.ctx, actor, input);
+  }
+
+  /** What the panel shows of the graphs (SC-2026-006): a reviewer or more reads the graphs and the builder; the preview is the administrator's. */
+  graphsOverview(actor: Actor) {
+    return graphPanel.graphsOverview(this.ctx, actor);
+  }
+
+  builderOverview(actor: Actor) {
+    return graphPanel.builderOverview(this.ctx, actor);
+  }
+
+  previewContracts(actor: Actor, input: graphPanel.ContractsPreviewInput) {
+    return graphPanel.previewContracts(this.ctx, actor, input);
   }
 
   /** Reads the graphs' manifests again, so the health probe sees one saved by another process (the CLI, the builder). */

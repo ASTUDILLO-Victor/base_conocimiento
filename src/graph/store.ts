@@ -4,6 +4,7 @@ import path from 'node:path';
 import { PROJECT_CODE } from '../knowledge/ids.ts';
 import { WINDOWS_RESERVED } from '../knowledge/text.ts';
 import type { CompactGraph } from './compact.ts';
+import { normPath } from './contracts/build.ts';
 import { type LoadedGraph, loadGraph } from './loaded.ts';
 import { type GraphManifest, OVERLAY_REPO, parseManifest, REPO_NAME } from './manifest.ts';
 import { COMPACT_FILE, type PreparedGraph, STATS_FILE } from './prepare.ts';
@@ -98,6 +99,8 @@ export class GraphStore {
   readonly #resident = new Map<string, Resident>();
   readonly #loading = new Map<string, Promise<LoadedGraph>>();
   #known: GraphManifest[] = [];
+  /** The files of each graph a contracts preview looked anchors up in, by key; small next to the graph. */
+  readonly #fileIndexes = new Map<string, { sha256: string; index: Record<string, string> }>();
   #sweeper: NodeJS.Timeout | undefined;
 
   constructor(root: string, options: GraphStoreOptions) {
@@ -268,6 +271,28 @@ export class GraphStore {
     return graph;
   }
 
+  /**
+   * The files of the current graph of `key` and the node of each one, as the contracts look anchors up
+   * (`fileIndex` of SC-2026-003, from the compact graph: a node whose text looked like a secret has no file).
+   * Read without staying in memory, and kept by version for the next preview.
+   */
+  async fileIndexOf(key: GraphKey): Promise<Record<string, string> | undefined> {
+    const manifest = await this.manifestOf(key);
+    if (!manifest) return undefined;
+    const known = this.#fileIndexes.get(keyText(key));
+    if (known?.sha256 === manifest.sha256) return known.index;
+    const { files, nodes } = await this.#compactOf(key, manifest);
+    const index: Record<string, string> = {};
+    nodes.id.forEach((id, node) => {
+      const file = nodes.file[node]!;
+      if (nodes.line[node] !== 'L1' || file < 0) return;
+      const name = normPath(files[file]!);
+      if (!Object.hasOwn(index, name)) index[name] = id;
+    });
+    this.#fileIndexes.set(keyText(key), { sha256: manifest.sha256, index });
+    return index;
+  }
+
   /** The keys of the graphs in memory, the most recently used last. */
   residentKeys(): string[] {
     return [...this.#resident.keys()];
@@ -280,6 +305,7 @@ export class GraphStore {
     await rm(branchDir, { recursive: true, force: true });
     const id = keyText(key);
     this.#resident.delete(id);
+    this.#fileIndexes.delete(id);
     this.#known = this.#known.filter((other) => keyText({ project: other.proyecto, repo: other.repo, branch: other.rama }) !== id);
     return had;
   }

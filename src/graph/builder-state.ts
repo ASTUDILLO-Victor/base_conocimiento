@@ -64,11 +64,16 @@ export const contractReportSchema = z.strictObject({
   anclas_faltantes: z.array(z.strictObject({ repo: repoName, archivo: z.string().max(300).nullable(), para: z.enum(['origen', 'destino', 'proxy']) })),
 });
 
+/** Whether the builder reached GitLab in its last cycle: a `git ls-remote` that answered, or none that did. Never the credential. */
+export const GITLAB_STATES = ['ok', 'falla'] as const;
+
 /** What the builder reports at the end of each cycle (`POST /api/graphs/status`). */
 export const builderStatus = z.strictObject({
   graphify: z.string().min(1).max(40),
   espejos_bytes: count,
   disco_libre_bytes: count,
+  /** Absent when the cycle asked GitLab nothing. */
+  gitlab: z.enum(GITLAB_STATES).optional(),
   trabajos: z.array(builderJob).max(500),
   contratos: z
     .array(z.strictObject({ proyecto: projectCode, informe: contractReportSchema, fuentes: contractSourcesSchema }))
@@ -86,11 +91,24 @@ const stateSchema = z.strictObject({
   graphify: z.string().max(40).optional(),
   espejos_bytes: count.optional(),
   disco_libre_bytes: count.optional(),
+  /** The last answer of GitLab to the builder, and when it came. */
+  gitlab: z.strictObject({ estado: z.enum(GITLAB_STATES), en: z.iso.datetime() }).optional(),
   /** The last jobs, the oldest first, up to `constructor.registros`. */
   trabajos: z.array(builderJob),
   contratos: z.record(projectCode, z.strictObject({ en: z.iso.datetime(), informe: contractReportSchema, fuentes: contractSourcesSchema })),
-  /** «Rebuild now» from the panel, one per repository, until a job of that repository starts after it. */
-  pedidos: z.array(z.strictObject({ proyecto: projectCode, repo: repoName, pedido_en: z.iso.datetime(), pedido_por: z.string().min(1).max(100) })),
+  /**
+   * «Rebuild now» from the panel, one per repository, until a job of that repository starts after it. A plan
+   * that hands one to the builder notes when (`entregado_en`): from then on it is being built.
+   */
+  pedidos: z.array(
+    z.strictObject({
+      proyecto: projectCode,
+      repo: repoName,
+      pedido_en: z.iso.datetime(),
+      pedido_por: z.string().min(1).max(100),
+      entregado_en: z.iso.datetime().optional(),
+    }),
+  ),
 });
 
 export type BuilderState = z.infer<typeof stateSchema>;

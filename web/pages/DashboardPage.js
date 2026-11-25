@@ -7,6 +7,7 @@ import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { KeyValueList } from '../components/molecules/KeyValueList.js';
 import { UserStatus } from '../components/molecules/UserStatus.js';
 import { ExpiringTokens } from '../components/organisms/ExpiringTokens.js';
+import { GraphTiles } from '../components/organisms/GraphTiles.js';
 import { HealthSummary } from '../components/organisms/HealthSummary.js';
 import { ServerNotices } from '../components/organisms/ServerNotices.js';
 import { UncommittedFiles } from '../components/organisms/UncommittedFiles.js';
@@ -25,14 +26,17 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {import('../core/types.js').VaultStatus} VaultStatus
  * @typedef {import('../core/types.js').HealthData} HealthData
  * @typedef {import('../core/types.js').SyncResult} SyncResult
+ * @typedef {import('../core/types.js').GraphsOverview} GraphsData
+ * @typedef {import('../core/types.js').BuilderOverview} BuilderData
  */
 
 /** How often Inicio asks for the state of the vault again, while the tab is on screen. */
 const REFRESH_MS = 60_000;
 
 /**
- * The start page: what the server reports about itself, the vault in figures, the work that waits
- * (tokens to renew, edits to commit), its health, the server with its maintenance, and the session.
+ * The start page: what the server reports about itself, the vault in figures, the code graphs and their
+ * warnings, the work that waits (tokens to renew, edits to commit), its health, the server with its
+ * maintenance, and the session.
  */
 export function DashboardPage() {
   const session = useSession();
@@ -40,6 +44,10 @@ export function DashboardPage() {
   const status = useApi('/status');
   /** @type {import('../hooks/useApi.js').ApiState<HealthData>} */
   const health = useApi('/health');
+  /** @type {import('../hooks/useApi.js').ApiState<GraphsData>} */
+  const graphs = useApi('/graphs');
+  /** @type {import('../hooks/useApi.js').ApiState<BuilderData>} */
+  const builder = useApi('/graphs/builder');
   // A failed reload drops the data of `useApi`: the last report stays on screen under the error.
   const [lastReport, setLastReport] = useState(/** @type {VaultReport | undefined} */ (undefined));
   useEffect(() => {
@@ -48,6 +56,8 @@ export function DashboardPage() {
   const refresh = () => {
     status.reload();
     health.reload();
+    graphs.reload();
+    builder.reload();
   };
 
   // The state follows the server every minute while the tab is visible, and at once when it comes back
@@ -95,6 +105,7 @@ export function DashboardPage() {
     ${status.error ? html`<${ErrorBanner} ...${status.error} onRetry=${status.reload} />` : null}
     ${report ? html`<${ServerNotices} problems=${report.problemas} warnings=${report.avisos} />` : null}
     ${report ? html`<${VaultOverview} report=${report} />` : status.loading ? html`<${Spinner} label="Cargando el estado del vault" />` : null}
+    ${graphs.data ? html`<${GraphTiles} overview=${graphs.data} builder=${builder.data} now=${Date.now()} />` : null}
     ${
       tokens.length || files.length
         ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-pendiente">

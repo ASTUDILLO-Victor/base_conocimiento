@@ -123,6 +123,26 @@ export function resolveRules(rules: ContractRules = {}): ResolvedRules {
   };
 }
 
+/** The groups of rules that say what the builder reads from the repositories, and the values of each that do. */
+const SOURCE_RULES = {
+  variables: (rules: ResolvedRules) => [rules.variables.repo, rules.variables.archivo, rules.variables.patron],
+  consumidores: (rules: ResolvedRules) => [rules.consumidores.carpeta, rules.consumidores.extensiones, rules.consumidores.excluir],
+  gateway: (rules: ResolvedRules) => [rules.gateway.repo, rules.gateway.archivo, rules.gateway.ruta],
+  proxy: (rules: ResolvedRules) => [rules.proxy.repo, rules.proxy.archivo, Object.keys(rules.proxy.claves).sort()],
+} as const;
+
+/**
+ * The groups whose change between `before` and `after` changes what the builder reads (which repository, file,
+ * pattern or key): the sources it last reported do not answer for them, its next cycle does. The services, the
+ * anchors, the gateway's entry and where each proxy key sends to work with the sources at hand.
+ */
+export function rulesReadingSources(before: ContractRules = {}, after: ContractRules = {}): Array<keyof typeof SOURCE_RULES> {
+  const [old, next] = [resolveRules(before), resolveRules(after)];
+  return (Object.keys(SOURCE_RULES) as Array<keyof typeof SOURCE_RULES>).filter(
+    (group) => JSON.stringify(SOURCE_RULES[group](old)) !== JSON.stringify(SOURCE_RULES[group](next)),
+  );
+}
+
 /** `URL_MS_AUTORIZACION_DOCS`'s part → `autorizacion-docs`. */
 export function serviceOf(name: string): string {
   return name.toLowerCase().replaceAll('_', '-');

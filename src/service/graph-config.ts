@@ -4,6 +4,8 @@ import {
   type ContractsConfig,
   type GraphConfig,
   PROFILES,
+  type Profile,
+  profileLines,
   type ProjectGraphConfig,
   type RepoGraphConfig,
   suggestProfile,
@@ -72,7 +74,11 @@ export function graphConfig(ctx: ServiceContext, actor: Actor) {
         ...(contracts ? { contratos: contracts } : {}),
       };
     }
-    return { value: { version: config.version, constructor: config.constructor, perfiles: PROFILES, proyectos, huerfanos } };
+    // What each profile leaves out, for the panel to show next to the choice (SC-2026-006).
+    const contenido_perfiles = Object.fromEntries(
+      await Promise.all(PROFILES.map(async (profile) => [profile, await profileLines(profile)] as const)),
+    ) as Record<Profile, string[]>;
+    return { value: { version: config.version, constructor: config.constructor, perfiles: PROFILES, contenido_perfiles, proyectos, huerfanos } };
   });
 }
 

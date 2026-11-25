@@ -1,5 +1,5 @@
 import { canAccessProject, type Actor } from '../access/roles.ts';
-import type { BuilderStatus } from '../graph/builder-state.ts';
+import type { BuilderState, BuilderStatus } from '../graph/builder-state.ts';
 import type { Profile } from '../graph/config.ts';
 import { type ContractRules, resolveRules } from '../graph/contracts/rules.ts';
 import { now, projectOrThrow, requireRole, type ServiceContext } from './context.ts';
@@ -50,6 +50,21 @@ function contractsBranch(ctx: ServiceContext, code: string): string {
 }
 
 /**
+ * Notes when the plan first handed each rebuild to the builder, which runs it in that same minute: the panel
+ * shows it as being built from then on, and as queued before. Written only when there is something new.
+ */
+async function noteDelivered(ctx: ServiceContext, read: BuilderState, proyectos: PlannedProject[]): Promise<void> {
+  const handed = new Set(proyectos.flatMap((project) => project.repos.filter((repo) => repo.pedido).map((repo) => `${project.proyecto}/${repo.repo}`)));
+  const fresh = (pedido: BuilderState['pedidos'][number]) => !pedido.entregado_en && handed.has(`${pedido.proyecto}/${pedido.repo}`);
+  if (!read.pedidos.some(fresh)) return;
+  const at = now(ctx).toISOString();
+  await ctx.builderState.update((state) => ({
+    next: { ...state, pedidos: state.pedidos.map((pedido) => (fresh(pedido) ? { ...pedido, entregado_en: at } : pedido)) },
+    result: undefined,
+  }));
+}
+
+/**
  * What the builder has to keep up to date: for each project the actor sees, its active repositories still on
  * the card, with their branch and profile, and the rebuilds asked; with two or more, the contracts' rules and
  * the repository of the variables files, mirrored as a source only.
@@ -90,6 +105,7 @@ export function graphPlan(ctx: ServiceContext, actor: Actor) {
       if (source && !repos.some((repo) => repo.repo === variables)) repos.push(planned(source, { perfil: 'personalizado', excluir: [], solo_fuente: true }));
       proyectos.push({ proyecto: code, repos, contratos: rules, rama_contratos: contractsBranch(ctx, code) });
     }
+    await noteDelivered(ctx, state, proyectos);
     const { intervaloMinutos, paralelo, reconstruirCadaDias, horaReconstruccion } = config.constructor;
     return { value: { intervaloMinutos, paralelo, reconstruirCadaDias, horaReconstruccion, proyectos } };
   });
@@ -122,6 +138,8 @@ export function reportBuilderStatus(ctx: ServiceContext, actor: Actor, input: Bu
           graphify: input.graphify,
           espejos_bytes: input.espejos_bytes,
           disco_libre_bytes: input.disco_libre_bytes,
+          // A cycle that asked GitLab nothing keeps the last answer.
+          ...(input.gitlab ? { gitlab: { estado: input.gitlab, en: at } } : {}),
           trabajos: [...state.trabajos, ...input.trabajos].slice(-registros),
           contratos,
           pedidos,

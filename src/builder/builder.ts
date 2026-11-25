@@ -8,7 +8,7 @@ import { extractSources } from '../graph/contracts/sources.ts';
 import type { JsonFile } from '../graph/json-file.ts';
 import { OVERLAY_REPO } from '../graph/manifest.ts';
 import type { PlannedProject, PlannedRepo } from '../service/graph-builder.ts';
-import { checkout, commitDate, remoteHead } from './git.ts';
+import { checkout, commitDate, MissingBranchError, remoteHead } from './git.ts';
 import { buildGraph, graphifyVersion, writeIgnore } from './graphify.ts';
 import { redact } from './run.ts';
 import type { BuilderPlan, BuilderServer } from './server.ts';
@@ -133,7 +133,15 @@ export class GraphBuilder {
   async cycle(plan: BuilderPlan, due = true): Promise<BuilderJob[]> {
     const state = await this.#state.read();
     const version = await graphifyVersion(this.#graphify);
-    const context = { plan, state, version, cycle: state.ciclos + 1, changed: state.graphify !== undefined && state.graphify !== version, now: this.#now() };
+    const context = {
+      plan,
+      state,
+      version,
+      cycle: state.ciclos + 1,
+      changed: state.graphify !== undefined && state.graphify !== version,
+      now: this.#now(),
+      gitlab: { answered: 0, failed: 0 },
+    };
     const touched = new Set<string>();
     const tasks = plan.proyectos.flatMap((project) =>
       project.repos
@@ -156,10 +164,13 @@ export class GraphBuilder {
     state.graphify = version;
     state.ciclos = context.cycle;
     await this.#state.update(() => ({ next: state, result: undefined }));
+    // One answer is enough to know the credential works; only when none came does GitLab count as failing.
+    const { answered, failed } = context.gitlab;
     await this.#server.report({
       graphify: version,
       espejos_bytes: await sizeOf(this.#root),
       disco_libre_bytes: await statfs(this.#root).then((info) => info.bavail * info.bsize),
+      ...(answered ? { gitlab: 'ok' as const } : failed ? { gitlab: 'falla' as const } : {}),
       trabajos: jobs,
       ...(contratos.length ? { contratos } : {}),
     });
@@ -174,7 +185,15 @@ export class GraphBuilder {
   async #repository(
     project: PlannedProject,
     repo: PlannedRepo,
-    context: { plan: BuilderPlan; state: LocalState; version: string; cycle: number; changed: boolean; now: Date },
+    context: {
+      plan: BuilderPlan;
+      state: LocalState;
+      version: string;
+      cycle: number;
+      changed: boolean;
+      now: Date;
+      gitlab: { answered: number; failed: number };
+    },
   ): Promise<BuilderJob | undefined> {
     const key = `${project.proyecto}/${repo.repo}`;
     const entry: RepoState = context.state.repos[key] ?? { fallos: 0, esperar_hasta: 0 };
@@ -186,7 +205,17 @@ export class GraphBuilder {
     const elapsed = () => this.#now().getTime() - started.getTime();
     let rama = repo.rama ?? entry.rama ?? 'desconocida';
     try {
-      const head = await remoteHead(repo.url, repo.rama);
+      const head = await remoteHead(repo.url, repo.rama).then(
+        (found) => {
+          context.gitlab.answered += 1;
+          return found;
+        },
+        (error: unknown) => {
+          if (error instanceof MissingBranchError) context.gitlab.answered += 1;
+          else context.gitlab.failed += 1;
+          throw error;
+        },
+      );
       rama = head.rama;
       const dir = this.mirrorOf(project.proyecto, repo.repo);
       const graph = path.join(dir, 'graphify-out', 'graph.json');

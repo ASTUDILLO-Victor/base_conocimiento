@@ -59,7 +59,9 @@ se refleje en segundos, GitLab puede avisar con un webhook. Es un acelerador opc
   construye y, sin commit nuevo, no se construye nada.
 - Auditoría `aviso_gitlab` con el repositorio y el `after` (solo informativo), una por aviso aceptado. El trabajo que
   resulta queda en el estado del constructor con `origen: webhook` (SC-2026-004), visible en el panel sin pantalla nueva.
-- El secreto se genera en el panel (SC-2026-006), se muestra una sola vez y se guarda solo su hash.
+- El secreto se genera en el panel, se muestra una sola vez y se guarda solo su hash. **Desde el 2026-11-25 eso es de
+  esta spec** (lo eligió el usuario al implementar SC-2026-006): la ruta del administrador que lo genera, el botón
+  «Generar secreto» en el bloque del webhook de `/grafos` (hoy dice «sin activar») y la dirección del webhook.
 
 ## Contrato
 | Ruta | Cabeceras | Respuesta |
@@ -75,6 +77,7 @@ se refleje en segundos, GitLab puede avisar con un webhook. Es un acelerador opc
 2. `[mecanico]` `npm run check` sale 0.
 3. `[manual]` Con TI habiendo permitido la dirección: en GitLab → Settings → Webhooks del proyecto `gateway`, «Test →
    Push events» responde 202 y el panel muestra el repositorio en cola.
+4. `[manual]` (venido de SC-2026-006) El secreto del webhook se ve al generarlo en `/grafos` y al recargar la página ya no.
 
 ## Alcance
 - Ruta, verificación del secreto, filtro del evento, marca para el constructor, auditoría, guía en el README.

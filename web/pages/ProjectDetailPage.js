@@ -9,16 +9,20 @@ import { HistoryList } from '../components/organisms/HistoryList.js';
 import { ModuleTable } from '../components/organisms/ModuleTable.js';
 import { ProjectFacts } from '../components/organisms/ProjectFacts.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
+import { hasContracts } from '../core/graphs.js';
 import { html, useState } from '../core/html.js';
 import { PROJECT_CODE } from '../core/projects.js';
 import { withQuery } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
+import { ProjectContractsTab } from './ProjectContractsTab.js';
+import { ProjectGraphsTab } from './ProjectGraphsTab.js';
 
 /**
  * @typedef {import('../core/types.js').ProjectOverview} ProjectOverview
  * @typedef {import('../core/types.js').ModuleSummary} ModuleSummary
  * @typedef {import('../core/types.js').DocumentList} DocumentList
  * @typedef {import('../core/types.js').ProjectHistory} ProjectHistory
+ * @typedef {import('../core/types.js').GraphsOverview} GraphsData
  */
 
 const TABS = [
@@ -26,13 +30,17 @@ const TABS = [
   { key: 'modulos', label: 'Módulos' },
   { key: 'documentos', label: 'Documentos' },
   { key: 'historial', label: 'Historial' },
+  { key: 'grafos', label: 'Grafos' },
 ];
+/** Only with two or more repositories with a graph (`hasContracts`). */
+const CONTRACTS_TAB = { key: 'contratos', label: 'Contratos' };
 const HISTORY_SIZE = 30;
 const DOCUMENTS_SIZE = 200;
 
 /**
- * One project: its card with the latest changes, its modules, its documents and the commits of its
- * folder. Each tab asks for its data when it is chosen. The card is edited on the PRY entry.
+ * One project: its card with the latest changes, its modules, its documents, the commits of its folder,
+ * its code graphs and, with two or more repositories graphed, their contracts (SC-2026-006). Each tab
+ * asks for its data when it is chosen. The card is edited on the PRY entry.
  * @param {{ params: Record<string, string> }} props
  */
 export function ProjectDetailPage({ params }) {
@@ -49,6 +57,10 @@ export function ProjectDetailPage({ params }) {
   const documents = useApi(known && tab === 'documentos' ? `/documents?project=${code}&limit=${DOCUMENTS_SIZE}` : null);
   /** @type {import('../hooks/useApi.js').ApiState<ProjectHistory>} */
   const history = useApi(known && tab === 'historial' ? `${path}/history?limit=${HISTORY_SIZE}` : null);
+  // Asked with the page: they say whether «Contratos» shows.
+  /** @type {import('../hooks/useApi.js').ApiState<GraphsData>} */
+  const graphs = useApi(known ? '/graphs' : null);
+  const tabs = graphs.data && hasContracts(graphs.data.grafos, code) ? [...TABS, CONTRACTS_TAB] : TABS;
 
   if (!known) {
     return html`<${PageTemplate} title="Proyecto">
@@ -84,6 +96,8 @@ export function ProjectDetailPage({ params }) {
           ${list.total > DOCUMENTS_SIZE ? html`<p class="kb-muted kb-note">Se muestran ${DOCUMENTS_SIZE} de ${list.total}: vea todos en Documentos.</p>` : null}`,
       )}`;
   }
+  if (tab === 'grafos') panel = html`<${ProjectGraphsTab} code=${code} graphs=${graphs} />`;
+  if (tab === 'contratos' && tabs.includes(CONTRACTS_TAB)) panel = html`<${ProjectContractsTab} code=${code} />`;
   if (tab === 'historial') {
     panel = html`<p class="kb-muted">Los commits que tocaron la carpeta del proyecto, del más reciente al más antiguo. Lo que cambió cada uno se ve en su entrada.</p>
       ${part(
@@ -99,7 +113,7 @@ export function ProjectDetailPage({ params }) {
     ${overview.error ? html`<${ErrorBanner} ...${overview.error} onRetry=${overview.reload} />` : null}
     ${
       data
-        ? html`<${Tabs} id="proyecto" label="Partes del proyecto" tabs=${TABS} current=${tab} onChange=${setTab}>${panel}<//>`
+        ? html`<${Tabs} id="proyecto" label="Partes del proyecto" tabs=${tabs} current=${tab} onChange=${setTab}>${panel}<//>`
         : overview.loading
           ? html`<${Spinner} label="Cargando el proyecto" />`
           : null

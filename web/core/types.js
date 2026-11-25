@@ -149,5 +149,70 @@
  * @typedef {{ total: number, propuestas: ProposalSummary[], next_cursor?: string }} ProposalList
  * @typedef {{ id: string, ruta: string, estado: string, commit: string, enlaces_entrantes?: string[], aviso?: string, sugerencia?: string }} ProposalCreated
  *   A proposal just made; deleting a linked entry also brings the entries that link to it and a notice.
+ *
+ * The code graphs (SC-2026-006).
+ * @typedef {'construyendo' | 'en_cola' | 'fallido' | 'sin_enviar' | 'construido'} GraphState
+ * @typedef {{
+ *   proyecto: string, repo: string, rama: string, commit?: string, inicio: string, duracion_ms: number,
+ *   resultado: 'construido' | 'sin_cambios' | 'error', de_cero: boolean, origen: 'sondeo' | 'panel' | 'webhook', error?: string,
+ * }} BuilderJob One run of the builder over a repository.
+ * @typedef {{ proyecto: string, repo: string, pedido_en: string, pedido_por: string, entregado_en?: string }} RebuildRequest
+ *   A «rebuild now» waiting: handed to the builder (`entregado_en`) it is being built.
+ * @typedef {{
+ *   proyecto: string, repo: string, repositorio: string, rama: string, activo: boolean, estado: GraphState,
+ *   grafo?: { commit: string, fecha_commit?: string, enviado_en: string, dias_sin_enviar: number, nodos: number, aristas: number, graphify?: string },
+ *   ultimo_trabajo?: BuilderJob, pedido?: RebuildRequest,
+ * }} GraphRow A graph, or an active repository without one yet (no `grafo`).
+ * @typedef {{
+ *   dias_aviso: number,
+ *   grafos: GraphRow[],
+ *   resumen: { grafos: number, mas_viejo?: { proyecto: string, repo: string, rama: string, enviado_en: string }, construyendo: number, en_cola: number, fallidos: number, sin_enviar: number },
+ * }} GraphsOverview What `GET /graphs` answers.
+ * @typedef {{
+ *   latido?: string, esperado: boolean, sin_latido: boolean, minutos_sin_latido: number, graphify?: string,
+ *   gitlab?: { estado: 'ok' | 'falla', en: string }, espejos_bytes?: number, disco_libre_bytes?: number,
+ *   constructor: { intervaloMinutos: number, paralelo: number, registros: number, reconstruirCadaDias: number, horaReconstruccion: number },
+ *   cola: RebuildRequest[], trabajos: BuilderJob[], webhook: { activo: boolean },
+ * }} BuilderOverview What `GET /graphs/builder` answers: the builder as its last report left it.
+ * @typedef {'node-ts' | 'node-ts-vendor' | 'angular' | 'gateway' | 'personalizado'} GraphProfile
+ * @typedef {{ activo: boolean, rama?: string, perfil: GraphProfile, excluir?: string[] }} RepoGraphSettings
+ * @typedef {{
+ *   repositorio: string, configurado: boolean, activo: boolean, rama?: string, perfil?: GraphProfile, excluir?: string[],
+ *   rama_efectiva: string | null, perfil_sugerido?: GraphProfile,
+ * }} RepoGraphView A repository of the card as the configuration shows it: configured, or inactive with a suggested profile.
+ * @typedef {{
+ *   servicios?: Record<string, string>,
+ *   variables?: { repo?: string, archivo?: string, patron?: string },
+ *   consumidores?: { carpeta?: string, extensiones?: string[], excluir?: string[] },
+ *   anclas?: Record<string, string>,
+ *   gateway?: { repo?: string, archivo?: string, ruta?: string, entrada?: string },
+ *   proxy?: { repo?: string, archivo?: string, claves?: Record<string, string> },
+ * }} ContractRules The rules of a project's contracts; what is left out takes the detected value.
+ * @typedef {{
+ *   servicios: Record<string, string>,
+ *   variables: { repo: string, archivo: string, patron: string },
+ *   consumidores: { carpeta: string, extensiones: string[], excluir: string[] },
+ *   anclas: Record<string, string>,
+ *   gateway: { repo: string, archivo: string, ruta: string, entrada: string },
+ *   proxy: { repo: string, archivo: string, claves: Record<string, string> },
+ * }} ResolvedRules Every rule with a value: the detected ones.
+ * @typedef {{
+ *   version: number,
+ *   constructor: BuilderOverview['constructor'],
+ *   perfiles: GraphProfile[],
+ *   contenido_perfiles: Record<GraphProfile, string[]>,
+ *   proyectos: Record<string, { repos: RepoGraphView[], contratos?: ContractRules }>,
+ *   huerfanos: Array<RepoGraphSettings & { proyecto: string, repositorio: string }>,
+ * }} GraphConfigView What `GET /graphs/config` answers.
+ * @typedef {{
+ *   aristas: number, aristas_por_tipo: { HTTP_CALL: number, GATEWAY_ROUTE: number, DEV_PROXY: number }, env_gap: number,
+ *   repo_fallback: number, a_ausentes: number, ausentes: string[],
+ *   anclas_faltantes: Array<{ repo: string, archivo: string | null, para: 'origen' | 'destino' | 'proxy' }>,
+ * }} ContractReport
+ * @typedef {{
+ *   proyecto: string, reglas: ContractRules, predeterminadas: ResolvedRules, borrador: boolean, fuentes_cambian: string[],
+ *   fuentes_en?: string, ultimo?: ContractReport,
+ *   vista?: ContractReport & { sin_declarar: Array<{ repo: string, variable: string, archivo: string, linea: number }>, repos: string[] },
+ * }} ContractsPreview What `POST /graphs/contracts/preview` answers.
  */
 export {};

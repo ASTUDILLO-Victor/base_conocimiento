@@ -1,7 +1,7 @@
 import * as z from 'zod/v4';
 import { ROLES } from '../../access/roles.ts';
 import { MAX_TOKEN_DAYS } from '../../access/users.ts';
-import { builderConfig, projectGraphConfig } from '../../graph/config.ts';
+import { builderConfig, contractsConfig, projectGraphConfig } from '../../graph/config.ts';
 import { ENTRY_TYPES } from '../../knowledge/types.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { MAX_REPOSITORIES } from '../../service/projects.ts';
@@ -194,3 +194,9 @@ export const graphBuilderBody = builderConfig.partial();
 
 /** «Rebuild now»: one repository of the project, by its URL or its name, or all of them. */
 export const graphRebuildBody = z.strictObject({ project: projectCode, repositorio: z.string().min(1).max(300).optional() });
+
+/** The graph of a repository and branch to remove (SC-2026-006): the repository by its URL or its name, `_contratos` for the overlay. */
+export const graphRemoveQuery = z.object({ project: projectCode, repositorio: z.string().min(1).max(300), rama: z.string().min(1).max(250) });
+
+/** The contracts' preview (SC-2026-006): the saved rules, or rules not saved yet. */
+export const contractsPreviewBody = z.strictObject({ project: projectCode, reglas: contractsConfig.optional() });

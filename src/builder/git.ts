@@ -39,18 +39,23 @@ async function exists(target: string): Promise<boolean> {
   );
 }
 
+/** GitLab answered, but without the branch asked for: the credential works, the configuration does not. */
+export class MissingBranchError extends Error {
+  override readonly name = 'MissingBranchError';
+}
+
 /** The commit at the head of `branch` in GitLab; with no branch, the repository's default one and its head. */
 export async function remoteHead(url: string, branch: string | null): Promise<{ rama: string; commit: string }> {
   if (branch === null) {
     const out = await git(['ls-remote', '--symref', url, 'HEAD'], { timeoutMs: REMOTE_MS });
     const named = /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(out)?.[1];
     const commit = /^([0-9a-f]{40})\s+HEAD$/m.exec(out)?.[1];
-    if (!named || !commit) throw new Error('El repositorio no dice cuál es su rama por omisión: configure la rama');
+    if (!named || !commit) throw new MissingBranchError('El repositorio no dice cuál es su rama por omisión: configure la rama');
     return { rama: named, commit };
   }
   const out = await git(['ls-remote', url, `refs/heads/${branch}`], { timeoutMs: REMOTE_MS });
   const commit = /^([0-9a-f]{40})\s+refs\/heads\//m.exec(out)?.[1];
-  if (!commit) throw new Error(`La rama ${branch} no existe en el repositorio`);
+  if (!commit) throw new MissingBranchError(`La rama ${branch} no existe en el repositorio`);
   return { rama: branch, commit };
 }
 

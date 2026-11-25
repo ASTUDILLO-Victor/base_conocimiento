@@ -45,6 +45,16 @@ const manifestSchema = z.strictObject({
 
 export type GraphManifest = z.infer<typeof manifestSchema>;
 
+const DAY_MS = 86_400_000;
+
+/**
+ * Whole days since its builder last sent the graph (uploaded it, or sent the same file again): the builder
+ * sends it again when nothing changed, so a quiet repository stays at 0 and a stopped builder does not.
+ */
+export function daysUnsent(manifest: GraphManifest, at: number): number {
+  return Math.floor((at - Date.parse(manifest.comprobado_en ?? manifest.subido_en)) / DAY_MS);
+}
+
 /** The manifest in `file`, checked; an error says which one and why. */
 export function parseManifest(raw: unknown, file: string): GraphManifest {
   const parsed = manifestSchema.safeParse(raw);

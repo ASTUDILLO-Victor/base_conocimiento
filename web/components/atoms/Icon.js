@@ -2,7 +2,7 @@
 import { html } from '../../core/html.js';
 
 /**
- * @typedef {'inicio' | 'proyectos' | 'documentos' | 'entradas' | 'propuestas' | 'verificacion' | 'usuarios' | 'auditoria' | 'salud' | 'buscar'} IconName
+ * @typedef {'inicio' | 'proyectos' | 'documentos' | 'entradas' | 'propuestas' | 'verificacion' | 'usuarios' | 'auditoria' | 'salud' | 'grafos' | 'buscar'} IconName
  */
 
 /** The strokes of each icon, drawn for the panel on a 24×24 grid; new nodes for each use, never shared. */
@@ -19,6 +19,8 @@ const SHAPES = {
   auditoria: () =>
     html`<rect x="8.5" y="3" width="7" height="4" rx="1" /><path d="M8.5 5H6.5A2.5 2.5 0 0 0 4 7.5v11A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 17.5 5h-2M8 12h8M8 16h5" />`,
   salud: () => html`<path d="M3 12h4l2.5-6 5 12 2.5-6h4" />`,
+  grafos: () =>
+    html`<circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="8" r="2.5" /><circle cx="10" cy="18" r="2.5" /><path d="M8.5 6.4l7 1.2M7 8.3l2 7.3M16.4 10l-4.6 6" />`,
   buscar: () => html`<circle cx="11" cy="11" r="7" /><path d="M20 20l-3.8-3.8" />`,
 };
 

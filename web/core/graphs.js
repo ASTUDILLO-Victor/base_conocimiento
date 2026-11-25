@@ -1,0 +1,449 @@
+// @ts-check
+
+/**
+ * The rules of the code graphs' screens (SC-2026-006) that need no browser: what each state is called, when
+ * the page refreshes on its own, what Inicio shows, and the forms of a project's repositories and of its
+ * contracts' rules with the bodies the API takes. They repeat the server's (`checkBranch` in
+ * src/service/graphs.ts, `repoGraphConfig` in src/graph/config.ts, `contractRules` in
+ * src/graph/contracts/rules.ts): the server has the last word.
+ *
+ * @typedef {import('./types.js').GraphState} GraphState
+ * @typedef {import('./types.js').GraphRow} GraphRow
+ * @typedef {import('./types.js').GraphsOverview} GraphsOverview
+ * @typedef {import('./types.js').BuilderOverview} BuilderOverview
+ * @typedef {import('./types.js').GraphProfile} GraphProfile
+ * @typedef {import('./types.js').RepoGraphView} RepoGraphView
+ * @typedef {import('./types.js').RepoGraphSettings} RepoGraphSettings
+ * @typedef {import('./types.js').ContractRules} ContractRules
+ * @typedef {import('../components/atoms/Badge.js').Tone} Tone
+ * @typedef {{ repositorio: string, configurado: boolean, activo: boolean, rama: string, rama_efectiva: string | null, perfil: GraphProfile, excluir: string }} RepoValues
+ * @typedef {{ rama?: string, excluir?: string }} RepoErrors
+ * @typedef {{ key: string, label: string, value: string, detail: string, to: string, tone: Tone }} GraphTile
+ */
+
+/** How often a page with something queued or being built asks again. */
+export const REFRESH_MS = 15_000;
+
+/** Each state's word and tone, in the order the list sorts them by urgency: the dot and the word say it together. */
+export const GRAPH_STATES = /** @type {const} */ ({
+  fallido: { label: 'Falló', tone: 'danger' },
+  sin_enviar: { label: 'Sin enviar', tone: 'warn' },
+  construyendo: { label: 'Construyendo', tone: 'info' },
+  en_cola: { label: 'En cola', tone: 'info' },
+  construido: { label: 'Al día', tone: 'ok' },
+});
+
+/** @param {string} state @returns {{ label: string, tone: Tone }} */
+export function graphState(state) {
+  return Object.hasOwn(GRAPH_STATES, state) ? GRAPH_STATES[/** @type {GraphState} */ (state)] : { label: state, tone: 'neutral' };
+}
+
+/**
+ * Whether the page asks again on its own: while a rebuild waits or is being built, and only then.
+ * @param {GraphsOverview | undefined} overview
+ * @param {BuilderOverview | undefined} builder
+ */
+export function shouldRefresh(overview, builder) {
+  const busy = overview?.grafos.some((row) => row.estado === 'en_cola' || row.estado === 'construyendo') ?? false;
+  return busy || (builder?.cola.length ?? 0) > 0;
+}
+
+const MINUTE = 60_000;
+
+/**
+ * How long ago, in words: «hace un momento», «hace 5 min», «hace 3 h», «hace 2 días».
+ * @param {string | undefined} iso
+ * @param {number} [now]
+ */
+export function ago(iso, now = Date.now()) {
+  if (!iso) return 'nunca';
+  const minutes = Math.floor((now - Date.parse(iso)) / MINUTE);
+  if (minutes < 1) return 'hace un momento';
+  if (minutes < 60) return `hace ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `hace ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `hace ${days} ${days === 1 ? 'día' : 'días'}`;
+}
+
+/** `1234567` as «1,2 MB». @param {number | undefined} bytes */
+export function formatBytes(bytes) {
+  if (bytes === undefined) return '—';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${new Intl.NumberFormat('es', { maximumFractionDigits: unit ? 1 : 0 }).format(value)} ${units[unit]}`;
+}
+
+/**
+ * Whether the builder reached GitLab, as its last report said: never the credential itself.
+ * @param {BuilderOverview['gitlab']} gitlab
+ * @param {number} [now]
+ * @returns {{ label: string, tone: Tone, detail: string }}
+ */
+export function gitlabState(gitlab, now = Date.now()) {
+  if (!gitlab) return { label: 'Sin datos', tone: 'neutral', detail: 'El constructor todavía no preguntó a GitLab.' };
+  return gitlab.estado === 'ok'
+    ? { label: 'Funciona', tone: 'ok', detail: `GitLab respondió ${ago(gitlab.en, now)}.` }
+    : { label: 'Falla', tone: 'danger', detail: `Ningún repositorio respondió ${ago(gitlab.en, now)}: revise la credencial o la red.` };
+}
+
+/**
+ * Whether a project shows «Contratos»: with two or more repositories that have a graph.
+ * @param {GraphRow[]} rows
+ * @param {string} code
+ */
+export function hasContracts(rows, code) {
+  return new Set(rows.filter((row) => row.proyecto === code && row.repo !== '_contratos' && row.grafo).map((row) => row.repo)).size >= 2;
+}
+
+/**
+ * What Inicio shows of the graphs: how many and the oldest, even when all is well; and a notice for the
+ * graphs not sent (Salud names them), the failed builds and a silent builder (both in Grafos).
+ * @param {GraphsOverview} overview
+ * @param {BuilderOverview | undefined} builder
+ * @param {number} [now]
+ * @returns {GraphTile[]}
+ */
+export function graphTiles(overview, builder, now = Date.now()) {
+  const { resumen } = overview;
+  /** @type {GraphTile[]} */
+  const tiles = [
+    {
+      key: 'grafos',
+      label: 'Grafos de código',
+      value: String(resumen.grafos),
+      detail: resumen.mas_viejo ? `el más viejo, enviado ${ago(resumen.mas_viejo.enviado_en, now)}` : 'ninguno todavía',
+      to: '/grafos',
+      tone: 'neutral',
+    },
+  ];
+  if (resumen.sin_enviar) {
+    tiles.push({
+      key: 'sin_enviar',
+      label: 'Grafos sin enviar',
+      value: String(resumen.sin_enviar),
+      detail: 'su constructor no los envía',
+      to: '/salud',
+      tone: 'warn',
+    });
+  }
+  if (resumen.fallidos) {
+    tiles.push({
+      key: 'fallidos',
+      label: 'Construcciones fallidas',
+      value: String(resumen.fallidos),
+      detail: 'vea el error de cada una',
+      to: '/grafos',
+      tone: 'danger',
+    });
+  }
+  if (builder?.sin_latido) {
+    tiles.push({
+      key: 'sin_latido',
+      label: 'Constructor sin latido',
+      value: builder.latido ? ago(builder.latido, now) : 'nunca',
+      detail: `sin informes en más de ${builder.minutos_sin_latido} min`,
+      to: '/grafos',
+      tone: 'danger',
+    });
+  }
+  return tiles;
+}
+
+// ---------------------------------------------------------------- a project's repositories
+
+/** The profiles graphify runs with, by name, in the order the server lists them (`PROFILES`). */
+export const PROFILE_LABELS = /** @type {const} */ ({
+  'node-ts': 'Node y TypeScript',
+  'node-ts-vendor': 'Node y TypeScript, con vendor propio',
+  angular: 'Angular',
+  gateway: 'Gateway',
+  personalizado: 'Personalizado: solo las exclusiones extra',
+});
+
+/** A branch name git accepts, as the server checks it (`checkBranch`). */
+const BRANCH = /^(?!\/)(?!.*(?:\.\.|\/\/|@\{))(?!.*[/.]$)[^\s~^:?*[\\\p{Cc}]{1,250}$/u;
+const MAX_EXCLUDE = 200;
+
+/** The lines of a list, without blanks. @param {string} text */
+function lines(text) {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/**
+ * The form of a project's repositories, one row per repository of its card: an unconfigured one comes
+ * inactive with the profile it most likely needs; an empty branch means the module's or the project's.
+ * @param {RepoGraphView[]} repos
+ * @returns {RepoValues[]}
+ */
+export function repoValues(repos) {
+  return repos.map((repo) => ({
+    repositorio: repo.repositorio,
+    configurado: repo.configurado,
+    activo: repo.activo,
+    rama: repo.rama ?? '',
+    rama_efectiva: repo.rama_efectiva,
+    perfil: repo.perfil ?? repo.perfil_sugerido ?? 'node-ts',
+    excluir: (repo.excluir ?? []).join('\n'),
+  }));
+}
+
+/**
+ * What is wrong in each row, by its position: a branch git would not accept, or too many or too long exclusions.
+ * @param {RepoValues[]} rows
+ * @returns {Record<number, RepoErrors>}
+ */
+export function validateRepos(rows) {
+  /** @type {Record<number, RepoErrors>} */
+  const errors = {};
+  rows.forEach((row, index) => {
+    /** @type {RepoErrors} */
+    const found = {};
+    const branch = row.rama.trim();
+    if (branch && !BRANCH.test(branch)) found.rama = 'Escriba una rama válida para git, sin espacios ni «..», como development.';
+    const excluded = lines(row.excluir);
+    if (excluded.length > MAX_EXCLUDE || excluded.some((line) => line.length > 300)) {
+      found.excluir = `Hasta ${MAX_EXCLUDE} líneas de hasta 300 caracteres.`;
+    }
+    if (Object.keys(found).length) errors[index] = found;
+  });
+  return errors;
+}
+
+/** One repository's settings as the API takes them. @param {RepoValues} row @returns {RepoGraphSettings} */
+function settingsOf(row) {
+  const branch = row.rama.trim();
+  const excluded = lines(row.excluir);
+  return { activo: row.activo, ...(branch ? { rama: branch } : {}), perfil: row.perfil, ...(excluded.length ? { excluir: excluded } : {}) };
+}
+
+/**
+ * The body of `PUT /graphs/config/proyectos/:codigo` from the repositories' form: the configured ones and
+ * those made active (one left as it came stays unconfigured), with the project's contracts as they are, which
+ * the body replaces whole.
+ * @param {RepoValues[]} rows
+ * @param {ContractRules | undefined} contracts
+ */
+export function toProjectGraphs(rows, contracts) {
+  /** @type {Record<string, RepoGraphSettings>} */
+  const repos = {};
+  for (const row of rows) if (row.configurado || row.activo) repos[row.repositorio] = settingsOf(row);
+  return { repos, ...(contracts ? { contratos: contracts } : {}) };
+}
+
+/**
+ * The same body from the contracts' tab: the project's repositories as they are configured, and the rules.
+ * @param {RepoGraphView[]} repos
+ * @param {ContractRules} contracts
+ */
+export function toProjectContracts(repos, contracts) {
+  /** @type {Record<string, RepoGraphSettings>} */
+  const configured = {};
+  for (const repo of repos) {
+    if (!repo.configurado || !repo.perfil) continue;
+    configured[repo.repositorio] = {
+      activo: repo.activo,
+      ...(repo.rama ? { rama: repo.rama } : {}),
+      perfil: repo.perfil,
+      ...(repo.excluir?.length ? { excluir: repo.excluir } : {}),
+    };
+  }
+  return { repos: configured, contratos: contracts };
+}
+
+// ---------------------------------------------------------------- a project's contracts
+
+/**
+ * @typedef {{
+ *   servicios: string, anclas: string,
+ *   variables_repo: string, variables_archivo: string, variables_patron: string,
+ *   consumidores_carpeta: string, consumidores_extensiones: string, consumidores_excluir: string,
+ *   gateway_repo: string, gateway_archivo: string, gateway_ruta: string, gateway_entrada: string,
+ *   proxy_repo: string, proxy_archivo: string, proxy_claves: string,
+ * }} RuleValues Every rule as text; empty takes the detected value.
+ * @typedef {Partial<Record<keyof RuleValues, string>>} RuleErrors
+ */
+
+/** `{ a: 'b' }` as «a = b», one per line. @param {Record<string, string> | undefined} map */
+function mapText(map) {
+  return Object.entries(map ?? {})
+    .map(([key, value]) => `${key} = ${value}`)
+    .join('\n');
+}
+
+/** @param {string[] | undefined} list */
+const listText = (list) => (list ?? []).join(', ');
+
+/** The rules' form from the saved rules: only what was given; the rest shows the detected value. @param {ContractRules} rules @returns {RuleValues} */
+export function ruleValues(rules) {
+  return {
+    servicios: mapText(rules.servicios),
+    anclas: mapText(rules.anclas),
+    variables_repo: rules.variables?.repo ?? '',
+    variables_archivo: rules.variables?.archivo ?? '',
+    variables_patron: rules.variables?.patron ?? '',
+    consumidores_carpeta: rules.consumidores?.carpeta ?? '',
+    consumidores_extensiones: listText(rules.consumidores?.extensiones),
+    consumidores_excluir: listText(rules.consumidores?.excluir),
+    gateway_repo: rules.gateway?.repo ?? '',
+    gateway_archivo: rules.gateway?.archivo ?? '',
+    gateway_ruta: rules.gateway?.ruta ?? '',
+    gateway_entrada: rules.gateway?.entrada ?? '',
+    proxy_repo: rules.proxy?.repo ?? '',
+    proxy_archivo: rules.proxy?.archivo ?? '',
+    proxy_claves: mapText(rules.proxy?.claves),
+  };
+}
+
+const REPO = /^[a-z0-9][a-z0-9._-]{0,99}$/;
+const SERVICE = /^[a-z0-9][a-z0-9-]{0,99}$/;
+const PROXY_KEY = /^\/[A-Za-z0-9._~/-]{0,99}$/;
+const EXTENSION = /^\.[a-z0-9]{1,10}$/;
+
+/** A relative path inside a repository, with «/» and never «..». @param {string} file */
+function isRepoFile(file) {
+  return (
+    file.length <= 300 && !file.startsWith('/') && !/[\\:\p{Cc}]/u.test(file) && file.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
+  );
+}
+
+/**
+ * «a = b» lines as a map, or the first line that is not one.
+ * @param {string} text
+ * @param {(key: string) => boolean} keyOk
+ * @param {(value: string) => boolean} valueOk
+ * @returns {{ map: Record<string, string> } | { problem: string }}
+ */
+function parseMap(text, keyOk, valueOk) {
+  /** @type {Record<string, string>} */
+  const map = {};
+  for (const line of lines(text)) {
+    const at = line.indexOf('=');
+    const key = line.slice(0, at).trim();
+    const value = line.slice(at + 1).trim();
+    if (at < 1 || !keyOk(key) || !valueOk(value)) return { problem: line };
+    map[key] = value;
+  }
+  return { map };
+}
+
+/** @param {string} text */
+function commaList(text) {
+  return text
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+/**
+ * What is wrong in the rules' form, by field, with the server's rules.
+ * @param {RuleValues} values
+ * @returns {RuleErrors}
+ */
+export function validateRules(values) {
+  /** @type {RuleErrors} */
+  const errors = {};
+  const services = parseMap(
+    values.servicios,
+    (key) => SERVICE.test(key),
+    (value) => REPO.test(value),
+  );
+  if ('problem' in services) errors.servicios = `«${services.problem}»: escriba servicio = repositorio, en minúsculas.`;
+  const anchors = parseMap(values.anclas, (key) => REPO.test(key), isRepoFile);
+  if ('problem' in anchors) errors.anclas = `«${anchors.problem}»: escriba repositorio = ruta/del/archivo.ts, dentro del repositorio.`;
+  const keys = parseMap(
+    values.proxy_claves,
+    (key) => PROXY_KEY.test(key),
+    (value) => REPO.test(value),
+  );
+  if ('problem' in keys) errors.proxy_claves = `«${keys.problem}»: escriba /ruta = repositorio.`;
+  for (const field of /** @type {const} */ (['variables_repo', 'gateway_repo', 'proxy_repo'])) {
+    if (values[field].trim() && !REPO.test(values[field].trim())) errors[field] = 'El nombre del repositorio, en minúsculas.';
+  }
+  for (const field of /** @type {const} */ (['variables_archivo', 'consumidores_carpeta', 'gateway_archivo', 'gateway_entrada', 'proxy_archivo'])) {
+    if (values[field].trim() && !isRepoFile(values[field].trim())) errors[field] = 'Una ruta relativa dentro del repositorio, con «/», sin «..».';
+  }
+  if (values.variables_archivo.trim() && !values.variables_archivo.includes('<repo>')) errors.variables_archivo = 'Debe incluir <repo>, como ms-<repo>.env.';
+  const pattern = values.variables_patron.trim();
+  if (pattern) {
+    try {
+      if (!('servicio' in (new RegExp(`${pattern}|`).exec('')?.groups ?? {}))) errors.variables_patron = 'Debe tener el grupo (?<servicio>…).';
+    } catch {
+      errors.variables_patron = 'Una expresión regular válida, con el grupo (?<servicio>…).';
+    }
+  }
+  const route = values.gateway_ruta.trim();
+  if (route && route.split('<servicio>').length !== 2) errors.gateway_ruta = 'Debe incluir <servicio> una vez, como /api/<servicio>/*.';
+  const extensions = commaList(values.consumidores_extensiones);
+  if (values.consumidores_extensiones.trim() && (extensions.length > 10 || !extensions.every((item) => EXTENSION.test(item)))) {
+    errors.consumidores_extensiones = 'Hasta 10 extensiones separadas por comas, como .ts, .js.';
+  }
+  const excluded = commaList(values.consumidores_excluir);
+  if (excluded.length > 20 || excluded.some((item) => item.length > 60)) errors.consumidores_excluir = 'Hasta 20 patrones separados por comas.';
+  return errors;
+}
+
+/**
+ * The rules from the form, without what was left empty (it takes the detected value). Check them with
+ * `validateRules` first: a line that is not «a = b» is left out here.
+ * @param {RuleValues} values
+ * @returns {ContractRules}
+ */
+export function toContractRules(values) {
+  const map = (/** @type {string} */ text) => {
+    const parsed = parseMap(
+      text,
+      () => true,
+      () => true,
+    );
+    return 'map' in parsed && Object.keys(parsed.map).length ? parsed.map : undefined;
+  };
+  /** @param {Record<string, string | string[] | Record<string, string> | undefined>} group */
+  const given = (group) => {
+    const kept = Object.fromEntries(Object.entries(group).filter(([, value]) => (Array.isArray(value) ? value.length : value)));
+    return Object.keys(kept).length ? kept : undefined;
+  };
+  const text = (/** @type {string} */ value) => value.trim() || undefined;
+  /** @type {Record<string, unknown>} */
+  const rules = {
+    servicios: map(values.servicios),
+    variables: given({ repo: text(values.variables_repo), archivo: text(values.variables_archivo), patron: text(values.variables_patron) }),
+    consumidores: given({
+      carpeta: text(values.consumidores_carpeta),
+      extensiones: commaList(values.consumidores_extensiones),
+      excluir: commaList(values.consumidores_excluir),
+    }),
+    anclas: map(values.anclas),
+    gateway: given({
+      repo: text(values.gateway_repo),
+      archivo: text(values.gateway_archivo),
+      ruta: text(values.gateway_ruta),
+      entrada: text(values.gateway_entrada),
+    }),
+    proxy: given({ repo: text(values.proxy_repo), archivo: text(values.proxy_archivo), claves: map(values.proxy_claves) }),
+  };
+  return /** @type {ContractRules} */ (Object.fromEntries(Object.entries(rules).filter(([, value]) => value !== undefined)));
+}
+
+/** What each group of rules is called when the builder has to read again for it. */
+export const SOURCE_GROUPS = /** @type {const} */ ({
+  variables: 'los archivos de variables',
+  consumidores: 'el código que usa las variables',
+  gateway: 'las rutas del gateway',
+  proxy: 'el proxy del front',
+});
+
+/** The note under the preview when a rule changes what the builder reads. @param {string[]} groups */
+export function sourcesNote(groups) {
+  if (!groups.length) return undefined;
+  const named = groups.map((group) => SOURCE_GROUPS[/** @type {keyof typeof SOURCE_GROUPS} */ (group)] ?? group).join(', ');
+  return `Cambió de dónde se leen ${named}: la vista previa usa lo que el constructor leyó antes, y el resultado nuevo llega con su próximo ciclo después de guardar.`;
+}

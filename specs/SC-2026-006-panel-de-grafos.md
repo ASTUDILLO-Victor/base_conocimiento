@@ -2,11 +2,11 @@
 id: SC-2026-006-panel-de-grafos
 tipo: cambio
 clase: funcion
-estado: lista
+estado: verificada
 nivel: medio
 autor: vastudillo                 # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-23
+actualizada: 2026-11-25
 programa: Etapa 6 replanteada — grafos de código
 paso: R6
 horas: 16
@@ -69,8 +69,8 @@ ningún lado. El usuario pidió que todo lo del grafo se administre desde el pan
    - los grafos de todos los proyectos que el usuario ve: proyecto, repositorio, rama, commit, antigüedad, nodos y estado;
    - el constructor: último latido, versión de graphify, cola, últimos trabajos con su `origen` (sondeo, panel, webhook)
      y su registro, si la credencial de GitLab funciona (nunca la credencial), cuánto ocupan los espejos y el disco
-     libre, dirección del webhook y su secreto, que se muestra una sola vez al generarlo.
-   El revisor ve todo en solo lectura; los botones (reconstruir, borrar, generar el secreto) aparecen solo al admin.
+     libre, y el webhook como «sin activar» hasta SC-2026-005 (precisión del 2026-11-25).
+   El revisor ve todo en solo lectura; los botones (reconstruir, borrar) aparecen solo al admin.
    Mientras haya algo en cola o construyéndose, la página se refresca sola cada 15 s y se detiene cuando no queda nada;
    además tiene un botón «Actualizar».
 4. **Inicio**: una ficha «Grafos: N · el más viejo hace X» que lleva a `/grafos`, aunque todo esté al día; y fichas de
@@ -87,7 +87,8 @@ ningún lado. El usuario pidió que todo lo del grafo se administre desde el pan
 3. `[mecanico]` `node <herramientas>/mutar.mjs . <herramientas>/mutaciones-sc006.json` detecta todas las filas.
 4. `[manual]` Humo con Playwright contra un `kb serve` temporal: cambiar rama y perfil de un repositorio, pedir
    «Reconstruir ahora» y verlo en la cola; borrar un grafo pasando por la confirmación.
-5. `[manual]` El secreto del webhook se ve al generarlo y al recargar la página ya no.
+5. ~~`[manual]` El secreto del webhook se ve al generarlo y al recargar la página ya no.~~ Pasa a SC-2026-005
+   (decisión del 2026-11-25: el webhook espera a TI y sin él no hay dónde guardar el secreto).
 
 ## Alcance
 - Las dos pestañas del proyecto, la página «Grafos», las fichas de Inicio, `web/core/graphs.js` y las rutas de
@@ -117,8 +118,39 @@ ningún lado. El usuario pidió que todo lo del grafo se administre desde el pan
 4. ¿Refresco? **Solo cada 15 s mientras haya algo en cola o construyéndose**, más el botón.
 5. ¿Inicio muestra los grafos al día? **Sí**: «Grafos: N · el más viejo hace X», con enlace a `/grafos`.
 
+## Precisiones al implementar (2026-11-25)
+- **El secreto del webhook pasa a SC-2026-005** (lo eligió el usuario): generarlo, guardarlo y su criterio 5 van con el
+  webhook, que espera a TI. Aquí el bloque del webhook dice «sin activar».
+- **La credencial de GitLab**: el constructor no la informaba. Su estado (`POST /api/graphs/status`) lleva un campo
+  opcional nuevo con el resultado de su último `git ls-remote` (entró o no, y cuándo), nunca la credencial ni la URL con
+  ella; el panel muestra «funciona», «falla» o «sin datos».
+
 ## Trazas
 - `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` §4.3 (pantallas) y §9 (decisiones 1–9).
 - Plan: `~/.claude/plans/mis-jefes-me-pidieron-buzzing-dongarra.md`, sección Etapa 6 y su «Replanteo».
 - Hecho antes: G1 `c439cb1`, G2 `678aaa5`, G3 `a29c1b3`, G4a `25f4352`, G4b `ff36a23` (aviso que esta spec muestra).
 - Specs relacionadas: SC-2026-002 (configuración), SC-2026-003 (contratos), SC-2026-004 (constructor), SC-2026-005 (webhook).
+- Implementación en dos pasos (2026-11-25). **SC-006a, el servidor y las reglas puras**: `src/service/graph-panel.ts`
+  (`graphsOverview`, `builderOverview`, `previewContracts`, `GRAPH_STATES`, `silenceMinutes`), rutas `GET /api/admin/graphs`,
+  `GET …/graphs/builder`, `DELETE …/graphs` (el «Borrar» de las pantallas; antes solo estaba en `/api/graphs`) y
+  `POST …/graphs/contracts/preview`; `GET …/graphs/config` suma `contenido_perfiles`. El estado del constructor suma
+  `gitlab` (lo informa `src/builder/builder.ts`: `ok` si un `git ls-remote` respondió, aunque la rama no exista
+  —`MissingBranchError` en `git.ts`—; `falla` si ninguno) y `pedidos[].entregado_en`, que anota el primer plan que entrega
+  un «reconstruir ahora»: así el panel distingue **en cola** de **construyendo**, que el servidor no podía saber.
+  `GraphStore.fileIndexOf` arma el índice de archivos de un grafo desde su compacto (la vista previa recalcula con
+  `buildContracts` sin espejos), y `rulesReadingSources` (en `rules.ts`) dice qué reglas cambian lo que lee el
+  constructor (`variables`, `consumidores`, `gateway` salvo la entrada, `proxy` solo por sus claves).
+  `web/core/graphs.js` lleva estados, refresco, fichas de Inicio y los formularios con los cuerpos que acepta la API.
+  **SC-006b, las pantallas**: `web/pages/GraphsPage.js` (`/grafos`), `ProjectGraphsTab.js` y `ProjectContractsTab.js`
+  (pestañas del proyecto), organismos `GraphsOverview` (la tabla de `/grafos` y de la pestaña; hace de `GraphRepoTable`),
+  `GraphRepoForm`, `ContractRulesForm`, `ContractPreview`, `BuilderStatus`, `BuilderJobs`, `GraphTiles`; hooks
+  `useAutoRefresh` y `useGraphActions`; ícono `grafos`. Precisiones: «sin latido» = sin informes en
+  `máx(60, 3 × intervaloMinutos)` minutos y solo si hay repositorios activos; la ficha de grafos sin enviar lleva a
+  Salud (donde está `grafos_desactualizados`) y las de fallidos y sin latido a `/grafos`.
+- Pruebas: `test/graph-panel.test.ts` 8/8, `test/builder-gitlab.test.ts` 2/2, `test/web.test.ts` 55/55 (4 nuevas:
+  estados y fichas, formularios contra la API, el revisor sin botones; el menú con «Grafos»), `test/builder.test.ts` 7/7.
+  **Criterio 4** (2026-11-25): `herramientas/humo-grafos.mjs` en Edge contra un `kb serve` temporal, 7/7 sin errores en
+  la consola: ficha de Inicio, pestaña Grafos, Contratos con vista previa «Sin guardar» y guardado, cambio de rama y
+  perfil, «Reconstruir» visto en cola en `/grafos`, «Borrar» con la confirmación, y el revisor sin botones.
+- Criterios 2 y 3 (2026-11-25): `npm run check` 524/524 (batería con `--test-concurrency=4`, 25 min). Mutaciones 40/40
+  (`herramientas/mutaciones-sc006.json`). El criterio 5 pasó a SC-2026-005.

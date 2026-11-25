@@ -14,6 +14,7 @@ import { apiLimited, fileOf, jsonRoute, rawFile } from '../respond.ts';
 import {
   auditExportQuery,
   auditQuery,
+  contractsPreviewBody,
   documentQuery,
   documentsQuery,
   documentVersionQuery,
@@ -21,6 +22,7 @@ import {
   graphBuilderBody,
   graphRebuildBody,
   graphProjectBody,
+  graphRemoveQuery,
   historyQuery,
   moduleBody,
   newUserBody,
@@ -281,6 +283,26 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.put(
     '/graphs/config/constructor',
     route((req, actor) => service.configureGraphBuilder(actor, graphBuilderBody.parse(req.body))),
+  );
+  // What the panel shows of them (SC-2026-006): the graphs with their state, the builder, the contracts' preview.
+  router.get(
+    '/graphs',
+    route((_req, actor) => service.graphsOverview(actor)),
+  );
+  router.delete(
+    '/graphs',
+    route((req, actor) => service.removeGraph(actor, graphRemoveQuery.parse(req.query))),
+  );
+  router.get(
+    '/graphs/builder',
+    route((_req, actor) => service.builderOverview(actor)),
+  );
+  router.post(
+    '/graphs/contracts/preview',
+    route((req, actor) => {
+      const body = contractsPreviewBody.parse(req.body);
+      return service.previewContracts(actor, { project: body.project, ...(body.reglas ? { reglas: body.reglas } : {}) });
+    }),
   );
 
   // ---------------------------------------------------------------- documents: the file travels as the raw body

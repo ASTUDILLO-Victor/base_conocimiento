@@ -1,0 +1,88 @@
+// @ts-check
+import { formatDate, shortSha } from '../../core/format.js';
+import { ago, graphState } from '../../core/graphs.js';
+import { html } from '../../core/html.js';
+import { Badge } from '../atoms/Badge.js';
+import { Button } from '../atoms/Button.js';
+import { DataTable } from './DataTable.js';
+
+/** @typedef {import('../../core/types.js').GraphRow} GraphRow */
+
+/** A row's identity, unique in the list. @param {GraphRow} row */
+export const graphKey = (row) => `${row.proyecto}/${row.repo}@${row.rama}`;
+
+/** What the state of a row adds: who asked the rebuild, or why the last build failed. @param {GraphRow} row @param {number} now */
+function stateDetail(row, now) {
+  if (row.pedido) return `pedido por ${row.pedido.pedido_por} ${ago(row.pedido.pedido_en, now)}`;
+  if (row.estado === 'fallido' && row.ultimo_trabajo?.error) return row.ultimo_trabajo.error;
+  if (!row.grafo) return 'todavía sin grafo';
+  if (!row.activo) return 'fuera del plan del constructor';
+  return undefined;
+}
+
+/**
+ * The code graphs, one per row: repository and branch, the commit it describes, when its builder last sent
+ * it, its size and its state. The actions (rebuild an active repository, remove a graph) appear only when
+ * the page passes them, which it does for the administrator: a reviewer reads.
+ * @param {{
+ *   rows: GraphRow[],
+ *   now: number,
+ *   showProject?: boolean,
+ *   busyKey?: string,
+ *   onRebuild?: (row: GraphRow) => void,
+ *   onRemove?: (row: GraphRow) => void,
+ *   empty?: string,
+ * }} props
+ */
+export function GraphsOverview({ rows, now, showProject = true, busyKey, onRebuild, onRemove, empty = 'Todavía no hay grafos de código.' }) {
+  /** @type {Array<import('./DataTable.js').Column<GraphRow>>} */
+  const columns = [
+    ...(showProject ? [{ key: 'proyecto', label: 'Proyecto', nowrap: true, render: (/** @type {GraphRow} */ row) => row.proyecto }] : []),
+    {
+      key: 'repositorio',
+      label: 'Repositorio',
+      render: (row) =>
+        html`<span class="kb-table__name">${row.repo === '_contratos' ? 'Contratos entre repositorios' : row.repo}</span>
+          <span class="kb-table__meta">${row.rama || 'rama por omisión'}</span>`,
+    },
+    {
+      key: 'commit',
+      label: 'Commit',
+      nowrap: true,
+      render: (row) =>
+        row.grafo
+          ? html`<code>${shortSha(row.grafo.commit)}</code>${row.grafo.fecha_commit ? html`<span class="kb-table__meta">${formatDate(row.grafo.fecha_commit)}</span>` : null}`
+          : '—',
+    },
+    { key: 'enviado', label: 'Enviado', nowrap: true, render: (row) => (row.grafo ? ago(row.grafo.enviado_en, now) : '—') },
+    { key: 'nodos', label: 'Nodos', nowrap: true, render: (row) => (row.grafo ? row.grafo.nodos.toLocaleString('es') : '—') },
+    {
+      key: 'estado',
+      label: 'Estado',
+      render: (row) => {
+        const { label, tone } = graphState(row.estado);
+        const detail = stateDetail(row, now);
+        return html`<${Badge} tone=${tone} dot>${label}<//>${detail ? html`<span class="kb-table__meta">${detail}</span>` : null}`;
+      },
+    },
+  ];
+  if (onRebuild || onRemove) {
+    columns.push({
+      key: 'acciones',
+      label: 'Acciones',
+      nowrap: true,
+      render: (row) => {
+        const busy = busyKey === graphKey(row);
+        return html`<div class="kb-actions">
+          ${
+            onRebuild && row.activo && row.repo !== '_contratos'
+              ? html`<${Button} size="sm" variant="secondary" busy=${busy} disabled=${Boolean(row.pedido)} onClick=${() => onRebuild(row)}>Reconstruir<//>`
+              : null
+          }
+          ${onRemove && row.grafo ? html`<${Button} size="sm" variant="ghost" disabled=${busy} onClick=${() => onRemove(row)}>Borrar<//>` : null}
+        </div>`;
+      },
+    });
+  }
+  return html`<${DataTable} caption="Grafos de código" columns=${columns} rows=${rows} rowKey=${graphKey} empty=${empty} />`;
+}

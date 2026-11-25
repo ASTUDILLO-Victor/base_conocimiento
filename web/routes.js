@@ -10,6 +10,7 @@ import { DocumentsPage } from './pages/DocumentsPage.js';
 import { EntriesPage } from './pages/EntriesPage.js';
 import { EntryCreatePage } from './pages/EntryCreatePage.js';
 import { EntryDetailPage } from './pages/EntryDetailPage.js';
+import { GraphsPage } from './pages/GraphsPage.js';
 import { HealthPage } from './pages/HealthPage.js';
 import { ModuleCreatePage } from './pages/ModuleCreatePage.js';
 import { ProjectCreatePage } from './pages/ProjectCreatePage.js';
@@ -32,7 +33,7 @@ import { VerificationPage } from './pages/VerificationPage.js';
 
 /**
  * The pages behind the session, each with the role it takes: a reviewer sees Entradas, Propuestas
- * and Verificación (ADR-018); the rest is the administrator's. Those with a label appear in the side
+ * and Verificación (ADR-018), and Grafos to read (SC-2026-006); the rest is the administrator's. Those with a label appear in the side
  * navigation, in this order, under their group (Inicio goes alone, on top). The first pattern that
  * matches wins: `/usuarios/nuevo` goes before `/usuarios/:user`, and the form does not accept «nuevo» as
  * a user name; `/entradas/nueva` goes before `/entradas/:id` (no entry ID is «nueva»). `crumb` names a page
@@ -59,6 +60,7 @@ export const ROUTES = [
   { pattern: '/usuarios/:user', crumb: ':user', page: UserDetailPage, role: 'admin' },
   { pattern: '/auditoria', label: 'Auditoría', group: 'Sistema', icon: 'auditoria', page: AuditPage, role: 'admin' },
   { pattern: '/salud', label: 'Salud', group: 'Sistema', icon: 'salud', page: HealthPage, role: 'admin' },
+  { pattern: '/grafos', label: 'Grafos', group: 'Sistema', icon: 'grafos', page: GraphsPage, role: 'revisor' },
   { pattern: '/cuenta', crumb: 'Mi cuenta', page: AccountPage, role: 'revisor' },
 ];
 

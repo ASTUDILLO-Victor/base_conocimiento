@@ -537,6 +537,14 @@ cuenta de servicio `constructor-grafos` en `KB_TOKEN` (y `KB_URL`); la credencia
 la cuenta que lo corre, y nunca aparece en los registros ni en el estado. `kb constructor --una-vez` hace un
 ciclo y termina.
 
+**Desde el panel** (SC-2026-006): Sistema → Grafos (`#/grafos`) muestra a un revisor o más los grafos de los
+proyectos que ve, con su estado (al día, en cola, construyéndose, fallido con su error, sin enviar), y el
+constructor: su último informe, si GitLab le responde (nunca la credencial), el disco y sus últimos trabajos. En
+cada proyecto, el administrador tiene las pestañas Grafos (qué grafica de cada repositorio, «Reconstruir» y
+«Borrar») y, con dos o más repositorios con grafo, Contratos (las reglas con una vista previa que el servidor
+calcula sin guardar). Inicio muestra cuántos grafos hay y avisa de los que no se envían, las construcciones
+fallidas y un constructor sin latido. Detalle en docs/04 §3 y §5.
+
 **Consultarlos**: los grafos se consultan en un servidor MCP aparte, `kb-grafos`, en `/grafos/mcp` del
 mismo puerto (quien solo usa la base no recibe estas herramientas). Entra con el mismo token o, con
 OAuth, con su propio *Authenticate*:

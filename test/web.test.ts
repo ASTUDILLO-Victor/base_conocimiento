@@ -14,6 +14,7 @@ import { inspectDocument, SUPPORTED_FORMATS, titleFromFileName } from '../src/kn
 import { USER_NAME } from '../src/knowledge/ids.ts';
 import { AGENT_CREATABLE_TYPES, CHANGE_STATES, DECISION_STATES, STATE_FIELD } from '../src/knowledge/types.ts';
 import { getSection, replaceSection } from '../src/knowledge/note.ts';
+import { GRAPH_STATES as SERVER_GRAPH_STATES } from '../src/service/graph-panel.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 
 /**
@@ -198,7 +199,7 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
   assert.equal(resolveRoute('/no-existe', 'admin'), undefined);
   assert.deepEqual(
     ROUTES.filter((route) => route.label).map((route) => route.label),
-    ['Inicio', 'Proyectos', 'Documentos', 'Entradas', 'Propuestas', 'Verificación', 'Usuarios', 'Auditoría', 'Salud'],
+    ['Inicio', 'Proyectos', 'Documentos', 'Entradas', 'Propuestas', 'Verificación', 'Usuarios', 'Auditoría', 'Salud', 'Grafos'],
   );
   const { DocumentRegisterPage } = await webModule<{ DocumentRegisterPage: unknown }>('pages/DocumentRegisterPage.js');
   assert.equal(resolveRoute('/documentos/nuevo?proyecto=ERP', 'admin')?.page, DocumentRegisterPage, '/documentos/nuevo es el alta y no un documento');
@@ -217,7 +218,7 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
   assert.equal(withQuery('/entradas', {}), '/entradas');
 });
 
-test('el revisor entra al panel y ve Entradas, Propuestas y Verificación; el resto no existe para él, y los roles se ordenan como en el servidor', async () => {
+test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafos; el resto no existe para él, y los roles se ordenan como en el servidor', async () => {
   const roles = await webModule<{ ROLE_LEVEL: Record<string, number>; hasRole(role: string, minimum: string): boolean }>('core/roles.js');
   assert.deepEqual(Object.keys(roles.ROLE_LEVEL), [...SERVER_ROLES], 'los mismos roles, en el mismo orden');
   for (const role of SERVER_ROLES) {
@@ -239,8 +240,10 @@ test('el revisor entra al panel y ve Entradas, Propuestas y Verificación; el re
   );
   assert.deepEqual(
     navFor('revisor').map((item) => item.path),
-    ['/entradas', '/propuestas', '/verificacion'],
+    ['/entradas', '/propuestas', '/verificacion', '/grafos'],
   );
+  const { GraphsPage } = await webModule<{ GraphsPage: unknown }>('pages/GraphsPage.js');
+  assert.equal(resolveRoute('/grafos', 'revisor')?.page, GraphsPage, 'los grafos, para leerlos (SC-2026-006)');
   assert.deepEqual(navFor('contribuidor'), [], 'quien no entra al panel no tiene menú');
   assert.deepEqual([homeFor('admin'), homeFor('revisor')], ['/', '/propuestas']);
   assert.equal(resolveRoute('/propuestas/PRP-ERP-20261106-0001', 'revisor')?.page, ProposalDetailPage);
@@ -266,11 +269,12 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
     [undefined, ['Inicio']],
     ['Gestión', ['Proyectos', 'Documentos', 'Entradas']],
     ['Revisión', ['Propuestas', 'Verificación']],
-    ['Sistema', ['Usuarios', 'Auditoría', 'Salud']],
+    ['Sistema', ['Usuarios', 'Auditoría', 'Salud', 'Grafos']],
   ]);
   assert.deepEqual(shape('revisor'), [
     ['Gestión', ['Entradas']],
     ['Revisión', ['Propuestas', 'Verificación']],
+    ['Sistema', ['Grafos']],
   ]);
   assert.deepEqual(navGroups('contribuidor'), []);
 
@@ -2358,4 +2362,269 @@ test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseñ
     Object.assign(globalThis, { location: saved.location });
     appStore.set({ session: null, signIn: null });
   }
+});
+
+interface GraphRowLike {
+  proyecto: string;
+  repo: string;
+  rama: string;
+  estado: string;
+  grafo?: object;
+}
+interface RepoValues {
+  repositorio: string;
+  configurado: boolean;
+  activo: boolean;
+  rama: string;
+  rama_efectiva: string | null;
+  perfil: string;
+  excluir: string;
+}
+interface GraphsModule {
+  REFRESH_MS: number;
+  GRAPH_STATES: Record<string, { label: string; tone: string }>;
+  graphState(state: string): { label: string; tone: string };
+  shouldRefresh(overview?: { grafos: GraphRowLike[] }, builder?: { cola: unknown[] }): boolean;
+  ago(iso: string | undefined, now?: number): string;
+  formatBytes(bytes: number | undefined): string;
+  gitlabState(gitlab: { estado: string; en: string } | undefined, now?: number): { label: string; tone: string; detail: string };
+  hasContracts(rows: GraphRowLike[], code: string): boolean;
+  graphTiles(overview: unknown, builder: unknown, now?: number): Array<{ key: string; value: string; detail: string; to: string; tone: string }>;
+  repoValues(repos: unknown[]): RepoValues[];
+  validateRepos(rows: RepoValues[]): Record<number, Record<string, string>>;
+  toProjectGraphs(rows: RepoValues[], contracts?: unknown): { repos: Record<string, unknown>; contratos?: unknown };
+  toProjectContracts(repos: unknown[], contracts: unknown): { repos: Record<string, unknown>; contratos: unknown };
+  ruleValues(rules: object): Record<string, string>;
+  validateRules(values: Record<string, string>): Record<string, string>;
+  toContractRules(values: Record<string, string>): Record<string, unknown>;
+  sourcesNote(groups: string[]): string | undefined;
+}
+
+test('los grafos en el panel: cada estado con su palabra y su tono, cuándo se refresca solo, cuándo hay contratos y qué muestra Inicio', async () => {
+  const graphs = await webModule<GraphsModule>('core/graphs.js');
+  assert.deepEqual(Object.keys(graphs.GRAPH_STATES).sort(), [...SERVER_GRAPH_STATES].sort(), 'los mismos estados que el servidor');
+  assert.deepEqual(
+    SERVER_GRAPH_STATES.map((state) => [state, graphs.graphState(state).label, graphs.graphState(state).tone]),
+    [
+      ['construyendo', 'Construyendo', 'info'],
+      ['en_cola', 'En cola', 'info'],
+      ['fallido', 'Falló', 'danger'],
+      ['sin_enviar', 'Sin enviar', 'warn'],
+      ['construido', 'Al día', 'ok'],
+    ],
+  );
+  assert.deepEqual(graphs.graphState('otro'), { label: 'otro', tone: 'neutral' });
+  assert.equal(graphs.graphState('constructor').tone, 'neutral', 'una clave heredada no es un estado');
+
+  const row = (estado: string, fields: Partial<GraphRowLike> = {}): GraphRowLike => ({
+    proyecto: 'MV3',
+    repo: 'gateway',
+    rama: 'master',
+    estado,
+    grafo: {},
+    ...fields,
+  });
+  assert.equal(graphs.REFRESH_MS, 15_000);
+  assert.equal(graphs.shouldRefresh({ grafos: [row('construido'), row('en_cola')] }, { cola: [] }), true, 'algo en cola');
+  assert.equal(graphs.shouldRefresh({ grafos: [row('construyendo')] }, undefined), true, 'algo construyéndose');
+  assert.equal(graphs.shouldRefresh({ grafos: [row('construido'), row('fallido'), row('sin_enviar')] }, { cola: [] }), false, 'nada en curso: se detiene');
+  assert.equal(graphs.shouldRefresh({ grafos: [] }, { cola: [{}] }), true, 'un pedido que el constructor todavía tiene');
+  assert.equal(graphs.shouldRefresh(undefined, undefined), false);
+
+  const two = [row('construido'), row('construido', { repo: 'financiero' }), row('construido', { repo: '_contratos' })];
+  assert.equal(graphs.hasContracts(two, 'MV3'), true);
+  assert.equal(
+    graphs.hasContracts([row('construido'), row('construido', { rama: 'qa' }), row('construido', { repo: '_contratos' })], 'MV3'),
+    false,
+    'dos ramas de un repositorio',
+  );
+  assert.equal(graphs.hasContracts([row('construido'), row('sin_enviar', { repo: 'ventas', grafo: undefined })], 'MV3'), false, 'uno sin grafo');
+  assert.equal(graphs.hasContracts(two, 'ERP'), false, 'de otro proyecto');
+
+  const now = Date.parse('2026-11-25T12:00:00Z');
+  const before = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  assert.deepEqual(
+    [before(0.5), before(5), before(180), before(1500), before(4400), undefined].map((iso) => graphs.ago(iso, now)),
+    ['hace un momento', 'hace 5 min', 'hace 3 h', 'hace 1 día', 'hace 3 días', 'nunca'],
+  );
+  assert.deepEqual([512, 1536, 5 * 1024 ** 3, undefined].map(graphs.formatBytes), ['512 B', '1,5 KB', '5 GB', '—']);
+  assert.deepEqual(
+    [undefined, { estado: 'ok', en: before(3) }, { estado: 'falla', en: before(3) }].map((gitlab) => graphs.gitlabState(gitlab, now).tone),
+    ['neutral', 'ok', 'danger'],
+  );
+  assert.equal(graphs.gitlabState(undefined).label, 'Sin datos');
+
+  const quiet = {
+    resumen: {
+      grafos: 11,
+      mas_viejo: { proyecto: 'MV3', repo: 'gateway', rama: 'master', enviado_en: before(120) },
+      construyendo: 0,
+      en_cola: 0,
+      fallidos: 0,
+      sin_enviar: 0,
+    },
+  };
+  const alive = { sin_latido: false, latido: before(2), minutos_sin_latido: 60, cola: [] };
+  assert.deepEqual(
+    graphs.graphTiles(quiet, alive, now).map((tile) => [tile.key, tile.value, tile.detail, tile.to]),
+    [['grafos', '11', 'el más viejo, enviado hace 2 h', '/grafos']],
+    'aunque todo esté al día',
+  );
+  const troubled = { resumen: { ...quiet.resumen, fallidos: 2, sin_enviar: 3 } };
+  assert.deepEqual(
+    graphs.graphTiles(troubled, { ...alive, sin_latido: true, latido: before(200) }, now).map((tile) => [tile.key, tile.to, tile.tone]),
+    [
+      ['grafos', '/grafos', 'neutral'],
+      ['sin_enviar', '/salud', 'warn'],
+      ['fallidos', '/grafos', 'danger'],
+      ['sin_latido', '/grafos', 'danger'],
+    ],
+    'cada aviso, a su pantalla',
+  );
+  assert.equal(graphs.graphTiles({ resumen: { ...quiet.resumen, grafos: 0, mas_viejo: undefined } }, undefined, now)[0]!.detail, 'ninguno todavía');
+});
+
+test('lo que envía el panel para configurar los grafos y los contratos de un proyecto lo acepta la API, y rechaza lo mismo que el servidor', async () => {
+  const graphs = await webModule<GraphsModule>('core/graphs.js');
+  const erp = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
+  type View = { proyectos: Record<string, { repos: unknown[]; contratos?: unknown }> };
+  const read = async () => (await callApi('GET', '/graphs/config')).body.data as View;
+  const rows = graphs.repoValues((await read()).proyectos['ERP']!.repos);
+  assert.deepEqual(
+    rows.map((one) => [one.repositorio, one.configurado, one.activo, one.rama, one.perfil]),
+    [[erp, false, false, '', 'personalizado']],
+    'sin configurar: inactivo, con el perfil sugerido (ERP es PHP)',
+  );
+  assert.deepEqual(graphs.toProjectGraphs(rows, undefined), { repos: {} }, 'uno que quedó como vino sigue sin configurar');
+
+  const edited = [{ ...rows[0]!, activo: true, rama: ' master ', excluir: 'vendor/\n\n  tmp/ ' }];
+  assert.deepEqual(graphs.validateRepos(edited), {});
+  const body = graphs.toProjectGraphs(edited, undefined);
+  assert.deepEqual(body, { repos: { [erp]: { activo: true, rama: 'master', perfil: 'personalizado', excluir: ['vendor/', 'tmp/'] } } });
+  assert.equal((await callApi('PUT', '/graphs/config/proyectos/ERP', body)).status, 200);
+  const saved = graphs.repoValues((await read()).proyectos['ERP']!.repos)[0]!;
+  assert.deepEqual([saved.configurado, saved.activo, saved.rama, saved.excluir], [true, true, 'master', 'vendor/\ntmp/']);
+
+  for (const branch of ['feature..x', 'con espacio', 'rama/', '/rama', 'a~b']) {
+    assert.ok(graphs.validateRepos([{ ...saved, rama: branch }])[0]?.rama, `${branch}: el panel la marca`);
+    const refused = await callApi('PUT', '/graphs/config/proyectos/ERP', { repos: { [erp]: { activo: true, rama: branch, perfil: 'personalizado' } } });
+    assert.equal(refused.status, 400, `${branch}: el servidor también`);
+  }
+  assert.ok(graphs.validateRepos([{ ...saved, excluir: 'x'.repeat(301) }])[0]?.excluir);
+
+  const values = { ...graphs.ruleValues({}) };
+  assert.ok(
+    Object.values(values).every((value) => value === ''),
+    'sin reglas, todo toma el valor detectado',
+  );
+  Object.assign(values, {
+    servicios: 'inventario = financiero',
+    anclas: 'financiero = src/modules/routes.ts',
+    gateway_ruta: '/v1/<servicio>/*',
+    consumidores_extensiones: '.ts, .mjs',
+    proxy_claves: '/api = gateway\n/files = archivo',
+  });
+  assert.deepEqual(graphs.validateRules(values), {});
+  const rules = graphs.toContractRules(values);
+  assert.deepEqual(rules, {
+    servicios: { inventario: 'financiero' },
+    consumidores: { extensiones: ['.ts', '.mjs'] },
+    anclas: { financiero: 'src/modules/routes.ts' },
+    gateway: { ruta: '/v1/<servicio>/*' },
+    proxy: { claves: { '/api': 'gateway', '/files': 'archivo' } },
+  });
+  assert.deepEqual(graphs.ruleValues(rules), values, 'ida y vuelta');
+  const preview = await callApi('POST', '/graphs/contracts/preview', { project: 'ERP', reglas: rules });
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  assert.deepEqual((preview.body.data as { fuentes_cambian: string[] }).fuentes_cambian, ['consumidores', 'gateway']);
+  assert.match(graphs.sourcesNote(['consumidores', 'gateway']) ?? '', /el código que usa las variables, las rutas del gateway/);
+  assert.equal(graphs.sourcesNote([]), undefined);
+
+  const contracts = graphs.toProjectContracts((await read()).proyectos['ERP']!.repos, rules);
+  assert.deepEqual(contracts.repos, body.repos, 'guardar las reglas conserva los repositorios');
+  assert.equal((await callApi('PUT', '/graphs/config/proyectos/ERP', contracts)).status, 200);
+  assert.deepEqual((await read()).proyectos['ERP']!.contratos, rules);
+  const again = graphs.toProjectGraphs(graphs.repoValues((await read()).proyectos['ERP']!.repos), rules);
+  assert.deepEqual(again.contratos, rules, 'y guardar los repositorios conserva las reglas');
+
+  const wrong: Record<string, string> = {
+    servicios: 'Inventario = financiero',
+    anclas: 'financiero = ../fuera.ts',
+    variables_archivo: 'variables.env',
+    variables_patron: 'URL_MS_([A-Z]+)',
+    gateway_ruta: '/api/*',
+    consumidores_extensiones: 'ts',
+    proxy_claves: 'api = gateway',
+    gateway_repo: 'Gateway',
+    proxy_archivo: '/proxy.conf.js',
+  };
+  for (const [field, text] of Object.entries(wrong)) {
+    const one = { ...graphs.ruleValues({}), [field]: text };
+    assert.ok(graphs.validateRules(one)[field], `${field}: el panel lo marca`);
+    const sent = graphs.toContractRules(one);
+    assert.equal((await callApi('POST', '/graphs/contracts/preview', { project: 'ERP', reglas: sent })).status, 400, `${field}: el servidor también`);
+  }
+  await callApi('PUT', '/graphs/config/proyectos/ERP', { repos: {} });
+});
+
+test('en Grafos el revisor solo lee: sin las acciones no hay columna de acciones, y con ellas, reconstruir va solo en un repositorio activo y borrar solo donde hay grafo', async () => {
+  type Column = { key: string; render(row: unknown): unknown };
+  type Node = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
+  const { GraphsOverview } = await webModule<{ GraphsOverview(props: Record<string, unknown>): { props: { columns: Column[] } } }>(
+    'components/organisms/GraphsOverview.js',
+  );
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  /** The labels of the buttons in a cell, walking the nodes htm built without rendering them. */
+  const buttons = (node: unknown): string[] => {
+    if (Array.isArray(node)) return node.flatMap(buttons);
+    if (!node || typeof node !== 'object') return [];
+    const { type, props } = node as Node;
+    if (type === Button) return [String(props.children)];
+    return buttons(props?.children);
+  };
+  const row = (fields: Record<string, unknown>) => ({
+    proyecto: 'MV3',
+    repo: 'gateway',
+    rama: 'master',
+    activo: true,
+    estado: 'construido',
+    grafo: {},
+    ...fields,
+  });
+  const rows = [
+    row({}),
+    row({ repo: '_contratos', rama: 'development' }),
+    row({ repo: 'viejo', activo: false }),
+    row({ repo: 'ventas', estado: 'sin_enviar', grafo: undefined }),
+  ];
+
+  const reader = GraphsOverview({ rows, now: Date.now() });
+  assert.ok(!reader.props.columns.some((column) => column.key === 'acciones'), 'el revisor no tiene botones');
+  assert.deepEqual(
+    GraphsOverview({ rows, now: Date.now(), showProject: false }).props.columns.map((column) => column.key),
+    ['repositorio', 'commit', 'enviado', 'nodos', 'estado'],
+  );
+
+  const admin = GraphsOverview({ rows, now: Date.now(), onRebuild: () => undefined, onRemove: () => undefined });
+  const actions = admin.props.columns.find((column) => column.key === 'acciones')!;
+  assert.deepEqual(
+    rows.map((one) => buttons(actions.render(one))),
+    [['Reconstruir', 'Borrar'], ['Borrar'], ['Borrar'], ['Reconstruir']],
+    'los contratos y una rama fuera del plan no se reconstruyen; sin grafo no hay qué borrar',
+  );
+
+  const { BuilderStatus } = await webModule<{ BuilderStatus(props: Record<string, unknown>): unknown }>('components/organisms/BuilderStatus.js');
+  const builder = {
+    esperado: true,
+    sin_latido: false,
+    minutos_sin_latido: 60,
+    cola: [],
+    trabajos: [],
+    webhook: { activo: false },
+    constructor: { intervaloMinutos: 5, paralelo: 4, registros: 50, reconstruirCadaDias: 7, horaReconstruccion: 2 },
+  };
+  const status = BuilderStatus({ builder, now: Date.now() }) as Node;
+  assert.deepEqual(buttons(status), [], 'el estado del constructor no tiene acciones: el secreto del webhook espera a SC-2026-005');
+  const items = (status.props['items'] as Array<{ label: string }>).map((item) => item.label);
+  assert.ok(items.includes('GitLab') && items.includes('Webhook de GitLab'));
 });

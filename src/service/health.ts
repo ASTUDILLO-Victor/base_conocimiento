@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
-import type { GraphManifest } from '../graph/manifest.ts';
+import { daysUnsent, type GraphManifest } from '../graph/manifest.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
 import { EVIDENCED_TYPES, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
 import { type Entry, INACTIVE_STATES, VERIFIABLE_TYPES } from '../knowledge/types.ts';
@@ -142,10 +142,7 @@ function expiringTokens(ctx: ServiceContext): string | undefined {
 function staleGraphs(ctx: ServiceContext, manifests: readonly GraphManifest[]): Array<{ grafo: string; dias: number }> {
   const at = now(ctx).getTime();
   return manifests
-    .map((manifest) => ({
-      grafo: `${manifest.proyecto}/${manifest.repo}@${manifest.rama}`,
-      dias: Math.floor((at - Date.parse(manifest.comprobado_en ?? manifest.subido_en)) / DAY_MS),
-    }))
+    .map((manifest) => ({ grafo: `${manifest.proyecto}/${manifest.repo}@${manifest.rama}`, dias: daysUnsent(manifest, at) }))
     .filter(({ dias }) => dias > ctx.deps.config.graphs.staleAfterDays);
 }
 

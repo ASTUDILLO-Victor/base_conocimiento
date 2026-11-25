@@ -106,14 +106,17 @@ una persona recibe 403):
   omisión del repositorio). Con dos o más repositorios, `contratos` trae sus reglas (SC-2026-003), `rama_contratos`
   la rama con que se guarda la capa (la `rama_principal` del proyecto, la que eligen las consultas) y el repositorio
   de las variables entra como `solo_fuente` (se espeja, nunca se grafica). `pedido: "reconstruir"` es un
-  «reconstruir ahora» del panel.
-- `POST /api/graphs/status` `{ graphify, espejos_bytes, disco_libre_bytes, trabajos[], contratos? }` → `{ recibido,
+  «reconstruir ahora» del panel; el primer plan que lo entrega anota cuándo (`entregado_en` en el estado), y desde
+  ahí el panel lo muestra construyéndose (SC-2026-006).
+- `POST /api/graphs/status` `{ graphify, espejos_bytes, disco_libre_bytes, gitlab?, trabajos[], contratos? }` → `{ recibido,
   pedidos_atendidos }`: el latido y los trabajos del ciclo (`proyecto`, `repo`, `rama`, `commit?`, `inicio`,
   `duracion_ms`, `resultado`: `construido` | `sin_cambios` | `error`, `de_cero`, `origen`: `sondeo` | `panel` |
   `webhook`, `error?`) y, por proyecto, el informe de contratos y sus fuentes, que solo admiten nombres de
   variables (un `=` en un nombre es 400). El servidor los guarda en `<configDir>/grafos/estado.json` (los últimos
-  `constructor.registros` trabajos) y quita los pedidos que un trabajo empezado después atendió. Es telemetría de
-  cada ciclo: como una sonda, solo un rechazo va a la auditoría.
+  `constructor.registros` trabajos) y quita los pedidos que un trabajo empezado después atendió. `gitlab` (SC-2026-006)
+  dice si GitLab respondió en el ciclo: `ok` si al menos un `git ls-remote` respondió (aunque la rama no existiera),
+  `falla` si ninguno; falta cuando el ciclo no le preguntó nada, y el servidor conserva la última respuesta. Nunca
+  la credencial. Es telemetría de cada ciclo: como una sonda, solo un rechazo va a la auditoría.
 
 ## 3. Lectura (rol lector o superior)
 
