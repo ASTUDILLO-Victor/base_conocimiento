@@ -21,7 +21,7 @@ fecha: 2026-10-28
 | 5 | Carpeta `doc/` por proyecto | `estructura-vault.md` §2; tipo `documento` con sha256; `kb doc registrar` | 3 | plantilla + validador (hash y ruta) |
 | 6 | Enlaces y metadatos coherentes | frontmatter + JSON Schema, wikilinks, validación de enlaces | 3 | `kb validar` / `audit_vault` sin enlaces rotos |
 | 7 | Migración de Engram validada antes de retirarlo | `mapeo-engram.md`, ADR-009, ADR-011 | 3 (prueba) / 5 | conciliación al 100 %, revisión, simulacro de restauración |
-| 8 | Claude Code consulta vía MCP | 7 herramientas de lectura (`contratos-mcp.md` §3) | 4 | prueba de punta a punta desde Claude Code |
+| 8 | Claude Code consulta vía MCP | las herramientas de lectura del MCP `kb` (`contratos-mcp.md` §3) y, para el código, las del MCP `kb-grafos` (§3.1, ADR-025) | 4 | prueba de punta a punta desde Claude Code; `kb` y `kb-grafos` conectados en el Claude Code del administrador (SC-2026-001) |
 | 9 | Escritura solo dentro de los permisos | token + rol + proyectos en el servidor; herramientas por rol; sensibles por propuesta (ADR-007, ADR-012, ADR-013) | 4 | pruebas: lector sin herramientas de escritura; proyecto no permitido → `FORBIDDEN`; sensible → `SENSITIVE_CHANGE`; token revocado → 401 |
 | 10 | Cambios registrados y auditables | commit por cambio + auditoría encadenada (ADR-013) | 4 | `get_change_history`; verificación de la cadena |
 | 11 | Conflictos detectados sin sobrescritura | `expected_version` + mutex (ADR-008) | 4 | dos actualizaciones con la misma versión base → la segunda recibe `VERSION_CONFLICT` |

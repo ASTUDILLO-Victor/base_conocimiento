@@ -2,11 +2,11 @@
 id: SC-2026-009-cierre-etapa-6
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo                 # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-23
+actualizada: 2026-11-25
 programa: Etapa 6 replanteada — grafos de código
 paso: R9
 horas: 6
@@ -119,3 +119,20 @@ y los grafos nunca se construyeron en el servidor real. Sin este cierre la etapa
 - ADR-023 (cuentas de servicio, `auth.database`); manuales de Claude Docs: admin `21882ee0-6aac-4618-b727-473aafa5170c`,
   compañeros `c950d4cf-da6f-4c5c-8252-6c8079c904ae`.
 - Specs relacionadas: SC-2026-001 a SC-2026-008.
+- **SC-009a, la documentación** (2026-11-25): `docs/02-diseno/adr/ADR-025-grafo-central.md` (nuevo, con G1–G4, las
+  medidas de G4c, el replanteo, las 9 decisiones, lo resuelto el 23/11 y al implementar, consecuencias y alternativas);
+  `seguridad.md` §3 con las amenazas G1–G8 (grafo falso, grafo gigante, exposición de la estructura, credencial de
+  GitLab, valores de los `.env` de los espejos, webhook falsificado, cuenta `constructor-grafos`, consultas que frenan
+  la base) y §4 con las credenciales del constructor; `arquitectura-despliegue.md` con `kb-grafos`, el constructor
+  (tabla y diagrama), sus rutas, el cliente opcional y qué pasa si cae; `docs/02-diseno/README.md` y
+  `trazabilidad-criterios.md` con los conteos al día (`kb`: 13 herramientas, 7 de un lector, 11 de contribuidor y
+  revisor; `kb-grafos`: 5); README con el constructor como forma normal de subir. `contratos-mcp.md` ya tenía la
+  sección de `kb-grafos` (§3.1) desde SC-2026-001. **Criterio 4**: `git remote -v` sale vacío; la búsqueda de los
+  conteos viejos todavía encuentra `docs/05-guias/` (de la otra sesión: va en su nota) y `ADR-018` (histórico: el
+  conteo de ese momento, no se reescribe).
+- **Nota para la sesión de las guías PDF** (`docs/05-guias`): el MCP `kb` tiene 13 herramientas (un lector 7,
+  contribuidor y revisor 11, administrador 13) y hay un segundo MCP, `kb-grafos` (5 de lectura, en `/grafos/mcp`,
+  opcional); `prueba-humo.ts` cuenta las de `kb`; la Guía 1 suma la tarea «KB constructor»
+  (`scripts\instalar-constructor.ps1`, git para todos los usuarios, `C:\kb-grafos`, deploy token) y la Guía 2 las
+  pantallas Sistema → Grafos y Proyecto → Grafos y Contratos, y `/kb:contexto` con el grafo (kit 0.9.0).
+

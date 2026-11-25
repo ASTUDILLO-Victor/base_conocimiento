@@ -59,6 +59,21 @@ fecha: 2026-10-28
 | **API de documentos** (ADR-019) | `POST /api/documents` en el puerto del MCP, con el token del desarrollador: sube un documento o una versión a sus proyectos desde su máquina (script `kb-subir.mjs`); mismas reglas, límites y auditoría (`client: api`) |
 | **Panel de administración** (opcional, ADR-015) | pantalla web del administrador dentro de `kb-mcp`, solo en `127.0.0.1:8788`: usuarios y tokens, proyectos y módulos, documentos, entradas, propuestas, verificación, auditoría y salud, con los mismos casos de uso que la CLI y el MCP (`docs/04-panel-administracion.md`) |
 | **Respaldo** | `git bundle` del vault + configuración + auditoría, hacia otra ubicación |
+| **MCP `kb-grafos`** (ADR-025) | un segundo servidor MCP en el mismo proceso y puerto (`/grafos/mcp`), con las consultas al grafo de código de cada proyecto (`graph_list`, `graph_query`, `graph_explain`, `graph_path`, `graph_summary`); mismo token, roles, acceso por proyecto y auditoría que `kb`, y opcional para cada desarrollador. Los grafos viven en `<configDir>/grafos`, fuera del vault |
+| **Constructor de grafos** (ADR-025) | `kb constructor`, un proceso aparte en la misma máquina (tarea programada «KB constructor», cuenta local `kb-constructor`): pregunta a GitLab por la cabeza de cada rama, mantiene espejos de los repositorios en `C:\kb-grafos\espejos`, construye con graphify, arma los contratos entre repositorios y sube todo por `/api/graphs` con la cuenta de servicio `constructor-grafos`; se administra y se controla desde el panel |
+
+```text
+                 GitLab (solo lectura, deploy token)
+                        │  git ls-remote cada 5 min · fetch --depth 1
+                        ▼
+ ┌──────────────── la misma máquina ─────────────────────────────────────────┐
+ │ CONSTRUCTOR (kb-constructor)              kb-mcp                          │
+ │  · espejos C:\kb-grafos\espejos            · /mcp          → MCP kb       │
+ │  · graphify (solo AST)       ── sube ──►   · /grafos/mcp   → MCP kb-grafos│
+ │  · contratos por reglas                    · /api/graphs   (constructor)  │
+ │  · latido y trabajos         ◄─ plan ──    · panel: Grafos y Contratos    │
+ └───────────────────────────────────────────────────────────────────────────┘
+```
 
 ## 3. Servidor
 
@@ -76,6 +91,12 @@ fecha: 2026-10-28
   encendido, además, `/admin/` (sus páginas) y `/api/admin/` (su API), en un segundo listener en
   `127.0.0.1:8788`: por el puerto del MCP responden 404, así que abrir el puerto del MCP a la red no
   expone el panel.
+- Grafos de código (ADR-025): `/grafos/mcp` (el MCP `kb-grafos`, con el mismo token) y `/api/graphs`,
+  por donde el constructor sube los grafos, pide su plan (`/api/graphs/plan`) e informa su estado
+  (`/api/graphs/status`). `/healthz` avisa `grafos_desactualizados` si un grafo no se envía en 7 días.
+- El constructor corre en la misma máquina con su propia cuenta y sus requisitos: git y Node para
+  todos los usuarios, graphify fijado en una versión (lo instala `scripts\instalar-constructor.ps1`
+  en `C:\kb-grafos\graphify`), al menos 20 GB para los espejos y salida a GitLab.
 
 ## 4. Escritura y concurrencia
 
@@ -102,6 +123,9 @@ fecha: 2026-10-28
 4. Permisos `ask` para `create_entry`, `update_entry`, `propose_change` y `restore_version`.
 5. Regla en los `CLAUDE.md` de los repos (reemplaza las de Engram): consultar la KB antes de
    investigar y registrar lo resuelto al cerrar cada tarea.
+6. Opcional: registrar también `kb-grafos` (`<servidor>/grafos/mcp`, la misma cabecera). El
+   instalador del kit lo pregunta y el mv3-kit lo registra solo; `/kb:contexto` lo consulta antes
+   que el grafo local y que Grep.
 
 OpenCode, si sigue en uso, se conecta igual.
 
@@ -126,6 +150,9 @@ administrador y en la variable de entorno de su cuenta: sin ella el respaldo no 
 
 - Si `kb-mcp` cae, los agentes no acceden a la KB; el vault sigue intacto. El servicio se reinicia
   solo y reconstruye su índice desde los archivos.
+- Si el constructor de grafos cae, la base sigue igual: los grafos quedan en su último commit, el
+  panel muestra «sin latido» pasada una hora y a los 7 días salta el aviso de grafo viejo. La tarea
+  lo reinicia hasta 5 veces; su registro está en `C:\kb-grafos\constructor.log`.
 - Actualizaciones de `kb-mcp`: versión fijada, `npm ci` con lockfile y reinicio del servicio.
 - Cambios de esquema: `version_esquema` en `_Sistema/Configuracion/kb.yaml` + `kb migrate schema`.
 - Rotación de tokens: expiración por usuario y revocación inmediata (`kb usuarios revocar` o el panel).

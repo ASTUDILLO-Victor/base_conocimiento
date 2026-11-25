@@ -21,12 +21,12 @@ fecha: 2026-10-28
 | [`arquitectura-despliegue.md`](arquitectura-despliegue.md) | escenario, componentes, servidor, concurrencia, clientes, respaldo |
 | [`estructura-vault.md`](estructura-vault.md) | árbol, IDs, nombres de archivo, frontmatter, plantillas, Bases, reglas del validador |
 | [`policy/frontmatter.schema.json`](../../policy/frontmatter.schema.json) | JSON Schema 2020-12 (lo usa el código de `kb-mcp`) |
-| [`contratos-mcp.md`](contratos-mcp.md) | 12 herramientas por rol, errores, límites, algoritmo de escritura |
+| [`contratos-mcp.md`](contratos-mcp.md) | las 13 herramientas de `kb` por rol y las 5 de `kb-grafos`, errores, límites, algoritmo de escritura |
 | [`seguridad.md`](seguridad.md) | modelo de confianza, roles, amenazas, secretos, auditoría |
 | [`ciclo-del-conocimiento.md`](ciclo-del-conocimiento.md) | para la dirección: cómo entra una entrada, cómo se verifica, qué es una propuesta (diez líneas y un diagrama) |
 | [`mapeo-engram.md`](mapeo-engram.md) | mapeo, normalización de proyectos, procedimiento y retiro |
 | [`trazabilidad-criterios.md`](trazabilidad-criterios.md) | 14 criterios y §7 → diseño → evidencia |
-| [`adr/`](adr/) | ADR-001 … ADR-024 (ADR-020: la evidencia de un cambio resuelto y la reverificación; ADR-021: el kit de Claude Code; ADR-022: un proyecto con varios repositorios y las familias de forks; ADR-023: cuentas con contraseña y segundo factor en MySQL, y OAuth para los agentes; ADR-024: el mapa de la base de datos de un proyecto) |
+| [`adr/`](adr/) | ADR-001 … ADR-025 (ADR-020: la evidencia de un cambio resuelto y la reverificación; ADR-021: el kit de Claude Code; ADR-022: un proyecto con varios repositorios y las familias de forks; ADR-023: cuentas con contraseña y segundo factor en MySQL, y OAuth para los agentes; ADR-024: el mapa de la base de datos de un proyecto; ADR-025: el grafo de código central, en el MCP `kb-grafos`, construido desde GitLab y administrado desde el panel) |
 | [`../sql/`](../sql/) | `kb_usuarios-v1.sql`: la base de las cuentas en MySQL (ADR-023), que corre el DBA o el administrador |
 | [`../04-panel-administracion.md`](../04-panel-administracion.md) | panel de administración: encendido, pantallas, API `/api/admin`, seguridad y prueba de humo |
 
@@ -98,7 +98,9 @@ fecha: 2026-10-28
 - Respaldo y restauración: `kb respaldo` (bundle, configuración y auditoría cifrados, con manifiesto) y
   `kb restaurar` (verifica cada archivo y compara la copia con el manifiesto); `restore_version`
   recupera una entrada eliminada; tarea programada diaria y simulacro mensual (guía, Parte 8).
-- `kb-mcp` v0.1.0: 12 herramientas MCP por rol (revisar y verificar son del panel, ADR-018); HTTP con token, límites por dirección IP y por usuario
+- `kb-mcp` v0.1.0: 13 herramientas del MCP `kb` por rol (un lector ve 7; contribuidor y revisor, 11;
+  el administrador, 13; revisar y verificar son del panel, ADR-018) y 5 de lectura en el MCP `kb-grafos`
+  (ADR-025); HTTP con token, límites por dirección IP y por usuario
   y `Host`/`Origin` verificados; stdio de desarrollo; auditoría encadenada con el mismo `request_id`
   que el commit; sondeo de ediciones manuales con período de calma.
 - CLI `kb`: `init`, `proyecto crear`, `modulo crear`, `doc registrar|actualizar`,

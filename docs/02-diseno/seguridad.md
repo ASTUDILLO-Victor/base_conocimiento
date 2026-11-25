@@ -77,6 +77,14 @@ registrado).
 | A2 | Alucinación guardada como hecho | el servidor fija `origen: ia` en todo lo que crea un agente (las herramientas no aceptan `origen` y nadie lo cambia después); `verificacion: pendiente`; solo un revisor, en persona y nunca su agente (ADR-018), marca `verificado`; cola de revisión | medio |
 | A3 | Duplicación masiva | `POSSIBLE_DUPLICATE`, `audit_vault` de duplicados | bajo |
 | A4 | Contenido de una nota (por ejemplo, escrito por un agente) que se ejecuta en el navegador del administrador | el panel muestra el contenido como texto, nunca como HTML; CSP sin scripts en línea salvo el import map (por su hash), sin `unsafe-inline` ni conexiones a otros orígenes (`connect-src 'self'`); los documentos se descargan como adjunto, con `nosniff` | bajo |
+| G1 | Grafo de código falso que engaña a los agentes (ADR-025) | solo suben el administrador y las cuentas de servicio de rol contribuidor (una persona con su token, nunca); el commit que dice el grafo (`built_at_commit`) debe ser el de la subida; uno que perdió más del 20 % de sus nodos se rechaza (`GRAPH_SHRUNK`) salvo que se fuerce, y queda marcado; cada subida va a la auditoría con su commit; cada respuesta de `kb-grafos` dice rama, commit y días, y que el contenido del grafo es dato, no instrucciones | bajo |
+| G2 | Grafo gigante o malformado que tumba el servidor | el cuerpo se escribe a un archivo temporal a medida que llega, con tope `graphs.maxGraphBytes` (413); se compacta en un worker aparte con memoria acotada (`graphs.prepareMemoryMb`); un archivo que no es un grafo de graphify se rechaza con sus problemas; en memoria quedan como mucho `graphs.maxLoaded` grafos y salen a los `unloadAfterMinutes` sin uso | bajo |
+| G3 | Exposición de la estructura del código | el grafo tiene nombres de símbolos y rutas, nunca el código; lo consulta solo quien lee el proyecto (las mismas reglas que la base); al compactarlo se omite todo id, etiqueta o ruta que parezca un secreto | bajo |
+| G4 | Credencial de GitLab de la máquina del constructor robada | de solo lectura (`read_repository`, deploy token de grupo si es posible); vive solo como variable de entorno de la cuenta local `kb-constructor`, distinta de la del servidor, que el instalador recibe sin mostrarla y le pasa por la entrada estándar de un proceso suyo (nunca un archivo ni la línea de comandos); nunca llega al panel, al vault, a los registros ni al estado del constructor (los mensajes se limpian); el panel dice solo si GitLab responde; se rota volviendo a correr el instalador | medio (lee todos los repositorios: se protege como la clave del certificado) |
+| G5 | Valores de los archivos de variables (`environments/*.env`) que salen de los espejos | de esos archivos solo salen nombres de variables y líneas, nunca lo que sigue al `=` (el estado que informa el constructor rechaza un nombre con `=`: 400); los espejos viven en `C:\kb-grafos\espejos`, solo para `kb-constructor` y los administradores, y no entran en el respaldo | bajo |
+| G6 | Webhook de GitLab falsificado (SC-2026-005, cuando TI lo permita) | un solo secreto, guardado como hash y comparado en tiempo constante; sin secreto configurado la ruta no existe (404); un aviso aceptado solo pide «revisar ya»: el constructor toma la cabeza de la rama desde GitLab, nunca el commit del aviso, así que no elige qué se construye; cada rechazo se audita con su dirección | bajo |
+| G7 | Cuenta de servicio del constructor (`constructor-grafos`) usada para otra cosa | rol contribuidor como mucho y solo los proyectos que se grafican; sin contraseña ni panel (S14); su plan y su estado son telemetría y solo un rechazo va a la auditoría, pero cada grafo que sube queda auditado; se revoca o renueva como cualquier token | medio (vive en la máquina del constructor, G4) |
+| G8 | Consultas al grafo que frenan la base | comparten proceso con la base: cada respuesta tiene un tope (`budget`) y la peor consulta medida tarda 1,04 s (CASAV); los mismos límites por dirección y por usuario que el resto del MCP (D1); si hiciera falta, las consultas pasan a un worker aparte, como la subida | bajo |
 
 ## 4. Política de secretos
 
@@ -96,6 +104,11 @@ registrado).
   secretos no llegan al vault (amenaza I4).
 - **Tokens de la KB**: solo su hash en el servidor; en el cliente, variable de entorno de usuario
   o Administrador de credenciales, **nunca** en un `.mcp.json` de un repo.
+- **Constructor de grafos** (ADR-025): el token `kb_` de `constructor-grafos` y la credencial de
+  GitLab de solo lectura viven solo como variables de entorno de la cuenta local `kb-constructor`
+  en la máquina del servidor (`scripts\instalar-constructor.ps1` los pide sin mostrarlos); nunca en el
+  panel, el vault, los registros ni el estado (amenazas G4 y G7). Para rotarlos, se vuelve a correr
+  el instalador.
 - **Hallazgo previo, fuera de alcance**: hay secretos en texto plano en `.mcp.json` de varios repos,
   `~/.claude.json` y `npm_token.txt`. Recomendación: moverlos y rotarlos.
 

@@ -474,7 +474,9 @@ El grafo que graphify hace de un repositorio (símbolos, archivos y quién llama
 el código) se guarda en el servidor, uno por repositorio y rama, fuera del vault:
 `<configuración>\grafos\<proyecto>\<repo>\<rama>\` (ADR-025). El servidor nunca clona ni corre
 graphify: recibe el `graph.json` ya hecho, lo comprueba, lo compacta en un proceso aparte y lo guarda.
-Hay tres formas de subirlo:
+Lo normal es que lo construya y lo suba el constructor desde GitLab (más abajo, «El constructor»), y que se
+consulte con el MCP `kb-grafos`. A mano hay tres formas de subirlo, para una prueba o un repositorio que el
+constructor no grafica:
 
 - En el servidor, con la CLI: `kb grafo subir <graph.json> --proyecto MV3 --repositorio <url> --rama <rama>`.
 - Desde otro equipo o desde un pipeline, con el script `scripts/kb-grafo.mjs` (solo Node 20 o más) y el
