@@ -2,11 +2,11 @@
 id: SC-2026-007-instalacion-del-constructor
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-23
+actualizada: 2026-11-25
 programa: Etapa 6 replanteada — grafos de código
 paso: R7
 horas: 4
@@ -112,3 +112,25 @@ cuenta de servicio y la credencial de GitLab) guardados fuera del panel y del va
 - `base_conocimiento/analisis-grafos.md` §4.2, §5 y §10 (decisiones 2 y 4, aprobadas el 2026-11-19).
 - Plan: `~/.claude/plans/mis-jefes-me-pidieron-buzzing-dongarra.md`, Etapa 6 (antes G5: tarea programada en esta PC).
 - G4b `ff36a23` (aviso de grafo viejo si el constructor deja de enviar), SC-2026-004.
+- Implementación (2026-11-25): `scripts/instalar-constructor.ps1` y `scripts/constructor-tarea.ps1` (lo que corre la
+  tarea: rota el registro pasados 10 MB y arranca `kb constructor` por `cmd`, porque la redirección de Windows
+  PowerShell 5.1 escribiría en UTF-16), README «Instalarlo en el servidor» y «Actualizar graphify». Precisiones:
+  **graphify** se instala con uv en `C:\kb-grafos\graphify` (`UV_TOOL_DIR`, `UV_TOOL_BIN_DIR`, `UV_PYTHON_INSTALL_DIR`)
+  y `KB_GRAPHIFY` lo nombra, porque el de una persona vive en su perfil y la cuenta nueva no lo ve; **las variables de
+  la cuenta** se guardan desde un proceso que corre como `kb-constructor` con su perfil y recibe los valores por la
+  entrada estándar (nunca un archivo ni la línea de comandos); se suman `KB_GITLAB_USUARIO` (el usuario del deploy
+  token, que GitLab exige), `KB_GRAPHIFY` y `KB_ESPEJOS`; **kb-mcp fuera de un perfil**: la instalación se niega si
+  está bajo `C:\Users` (la cuenta no podría leerlo) y `-Comprobar` lo avisa; la cuenta queda en el grupo Usuarios
+  (para iniciar con su perfil) y oculta en la pantalla de inicio de sesión; el ciclo de prueba corre antes de arrancar
+  la tarea, porque el constructor admite uno solo por carpeta de espejos. `-Comprobar` también prueba
+  `<servidor>/healthz`. Pruebas: `test/instalar-constructor.test.ts` (BOM, parseo con Windows PowerShell 5.1, secretos
+  solo con `-AsSecureString` y nunca escritos, `-Comprobar` sale antes de cambiar nada); la prueba de textos ahora
+  lee también los `.ps1`.
+- Criterio 1 (2026-11-25): `test/texts.test.ts` 5/5 con el README y los dos scripts. **Criterio 2** (2026-11-25, lo
+  corrió el usuario: el clasificador no deja que Claude ejecute el instalador, ni en modo `-Comprobar`): en esta PC
+  revisa todo sin pedir ni crear nada y sale **1**, con razón: git está instalado solo en el perfil del usuario
+  (`AppData\Local\Programs\Git`), que `kb-constructor` no ve. Node 24.18.0 en `C:\Program Files`, uv 0.12.7, 593,7 GB
+  libres, `LongPathsEnabled` = 0, graphify todavía no en `C:\kb-grafos`, kb-mcp en el Escritorio, servidor caído.
+  **El usuario aceptó ese resultado** (decisión del 2026-11-25): el 0 se comprueba en la máquina donde se instale de
+  verdad, con git para todos (`winget install --id Git.Git -e --scope machine`), junto con los criterios 3 y 4. El
+  chequeo acepta el primer git del PATH que esté fuera de un perfil y, si no hay ninguno, dice cómo instalarlo.

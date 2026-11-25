@@ -545,6 +545,54 @@ cada proyecto, el administrador tiene las pestañas Grafos (qué grafica de cada
 calcula sin guardar). Inicio muestra cuántos grafos hay y avisa de los que no se envían, las construcciones
 fallidas y un constructor sin latido. Detalle en docs/04 §3 y §5.
 
+**Instalarlo en el servidor** (SC-2026-007): `scripts\instalar-constructor.ps1` lo deja como la tarea programada
+«KB constructor», que arranca con el sistema sin sesión abierta y se reinicia sola si cae (hasta 5 veces, cada
+minuto), igual que «KB servidor» en la Guía 1. Antes, una persona con rol Owner o Maintainer crea en GitLab un
+deploy token con `read_repository` (del grupo, si es posible), y el administrador crea la cuenta de servicio
+del constructor, que muestra su token una sola vez:
+
+```powershell
+node src\cli\kb.ts usuarios crear constructor-grafos --servicio --rol contribuidor --proyectos MV3,ERP `
+  --nombre "Constructor de grafos" --email constructor@localhost --config C:\kb\config
+```
+
+Después, en PowerShell como
+administrador, desde la carpeta de kb-mcp (que debe estar fuera de un perfil de usuario, como `C:\kb\kb-mcp`):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\instalar-constructor.ps1 -Comprobar
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\instalar-constructor.ps1
+```
+
+`-Comprobar` solo revisa y muestra los requisitos: Node 24 o posterior, git y uv instalados para todos los
+usuarios, graphify, al menos 20 GB libres para los espejos, si Windows tiene habilitadas las rutas largas (el
+script no lo cambia: por eso los espejos van en `C:\kb-grafos\espejos`) y si el servidor responde. Sin la opción,
+el script:
+
+1. Instala graphify en la versión fijada (`-Graphify`, por omisión 0.9.57) en `C:\kb-grafos\graphify`, donde la
+   cuenta del constructor lo ve (el de una persona vive en su perfil).
+2. Crea la cuenta local `kb-constructor` con una contraseña al azar que nadie ve, oculta en la pantalla de inicio
+   de sesión y con el derecho «Iniciar sesión como proceso por lotes».
+3. Deja `C:\kb-grafos` solo para esa cuenta y los administradores, y le da lectura sobre la carpeta de kb-mcp.
+4. Pide el token `kb_` de `constructor-grafos`, el deploy token y su usuario (`gitlab+deploy-token-…`) sin
+   mostrarlos, y los guarda como variables de entorno de `kb-constructor` (`KB_URL`, `KB_TOKEN`, `KB_GITLAB_TOKEN`,
+   `KB_GITLAB_USUARIO`, `KB_GRAPHIFY`, `KB_ESPEJOS`): pasan a la cuenta por la entrada estándar de un proceso suyo,
+   nunca por un archivo ni por la línea de comandos.
+5. Registra la tarea, que corre `scripts\constructor-tarea.ps1`: rota `C:\kb-grafos\constructor.log` pasados 10 MB
+   (conserva uno anterior) y arranca `kb constructor`.
+6. Corre un ciclo de prueba como `kb-constructor` (`kb constructor --una-vez`; `-SinPrueba` lo salta) y arranca la
+   tarea. La primera vez construye cada repositorio de cero, unos minutos por repositorio.
+
+Se puede repetir: rehace lo que falta, pide otra vez las credenciales y vuelve a registrar la tarea. Para **ver
+el estado**, Sistema → Grafos del panel (latido, GitLab, trabajos) y `C:\kb-grafos\constructor.log`. Para
+**rotar las credenciales** (un token `kb_` renovado o un deploy token nuevo), volver a correr el script: los pide
+otra vez y reinicia la tarea. Para detenerlo, `Stop-ScheduledTask -TaskName 'KB constructor'`.
+
+**Actualizar graphify** lo hace el administrador a mano, nunca el constructor solo: probar la versión nueva con
+`uvx graphifyy@<versión> extract <repo> --code-only` sobre un repositorio, subir el grafo a un servidor de
+prueba y comparar unas consultas con las del actual (como en G3); si coinciden, volver a correr el script con
+`-Graphify <versión>`. El constructor ve la versión nueva y reconstruye todo de cero en su próximo ciclo.
+
 **Consultarlos**: los grafos se consultan en un servidor MCP aparte, `kb-grafos`, en `/grafos/mcp` del
 mismo puerto (quien solo usa la base no recibe estas herramientas). Entra con el mismo token o, con
 OAuth, con su propio *Authenticate*:

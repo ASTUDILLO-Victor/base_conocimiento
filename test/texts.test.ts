@@ -89,6 +89,7 @@ const REVIEWED = new Set([
     'detrás',
     'está',
     'esté',
+    'funcionará',
     'llevará',
     'más',
     'podrá',
@@ -121,6 +122,8 @@ const REVIEWED = new Set([
   ],
   // First person, said by the administrator: the button «Ya lo guardé» of the panel.
   ...['guardé'],
+  // Windows' own names in the PowerShell scripts ($env:COMPUTERNAME).
+  ...['computername'],
   // Leaked passwords the policy refuses (src/access/passwords.ts): data, not text for anyone to read.
   ...['cambiame', 'changeme'],
   // English in code and comments (PowerShell's [Runtime.InteropServices.Marshal] in the server guide).
@@ -151,7 +154,7 @@ async function repositoryTexts(): Promise<Array<{ file: string; text: string }>>
   const files = ['README.md'];
   for (const dir of ['src', 'scripts', 'docs', 'web', 'kit']) {
     for (const name of await readdir(new URL(`${dir}/`, REPO), { recursive: true })) {
-      if (/\.(ts|mjs|md|js|html)$/.test(name)) files.push(`${dir}/${name.replaceAll('\\', '/')}`);
+      if (/\.(ts|mjs|md|js|html|ps1)$/.test(name)) files.push(`${dir}/${name.replaceAll('\\', '/')}`);
     }
   }
   return Promise.all(files.map(async (file) => ({ file, text: await readFile(new URL(file, REPO), 'utf8') })));
