@@ -7,6 +7,8 @@ import * as auditTrail from './audit-trail.ts';
 import { createContext, now, type ServiceContext, type ServiceDeps } from './context.ts';
 import * as documents from './documents.ts';
 import * as entries from './entries.ts';
+import type { BuilderSupervisor } from '../builder/supervisor.ts';
+import * as builderProcess from './builder-process.ts';
 import * as graphBuilder from './graph-builder.ts';
 import * as graphSettings from './graph-config.ts';
 import * as graphPanel from './graph-panel.ts';
@@ -39,6 +41,7 @@ export type {
   UpdateOperation,
   ValidateInput,
 } from './entries.ts';
+export type { ProcessAction } from './builder-process.ts';
 export type { PlannedProject, PlannedRepo, RebuildInput } from './graph-builder.ts';
 export type { BuilderInput, ProjectGraphInput } from './graph-config.ts';
 export type { ContractsPreviewInput } from './graph-panel.ts';
@@ -56,9 +59,12 @@ export type { ChangeKind, NewEntryInput, ProposalQuery, ProposalState, ProposeIn
  */
 export class KnowledgeService {
   private readonly ctx: ServiceContext;
+  /** The graph builder this server runs, when it is turned on (SC-2026-010). */
+  private readonly builder: BuilderSupervisor;
 
   constructor(deps: ServiceDeps) {
     this.ctx = createContext(deps);
+    this.builder = builderProcess.createBuilderSupervisor(this.ctx);
   }
 
   // ---------------------------------------------------------------- vault lifecycle and health
@@ -292,8 +298,30 @@ export class KnowledgeService {
     return graphSettings.configureProjectGraphs(this.ctx, actor, project, input);
   }
 
-  configureGraphBuilder(actor: Actor, input: graphSettings.BuilderInput) {
-    return graphSettings.configureGraphBuilder(this.ctx, actor, input);
+  /** A change of mirrors' folder or of graphify starts the builder the server runs again, with them. */
+  async configureGraphBuilder(actor: Actor, input: graphSettings.BuilderInput) {
+    const builder = await graphSettings.configureGraphBuilder(this.ctx, actor, input);
+    await builderProcess.applyBuilderSettings(this.ctx, this.builder);
+    return builder;
+  }
+
+  /** The builder the server runs (SC-2026-010): how it is doing, for a reviewer or more; turning it on and off, for the administrator. */
+  builderProcess(actor: Actor) {
+    return builderProcess.builderProcess(this.ctx, actor, this.builder);
+  }
+
+  builderProcessAction(actor: Actor, action: builderProcess.ProcessAction) {
+    return builderProcess.builderProcessAction(this.ctx, actor, this.builder, action);
+  }
+
+  /** `kb serve` starting: the builder too, if it was left on. */
+  startManagedBuilder() {
+    return builderProcess.startManagedBuilder(this.ctx, this.builder);
+  }
+
+  /** `kb serve` stopping: the builder first, with git and graphify. */
+  stopManagedBuilder() {
+    return this.builder.stop();
   }
 
   /** The graph builder (SC-2026-004): its plan, its report and the rebuilds the administrator asks. */

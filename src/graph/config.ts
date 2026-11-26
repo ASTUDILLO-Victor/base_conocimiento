@@ -59,6 +59,23 @@ export const builderConfig = z.strictObject({
   reconstruirCadaDias: z.number().int().min(1).max(365),
   /** At what hour of the day (0–23, the server's clock) those rebuilds start. */
   horaReconstruccion: z.number().int().min(0).max(23),
+  /** Whether the server runs the builder itself, as a child process (SC-2026-010); changed by «Encender» and «Detener». */
+  encendido: z.boolean(),
+  /** The mirrors' folder of the builder the server runs; `C:\kb-grafos\espejos` when absent. Short: graphify fails past 260 characters. */
+  espejos: z
+    .string()
+    .trim()
+    .max(120)
+    .regex(/^(?:[A-Za-z]:[\\/]|\/)[^\p{Cc}]*$/u, 'una ruta absoluta, como C:\\kb-grafos\\espejos')
+    .optional(),
+  /** The graphify it runs; `KB_GRAPHIFY`, else `graphify` of the PATH, when absent. */
+  graphify: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .regex(/^[^\p{Cc}]+$/u, 'sin saltos de línea ni caracteres de control')
+    .optional(),
 });
 
 export type RepoGraphConfig = z.infer<typeof repoGraphConfig>;
@@ -72,7 +89,14 @@ export interface GraphConfig {
   proyectos: Record<string, ProjectGraphConfig>;
 }
 
-export const DEFAULT_BUILDER: BuilderConfig = { intervaloMinutos: 5, paralelo: 4, registros: 50, reconstruirCadaDias: 7, horaReconstruccion: 2 };
+export const DEFAULT_BUILDER: BuilderConfig = {
+  intervaloMinutos: 5,
+  paralelo: 4,
+  registros: 50,
+  reconstruirCadaDias: 7,
+  horaReconstruccion: 2,
+  encendido: false,
+};
 
 const fileSchema = z.strictObject({
   version: z.literal(GRAPH_CONFIG_VERSION),

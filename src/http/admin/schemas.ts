@@ -189,8 +189,11 @@ export const auditExportQuery = auditSelection;
 /** The configuration of a project's code graphs, whole (SC-2026-002). */
 export const graphProjectBody = projectGraphConfig;
 
-/** The values of the graph builder to change; the rest stay. */
-export const graphBuilderBody = builderConfig.partial();
+/** The values of the graph builder to change; the rest stay. Turning it on and off has its own route (SC-2026-010). */
+export const graphBuilderBody = builderConfig.omit({ encendido: true }).partial();
+
+/** «Encender», «Detener» or «Reiniciar» the builder the server runs (SC-2026-010). */
+export const builderProcessBody = z.strictObject({ accion: z.enum(['encender', 'detener', 'reiniciar']) });
 
 /** «Rebuild now»: one repository of the project, by its URL or its name, or all of them. */
 export const graphRebuildBody = z.strictObject({ project: projectCode, repositorio: z.string().min(1).max(300).optional() });

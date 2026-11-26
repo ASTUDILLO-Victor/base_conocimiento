@@ -48,6 +48,28 @@ export function shouldRefresh(overview, builder) {
   return busy || (builder?.cola.length ?? 0) > 0;
 }
 
+/** The state of the builder the server runs (SC-2026-010): its word and its tone. */
+export const PROCESS_STATES = /** @type {const} */ ({
+  encendido: { label: 'Encendido', tone: 'ok' },
+  reiniciando: { label: 'Reiniciándose', tone: 'warn' },
+  fallo: { label: 'No arrancó', tone: 'danger' },
+  detenido: { label: 'Detenido', tone: 'neutral' },
+});
+
+/** @param {string} state @returns {{ label: string, tone: Tone }} */
+export function processState(state) {
+  return Object.hasOwn(PROCESS_STATES, state) ? PROCESS_STATES[/** @type {keyof typeof PROCESS_STATES} */ (state)] : { label: state, tone: 'neutral' };
+}
+
+/**
+ * Whether the builder's section asks again on its own: while it runs or waits to start again, so its lines and its
+ * state stay current; a builder stopped or that could not start changes only when someone acts.
+ * @param {import('./types.js').BuilderProcess | undefined} process
+ */
+export function shouldRefreshProcess(process) {
+  return process?.estado === 'encendido' || process?.estado === 'reiniciando';
+}
+
 const MINUTE = 60_000;
 
 /**

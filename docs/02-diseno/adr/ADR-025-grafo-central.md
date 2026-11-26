@@ -100,6 +100,14 @@ graficarlo; una cuenta de servicio para el constructor; 20 GB para los espejos; 
 2 h. Lo resuelto al implementar: el secreto del webhook pasó a SC-005 (2026-11-25); el plan anota cuándo entregó cada
 «reconstruir ahora», para distinguir «en cola» de «construyendo»; el constructor informa si GitLab le responde.
 
+**Ampliación del 2026-11-26** (pedido del administrador: «todo debe manejarse desde la interfaz», sin tokens por
+ventana ni git para todos los usuarios). SC-2026-010: el servidor mismo corre el constructor, encendido, detenido o
+reiniciado desde el panel. Sigue siendo un proceso aparte (decisión 8), pero hijo de `kb serve`, con la cuenta del
+servidor y sin token: pide el plan, informa y sube por el canal del proceso; el servidor sube a nombre de
+`constructor-grafos` solo los grafos de la carpeta de espejos, y rechaza a un constructor aparte mientras tanto. La
+tarea programada con su cuenta propia (decisión 11) queda para correrlo en otra máquina. SC-2026-011 (las credenciales
+de GitLab en el panel) y SC-2026-012 (los grafos de Murano V2) siguen.
+
 ## Consecuencias
 - Los grafos se mantienen solos desde GitLab y se ven en el panel; nadie corre graphify a mano para que el equipo
   consulte. Un agente consulta la unión de los repositorios de MV3 con los contratos en una sola pregunta.

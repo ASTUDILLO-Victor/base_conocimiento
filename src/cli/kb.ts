@@ -11,6 +11,7 @@ import { PASSPHRASE_VARIABLE, passphraseFromEnvironment } from '../backup/cifrad
 import { createBackup } from '../backup/respaldo.ts';
 import { DEFAULT_MIRRORS, GraphBuilder } from '../builder/builder.ts';
 import { graphifyProgram } from '../builder/graphify.ts';
+import { runManagedBuilder } from '../builder/managed.ts';
 import { BuilderServer } from '../builder/server.ts';
 import { acquireLock } from '../builder/state.ts';
 import { restoreBackup } from '../backup/restaurar.ts';
@@ -88,7 +89,8 @@ Uso:
                                                      sube, cada minuto, con la cuenta de servicio de KB_TOKEN
                                                      (KB_URL: el servidor; los espejos, en --espejos,
                                                      KB_ESPEJOS o la carpeta kb-grafos/espejos de C:);
-                                                     --una-vez hace un ciclo y termina
+                                                     --una-vez hace un ciclo y termina; con «Encender» en
+                                                     Sistema → Grafos del panel, kb serve lo corre solo
   kb reparar identidad --de <nombre> --a <usuario>   acredita a un usuario lo firmado con un nombre
                                                      que nunca fue usuario registrado
   kb validar                                         audita el vault (código 1 si hay problemas)
@@ -216,6 +218,7 @@ async function main(): Promise<number> {
       graphify: { type: 'string' },
       forzar: { type: 'boolean' },
       'una-vez': { type: 'boolean' },
+      gestionado: { type: 'boolean' },
       servidor: { type: 'string' },
       espejos: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
@@ -230,6 +233,8 @@ async function main(): Promise<number> {
   }
 
   if (command === 'constructor') {
+    // Started by `kb serve` (SC-2026-010): it talks with the server through the channel of the fork, with no token.
+    if (values.gestionado) return runManagedBuilder(path.resolve(values.espejos ?? process.env['KB_ESPEJOS'] ?? DEFAULT_MIRRORS), graphifyProgram());
     // A client of the server, like any other: it needs no configuration folder, only the server and its token.
     const server = values.servidor?.trim() || process.env['KB_URL']?.trim();
     const token = process.env['KB_TOKEN']?.trim();
@@ -679,6 +684,14 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
       console.error('[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost; use un proxy HTTPS o configure "tls".');
     }
     if (running.panelUrl) console.error(`[kb] Panel de administración en ${running.panelUrl}`);
+    if (running.builder) {
+      const { estado, pid, mensaje, espejos } = running.builder;
+      console.error(
+        estado === 'encendido'
+          ? `[kb] Constructor de grafos encendido (proceso ${pid}, espejos en ${espejos}); se detiene en Sistema → Grafos del panel`
+          : `[kb] AVISO: el constructor de grafos no arrancó: ${mensaje ?? estado}`,
+      );
+    }
     if (service.oauthEnabled()) {
       console.error(`[kb] Claude Code entra con OAuth: claude mcp add --transport http kb ${service.oauthResource()}`);
       console.error(`[kb] y a los grafos: claude mcp add --transport http kb-grafos ${service.oauthResource(GRAPHS_MCP_PATH)}`);

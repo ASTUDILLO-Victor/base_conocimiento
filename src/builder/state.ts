@@ -57,6 +57,12 @@ function alive(pid: number): boolean {
   }
 }
 
+/** The process that holds the mirrors' folder, if one alive does. */
+export async function lockOwner(root: string): Promise<number | undefined> {
+  const owner = Number((await readFile(path.join(root, LOCK_FILE), 'utf8').catch(() => '')).trim());
+  return Number.isInteger(owner) && owner > 0 && alive(owner) ? owner : undefined;
+}
+
 /**
  * One builder at a time on a mirrors' folder: a lock file with its process number. A lock left by a process
  * that no longer runs is taken over. Returns what releases it.

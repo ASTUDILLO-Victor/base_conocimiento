@@ -2,7 +2,7 @@
 id: SC-2026-010-constructor-desde-el-panel
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-26
@@ -132,3 +132,31 @@ que alguien la abra otra vez. El administrador pidió manejarlo todo desde la in
 - Pedido del usuario (2026-11-26): «todo debe manejarse desde la interfaz», sin tokens por ventana ni git para todos
   los usuarios.
 - ADR-025 decisiones 8 y 11; SC-2026-004; SC-2026-006; SC-2026-007 (el modo aparte queda para otra máquina).
+- Implementación (2026-11-26), 010a y 010b juntas. **Constructor**: `src/builder/ipc.ts` (`IpcLink`, los mensajes del
+  canal), `managed.ts` (`kb constructor --gestionado`: toma la carpeta, atiende «detener» y la desconexión del servidor
+  matando git y graphify con `stopAll` y saliendo al momento), `supervisor.ts` (`BuilderSupervisor`: `fork` con
+  `execArgv` vacío y el entorno sin `KB_DB_PASSWORD`, `KB_RESPALDO_CLAVE`, `KB_TOKEN` ni `KB_BD_PASSWORD`; registro de
+  200 líneas y `constructor.log` rotado a 10 MB; reintentos 1, 2, 4… hasta 30 min; `fallo` sin reintento cuando
+  graphify no responde), `run.ts` (`killTree` con `taskkill /T`, `stopAll`), `server.ts` (interfaz `BuilderLink`, que
+  cumplen el cliente HTTP y el de IPC), `state.ts` (`lockOwner`). **Servidor**: `src/service/builder-actor.ts` (el
+  actor `constructor-grafos`, marcado en un `WeakSet`: nadie más lo puede fabricar), `builder-process.ts` (lo que
+  responde por el canal, `insideMirrors`, las acciones y el arranque con `kb serve`), guardia en `graph-builder.ts`,
+  rutas en `src/http/admin/router.ts`, arranque y apagado en `src/http/lifecycle.ts`. **Panel**: `BuilderProcess.js`,
+  `useBuilderProcessActions.js`, sección en `GraphsPage.js`, estados en `web/core/graphs.js`, canal «Constructor de
+  grafos» en la auditoría. Docs: README («Encenderlo desde el panel»), docs/04, contratos-mcp §2, ADR-025 (ampliación)
+  y `seguridad.md` G7.
+- Precisiones: los códigos siguen la convención de la API, en inglés: **`BUILDER_MANAGED`** (por
+  `CONSTRUCTOR_GESTIONADO`) y **`BUILDER_LOCKED`** (por `OTRO_CONSTRUCTOR`), los dos 409; en la auditoría cada acción
+  es su propia operación (`encender_constructor`, `detener_constructor`, `reiniciar_constructor`); `PUT
+  /graphs/config/constructor` no acepta `encendido` (400): se cambia solo con los botones; al levantarse el servidor,
+  una carpeta tomada por otro constructor no lo frena: lo reintenta con la misma espera. En Windows, Node pone cada
+  proceso hijo en un «job object» que muere con él, así que graphify termina con el constructor aunque falte
+  `stopAll`; esa mutación sobrevive por equivalente y `stopAll` queda como seguro (y para Linux).
+- Criterios 1–4 (2026-11-26): `test/builder-supervisor.test.ts` 6/6 (la de «Detener» corta un graphify falso que
+  espera 2 minutos); `test/web.test.ts` 56/56; `npm run check` 533/534, y la única caída fue esa misma prueba por
+  tiempo, bajo la carga de la batería entera: medía la acción completa (escritura de configuración y auditoría
+  incluidas) contra 5,5 s; sola pasa, y el tope quedó en 15 s (5 s de gracia más el `taskkill`). Mutaciones 15/16
+  (`herramientas/mutaciones-sc010.json`; la de `stopAll`, equivalente en Windows). Falta el **criterio 5** (manual,
+  en el servidor real): reiniciarlo con este código, cerrar la ventana del modo prueba y «Encender».
+- «Para revisar» 4: `herramientas/registrar-servidor-al-iniciar.ps1` (fuera de kb-mcp) registra «KB servidor al
+  iniciar sesion», que abre minimizada la ventana de `levantar-servidor.ps1` al iniciar la sesión; lo corre el usuario.

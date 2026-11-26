@@ -25,6 +25,8 @@ const STATUS: Record<KbErrorCode, number> = {
   BUSY: 503,
   NOT_CONFIGURED: 501,
   GRAPH_SHRUNK: 409,
+  BUILDER_MANAGED: 409,
+  BUILDER_LOCKED: 409,
 };
 
 export function statusOf(code: KbErrorCode): number {

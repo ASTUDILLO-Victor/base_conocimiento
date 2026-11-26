@@ -29,7 +29,17 @@ export interface Uploaded {
   nodos: number;
 }
 
-export class BuilderServer {
+/**
+ * How the builder talks with the server: by HTTP with the token of a service account (`BuilderServer`, a
+ * builder of its own), or through the channel of the server that started it (`IpcLink`, SC-2026-010).
+ */
+export interface BuilderLink {
+  plan(): Promise<BuilderPlan>;
+  report(status: BuilderStatus): Promise<void>;
+  upload(file: string, query: UploadQuery): Promise<Uploaded>;
+}
+
+export class BuilderServer implements BuilderLink {
   readonly #base: string;
   readonly #token: string;
   readonly #fetch: typeof fetch;

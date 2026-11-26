@@ -11,7 +11,7 @@ import type { PlannedProject, PlannedRepo } from '../service/graph-builder.ts';
 import { checkout, commitDate, MissingBranchError, remoteHead } from './git.ts';
 import { buildGraph, graphifyVersion, writeIgnore } from './graphify.ts';
 import { redact } from './run.ts';
-import type { BuilderPlan, BuilderServer } from './server.ts';
+import type { BuilderLink, BuilderPlan } from './server.ts';
 import { type LocalState, localState, type RepoState } from './state.ts';
 
 /**
@@ -30,7 +30,7 @@ const MAX_WAIT_CYCLES = 12;
 export const DEFAULT_MIRRORS = path.join(path.parse(process.cwd()).root, 'kb-grafos', 'espejos');
 
 export interface BuilderOptions {
-  server: BuilderServer;
+  server: BuilderLink;
   /** The mirrors' folder, short (graphify fails past 260 characters): `C:\kb-grafos\espejos`. */
   root: string;
   graphify: string;
@@ -83,7 +83,7 @@ async function exists(file: string): Promise<boolean> {
 }
 
 export class GraphBuilder {
-  readonly #server: BuilderServer;
+  readonly #server: BuilderLink;
   readonly #root: string;
   readonly #graphify: string;
   readonly #now: () => Date;

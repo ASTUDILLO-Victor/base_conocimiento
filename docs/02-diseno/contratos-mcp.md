@@ -118,6 +118,12 @@ una persona recibe 403):
   `falla` si ninguno; falta cuando el ciclo no le preguntó nada, y el servidor conserva la última respuesta. Nunca
   la credencial. Es telemetría de cada ciclo: como una sonda, solo un rechazo va a la auditoría.
 
+Con el constructor encendido en el panel (SC-2026-010), el servidor lo corre como proceso hijo y le da el plan,
+recibe su estado y sus grafos por el canal del proceso, sin estas rutas ni token, a nombre de `constructor-grafos`
+(canal de auditoría `constructor`). Mientras tanto, `GET /api/graphs/plan` y `POST /api/graphs/status` responden 409
+`BUILDER_MANAGED` a un constructor aparte: dos construirían los mismos grafos y se pisarían el estado. Subir un grafo
+a mano sigue igual.
+
 ## 3. Lectura (rol lector o superior)
 
 | Herramienta | Entrada | Salida |

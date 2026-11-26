@@ -1,10 +1,11 @@
 import { canAccessProject, type Actor } from '../access/roles.ts';
 import type { BuilderState, BuilderStatus } from '../graph/builder-state.ts';
-import type { Profile } from '../graph/config.ts';
+import type { GraphConfig, Profile } from '../graph/config.ts';
 import { type ContractRules, resolveRules } from '../graph/contracts/rules.ts';
 import { now, projectOrThrow, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { mainBranchOf } from './graph-queries.ts';
+import { isManagedBuilder } from './builder-actor.ts';
 import { requireUploader } from './graphs.ts';
 import { normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
 import { repositoriesOf } from './summaries.ts';
@@ -43,6 +44,16 @@ export interface RebuildInput {
   repositorio?: string;
 }
 
+/**
+ * With the builder run by the server (SC-2026-010), a builder apart is not taken: two would build the same graphs
+ * and overwrite each other's state.
+ */
+function refuseApart(config: GraphConfig, actor: Actor): void {
+  if (config.constructor.encendido && !isManagedBuilder(actor)) {
+    throw new KbError('BUILDER_MANAGED', 'El servidor ya corre el constructor (Sistema → Grafos del panel): deténgalo ahí antes de usar uno aparte');
+  }
+}
+
 /** The main branch the project's card names, which the queries choose the contracts layer by. */
 function contractsBranch(ctx: ServiceContext, code: string): string {
   const branch = ctx.deps.index.projectEntry(code)?.frontmatter['rama_principal'];
@@ -73,6 +84,7 @@ export function graphPlan(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'plan_grafos', 'read', async () => {
     requireUploader(actor);
     const [config, state] = await Promise.all([ctx.graphConfig.read(), ctx.builderState.read()]);
+    refuseApart(config, actor);
     const proyectos: PlannedProject[] = [];
     for (const code of Object.keys(config.proyectos).sort()) {
       const project = ctx.deps.index.projectEntry(code);
@@ -122,7 +134,9 @@ export function reportBuilderStatus(ctx: ServiceContext, actor: Actor, input: Bu
     const projects = new Set([...input.trabajos.map((job) => job.proyecto), ...(input.contratos ?? []).map((one) => one.proyecto)]);
     const foreign = [...projects].filter((code) => !canAccessProject(actor, code));
     if (foreign.length) throw new KbError('FORBIDDEN', `Sin acceso a los proyectos ${foreign.join(', ')}`);
-    const { registros } = (await ctx.graphConfig.read()).constructor;
+    const config = await ctx.graphConfig.read();
+    refuseApart(config, actor);
+    const { registros } = config.constructor;
     const at = now(ctx).toISOString();
     const attended = await ctx.builderState.update((state) => {
       const pedidos = state.pedidos.filter(

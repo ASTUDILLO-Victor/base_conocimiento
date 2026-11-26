@@ -12,7 +12,7 @@ export const PAGE_SIZE = 50;
 export const NO_FILTERS = { user: '', tool: '', result: '', client: '', request_id: '' };
 
 /** Where each request came from (`client` in the audit trail). */
-export const CHANNELS = { http: 'MCP', stdio: 'MCP local', cli: 'CLI', scheduler: 'Servidor', panel: 'Panel' };
+export const CHANNELS = { http: 'MCP', stdio: 'MCP local', cli: 'CLI', scheduler: 'Servidor', panel: 'Panel', constructor: 'Constructor de grafos' };
 
 /** A reference (`request_id`): the id the server gives each request, a UUID. */
 export const REQUEST_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;

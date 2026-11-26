@@ -14,6 +14,7 @@ import { inspectDocument, SUPPORTED_FORMATS, titleFromFileName } from '../src/kn
 import { USER_NAME } from '../src/knowledge/ids.ts';
 import { AGENT_CREATABLE_TYPES, CHANGE_STATES, DECISION_STATES, STATE_FIELD } from '../src/knowledge/types.ts';
 import { getSection, replaceSection } from '../src/knowledge/note.ts';
+import { PROCESS_STATES as SERVER_PROCESS_STATES } from '../src/builder/supervisor.ts';
 import { GRAPH_STATES as SERVER_GRAPH_STATES } from '../src/service/graph-panel.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 
@@ -2382,6 +2383,9 @@ interface RepoValues {
 }
 interface GraphsModule {
   REFRESH_MS: number;
+  PROCESS_STATES: Record<string, { label: string; tone: string }>;
+  processState(state: string): { label: string; tone: string };
+  shouldRefreshProcess(process?: { estado: string }): boolean;
   GRAPH_STATES: Record<string, { label: string; tone: string }>;
   graphState(state: string): { label: string; tone: string };
   shouldRefresh(overview?: { grafos: GraphRowLike[] }, builder?: { cola: unknown[] }): boolean;
@@ -2627,4 +2631,59 @@ test('en Grafos el revisor solo lee: sin las acciones no hay columna de acciones
   assert.deepEqual(buttons(status), [], 'el estado del constructor no tiene acciones: el secreto del webhook espera a SC-2026-005');
   const items = (status.props['items'] as Array<{ label: string }>).map((item) => item.label);
   assert.ok(items.includes('GitLab') && items.includes('Webhook de GitLab'));
+});
+
+test('el constructor que corre el servidor: cada estado con su palabra y su tono, cuándo se refresca, los botones solo para el administrador y lo que envía lo acepta la API', async () => {
+  const graphs = await webModule<GraphsModule>('core/graphs.js');
+  assert.deepEqual(Object.keys(graphs.PROCESS_STATES).sort(), [...SERVER_PROCESS_STATES].sort(), 'los mismos estados que el servidor');
+  assert.deepEqual(
+    SERVER_PROCESS_STATES.map((state) => [state, graphs.processState(state).label, graphs.processState(state).tone]),
+    [
+      ['encendido', 'Encendido', 'ok'],
+      ['detenido', 'Detenido', 'neutral'],
+      ['reiniciando', 'Reiniciándose', 'warn'],
+      ['fallo', 'No arrancó', 'danger'],
+    ],
+  );
+  assert.equal(graphs.processState('constructor').tone, 'neutral', 'una clave heredada no es un estado');
+  assert.deepEqual(
+    ['encendido', 'reiniciando', 'detenido', 'fallo'].map((estado) => graphs.shouldRefreshProcess({ estado })),
+    [true, true, false, false],
+    'se refresca mientras corre o espera para arrancar otra vez',
+  );
+  assert.equal(graphs.shouldRefreshProcess(undefined), false);
+
+  type Node = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
+  const { BuilderProcess } = await webModule<{ BuilderProcess(props: Record<string, unknown>): unknown }>('components/organisms/BuilderProcess.js');
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  const buttons = (node: unknown): string[] => {
+    if (Array.isArray(node)) return node.flatMap(buttons);
+    if (!node || typeof node !== 'object') return [];
+    const { type, props } = node as Node;
+    if (type === Button) return [String(props.children)];
+    return buttons(props?.children);
+  };
+  const view = (estado: string, fields: Record<string, unknown> = {}) => ({
+    estado,
+    espejos: 'C:\\kb-grafos\\espejos',
+    graphify: { programa: 'graphify', version: '0.9.57' },
+    registro: ['2026-11-26T15:00:00.000Z constructor en C:\\kb-grafos\\espejos, gestionado por el servidor'],
+    ...fields,
+  });
+  const onAction = () => undefined;
+  const now = Date.now();
+  assert.deepEqual(buttons(BuilderProcess({ process: view('encendido', { pid: 10 }), now })), [], 'el revisor solo lee');
+  assert.deepEqual(
+    ['detenido', 'fallo', 'encendido', 'reiniciando'].map((estado) => buttons(BuilderProcess({ process: view(estado, { pid: 10 }), now, onAction }))),
+    [['Encender'], ['Encender'], ['Reiniciar', 'Detener'], ['Reiniciar', 'Detener']],
+  );
+
+  const read = await callApi('GET', '/graphs/builder/process');
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  assert.equal((read.body.data as { estado: string }).estado, 'detenido');
+  assert.equal((await callApi('POST', '/graphs/builder/process', { accion: 'apagar' })).status, 400, 'solo las tres acciones');
+  const stopped = await callApi('POST', '/graphs/builder/process', { accion: 'detener' });
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+  assert.equal((stopped.body.data as { estado: string }).estado, 'detenido');
+  assert.equal((await callApi('PUT', '/graphs/config/constructor', { encendido: true })).status, 400, 'se enciende solo con el botón');
 });

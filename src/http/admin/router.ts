@@ -19,6 +19,7 @@ import {
   documentsQuery,
   documentVersionQuery,
   entriesQuery,
+  builderProcessBody,
   graphBuilderBody,
   graphRebuildBody,
   graphProjectBody,
@@ -296,6 +297,15 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/graphs/builder',
     route((_req, actor) => service.builderOverview(actor)),
+  );
+  // The builder the server runs (SC-2026-010): how it is doing, and «Encender», «Detener» or «Reiniciar».
+  router.get(
+    '/graphs/builder/process',
+    route((_req, actor) => service.builderProcess(actor)),
+  );
+  router.post(
+    '/graphs/builder/process',
+    route((req, actor) => service.builderProcessAction(actor, builderProcessBody.parse(req.body).accion)),
   );
   router.post(
     '/graphs/contracts/preview',

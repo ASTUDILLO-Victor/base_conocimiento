@@ -23,7 +23,11 @@ export type KbErrorCode =
   /** Passwords exist only with the accounts in the database ("auth.database"). */
   | 'NOT_CONFIGURED'
   /** The code graph uploaded has far fewer nodes than the current one: it is kept unless the upload is forced. */
-  | 'GRAPH_SHRUNK';
+  | 'GRAPH_SHRUNK'
+  /** The server runs the graph builder itself (SC-2026-010): a builder apart is not taken. */
+  | 'BUILDER_MANAGED'
+  /** Another builder holds the mirrors' folder: stop it first. */
+  | 'BUILDER_LOCKED';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

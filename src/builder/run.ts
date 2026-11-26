@@ -1,9 +1,33 @@
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 
 /**
  * Runs the programs the graph builder needs (git, graphify) without a shell, with a time limit, and turns
  * their failures into messages that carry no secret: no credentials in a URL, no token of the environment.
+ * A builder that is told to stop (SC-2026-010) kills what is running, with the processes they started.
  */
+
+/** The programs running now, so a stop can kill them. */
+const running = new Set<ChildProcess>();
+let stopping = false;
+
+/** Kills a process and every process it started: graphify runs Python under a launcher of its own. */
+export function killTree(pid: number): void {
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    return;
+  }
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    // Already gone.
+  }
+}
+
+/** From now on nothing new runs, and what runs is killed with its children. */
+export function stopAll(): void {
+  stopping = true;
+  for (const child of running) if (child.pid !== undefined) killTree(child.pid);
+}
 
 /** The variables whose values never reach a message: the GitLab credential and the builder's own token. */
 const SECRET_VARIABLES = ['KB_GITLAB_TOKEN', 'KB_TOKEN'];
@@ -36,14 +60,20 @@ function commandOf(program: string, args: string[]): [string, string[]] {
 export function run(program: string, args: string[], options: RunOptions): Promise<string> {
   const [command, argv] = commandOf(program, args);
   const env = options.env ?? process.env;
+  if (stopping) return Promise.reject(new RunError(`${program}: el constructor se está deteniendo`));
   return new Promise((resolve, reject) => {
     const child = spawn(command, argv, { cwd: options.cwd, env, windowsHide: true, timeout: options.timeoutMs, stdio: ['ignore', 'pipe', 'pipe'] });
+    running.add(child);
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => err.push(chunk));
-    child.on('error', (error) => reject(new RunError(redact(`${program}: ${error.message}`, env))));
+    child.on('error', (error) => {
+      running.delete(child);
+      reject(new RunError(redact(`${program}: ${error.message}`, env)));
+    });
     child.on('close', (code, signal) => {
+      running.delete(child);
       if (code === 0) {
         resolve(Buffer.concat(out).toString('utf8'));
         return;

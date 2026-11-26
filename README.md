@@ -547,6 +547,17 @@ cada proyecto, el administrador tiene las pestañas Grafos (qué grafica de cada
 calcula sin guardar). Inicio muestra cuántos grafos hay y avisa de los que no se envían, las construcciones
 fallidas y un constructor sin latido. Detalle en docs/04 §3 y §5.
 
+**Encenderlo desde el panel** (SC-2026-010): en Sistema → Grafos, «Encender» hace que el servidor corra el constructor
+él mismo, como proceso hijo de `kb serve` (`kb constructor --gestionado`), sin ventana ni tarea programada, con la
+cuenta del servidor (que necesita git y graphify) y sin token: el hijo pide el plan, informa y sube por el canal del
+proceso, y el servidor sube a nombre de `constructor-grafos` solo los grafos de la carpeta de espejos. Queda encendido
+en `grafos/config.json` y arranca solo cada vez que se levanta el servidor; si termina por su cuenta, el servidor lo
+vuelve a arrancar a los 1, 2, 4… minutos (hasta 30). «Detener» corta lo que construye (git y graphify con sus procesos)
+en 5 segundos o menos y «Reiniciar» lo levanta otra vez. La carpeta de espejos y el graphify se eligen en el mismo
+lugar; el registro queda en `<configuración>\grafos\constructor.log` (rotado a 10 MB) y sus últimas 200 líneas, en la
+página. Mientras está encendido, un constructor aparte recibe 409 `BUILDER_MANAGED` al pedir su plan. El modo aparte
+(la tarea de abajo, con su cuenta de Windows y su token) queda para correrlo en otra máquina.
+
 **Instalarlo en el servidor** (SC-2026-007): `scripts\instalar-constructor.ps1` lo deja como la tarea programada
 «KB constructor», que arranca con el sistema sin sesión abierta y se reinicia sola si cae (hasta 5 veces, cada
 minuto), igual que «KB servidor» en la Guía 1. Antes, una persona con rol Owner o Maintainer crea en GitLab un

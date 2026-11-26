@@ -934,6 +934,12 @@ a.kb-tile:hover {
   white-space: pre-wrap;
 }
 
+/* The last lines of the graph builder (SC-2026-010): long, so they scroll on their own. */
+.kb-log {
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
 .kb-diff {
   display: grid;
   gap: var(--kb-space-2);

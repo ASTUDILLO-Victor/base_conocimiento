@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { UserStore } from '../access/users.ts';
+import type { ProcessView } from '../builder/supervisor.ts';
 import type { KbConfig } from '../config.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { GRAPHS_MCP_PATH } from '../service/oauth.ts';
@@ -15,6 +16,8 @@ export interface RunningServer {
   /** Where the code graphs' MCP endpoint answers, on the same listener (ADR-025). */
   graphsUrl: string;
   panelUrl?: string;
+  /** The graph builder the server started with itself, if it was left on (SC-2026-010). */
+  builder?: ProcessView;
   /**
    * Stops accepting requests, lets the operations in flight finish (audit line included), then drops
    * the connections that stay open on their own: the agents' event streams never close by themselves.
@@ -67,6 +70,8 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   await service.refreshGraphs().catch(() => undefined);
   const graphWatch = setInterval(() => void service.refreshGraphs().catch(() => undefined), GRAPH_REFRESH_MS);
   graphWatch.unref();
+  // The builder left on starts with the server; one that cannot is shown in the panel, it never stops the server.
+  const builder = await service.startManagedBuilder().catch(() => undefined);
 
   const bound: KbConfig = {
     ...config,
@@ -77,8 +82,11 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
     mcpUrl: mcpUrl(bound),
     graphsUrl: mcpUrl(bound, GRAPHS_MCP_PATH),
     ...(config.admin.enabled ? { panelUrl: panelUrl(bound) } : {}),
+    ...(builder ? { builder } : {}),
     async stop() {
       clearInterval(graphWatch);
+      // First the builder, with git and graphify: nothing of it outlives the server.
+      await service.stopManagedBuilder();
       await scheduler.stop();
       const closing = [closed(server), ...(panel ? [closed(panel)] : [])];
       await service.idle();

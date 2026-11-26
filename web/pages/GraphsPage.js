@@ -4,26 +4,30 @@ import { Heading } from '../components/atoms/Heading.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { BuilderJobs } from '../components/organisms/BuilderJobs.js';
+import { BuilderProcess } from '../components/organisms/BuilderProcess.js';
 import { BuilderStatus } from '../components/organisms/BuilderStatus.js';
 import { GraphsOverview } from '../components/organisms/GraphsOverview.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
-import { REFRESH_MS, shouldRefresh } from '../core/graphs.js';
+import { REFRESH_MS, shouldRefresh, shouldRefreshProcess } from '../core/graphs.js';
 import { html, useCallback } from '../core/html.js';
 import { hasRole } from '../core/roles.js';
 import { useApi } from '../hooks/useApi.js';
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js';
+import { useBuilderProcessActions } from '../hooks/useBuilderProcessActions.js';
 import { useGraphActions } from '../hooks/useGraphActions.js';
 import { useSession } from '../hooks/useSession.js';
 
 /**
  * @typedef {import('../core/types.js').GraphsOverview} GraphsData
  * @typedef {import('../core/types.js').BuilderOverview} BuilderData
+ * @typedef {import('../core/types.js').BuilderProcess} ProcessData
  */
 
 /**
  * The code graphs of every project the person sees, and the builder that keeps them (SC-2026-006). A
- * reviewer reads; the administrator also rebuilds and removes. While something waits or is being built
- * the page asks again every 15 s, and stops when nothing is left.
+ * reviewer reads; the administrator also rebuilds and removes, and turns on, stops or starts again the builder
+ * the server runs (SC-2026-010). While something waits or is being built, or the builder runs, the page asks
+ * again every 15 s, and stops when nothing is left.
  */
 export function GraphsPage() {
   const session = useSession();
@@ -32,12 +36,16 @@ export function GraphsPage() {
   const graphs = useApi('/graphs');
   /** @type {import('../hooks/useApi.js').ApiState<BuilderData>} */
   const builder = useApi('/graphs/builder');
+  /** @type {import('../hooks/useApi.js').ApiState<ProcessData>} */
+  const builderProcess = useApi('/graphs/builder/process');
   const reload = useCallback(() => {
     graphs.reload();
     builder.reload();
-  }, [graphs.reload, builder.reload]);
-  useAutoRefresh(shouldRefresh(graphs.data, builder.data), reload, REFRESH_MS);
+    builderProcess.reload();
+  }, [graphs.reload, builder.reload, builderProcess.reload]);
+  useAutoRefresh(shouldRefresh(graphs.data, builder.data) || shouldRefreshProcess(builderProcess.data), reload, REFRESH_MS);
   const actions = useGraphActions(reload);
+  const processActions = useBuilderProcessActions(reload);
   const now = Date.now();
 
   return html`<${PageTemplate}
@@ -68,6 +76,20 @@ export function GraphsPage() {
     </section>
     <section class="kb-card kb-stack kb-stack--tight" aria-labelledby="grafos-constructor">
       <${Heading} level=${2} id="grafos-constructor">Constructor<//>
+      ${builderProcess.error ? html`<${ErrorBanner} ...${builderProcess.error} onRetry=${builderProcess.reload} />` : null}
+      ${
+        builderProcess.data
+          ? html`<${BuilderProcess}
+              process=${builderProcess.data}
+              now=${now}
+              busy=${processActions.busy}
+              onAction=${admin ? processActions.act : undefined}
+            />`
+          : builderProcess.loading
+            ? html`<${Spinner} label="Cargando el proceso del constructor" />`
+            : null
+      }
+      <${Heading} level=${3}>Su último informe<//>
       ${builder.error ? html`<${ErrorBanner} ...${builder.error} onRetry=${builder.reload} />` : null}
       ${
         builder.data
@@ -80,5 +102,6 @@ export function GraphsPage() {
       }
     </section>
     ${admin ? actions.dialog : null}
+    ${admin ? processActions.dialog : null}
   <//>`;
 }

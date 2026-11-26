@@ -22,7 +22,7 @@ Origen: `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (las 
 | [SC-2026-007](SC-2026-007-instalacion-del-constructor.md) | R7 | en-implementacion (falta la instalación real) | 4 | 004 | Instalación del constructor en el servidor como servicio, requisitos y guía |
 | [SC-2026-008](SC-2026-008-integracion-kit-y-mv3.md) | R8 | en-implementacion (008a hecha; 008b la hace el programa hipocampo) | 8 | 001 (coordinar con `hipocampo` SC-2026-003a–c) | Kit `kb` y mv3-kit consultan `kb-grafos`; graphify local pasa a opcional |
 | [SC-2026-009](SC-2026-009-cierre-etapa-6.md) | R9 | en-implementacion (009a: documentación) | 6 | todas | ADR-025, seguridad, documentación, manuales, construir MV3 y V2 en el servidor real (V2 pasa a SC-2026-012) |
-| [SC-2026-010](SC-2026-010-constructor-desde-el-panel.md) | R10 | lista | 12 | 004, 006 | El servidor arranca el constructor como proceso hijo y lo enciende, vigila y detiene desde el panel; canal IPC, sin token ni ventana |
+| [SC-2026-010](SC-2026-010-constructor-desde-el-panel.md) | R10 | en-implementacion (falta el criterio 5, manual) | 12 | 004, 006 | El servidor arranca el constructor como proceso hijo y lo enciende, vigila y detiene desde el panel; canal IPC, sin token ni ventana |
 | [SC-2026-011](SC-2026-011-credenciales-gitlab-desde-el-panel.md) | R11 | lista | 8 | 010 | Credenciales de GitLab por grupo cargadas en el panel: selladas con `clave.key`, solo escritura, fuera del respaldo |
 | [SC-2026-012](SC-2026-012-grafos-murano-v2.md) | R12 | lista | 6 | 011 | Perfil `php` y grafos centrales de ERP, ASM, BVG, CASAV y FIDU |
 

@@ -171,9 +171,18 @@
  * @typedef {{
  *   latido?: string, esperado: boolean, sin_latido: boolean, minutos_sin_latido: number, graphify?: string,
  *   gitlab?: { estado: 'ok' | 'falla', en: string }, espejos_bytes?: number, disco_libre_bytes?: number,
- *   constructor: { intervaloMinutos: number, paralelo: number, registros: number, reconstruirCadaDias: number, horaReconstruccion: number },
+ *   constructor: {
+ *     intervaloMinutos: number, paralelo: number, registros: number, reconstruirCadaDias: number, horaReconstruccion: number,
+ *     encendido: boolean, espejos?: string, graphify?: string,
+ *   },
  *   cola: RebuildRequest[], trabajos: BuilderJob[], webhook: { activo: boolean },
  * }} BuilderOverview What `GET /graphs/builder` answers: the builder as its last report left it.
+ * @typedef {'encendido' | 'detenido' | 'reiniciando' | 'fallo'} ProcessState
+ * @typedef {'encender' | 'detener' | 'reiniciar'} ProcessAction
+ * @typedef {{
+ *   estado: ProcessState, pid?: number, desde?: string, intento?: number, proximo_intento?: string, mensaje?: string,
+ *   espejos: string, graphify: { programa: string, version?: string }, registro: string[],
+ * }} BuilderProcess What `GET /graphs/builder/process` answers: the builder the server runs (SC-2026-010).
  * @typedef {'node-ts' | 'node-ts-vendor' | 'angular' | 'gateway' | 'personalizado'} GraphProfile
  * @typedef {{ activo: boolean, rama?: string, perfil: GraphProfile, excluir?: string[] }} RepoGraphSettings
  * @typedef {{
