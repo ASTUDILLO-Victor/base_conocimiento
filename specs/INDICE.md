@@ -1,6 +1,7 @@
 # Índice de specs — kb-mcp
 
-> Actualizado: 2026-11-25 (SC-2026-001 a 004 verificadas; las demás, `lista`). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
+> Actualizado: 2026-11-26 (SC-2026-001 a 004 y 006 verificadas; 005 lista; 007 a 009 en implementación; 010 a 012,
+> la ampliación del 2026-11-26, firmadas: `lista`). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
 > adaptado a kb-mcp (ver «Formato» abajo). Un agente redacta; una persona revisa, corrige y firma pasando la
 > spec de `borrador` a `lista`. Tras `cerrada` no se edita: git es el historial.
 
@@ -20,9 +21,14 @@ Origen: `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (las 
 | [SC-2026-006](SC-2026-006-panel-de-grafos.md) | R6 | verificada | 16 | 002, 004 | Panel: Proyecto → Grafos, Proyecto → Contratos (con vista previa), Sistema → Grafos (`/grafos`, el revisor lee), ficha y avisos en Inicio |
 | [SC-2026-007](SC-2026-007-instalacion-del-constructor.md) | R7 | en-implementacion (falta la instalación real) | 4 | 004 | Instalación del constructor en el servidor como servicio, requisitos y guía |
 | [SC-2026-008](SC-2026-008-integracion-kit-y-mv3.md) | R8 | en-implementacion (008a hecha; 008b la hace el programa hipocampo) | 8 | 001 (coordinar con `hipocampo` SC-2026-003a–c) | Kit `kb` y mv3-kit consultan `kb-grafos`; graphify local pasa a opcional |
-| [SC-2026-009](SC-2026-009-cierre-etapa-6.md) | R9 | en-implementacion (009a: documentación) | 6 | todas | ADR-025, seguridad, documentación, manuales, construir MV3 y V2 en el servidor real |
+| [SC-2026-009](SC-2026-009-cierre-etapa-6.md) | R9 | en-implementacion (009a: documentación) | 6 | todas | ADR-025, seguridad, documentación, manuales, construir MV3 y V2 en el servidor real (V2 pasa a SC-2026-012) |
+| [SC-2026-010](SC-2026-010-constructor-desde-el-panel.md) | R10 | lista | 12 | 004, 006 | El servidor arranca el constructor como proceso hijo y lo enciende, vigila y detiene desde el panel; canal IPC, sin token ni ventana |
+| [SC-2026-011](SC-2026-011-credenciales-gitlab-desde-el-panel.md) | R11 | lista | 8 | 010 | Credenciales de GitLab por grupo cargadas en el panel: selladas con `clave.key`, solo escritura, fuera del respaldo |
+| [SC-2026-012](SC-2026-012-grafos-murano-v2.md) | R12 | lista | 6 | 011 | Perfil `php` y grafos centrales de ERP, ASM, BVG, CASAV y FIDU |
 
-Total ≈ 76 h. Orden sugerido: 001 → 002 + 003 → 004 → 006 → 005 → 007 → 008 → 009.
+Total ≈ 76 h de R1 a R9, más ≈ 26 h de la ampliación del 2026-11-26 (R10 a R12; pedido del usuario: todo desde el
+panel, sin tokens por ventana, y los grafos de Murano V2). Orden sugerido: 001 → 002 + 003 → 004 → 006 → 005 → 007 →
+008 → 009; la ampliación, 010 → 011 → 012.
 
 ### Rutas y archivos que comparten las specs
 
@@ -35,6 +41,9 @@ Total ≈ 76 h. Orden sugerido: 001 → 002 + 003 → 004 → 006 → 005 → 00
 | `POST /api/graphs/gitlab` | GitLab | SC-2026-005 |
 | `GET /api/admin/graphs` · `GET /api/admin/graphs/builder` · `DELETE /api/admin/graphs` · `POST /api/admin/graphs/contracts/preview` | panel | SC-2026-006 |
 | `scripts/instalar-constructor.ps1` · cuenta local `kb-constructor` · `C:\kb-grafos\espejos` (ruta corta: graphify falla con rutas de más de 260 caracteres) | instalación en el servidor | SC-2026-007 |
+| `GET`/`POST /api/admin/graphs/builder/process` · `constructor.encendido`, `espejos` y `graphify` en `config.json` · canal IPC del constructor gestionado · `<configDir>/grafos/constructor.log` | panel; `kb serve` | SC-2026-010 |
+| `GET /api/admin/graphs/credentials` · `PUT`/`DELETE …/credentials/:id` · `<configDir>/grafos/credenciales.json` (fuera del respaldo) | panel; constructor gestionado por IPC | SC-2026-011 |
+| `src/graph/perfiles/php.txt` | constructor | SC-2026-012 |
 
 Prerrequisito fuera del programa: **cuentas en MySQL activadas en el servidor real** (`auth.database`). Las piden el
 login del panel con usuario y contraseña y la cuenta de servicio con la que sube el constructor (SC-2026-004).

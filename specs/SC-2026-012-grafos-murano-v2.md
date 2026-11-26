@@ -1,0 +1,108 @@
+---
+id: SC-2026-012-grafos-murano-v2
+tipo: cambio
+clase: funcion
+estado: lista
+nivel: medio
+autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
+creada: 2026-11-26
+actualizada: 2026-11-26
+programa: Etapa 6 replanteada — grafos de código (ampliación del 2026-11-26, todo desde el panel)
+paso: R12
+horas: 6
+depende_de: [SC-2026-011]
+repos: [kb-mcp]
+modulos:
+  - kb-mcp/src/graph/perfiles/php.txt       # nuevo
+  - kb-mcp/src/graph/config.ts              # PROFILES suma php; suggestProfile lo propone
+  - kb-mcp/web/components/organisms/GraphRepoForm.js  # la opción nueva del perfil
+cumplimiento:
+  datos_personales: false
+  datos_pago: false
+  toca_auth: false
+  toca_multitenencia: false
+requiere_aprobacion_humana: false
+---
+
+# SC-2026-012 — Grafos centrales de Murano V2 y FIDU, con el perfil `php`
+
+## Problema
+ERP, ASM, BVG y CASAV (Murano V2) y FIDU (V1) no tienen grafo central: sus grafos viven solo en las PCs, hechos a
+mano entre agosto y octubre. No hay un perfil de exclusiones para PHP con Zend Framework 1 (hoy se les sugiere
+`personalizado`, que no excluye nada) y el constructor no tenía la credencial de su grupo de GitLab (SC-2026-011).
+
+## Evidencia (verificada contra el código y las copias locales el 2026-11-26)
+- `src/graph/config.ts:18`: los perfiles no tienen `php`; `:123-130`: `suggestProfile` da `personalizado` a un
+  proyecto PHP («ningún perfil predefinido le sirve todavía», SC-2026-009).
+- Fichas PRY: ERP y ASM (`PHP 5.5`, MySQL), BVG, CASAV y FIDU (`PHP`, `Zend Framework 1.11.10`), un repositorio cada
+  una. Ni ellas ni sus módulos tienen `rama_principal`, así que el plan manda `rama: null` y el constructor usa la rama
+  por omisión de GitLab (`src/service/graph-builder.ts:89`, `src/builder/git.ts:48-55`).
+- Copias en `C:\xampp\htdocs` (`git symbolic-ref refs/remotes/origin/HEAD`): la rama por omisión de las cinco es
+  `testing`; las cinco tienen también `development`, `quality` y `production` (`git branch -r`).
+- `.graphifyignore` de esas copias: muranov2_erp (2838 bytes: Zend, librerías de `library/`, `vendor/`, `public/lib`,
+  35 carpetas de JS de terceros de `public/js`, cachés), BVG (1164, con `**/` para cualquier profundidad y todo
+  `public/` afuera), CASAV y FIDU (760: solo `application/modules` y `public/js/jsMurano`, con negaciones `!`).
+- graphify 0.9.57 lee `.graphifyignore` con las reglas de `.gitignore`, negaciones incluidas, y gana la última línea
+  que coincide (`%APPDATA%\uv\tools\graphifyy\Lib\site-packages\graphify\detect.py:987` y `:1180-1185`).
+- Grafos locales: ERP 113 MB, ASM 109 MB, BVG 118 MB, CASAV 181 MB, FIDU 78 MB. El tope de subida es 200 MB
+  (`src/config.ts:94`); en G1 CASAV se compactó a 30 MB en 2,3 s y en G4c su peor consulta tardó 1,04 s.
+- `src/builder/graphify.ts:12`: cada construcción tiene 2 h de tope.
+
+## Comportamiento esperado
+- Perfil `php` (`src/graph/perfiles/php.txt`) para Zend Framework 1 en `murano/` y `murano_ws/`, con patrones de
+  cualquier profundidad (`**/`): el framework (`Zend/`), las librerías de terceros de `library/` (PHPExcel, dompdf,
+  printer, PHPMailer, phpseclib, HTMLPurifier), `vendor/`, `node_modules/`, `public/` salvo `public/js/jsMurano`,
+  cachés, registros, subidas y temporales, `*.min.js`, y lo que no es código en la raíz (`.claude/`, `.engram/`,
+  `.obsidian/`, `docs/`, `specs/`, `graphify-out/`). El código propio de `library/` (como `library/Viamatica`) queda.
+- `suggestProfile` propone `php` a un proyecto con PHP entre sus tecnologías; cada repositorio puede sumar
+  exclusiones propias en el panel, como hoy.
+- El administrador activa en el panel ERP, ASM, BVG, CASAV y FIDU (Proyecto → Grafos) con la rama **`development`**
+  en el campo «Rama» (no la de GitLab por omisión, que es `testing`), y carga la credencial de cada grupo
+  (SC-2026-011).
+- Se mide la primera construcción de cada uno (tiempo, tamaño del `graph.json` y nodos) y se compara con el grafo
+  local. Si uno pasa de 200 MB, se suma una exclusión propia o se sube `graphs.maxGraphBytes`; si la máquina sufre
+  con varios a la vez, se baja `paralelo` en el panel.
+- `/kb:contexto` en un repositorio V2 encuentra su grafo por `kb-grafos` (kit 0.9.0, sin cambios).
+
+## Criterios de aceptación
+1. `[mecanico]` `node --test test/graph-config.test.ts` sale 0: `php` es un perfil válido, sus líneas se leen sin
+   comentarios ni blancos y `suggestProfile` lo propone para un proyecto con `PHP` entre sus tecnologías.
+2. `[mecanico]` `node --test test/graph-profiles.test.ts` sale 0 (nuevo): sobre un árbol de ejemplo con la forma de
+   V2 (`murano/library/Zend`, `murano/library/Viamatica`, `murano/public/js/jquery`, `murano/public/js/jsMurano`,
+   `murano_ws/vendor`, `murano/application/modules`), `git check-ignore` con el perfil deja afuera lo de terceros y
+   adentro `application/modules`, `library/Viamatica` y `jsMurano`.
+3. `[mecanico]` `npm run check` sale 0.
+4. `[manual]` los cinco grafos llegan por el constructor gestionado en la rama `development`, cada uno de 200 MB o
+   menos, sin nodos de `Zend`, `jquery` ni `vendor`, y con nodos dentro de ±30 % del grafo local; se anotan aquí
+   tiempos y tamaños.
+5. `[manual]` `graph_query` sobre ERP con una pregunta real (un controlador de CXC, por ejemplo) responde en 2 s o menos.
+
+## Alcance
+- Perfil `php`, sugerencia, prueba de exclusiones, opción en el formulario, activación y medición de los cinco
+  proyectos, README y docs/04.
+
+## Contrato
+```yaml
+- grafos/config.json → proyectos.<PRY>.repos.<url>.perfil: node-ts | node-ts-vendor | angular | gateway | php | personalizado
+  # php es nuevo; una configuración guardada antes sigue valiendo igual
+```
+
+## Fuera de alcance
+- Partir el monorepo de ERP en `murano/` y `murano_ws/` como grafos aparte (G8 del plan anterior): solo si la
+  medición lo pide.
+- Contratos entre proyectos V2: cada uno es un solo repositorio; sus servicios SOAP no siguen las reglas HTTP de MV3.
+- Borrar los grafos locales de las PCs (`graphify-out`): lo decide cada persona; el kit ya prefiere el central.
+
+## Para revisar (contestado el 2026-11-26)
+1. ¿Qué rama de V2 se grafica? **`development`** (el usuario: «en murano v2 es development»), no `testing`, que es la
+   de GitLab por omisión. FIDU también la tiene y va con la misma.
+2. ¿FIDU entra? Está en `murano1/murano-v1` y el token «Muranov2» puede no cubrirlo. **Se intenta** (el usuario:
+   «intentémoslo»); si GitLab lo rechaza, se pide a TI un token para `murano-v1` y se carga como segunda credencial.
+3. ¿Un perfil `php` común o el `.graphifyignore` de cada copia? **Común** y, donde haga falta, exclusiones propias: el
+   de CASAV, por ejemplo, deja afuera también `library/` entera y queda más chico.
+4. Construir los cinco de cero ocupa la máquina un buen rato: **activarlos de a uno o dos, fuera del horario de
+   trabajo**.
+
+## Trazas
+- SC-2026-009: el perfil `php` con CASAV y «construir V2 en el servidor real» pasan a esta spec.
+- G1 (compactación), G4c (prueba de carga), SC-2026-011 (credencial por grupo).
