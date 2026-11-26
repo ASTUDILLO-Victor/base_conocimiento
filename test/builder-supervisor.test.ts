@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import type { BuilderRequest } from '../src/builder/ipc.ts';
 import { killTree } from '../src/builder/run.ts';
-import { LOCK_FILE } from '../src/builder/state.ts';
+import { LOCK_FILE, lockOwner } from '../src/builder/state.ts';
 import { BuilderSupervisor, type ProcessView } from '../src/builder/supervisor.ts';
 import { insideMirrors } from '../src/service/builder-process.ts';
 import { KbError } from '../src/service/errors.ts';
@@ -214,7 +214,9 @@ test('«Detener» corta lo que se está construyendo: el hijo sale en 5 s o meno
     // que con la batería entera en paralelo tarda más.
     assert.ok(Date.now() - begun <= 15_000, `se detuvo en ${Date.now() - begun} ms`);
     await until(() => !alive(graphify), 3000, 'graphify ya no corre');
-    await assert.rejects(readFile(path.join(mirrors, LOCK_FILE), 'utf8'), 'la carpeta de espejos queda libre');
+    // Free means what the next builder checks: no lock, or one left by a process that no longer runs. With the whole
+    // suite running, the child may outlast its grace period and die by taskkill before removing its own lock.
+    assert.equal(await lockOwner(mirrors), undefined, 'la carpeta de espejos queda libre');
   } finally {
     delete process.env['GRAPHIFY_FALSO_PID'];
     delete process.env['GRAPHIFY_FALSO_ESPERA_MS'];

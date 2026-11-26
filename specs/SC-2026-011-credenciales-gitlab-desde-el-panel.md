@@ -147,5 +147,11 @@ y el administrador quiere cargarlos, cambiarlos y quitarlos desde la interfaz.
   además `test/builder-supervisor.test.ts` 6/6 (la credencial llega por el canal y otra vez al reemplazarla, nunca al
   registro) y `test/web.test.ts` (el formulario rechaza lo mismo que el servidor). Mutaciones 21/22
   (`herramientas/mutaciones-sc011.json`, con la repetición de las de la 010; sobrevive `stopAll`, equivalente en
-  Windows). `mutar.mjs` ahora corre primero cada filtro sin mutar y descarta los que ya fallan. Falta el criterio 4
-  (`npm run check`) y el **criterio 5** (manual, en el servidor real: cargar «Murano-IA» en el panel).
+  Windows). `mutar.mjs` ahora corre primero cada filtro sin mutar y descarta los que ya fallan.
+- Criterio 4 (2026-11-26): `npm run check` en `kb-mcp-sc011` dio 540/542. Las dos que cayeron fallan solo con la
+  batería entera y solas pasan: la CLI de open-users a los 300 s (la de siempre) y «Detener» de
+  `test/builder-supervisor.test.ts`. En la segunda, el hijo pasaba sus 5 s de gracia, el supervisor lo cortaba con
+  `killTree` y el lock quedaba con un proceso que ya no vive. Eso es correcto (`lockOwner` y `acquireLock` toman un
+  lock muerto), así que la prueba ahora pregunta lo mismo que el próximo constructor: `lockOwner` no da dueño. Con ese
+  arreglo y la 012, la batería entera dio 543/543 en `kb-mcp-sc012`. Falta el **criterio 5** (manual, en el servidor
+  real: cargar «Murano-IA» en el panel).
