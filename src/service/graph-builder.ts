@@ -154,6 +154,15 @@ export function reportBuilderStatus(ctx: ServiceContext, actor: Actor, input: Bu
           disco_libre_bytes: input.disco_libre_bytes,
           // A cycle that asked GitLab nothing keeps the last answer.
           ...(input.gitlab ? { gitlab: { estado: input.gitlab, en: at } } : {}),
+          // What GitLab did with each credential of the panel; a scope the cycle did not use keeps its last answer.
+          ...(input.credenciales?.length || state.credenciales
+            ? {
+                credenciales: {
+                  ...state.credenciales,
+                  ...Object.fromEntries((input.credenciales ?? []).map(({ alcance, estado }) => [alcance, { estado, en: at }])),
+                },
+              }
+            : {}),
           trabajos: [...state.trabajos, ...input.trabajos].slice(-registros),
           contratos,
           pedidos,

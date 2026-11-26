@@ -20,6 +20,8 @@ import {
   documentVersionQuery,
   entriesQuery,
   builderProcessBody,
+  credentialBody,
+  credentialChangeBody,
   graphBuilderBody,
   graphRebuildBody,
   graphProjectBody,
@@ -306,6 +308,23 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.post(
     '/graphs/builder/process',
     route((req, actor) => service.builderProcessAction(actor, builderProcessBody.parse(req.body).accion)),
+  );
+  // Its GitLab credentials (SC-2026-011): the administrator's; no answer ever carries a token.
+  router.get(
+    '/graphs/credentials',
+    route((_req, actor) => service.gitlabCredentials(actor)),
+  );
+  router.post(
+    '/graphs/credentials',
+    route((req, actor) => service.addGitlabCredential(actor, credentialBody.parse(req.body)), 201),
+  );
+  router.put(
+    '/graphs/credentials/:id',
+    route((req, actor) => service.replaceGitlabCredential(actor, String(req.params['id']), credentialChangeBody.parse(req.body))),
+  );
+  router.delete(
+    '/graphs/credentials/:id',
+    route((req, actor) => service.removeGitlabCredential(actor, String(req.params['id']))),
   );
   router.post(
     '/graphs/contracts/preview',

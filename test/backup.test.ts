@@ -302,3 +302,23 @@ test('la configuración de los grafos viaja en el respaldo, cifrada, y vuelve al
     await fx.cleanup();
   }
 });
+
+test('las credenciales de GitLab del constructor no viajan en el respaldo: tras restaurar, se cargan otra vez (SC-2026-011)', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    await fx.service.addGitlabCredential(ADMIN, { alcance: 'https://gitlab.viamatica.com/murano1/murano-v2/', token: 'glpat-respaldo-no-lo-lleva' });
+    const graphs = path.join(fx.config.configDir, 'grafos');
+    assert.ok((await readdir(graphs)).includes('credenciales.json'));
+
+    const { folder, manifest } = await createBackup({
+      config: fx.config,
+      destination: path.join(fx.root, 'respaldos'),
+      passphrase: 'clave del respaldo',
+      tmpdir: path.join(fx.root, 'temporal'),
+    });
+    assert.ok(!manifest.archivos.some((file) => file.ruta.includes('credenciales')), 'el manifiesto no las nombra');
+    assert.deepEqual(await readdir(path.join(folder, 'config', 'grafos')).catch(() => []), [], 'sin configuración de grafos ni credenciales');
+  } finally {
+    await fx.cleanup();
+  }
+});

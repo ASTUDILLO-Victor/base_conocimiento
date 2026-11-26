@@ -3,8 +3,9 @@ import { appendFile, mkdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { graphifyVersion } from './graphify.ts';
-import { type BuilderReply, type BuilderRequest, isRequest, type StopMessage } from './ipc.ts';
-import { killTree, redact } from './run.ts';
+import type { GitCredential } from '../graph/credentials.ts';
+import { type BuilderReply, type BuilderRequest, type CredentialsMessage, isRequest, type StopMessage } from './ipc.ts';
+import { killTree, redact, rememberSecrets } from './run.ts';
 import { lockOwner } from './state.ts';
 
 /**
@@ -45,6 +46,8 @@ export type RequestHandler = (request: BuilderRequest) => Promise<unknown>;
 
 export interface SupervisorOptions {
   handle: RequestHandler;
+  /** The GitLab credentials of the panel, unsealed, sent to the builder when it starts and when they change (SC-2026-011). */
+  credentials?: () => Promise<GitCredential[]>;
   /** Where its lines are kept: `<configDir>/grafos/constructor.log`, rotated past 10 MB. */
   logFile: string;
   /** The environment it starts from; the server's own by default. Its secrets never reach the builder. */
@@ -167,6 +170,18 @@ export class BuilderSupervisor {
     await this.#writing;
   }
 
+  /** The credentials changed in the panel: the builder that runs gets them now, and uses them from its next git. */
+  async refreshCredentials(): Promise<void> {
+    if (this.#child) await this.#sendCredentials(this.#child);
+  }
+
+  async #sendCredentials(child: ChildProcess): Promise<void> {
+    const lista = (await this.#options.credentials?.()) ?? [];
+    // This process hides them too: a line of the builder that carried one never reaches the panel nor the file.
+    rememberSecrets(lista.map((credential) => credential.token));
+    if (child.connected) child.send({ tipo: 'credenciales', lista } satisfies CredentialsMessage, () => undefined);
+  }
+
   /** Resolves once its lines are written down. */
   flushed(): Promise<void> {
     return this.#writing;
@@ -220,6 +235,8 @@ export class BuilderSupervisor {
     this.#message = undefined;
     this.#lastError = undefined;
     const started = this.#since.getTime();
+    // The credentials first: the builder waits for them before its first cycle.
+    this.#sendCredentials(child).catch((error: Error) => this.#note(`no se pudieron enviar las credenciales de GitLab: ${redact(error.message)}`, true));
     this.#read(child.stdout, false);
     this.#read(child.stderr, true);
     child.on('message', (message: unknown) => void this.#answer(child, message));

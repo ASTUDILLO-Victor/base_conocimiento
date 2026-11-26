@@ -11,6 +11,7 @@ import { managedBuilderActor } from './builder-actor.ts';
 import { requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { graphPlan, reportBuilderStatus } from './graph-builder.ts';
+import { unsealedCredentials } from './graph-credentials.ts';
 import { uploadGraph } from './graphs.ts';
 import { trackOperation } from './tracking.ts';
 
@@ -71,6 +72,7 @@ export function createBuilderSupervisor(ctx: ServiceContext): BuilderSupervisor 
   let supervisor: BuilderSupervisor | undefined;
   supervisor = new BuilderSupervisor({
     handle: answerer(ctx, () => supervisor!),
+    credentials: () => unsealedCredentials(ctx),
     logFile: path.join(ctx.graphs.root, BUILDER_LOG),
   });
   return supervisor;
@@ -86,7 +88,7 @@ async function turn(ctx: ServiceContext, on: boolean): Promise<void> {
 
 /** How the builder the server runs is doing, with its last lines. */
 export function builderProcess(ctx: ServiceContext, actor: Actor, supervisor: BuilderSupervisor) {
-  return trackOperation(ctx, actor, 'ver_constructor', 'read', async () => {
+  return trackOperation(ctx, actor, 'ver_proceso_constructor', 'read', async () => {
     requireRole(actor, 'revisor');
     const config = await ctx.graphConfig.read();
     return { value: supervisor.view(builderSettingsOf(config.constructor)) };

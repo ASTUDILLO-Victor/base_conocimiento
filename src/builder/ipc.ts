@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { BuilderStatus } from '../graph/builder-state.ts';
+import type { GitCredential } from '../graph/credentials.ts';
 import { redact } from './run.ts';
 import type { BuilderLink, BuilderPlan, Uploaded, UploadQuery } from './server.ts';
 
@@ -27,6 +28,12 @@ export interface StopMessage {
   tipo: 'detener';
 }
 
+/** The GitLab credentials of the panel (SC-2026-011), when the builder starts and whenever they change. */
+export interface CredentialsMessage {
+  tipo: 'credenciales';
+  lista: GitCredential[];
+}
+
 const KINDS = new Set(['plan', 'estado', 'subir']);
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -43,6 +50,17 @@ export function isReply(value: unknown): value is BuilderReply {
 
 export function isStop(value: unknown): value is StopMessage {
   return isObject(value) && value['tipo'] === 'detener' && !('id' in value);
+}
+
+export function isCredentials(value: unknown): value is CredentialsMessage {
+  return (
+    isObject(value) &&
+    value['tipo'] === 'credenciales' &&
+    Array.isArray(value['lista']) &&
+    value['lista'].every(
+      (item: unknown) => isObject(item) && typeof item['alcance'] === 'string' && typeof item['usuario'] === 'string' && typeof item['token'] === 'string',
+    )
+  );
 }
 
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void; tipo: string };

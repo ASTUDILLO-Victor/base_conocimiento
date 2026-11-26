@@ -116,7 +116,9 @@ una persona recibe 403):
   `constructor.registros` trabajos) y quita los pedidos que un trabajo empezado después atendió. `gitlab` (SC-2026-006)
   dice si GitLab respondió en el ciclo: `ok` si al menos un `git ls-remote` respondió (aunque la rama no existiera),
   `falla` si ninguno; falta cuando el ciclo no le preguntó nada, y el servidor conserva la última respuesta. Nunca
-  la credencial. Es telemetría de cada ciclo: como una sonda, solo un rechazo va a la auditoría.
+  la credencial. Es telemetría de cada ciclo: como una sonda, solo un rechazo va a la auditoría. `credenciales?`
+  (SC-2026-011) dice, por alcance, qué hizo GitLab con cada credencial del panel que el ciclo usó: `aceptada`,
+  `rechazada` o `sin_respuesta`; nunca el token, y un alcance que el ciclo no usó conserva su última respuesta.
 
 Con el constructor encendido en el panel (SC-2026-010), el servidor lo corre como proceso hijo y le da el plan,
 recibe su estado y sus grafos por el canal del proceso, sin estas rutas ni token, a nombre de `constructor-grafos`

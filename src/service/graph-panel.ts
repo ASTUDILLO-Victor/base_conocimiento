@@ -8,6 +8,7 @@ import type { Entry } from '../knowledge/types.ts';
 import { now, projectOrThrow, requireRole, type ServiceContext } from './context.ts';
 import { mainBranchOf } from './graph-queries.ts';
 import { normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
+import { credentialsSummary } from './graph-credentials.ts';
 import { repositoriesOf } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
@@ -199,6 +200,8 @@ export function builderOverview(ctx: ServiceContext, actor: Actor) {
         cola: state.pedidos.filter((pedido) => visible(pedido.proyecto)),
         trabajos: state.trabajos.filter((job) => visible(job.proyecto)).reverse(),
         webhook: { activo: false },
+        // Counts only: the scopes and the tokens are the administrator's (SC-2026-011).
+        credenciales: await credentialsSummary(ctx),
       },
     };
   });

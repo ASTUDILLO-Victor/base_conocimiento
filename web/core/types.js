@@ -176,7 +176,15 @@
  *     encendido: boolean, espejos?: string, graphify?: string,
  *   },
  *   cola: RebuildRequest[], trabajos: BuilderJob[], webhook: { activo: boolean },
+ *   credenciales?: { cargadas: number, rechazadas: number, por_vencer: number },
  * }} BuilderOverview What `GET /graphs/builder` answers: the builder as its last report left it.
+ * @typedef {{
+ *   id: string, alcance: string, usuario: string, nota?: string, vence_en?: string, dias_para_vencer?: number,
+ *   cargada_por: string, cargada_en: string, repos: string[],
+ *   gitlab?: { estado: 'aceptada' | 'rechazada' | 'sin_respuesta', en: string },
+ * }} GitlabCredential A GitLab credential of the builder (SC-2026-011), as the panel sees it: never its token.
+ * @typedef {{ modo: 'panel' | 'cuenta', credenciales: GitlabCredential[], sin_credencial: string[], sugeridos: string[] }} CredentialsView
+ *   What `GET /graphs/credentials` answers. Without credentials (`cuenta`) the builder uses its account's own.
  * @typedef {'encendido' | 'detenido' | 'reiniciando' | 'fallo'} ProcessState
  * @typedef {'encender' | 'detener' | 'reiniciar'} ProcessAction
  * @typedef {{

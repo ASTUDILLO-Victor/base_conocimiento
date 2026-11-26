@@ -2,7 +2,7 @@
 id: SC-2026-011-credenciales-gitlab-desde-el-panel
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-26
@@ -123,3 +123,29 @@ y el administrador quiere cargarlos, cambiarlos y quitarlos desde la interfaz.
 ## Trazas
 - Pedido del usuario (2026-11-26): «todo debe manejarse desde la interfaz», y el token de V2.
 - SC-2026-004 (credencial por variables), SC-2026-010 (canal IPC), ADR-023 (`clave.key`), `seguridad.md` G4 y §4.
+- Implementación (2026-11-26, en el worktree `kb-mcp-sc011`, para que el servidor real no cargue código a medio hacer).
+  **Archivo y servicio**: `src/graph/credentials.ts` (`normalizeScope`, `scopeFor` con el prefijo más largo,
+  `suggestedScope`, `CredentialsFile`), `src/service/graph-credentials.ts` (listar, cargar, reemplazar, quitar,
+  `unsealedCredentials` sin actor ni ruta, `credentialsSummary`), `src/service/secret-box.ts` (la caja de `clave.key`,
+  ahora compartida con las cuentas; su error ya no nombra solo el segundo factor). **Constructor**: `git.ts`
+  (`setCredentials`, la credencial solo en `ls-remote` y `fetch`, `MissingCredentialError`, `KB_GIT`), `run.ts`
+  (`rememberSecrets`: `redact` tapa todo token conocido), `builder.ts` (lo que GitLab hizo con cada credencial y
+  `pollSoon`), `ipc.ts` (`CredentialsMessage`), `managed.ts` (espera las credenciales hasta 10 s antes de su primer
+  ciclo), `supervisor.ts` (las manda al arrancar y con `refreshCredentials`). **Estado**: `credenciales` por alcance en
+  `estado.json`, y `GET /graphs/builder` suma solo las cuentas (`cargadas`, `rechazadas`, `por_vencer`). **Panel**:
+  `GitlabCredentials.js`, `useCredentialActions.js`, sección en `GraphsPage.js`, avisos de Inicio en `graphTiles`.
+  Docs: README, docs/04, contratos-mcp §2, `seguridad.md` G4 y §4, ADR-025.
+- Precisiones: el estado de una credencial es `aceptada`, `rechazada` (GitLab dijo que no: autenticación, 401, 403) o
+  `sin_respuesta` (red o servidor); un alcance repetido es 409 `POSSIBLE_DUPLICATE`; en la auditoría, cada acción es su
+  operación (`cargar_credencial_gitlab`, `reemplazar_credencial_gitlab`, `quitar_credencial_gitlab`) con el alcance en
+  `ids`; el aviso de vencimiento va en las fichas de Inicio (no en «Trabajo pendiente», que es de los tokens de la
+  base); el repositorio de las variables (`environments`), que el constructor espeja, también necesita credencial y la
+  lista lo cuenta; la lectura de la 010 se llama ahora `ver_proceso_constructor` (antes repetía `ver_constructor`, la de
+  `GET /graphs/builder`).
+- Criterios 1–3 (2026-11-26): `test/graph-credentials.test.ts` 5/5; `test/builder.test.ts` 8/8 (un git espía,
+  `test/fixtures/git-espia.mjs`, anota el token que recibe cada llamada); `test/backup.test.ts` con la prueba nueva;
+  además `test/builder-supervisor.test.ts` 6/6 (la credencial llega por el canal y otra vez al reemplazarla, nunca al
+  registro) y `test/web.test.ts` (el formulario rechaza lo mismo que el servidor). Mutaciones 21/22
+  (`herramientas/mutaciones-sc011.json`, con la repetición de las de la 010; sobrevive `stopAll`, equivalente en
+  Windows). `mutar.mjs` ahora corre primero cada filtro sin mutar y descarta los que ya fallan. Falta el criterio 4
+  (`npm run check`) y el **criterio 5** (manual, en el servidor real: cargar «Murano-IA» en el panel).

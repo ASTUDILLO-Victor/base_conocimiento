@@ -32,14 +32,19 @@ export function stopAll(): void {
 /** The variables whose values never reach a message: the GitLab credential and the builder's own token. */
 const SECRET_VARIABLES = ['KB_GITLAB_TOKEN', 'KB_TOKEN'];
 const MAX_MESSAGE = 1500;
+/** Secrets this process knows besides its variables: the GitLab tokens of the panel (SC-2026-011). */
+const secrets = new Set<string>();
 
-/** `text` without the user and password a URL may carry nor the value of a secret variable, and short enough for the state. */
+/** From now on `redact` hides these values too. */
+export function rememberSecrets(values: Iterable<string>): void {
+  for (const value of values) if (value.trim().length >= 4) secrets.add(value.trim());
+}
+
+/** `text` without the user and password a URL may carry nor the value of a secret, and short enough for the state. */
 export function redact(text: string, env: NodeJS.ProcessEnv = process.env): string {
   let clean = text.replace(/([a-z+]+:\/\/)[^@/\s]+@/gi, '$1');
-  for (const name of SECRET_VARIABLES) {
-    const value = env[name]?.trim();
-    if (value && value.length >= 4) clean = clean.split(value).join('***');
-  }
+  const values = [...SECRET_VARIABLES.map((name) => env[name]?.trim()), ...secrets];
+  for (const value of values) if (value && value.length >= 4) clean = clean.split(value).join('***');
   return clean.length > MAX_MESSAGE ? `${clean.slice(0, MAX_MESSAGE)}…` : clean;
 }
 

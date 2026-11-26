@@ -558,6 +558,20 @@ lugar; el registro queda en `<configuración>\grafos\constructor.log` (rotado a 
 página. Mientras está encendido, un constructor aparte recibe 409 `BUILDER_MANAGED` al pedir su plan. El modo aparte
 (la tarea de abajo, con su cuenta de Windows y su token) queda para correrlo en otra máquina.
 
+**Credenciales de GitLab desde el panel** (SC-2026-011): en la misma página, la sección «Credenciales de GitLab»
+(solo el administrador) carga un token por grupo de GitLab: su **alcance** es la dirección del grupo
+(`https://gitlab.viamatica.com/murano1/muranov3-ia/`) y sirve a todos los repositorios de abajo; si dos alcances
+contienen a un repositorio, gana el más largo. El usuario es el del deploy token (`gitlab+deploy-token-…`) o `oauth2`
+con un token de acceso. El token se sella con la clave del servidor (`clave.key`, la del segundo factor) en
+`<configuración>\grafos\credenciales.json`, **nunca se vuelve a mostrar** (ni en el panel ni en la API), no entra en el
+respaldo (tras restaurar se cargan otra vez) y cada carga, reemplazo o baja queda en la auditoría con su alcance, sin el
+token. El servidor se las pasa al constructor que corre por su canal, al arrancarlo y cada vez que cambian, y cada `git`
+que va a GitLab recibe solo la de su repositorio. La página dice qué repositorios cubre cada una, si GitLab la aceptó en
+el último ciclo, cuándo vence (Inicio avisa 14 días antes y cuando una es rechazada) y qué repositorios quedan sin
+credencial, con el alcance que los cubriría. Sin ninguna cargada, el constructor entra con la cuenta de Windows del
+servidor (su git y su administrador de credenciales); con una o más, un repositorio sin credencial no se trae. `KB_GIT`
+nombra otro git (uno portátil, por ejemplo).
+
 **Instalarlo en el servidor** (SC-2026-007): `scripts\instalar-constructor.ps1` lo deja como la tarea programada
 «KB constructor», que arranca con el sistema sin sesión abierta y se reinicia sola si cae (hasta 5 veces, cada
 minuto), igual que «KB servidor» en la Guía 1. Antes, una persona con rol Owner o Maintainer crea en GitLab un

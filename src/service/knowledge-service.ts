@@ -10,6 +10,7 @@ import * as entries from './entries.ts';
 import type { BuilderSupervisor } from '../builder/supervisor.ts';
 import * as builderProcess from './builder-process.ts';
 import * as graphBuilder from './graph-builder.ts';
+import * as graphCredentials from './graph-credentials.ts';
 import * as graphSettings from './graph-config.ts';
 import * as graphPanel from './graph-panel.ts';
 import * as graphQueries from './graph-queries.ts';
@@ -43,6 +44,7 @@ export type {
 } from './entries.ts';
 export type { ProcessAction } from './builder-process.ts';
 export type { PlannedProject, PlannedRepo, RebuildInput } from './graph-builder.ts';
+export type { CredentialChange, NewCredentialInput } from './graph-credentials.ts';
 export type { BuilderInput, ProjectGraphInput } from './graph-config.ts';
 export type { ContractsPreviewInput } from './graph-panel.ts';
 export type { GraphExplainInput, GraphListInput, GraphPathInput, GraphQueryInput, GraphSummaryInput } from './graph-queries.ts';
@@ -312,6 +314,29 @@ export class KnowledgeService {
 
   builderProcessAction(actor: Actor, action: builderProcess.ProcessAction) {
     return builderProcess.builderProcessAction(this.ctx, actor, this.builder, action);
+  }
+
+  /** The GitLab credentials of the builder (SC-2026-011): the administrator's; the token is never shown again. */
+  gitlabCredentials(actor: Actor) {
+    return graphCredentials.listCredentials(this.ctx, actor);
+  }
+
+  async addGitlabCredential(actor: Actor, input: graphCredentials.NewCredentialInput) {
+    const added = await graphCredentials.addCredential(this.ctx, actor, input);
+    await this.builder.refreshCredentials();
+    return added;
+  }
+
+  async replaceGitlabCredential(actor: Actor, id: string, change: graphCredentials.CredentialChange) {
+    const replaced = await graphCredentials.replaceCredential(this.ctx, actor, id, change);
+    await this.builder.refreshCredentials();
+    return replaced;
+  }
+
+  async removeGitlabCredential(actor: Actor, id: string) {
+    const removed = await graphCredentials.removeCredential(this.ctx, actor, id);
+    await this.builder.refreshCredentials();
+    return removed;
   }
 
   /** `kb serve` starting: the builder too, if it was left on. */

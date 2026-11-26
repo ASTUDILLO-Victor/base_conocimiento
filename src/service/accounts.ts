@@ -1,6 +1,5 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ADDRESS_LIMIT, type AttemptChannel, accountLock, addressLimited, attemptedName, type Lock } from '../access/attempts.ts';
-import { SecretBox } from '../access/crypto-box.ts';
 import type { SessionScope, StoredFactor, StoredPassword } from '../access/mysql-accounts.ts';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PasswordBusyError, type PasswordHash, passwordProblem, temporaryPassword } from '../access/passwords.ts';
 import { QR_QUIET_ZONE, qrModules, qrPath } from '../access/qr.ts';
@@ -12,6 +11,7 @@ import { KbError } from './errors.ts';
 import type { AccountPort } from './ports.ts';
 import { withRequest } from './request-context.ts';
 import { trackOperation } from './tracking.ts';
+import { secretsOf } from './secret-box.ts';
 
 /**
  * Accounts with a password (ADR-023): signing in to the panel, the sessions it opens, and what the
@@ -118,19 +118,6 @@ const BACKUP_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 /** Reviewers and administrators verify, approve and administer: they need a second factor (ADR-023). */
 export function secondFactorRequired(role: Role): boolean {
   return hasRole(role, 'revisor');
-}
-
-const secretBoxes = new WeakMap<ServiceContext, Promise<SecretBox>>();
-
-/** The key of this server (`clave.key`), opened once per service. */
-function secretsOf(ctx: ServiceContext): Promise<SecretBox> {
-  let box = secretBoxes.get(ctx);
-  if (!box) {
-    box = SecretBox.open(ctx.deps.config.configDir);
-    secretBoxes.set(ctx, box);
-    box.catch(() => secretBoxes.delete(ctx));
-  }
-  return box;
 }
 
 /** What the sealed secret of a user is bound to: moved to another user, it does not open. */

@@ -8,7 +8,8 @@ import { extractSources } from '../graph/contracts/sources.ts';
 import type { JsonFile } from '../graph/json-file.ts';
 import { OVERLAY_REPO } from '../graph/manifest.ts';
 import type { PlannedProject, PlannedRepo } from '../service/graph-builder.ts';
-import { checkout, commitDate, MissingBranchError, remoteHead } from './git.ts';
+import type { CredentialState } from '../graph/credentials.ts';
+import { checkout, commitDate, credentialScopeOf, MissingBranchError, MissingCredentialError, remoteHead } from './git.ts';
 import { buildGraph, graphifyVersion, writeIgnore } from './graphify.ts';
 import { redact } from './run.ts';
 import type { BuilderLink, BuilderPlan } from './server.ts';
@@ -47,6 +48,17 @@ function dayOf(date: Date): string {
 function daysBetween(from: Date, to: Date): number {
   const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   return Math.round((midnight(to) - midnight(from)) / 86_400_000);
+}
+
+/** GitLab refused the credential, as git says it: not a network failure. */
+const REFUSED = /authentication failed|access denied|http basic|could not read username|\b40[13]\b/i;
+
+/** What GitLab did with each scope's credential in a cycle: accepted once is accepted; else refused, else no answer. */
+function credentialStates(seen: Map<string, Set<CredentialState>>): Array<{ alcance: string; estado: CredentialState }> {
+  return [...seen].map(([alcance, states]) => ({
+    alcance,
+    estado: states.has('aceptada') ? 'aceptada' : states.has('rechazada') ? 'rechazada' : 'sin_respuesta',
+  }));
 }
 
 /** Runs `tasks` with at most `limit` at a time. */
@@ -100,6 +112,11 @@ export class GraphBuilder {
     this.#state = localState(options.root);
   }
 
+  /** New credentials came (SC-2026-011): the next minute asks GitLab again, to know whether it takes them. */
+  pollSoon(): void {
+    this.#lastPoll = Number.NEGATIVE_INFINITY;
+  }
+
   /** One minute: asks the plan, and runs a cycle when the poll is due or the panel asked a rebuild. */
   async tick(): Promise<BuilderJob[] | undefined> {
     const plan = await this.#server.plan();
@@ -141,6 +158,7 @@ export class GraphBuilder {
       changed: state.graphify !== undefined && state.graphify !== version,
       now: this.#now(),
       gitlab: { answered: 0, failed: 0 },
+      credentials: new Map<string, Set<CredentialState>>(),
     };
     const touched = new Set<string>();
     const tasks = plan.proyectos.flatMap((project) =>
@@ -166,6 +184,7 @@ export class GraphBuilder {
     await this.#state.update(() => ({ next: state, result: undefined }));
     // One answer is enough to know the credential works; only when none came does GitLab count as failing.
     const { answered, failed } = context.gitlab;
+    const credenciales = credentialStates(context.credentials);
     await this.#server.report({
       graphify: version,
       espejos_bytes: await sizeOf(this.#root),
@@ -173,6 +192,7 @@ export class GraphBuilder {
       ...(answered ? { gitlab: 'ok' as const } : failed ? { gitlab: 'falla' as const } : {}),
       trabajos: jobs,
       ...(contratos.length ? { contratos } : {}),
+      ...(credenciales.length ? { credenciales } : {}),
     });
     return jobs;
   }
@@ -193,6 +213,7 @@ export class GraphBuilder {
       changed: boolean;
       now: Date;
       gitlab: { answered: number; failed: number };
+      credentials: Map<string, Set<CredentialState>>;
     },
   ): Promise<BuilderJob | undefined> {
     const key = `${project.proyecto}/${repo.repo}`;
@@ -204,15 +225,25 @@ export class GraphBuilder {
     const job = { proyecto: project.proyecto, repo: repo.repo, inicio: started.toISOString(), origen: asked ? ('panel' as const) : ('sondeo' as const) };
     const elapsed = () => this.#now().getTime() - started.getTime();
     let rama = repo.rama ?? entry.rama ?? 'desconocida';
+    const scope = credentialScopeOf(repo.url);
+    const noteCredential = (state: CredentialState) => {
+      if (scope) context.credentials.set(scope, (context.credentials.get(scope) ?? new Set()).add(state));
+    };
     try {
       const head = await remoteHead(repo.url, repo.rama).then(
         (found) => {
           context.gitlab.answered += 1;
+          noteCredential('aceptada');
           return found;
         },
         (error: unknown) => {
-          if (error instanceof MissingBranchError) context.gitlab.answered += 1;
-          else context.gitlab.failed += 1;
+          if (error instanceof MissingBranchError) {
+            context.gitlab.answered += 1;
+            noteCredential('aceptada');
+          } else if (!(error instanceof MissingCredentialError)) {
+            context.gitlab.failed += 1;
+            noteCredential(REFUSED.test((error as Error).message) ? 'rechazada' : 'sin_respuesta');
+          }
           throw error;
         },
       );

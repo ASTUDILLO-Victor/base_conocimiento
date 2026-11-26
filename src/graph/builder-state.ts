@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { PROJECT_CODE } from '../knowledge/ids.ts';
 import { repoName, serviceName } from './contracts/rules.ts';
+import { CREDENTIAL_STATES, scopeText } from './credentials.ts';
 import { JsonFile } from './json-file.ts';
 
 /**
@@ -79,6 +80,11 @@ export const builderStatus = z.strictObject({
     .array(z.strictObject({ proyecto: projectCode, informe: contractReportSchema, fuentes: contractSourcesSchema }))
     .max(50)
     .optional(),
+  /** What GitLab did with each credential of the panel the cycle used (SC-2026-011), by its scope; never the token. */
+  credenciales: z
+    .array(z.strictObject({ alcance: scopeText, estado: z.enum(CREDENTIAL_STATES) }))
+    .max(50)
+    .optional(),
 });
 
 export type BuilderJob = z.infer<typeof builderJob>;
@@ -96,6 +102,8 @@ const stateSchema = z.strictObject({
   /** The last jobs, the oldest first, up to `constructor.registros`. */
   trabajos: z.array(builderJob),
   contratos: z.record(projectCode, z.strictObject({ en: z.iso.datetime(), informe: contractReportSchema, fuentes: contractSourcesSchema })),
+  /** The last answer of GitLab to each credential of the panel, by its scope, and when it came (SC-2026-011). */
+  credenciales: z.record(scopeText, z.strictObject({ estado: z.enum(CREDENTIAL_STATES), en: z.iso.datetime() })).optional(),
   /**
    * «Rebuild now» from the panel, one per repository, until a job of that repository starts after it. A plan
    * that hands one to the builder notes when (`entregado_en`): from then on it is being built.

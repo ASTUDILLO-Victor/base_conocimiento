@@ -15,6 +15,7 @@ import { USER_NAME } from '../src/knowledge/ids.ts';
 import { AGENT_CREATABLE_TYPES, CHANGE_STATES, DECISION_STATES, STATE_FIELD } from '../src/knowledge/types.ts';
 import { getSection, replaceSection } from '../src/knowledge/note.ts';
 import { PROCESS_STATES as SERVER_PROCESS_STATES } from '../src/builder/supervisor.ts';
+import { CREDENTIAL_STATES as SERVER_CREDENTIAL_STATES } from '../src/graph/credentials.ts';
 import { GRAPH_STATES as SERVER_GRAPH_STATES } from '../src/service/graph-panel.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 
@@ -2386,6 +2387,12 @@ interface GraphsModule {
   PROCESS_STATES: Record<string, { label: string; tone: string }>;
   processState(state: string): { label: string; tone: string };
   shouldRefreshProcess(process?: { estado: string }): boolean;
+  EMPTY_CREDENTIAL: Record<'alcance' | 'usuario' | 'token' | 'nota' | 'vence_en', string>;
+  CREDENTIAL_STATES: Record<string, { label: string; tone: string }>;
+  credentialState(state?: string): { label: string; tone: string };
+  validateCredential(values: Record<string, string>, options?: { replacing?: boolean }): Record<string, string>;
+  toCredentialBody(values: Record<string, string>): Record<string, string>;
+  toCredentialChange(values: Record<string, string>): Record<string, string | null>;
   GRAPH_STATES: Record<string, { label: string; tone: string }>;
   graphState(state: string): { label: string; tone: string };
   shouldRefresh(overview?: { grafos: GraphRowLike[] }, builder?: { cola: unknown[] }): boolean;
@@ -2686,4 +2693,45 @@ test('el constructor que corre el servidor: cada estado con su palabra y su tono
   assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
   assert.equal((stopped.body.data as { estado: string }).estado, 'detenido');
   assert.equal((await callApi('PUT', '/graphs/config/constructor', { encendido: true })).status, 400, 'se enciende solo con el botón');
+});
+
+test('las credenciales de GitLab en el panel: el formulario rechaza lo mismo que el servidor, lo que envía lo acepta la API, ninguna respuesta trae el token, e Inicio avisa (SC-2026-011)', async () => {
+  const graphs = await webModule<GraphsModule>('core/graphs.js');
+  assert.deepEqual(Object.keys(graphs.CREDENTIAL_STATES).sort(), [...SERVER_CREDENTIAL_STATES].sort(), 'los mismos estados que el servidor');
+  assert.deepEqual(
+    ['aceptada', 'rechazada', 'sin_respuesta', undefined].map((state) => graphs.credentialState(state).tone),
+    ['ok', 'danger', 'warn', 'neutral'],
+  );
+  const base = { ...graphs.EMPTY_CREDENTIAL, alcance: 'https://gitlab.viamatica.com/murano1/murano-v2/', token: 'glpat-del-panel-1234' };
+  assert.deepEqual(graphs.validateCredential(base), {});
+  const created = await callApi('POST', '/graphs/credentials', graphs.toCredentialBody(base));
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const id = (created.body.data as { id: string }).id;
+  const list = await callApi('GET', '/graphs/credentials');
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+  assert.doesNotMatch(JSON.stringify([created.body, list.body]), /glpat-del-panel/, 'ninguna respuesta trae el token');
+
+  const wrong: Record<string, string> = { alcance: 'http://gitlab.viamatica.com/x/', token: 'con espacio', usuario: 'a:b', vence_en: '25/11/2027' };
+  for (const [field, text] of Object.entries(wrong)) {
+    const values = { ...base, alcance: 'https://gitlab.viamatica.com/otro/', [field]: text };
+    assert.ok(graphs.validateCredential(values)[field], `${field}: el panel lo marca`);
+    assert.equal((await callApi('POST', '/graphs/credentials', graphs.toCredentialBody(values))).status, 400, `${field}: el servidor también`);
+  }
+  assert.ok(graphs.validateCredential({ ...base, token: '' }, { replacing: true })['token'], 'reemplazar pide el token');
+  assert.equal(graphs.validateCredential({ ...base, alcance: '' }, { replacing: true })['alcance'], undefined, 'y no el alcance');
+  const replaced = await callApi('PUT', `/graphs/credentials/${id}`, graphs.toCredentialChange({ ...base, token: 'glpat-otro-5678', nota: '' }));
+  assert.equal(replaced.status, 200, JSON.stringify(replaced.body));
+  assert.doesNotMatch(JSON.stringify(replaced.body), /glpat-/);
+  assert.equal((await callApi('DELETE', `/graphs/credentials/${id}`)).status, 200);
+
+  const quiet = { resumen: { grafos: 1, construyendo: 0, en_cola: 0, fallidos: 0, sin_enviar: 0 } };
+  const builder = { sin_latido: false, minutos_sin_latido: 60, cola: [], credenciales: { cargadas: 2, rechazadas: 1, por_vencer: 1 } };
+  assert.deepEqual(
+    graphs.graphTiles(quiet, builder).map((tile) => [tile.key, tile.to, tile.tone]),
+    [
+      ['grafos', '/grafos', 'neutral'],
+      ['credenciales_rechazadas', '/grafos', 'danger'],
+      ['credenciales_por_vencer', '/grafos', 'warn'],
+    ],
+  );
 });

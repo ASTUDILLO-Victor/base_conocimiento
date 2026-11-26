@@ -106,7 +106,10 @@ reiniciado desde el panel. Sigue siendo un proceso aparte (decisión 8), pero hi
 servidor y sin token: pide el plan, informa y sube por el canal del proceso; el servidor sube a nombre de
 `constructor-grafos` solo los grafos de la carpeta de espejos, y rechaza a un constructor aparte mientras tanto. La
 tarea programada con su cuenta propia (decisión 11) queda para correrlo en otra máquina. SC-2026-011 (las credenciales
-de GitLab en el panel) y SC-2026-012 (los grafos de Murano V2) siguen.
+de GitLab en el panel) y SC-2026-012 (los grafos de Murano V2) siguen. SC-2026-011 **cambia la consecuencia de la
+credencial**: ya no vive solo en la cuenta del constructor, sino sellada con `clave.key` en la carpeta de configuración,
+una por grupo de GitLab, cargada y rotada desde el panel, fuera del respaldo y sin volver a mostrarse (aceptado por el
+administrador el 2026-11-26: son tokens de solo lectura y el panel solo escucha en esa máquina).
 
 ## Consecuencias
 - Los grafos se mantienen solos desde GitLab y se ven en el panel; nadie corre graphify a mano para que el equipo

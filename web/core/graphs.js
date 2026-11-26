@@ -174,7 +174,92 @@ export function graphTiles(overview, builder, now = Date.now()) {
       tone: 'danger',
     });
   }
+  if (builder?.credenciales?.rechazadas) {
+    tiles.push({
+      key: 'credenciales_rechazadas',
+      label: 'Credenciales de GitLab rechazadas',
+      value: String(builder.credenciales.rechazadas),
+      detail: 'reemplace su token en Grafos',
+      to: '/grafos',
+      tone: 'danger',
+    });
+  }
+  if (builder?.credenciales?.por_vencer) {
+    tiles.push({
+      key: 'credenciales_por_vencer',
+      label: 'Credenciales de GitLab por vencer',
+      value: String(builder.credenciales.por_vencer),
+      detail: 'vencen en 14 días o menos',
+      to: '/grafos',
+      tone: 'warn',
+    });
+  }
   return tiles;
+}
+
+/** What GitLab did with a credential of the panel in the last cycle that used it (SC-2026-011). */
+export const CREDENTIAL_STATES = /** @type {const} */ ({
+  rechazada: { label: 'Rechazada', tone: 'danger' },
+  sin_respuesta: { label: 'Sin respuesta', tone: 'warn' },
+  aceptada: { label: 'Aceptada', tone: 'ok' },
+});
+
+/** @param {string | undefined} state @returns {{ label: string, tone: Tone }} */
+export function credentialState(state) {
+  if (state === undefined) return { label: 'Sin usar todavía', tone: 'neutral' };
+  return Object.hasOwn(CREDENTIAL_STATES, state) ? CREDENTIAL_STATES[/** @type {keyof typeof CREDENTIAL_STATES} */ (state)] : { label: state, tone: 'neutral' };
+}
+
+/**
+ * A credential as its form holds it.
+ * @typedef {{ alcance: string, usuario: string, token: string, nota: string, vence_en: string }} CredentialValues
+ * @typedef {Partial<Record<keyof CredentialValues, string>>} CredentialErrors
+ */
+
+/** @type {CredentialValues} */
+export const EMPTY_CREDENTIAL = { alcance: '', usuario: 'oauth2', token: '', nota: '', vence_en: '' };
+
+const SCOPE = /^https:\/\/[^\s/?#@]+\/(?:[^\s/?#]+\/?)*$/i;
+
+/**
+ * The same checks the server makes, before sending: the scope (only for a new credential) is the https address of a
+ * GitLab group, the token goes without spaces, the user without spaces nor a colon, the expiry is a date.
+ * @param {CredentialValues} values
+ * @param {{ replacing?: boolean }} [options]
+ * @returns {CredentialErrors}
+ */
+export function validateCredential(values, { replacing = false } = {}) {
+  /** @type {CredentialErrors} */
+  const errors = {};
+  if (!replacing && !SCOPE.test(values.alcance.trim()))
+    errors.alcance = 'La dirección de un grupo de GitLab, como https://gitlab.viamatica.com/murano1/muranov3-ia/';
+  if (!/^[^\s]{1,500}$/.test(values.token.trim())) errors.token = 'Pegue el token, sin espacios (hasta 500 caracteres).';
+  if (values.usuario.trim() && !/^[^\s:]{1,100}$/.test(values.usuario.trim()))
+    errors.usuario = 'Sin espacios ni dos puntos; con un token de acceso sirve oauth2.';
+  if (values.vence_en && !/^\d{4}-\d{2}-\d{2}$/.test(values.vence_en)) errors.vence_en = 'Una fecha (AAAA-MM-DD).';
+  if (values.nota.trim().length > 200) errors.nota = 'Hasta 200 caracteres.';
+  return errors;
+}
+
+/** What the panel sends to load a credential. @param {CredentialValues} values */
+export function toCredentialBody(values) {
+  return {
+    alcance: values.alcance.trim(),
+    token: values.token.trim(),
+    ...(values.usuario.trim() ? { usuario: values.usuario.trim() } : {}),
+    ...(values.nota.trim() ? { nota: values.nota.trim() } : {}),
+    ...(values.vence_en ? { vence_en: values.vence_en } : {}),
+  };
+}
+
+/** What the panel sends to replace a credential's token: the rest as the form left it, empty ones cleared. @param {CredentialValues} values */
+export function toCredentialChange(values) {
+  return {
+    token: values.token.trim(),
+    usuario: values.usuario.trim() || 'oauth2',
+    nota: values.nota.trim() || null,
+    vence_en: values.vence_en || null,
+  };
 }
 
 // ---------------------------------------------------------------- a project's repositories

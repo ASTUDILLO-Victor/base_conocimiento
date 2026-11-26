@@ -4,7 +4,8 @@ import path from 'node:path';
 
 /**
  * The key of this server (`clave.key`, 32 random bytes in the configuration folder, 0o600): it encrypts
- * the second-factor secrets and signs the backup codes kept in the accounts database (ADR-023). It never
+ * the second-factor secrets and signs the backup codes kept in the accounts database (ADR-023), and seals the
+ * GitLab credentials of the graph builder (SC-2026-011). It never
  * goes to the database, so a dump of the database is not enough to make codes. It travels in the backup,
  * which is why the backup is encrypted.
  */
@@ -63,7 +64,7 @@ export class SecretBox {
       decipher.setAuthTag(sealed.tag);
       return Buffer.concat([decipher.update(sealed.ciphertext), decipher.final()]);
     } catch {
-      throw new SecretBoxError('el secreto del segundo factor no se puede descifrar con la clave de este servidor (clave.key distinta o dato alterado)');
+      throw new SecretBoxError('el secreto no se puede descifrar con la clave de este servidor (clave.key distinta, dato alterado o guardado para otro uso)');
     }
   }
 

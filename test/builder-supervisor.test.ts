@@ -33,6 +33,8 @@ const ENV = [
   'GRAPHIFY_FALSO_PID',
   'GRAPHIFY_FALSO_ESPERA_MS',
   'KB_DB_PASSWORD',
+  'KB_GIT',
+  'GIT_ESPIA_LOG',
 ];
 const saved = Object.fromEntries(ENV.map((name) => [name, process.env[name]]));
 
@@ -129,8 +131,13 @@ test('«Encender» arranca el constructor como hijo del servidor: sube por el ca
   timeout: 120_000,
 }, async () => {
   const seen = path.join(dir, 'entorno.json');
+  const spy = path.join(dir, 'git-espia.log');
   process.env['KB_DB_PASSWORD'] = 'secreto-de-la-base';
   process.env['GRAPHIFY_FALSO_ENTORNO'] = seen;
+  // The git of the builder notes the token it gets (SC-2026-011): the panel's, through the channel.
+  process.env['KB_GIT'] = fileURLToPath(new URL('./fixtures/git-espia.mjs', import.meta.url));
+  process.env['GIT_ESPIA_LOG'] = spy;
+  const credential = await fx.service.addGitlabCredential(ADMIN, { alcance: R, token: 'tok-del-panel-9999' });
   await fx.service.configureGraphBuilder(ADMIN, { espejos: path.join(dir, 'espejos'), graphify: FAKE_GRAPHIFY });
 
   const started = await fx.service.builderProcessAction(ADMIN, 'encender');
@@ -158,9 +165,25 @@ test('«Encender» arranca el constructor como hijo del servidor: sube por el ca
     view.registro.some((line) => line.includes('gestionado por el servidor')),
     'el panel ve sus líneas',
   );
+  const remote = (await readFile(spy, 'utf8')).split('\n').filter((line) => line.includes('ls-remote'));
+  assert.ok(remote.length && remote.every((line) => line.startsWith('tok-del-panel-9999\t')), 'cada git que va a GitLab lleva la credencial del panel');
+
+  // Replaced in the panel: the builder that runs gets the new one at once.
+  const sent = () => supervisorLines().filter((line) => line.includes('credenciales de GitLab del panel')).length;
+  const supervisorLines = () => view.registro;
+  const before = sent();
+  await fx.service.replaceGitlabCredential(ADMIN, credential.id, { token: 'tok-nuevo-8888' });
+  await until(
+    async () => (await fx.service.builderProcess(ADMIN)).registro.filter((line) => line.includes('credenciales de GitLab del panel')).length > before,
+    30_000,
+    'el constructor recibe la credencial nueva',
+  );
+
   const log = await readFile(path.join(fx.config.configDir, 'grafos', 'constructor.log'), 'utf8');
   assert.match(log, /gestionado por el servidor/);
-  assert.doesNotMatch(log, /secreto-de-la-base/);
+  assert.doesNotMatch(log, /secreto-de-la-base|tok-del-panel|tok-nuevo/);
+  assert.doesNotMatch((await fx.service.builderProcess(ADMIN)).registro.join('\n'), /tok-del-panel|tok-nuevo/);
+  delete process.env['KB_GIT'];
 
   const apart = { ...actor('otro-constructor', 'contribuidor'), service: true };
   await assert.rejects(fx.service.graphPlan(apart), code('BUILDER_MANAGED'), 'un constructor aparte no recibe plan');

@@ -6,6 +6,7 @@ import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { BuilderJobs } from '../components/organisms/BuilderJobs.js';
 import { BuilderProcess } from '../components/organisms/BuilderProcess.js';
 import { BuilderStatus } from '../components/organisms/BuilderStatus.js';
+import { GitlabCredentials } from '../components/organisms/GitlabCredentials.js';
 import { GraphsOverview } from '../components/organisms/GraphsOverview.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { REFRESH_MS, shouldRefresh, shouldRefreshProcess } from '../core/graphs.js';
@@ -14,6 +15,7 @@ import { hasRole } from '../core/roles.js';
 import { useApi } from '../hooks/useApi.js';
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js';
 import { useBuilderProcessActions } from '../hooks/useBuilderProcessActions.js';
+import { useCredentialActions } from '../hooks/useCredentialActions.js';
 import { useGraphActions } from '../hooks/useGraphActions.js';
 import { useSession } from '../hooks/useSession.js';
 
@@ -21,6 +23,7 @@ import { useSession } from '../hooks/useSession.js';
  * @typedef {import('../core/types.js').GraphsOverview} GraphsData
  * @typedef {import('../core/types.js').BuilderOverview} BuilderData
  * @typedef {import('../core/types.js').BuilderProcess} ProcessData
+ * @typedef {import('../core/types.js').CredentialsView} CredentialsData
  */
 
 /**
@@ -38,14 +41,18 @@ export function GraphsPage() {
   const builder = useApi('/graphs/builder');
   /** @type {import('../hooks/useApi.js').ApiState<ProcessData>} */
   const builderProcess = useApi('/graphs/builder/process');
+  /** @type {import('../hooks/useApi.js').ApiState<CredentialsData>} */
+  const credentials = useApi(admin ? '/graphs/credentials' : null);
   const reload = useCallback(() => {
     graphs.reload();
     builder.reload();
     builderProcess.reload();
-  }, [graphs.reload, builder.reload, builderProcess.reload]);
+    credentials.reload();
+  }, [graphs.reload, builder.reload, builderProcess.reload, credentials.reload]);
   useAutoRefresh(shouldRefresh(graphs.data, builder.data) || shouldRefreshProcess(builderProcess.data), reload, REFRESH_MS);
   const actions = useGraphActions(reload);
   const processActions = useBuilderProcessActions(reload);
+  const credentialActions = useCredentialActions(reload);
   const now = Date.now();
 
   return html`<${PageTemplate}
@@ -101,7 +108,29 @@ export function GraphsPage() {
             : null
       }
     </section>
+    ${
+      admin
+        ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="grafos-credenciales">
+            <${Heading} level=${2} id="grafos-credenciales">Credenciales de GitLab<//>
+            ${credentials.error ? html`<${ErrorBanner} ...${credentials.error} onRetry=${credentials.reload} />` : null}
+            ${
+              credentials.data
+                ? html`<${GitlabCredentials}
+                    view=${credentials.data}
+                    busy=${credentialActions.busy}
+                    onAdd=${credentialActions.add}
+                    onReplace=${credentialActions.replace}
+                    onRemove=${credentialActions.askRemove}
+                  />`
+                : credentials.loading
+                  ? html`<${Spinner} label="Cargando las credenciales" />`
+                  : null
+            }
+          </section>`
+        : null
+    }
     ${admin ? actions.dialog : null}
     ${admin ? processActions.dialog : null}
+    ${admin ? credentialActions.dialog : null}
   <//>`;
 }

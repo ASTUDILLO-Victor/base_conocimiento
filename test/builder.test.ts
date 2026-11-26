@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { UserStore } from '../src/access/users.ts';
 import { GraphBuilder } from '../src/builder/builder.ts';
+import { setCredentials } from '../src/builder/git.ts';
 import { redact } from '../src/builder/run.ts';
 import { BuilderServer } from '../src/builder/server.ts';
 import { acquireLock } from '../src/builder/state.ts';
@@ -309,4 +310,44 @@ test('un solo constructor por carpeta de espejos: el segundo se niega mientras e
   await release();
   const again = await acquireLock(mirrors);
   await again();
+});
+
+test('con credenciales del panel, cada repositorio entra con la de su grupo; uno sin credencial falla con su motivo y los demás siguen; ningún token llega al registro ni al estado (SC-2026-011)', async () => {
+  const spy = path.join(dir, 'git-espia.log');
+  process.env['KB_GIT'] = fileURLToPath(new URL('./fixtures/git-espia.mjs', import.meta.url));
+  process.env['GIT_ESPIA_LOG'] = spy;
+  const backend = { alcance: `${R}backend/`, usuario: 'oauth2', token: 'tok-backend-1111' };
+  try {
+    setCredentials([backend, { alcance: R, usuario: 'oauth2', token: 'tok-grupo-2222' }]);
+    clock = new Date(clock.getTime() + 60 * 60_000);
+    const first = (await builder.tick())!;
+    assert.ok(
+      first.every((job) => job.resultado !== 'error'),
+      JSON.stringify(first),
+    );
+    // Only the calls that reach GitLab carry a credential: ls-remote and fetch.
+    const remote = (await readFile(spy, 'utf8')).split('\n').filter((line) => line.includes('ls-remote') || line.includes(' fetch '));
+    const tokensOf = (fragment: string) => [...new Set(remote.filter((line) => line.includes(fragment)).map((line) => line.split('\t')[0]))];
+    assert.deepEqual(tokensOf('gateway'), ['tok-backend-1111'], 'el alcance más largo');
+    assert.deepEqual(tokensOf('archivo'), ['tok-backend-1111']);
+    assert.deepEqual(tokensOf('environments'), ['tok-grupo-2222'], 'el del grupo');
+
+    setCredentials([backend]);
+    clock = new Date(clock.getTime() + 60 * 60_000);
+    const second = (await builder.tick())!;
+    const environments = second.find((job) => job.repo === 'environments')!;
+    assert.equal(environments.resultado, 'error');
+    assert.match(environments.error ?? '', /Sin credencial de GitLab para .*environments\.git/);
+    assert.ok(
+      second.filter((job) => job.repo !== 'environments').every((job) => job.resultado !== 'error'),
+      'los demás siguen',
+    );
+    const status = await state();
+    assert.equal(status.credenciales[`${R}backend/`].estado, 'aceptada');
+    assert.doesNotMatch(JSON.stringify(status) + logs.join('\n'), /tok-backend|tok-grupo/);
+  } finally {
+    setCredentials([]);
+    delete process.env['KB_GIT'];
+    delete process.env['GIT_ESPIA_LOG'];
+  }
 });

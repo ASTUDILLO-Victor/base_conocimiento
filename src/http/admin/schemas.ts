@@ -192,6 +192,23 @@ export const graphProjectBody = projectGraphConfig;
 /** The values of the graph builder to change; the rest stay. Turning it on and off has its own route (SC-2026-010). */
 export const graphBuilderBody = builderConfig.omit({ encendido: true }).partial();
 
+/** A GitLab credential of the builder (SC-2026-011); the service checks the scope, the user and the token. */
+export const credentialBody = z.strictObject({
+  alcance: z.string().min(1).max(300),
+  usuario: z.string().max(100).optional(),
+  token: z.string().min(1).max(500),
+  nota: z.string().max(200).optional(),
+  vence_en: z.string().max(10).optional(),
+});
+
+/** What changes of a credential: empty or null clears the note, null clears the expiry. */
+export const credentialChangeBody = z.strictObject({
+  usuario: z.string().max(100).optional(),
+  token: z.string().min(1).max(500).optional(),
+  nota: z.string().max(200).nullable().optional(),
+  vence_en: z.string().max(10).nullable().optional(),
+});
+
 /** «Encender», «Detener» or «Reiniciar» the builder the server runs (SC-2026-010). */
 export const builderProcessBody = z.strictObject({ accion: z.enum(['encender', 'detener', 'reiniciar']) });
 

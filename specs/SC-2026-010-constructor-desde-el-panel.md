@@ -160,3 +160,6 @@ que alguien la abra otra vez. El administrador pidió manejarlo todo desde la in
   en el servidor real): reiniciarlo con este código, cerrar la ventana del modo prueba y «Encender».
 - «Para revisar» 4: `herramientas/registrar-servidor-al-iniciar.ps1` (fuera de kb-mcp) registra «KB servidor al
   iniciar sesion», que abre minimizada la ventana de `levantar-servidor.ps1` al iniciar la sesión; lo corre el usuario.
+- Corrección (2026-11-26): las mutaciones de esta spec con el filtro «Encender» **no valían**: ese filtro también
+  corría la prueba de la carpeta tomada, que sin la de «Detener» falla igual. Se repitieron con filtros anclados
+  (`^«Encender» arranca`, en `herramientas/mutaciones-sc011.json`): todas mueren, salvo `stopAll` (equivalente).
