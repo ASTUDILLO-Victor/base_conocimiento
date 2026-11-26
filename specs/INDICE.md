@@ -24,7 +24,7 @@ Origen: `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (las 
 | [SC-2026-009](SC-2026-009-cierre-etapa-6.md) | R9 | en-implementacion (009a: documentación) | 6 | todas | ADR-025, seguridad, documentación, manuales, construir MV3 y V2 en el servidor real (V2 pasa a SC-2026-012) |
 | [SC-2026-010](SC-2026-010-constructor-desde-el-panel.md) | R10 | en-implementacion (falta el criterio 5, manual) | 12 | 004, 006 | El servidor arranca el constructor como proceso hijo y lo enciende, vigila y detiene desde el panel; canal IPC, sin token ni ventana |
 | [SC-2026-011](SC-2026-011-credenciales-gitlab-desde-el-panel.md) | R11 | en-implementacion (falta el criterio 5, manual) | 8 | 010 | Credenciales de GitLab por grupo cargadas en el panel: selladas con `clave.key`, solo escritura, fuera del respaldo |
-| [SC-2026-012](SC-2026-012-grafos-murano-v2.md) | R12 | lista | 6 | 011 | Perfil `php` y grafos centrales de ERP, ASM, BVG, CASAV y FIDU |
+| [SC-2026-012](SC-2026-012-grafos-murano-v2.md) | R12 | en-implementacion (faltan los criterios 4 y 5, manuales) | 6 | 011 | Perfil `php` y grafos centrales de ERP, ASM, BVG, CASAV y FIDU |
 
 Total ≈ 76 h de R1 a R9, más ≈ 26 h de la ampliación del 2026-11-26 (R10 a R12; pedido del usuario: todo desde el
 panel, sin tokens por ventana, y los grafos de Murano V2). Orden sugerido: 001 → 002 + 003 → 004 → 006 → 005 → 007 →

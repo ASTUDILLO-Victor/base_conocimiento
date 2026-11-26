@@ -270,6 +270,7 @@ export const PROFILE_LABELS = /** @type {const} */ ({
   'node-ts-vendor': 'Node y TypeScript, con vendor propio',
   angular: 'Angular',
   gateway: 'Gateway',
+  php: 'PHP con Zend Framework 1 (Murano V2 y V1)',
   personalizado: 'Personalizado: solo las exclusiones extra',
 });
 

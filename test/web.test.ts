@@ -2503,7 +2503,7 @@ test('lo que envía el panel para configurar los grafos y los contratos de un pr
   const rows = graphs.repoValues((await read()).proyectos['ERP']!.repos);
   assert.deepEqual(
     rows.map((one) => [one.repositorio, one.configurado, one.activo, one.rama, one.perfil]),
-    [[erp, false, false, '', 'personalizado']],
+    [[erp, false, false, '', 'php']],
     'sin configurar: inactivo, con el perfil sugerido (ERP es PHP)',
   );
   assert.deepEqual(graphs.toProjectGraphs(rows, undefined), { repos: {} }, 'uno que quedó como vino sigue sin configurar');
@@ -2511,7 +2511,7 @@ test('lo que envía el panel para configurar los grafos y los contratos de un pr
   const edited = [{ ...rows[0]!, activo: true, rama: ' master ', excluir: 'vendor/\n\n  tmp/ ' }];
   assert.deepEqual(graphs.validateRepos(edited), {});
   const body = graphs.toProjectGraphs(edited, undefined);
-  assert.deepEqual(body, { repos: { [erp]: { activo: true, rama: 'master', perfil: 'personalizado', excluir: ['vendor/', 'tmp/'] } } });
+  assert.deepEqual(body, { repos: { [erp]: { activo: true, rama: 'master', perfil: 'php', excluir: ['vendor/', 'tmp/'] } } });
   assert.equal((await callApi('PUT', '/graphs/config/proyectos/ERP', body)).status, 200);
   const saved = graphs.repoValues((await read()).proyectos['ERP']!.repos)[0]!;
   assert.deepEqual([saved.configurado, saved.activo, saved.rama, saved.excluir], [true, true, 'master', 'vendor/\ntmp/']);

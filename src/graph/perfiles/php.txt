@@ -1,0 +1,45 @@
+# Perfil php: Murano V2 y V1, PHP con Zend Framework 1 en murano/ y murano_ws/ (SC-2026-012).
+# Un patrón con / en el medio queda anclado a la raíz: por eso los de adentro de murano/ y murano_ws/ empiezan
+# con **/, que vale a cualquier profundidad. Sale de los .graphifyignore de las copias locales de ERP, BVG y CASAV.
+
+# Lo que no es código, en la raíz del repositorio
+/.claude/
+/.engram/
+/.obsidian/
+/.playwright-mcp/
+/.vscode/
+/bugs/
+/decisions/
+/docs/
+/engram/
+/img/
+/specs/
+graphify-out/
+
+# El framework y las librerías de terceros incluidas en library/ (el código propio, como library/Viamatica, queda)
+**/library/Zend/
+**/library/PHPExcel/
+**/library/dompdf-master/
+**/library/printer/
+**/library/PHPMailer/
+**/library/SFTP/phpseclib/
+**/Viamatica/Filter/HTMLPurifier/
+**/Viamatica/Filter/HTMLPurifier.*.php
+
+# Composer y Node
+vendor/
+node_modules/
+
+# public/: solo el JavaScript propio, public/js/jsMurano
+**/public/*
+!**/public/js/
+**/public/js/*
+!**/public/js/jsMurano/
+
+# Cachés, registros y temporales
+**/data/cache/
+**/data/logs/
+**/tmp/
+
+# Minificados, en cualquier lugar
+*.min.js

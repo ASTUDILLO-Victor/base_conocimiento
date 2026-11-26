@@ -463,9 +463,7 @@ test('la configuración de los grafos: el revisor la lee y recibe 403 al escribi
   const erp = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
   const read = await call('GET', '/api/admin/graphs/config', { token });
   assert.equal(read.status, 200, JSON.stringify(read.body));
-  assert.deepEqual(read.body.data.proyectos.ERP.repos, [
-    { repositorio: erp, configurado: false, activo: false, rama_efectiva: null, perfil_sugerido: 'personalizado' },
-  ]);
+  assert.deepEqual(read.body.data.proyectos.ERP.repos, [{ repositorio: erp, configurado: false, activo: false, rama_efectiva: null, perfil_sugerido: 'php' }]);
 
   const body = { repos: { [erp]: { activo: true, perfil: 'personalizado', excluir: ['vendor/'] } } };
   assert.equal((await call('PUT', '/api/admin/graphs/config/proyectos/ERP', { token, json: body })).status, 403);
@@ -478,7 +476,7 @@ test('la configuración de los grafos: el revisor la lee y recibe 403 al escribi
   assert.deepEqual([builder.status, builder.body.data.paralelo, builder.body.data.intervaloMinutos], [200, 2, 5]);
   assert.equal((await call('GET', '/api/admin/graphs/config', { token })).body.data.proyectos.ERP.repos[0].configurado, true);
 
-  const invalid = await call('PUT', '/api/admin/graphs/config/proyectos/ERP', { json: { repos: { [erp]: { activo: 'sí', perfil: 'php' } } } });
+  const invalid = await call('PUT', '/api/admin/graphs/config/proyectos/ERP', { json: { repos: { [erp]: { activo: 'sí', perfil: 'cobol' } } } });
   assert.deepEqual([invalid.status, invalid.body.error.code], [400, 'INVALID_ARGUMENT']);
   assert.deepEqual(
     invalid.body.error.details.problemas.map((problem: { campo: string }) => problem.campo),

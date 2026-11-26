@@ -2,7 +2,7 @@
 id: SC-2026-012-grafos-murano-v2
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-26
@@ -15,7 +15,7 @@ repos: [kb-mcp]
 modulos:
   - kb-mcp/src/graph/perfiles/php.txt       # nuevo
   - kb-mcp/src/graph/config.ts              # PROFILES suma php; suggestProfile lo propone
-  - kb-mcp/web/components/organisms/GraphRepoForm.js  # la opción nueva del perfil
+  - kb-mcp/web/core/graphs.js               # PROFILE_LABELS: la opción nueva del formulario
 cumplimiento:
   datos_personales: false
   datos_pago: false
@@ -106,3 +106,19 @@ mano entre agosto y octubre. No hay un perfil de exclusiones para PHP con Zend F
 ## Trazas
 - SC-2026-009: el perfil `php` con CASAV y «construir V2 en el servidor real» pasan a esta spec.
 - G1 (compactación), G4c (prueba de carga), SC-2026-011 (credencial por grupo).
+- Implementación (2026-11-26, en el worktree `kb-mcp-sc012`): `src/graph/perfiles/php.txt` (raíz anclada con `/` para
+  lo que no es código; `**/library/<tercero>/` para Zend, PHPExcel, dompdf, printer, PHPMailer y phpseclib;
+  `**/Viamatica/Filter/HTMLPurifier*`; `vendor/` y `node_modules/` a cualquier profundidad; `**/public/*` con las
+  negaciones que dejan solo `public/js/jsMurano`; cachés, registros, temporales y `*.min.js`), `PROFILES` y
+  `suggestProfile` en `src/graph/config.ts` (un proyecto PHP que no es también Node ni Angular toma `php`; antes,
+  `personalizado`), la etiqueta del panel y el tipo `GraphProfile`, y el README. Pruebas: `test/graph-profiles.test.ts`
+  nueva (15 rutas que quedan afuera y 6 que quedan adentro, preguntadas a `git check-ignore` con el perfil tal como lo
+  escribe el constructor); `graph-config`, `admin-api` y `web` esperan `php` como sugerido para ERP, y usaban `php` como
+  ejemplo de perfil inventado: ahora es `cobol`. Precisión: `vendor/` y `node_modules/` van sin `**/`, porque un patrón
+  sin barra en el medio ya vale a cualquier profundidad (y la prueba de los perfiles exige la línea `node_modules/`).
+  Otra precisión: `GraphRepoForm.js` no se tocó, porque sus opciones salen de `PROFILE_LABELS` (`web/core/graphs.js`).
+- Criterios 1–3 (2026-11-26): `graph-config` 9/9 y `graph-profiles` en verde; la batería entera (`npm run check`, con
+  concurrencia 4) dio 543/543. Mutaciones 11/11 (`herramientas/mutaciones-sc012.json`). La primera corrida dio 10/11:
+  sobrevivía quitar `php` de `PROFILES`, porque ninguna prueba guardaba una configuración con ese perfil. Ahora la del
+  esquema estricto lo hace. Faltan los **criterios 4 y 5** (manuales, en el servidor real: activar los cinco con la rama
+  `development`, el perfil `php` y las credenciales de cada grupo; medir y anotar aquí tiempos, tamaños y nodos).

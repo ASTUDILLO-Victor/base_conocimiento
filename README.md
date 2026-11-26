@@ -505,7 +505,8 @@ constructor no grafica:
 
 **Qué se grafica** (SC-2026-002): `<configuración>\grafos\config.json` dice, por proyecto, qué
 repositorios de la ficha grafica el constructor, en qué rama (por omisión, la `rama_principal` del módulo o
-del proyecto), con qué perfil de exclusiones (`node-ts`, `node-ts-vendor`, `angular`, `gateway`, o
+del proyecto), con qué perfil de exclusiones (`node-ts`, `node-ts-vendor`, `angular`, `gateway`, `php` para PHP con
+Zend Framework 1 en `murano/` y `murano_ws/` —deja solo el código propio, `public/js/jsMurano` incluido—, o
 `personalizado`, que usa solo las exclusiones propias de `excluir`) y cada cuánto mira GitLab
 (`constructor`). Un repositorio de la ficha sin configurar queda inactivo hasta que el administrador lo
 active, con el perfil que sugiere su nombre. La lee un revisor o más y la escribe el administrador, por la

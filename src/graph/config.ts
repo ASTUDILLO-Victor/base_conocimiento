@@ -14,8 +14,11 @@ import { JsonFile } from './json-file.ts';
 export const GRAPH_CONFIG_FILE = 'config.json';
 export const GRAPH_CONFIG_VERSION = 1;
 
-/** The profiles of exclusions graphify runs with; `personalizado` uses only the repository's own `excluir`. */
-export const PROFILES = ['node-ts', 'node-ts-vendor', 'angular', 'gateway', 'personalizado'] as const;
+/**
+ * The profiles of exclusions graphify runs with: Node and TypeScript, Angular, the gateway, PHP with Zend Framework 1
+ * (Murano V2 and V1, SC-2026-012); `personalizado` uses only the repository's own `excluir`.
+ */
+export const PROFILES = ['node-ts', 'node-ts-vendor', 'angular', 'gateway', 'php', 'personalizado'] as const;
 export type Profile = (typeof PROFILES)[number];
 
 /** One line of a `.graphifyignore`: no line break nor control character. */
@@ -140,13 +143,14 @@ export async function profileLines(profile: Profile): Promise<string[]> {
 
 /**
  * The profile a repository most likely needs, by its name, as `cablear-repos.mjs` chose it in AmbienteErpIA:
- * the server does not see the code until the builder mirrors it. The gateway, the Angular front, `archivo`
- * with a vendor of its own, `environments` (settings, not code) and Node/TypeScript for the rest; in a
- * project written in PHP no predefined profile fits yet (SC-2026-009).
+ * the server does not see the code until the builder mirrors it. A project written in PHP (and not also in
+ * Node or Angular) takes `php` (SC-2026-012); else the gateway, the Angular front, `archivo` with a vendor of its
+ * own, `environments` (settings, not code) and Node/TypeScript for the rest.
  */
 export function suggestProfile(name: string, technologies: readonly string[]): Profile {
   const php = technologies.some((tech) => /\bphp\b/i.test(tech)) && !technologies.some((tech) => /node|typescript|angular/i.test(tech));
-  if (php || name === 'environments') return 'personalizado';
+  if (php) return 'php';
+  if (name === 'environments') return 'personalizado';
   if (name === 'gateway') return 'gateway';
   if (name === 'front' || name === 'frontend') return 'angular';
   if (name === 'archivo') return 'node-ts-vendor';

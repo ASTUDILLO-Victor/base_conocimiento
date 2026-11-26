@@ -71,7 +71,7 @@ after(async () => {
   await fx.cleanup();
 });
 
-test('el esquema es estricto: rechaza claves desconocidas, perfiles inventados, exclusiones con saltos de línea y un repositorio sin URL', () => {
+test('el esquema es estricto: acepta php y rechaza claves desconocidas, perfiles inventados, exclusiones con saltos de línea y un repositorio sin URL', () => {
   const valid = { version: 1, proyectos: { MV3: { repos: { [GATEWAY]: { activo: true, perfil: 'gateway' } } } } };
   const parsed = parseGraphConfig(valid, 'config.json');
   assert.deepEqual(parsed.constructor, DEFAULT_BUILDER, 'los valores del constructor que faltan toman los de omisión');
@@ -79,11 +79,13 @@ test('el esquema es estricto: rechaza claves desconocidas, perfiles inventados, 
     version: 1,
     proyectos: { MV3: { repos: { [GATEWAY]: { activo: true, perfil: 'gateway', ...extra } } } },
   });
+  const php = parseGraphConfig(repo({ perfil: 'php' }), 'config.json');
+  assert.equal(php.proyectos['MV3']?.repos[GATEWAY]?.perfil, 'php', 'php es un perfil válido (SC-2026-012)');
   for (const [raw, where] of [
     [{ ...valid, extra: 1 }, /extra/],
     [{ ...valid, constructor: { intervaloMinutos: 5, siempre: true } }, /siempre/],
     [repo({ separar: ['src/'] }), /separar/],
-    [repo({ perfil: 'php' }), /perfil/],
+    [repo({ perfil: 'cobol' }), /perfil/],
     [repo({ excluir: ['src/\nlegacy/'] }), /saltos de línea/],
     [repo({ excluir: [''] }), /excluir/],
     [{ version: 1, proyectos: { MV3: { repos: { gateway: { activo: true, perfil: 'gateway' } } } } }, /URL del repositorio/],
@@ -133,7 +135,7 @@ test('los perfiles predefinidos traen sus líneas sin comentarios; personalizado
     ['gateway', 'front', 'frontend', 'archivo', 'environments', 'financiero'].map((name) => suggestProfile(name, node)),
     ['gateway', 'angular', 'angular', 'node-ts-vendor', 'personalizado', 'node-ts'],
   );
-  assert.equal(suggestProfile('muranov2_erp', ['PHP 5.5', 'Zend Framework 1']), 'personalizado', 'para PHP no hay perfil todavía');
+  assert.equal(suggestProfile('muranov2_erp', ['PHP 5.5', 'Zend Framework 1']), 'php', 'un proyecto PHP toma el perfil php (SC-2026-012)');
   assert.equal(suggestProfile('front', ['PHP 5.5', 'Angular']), 'angular', 'PHP junto a Angular no es un proyecto PHP');
 });
 
@@ -149,9 +151,7 @@ test('un repositorio de la ficha sin configurar queda inactivo, con el perfil su
     { repositorio: ARCHIVO, configurado: false, activo: false, rama_efectiva: 'development', perfil_sugerido: 'node-ts-vendor' },
     { repositorio: FRONT, configurado: false, activo: false, rama_efectiva: 'development', perfil_sugerido: 'angular' },
   ]);
-  assert.deepEqual(view.proyectos.ERP.repos, [
-    { repositorio: ERP_REPO, configurado: false, activo: false, rama_efectiva: null, perfil_sugerido: 'personalizado' },
-  ]);
+  assert.deepEqual(view.proyectos.ERP.repos, [{ repositorio: ERP_REPO, configurado: false, activo: false, rama_efectiva: null, perfil_sugerido: 'php' }]);
   assert.deepEqual(Object.keys((await fx.service.graphConfig(reviewerOfErp)).proyectos), ['ERP'], 'cada uno ve los proyectos a los que tiene acceso');
 });
 
