@@ -1,7 +1,7 @@
 # Índice de specs — kb-mcp
 
-> Actualizado: 2026-11-26 (SC-2026-001 a 004 y 006 verificadas; 005 lista; 007 a 009 en implementación; 010 a 012,
-> la ampliación del 2026-11-26, firmadas: `lista`). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
+> Actualizado: 2026-11-27 (SC-2026-001 a 004, 006 y 011 verificadas; 005, 013 y 014 listas; 007 a 010 y 012 en
+> implementación). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
 > adaptado a kb-mcp (ver «Formato» abajo). Un agente redacta; una persona revisa, corrige y firma pasando la
 > spec de `borrador` a `lista`. Tras `cerrada` no se edita: git es el historial.
 
@@ -22,13 +22,16 @@ Origen: `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (las 
 | [SC-2026-007](SC-2026-007-instalacion-del-constructor.md) | R7 | en-implementacion (falta la instalación real) | 4 | 004 | Instalación del constructor en el servidor como servicio, requisitos y guía |
 | [SC-2026-008](SC-2026-008-integracion-kit-y-mv3.md) | R8 | en-implementacion (008a hecha; 008b la hace el programa hipocampo) | 8 | 001 (coordinar con `hipocampo` SC-2026-003a–c) | Kit `kb` y mv3-kit consultan `kb-grafos`; graphify local pasa a opcional |
 | [SC-2026-009](SC-2026-009-cierre-etapa-6.md) | R9 | en-implementacion (009a: documentación) | 6 | todas | ADR-025, seguridad, documentación, manuales, construir MV3 y V2 en el servidor real (V2 pasa a SC-2026-012) |
-| [SC-2026-010](SC-2026-010-constructor-desde-el-panel.md) | R10 | en-implementacion (falta el criterio 5, manual) | 12 | 004, 006 | El servidor arranca el constructor como proceso hijo y lo enciende, vigila y detiene desde el panel; canal IPC, sin token ni ventana |
-| [SC-2026-011](SC-2026-011-credenciales-gitlab-desde-el-panel.md) | R11 | en-implementacion (falta el criterio 5, manual) | 8 | 010 | Credenciales de GitLab por grupo cargadas en el panel: selladas con `clave.key`, solo escritura, fuera del respaldo |
-| [SC-2026-012](SC-2026-012-grafos-murano-v2.md) | R12 | en-implementacion (faltan los criterios 4 y 5, manuales) | 6 | 011 | Perfil `php` y grafos centrales de ERP, ASM, BVG, CASAV y FIDU |
+| [SC-2026-010](SC-2026-010-constructor-desde-el-panel.md) | R10 | en-implementacion (criterio 5: apagado y arranque bien; el latido espera al fin del ciclo) | 12 | 004, 006 | El servidor arranca el constructor como proceso hijo y lo enciende, vigila y detiene desde el panel; canal IPC, sin token ni ventana |
+| [SC-2026-011](SC-2026-011-credenciales-gitlab-desde-el-panel.md) | R11 | verificada | 8 | 010 | Credenciales de GitLab por grupo cargadas en el panel: selladas con `clave.key`, solo escritura, fuera del respaldo |
+| [SC-2026-012](SC-2026-012-grafos-murano-v2.md) | R12 | en-implementacion (criterio 4: ASM medido, faltan ERP, BVG, CASAV y FIDU; criterio 5 espera a ERP) | 6 | 011 | Perfil `php` y grafos centrales de ERP, ASM, BVG, CASAV y FIDU |
+| [SC-2026-013](SC-2026-013-constructor-por-repositorio.md) | R13 | lista | 14 | 010, 011 | El constructor trabaja por repositorio: cola continua sin ciclos, latido vivo, «Actualizar el proyecto», revisión por proyecto, carriles liviano/pesado y ventana nocturna |
+| [SC-2026-014](SC-2026-014-asistente-de-grafos.md) | R14 | lista | 20 | 013 | Asistente paso a paso en Proyecto → Grafos: repositorios, ramas de GitLab, perfil detectado y vista previa del `.graphifyignore`, construir, contratos (reglas y a mano) y prueba |
 
 Total ≈ 76 h de R1 a R9, más ≈ 26 h de la ampliación del 2026-11-26 (R10 a R12; pedido del usuario: todo desde el
-panel, sin tokens por ventana, y los grafos de Murano V2). Orden sugerido: 001 → 002 + 003 → 004 → 006 → 005 → 007 →
-008 → 009; la ampliación, 010 → 011 → 012.
+panel, sin tokens por ventana, y los grafos de Murano V2) y ≈ 34 h de la del 2026-11-27 (R13 y R14; pedido del usuario
+con V2 en uso: actualizar por repositorio o proyecto, balance de carga y un asistente para los microservicios). Orden
+sugerido: 001 → 002 + 003 → 004 → 006 → 005 → 007 → 008 → 009; la ampliación, 010 → 011 → 012 → 013 → 014.
 
 ### Rutas y archivos que comparten las specs
 

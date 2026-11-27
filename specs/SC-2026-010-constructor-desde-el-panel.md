@@ -163,3 +163,12 @@ que alguien la abra otra vez. El administrador pidió manejarlo todo desde la in
 - Corrección (2026-11-26): las mutaciones de esta spec con el filtro «Encender» **no valían**: ese filtro también
   corría la prueba de la carpeta tomada, que sin la de «Detener» falla igual. Se repitieron con filtros anclados
   (`^«Encender» arranca`, en `herramientas/mutaciones-sc011.json`): todas mueren, salvo `stopAll` (equivalente).
+- Criterio 5 (2026-11-27, servidor real con `5d6ed3e`): la ventana del modo prueba ya no corre (solo `kb.ts serve` y su
+  hijo `kb.ts constructor`). «Encender» a las 14:26:27 UTC arrancó el constructor gestionado, pero **el primer latido
+  llegó a las 14:37:40, a los 11 min**: el constructor informa su estado al terminar cada ciclo, y ese primer ciclo
+  reconstruyó `front` (649,4 s). Ctrl+C en `kb serve` (16:29:56): a los 10 s no quedaba vivo ningún `node` de kb, `git`
+  de los espejos ni `graphify` (vigía sobre `Win32_Process`). Al levantarlo otra vez (16:30:27) el constructor arrancó
+  solo, con las dos credenciales del panel, y como no había nada que construir **el latido llegó a los 17 s** (16:30:46).
+  Queda abierto: con una construcción en el ciclo, el latido espera a que termine (45 min con ASM de cero), y pasada una
+  hora el panel marca «sin latido» aunque el constructor trabaje. Se propone resolverlo en una spec nueva junto con que
+  un trabajo largo no frene el ciclo de los demás repositorios.

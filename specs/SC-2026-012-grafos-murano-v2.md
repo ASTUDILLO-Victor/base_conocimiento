@@ -122,3 +122,17 @@ mano entre agosto y octubre. No hay un perfil de exclusiones para PHP con Zend F
   sobrevivía quitar `php` de `PROFILES`, porque ninguna prueba guardaba una configuración con ese perfil. Ahora la del
   esquema estricto lo hace. Faltan los **criterios 4 y 5** (manuales, en el servidor real: activar los cinco con la rama
   `development`, el perfil `php` y las credenciales de cada grupo; medir y anotar aquí tiempos, tamaños y nodos).
+- Criterio 4, ASM (2026-11-27, servidor real con `5d6ed3e`, constructor gestionado): credenciales del panel «Murano-IA»
+  (`…/murano1/muranov3-ia/`) y «Muranov2» (`…/murano1/murano-v2/erp/`), las dos **aceptadas** en el primer ciclo que
+  las usó. `muranov2_erp_asm` en `development` (`b3c1f43`), perfil `php`: **construido de cero en 2704,6 s (≈ 45 min)**,
+  `graph.json` de **122,8 MB** (compacto 19,1 MB), **97 775 nodos** y 154 763 aristas. El grafo local
+  (`C:\xampp\htdocs\muranov2_erp_asm`, agosto) tiene 100 146 nodos: **−2,4 %**, dentro del ±30 %. Sin nodos con archivo en
+  `Zend/`, `vendor/`, `node_modules/` ni `public/` fuera de `jsMurano` (el local tenía 2 744 de `public/`). Precisiones:
+  (1) quedan 176 nodos (0,18 %) en archivos con «jquery» en el nombre, todos plugins copiados dentro de `jsMurano`
+  (`jquery.smartCart-2.0.js` en 6 módulos, `jquery.timepicker.js`, `jquery.layout.min-1.2.0.js`, que `*.min.js` no
+  alcanza); la librería jQuery de `public/js` no entra. (2) `Zend_Controller_Action` y `Zend_Db_Table` aparecen como
+  nodos sin archivo: son las clases padre que el código propio nombra, no el framework. Hallazgo de operación: el ciclo
+  espera a que terminen todos sus trabajos, así que durante esos 45 min MV3 no se revisó (de 14:38 a 15:23 UTC no hay
+  líneas de MV3 en `constructor.log`).
+- Criterio 5, referencia sobre ASM (ERP todavía sin grafo): cinco `graph_query` reales por `kb-grafos` (Streamable HTTP,
+  presupuesto 2000, con el grafo ya cargado) tardaron **352 a 613 ms** (783 a 2 779 nodos recorridos).

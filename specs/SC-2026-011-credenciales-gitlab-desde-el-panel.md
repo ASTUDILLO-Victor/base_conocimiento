@@ -2,11 +2,11 @@
 id: SC-2026-011-credenciales-gitlab-desde-el-panel
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-26
-actualizada: 2026-11-26
+actualizada: 2026-11-27
 programa: Etapa 6 replanteada — grafos de código (ampliación del 2026-11-26, todo desde el panel)
 paso: R11
 horas: 8
@@ -155,3 +155,10 @@ y el administrador quiere cargarlos, cambiarlos y quitarlos desde la interfaz.
   lock muerto), así que la prueba ahora pregunta lo mismo que el próximo constructor: `lockOwner` no da dueño. Con ese
   arreglo y la 012, la batería entera dio 543/543 en `kb-mcp-sc012`. Falta el **criterio 5** (manual, en el servidor
   real: cargar «Murano-IA» en el panel).
+- Criterio 5 (2026-11-27, servidor real con `5d6ed3e`): el usuario cargó en el panel «Murano-IA» (alcance
+  `…/murano1/muranov3-ia/`) y «Muranov2» (`…/murano1/murano-v2/erp/`), usuario `oauth2`. El entorno de usuario no tiene
+  variables de GitLab (`KB_GITLAB_*`), y con credenciales del panel git corre con `credential.helper=` vacío antes del
+  ayudante propio, así que el administrador de credenciales de Windows no entra. El primer ciclo había arrancado antes
+  de la carga («credenciales de GitLab del panel: ninguna»); el siguiente las usó y al terminar (15:23 UTC) las dos
+  quedaron **aceptadas**. Con ellas el constructor **renovó MV3**: `ventas` (`bf29039`, 237,6 s) y `front` dos veces
+  (`bc79ff9`, 762,9 s; `72a87c0`, 564,5 s), cada vez con los contratos rearmados (40 aristas). Spec **verificada**.
