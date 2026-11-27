@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { ROLES } from '../../access/roles.ts';
 import { MAX_TOKEN_DAYS } from '../../access/users.ts';
+import { REQUEST_MODES } from '../../graph/builder-state.ts';
 import { builderConfig, contractsConfig, projectGraphConfig } from '../../graph/config.ts';
 import { ENTRY_TYPES } from '../../knowledge/types.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
@@ -212,8 +213,12 @@ export const credentialChangeBody = z.strictObject({
 /** «Encender», «Detener» or «Reiniciar» the builder the server runs (SC-2026-010). */
 export const builderProcessBody = z.strictObject({ accion: z.enum(['encender', 'detener', 'reiniciar']) });
 
-/** «Rebuild now»: one repository of the project, by its URL or its name, or all of them. */
-export const graphRebuildBody = z.strictObject({ project: projectCode, repositorio: z.string().min(1).max(300).optional() });
+/** «Rebuild now» or «update now» (SC-2026-013): one repository of the project, by its URL or its name, or all of them. */
+export const graphRebuildBody = z.strictObject({
+  project: projectCode,
+  repositorio: z.string().min(1).max(300).optional(),
+  modo: z.enum(REQUEST_MODES).optional(),
+});
 
 /** The graph of a repository and branch to remove (SC-2026-006): the repository by its URL or its name, `_contratos` for the overlay. */
 export const graphRemoveQuery = z.object({ project: projectCode, repositorio: z.string().min(1).max(300), rama: z.string().min(1).max(250) });

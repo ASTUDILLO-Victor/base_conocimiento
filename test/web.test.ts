@@ -2395,7 +2395,18 @@ interface GraphsModule {
   toCredentialChange(values: Record<string, string>): Record<string, string | null>;
   GRAPH_STATES: Record<string, { label: string; tone: string }>;
   graphState(state: string): { label: string; tone: string };
-  shouldRefresh(overview?: { grafos: GraphRowLike[] }, builder?: { cola: unknown[] }): boolean;
+  shouldRefresh(overview?: { grafos: GraphRowLike[] }, builder?: { cola: unknown[]; en_curso?: Array<{ fase: string }> }): boolean;
+  durationText(ms: number): string;
+  runningText(work: { desde: string; fase: string; carril?: string; de_cero?: boolean; estimado_ms?: number }, now?: number, lastMs?: number): string;
+  queueReason(reason: string): string;
+  builderFrequency(settings: Record<string, unknown>): string;
+  REVISION_LABELS: Record<string, string>;
+  revisionValues(revision?: { modo: string; minutos?: number }): { modo: string; minutos: string };
+  validateRevision(values: { modo: string; minutos: string }): string | undefined;
+  toRevision(values: { modo: string; minutos: string }): { modo: string; minutos?: number };
+  builderValues(settings: Record<string, unknown>): Record<string, string>;
+  validateBuilder(values: Record<string, string>): Record<string, string>;
+  toBuilderBody(values: Record<string, string>): Record<string, unknown>;
   ago(iso: string | undefined, now?: number): string;
   formatBytes(bytes: number | undefined): string;
   gitlabState(gitlab: { estado: string; en: string } | undefined, now?: number): { label: string; tone: string; detail: string };
@@ -2403,7 +2414,7 @@ interface GraphsModule {
   graphTiles(overview: unknown, builder: unknown, now?: number): Array<{ key: string; value: string; detail: string; to: string; tone: string }>;
   repoValues(repos: unknown[]): RepoValues[];
   validateRepos(rows: RepoValues[]): Record<number, Record<string, string>>;
-  toProjectGraphs(rows: RepoValues[], contracts?: unknown): { repos: Record<string, unknown>; contratos?: unknown };
+  toProjectGraphs(rows: RepoValues[], contracts?: unknown, revision?: unknown): { repos: Record<string, unknown>; contratos?: unknown; revision?: unknown };
   toProjectContracts(repos: unknown[], contracts: unknown): { repos: Record<string, unknown>; contratos: unknown };
   ruleValues(rules: object): Record<string, string>;
   validateRules(values: Record<string, string>): Record<string, string>;
@@ -2578,7 +2589,7 @@ test('lo que envía el panel para configurar los grafos y los contratos de un pr
   await callApi('PUT', '/graphs/config/proyectos/ERP', { repos: {} });
 });
 
-test('en Grafos el revisor solo lee: sin las acciones no hay columna de acciones, y con ellas, reconstruir va solo en un repositorio activo y borrar solo donde hay grafo', async () => {
+test('en Grafos el revisor solo lee: sin las acciones no hay columna de acciones, y con ellas, actualizar y reconstruir van solo en un repositorio activo y borrar solo donde hay grafo', async () => {
   type Column = { key: string; render(row: unknown): unknown };
   type Node = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
   const { GraphsOverview } = await webModule<{ GraphsOverview(props: Record<string, unknown>): { props: { columns: Column[] } } }>(
@@ -2616,28 +2627,131 @@ test('en Grafos el revisor solo lee: sin las acciones no hay columna de acciones
     ['repositorio', 'commit', 'enviado', 'nodos', 'estado'],
   );
 
-  const admin = GraphsOverview({ rows, now: Date.now(), onRebuild: () => undefined, onRemove: () => undefined });
+  const admin = GraphsOverview({ rows, now: Date.now(), onUpdate: () => undefined, onRebuild: () => undefined, onRemove: () => undefined });
   const actions = admin.props.columns.find((column) => column.key === 'acciones')!;
   assert.deepEqual(
     rows.map((one) => buttons(actions.render(one))),
-    [['Reconstruir', 'Borrar'], ['Borrar'], ['Borrar'], ['Reconstruir']],
-    'los contratos y una rama fuera del plan no se reconstruyen; sin grafo no hay qué borrar',
+    [['Actualizar', 'Reconstruir de cero', 'Borrar'], ['Borrar'], ['Borrar'], ['Actualizar', 'Reconstruir de cero']],
+    'los contratos y una rama fuera del plan no se actualizan ni se reconstruyen; sin grafo no hay qué borrar',
   );
+  /** Which buttons of a cell are off. */
+  const off = (node: unknown): string[] => {
+    if (Array.isArray(node)) return node.flatMap(off);
+    if (!node || typeof node !== 'object') return [];
+    const { type, props } = node as Node;
+    if (type === Button) return props['disabled'] ? [String(props.children)] : [];
+    return off(props?.children);
+  };
+  const asked = (modo: string) => row({ pedido: { proyecto: 'MV3', repo: 'gateway', pedido_en: new Date().toISOString(), pedido_por: 'admin', modo } });
+  assert.deepEqual(off(actions.render(asked('actualizar'))), ['Actualizar'], 'una actualización pedida todavía puede pasar a reconstrucción de cero');
+  assert.deepEqual(off(actions.render(asked('reconstruir'))), ['Actualizar', 'Reconstruir de cero'], 'una reconstrucción de cero cubre las dos');
 
   const { BuilderStatus } = await webModule<{ BuilderStatus(props: Record<string, unknown>): unknown }>('components/organisms/BuilderStatus.js');
   const builder = {
     esperado: true,
     sin_latido: false,
-    minutos_sin_latido: 60,
+    minutos_sin_latido: 3,
     cola: [],
+    en_curso: [{ proyecto: 'ERP', repo: 'muranov2_erp', desde: new Date().toISOString(), fase: 'construir', carril: 'pesado', de_cero: true }],
+    en_espera: [{ proyecto: 'ASM', repo: 'muranov2_erp_asm', motivo: 'cambio', fase: 'construir', desde: new Date().toISOString() }],
     trabajos: [],
     webhook: { activo: false },
-    constructor: { intervaloMinutos: 5, paralelo: 4, registros: 50, reconstruirCadaDias: 7, horaReconstruccion: 2 },
+    constructor: {
+      intervaloMinutos: 5,
+      paralelo: 4,
+      pesados: 1,
+      umbralPesadoMinutos: 10,
+      ventana: { desde: '20:00', hasta: '06:00' },
+      registros: 50,
+      reconstruirCadaDias: 7,
+      horaReconstruccion: 2,
+    },
   };
   const status = BuilderStatus({ builder, now: Date.now() }) as Node;
   assert.deepEqual(buttons(status), [], 'el estado del constructor no tiene acciones: el secreto del webhook espera a SC-2026-005');
   const items = (status.props['items'] as Array<{ label: string }>).map((item) => item.label);
   assert.ok(items.includes('GitLab') && items.includes('Webhook de GitLab'));
+  assert.ok(
+    ['Construyendo', 'En espera', 'Cómo trabaja'].every((label) => items.includes(label)),
+    'lo que corre, lo que espera y cómo trabaja (SC-2026-013)',
+  );
+});
+
+test('el constructor por repositorio en el panel (SC-2026-013): duraciones, lo que corre y por qué espera, cómo trabaja, y lo que envía para la revisión de un proyecto y los ajustes lo acepta la API', async () => {
+  const graphs = await webModule<GraphsModule>('core/graphs.js');
+  assert.deepEqual([40_000, 12 * 60_000, 125 * 60_000, 120 * 60_000].map(graphs.durationText), ['40 s', '12 min', '2 h 5 min', '2 h']);
+  const now = Date.parse('2026-11-27T15:00:00Z');
+  const since = new Date(now - 23 * 60_000).toISOString();
+  assert.equal(
+    graphs.runningText({ desde: since, fase: 'construir', carril: 'pesado', de_cero: true, estimado_ms: 45 * 60_000 }, now),
+    'construyendo de cero desde hace 23 min (la última vez tardó 45 min, pesado)',
+  );
+  assert.equal(
+    graphs.runningText({ desde: since, fase: 'construir' }, now, 90_000),
+    'construyendo desde hace 23 min (la última vez tardó 2 min)',
+    'la duración de la fila, si el trabajo no la trae',
+  );
+  assert.equal(graphs.runningText({ desde: since, fase: 'revisar' }, now), 'revisando GitLab');
+  assert.deepEqual(['pedido', 'cambio', 'revision', 'programada', 'otro'].map(graphs.queueReason), [
+    'pedido del panel',
+    'cambió en GitLab',
+    'le toca revisar',
+    'reconstrucción de cero programada',
+    'otro',
+  ]);
+  assert.equal(graphs.shouldRefresh({ grafos: [] }, { cola: [], en_curso: [{ fase: 'construir' }] }), true, 'algo construyéndose');
+  assert.equal(graphs.shouldRefresh({ grafos: [] }, { cola: [], en_curso: [{ fase: 'revisar' }] }), false, 'una revisión dura segundos');
+
+  type Config = { constructor: Record<string, unknown> };
+  const config = (await callApi('GET', '/graphs/config')).body.data as Config;
+  assert.equal(
+    graphs.builderFrequency(config.constructor),
+    'revisa cada repositorio cada 5 min; 4 a la vez, 1 pesado (más de 10 min); de cero cada 7 días desde las 2 h, las pesadas solo de 20:00 a 06:00',
+  );
+  const values = graphs.builderValues(config.constructor);
+  assert.deepEqual(graphs.validateBuilder(values), {});
+  assert.deepEqual(graphs.validateBuilder({ ...values, pesados: '5', ventana_desde: '25:00', intervaloMinutos: '0' }), {
+    intervaloMinutos: 'Cada cuántos minutos, de 1 a 1440.',
+    pesados: 'No más que los que trabajan a la vez.',
+    ventana_desde: 'Una hora HH:MM, como 20:00.',
+  });
+  const changed = { ...values, pesados: '2', umbralPesadoMinutos: '20', ventana_desde: '21:00' };
+  const saved = await callApi('PUT', '/graphs/config/constructor', graphs.toBuilderBody(changed));
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const after = ((await callApi('GET', '/graphs/config')).body.data as Config).constructor;
+  assert.deepEqual(
+    [after['pesados'], after['umbralPesadoMinutos'], after['ventana']],
+    [2, 20, { desde: '21:00', hasta: '06:00' }],
+    'el servidor guardó lo que mandó el formulario',
+  );
+  assert.equal(
+    (await callApi('PUT', '/graphs/config/constructor', { ventana: { desde: '25:00', hasta: '06:00' } })).status,
+    400,
+    'y rechaza la misma hora inválida',
+  );
+  await callApi('PUT', '/graphs/config/constructor', graphs.toBuilderBody(values));
+
+  assert.deepEqual(graphs.revisionValues(undefined), { modo: 'periodica', minutos: '' });
+  assert.deepEqual(graphs.revisionValues({ modo: 'a_pedido' }), { modo: 'a_pedido', minutos: '' });
+  assert.equal(graphs.validateRevision({ modo: 'periodica', minutos: '' }), undefined, 'vacío: los minutos del constructor');
+  assert.equal(graphs.validateRevision({ modo: 'periodica', minutos: '0' }), 'De 1 a 1440 minutos.');
+  assert.equal(graphs.validateRevision({ modo: 'periodica', minutos: 'diez' }), 'Un número de minutos, de 1 a 1440, o vacío para el del constructor.');
+  assert.equal(graphs.validateRevision({ modo: 'a_pedido', minutos: 'diez' }), undefined, 'solo a pedido no usa los minutos');
+  assert.deepEqual(graphs.toRevision({ modo: 'periodica', minutos: ' 30 ' }), { modo: 'periodica', minutos: 30 });
+  assert.deepEqual(graphs.toRevision({ modo: 'periodica', minutos: '' }), { modo: 'periodica' });
+  assert.deepEqual(graphs.toRevision({ modo: 'a_pedido', minutos: '30' }), { modo: 'a_pedido' });
+  assert.deepEqual(Object.keys(graphs.REVISION_LABELS), ['periodica', 'a_pedido'], 'los mismos modos que el servidor');
+
+  type View = { proyectos: Record<string, { repos: unknown[]; revision?: unknown }> };
+  const read = async () => (await callApi('GET', '/graphs/config')).body.data as View;
+  const rows = graphs.repoValues((await read()).proyectos['ERP']!.repos).map((one) => ({ ...one, activo: true }));
+  const body = graphs.toProjectGraphs(rows, undefined, graphs.toRevision({ modo: 'a_pedido', minutos: '' }));
+  assert.deepEqual(body.revision, { modo: 'a_pedido' });
+  const stored = await callApi('PUT', '/graphs/config/proyectos/ERP', body);
+  assert.equal(stored.status, 200, JSON.stringify(stored.body));
+  assert.deepEqual((await read()).proyectos['ERP']!.revision, { modo: 'a_pedido' }, 'el panel la lee como la guardó');
+  assert.equal((await callApi('PUT', '/graphs/config/proyectos/ERP', { ...body, revision: { modo: 'nunca' } })).status, 400);
+  assert.equal((await callApi('PUT', '/graphs/config/proyectos/ERP', { repos: {} })).status, 200);
 });
 
 test('el constructor que corre el servidor: cada estado con su palabra y su tono, cuándo se refresca, los botones solo para el administrador y lo que envía lo acepta la API', async () => {

@@ -1,6 +1,8 @@
 // A graphify for the builder's tests (KB_GRAPHIFY): `--version` says GRAPHIFY_FALSO_VERSION; `extract` and `update`
 // write <dir>/graphify-out/graph.json with one file node per file and the commit of the folder's HEAD, and note
 // the call in GRAPHIFY_FALSO_LOG. A folder with a file ROMPER fails, like a repository graphify cannot read.
+// Each build may wait (GRAPHIFY_FALSO_ESPERA_MS, or GRAPHIFY_FALSO_ESPERA_POR by folder, or until a gate file exists,
+// GRAPHIFY_FALSO_PUERTAS) and note when it ran.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -18,7 +20,20 @@ if (process.env.GRAPHIFY_FALSO_ENTORNO) {
   writeFileSync(process.env.GRAPHIFY_FALSO_ENTORNO, JSON.stringify(seen));
 }
 if (process.env.GRAPHIFY_FALSO_PID) writeFileSync(process.env.GRAPHIFY_FALSO_PID, String(process.pid));
-if (process.env.GRAPHIFY_FALSO_ESPERA_MS) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.GRAPHIFY_FALSO_ESPERA_MS));
+// For the builder's queue (SC-2026-013): a wait of each repository's own (a JSON of folder name → ms), and when each build
+// started and ended, in GRAPHIFY_FALSO_TIEMPOS, as «inicio|fin <name> <ms since 1970>».
+const own = JSON.parse(process.env.GRAPHIFY_FALSO_ESPERA_POR ?? '{}')[path.basename(dir)];
+const mark = (what) => {
+  if (process.env.GRAPHIFY_FALSO_TIEMPOS) appendFileSync(process.env.GRAPHIFY_FALSO_TIEMPOS, `${what} ${path.basename(dir)} ${Date.now()}\n`);
+};
+mark('inicio');
+const wait = own ?? process.env.GRAPHIFY_FALSO_ESPERA_MS;
+if (wait) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(wait));
+// A gate (GRAPHIFY_FALSO_PUERTAS, a JSON of folder name → file): the build waits until the test creates the file, so
+// it lasts exactly as long as the test needs, however loaded the machine is.
+const gate = JSON.parse(process.env.GRAPHIFY_FALSO_PUERTAS ?? '{}')[path.basename(dir)];
+for (const end = Date.now() + 600_000; gate && !existsSync(gate) && Date.now() < end; ) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+process.on('exit', () => mark('fin'));
 if (existsSync(path.join(dir, 'ROMPER'))) {
   console.error('graphify falso: no se pudo leer el repositorio');
   process.exit(1);

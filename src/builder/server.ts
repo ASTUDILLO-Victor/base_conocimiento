@@ -12,6 +12,13 @@ export interface BuilderPlan {
   paralelo: number;
   reconstruirCadaDias: number;
   horaReconstruccion: number;
+  /**
+   * The lanes and the window (SC-2026-013). A server before them sends none: then no build counts as heavy and
+   * no rebuild waits, as before.
+   */
+  pesados?: number;
+  umbralPesadoMinutos?: number;
+  ventana?: { desde: string; hasta: string };
   proyectos: PlannedProject[];
 }
 

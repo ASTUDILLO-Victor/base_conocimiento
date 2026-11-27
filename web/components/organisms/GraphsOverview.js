@@ -1,6 +1,6 @@
 // @ts-check
 import { formatDate, shortSha } from '../../core/format.js';
-import { ago, graphState } from '../../core/graphs.js';
+import { ago, graphState, runningText } from '../../core/graphs.js';
 import { html } from '../../core/html.js';
 import { Badge } from '../atoms/Badge.js';
 import { Button } from '../atoms/Button.js';
@@ -11,9 +11,18 @@ import { DataTable } from './DataTable.js';
 /** A row's identity, unique in the list. @param {GraphRow} row */
 export const graphKey = (row) => `${row.proyecto}/${row.repo}@${row.rama}`;
 
-/** What the state of a row adds: who asked the rebuild, or why the last build failed. @param {GraphRow} row @param {number} now */
+/**
+ * What the state of a row adds: what the builder does with it now (SC-2026-013), who asked, or why the last build failed.
+ * @param {GraphRow} row
+ * @param {number} now
+ */
 function stateDetail(row, now) {
-  if (row.pedido) return `pedido por ${row.pedido.pedido_por} ${ago(row.pedido.pedido_en, now)}`;
+  if (row.en_curso?.fase === 'construir') return runningText(row.en_curso, now, row.ultima_construccion_ms);
+  if (row.pedido) {
+    const what = row.pedido.modo === 'actualizar' ? 'actualización pedida' : 'reconstrucción pedida';
+    return `${what} por ${row.pedido.pedido_por} ${ago(row.pedido.pedido_en, now)}`;
+  }
+  if (row.estado === 'en_cola') return 'espera un lugar para construcciones pesadas';
   if (row.estado === 'fallido' && row.ultimo_trabajo?.error) return row.ultimo_trabajo.error;
   if (!row.grafo) return 'todavía sin grafo';
   if (!row.activo) return 'fuera del plan del constructor';
@@ -22,19 +31,20 @@ function stateDetail(row, now) {
 
 /**
  * The code graphs, one per row: repository and branch, the commit it describes, when its builder last sent
- * it, its size and its state. The actions (rebuild an active repository, remove a graph) appear only when
- * the page passes them, which it does for the administrator: a reviewer reads.
+ * it, its size and its state. The actions (update or rebuild an active repository, remove a graph) appear only
+ * when the page passes them, which it does for the administrator: a reviewer reads.
  * @param {{
  *   rows: GraphRow[],
  *   now: number,
  *   showProject?: boolean,
  *   busyKey?: string,
+ *   onUpdate?: (row: GraphRow) => void,
  *   onRebuild?: (row: GraphRow) => void,
  *   onRemove?: (row: GraphRow) => void,
  *   empty?: string,
  * }} props
  */
-export function GraphsOverview({ rows, now, showProject = true, busyKey, onRebuild, onRemove, empty = 'Todavía no hay grafos de código.' }) {
+export function GraphsOverview({ rows, now, showProject = true, busyKey, onUpdate, onRebuild, onRemove, empty = 'Todavía no hay grafos de código.' }) {
   /** @type {Array<import('./DataTable.js').Column<GraphRow>>} */
   const columns = [
     ...(showProject ? [{ key: 'proyecto', label: 'Proyecto', nowrap: true, render: (/** @type {GraphRow} */ row) => row.proyecto }] : []),
@@ -66,17 +76,25 @@ export function GraphsOverview({ rows, now, showProject = true, busyKey, onRebui
       },
     },
   ];
-  if (onRebuild || onRemove) {
+  if (onUpdate || onRebuild || onRemove) {
     columns.push({
       key: 'acciones',
       label: 'Acciones',
       nowrap: true,
       render: (row) => {
         const busy = busyKey === graphKey(row);
+        const planned = row.activo && row.repo !== '_contratos';
+        // An update waiting can still become a rebuild from scratch; a rebuild waiting covers both.
+        const rebuilding = row.pedido !== undefined && row.pedido.modo !== 'actualizar';
         return html`<div class="kb-actions">
           ${
-            onRebuild && row.activo && row.repo !== '_contratos'
-              ? html`<${Button} size="sm" variant="secondary" busy=${busy} disabled=${Boolean(row.pedido)} onClick=${() => onRebuild(row)}>Reconstruir<//>`
+            onUpdate && planned
+              ? html`<${Button} size="sm" variant="secondary" busy=${busy} disabled=${Boolean(row.pedido)} onClick=${() => onUpdate(row)}>Actualizar<//>`
+              : null
+          }
+          ${
+            onRebuild && planned
+              ? html`<${Button} size="sm" variant="ghost" disabled=${busy || rebuilding} onClick=${() => onRebuild(row)}>Reconstruir de cero<//>`
               : null
           }
           ${onRemove && row.grafo ? html`<${Button} size="sm" variant="ghost" disabled=${busy} onClick=${() => onRemove(row)}>Borrar<//>` : null}

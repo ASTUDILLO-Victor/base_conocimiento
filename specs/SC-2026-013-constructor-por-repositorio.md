@@ -2,7 +2,7 @@
 id: SC-2026-013-constructor-por-repositorio
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -162,3 +162,53 @@ El usuario firmó las cuatro recomendaciones tal como están («si las firmo»).
 - SC-2026-012, criterio 4 (2026-11-27): ASM de cero en 45 min sin revisar MV3.
 - Pedido del usuario (2026-11-27): «la actualización de grafos primero debe ser solo por el repo que estoy mandando o
   el proyecto, no por todo» y «debemos ver el balance de las cargas».
+- Implementación (2026-11-27, en el worktree `kb-mcp-sc013`):
+  - `src/builder/builder.ts`, reescrito como cola continua. `tick`, `cycle`, `loop`, `pollSoon` y `mirrorOf` conservan
+    su firma, así que la CLI (`--una-vez`), el modo gestionado y las pruebas de antes no cambian. `#schedule` encola lo
+    que toca por el reloj de cada repositorio (los minutos de `revision`, o `intervaloMinutos`) y lo que pidió el panel.
+    `#dispatch` reparte en orden (pedido, cambio, revisión, programada) respetando `paralelo`, el carril pesado y los
+    proyectos con los contratos en curso. Cada trabajo mira GitLab (`#look`) y, si hay que construir, sigue en su lugar
+    o, con el carril pesado lleno, vuelve a la cola (`#build` después). Un pedido se atiende una vez: el constructor
+    recuerda cuándo empezó el trabajo que lo atendió y lo compara con `pedido_en`. Los contratos de un proyecto se
+    rearman cuando no le queda nada en la cola ni corriendo, y mientras se rearman sus repositorios esperan. El informe
+    sale cada minuto, también sin trabajos, y 2 s después de que termina uno (los que terminan juntos van en el
+    mismo), con `en_curso`, `cola` y las `etapas` de cada trabajo; si falla, sus trabajos van en el siguiente.
+  - `src/builder/state.ts`: por repositorio, `graphify` (con cuál se construyó de cero), `ultimo_ms` (cuánto tardó su
+    última construcción) y `reintentar_en` en lugar de `esperar_hasta`. `ciclos` y `esperar_hasta` se leen y se
+    descartan, y a un repositorio construido de cero antes se le anota el graphify que tenía entonces el constructor.
+  - Servidor: `pesados`, `umbralPesadoMinutos` y `ventana` en `constructor`; `revision` por proyecto, que se conserva
+    si el cuerpo no la trae (así Contratos y el formulario de repositorios no la pierden); el plan con `pedido`,
+    `pedido_en` y `revision`; `requestRebuild` con `modo` (gana el más fuerte); `reportBuilderStatus` guarda `en_curso`
+    y `cola`; `SILENCE_MINUTES = 3`. El estado de cada grafo sale de lo que informa el constructor: `construyendo` si lo
+    construye, `en_cola` con un pedido o con su construcción esperando el carril, con `en_curso` y
+    `ultima_construccion_ms`.
+  - Panel: «Actualizar» y «Reconstruir de cero» en cada grafo, «Actualizar el proyecto», «Cuándo se revisa» en el
+    formulario de repositorios, el informe del constructor con lo que construye y lo que espera y por qué, y «Cómo
+    trabaja» (`BuilderSettingsForm`) en Sistema → Grafos.
+  - Documentación: README, docs/04 y contratos-mcp.
+- Precisiones:
+  1. No hay ruta nueva. `POST /api/admin/graphs/rebuild` ya aceptaba un proyecto entero y ahora suma `modo`; la
+     auditoría sigue siendo `reconstruir_grafos` (la spec decía `pedir_reconstruccion`).
+  2. Las pruebas de los criterios 1–3 están en `test/builder-queue.test.ts`, nueva, con un servidor falso.
+     `test/builder.test.ts` pasa sin cambios. En lugar de una espera de 2 min, el graphify falso espera una «puerta» que
+     la prueba abre cuando termina de comprobar (`GRAPHIFY_FALSO_PUERTAS`): con una espera fija, la batería entera la
+     hacía fallar por tiempo.
+  3. Un repositorio construido antes de esta spec, sin `ultimo_ms`, cuenta como liviano hasta su próxima construcción,
+     que lo mide. Si contara como «sin historial», todo MV3 quedaría en el carril pesado al desplegar.
+  4. Por la regla firmada, las primeras construcciones de un proyecto nuevo cuentan como pesadas y van de a
+     `pesados`. `test/builder-supervisor.test.ts` («Encender») pone `pesados: 4` para seguir construyendo sus dos
+     repositorios a la vez: esa prueba es del proceso, no de los carriles. «Encender» y «Detener» limpian lo que dejan
+     aunque fallen, para no arrastrar a la prueba siguiente.
+  5. En graphify 0.9.57, `update --force` solo deja escribir un grafo con menos nodos (`watch.py:1151`). No se cambió
+     hasta tener las etapas medidas en el servidor real (criterio 6).
+  6. El formulario del panel no acepta `pesados` mayor que `paralelo`. El servidor sí lo acepta, y el constructor usa
+     el menor de los dos.
+  7. `front` tardó de 9 a 13 min el 2026-11-27. Con `umbralPesadoMinutos` en 10, a veces contaría como pesado y
+     esperaría detrás de un V2. Se recomendó al usuario subirlo a 20 desde el panel; lo decide él.
+- Criterios 1–5 (2026-11-27): builder-queue 5/5, builder 8/8 sin cambios, builder-plan, graph-panel y builder-gitlab
+  15/15, web 58/58 (una prueba nueva), admin-api, graph-config y builder-supervisor en verde; tipos y lint limpios.
+  Mutaciones 29/29 (`herramientas/mutaciones-sc013.json`), y 11/11 al repetir las de las dos pruebas de la cola que se
+  cambiaron. El primer `npm run check` (concurrencia 4) dio 546/550: «un trabajo largo», por la espera fija, y tres
+  del modo gestionado, por el punto 4. Con esos arreglos, **550/550**. Falta el **criterio 6** (manual, en el servidor
+  real: con ERP construyéndose de cero, un commit de MV3 llega a su grafo en 10 min o menos, sin «sin latido», y las
+  etapas de `front` y ASM).

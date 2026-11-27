@@ -11,7 +11,7 @@ import type { BuilderJob } from '../src/graph/builder-state.ts';
 import { rulesReadingSources } from '../src/graph/contracts/rules.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { KbError } from '../src/service/errors.ts';
-import { silenceMinutes } from '../src/service/graph-panel.ts';
+import { SILENCE_MINUTES } from '../src/service/graph-panel.ts';
 import { contractsOverlay } from './graph-fixtures.ts';
 import { ADMIN, actor, createFixture, type Fixture, openService } from './helpers.ts';
 
@@ -157,11 +157,11 @@ after(async () => {
 test('el constructor antes de su primer informe: sin latido cuando hay algo que construir, y nada que avisar a quien no ve repositorios activos', async () => {
   const first = await fx.service.builderOverview(reviewer);
   assert.equal(first.latido, undefined);
-  assert.deepEqual([first.esperado, first.sin_latido, first.minutos_sin_latido], [true, true, 60]);
+  assert.deepEqual([first.esperado, first.sin_latido, first.minutos_sin_latido], [true, true, 3]);
   assert.deepEqual(first.webhook, { activo: false }, 'el webhook espera a SC-2026-005');
   const onlyErp = await fx.service.builderOverview(actor('otra', 'revisor', ['ERP']));
   assert.deepEqual([onlyErp.esperado, onlyErp.sin_latido], [false, false], 'ERP no tiene repositorios activos');
-  assert.deepEqual([silenceMinutes(5), silenceMinutes(30)], [60, 90], 'tres intervalos, nunca menos de una hora');
+  assert.equal(SILENCE_MINUTES, 3, 'informa cada minuto, también mientras construye (SC-2026-013)');
   assert.equal((await rejection(fx.service.builderOverview(actor('dev', 'contribuidor', ['MV3'])))).code, 'FORBIDDEN');
 });
 
@@ -201,14 +201,14 @@ test('los grafos: cada uno con su estado, los repositorios activos sin grafo, ot
   assert.equal(stale.find((one) => one.repo === 'gateway')!.grafo!.dias_sin_enviar, 9);
 });
 
-test('reconstruir ahora: en cola hasta que el plan lo entrega, construyendo hasta que un trabajo lo atiende; un trabajo fallido marca su grafo', async () => {
+test('reconstruir ahora: en cola hasta que el constructor dice que lo construye, construyendo hasta que un trabajo lo atiende; un trabajo fallido marca su grafo', async () => {
   await fx.service.requestRebuild(ADMIN, { project: 'MV3', repositorio: 'financiero' });
   assert.ok((await states()).includes('MV3/financiero@qa en_cola'));
   assert.ok((await states()).includes('MV3/financiero@development construido'), 'el pedido es de la rama del plan');
   assert.equal((await fx.service.graphsOverview(reviewer)).resumen.en_cola, 1);
 
   await fx.service.graphPlan(builder);
-  assert.ok((await states()).includes('MV3/financiero@qa construyendo'));
+  assert.ok((await states()).includes('MV3/financiero@qa en_cola'), 'entregado, espera en la cola del constructor (SC-2026-013)');
   const handed = JSON.parse(await readFile(path.join(fx.config.configDir, 'grafos', 'estado.json'), 'utf8')).pedidos[0].entregado_en;
   assert.ok(handed);
   await fx.service.graphPlan(builder);
@@ -220,11 +220,36 @@ test('reconstruir ahora: en cola hasta que el plan lo entrega, construyendo hast
     [['financiero', 'admin', true]],
   );
 
+  // The builder says it builds it, and that a heavy build of ventas waits for its lane (SC-2026-013).
+  const since = new Date().toISOString();
+  await fx.service.reportBuilderStatus(
+    builder,
+    status({
+      en_curso: [{ proyecto: 'MV3', repo: 'financiero', desde: since, fase: 'construir', carril: 'pesado', de_cero: true, estimado_ms: 2_700_000 }],
+      cola: [{ proyecto: 'MV3', repo: 'ventas', motivo: 'cambio', fase: 'construir', desde: since }],
+    }),
+  );
+  const building = await fx.service.graphsOverview(reviewer);
+  assert.ok((await states()).includes('MV3/financiero@qa construyendo'));
+  assert.ok((await states()).includes('MV3/ventas@development en_cola'), 'su construcción espera un lugar');
+  assert.deepEqual(building.grafos.find((one) => one.repo === 'financiero' && one.rama === 'qa')!.en_curso, {
+    desde: since,
+    fase: 'construir',
+    carril: 'pesado',
+    de_cero: true,
+    estimado_ms: 2_700_000,
+  });
+  assert.deepEqual([building.resumen.construyendo, building.resumen.en_cola], [1, 1]);
+  const live = await fx.service.builderOverview(reviewer);
+  assert.deepEqual([live.en_curso.map((one) => one.repo), live.en_espera.map((one) => `${one.repo} ${one.motivo}`)], [['financiero'], ['ventas cambio']]);
+  assert.deepEqual((await fx.service.builderOverview(actor('otra', 'revisor', ['ERP']))).en_curso, [], 'solo sus proyectos');
+
   await fx.service.reportBuilderStatus(builder, status({ trabajos: [job({ repo: 'financiero', resultado: 'error', error: 'graphify salió con 1' })] }));
   assert.ok((await states()).includes('MV3/financiero@qa fallido'), 'atendido, y falló');
   const failed = (await fx.service.graphsOverview(reviewer)).grafos.find((one) => one.repo === 'financiero' && one.rama === 'qa')!;
   assert.equal(failed.ultimo_trabajo?.error, 'graphify salió con 1');
   assert.equal(failed.pedido, undefined);
+  assert.equal(failed.en_curso, undefined, 'cada informe trae lo que corre: este ya no');
 
   await fx.service.reportBuilderStatus(
     builder,
@@ -234,9 +259,14 @@ test('reconstruir ahora: en cola hasta que el plan lo entrega, construyendo hast
   assert.ok(now.includes('MV3/financiero@qa construido'), 'el trabajo siguiente lo dejó bien');
   assert.ok(now.includes('MV3/ventas@development fallido'), 'un repositorio sin grafo también falla');
   assert.equal((await fx.service.graphsOverview(reviewer)).resumen.fallidos, 1);
+  assert.equal(
+    (await fx.service.graphsOverview(reviewer)).grafos.find((one) => one.repo === 'financiero' && one.rama === 'qa')!.ultima_construccion_ms,
+    1200,
+    'cuánto tardó su última construcción',
+  );
 });
 
-test('el constructor después de informar: su latido, GitLab, el disco y los trabajos del más nuevo al más viejo; sin informes por más de una hora, sin latido', async () => {
+test('el constructor después de informar: su latido, GitLab, el disco y los trabajos del más nuevo al más viejo; sin informes por más de 3 minutos, sin latido', async () => {
   await fx.service.reportBuilderStatus(builder, status({ gitlab: 'ok', trabajos: [job({ repo: 'gateway', rama: 'master' })] }));
   await fx.service.reportBuilderStatus(builder, status({ graphify: '0.9.58', trabajos: [job({ repo: 'muranov2_erp', proyecto: 'ERP', rama: 'master' })] }));
   const view = await fx.service.builderOverview(reviewer);
@@ -254,8 +284,10 @@ test('el constructor después de informar: su latido, GitLab, el disco y los tra
 
   await fx.service.reportBuilderStatus(builder, status({ gitlab: 'falla' }));
   assert.equal((await fx.service.builderOverview(reviewer)).gitlab?.estado, 'falla');
-  const later = await openService(fx, { now: () => new Date(Date.now() + 61 * 60_000) });
-  assert.equal((await later.builderOverview(reviewer)).sin_latido, true);
+  const soon = await openService(fx, { now: () => new Date(Date.now() + 2 * 60_000) });
+  assert.equal((await soon.builderOverview(reviewer)).sin_latido, false, 'a los 2 min todavía no');
+  const later = await openService(fx, { now: () => new Date(Date.now() + 4 * 60_000) });
+  assert.equal((await later.builderOverview(reviewer)).sin_latido, true, 'a los 4 min, sí');
   const state = await readFile(path.join(fx.config.configDir, 'grafos', 'estado.json'), 'utf8');
   assert.ok(!/token|password|contrase/i.test(state), 'el estado no guarda credenciales');
 });

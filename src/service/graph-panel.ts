@@ -18,18 +18,21 @@ import { trackOperation } from './tracking.ts';
  * reads the first two; the preview belongs to the project's tabs, the administrator's.
  */
 
-/** Where a repository's graph stands, the first that applies: asked and handed, asked, failed, not sent, built. */
+/** Where a repository's graph stands, the first that applies: being built, waiting (asked, or a build waiting for its lane), failed, not sent, built. */
 export const GRAPH_STATES = ['construyendo', 'en_cola', 'fallido', 'sin_enviar', 'construido'] as const;
 export type GraphState = (typeof GRAPH_STATES)[number];
 
-/** Minutes without a report after which the builder counts as stopped: three of its intervals, never under an hour (a weekly rebuild takes long). */
-export function silenceMinutes(intervalMinutes: number): number {
-  return Math.max(60, 3 * intervalMinutes);
-}
+/**
+ * Minutes without a report after which the builder counts as stopped. Since SC-2026-013 it reports every minute,
+ * also while it builds, so three minutes of silence are enough: before, it reported at the end of each cycle and it
+ * took three intervals, never under an hour.
+ */
+export const SILENCE_MINUTES = 3;
 
 const MINUTE_MS = 60_000;
 
 type Pedido = BuilderState['pedidos'][number];
+type Running = NonNullable<BuilderState['en_curso']>[number];
 
 /** An active repository of the configuration that is still on its project's card, with the branch it is built from. */
 interface ActiveRepo {
@@ -82,10 +85,20 @@ interface GraphRow {
   };
   ultimo_trabajo?: BuilderJob;
   pedido?: Pedido;
+  /** What the builder does with it now, as its last report said (SC-2026-013). */
+  en_curso?: Omit<Running, 'proyecto' | 'repo'>;
+  /** How long its last build took: what the one running will likely take. */
+  ultima_construccion_ms?: number;
 }
 
-function stateOf(input: { pedido?: Pedido; job?: BuilderJob; manifest?: GraphManifest; stale: boolean }): GraphState {
-  if (input.pedido) return input.pedido.entregado_en ? 'construyendo' : 'en_cola';
+/** What the builder does with a repository, without naming it again: its row already does. */
+function withoutRepo({ proyecto: _project, repo: _repo, ...rest }: Running): Omit<Running, 'proyecto' | 'repo'> {
+  return rest;
+}
+
+function stateOf(input: { pedido?: Pedido; job?: BuilderJob; manifest?: GraphManifest; stale: boolean; building: boolean; waiting: boolean }): GraphState {
+  if (input.building) return 'construyendo';
+  if (input.pedido || input.waiting) return 'en_cola';
   if (input.job?.resultado === 'error') return 'fallido';
   if (!input.manifest || input.stale) return 'sin_enviar';
   return 'construido';
@@ -107,21 +120,46 @@ export function graphsOverview(ctx: ServiceContext, actor: Actor) {
     const lastJob = (proyecto: string, repo: string, rama: string | null) =>
       state.trabajos.findLast((job) => job.proyecto === proyecto && job.repo === repo && (rama === null || job.rama === rama));
     const pedidoOf = (proyecto: string, repo: string) => state.pedidos.find((pedido) => pedido.proyecto === proyecto && pedido.repo === repo);
+    // What the builder does with a planned repository now: building it, or its build waiting for a lane (SC-2026-013).
+    const runningOf = (proyecto: string, repo: string) => state.en_curso?.find((one) => one.proyecto === proyecto && one.repo === repo);
+    const waitingBuild = (proyecto: string, repo: string) =>
+      state.cola?.some((one) => one.proyecto === proyecto && one.repo === repo && one.fase === 'construir') ?? false;
+    const lastBuild = (proyecto: string, repo: string) =>
+      state.trabajos.findLast((job) => job.proyecto === proyecto && job.repo === repo && job.resultado === 'construido')?.duracion_ms;
+    /** What a planned repository adds to its row: its state and what the builder does with it now. */
+    const liveOf = (proyecto: string, repo: string, job: BuilderJob | undefined, extra: { manifest?: GraphManifest; stale: boolean }) => {
+      const pedido = pedidoOf(proyecto, repo);
+      const running = runningOf(proyecto, repo);
+      const took = lastBuild(proyecto, repo);
+      const en_curso = running ? withoutRepo(running) : undefined;
+      return {
+        estado: stateOf({
+          ...(pedido ? { pedido } : {}),
+          ...(job ? { job } : {}),
+          ...extra,
+          building: running?.fase === 'construir',
+          waiting: waitingBuild(proyecto, repo),
+        }),
+        ...(job ? { ultimo_trabajo: job } : {}),
+        ...(pedido ? { pedido } : {}),
+        ...(en_curso ? { en_curso } : {}),
+        ...(took !== undefined ? { ultima_construccion_ms: took } : {}),
+      };
+    };
 
     const rows = manifests.map((manifest): GraphRow => {
       const planned = active.find((one) => one.proyecto === manifest.proyecto && one.repo === manifest.repo);
       // A rebuild and the polls build the planned branch: another branch of the same repository has neither.
       const isPlanned = planned !== undefined && graphOf(planned, manifests) === manifest;
       const job = manifest.repo === OVERLAY_REPO ? undefined : lastJob(manifest.proyecto, manifest.repo, manifest.rama);
-      const pedido = isPlanned ? pedidoOf(manifest.proyecto, manifest.repo) : undefined;
       const sinEnviar = daysUnsent(manifest, at);
+      const stale = sinEnviar > staleAfter;
       return {
         proyecto: manifest.proyecto,
         repo: manifest.repo,
         repositorio: manifest.repo === OVERLAY_REPO ? OVERLAY_REPO : shownRepoUrl(manifest.repositorio),
         rama: manifest.rama,
         activo: manifest.repo === OVERLAY_REPO || isPlanned,
-        estado: stateOf({ ...(pedido ? { pedido } : {}), ...(job ? { job } : {}), manifest, stale: sinEnviar > staleAfter }),
         grafo: {
           commit: manifest.commit,
           ...(manifest.fecha_commit ? { fecha_commit: manifest.fecha_commit } : {}),
@@ -131,23 +169,21 @@ export function graphsOverview(ctx: ServiceContext, actor: Actor) {
           aristas: manifest.aristas,
           ...(manifest.graphify ? { graphify: manifest.graphify } : {}),
         },
-        ...(job ? { ultimo_trabajo: job } : {}),
-        ...(pedido ? { pedido } : {}),
+        ...(isPlanned
+          ? liveOf(manifest.proyecto, manifest.repo, job, { manifest, stale })
+          : { estado: stateOf({ ...(job ? { job } : {}), manifest, stale, building: false, waiting: false }), ...(job ? { ultimo_trabajo: job } : {}) }),
       };
     });
     for (const one of active) {
       if (graphOf(one, manifests)) continue;
       const job = lastJob(one.proyecto, one.repo, one.rama);
-      const pedido = pedidoOf(one.proyecto, one.repo);
       rows.push({
         proyecto: one.proyecto,
         repo: one.repo,
         repositorio: one.repositorio,
         rama: one.rama ?? job?.rama ?? '',
         activo: true,
-        estado: stateOf({ ...(pedido ? { pedido } : {}), ...(job ? { job } : {}), stale: true }),
-        ...(job ? { ultimo_trabajo: job } : {}),
-        ...(pedido ? { pedido } : {}),
+        ...liveOf(one.proyecto, one.repo, job, { stale: true }),
       });
     }
     rows.sort((a, b) => a.proyecto.localeCompare(b.proyecto) || a.repo.localeCompare(b.repo) || a.rama.localeCompare(b.rama));
@@ -175,15 +211,15 @@ export function graphsOverview(ctx: ServiceContext, actor: Actor) {
 
 /**
  * The builder as its last report left it: its heartbeat (and whether it is missed, when there is something to
- * build), graphify's version, whether GitLab answered it, its disk, the rebuilds waiting and its last jobs,
- * the newest first. The webhook waits for SC-2026-005.
+ * build), graphify's version, whether GitLab answered it, its disk, what it works on and what waits in its queue
+ * (SC-2026-013), the requests from the panel and its last jobs, the newest first. The webhook waits for SC-2026-005.
  */
 export function builderOverview(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'ver_constructor', 'read', async () => {
     requireRole(actor, 'revisor');
     const [config, state] = await Promise.all([ctx.graphConfig.read(), ctx.builderState.read()]);
     const visible = (code: string) => canAccessProject(actor, code);
-    const silence = silenceMinutes(config.constructor.intervaloMinutos);
+    const silence = SILENCE_MINUTES;
     const expected = activeRepos(ctx, config, actor).length > 0;
     const heard = state.latido === undefined ? undefined : (now(ctx).getTime() - Date.parse(state.latido)) / MINUTE_MS;
     return {
@@ -198,6 +234,8 @@ export function builderOverview(ctx: ServiceContext, actor: Actor) {
         ...(state.disco_libre_bytes !== undefined ? { disco_libre_bytes: state.disco_libre_bytes } : {}),
         constructor: config.constructor,
         cola: state.pedidos.filter((pedido) => visible(pedido.proyecto)),
+        en_curso: (state.en_curso ?? []).filter((one) => visible(one.proyecto)),
+        en_espera: (state.cola ?? []).filter((one) => visible(one.proyecto)),
         trabajos: state.trabajos.filter((job) => visible(job.proyecto)).reverse(),
         webhook: { activo: false },
         // Counts only: the scopes and the tokens are the administrator's (SC-2026-011).

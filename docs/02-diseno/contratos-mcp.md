@@ -99,19 +99,29 @@ repositorio (o el proyecto) en `ids` y los números en `counts`. Es la ruta del 
 **El constructor** (SC-2026-004) usa dos rutas más, solo para cuentas de servicio y el administrador (el token de
 una persona recibe 403):
 
-- `GET /api/graphs/plan` → `{ intervaloMinutos, paralelo, reconstruirCadaDias, horaReconstruccion, proyectos: [{
-  proyecto, repos: [{ url, repo, rama, perfil, excluir[], solo_fuente?, pedido? }], contratos?, rama_contratos? }] }`:
-  los repositorios activos de la configuración de los grafos (SC-2026-002) que siguen en la ficha, de los proyectos
-  que la cuenta ve. `rama` es la configurada o la `rama_principal` del módulo o del proyecto (`null`: la rama por
-  omisión del repositorio). Con dos o más repositorios, `contratos` trae sus reglas (SC-2026-003), `rama_contratos`
-  la rama con que se guarda la capa (la `rama_principal` del proyecto, la que eligen las consultas) y el repositorio
-  de las variables entra como `solo_fuente` (se espeja, nunca se grafica). `pedido: "reconstruir"` es un
-  «reconstruir ahora» del panel; el primer plan que lo entrega anota cuándo (`entregado_en` en el estado), y desde
-  ahí el panel lo muestra construyéndose (SC-2026-006).
-- `POST /api/graphs/status` `{ graphify, espejos_bytes, disco_libre_bytes, gitlab?, trabajos[], contratos? }` → `{ recibido,
-  pedidos_atendidos }`: el latido y los trabajos del ciclo (`proyecto`, `repo`, `rama`, `commit?`, `inicio`,
-  `duracion_ms`, `resultado`: `construido` | `sin_cambios` | `error`, `de_cero`, `origen`: `sondeo` | `panel` |
-  `webhook`, `error?`) y, por proyecto, el informe de contratos y sus fuentes, que solo admiten nombres de
+- `GET /api/graphs/plan` → `{ intervaloMinutos, paralelo, reconstruirCadaDias, horaReconstruccion, pesados,
+  umbralPesadoMinutos, ventana: { desde, hasta }, proyectos: [{ proyecto, repos: [{ url, repo, rama, perfil, excluir[],
+  solo_fuente?, pedido?, pedido_en? }], contratos?, rama_contratos?, revision: { modo, minutos } }] }`: los repositorios
+  activos de la configuración de los grafos (SC-2026-002) que siguen en la ficha, de los proyectos que la cuenta ve.
+  `rama` es la configurada o la `rama_principal` del módulo o del proyecto (`null`: la rama por omisión del
+  repositorio). Con dos o más repositorios, `contratos` trae sus reglas (SC-2026-003), `rama_contratos` la rama con
+  que se guarda la capa (la `rama_principal` del proyecto, la que eligen las consultas) y el repositorio de las
+  variables entra como `solo_fuente` (se espeja, nunca se grafica). `pedido` es lo que pidió el panel: `reconstruir`
+  (de cero) o `actualizar` (SC-2026-013: preguntar a GitLab ya y construir solo lo que cambió), con `pedido_en`, para
+  que el constructor atienda cada pedido una sola vez; el primer plan que lo entrega anota cuándo (`entregado_en` en
+  el estado). `revision` (SC-2026-013) dice cuándo se miran los repositorios del proyecto: `periodica` cada `minutos`
+  (los del proyecto o `intervaloMinutos`) o `a_pedido`. `pesados`, `umbralPesadoMinutos` y `ventana` son los carriles
+  y la ventana de las reconstrucciones de cero programadas de los pesados; un servidor sin ellos deja al constructor
+  como antes, sin carriles ni ventana.
+- `POST /api/graphs/status` `{ graphify, espejos_bytes, disco_libre_bytes, gitlab?, trabajos[], contratos?, credenciales?,
+  en_curso?, cola? }` → `{ recibido, pedidos_atendidos }`: desde SC-2026-013 el constructor lo manda cada minuto (es su
+  latido, también mientras construye) y al terminar trabajos, con los trabajos terminados desde el informe anterior
+  (`proyecto`, `repo`, `rama`, `commit?`, `inicio`, `duracion_ms`, `resultado`: `construido` | `sin_cambios` | `error`,
+  `de_cero`, `origen`: `sondeo` | `panel` | `webhook`, `error?`, `etapas?`: `{ git_ms, graphify_ms?, servidor_ms? }`,
+  `carril?`: `liviano` | `pesado`), lo que trabaja (`en_curso`: `{ proyecto, repo, desde, fase: revisar | construir,
+  carril?, de_cero?, estimado_ms? }`) y lo que espera en su cola (`cola`: `{ proyecto, repo, motivo: pedido | cambio |
+  revision | programada, fase, desde }`), que reemplazan a los del informe anterior, y, por proyecto, el informe de
+  contratos y sus fuentes, que solo admiten nombres de
   variables (un `=` en un nombre es 400). El servidor los guarda en `<configDir>/grafos/estado.json` (los últimos
   `constructor.registros` trabajos) y quita los pedidos que un trabajo empezado después atendió. `gitlab` (SC-2026-006)
   dice si GitLab respondió en el ciclo: `ok` si al menos un `git ls-remote` respondió (aunque la rama no existiera),

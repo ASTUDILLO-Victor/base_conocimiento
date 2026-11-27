@@ -1,6 +1,6 @@
 import { canAccessProject, type Actor } from '../access/roles.ts';
-import type { BuilderState, BuilderStatus } from '../graph/builder-state.ts';
-import type { GraphConfig, Profile } from '../graph/config.ts';
+import type { BuilderState, BuilderStatus, RequestMode } from '../graph/builder-state.ts';
+import type { GraphConfig, Profile, RevisionMode } from '../graph/config.ts';
 import { type ContractRules, resolveRules } from '../graph/contracts/rules.ts';
 import { now, projectOrThrow, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
@@ -27,7 +27,9 @@ export interface PlannedRepo {
   excluir: string[];
   /** Read for the contracts (the variables files), never graphed. */
   solo_fuente?: true;
-  pedido?: 'reconstruir';
+  /** What the panel asked of it (SC-2026-013: also `actualizar`), and when: the builder attends each request once. */
+  pedido?: RequestMode;
+  pedido_en?: string;
 }
 
 export interface PlannedProject {
@@ -36,12 +38,21 @@ export interface PlannedProject {
   /** With two or more repositories: the rules of their contracts and the branch the layer is kept under. */
   contratos?: ContractRules;
   rama_contratos?: string;
+  /** When its repositories are looked at (SC-2026-013): every `minutos`, or only when asked. Absent: as before, every `intervaloMinutos`. */
+  revision?: { modo: RevisionMode; minutos: number };
 }
 
 export interface RebuildInput {
   project: string;
   /** The repository's URL or its name; every active repository of the project when absent. */
   repositorio?: string;
+  /** `reconstruir` (from scratch) when absent; `actualizar` asks GitLab at once and builds only what moved (SC-2026-013). */
+  modo?: RequestMode;
+}
+
+/** Of two requests for the same repository, the one that does more: from scratch covers an update. */
+function strongest(a: RequestMode | undefined, b: RequestMode): RequestMode {
+  return a === 'reconstruir' || b === 'reconstruir' ? 'reconstruir' : 'actualizar';
 }
 
 /**
@@ -91,47 +102,58 @@ export function graphPlan(ctx: ServiceContext, actor: Actor) {
       if (!project || !canAccessProject(actor, code)) continue;
       const settings = config.proyectos[code]!;
       const card = repositoriesOf(project);
-      const asked = new Set(state.pedidos.filter((pedido) => pedido.proyecto === code).map((pedido) => pedido.repo));
+      const asked = new Map(state.pedidos.filter((pedido) => pedido.proyecto === code).map((pedido) => [pedido.repo, pedido]));
       const planned = (url: string, fields: Omit<PlannedRepo, 'url' | 'repo' | 'rama'> & { rama?: string }): PlannedRepo => {
         const repo = repositoryName(url);
         const { rama, ...rest } = fields;
+        const pedido = asked.get(repo);
         return {
           url: shownRepoUrl(url),
           repo,
           rama: rama ?? mainBranchOf(ctx, project, repo) ?? null,
           ...rest,
-          ...(asked.has(repo) ? { pedido: 'reconstruir' as const } : {}),
+          ...(pedido ? { pedido: pedido.modo ?? 'reconstruir', pedido_en: pedido.pedido_en } : {}),
         };
       };
+      const revision = {
+        modo: settings.revision?.modo ?? 'periodica',
+        minutos: settings.revision?.minutos ?? config.constructor.intervaloMinutos,
+      } satisfies PlannedProject['revision'];
       const repos = Object.entries(settings.repos)
         .filter(([url, repo]) => repo.activo && card.some((listed) => normalizeRepoUrl(listed) === normalizeRepoUrl(url)))
         .map(([url, repo]) => planned(url, { ...(repo.rama ? { rama: repo.rama } : {}), perfil: repo.perfil, excluir: repo.excluir ?? [] }));
       if (!repos.length) continue;
       if (repos.length < 2) {
-        proyectos.push({ proyecto: code, repos });
+        proyectos.push({ proyecto: code, repos, revision });
         continue;
       }
       const rules = settings.contratos ?? {};
       const variables = resolveRules(rules).variables.repo;
       const source = card.find((url) => repositoryName(url) === variables);
       if (source && !repos.some((repo) => repo.repo === variables)) repos.push(planned(source, { perfil: 'personalizado', excluir: [], solo_fuente: true }));
-      proyectos.push({ proyecto: code, repos, contratos: rules, rama_contratos: contractsBranch(ctx, code) });
+      proyectos.push({ proyecto: code, repos, contratos: rules, rama_contratos: contractsBranch(ctx, code), revision });
     }
     await noteDelivered(ctx, state, proyectos);
-    const { intervaloMinutos, paralelo, reconstruirCadaDias, horaReconstruccion } = config.constructor;
-    return { value: { intervaloMinutos, paralelo, reconstruirCadaDias, horaReconstruccion, proyectos } };
+    const { intervaloMinutos, paralelo, reconstruirCadaDias, horaReconstruccion, pesados, umbralPesadoMinutos, ventana } = config.constructor;
+    return { value: { intervaloMinutos, paralelo, reconstruirCadaDias, horaReconstruccion, pesados, umbralPesadoMinutos, ventana, proyectos } };
   });
 }
 
 /**
- * Keeps what the builder reports at the end of a cycle: its heartbeat, its jobs (the last
- * `constructor.registros`), the contracts report of each project, and it drops the rebuilds a job attended.
- * Every cycle, like a health probe: only a failure reaches the audit trail.
+ * Keeps what the builder reports, every minute and when a job ends (SC-2026-013): its heartbeat, the jobs ended
+ * since its last report (the last `constructor.registros` are kept), what it works on and what waits, the
+ * contracts report of each project, and it drops the requests a job attended. Like a health probe: only a
+ * failure reaches the audit trail.
  */
 export function reportBuilderStatus(ctx: ServiceContext, actor: Actor, input: BuilderStatus) {
   return trackOperation(ctx, actor, 'estado_constructor', 'read', async () => {
     requireUploader(actor);
-    const projects = new Set([...input.trabajos.map((job) => job.proyecto), ...(input.contratos ?? []).map((one) => one.proyecto)]);
+    const projects = new Set([
+      ...input.trabajos.map((job) => job.proyecto),
+      ...(input.contratos ?? []).map((one) => one.proyecto),
+      ...(input.en_curso ?? []).map((one) => one.proyecto),
+      ...(input.cola ?? []).map((one) => one.proyecto),
+    ]);
     const foreign = [...projects].filter((code) => !canAccessProject(actor, code));
     if (foreign.length) throw new KbError('FORBIDDEN', `Sin acceso a los proyectos ${foreign.join(', ')}`);
     const config = await ctx.graphConfig.read();
@@ -165,6 +187,9 @@ export function reportBuilderStatus(ctx: ServiceContext, actor: Actor, input: Bu
             : {}),
           trabajos: [...state.trabajos, ...input.trabajos].slice(-registros),
           contratos,
+          // What it works on and what waits is the picture of this report, not added to the last one.
+          en_curso: input.en_curso ?? [],
+          cola: input.cola ?? [],
           pedidos,
         },
         result: state.pedidos.length - pedidos.length,
@@ -174,7 +199,11 @@ export function reportBuilderStatus(ctx: ServiceContext, actor: Actor, input: Bu
   });
 }
 
-/** Asks the builder to rebuild one active repository of a project, or all of them, from scratch, in its next minute. */
+/**
+ * Asks the builder for one active repository of a project, or all of them, in its next minute: from scratch
+ * (`reconstruir`, the default), or an update that asks GitLab at once and builds only what moved (`actualizar`,
+ * SC-2026-013). A request waiting for the same repository keeps the stronger of the two: from scratch covers an update.
+ */
 export function requestRebuild(ctx: ServiceContext, actor: Actor, input: RebuildInput) {
   return trackOperation(ctx, actor, 'reconstruir_grafos', 'write', async () => {
     requireRole(actor, 'admin');
@@ -197,16 +226,26 @@ export function requestRebuild(ctx: ServiceContext, actor: Actor, input: Rebuild
       );
     }
     const at = now(ctx).toISOString();
-    await ctx.builderState.update((state) => ({
-      next: {
-        ...state,
-        pedidos: [
-          ...state.pedidos.filter((pedido) => pedido.proyecto !== code || !repos.includes(pedido.repo)),
-          ...repos.map((repo) => ({ proyecto: code, repo, pedido_en: at, pedido_por: actor.user })),
-        ],
-      },
-      result: undefined,
-    }));
-    return { value: { pedido: true, proyecto: code, repos }, ids: [project.id], counts: { repos: repos.length } };
+    const modo = input.modo ?? 'reconstruir';
+    await ctx.builderState.update((state) => {
+      const waiting = (repo: string) => state.pedidos.find((pedido) => pedido.proyecto === code && pedido.repo === repo);
+      return {
+        next: {
+          ...state,
+          pedidos: [
+            ...state.pedidos.filter((pedido) => pedido.proyecto !== code || !repos.includes(pedido.repo)),
+            ...repos.map((repo) => {
+              const before = waiting(repo);
+              const pending = before && (before.modo ?? 'reconstruir');
+              // The same request or a weaker one adds nothing: the one waiting stays, and with it the job that may be attending it.
+              if (before && pending === strongest(pending, modo)) return before;
+              return { proyecto: code, repo, pedido_en: at, pedido_por: actor.user, modo: strongest(pending, modo) };
+            }),
+          ],
+        },
+        result: undefined,
+      };
+    });
+    return { value: { pedido: true, proyecto: code, repos, modo }, ids: [project.id], counts: { repos: repos.length } };
   });
 }

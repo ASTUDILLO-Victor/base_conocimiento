@@ -1,6 +1,6 @@
 // @ts-check
 import { formatDateTime } from '../../core/format.js';
-import { ago, formatBytes, gitlabState } from '../../core/graphs.js';
+import { ago, builderFrequency, formatBytes, gitlabState, queueReason, runningText } from '../../core/graphs.js';
 import { html } from '../../core/html.js';
 import { Badge } from '../atoms/Badge.js';
 import { KeyValueList } from '../molecules/KeyValueList.js';
@@ -8,9 +8,9 @@ import { KeyValueList } from '../molecules/KeyValueList.js';
 /** @typedef {import('../../core/types.js').BuilderOverview} BuilderOverview */
 
 /**
- * The graph builder as its last report left it: whether it lives, which graphify it runs, whether GitLab
- * answers it (never the credential), its disk, what waits and how often it looks. The webhook is not active
- * until SC-2026-005, which waits for TI to allow GitLab to call the server.
+ * The graph builder as its last report left it: whether it lives, what it builds now and what waits in its queue
+ * (SC-2026-013), which graphify it runs, whether GitLab answers it (never the credential), its disk and how it works.
+ * The webhook is not active until SC-2026-005, which waits for TI to allow GitLab to call the server.
  * @param {{ builder: BuilderOverview, now: number }} props
  */
 export function BuilderStatus({ builder, now }) {
@@ -19,6 +19,8 @@ export function BuilderStatus({ builder, now }) {
     ? html`${ago(builder.latido, now)} <span class="kb-muted">(${formatDateTime(builder.latido)})</span>`
     : html`<span class="kb-muted">nunca informó</span>`;
   const { constructor: settings } = builder;
+  const building = (builder.en_curso ?? []).filter((one) => one.fase === 'construir');
+  const waiting = builder.en_espera ?? [];
   return html`<${KeyValueList}
     items=${[
       {
@@ -29,15 +31,28 @@ export function BuilderStatus({ builder, now }) {
             ? html`<${Badge} tone="ok" dot>Vivo<//> ${heartbeat}`
             : heartbeat,
       },
+      {
+        label: 'Construyendo',
+        value: building.length
+          ? html`<ul class="kb-ref-list">
+              ${building.map((one) => html`<li key=${`${one.proyecto}/${one.repo}`}><strong>${one.proyecto}/${one.repo}</strong>: ${runningText(one, now)}</li>`)}
+            </ul>`
+          : html`<span class="kb-muted">nada en este momento</span>`,
+      },
+      {
+        label: 'En espera',
+        value: waiting.length
+          ? html`<ul class="kb-ref-list">
+              ${waiting.map((one) => html`<li key=${`${one.proyecto}/${one.repo}`}>${one.proyecto}/${one.repo} <span class="kb-muted">(${queueReason(one.motivo)})</span></li>`)}
+            </ul>`
+          : html`<span class="kb-muted">nada</span>`,
+      },
+      { label: 'Pedidos del panel', value: String(builder.cola.length) },
       { label: 'GitLab', value: html`<${Badge} tone=${gitlab.tone} dot>${gitlab.label}<//> <span class="kb-muted">${gitlab.detail}</span>` },
       { label: 'graphify', value: builder.graphify ?? '—' },
       { label: 'Espejos', value: formatBytes(builder.espejos_bytes) },
       { label: 'Disco libre', value: formatBytes(builder.disco_libre_bytes) },
-      { label: 'En cola', value: String(builder.cola.length) },
-      {
-        label: 'Frecuencia',
-        value: `pregunta a GitLab cada ${settings.intervaloMinutos} min, ${settings.paralelo} a la vez; de cero cada ${settings.reconstruirCadaDias} días desde las ${settings.horaReconstruccion} h`,
-      },
+      { label: 'Cómo trabaja', value: builderFrequency(settings) },
       { label: 'Webhook de GitLab', value: html`<span class="kb-muted">Sin activar: espera que TI permita a GitLab llamar al servidor (SC-2026-005).</span>` },
     ]}
   />`;

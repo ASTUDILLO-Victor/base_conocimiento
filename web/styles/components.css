@@ -438,6 +438,11 @@
   justify-content: flex-end;
 }
 
+/* A heading with its action at the other end (SC-2026-013: «Actualizar el proyecto»). */
+.kb-actions--between {
+  justify-content: space-between;
+}
+
 /* The steps to set up the second factor, and its backup codes in two columns (ADR-023). */
 .kb-steps {
   display: grid;

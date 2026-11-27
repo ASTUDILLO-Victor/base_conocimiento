@@ -114,8 +114,14 @@ after(async () => {
 test('el plan: los repositorios activos de la ficha con su rama y su perfil; con dos o más, las reglas de contratos y el repositorio de las variables como fuente', async () => {
   const plan = await fx.service.graphPlan(builder);
   assert.deepEqual([plan.intervaloMinutos, plan.paralelo, plan.reconstruirCadaDias, plan.horaReconstruccion], [5, 4, 7, 2]);
+  assert.deepEqual(
+    [plan.pesados, plan.umbralPesadoMinutos, plan.ventana],
+    [1, 10, { desde: '20:00', hasta: '06:00' }],
+    'los carriles y la ventana (SC-2026-013)',
+  );
+  const periodic = { modo: 'periodica', minutos: 5 };
   assert.deepEqual(plan.proyectos, [
-    { proyecto: 'ERP', repos: [{ url: ERP_REPO, repo: 'muranov2_erp', rama: null, perfil: 'personalizado', excluir: [] }] },
+    { proyecto: 'ERP', repos: [{ url: ERP_REPO, repo: 'muranov2_erp', rama: null, perfil: 'personalizado', excluir: [] }], revision: periodic },
     {
       proyecto: 'MV3',
       repos: [
@@ -125,6 +131,7 @@ test('el plan: los repositorios activos de la ficha con su rama y su perfil; con
       ],
       contratos: { anclas: { financiero: 'src/modules/routes.ts' } },
       rama_contratos: 'development',
+      revision: periodic,
     },
   ]);
   assert.deepEqual(
@@ -193,7 +200,7 @@ test('reconstruir ahora: el administrador lo pide para un repositorio activo o p
   assert.equal((await rejection(fx.service.requestRebuild(actor('revisa', 'revisor'), { project: 'MV3' }))).code, 'FORBIDDEN');
   assert.equal((await rejection(fx.service.requestRebuild(ADMIN, { project: 'MV3', repositorio: VENTAS }))).code, 'NOT_FOUND', 'uno inactivo no');
   const asked = await fx.service.requestRebuild(ADMIN, { project: 'MV3', repositorio: 'gateway' });
-  assert.deepEqual(asked, { pedido: true, proyecto: 'MV3', repos: ['gateway'] });
+  assert.deepEqual(asked, { pedido: true, proyecto: 'MV3', repos: ['gateway'], modo: 'reconstruir' });
   assert.equal((await auditTools()).at(-1), 'reconstruir_grafos ok');
   const pending = (await fx.service.graphPlan(builder)).proyectos.find((project) => project.proyecto === 'MV3')!;
   assert.deepEqual(
@@ -204,6 +211,7 @@ test('reconstruir ahora: el administrador lo pide para un repositorio activo o p
       ['environments', null],
     ],
   );
+  assert.ok(Date.parse(pending.repos[0]!.pedido_en!) > 0, 'con cuándo se pidió: el constructor atiende cada pedido una vez');
 
   // A job that started before the request does not attend it; one that started after does.
   const before = new Date(Date.now() - 60_000).toISOString();
@@ -228,6 +236,69 @@ test('reconstruir ahora: el administrador lo pide para un repositorio activo o p
   assert.ok(!(await fx.service.graphPlan(builder)).proyectos.some((project) => project.repos.some((repo) => repo.pedido)));
 
   assert.deepEqual((await fx.service.requestRebuild(ADMIN, { project: 'MV3' })).repos, ['gateway', 'financiero'], 'sin repositorio, todos los activos');
+});
+
+test('actualizar ahora (SC-2026-013): para un repositorio o el proyecto entero; uno igual o más débil deja el que espera, uno de cero lo reemplaza; la revisión de cada proyecto va en el plan y se conserva', async () => {
+  // The requests the test before left waiting, attended.
+  const later = new Date(Date.now() + 5000).toISOString();
+  await fx.service.reportBuilderStatus(builder, {
+    graphify: 'x',
+    espejos_bytes: 0,
+    disco_libre_bytes: 0,
+    trabajos: [job({ repo: 'gateway', inicio: later }), job({ repo: 'financiero', inicio: later })],
+  });
+  const requests = async () =>
+    Object.fromEntries(
+      (await fx.service.graphPlan(builder)).proyectos
+        .find((project) => project.proyecto === 'MV3')!
+        .repos.filter((repo) => repo.pedido)
+        .map((repo) => [repo.repo, [repo.pedido, repo.pedido_en]]),
+    );
+  assert.deepEqual(await requests(), {});
+
+  const whole = await fx.service.requestRebuild(ADMIN, { project: 'MV3', modo: 'actualizar' });
+  assert.deepEqual([whole.repos, whole.modo], [['gateway', 'financiero'], 'actualizar']);
+  const first = await requests();
+  assert.deepEqual(
+    Object.entries(first).map(([repo, [modo]]) => [repo, modo]),
+    [
+      ['gateway', 'actualizar'],
+      ['financiero', 'actualizar'],
+    ],
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await fx.service.requestRebuild(ADMIN, { project: 'MV3', repositorio: 'financiero', modo: 'actualizar' });
+  assert.deepEqual((await requests())['financiero'], first['financiero'], 'el mismo pedido otra vez: queda el que espera, con su hora');
+  await fx.service.requestRebuild(ADMIN, { project: 'MV3', repositorio: 'gateway' });
+  const stronger = await requests();
+  assert.equal(stronger['gateway']![0], 'reconstruir', 'de cero cubre una actualización');
+  assert.ok(Date.parse(stronger['gateway']![1]!) > Date.parse(first['gateway']![1]!), 'un pedido nuevo, con su hora');
+  await fx.service.requestRebuild(ADMIN, { project: 'MV3', repositorio: 'gateway', modo: 'actualizar' });
+  assert.deepEqual((await requests())['gateway'], stronger['gateway'], 'una actualización no rebaja uno de cero');
+
+  // Only when asked: the plan says so; a screen that saves the repositories without it keeps it.
+  const settings = {
+    [GATEWAY]: { activo: true, perfil: 'gateway' as const },
+    [FINANCIERO]: { activo: true, rama: 'qa', perfil: 'node-ts' as const, excluir: ['src/legacy/'] },
+    [VENTAS]: { activo: false, perfil: 'node-ts' as const },
+  };
+  await fx.service.configureProjectGraphs(ADMIN, 'MV3', {
+    repos: settings,
+    contratos: { anclas: { financiero: 'src/modules/routes.ts' } },
+    revision: { modo: 'a_pedido' },
+  });
+  const revisionOf = async () => (await fx.service.graphPlan(builder)).proyectos.find((project) => project.proyecto === 'MV3')!.revision;
+  assert.deepEqual(await revisionOf(), { modo: 'a_pedido', minutos: 5 });
+  await fx.service.configureProjectGraphs(ADMIN, 'MV3', { repos: settings, contratos: { anclas: { financiero: 'src/modules/routes.ts' } } });
+  assert.deepEqual(await revisionOf(), { modo: 'a_pedido', minutos: 5 }, 'sin revisión en el cuerpo, se conserva');
+  assert.deepEqual(((await fx.service.graphConfig(ADMIN)).proyectos['MV3'] as { revision?: unknown }).revision, { modo: 'a_pedido' }, 'el panel la ve');
+  await fx.service.configureProjectGraphs(ADMIN, 'MV3', {
+    repos: settings,
+    contratos: { anclas: { financiero: 'src/modules/routes.ts' } },
+    revision: { modo: 'periodica', minutos: 30 },
+  });
+  assert.deepEqual(await revisionOf(), { modo: 'periodica', minutos: 30 });
 });
 
 test('por HTTP: el plan y el estado son de la cuenta de servicio; el token de una persona recibe 403, uno ausente 401, y un estado con un valor de .env, 400', async () => {

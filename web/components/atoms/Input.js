@@ -8,7 +8,7 @@ import { html, useEffect, useRef } from '../../core/html.js';
  *   id: string,
  *   value: string,
  *   onInput: (value: string) => void,
- *   type?: 'text' | 'password' | 'email' | 'search' | 'number' | 'date',
+ *   type?: 'text' | 'password' | 'email' | 'search' | 'number' | 'date' | 'time',
  *   autocomplete?: string,
  *   placeholder?: string,
  *   min?: string,

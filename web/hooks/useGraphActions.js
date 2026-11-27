@@ -9,8 +9,9 @@ import { showToast } from './useToast.js';
 /** @typedef {import('../core/types.js').GraphRow} GraphRow */
 
 /**
- * The administrator's actions on a graph: «rebuild now» (the builder takes it in its next minute) and
- * removing it, after asking. `dialog` is the confirmation to put on the page; `done` reloads what it shows.
+ * The administrator's actions on the graphs: «update now» of a repository or of a whole project (SC-2026-013: the
+ * builder asks GitLab in its next minute and builds only what moved), «rebuild from scratch», and removing a graph,
+ * after asking. `dialog` is the confirmation to put on the page; `done` reloads what it shows.
  * @param {() => void} done
  */
 export function useGraphActions(done) {
@@ -18,12 +19,16 @@ export function useGraphActions(done) {
   const [removing, setRemoving] = useState(/** @type {GraphRow | null} */ (null));
   const [busy, setBusy] = useState(false);
 
-  /** @param {GraphRow} row */
-  const rebuild = async (row) => {
-    setBusyKey(graphKey(row));
+  /**
+   * @param {string} key what is busy meanwhile
+   * @param {{ project: string, repositorio?: string, modo: 'actualizar' | 'reconstruir' }} body
+   * @param {{ title: string, detail: string }} toast
+   */
+  const ask = async (key, body, toast) => {
+    setBusyKey(key);
     try {
-      await api.post('/graphs/rebuild', { project: row.proyecto, repositorio: row.repo });
-      showToast({ kind: 'ok', title: 'Reconstrucción pedida', detail: `${row.repo} queda en cola: el constructor la toma en su próximo minuto.` });
+      await api.post('/graphs/rebuild', body);
+      showToast({ kind: 'ok', ...toast });
       done();
     } catch (failure) {
       const { title, detail, requestId } = describeError(failure);
@@ -32,6 +37,30 @@ export function useGraphActions(done) {
       setBusyKey(undefined);
     }
   };
+
+  /** @param {GraphRow} row */
+  const update = (row) =>
+    ask(
+      graphKey(row),
+      { project: row.proyecto, repositorio: row.repo, modo: 'actualizar' },
+      { title: 'Actualización pedida', detail: `${row.repo}: el constructor pregunta a GitLab en su próximo minuto y construye solo si cambió.` },
+    );
+
+  /** @param {GraphRow} row */
+  const rebuild = (row) =>
+    ask(
+      graphKey(row),
+      { project: row.proyecto, repositorio: row.repo, modo: 'reconstruir' },
+      { title: 'Reconstrucción pedida', detail: `${row.repo} se construye de cero: el constructor lo toma en su próximo minuto.` },
+    );
+
+  /** Every active repository of a project. @param {string} project */
+  const updateProject = (project) =>
+    ask(
+      `proyecto:${project}`,
+      { project, modo: 'actualizar' },
+      { title: 'Actualización pedida', detail: `Todos los repositorios de ${project}: el constructor pregunta a GitLab en su próximo minuto.` },
+    );
 
   const remove = async () => {
     if (!removing) return;
@@ -70,5 +99,5 @@ export function useGraphActions(done) {
     onCancel=${() => setRemoving(null)}
   />`;
 
-  return { busyKey, rebuild, askRemove: setRemoving, dialog };
+  return { busyKey, update, rebuild, updateProject, askRemove: setRemoving, dialog };
 }

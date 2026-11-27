@@ -5,11 +5,13 @@ import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { BuilderJobs } from '../components/organisms/BuilderJobs.js';
 import { BuilderProcess } from '../components/organisms/BuilderProcess.js';
+import { BuilderSettingsForm } from '../components/organisms/BuilderSettingsForm.js';
 import { BuilderStatus } from '../components/organisms/BuilderStatus.js';
 import { GitlabCredentials } from '../components/organisms/GitlabCredentials.js';
 import { GraphsOverview } from '../components/organisms/GraphsOverview.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
-import { REFRESH_MS, shouldRefresh, shouldRefreshProcess } from '../core/graphs.js';
+import { api } from '../core/api.js';
+import { builderValues, REFRESH_MS, shouldRefresh, shouldRefreshProcess, toBuilderBody } from '../core/graphs.js';
 import { html, useCallback } from '../core/html.js';
 import { hasRole } from '../core/roles.js';
 import { useApi } from '../hooks/useApi.js';
@@ -18,6 +20,8 @@ import { useBuilderProcessActions } from '../hooks/useBuilderProcessActions.js';
 import { useCredentialActions } from '../hooks/useCredentialActions.js';
 import { useGraphActions } from '../hooks/useGraphActions.js';
 import { useSession } from '../hooks/useSession.js';
+import { useSubmit } from '../hooks/useSubmit.js';
+import { showToast } from '../hooks/useToast.js';
 
 /**
  * @typedef {import('../core/types.js').GraphsOverview} GraphsData
@@ -28,9 +32,9 @@ import { useSession } from '../hooks/useSession.js';
 
 /**
  * The code graphs of every project the person sees, and the builder that keeps them (SC-2026-006). A
- * reviewer reads; the administrator also rebuilds and removes, and turns on, stops or starts again the builder
- * the server runs (SC-2026-010). While something waits or is being built, or the builder runs, the page asks
- * again every 15 s, and stops when nothing is left.
+ * reviewer reads; the administrator also updates, rebuilds and removes, turns on, stops or starts again the
+ * builder the server runs (SC-2026-010), and sets how it works (SC-2026-013). While something waits or is being
+ * built, or the builder runs, the page asks again every 15 s, and stops when nothing is left.
  */
 export function GraphsPage() {
   const session = useSession();
@@ -53,6 +57,11 @@ export function GraphsPage() {
   const actions = useGraphActions(reload);
   const processActions = useBuilderProcessActions(reload);
   const credentialActions = useCredentialActions(reload);
+  const saveSettings = useSubmit(async (/** @type {import('../core/graphs.js').BuilderValues} */ values) => {
+    await api.put('/graphs/config/constructor', toBuilderBody(values));
+    showToast({ kind: 'ok', title: 'Ajustes guardados', detail: 'El constructor los toma en su próximo minuto.' });
+    builder.reload();
+  });
   const now = Date.now();
 
   return html`<${PageTemplate}
@@ -73,6 +82,7 @@ export function GraphsPage() {
                 rows=${graphs.data.grafos}
                 now=${now}
                 busyKey=${actions.busyKey}
+                onUpdate=${admin ? actions.update : undefined}
                 onRebuild=${admin ? actions.rebuild : undefined}
                 onRemove=${admin ? actions.askRemove : undefined}
               />`
@@ -106,6 +116,18 @@ export function GraphsPage() {
           : builder.loading
             ? html`<${Spinner} label="Cargando el estado del constructor" />`
             : null
+      }
+      ${
+        admin && builder.data
+          ? html`<${Heading} level=${3}>Cómo trabaja<//>
+              <${BuilderSettingsForm}
+                key=${JSON.stringify(builder.data.constructor)}
+                initial=${builderValues(builder.data.constructor)}
+                busy=${saveSettings.busy}
+                error=${saveSettings.failure?.error ?? null}
+                onSubmit=${saveSettings.submit}
+              />`
+          : null
       }
     </section>
     ${

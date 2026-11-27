@@ -7,6 +7,7 @@ import {
   type Profile,
   profileLines,
   type ProjectGraphConfig,
+  type ProjectRevision,
   type RepoGraphConfig,
   suggestProfile,
 } from '../graph/config.ts';
@@ -30,6 +31,8 @@ export interface ProjectGraphInput {
   /** By the repository's URL, as the project's card lists it. */
   repos: Record<string, RepoGraphConfig>;
   contratos?: ContractsConfig;
+  /** When the builder looks at the project (SC-2026-013); the one it had stays when absent. */
+  revision?: ProjectRevision;
 }
 
 export type BuilderInput = Partial<BuilderConfig>;
@@ -69,9 +72,11 @@ export function graphConfig(ctx: ServiceContext, actor: Actor) {
       }
       if (!project || (!card.length && !configured.size)) continue;
       const contracts = config.proyectos[code]?.contratos;
+      const revision = config.proyectos[code]?.revision;
       proyectos[code] = {
         repos: card.map((url) => repoView(ctx, project, url, configured.get(normalizeRepoUrl(url))?.[1])),
         ...(contracts ? { contratos: contracts } : {}),
+        ...(revision ? { revision } : {}),
       };
     }
     // What each profile leaves out, for the panel to show next to the choice (SC-2026-006).
@@ -103,7 +108,9 @@ function changesOf(before: Record<string, RepoGraphConfig>, after: Record<string
 /**
  * Replaces the configuration of a project's repositories. Each one must be on the card, under a name no
  * other repository of the card shares (their graphs would overwrite each other); it is kept under the
- * URL as the card writes it. Without repositories nor contracts, the project leaves the configuration.
+ * URL as the card writes it. Without repositories nor contracts, the project leaves the configuration. When
+ * the project's revision (SC-2026-013) is not given, the one it had stays: the screens that save repositories or
+ * contracts do not lose it.
  */
 export function configureProjectGraphs(ctx: ServiceContext, actor: Actor, code: string, input: ProjectGraphInput) {
   return trackOperation(ctx, actor, 'configurar_grafos', 'write', async () => {
@@ -122,13 +129,14 @@ export function configureProjectGraphs(ctx: ServiceContext, actor: Actor, code: 
       if (settings.rama !== undefined) checkBranch(settings.rama);
       repos[key] = settings;
     }
-    const entry: ProjectGraphConfig = { repos, ...(input.contratos ? { contratos: input.contratos } : {}) };
-    const counts = await ctx.graphConfig.update((current) => {
+    const { entry, counts } = await ctx.graphConfig.update((current) => {
       const proyectos = { ...current.proyectos };
-      const result = changesOf(proyectos[projectCode]?.repos ?? {}, repos);
+      const revision = input.revision ?? proyectos[projectCode]?.revision;
+      const entry: ProjectGraphConfig = { repos, ...(input.contratos ? { contratos: input.contratos } : {}), ...(revision ? { revision } : {}) };
+      const counts = changesOf(proyectos[projectCode]?.repos ?? {}, repos);
       if (Object.keys(repos).length || input.contratos) proyectos[projectCode] = entry;
       else delete proyectos[projectCode];
-      return { next: { ...current, proyectos }, result };
+      return { next: { ...current, proyectos }, result: { entry, counts } };
     });
     return { value: { proyecto: projectCode, ...entry }, ids: [project.id], counts };
   });
@@ -142,7 +150,8 @@ export function configureGraphBuilder(ctx: ServiceContext, actor: Actor, input: 
     if (!given.length) throw new KbError('INVALID_ARGUMENT', 'Indique al menos un valor del constructor');
     const { builder, changed } = await ctx.graphConfig.update((current) => {
       const builder = { ...current.constructor, ...Object.fromEntries(given) } as BuilderConfig;
-      const changed = given.filter(([key, value]) => current.constructor[key as keyof BuilderConfig] !== value).length;
+      // By value: the window is an object.
+      const changed = given.filter(([key, value]) => JSON.stringify(current.constructor[key as keyof BuilderConfig]) !== JSON.stringify(value)).length;
       return { next: { ...current, constructor: builder }, result: { builder, changed } };
     });
     return { value: builder, counts: { cambiados: changed } };

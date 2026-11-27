@@ -15,6 +15,9 @@
  * @typedef {import('./types.js').RepoGraphView} RepoGraphView
  * @typedef {import('./types.js').RepoGraphSettings} RepoGraphSettings
  * @typedef {import('./types.js').ContractRules} ContractRules
+ * @typedef {import('./types.js').BuilderSettings} BuilderSettings
+ * @typedef {import('./types.js').ProjectRevision} ProjectRevision
+ * @typedef {import('./types.js').RunningWork} RunningWork
  * @typedef {import('../components/atoms/Badge.js').Tone} Tone
  * @typedef {{ repositorio: string, configurado: boolean, activo: boolean, rama: string, rama_efectiva: string | null, perfil: GraphProfile, excluir: string }} RepoValues
  * @typedef {{ rama?: string, excluir?: string }} RepoErrors
@@ -39,13 +42,14 @@ export function graphState(state) {
 }
 
 /**
- * Whether the page asks again on its own: while a rebuild waits or is being built, and only then.
+ * Whether the page asks again on its own: while a request waits or something is being built, and only then.
  * @param {GraphsOverview | undefined} overview
  * @param {BuilderOverview | undefined} builder
  */
 export function shouldRefresh(overview, builder) {
   const busy = overview?.grafos.some((row) => row.estado === 'en_cola' || row.estado === 'construyendo') ?? false;
-  return busy || (builder?.cola.length ?? 0) > 0;
+  const building = builder?.en_curso?.some((one) => one.fase === 'construir') ?? false;
+  return busy || building || (builder?.cola.length ?? 0) > 0;
 }
 
 /** The state of the builder the server runs (SC-2026-010): its word and its tone. */
@@ -86,6 +90,64 @@ export function ago(iso, now = Date.now()) {
   if (hours < 24) return `hace ${hours} h`;
   const days = Math.floor(hours / 24);
   return `hace ${days} ${days === 1 ? 'día' : 'días'}`;
+}
+
+/**
+ * A duration in words: «40 s», «12 min», «2 h 5 min».
+ * @param {number} ms
+ */
+export function durationText(ms) {
+  const totalSeconds = Math.round(ms / 1000);
+  if (totalSeconds < 60) return `${totalSeconds} s`;
+  const minutes = Math.round(totalSeconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+/**
+ * What the builder does with a repository now (SC-2026-013), in words: «construyendo de cero hace 23 min (la última
+ * vez tardó 45 min)», or «revisando GitLab».
+ * @param {RunningWork} work
+ * @param {number} [now]
+ * @param {number} [lastMs] how long its last build took, when the work does not say
+ */
+export function runningText(work, now = Date.now(), lastMs) {
+  if (work.fase === 'revisar') return 'revisando GitLab';
+  const since = Math.max(0, now - Date.parse(work.desde));
+  const took = work.estimado_ms ?? lastMs;
+  const notes = [];
+  if (took !== undefined) notes.push(`la última vez tardó ${durationText(took)}`);
+  if (work.carril === 'pesado') notes.push('pesado');
+  return `construyendo${work.de_cero ? ' de cero' : ''} desde hace ${durationText(since)}${notes.length ? ` (${notes.join(', ')})` : ''}`;
+}
+
+/** Why a repository waits in the builder's queue, in words. */
+export const QUEUE_REASONS = /** @type {const} */ ({
+  pedido: 'pedido del panel',
+  cambio: 'cambió en GitLab',
+  revision: 'le toca revisar',
+  programada: 'reconstrucción de cero programada',
+});
+
+/** @param {string} reason */
+export function queueReason(reason) {
+  return Object.hasOwn(QUEUE_REASONS, reason) ? QUEUE_REASONS[/** @type {keyof typeof QUEUE_REASONS} */ (reason)] : reason;
+}
+
+/**
+ * How the builder works, in one line: how often, how many at once and how many heavy, and its rebuilds from scratch.
+ * @param {BuilderSettings} settings
+ */
+export function builderFrequency(settings) {
+  const heavy = Math.min(settings.pesados ?? settings.paralelo, settings.paralelo);
+  const window =
+    settings.ventana && settings.ventana.desde !== settings.ventana.hasta ? `, las pesadas solo de ${settings.ventana.desde} a ${settings.ventana.hasta}` : '';
+  return (
+    `revisa cada repositorio cada ${settings.intervaloMinutos} min; ${settings.paralelo} a la vez, ${heavy} ${heavy === 1 ? 'pesado' : 'pesados'} ` +
+    `(más de ${settings.umbralPesadoMinutos ?? 10} min); de cero cada ${settings.reconstruirCadaDias} días desde las ${settings.horaReconstruccion} h${window}`
+  );
 }
 
 /** `1234567` as «1,2 MB». @param {number | undefined} bytes */
@@ -336,15 +398,117 @@ function settingsOf(row) {
 /**
  * The body of `PUT /graphs/config/proyectos/:codigo` from the repositories' form: the configured ones and
  * those made active (one left as it came stays unconfigured), with the project's contracts as they are, which
- * the body replaces whole.
+ * the body replaces whole, and when the builder looks at it (SC-2026-013; the server keeps the one it had when absent).
  * @param {RepoValues[]} rows
  * @param {ContractRules | undefined} contracts
+ * @param {ProjectRevision} [revision]
  */
-export function toProjectGraphs(rows, contracts) {
+export function toProjectGraphs(rows, contracts, revision) {
   /** @type {Record<string, RepoGraphSettings>} */
   const repos = {};
   for (const row of rows) if (row.configurado || row.activo) repos[row.repositorio] = settingsOf(row);
-  return { repos, ...(contracts ? { contratos: contracts } : {}) };
+  return { repos, ...(contracts ? { contratos: contracts } : {}), ...(revision ? { revision } : {}) };
+}
+
+// ---------------------------------------------------------------- when the builder looks at a project (SC-2026-013)
+
+/** Each way of looking at a project, by name. */
+export const REVISION_LABELS = /** @type {const} */ ({
+  periodica: 'Cada cierto tiempo',
+  a_pedido: 'Solo cuando se pide desde el panel',
+});
+
+/**
+ * The form of a project's revision: periodic at the builder's interval when it has none; the minutes as text,
+ * empty for the builder's.
+ * @typedef {{ modo: 'periodica' | 'a_pedido', minutos: string }} RevisionValues
+ * @param {ProjectRevision | undefined} revision
+ * @returns {RevisionValues}
+ */
+export function revisionValues(revision) {
+  return { modo: revision?.modo ?? 'periodica', minutos: revision?.minutos !== undefined ? String(revision.minutos) : '' };
+}
+
+/** What is wrong in the revision's form: minutes between 1 and 1440, or empty. @param {RevisionValues} values @returns {string | undefined} */
+export function validateRevision(values) {
+  const minutes = values.minutos.trim();
+  if (values.modo === 'periodica' && minutes && !/^\d{1,4}$/.test(minutes)) return 'Un número de minutos, de 1 a 1440, o vacío para el del constructor.';
+  if (values.modo === 'periodica' && minutes && (Number(minutes) < 1 || Number(minutes) > 1440)) return 'De 1 a 1440 minutos.';
+  return undefined;
+}
+
+/** The revision as the API takes it. @param {RevisionValues} values @returns {ProjectRevision} */
+export function toRevision(values) {
+  const minutes = values.minutos.trim();
+  return values.modo === 'periodica' && minutes ? { modo: 'periodica', minutos: Number(minutes) } : { modo: values.modo };
+}
+
+// ---------------------------------------------------------------- the builder's settings (SC-2026-013)
+
+/**
+ * @typedef {{
+ *   intervaloMinutos: string, paralelo: string, pesados: string, umbralPesadoMinutos: string,
+ *   ventana_desde: string, ventana_hasta: string, reconstruirCadaDias: string, horaReconstruccion: string,
+ * }} BuilderValues The builder's settings as their form holds them.
+ * @typedef {Partial<Record<keyof BuilderValues, string>>} BuilderErrors
+ */
+
+/** @param {BuilderSettings} settings @returns {BuilderValues} */
+export function builderValues(settings) {
+  return {
+    intervaloMinutos: String(settings.intervaloMinutos),
+    paralelo: String(settings.paralelo),
+    pesados: String(settings.pesados ?? 1),
+    umbralPesadoMinutos: String(settings.umbralPesadoMinutos ?? 10),
+    ventana_desde: settings.ventana?.desde ?? '20:00',
+    ventana_hasta: settings.ventana?.hasta ?? '06:00',
+    reconstruirCadaDias: String(settings.reconstruirCadaDias),
+    horaReconstruccion: String(settings.horaReconstruccion),
+  };
+}
+
+/** The ranges the server accepts (`builderConfig` in src/graph/config.ts). */
+const BUILDER_RANGES = /** @type {const} */ ({
+  intervaloMinutos: [1, 1440, 'Cada cuántos minutos, de 1 a 1440.'],
+  paralelo: [1, 16, 'Cuántos a la vez, de 1 a 16.'],
+  pesados: [1, 16, 'Cuántos pesados a la vez, de 1 a 16.'],
+  umbralPesadoMinutos: [1, 600, 'Minutos, de 1 a 600.'],
+  reconstruirCadaDias: [1, 365, 'Días, de 1 a 365.'],
+  horaReconstruccion: [0, 23, 'Una hora, de 0 a 23.'],
+});
+
+const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * What is wrong in the builder's settings, by field: whole numbers in their range, the heavy ones no more than the
+ * workers, and the window as two hours HH:MM.
+ * @param {BuilderValues} values
+ * @returns {BuilderErrors}
+ */
+export function validateBuilder(values) {
+  /** @type {BuilderErrors} */
+  const errors = {};
+  for (const [field, [min, max, message]] of Object.entries(BUILDER_RANGES)) {
+    const text = values[/** @type {keyof typeof BUILDER_RANGES} */ (field)].trim();
+    if (!/^\d{1,4}$/.test(text) || Number(text) < min || Number(text) > max) errors[/** @type {keyof BuilderValues} */ (field)] = message;
+  }
+  if (!errors.pesados && !errors.paralelo && Number(values.pesados) > Number(values.paralelo)) errors.pesados = 'No más que los que trabajan a la vez.';
+  if (!CLOCK.test(values.ventana_desde)) errors.ventana_desde = 'Una hora HH:MM, como 20:00.';
+  if (!CLOCK.test(values.ventana_hasta)) errors.ventana_hasta = 'Una hora HH:MM, como 06:00.';
+  return errors;
+}
+
+/** The body of `PUT /graphs/config/constructor`. Check the values with `validateBuilder` first. @param {BuilderValues} values */
+export function toBuilderBody(values) {
+  return {
+    intervaloMinutos: Number(values.intervaloMinutos),
+    paralelo: Number(values.paralelo),
+    pesados: Number(values.pesados),
+    umbralPesadoMinutos: Number(values.umbralPesadoMinutos),
+    ventana: { desde: values.ventana_desde, hasta: values.ventana_hasta },
+    reconstruirCadaDias: Number(values.reconstruirCadaDias),
+    horaReconstruccion: Number(values.horaReconstruccion),
+  };
 }
 
 /**

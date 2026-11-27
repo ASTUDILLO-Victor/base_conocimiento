@@ -152,16 +152,23 @@
  *
  * The code graphs (SC-2026-006).
  * @typedef {'construyendo' | 'en_cola' | 'fallido' | 'sin_enviar' | 'construido'} GraphState
+ * @typedef {'liviano' | 'pesado'} BuilderLane A heavy build takes one of the few workers that may run them (SC-2026-013).
  * @typedef {{
  *   proyecto: string, repo: string, rama: string, commit?: string, inicio: string, duracion_ms: number,
  *   resultado: 'construido' | 'sin_cambios' | 'error', de_cero: boolean, origen: 'sondeo' | 'panel' | 'webhook', error?: string,
- * }} BuilderJob One run of the builder over a repository.
- * @typedef {{ proyecto: string, repo: string, pedido_en: string, pedido_por: string, entregado_en?: string }} RebuildRequest
- *   A «rebuild now» waiting: handed to the builder (`entregado_en`) it is being built.
+ *   etapas?: { git_ms: number, graphify_ms?: number, servidor_ms?: number }, carril?: BuilderLane,
+ * }} BuilderJob One run of the builder over a repository, with how long each stage took.
+ * @typedef {{ proyecto: string, repo: string, pedido_en: string, pedido_por: string, entregado_en?: string, modo?: 'reconstruir' | 'actualizar' }} RebuildRequest
+ *   A «rebuild now» (from scratch) or «update now» waiting for its job.
+ * @typedef {{ desde: string, fase: 'revisar' | 'construir', carril?: BuilderLane, de_cero?: boolean, estimado_ms?: number }} RunningWork
+ *   What the builder does with a repository now: asking GitLab, or building since `desde`.
+ * @typedef {RunningWork & { proyecto: string, repo: string }} RunningJob A repository the builder works on.
+ * @typedef {{ proyecto: string, repo: string, motivo: 'pedido' | 'cambio' | 'revision' | 'programada', fase: 'revisar' | 'construir', desde: string }} QueuedJob
+ *   A repository waiting in the builder's queue, and why.
  * @typedef {{
  *   proyecto: string, repo: string, repositorio: string, rama: string, activo: boolean, estado: GraphState,
  *   grafo?: { commit: string, fecha_commit?: string, enviado_en: string, dias_sin_enviar: number, nodos: number, aristas: number, graphify?: string },
- *   ultimo_trabajo?: BuilderJob, pedido?: RebuildRequest,
+ *   ultimo_trabajo?: BuilderJob, pedido?: RebuildRequest, en_curso?: RunningWork, ultima_construccion_ms?: number,
  * }} GraphRow A graph, or an active repository without one yet (no `grafo`).
  * @typedef {{
  *   dias_aviso: number,
@@ -171,13 +178,15 @@
  * @typedef {{
  *   latido?: string, esperado: boolean, sin_latido: boolean, minutos_sin_latido: number, graphify?: string,
  *   gitlab?: { estado: 'ok' | 'falla', en: string }, espejos_bytes?: number, disco_libre_bytes?: number,
- *   constructor: {
- *     intervaloMinutos: number, paralelo: number, registros: number, reconstruirCadaDias: number, horaReconstruccion: number,
- *     encendido: boolean, espejos?: string, graphify?: string,
- *   },
- *   cola: RebuildRequest[], trabajos: BuilderJob[], webhook: { activo: boolean },
+ *   constructor: BuilderSettings,
+ *   cola: RebuildRequest[], en_curso: RunningJob[], en_espera: QueuedJob[], trabajos: BuilderJob[], webhook: { activo: boolean },
  *   credenciales?: { cargadas: number, rechazadas: number, por_vencer: number },
  * }} BuilderOverview What `GET /graphs/builder` answers: the builder as its last report left it.
+ * @typedef {{
+ *   intervaloMinutos: number, paralelo: number, pesados: number, umbralPesadoMinutos: number, ventana: { desde: string, hasta: string },
+ *   registros: number, reconstruirCadaDias: number, horaReconstruccion: number, encendido: boolean, espejos?: string, graphify?: string,
+ * }} BuilderSettings How the builder works: how often and how many at once, its lanes and its window (SC-2026-013).
+ * @typedef {{ modo: 'periodica' | 'a_pedido', minutos?: number }} ProjectRevision When the builder looks at a project's repositories.
  * @typedef {{
  *   id: string, alcance: string, usuario: string, nota?: string, vence_en?: string, dias_para_vencer?: number,
  *   cargada_por: string, cargada_en: string, repos: string[],
@@ -218,7 +227,7 @@
  *   constructor: BuilderOverview['constructor'],
  *   perfiles: GraphProfile[],
  *   contenido_perfiles: Record<GraphProfile, string[]>,
- *   proyectos: Record<string, { repos: RepoGraphView[], contratos?: ContractRules }>,
+ *   proyectos: Record<string, { repos: RepoGraphView[], contratos?: ContractRules, revision?: ProjectRevision }>,
  *   huerfanos: Array<RepoGraphSettings & { proyecto: string, repositorio: string }>,
  * }} GraphConfigView What `GET /graphs/config` answers.
  * @typedef {{

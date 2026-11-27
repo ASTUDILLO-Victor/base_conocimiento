@@ -1,5 +1,5 @@
 // @ts-check
-import { PROFILE_LABELS, validateRepos } from '../../core/graphs.js';
+import { PROFILE_LABELS, REVISION_LABELS, validateRepos, validateRevision } from '../../core/graphs.js';
 import { html, useState } from '../../core/html.js';
 import { repositoryLabel } from '../../core/projects.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
@@ -14,24 +14,30 @@ import { Field } from '../molecules/Field.js';
 /**
  * @typedef {import('../../core/graphs.js').RepoValues} RepoValues
  * @typedef {import('../../core/graphs.js').RepoErrors} RepoErrors
+ * @typedef {import('../../core/graphs.js').RevisionValues} RevisionValues
  * @typedef {import('../../core/types.js').GraphProfile} GraphProfile
  */
 
 /**
- * What the builder graphs of a project, one block per repository of its card: whether it graphs it, the
- * branch (empty: the module's or the project's), the profile of exclusions, whose lines are shown as they
- * are, and the exclusions added to it, one per line. Saving replaces the project's configuration whole.
+ * What the builder graphs of a project: first when it looks at it (SC-2026-013: every few minutes, or only when
+ * someone asks from the panel), then one block per repository of its card: whether it graphs it, the branch
+ * (empty: the module's or the project's), the profile of exclusions, whose lines are shown as they are, and the
+ * exclusions added to it, one per line. Saving replaces the project's configuration whole.
  * @param {{
  *   initial: RepoValues[],
+ *   initialRevision: RevisionValues,
+ *   interval: number,
  *   profiles: Record<GraphProfile, string[]>,
  *   busy: boolean,
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
- *   onSubmit: (rows: RepoValues[]) => void,
+ *   onSubmit: (values: { rows: RepoValues[], revision: RevisionValues }) => void,
  * }} props
  */
-export function GraphRepoForm({ initial, profiles, busy, error, onSubmit }) {
+export function GraphRepoForm({ initial, initialRevision, interval, profiles, busy, error, onSubmit }) {
   const [rows, setRows] = useState(initial);
+  const [revision, setRevision] = useState(initialRevision);
   const [errors, setErrors] = useState(/** @type {Record<number, RepoErrors>} */ ({}));
+  const [revisionError, setRevisionError] = useState(/** @type {string | undefined} */ (undefined));
   const focusLater = useFocusLater();
 
   /** @param {number} index @param {Partial<RepoValues>} change */
@@ -46,16 +52,62 @@ export function GraphRepoForm({ initial, profiles, busy, error, onSubmit }) {
   const submit = (/** @type {Event} */ event) => {
     event.preventDefault();
     if (busy) return;
+    const wrongRevision = validateRevision(revision);
+    setRevisionError(wrongRevision);
+    if (wrongRevision) {
+      focusLater('grafo-revision-minutos');
+      return;
+    }
     const found = validateRepos(rows);
     setErrors(found);
     const first = Object.keys(found)[0];
-    if (first === undefined) onSubmit(rows);
+    if (first === undefined) onSubmit({ rows, revision });
     else focusLater(`grafo-${first}-${found[Number(first)]?.rama ? 'rama' : 'excluir'}`);
   };
   const options = Object.entries(PROFILE_LABELS).map(([value, label]) => ({ value, label }));
+  const modes = Object.entries(REVISION_LABELS).map(([value, label]) => ({ value, label }));
 
   return html`<form class="kb-card kb-form kb-form--wide" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
+    <fieldset class="kb-field kb-fieldset">
+      <legend class="kb-field__label">Cuándo se revisa</legend>
+      <${Field}
+        id="grafo-revision-modo"
+        label="Revisión"
+        hint="El constructor pregunta a GitLab si cambió algo y construye solo lo que cambió. Siempre puede pedirse «Actualizar» a mano."
+      >
+        <${Select}
+          id="grafo-revision-modo"
+          value=${revision.modo}
+          options=${modes}
+          onChange=${(/** @type {string} */ modo) => {
+            setRevision((current) => ({ ...current, modo: /** @type {RevisionValues['modo']} */ (modo) }));
+            setRevisionError(undefined);
+          }}
+          describedBy="grafo-revision-modo-hint"
+        />
+      <//>
+      ${
+        revision.modo === 'periodica'
+          ? html`<${Field} id="grafo-revision-minutos" label="Cada cuántos minutos" hint=${`Vacío: los ${interval} min del constructor.`} error=${revisionError}>
+              <${Input}
+                id="grafo-revision-minutos"
+                type="number"
+                min="1"
+                max="1440"
+                value=${revision.minutos}
+                placeholder=${String(interval)}
+                onInput=${(/** @type {string} */ minutos) => {
+                  setRevision((current) => ({ ...current, minutos }));
+                  setRevisionError(undefined);
+                }}
+                invalid=${Boolean(revisionError)}
+                describedBy=${`grafo-revision-minutos-hint${revisionError ? ' grafo-revision-minutos-error' : ''}`}
+              />
+            <//>`
+          : html`<p class="kb-muted">El constructor no lo mira por su cuenta: solo cuando alguien aprieta «Actualizar» o «Reconstruir de cero».</p>`
+      }
+    </fieldset>
     ${rows.map((row, index) => {
       const id = `grafo-${index}`;
       const lines = profiles[row.perfil] ?? [];

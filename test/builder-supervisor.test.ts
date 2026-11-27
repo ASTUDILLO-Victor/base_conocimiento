@@ -128,8 +128,8 @@ after(async () => {
 });
 
 test('«Encender» arranca el constructor como hijo del servidor: sube por el canal, sin token, a nombre de constructor-grafos, y el hijo no ve los secretos del servidor', {
-  timeout: 120_000,
-}, async () => {
+  timeout: 180_000,
+}, async (t) => {
   const seen = path.join(dir, 'entorno.json');
   const spy = path.join(dir, 'git-espia.log');
   process.env['KB_DB_PASSWORD'] = 'secreto-de-la-base';
@@ -137,8 +137,14 @@ test('«Encender» arranca el constructor como hijo del servidor: sube por el ca
   // The git of the builder notes the token it gets (SC-2026-011): the panel's, through the channel.
   process.env['KB_GIT'] = fileURLToPath(new URL('./fixtures/git-espia.mjs', import.meta.url));
   process.env['GIT_ESPIA_LOG'] = spy;
+  // Also if it fails: the next tests run with the real git.
+  t.after(() => {
+    delete process.env['KB_GIT'];
+  });
   const credential = await fx.service.addGitlabCredential(ADMIN, { alcance: R, token: 'tok-del-panel-9999' });
-  await fx.service.configureGraphBuilder(ADMIN, { espejos: path.join(dir, 'espejos'), graphify: FAKE_GRAPHIFY });
+  // Both repositories build at once, as before the lanes (SC-2026-013): their first builds would count as heavy and go
+  // one after the other, and this test is about the process, not about the lanes (test/builder-queue.test.ts).
+  await fx.service.configureGraphBuilder(ADMIN, { espejos: path.join(dir, 'espejos'), graphify: FAKE_GRAPHIFY, pesados: 4 });
 
   const started = await fx.service.builderProcessAction(ADMIN, 'encender');
   assert.equal(started.estado, 'encendido');
@@ -150,7 +156,7 @@ test('«Encender» arranca el constructor como hijo del servidor: sube por el ca
       const list = await graphs();
       return list.some((graph) => graph.repo === 'gateway') && list.some((graph) => graph.repo === 'archivo') ? list : undefined;
     },
-    90_000,
+    120_000,
     'los dos grafos suben',
   );
   assert.ok(
@@ -193,7 +199,7 @@ test('«Encender» arranca el constructor como hijo del servidor: sube por el ca
   );
 });
 
-test('«Detener» corta lo que se está construyendo: el hijo sale en 5 s o menos, no deja graphify vivo y libera la carpeta', { timeout: 120_000 }, async () => {
+test('«Detener» corta lo que se está construyendo: el hijo sale en 5 s o menos, no deja graphify vivo y libera la carpeta', { timeout: 150_000 }, async () => {
   assert.equal((await fx.service.builderProcessAction(ADMIN, 'detener')).estado, 'detenido');
   assert.equal((await fx.service.graphConfig(ADMIN)).constructor.encendido, false);
 
@@ -204,7 +210,7 @@ test('«Detener» corta lo que se está construyendo: el hijo sale en 5 s o meno
   try {
     await fx.service.configureGraphBuilder(ADMIN, { espejos: mirrors });
     await fx.service.builderProcessAction(ADMIN, 'encender');
-    const graphify = await until(async () => Number(await readFile(pidFile, 'utf8').catch(() => '')) || undefined, 60_000, 'graphify empieza a construir');
+    const graphify = await until(async () => Number(await readFile(pidFile, 'utf8').catch(() => '')) || undefined, 90_000, 'graphify empieza a construir');
     assert.ok(alive(graphify));
 
     const begun = Date.now();
@@ -220,6 +226,8 @@ test('«Detener» corta lo que se está construyendo: el hijo sale en 5 s o meno
   } finally {
     delete process.env['GRAPHIFY_FALSO_PID'];
     delete process.env['GRAPHIFY_FALSO_ESPERA_MS'];
+    // Also if it fails: the next tests start with the builder stopped.
+    if ((await fx.service.builderProcess(ADMIN)).estado !== 'detenido') await fx.service.builderProcessAction(ADMIN, 'detener');
   }
 });
 

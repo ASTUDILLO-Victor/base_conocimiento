@@ -1,6 +1,6 @@
 # Índice de specs — kb-mcp
 
-> Actualizado: 2026-11-27 (SC-2026-001 a 004, 006 y 011 verificadas; 005, 013 y 014 listas; 007 a 010 y 012 en
+> Actualizado: 2026-11-27 (SC-2026-001 a 004, 006 y 011 verificadas; 005 y 014 listas; 007 a 010, 012 y 013 en
 > implementación). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
 > adaptado a kb-mcp (ver «Formato» abajo). Un agente redacta; una persona revisa, corrige y firma pasando la
 > spec de `borrador` a `lista`. Tras `cerrada` no se edita: git es el historial.
@@ -25,7 +25,7 @@ Origen: `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (las 
 | [SC-2026-010](SC-2026-010-constructor-desde-el-panel.md) | R10 | en-implementacion (criterio 5: apagado y arranque bien; el latido espera al fin del ciclo) | 12 | 004, 006 | El servidor arranca el constructor como proceso hijo y lo enciende, vigila y detiene desde el panel; canal IPC, sin token ni ventana |
 | [SC-2026-011](SC-2026-011-credenciales-gitlab-desde-el-panel.md) | R11 | verificada | 8 | 010 | Credenciales de GitLab por grupo cargadas en el panel: selladas con `clave.key`, solo escritura, fuera del respaldo |
 | [SC-2026-012](SC-2026-012-grafos-murano-v2.md) | R12 | en-implementacion (criterio 4: ASM medido, faltan ERP, BVG, CASAV y FIDU; criterio 5 espera a ERP) | 6 | 011 | Perfil `php` y grafos centrales de ERP, ASM, BVG, CASAV y FIDU |
-| [SC-2026-013](SC-2026-013-constructor-por-repositorio.md) | R13 | lista | 14 | 010, 011 | El constructor trabaja por repositorio: cola continua sin ciclos, latido vivo, «Actualizar el proyecto», revisión por proyecto, carriles liviano/pesado y ventana nocturna |
+| [SC-2026-013](SC-2026-013-constructor-por-repositorio.md) | R13 | en-implementacion (falta el criterio 6, manual) | 14 | 010, 011 | El constructor trabaja por repositorio: cola continua sin ciclos, latido vivo, «Actualizar el proyecto», revisión por proyecto, carriles liviano/pesado y ventana nocturna |
 | [SC-2026-014](SC-2026-014-asistente-de-grafos.md) | R14 | lista | 20 | 013 | Asistente paso a paso en Proyecto → Grafos: repositorios, ramas de GitLab, perfil detectado y vista previa del `.graphifyignore`, construir, contratos (reglas y a mano) y prueba |
 
 Total ≈ 76 h de R1 a R9, más ≈ 26 h de la ampliación del 2026-11-26 (R10 a R12; pedido del usuario: todo desde el

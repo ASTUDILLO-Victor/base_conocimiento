@@ -44,18 +44,48 @@ export const contractsConfig = contractRules;
 /** A repository's URL as a key: never a name alone, nor `__proto__`. */
 const repoKey = z.string().trim().min(1).max(500).regex(/[/:]/, 'la URL del repositorio, como la lista la ficha del proyecto');
 
+/**
+ * When the builder looks at a project's repositories (SC-2026-013): every few minutes (`periodica`, by default
+ * every `intervaloMinutos` of the builder) or only when someone asks from the panel (`a_pedido`).
+ */
+export const REVISION_MODES = ['periodica', 'a_pedido'] as const;
+export type RevisionMode = (typeof REVISION_MODES)[number];
+
+export const projectRevision = z.strictObject({
+  modo: z.enum(REVISION_MODES),
+  /** For `periodica`: its own minutes; the builder's `intervaloMinutos` when absent. */
+  minutos: z.number().int().min(1).max(1440).optional(),
+});
+
 export const projectGraphConfig = z.strictObject({
   repos: z.record(repoKey, repoGraphConfig, {
     error: (issue) => (issue.code === 'invalid_key' ? 'cada clave es la URL del repositorio, como la lista la ficha del proyecto' : undefined),
   }),
   contratos: contractsConfig.optional(),
+  /** Periodic, at the builder's interval, when absent. */
+  revision: projectRevision.optional(),
 });
+
+/** An hour of the day, `HH:MM`. */
+const clockTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'una hora HH:MM, como 20:00');
 
 export const builderConfig = z.strictObject({
   /** How often the builder asks GitLab for the heads of the branches. */
   intervaloMinutos: z.number().int().min(1).max(1440),
   /** How many graphs it builds at once. */
   paralelo: z.number().int().min(1).max(16),
+  /**
+   * How many of them may run heavy builds at once (SC-2026-013), never more than `paralelo`: the rest stay for the
+   * light ones, so a long build never takes every worker.
+   */
+  pesados: z.number().int().min(1).max(16),
+  /** A build is heavy when the last one of its repository took longer than this, or when it has none yet. */
+  umbralPesadoMinutos: z.number().int().min(1).max(600),
+  /**
+   * The local hours the programmed heavy rebuilds from scratch (the weekly one and the one a new graphify brings)
+   * wait for; a request from the panel does not wait. The same hour twice: any hour.
+   */
+  ventana: z.strictObject({ desde: clockTime, hasta: clockTime }),
   /** How many records of its runs the state keeps. */
   registros: z.number().int().min(1).max(1000),
   /** Every how many days a graph is built from scratch, even without new commits. */
@@ -84,6 +114,7 @@ export const builderConfig = z.strictObject({
 export type RepoGraphConfig = z.infer<typeof repoGraphConfig>;
 export type ContractsConfig = z.infer<typeof contractsConfig>;
 export type ProjectGraphConfig = z.infer<typeof projectGraphConfig>;
+export type ProjectRevision = z.infer<typeof projectRevision>;
 export type BuilderConfig = z.infer<typeof builderConfig>;
 
 export interface GraphConfig {
@@ -95,6 +126,9 @@ export interface GraphConfig {
 export const DEFAULT_BUILDER: BuilderConfig = {
   intervaloMinutos: 5,
   paralelo: 4,
+  pesados: 1,
+  umbralPesadoMinutos: 10,
+  ventana: { desde: '20:00', hasta: '06:00' },
   registros: 50,
   reconstruirCadaDias: 7,
   horaReconstruccion: 2,

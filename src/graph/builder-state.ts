@@ -14,6 +14,18 @@ import { JsonFile } from './json-file.ts';
 export const BUILDER_STATE_FILE = 'estado.json';
 export const JOB_RESULTS = ['construido', 'sin_cambios', 'error'] as const;
 export const JOB_ORIGINS = ['sondeo', 'panel', 'webhook'] as const;
+/** A heavy build takes one of the few workers that may run them; a light one, any (SC-2026-013). */
+export const LANES = ['liviano', 'pesado'] as const;
+/** Why a repository waits in the builder's queue, in the order it is attended: asked, changed, its turn, programmed. */
+export const QUEUE_REASONS = ['pedido', 'cambio', 'revision', 'programada'] as const;
+/** What a repository is at: asking GitLab for the head of its branch, or building its graph. */
+export const JOB_PHASES = ['revisar', 'construir'] as const;
+/** «Rebuild now» builds from scratch; «update now» asks GitLab at once and builds only what moved. */
+export const REQUEST_MODES = ['reconstruir', 'actualizar'] as const;
+export type Lane = (typeof LANES)[number];
+export type QueueReason = (typeof QUEUE_REASONS)[number];
+export type JobPhase = (typeof JOB_PHASES)[number];
+export type RequestMode = (typeof REQUEST_MODES)[number];
 
 const projectCode = z.string().regex(PROJECT_CODE);
 const line = z.number().int().min(1);
@@ -35,7 +47,43 @@ export const builderJob = z.strictObject({
   de_cero: z.boolean(),
   origen: z.enum(JOB_ORIGINS),
   error: z.string().max(2000).optional(),
+  /** How long each stage took (SC-2026-013): git (ls-remote, fetch and checkout), graphify, and sending it to the server. */
+  etapas: z
+    .strictObject({
+      git_ms: z.number().int().min(0),
+      graphify_ms: z.number().int().min(0).optional(),
+      servidor_ms: z.number().int().min(0).optional(),
+    })
+    .optional(),
+  /** The lane its build ran in; absent when it built nothing. */
+  carril: z.enum(LANES).optional(),
 });
+
+const count = z.number().int().min(0);
+
+/** A repository the builder is working on (SC-2026-013). */
+export const runningJob = z.strictObject({
+  proyecto: projectCode,
+  repo: repoName,
+  desde: z.iso.datetime(),
+  fase: z.enum(JOB_PHASES),
+  carril: z.enum(LANES).optional(),
+  de_cero: z.boolean().optional(),
+  /** How long its last build took, when it builds. */
+  estimado_ms: count.optional(),
+});
+
+/** A repository waiting in the builder's queue (SC-2026-013). */
+export const queuedJob = z.strictObject({
+  proyecto: projectCode,
+  repo: repoName,
+  motivo: z.enum(QUEUE_REASONS),
+  fase: z.enum(JOB_PHASES),
+  desde: z.iso.datetime(),
+});
+
+export type RunningJob = z.infer<typeof runningJob>;
+export type QueuedJob = z.infer<typeof queuedJob>;
 
 /** What `extractSources` read: names, files and lines (SC-2026-003). */
 export const contractSourcesSchema = z.strictObject({
@@ -54,7 +102,6 @@ export const contractSourcesSchema = z.strictObject({
   proxy: z.record(z.string().min(1).max(100), line).optional(),
 });
 
-const count = z.number().int().min(0);
 export const contractReportSchema = z.strictObject({
   aristas: count,
   aristas_por_tipo: z.strictObject({ HTTP_CALL: count, GATEWAY_ROUTE: count, DEV_PROXY: count }),
@@ -68,7 +115,10 @@ export const contractReportSchema = z.strictObject({
 /** Whether the builder reached GitLab in its last cycle: a `git ls-remote` that answered, or none that did. Never the credential. */
 export const GITLAB_STATES = ['ok', 'falla'] as const;
 
-/** What the builder reports at the end of each cycle (`POST /api/graphs/status`). */
+/**
+ * What the builder reports (`POST /api/graphs/status`): since SC-2026-013, every minute and when a job ends, with
+ * the jobs ended since its last report and what it is working on and what waits.
+ */
 export const builderStatus = z.strictObject({
   graphify: z.string().min(1).max(40),
   espejos_bytes: count,
@@ -85,6 +135,9 @@ export const builderStatus = z.strictObject({
     .array(z.strictObject({ alcance: scopeText, estado: z.enum(CREDENTIAL_STATES) }))
     .max(50)
     .optional(),
+  /** What it is working on now and what waits in its queue (SC-2026-013); absent from a builder before them. */
+  en_curso: z.array(runningJob).max(50).optional(),
+  cola: z.array(queuedJob).max(500).optional(),
 });
 
 export type BuilderJob = z.infer<typeof builderJob>;
@@ -104,9 +157,12 @@ const stateSchema = z.strictObject({
   contratos: z.record(projectCode, z.strictObject({ en: z.iso.datetime(), informe: contractReportSchema, fuentes: contractSourcesSchema })),
   /** The last answer of GitLab to each credential of the panel, by its scope, and when it came (SC-2026-011). */
   credenciales: z.record(scopeText, z.strictObject({ estado: z.enum(CREDENTIAL_STATES), en: z.iso.datetime() })).optional(),
+  /** What the builder was working on and what waited, as its last report said (SC-2026-013). */
+  en_curso: z.array(runningJob).optional(),
+  cola: z.array(queuedJob).optional(),
   /**
-   * «Rebuild now» from the panel, one per repository, until a job of that repository starts after it. A plan
-   * that hands one to the builder notes when (`entregado_en`): from then on it is being built.
+   * «Rebuild now» and «update now» from the panel, one per repository, until a job of that repository that
+   * started after it is reported. A plan that hands one to the builder notes when (`entregado_en`).
    */
   pedidos: z.array(
     z.strictObject({
@@ -115,6 +171,8 @@ const stateSchema = z.strictObject({
       pedido_en: z.iso.datetime(),
       pedido_por: z.string().min(1).max(100),
       entregado_en: z.iso.datetime().optional(),
+      /** `reconstruir` when absent: the only kind before SC-2026-013. */
+      modo: z.enum(REQUEST_MODES).optional(),
     }),
   ),
 });

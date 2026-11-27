@@ -113,6 +113,8 @@ const REVIEWED = new Set([
     'filas',
     'instala',
     'instrucciones',
+    'intervalo',
+    'intervalos',
     'las',
     'modelo',
     'paralelo',

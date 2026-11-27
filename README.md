@@ -524,29 +524,40 @@ valor de MV3. De los `.env` lee solo los nombres de las variables y su línea, n
 está en su grafo deja afuera solo sus aristas y queda en `anclas_faltantes`. La corre el constructor
 (SC-2026-004).
 
-**El constructor** (SC-2026-004): `kb constructor` es un proceso aparte, junto al servidor, que mantiene los
-grafos sin que nadie los suba a mano. Cada minuto pide su plan al servidor (`GET /api/graphs/plan`) y cada
-`constructor.intervaloMinutos` (5) pregunta a GitLab por la cabeza de cada rama (`git ls-remote`, de a
-`constructor.paralelo`). Un repositorio que cambió se trae a su espejo (`C:\kb-grafos\espejos\<PRY>\<repo>`, o
-`--espejos`/`KB_ESPEJOS`; sin historia, `fetch --depth 1`), se le escribe el `.graphifyignore` de su perfil y se
+**El constructor** (SC-2026-004, SC-2026-013): `kb constructor` es un proceso aparte, junto al servidor, que
+mantiene los grafos sin que nadie los suba a mano. Cada minuto pide su plan al servidor (`GET /api/graphs/plan`) e
+informa su estado (`POST /api/graphs/status`), que es su latido. Cada repositorio tiene su propio reloj: cuando
+pasaron los minutos de su proyecto desde la última vez (`revision`, por omisión `constructor.intervaloMinutos`, 5)
+o cuando el panel lo pide, entra en una cola, y los trabajadores (`constructor.paralelo`) toman de la cola apenas se
+libera uno: un trabajo largo ocupa un trabajador, nunca el constructor entero. Primero pregunta a GitLab por la
+cabeza de su rama (`git ls-remote`). Un repositorio que cambió se trae a su espejo (`C:\kb-grafos\espejos\<PRY>\<repo>`,
+o `--espejos`/`KB_ESPEJOS`; sin historia, `fetch --depth 1`), se le escribe el `.graphifyignore` de su perfil y se
 construye con graphify solo AST (`update`; de cero con `extract --code-only` una vez por semana, a la hora
-`constructor.horaReconstruccion`, cuando cambia la versión de graphify y con «reconstruir ahora» del panel). Uno
-que no cambió se reenvía una vez por día, para que el servidor sepa que el constructor vive. Después rehace los
-contratos del proyecto si algo cambió (también un commit en `environments`, que se espeja sin graficarlo) y
-manda el estado (`POST /api/graphs/status`). Un repositorio que falla no frena a los demás y espera 1, 2, 4…
-ciclos (hasta 12) antes de reintentarse; un solo constructor por carpeta de espejos. Entra con el token de la
-cuenta de servicio `constructor-grafos` en `KB_TOKEN` (y `KB_URL`); la credencial de GitLab sale de
-`KB_GITLAB_TOKEN` (y `KB_GITLAB_USUARIO`, el usuario del deploy token) o del administrador de credenciales de
-la cuenta que lo corre, y nunca aparece en los registros ni en el estado. `kb constructor --una-vez` hace un
-ciclo y termina.
+`constructor.horaReconstruccion`, cuando cambia la versión de graphify y con «Reconstruir de cero» del panel). Uno que
+no cambió se reenvía una vez por día, para que el servidor sepa que describe la rama. Una construcción es **pesada**
+si la última de su repositorio tardó más de `constructor.umbralPesadoMinutos` (10), o si nunca se hizo: a lo sumo
+`constructor.pesados` (1) corren a la vez, y el resto de los trabajadores queda para las livianas, así que una
+construcción de V2 no deja a MV3 sin actualizar. Las reconstrucciones de cero programadas de un pesado esperan la
+ventana `constructor.ventana` (de 20:00 a 06:00); un pedido del panel no espera. Los contratos de un proyecto se
+rehacen cuando termina su último trabajo pendiente, si algo cambió (también un commit en `environments`, que se
+espeja sin graficarlo). Cada trabajo informa cuánto tardó cada etapa (git, graphify y servidor). Un repositorio que
+falla no frena a los demás y espera 1, 2, 4… veces el intervalo de su proyecto (hasta 12) antes de reintentarse; un solo
+constructor por carpeta de espejos. Entra con el token de la cuenta de servicio `constructor-grafos` en `KB_TOKEN`
+(y `KB_URL`); la credencial de GitLab sale de `KB_GITLAB_TOKEN` (y `KB_GITLAB_USUARIO`, el usuario del deploy token)
+o del administrador de credenciales de la cuenta que lo corre, y nunca aparece en los registros ni en el estado.
+`kb constructor --una-vez` mira todos los repositorios una vez y termina.
 
-**Desde el panel** (SC-2026-006): Sistema → Grafos (`#/grafos`) muestra a un revisor o más los grafos de los
-proyectos que ve, con su estado (al día, en cola, construyéndose, fallido con su error, sin enviar), y el
-constructor: su último informe, si GitLab le responde (nunca la credencial), el disco y sus últimos trabajos. En
-cada proyecto, el administrador tiene las pestañas Grafos (qué grafica de cada repositorio, «Reconstruir» y
-«Borrar») y, con dos o más repositorios con grafo, Contratos (las reglas con una vista previa que el servidor
-calcula sin guardar). Inicio muestra cuántos grafos hay y avisa de los que no se envían, las construcciones
-fallidas y un constructor sin latido. Detalle en docs/04 §3 y §5.
+**Desde el panel** (SC-2026-006, SC-2026-013): Sistema → Grafos (`#/grafos`) muestra a un revisor o más los grafos de
+los proyectos que ve, con su estado (al día, en cola, construyéndose desde hace cuánto y cuánto tardó la última vez,
+fallido con su error, sin enviar), y el constructor: su último informe, qué construye y qué espera en su cola (y por
+qué), si GitLab le responde (nunca la credencial), el disco, cómo trabaja y sus últimos trabajos. El administrador
+también cambia ahí cómo trabaja (cada cuánto revisa, cuántos a la vez, cuántos pesados, desde cuántos minutos uno es
+pesado, la ventana y la reconstrucción semanal). En cada proyecto, el administrador tiene las pestañas Grafos (cuándo
+se revisa el proyecto: cada cierto tiempo o solo a pedido; qué grafica de cada repositorio; «Actualizar», que pregunta
+a GitLab ya y construye solo lo que cambió, «Reconstruir de cero» y «Borrar»; y «Actualizar el proyecto» para todos
+a la vez) y, con dos o más repositorios con grafo, Contratos (las reglas con una vista previa que el servidor calcula
+sin guardar). Inicio muestra cuántos grafos hay y avisa de los que no se envían, las construcciones fallidas y un
+constructor sin latido (3 minutos sin informes). Detalle en docs/04 §3 y §5.
 
 **Encenderlo desde el panel** (SC-2026-010): en Sistema → Grafos, «Encender» hace que el servidor corra el constructor
 él mismo, como proceso hijo de `kb serve` (`kb constructor --gestionado`), sin ventana ni tarea programada, con la
