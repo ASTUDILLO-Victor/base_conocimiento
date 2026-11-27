@@ -136,3 +136,19 @@ mano entre agosto y octubre. No hay un perfil de exclusiones para PHP con Zend F
   líneas de MV3 en `constructor.log`).
 - Criterio 5, referencia sobre ASM (ERP todavía sin grafo): cinco `graph_query` reales por `kb-grafos` (Streamable HTTP,
   presupuesto 2000, con el grafo ya cargado) tardaron **352 a 613 ms** (783 a 2 779 nodos recorridos).
+- Criterio 4, CASAV (2026-11-27, servidor real con `6eb3451`, ya con SC-2026-013): `muranov2_erp_casav` en `development`
+  (`d23b396`), perfil `php`, revisión periódica: **construido de cero en 1545 s (≈ 26 min: git 76,5 s, graphify 1465,2 s,
+  servidor 3,3 s)**, en el carril pesado. `graph.json` de **125,5 MB** (compacto 19,3 MB), **98 146 nodos** y 158 508
+  aristas. Sin nodos con archivo en `Zend/`, `vendor/`, `node_modules/` ni `public/` fuera de `jsMurano`; quedan 178 en
+  plugins de jQuery copiados dentro de `jsMurano`, como en ASM, y 6 clases padre `Zend_*` sin archivo. **Contra el grafo
+  local la diferencia es −38,3 %** (159 058 nodos), fuera del ±30 %. La causa es el grafo local, del 3 de septiembre, que
+  se armó sin excluir terceros: tiene 40 476 nodos de `library/Zend` (en `murano` y `murano_ws`), 10 566 de `public/`
+  fuera de `jsMurano`, 4 055 de jQuery, 144 de `vendor/`, y PHPExcel, dompdf, printer y sendgrid. En el código propio
+  coinciden: `murano_ws/application/modules` 49 392 contra 49 358 y `murano/application/modules` 27 815 contra 27 790
+  (+0,1 %). El criterio se da por cumplido en su intención, que el perfil no pierda código propio, con esta precisión.
+- Criterio 5, referencia sobre CASAV: seis `graph_query` reales tardaron **655 ms la primera, en frío** (incluye cargar el
+  grafo compacto) y **67 a 239 ms** las demás.
+- Activación (2026-11-27): el usuario activó ERP, BVG y CASAV. **ERP y BVG quedaron «solo a pedido» a propósito** (el
+  usuario: «si»), así que esperan a que alguien apriete «Actualizar el proyecto»; FIDU queda para después (hace falta
+  una credencial con alcance `…/murano1/murano-v1/`). Faltan, entonces, los grafos de ERP, BVG y FIDU y el criterio 5
+  sobre ERP.

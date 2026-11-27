@@ -212,3 +212,11 @@ El usuario firmó las cuatro recomendaciones tal como están («si las firmo»).
   del modo gestionado, por el punto 4. Con esos arreglos, **550/550**. Falta el **criterio 6** (manual, en el servidor
   real: con ERP construyéndose de cero, un commit de MV3 llega a su grafo en 10 min o menos, sin «sin latido», y las
   etapas de `front` y ASM).
+- Criterio 6, primera parte (2026-11-27, servidor real con `6eb3451`, reiniciado por el usuario a las 21:02 UTC): el
+  constructor arrancó solo y su primer latido llegó a los 23 s, con `en_curso`. Mientras **CASAV se construía de cero**
+  (21:07–21:32 UTC, 1545 s, carril pesado; ERP quedó «solo a pedido» por decisión del usuario, así que el caso se probó
+  con CASAV), los 11 repositorios de MV3 y ASM se revisaron **cada 5 min sin faltar uno** (55 revisiones de MV3, cinco por
+  repositorio), el **mayor intervalo del latido fue de 75 s** y nunca pasó de 3 min, y el estado mostró CASAV como
+  `{ fase: construir, carril: pesado, de_cero: true }`. Etapas de CASAV: git 76,5 s, graphify 1465,2 s, servidor 3,3 s.
+  Falta ver un commit de MV3 llegar a su grafo durante una construcción de V2 (en esa media hora no hubo commits) y
+  las etapas de `front` y ASM, que se anotan con su próxima construcción.

@@ -2,11 +2,11 @@
 id: SC-2026-010-constructor-desde-el-panel
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-26
-actualizada: 2026-11-26
+actualizada: 2026-11-27
 programa: Etapa 6 replanteada — grafos de código (ampliación del 2026-11-26, todo desde el panel)
 paso: R10
 horas: 12
@@ -172,3 +172,7 @@ que alguien la abra otra vez. El administrador pidió manejarlo todo desde la in
   Queda abierto: con una construcción en el ciclo, el latido espera a que termine (45 min con ASM de cero), y pasada una
   hora el panel marca «sin latido» aunque el constructor trabaje. Se propone resolverlo en una spec nueva junto con que
   un trabajo largo no frene el ciclo de los demás repositorios.
+- Criterio 5, cierre (2026-11-27): SC-2026-013 (`6eb3451`) hace que el constructor informe cada minuto, también mientras
+  construye. Con el servidor real reiniciado sobre ese código (21:02 UTC), el constructor arrancó solo, el primer latido
+  llegó a los 23 s y, durante la construcción de cero de CASAV (26 min), el mayor intervalo del latido fue de 75 s. Spec
+  **verificada**.
