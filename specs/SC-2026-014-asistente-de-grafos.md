@@ -248,10 +248,15 @@ El usuario firmó las cinco recomendaciones tal como están («si las firmo»).
      el próximo cambio.
   8. Accesibilidad: los campos del buscador de nodos y el destino del camino tienen nombre (etiquetas ocultas).
 - Criterios 1–5 (2026-11-27):
-  - **Check completo, pendiente.** Tipos y lint, limpios. La corrida entera (`node --test --test-concurrency=4`, 568
-    pruebas) se cortó dos veces: la primera la detuve por no ver su avance; la segunda la paró Claude Code porque el
-    equipo se quedaba sin memoria. Iba en 155 pruebas en verde y ninguna falla, entre ellas las del constructor
-    gestionado, el constructor, la cola y la vista previa. Falta repetirla entera.
+  - **Check completo (2026-11-30): verde.** Tipos y lint, limpios. Las corridas enteras (568 pruebas) se cortaron
+    por el equipo, con la memoria virtual al 96 %:
+    - con concurrencia 4, la primera la detuve por no ver su avance y la segunda la paró Claude Code por falta de
+      memoria;
+    - con concurrencia 2 dio 556 en verde y 1 falla, y Claude Code la paró con 11 pruebas de `web.test.ts` sin
+      correr. La falla fue `open-users.test.ts`, «la CLI migra…»: `kb usuarios crear` pasó los 60 s de su límite.
+
+    Con memoria liberada, `web.test.ts` dio 59/59 y `open-users.test.ts`, corrido solo, 6/6. La CLI de la rama y la de
+    `main` tardaban lo mismo (12–17 s por comando en ese momento), así que la falla era del equipo y no de la rama.
   - Pruebas por archivo, todas en verde después del último cambio (`builder.test.ts` suma una prueba, 9 en total; la
     cola tiene 6):
 
