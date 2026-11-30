@@ -53,6 +53,18 @@ Prerrequisito fuera del programa: **cuentas en MySQL activadas en el servidor re
 login del panel con usuario y contraseña y la cuenta de servicio con la que sube el constructor (SC-2026-004).
 **Cumplido el 2026-11-19.**
 
+## Programa: Etapa 7 — curación y todo desde el panel (revisión crítica del 2026-11-27)
+
+Origen: la revisión crítica de todo el proyecto del 2026-11-27 (el panel opción por opción, lo que falta desarrollar,
+los planes, el prototipo del rediseño y la curación de los datos). Son 24 specs, SC-2026-015 a 038, ≈ 352 h. Aquí
+figuran las firmadas; las demás siguen en `borrador`, con su índice y el orden recomendado, en
+`C:\Users\vastudillo\Desktop\base_conocimiento\specs-etapa-7\`, y pasan a esta carpeta al firmarlas.
+
+| ID | Paso | Estado | Horas | Depende de | Qué |
+|---|---|---|---|---|---|
+| [SC-2026-037](SC-2026-037-continuidad-y-relevo.md) | E23 | lista | 8 | — | Copia del código dentro del respaldo, producción separada del desarrollo, `kb version`, relevo escrito y orden de las specs abiertas |
+| [SC-2026-038](SC-2026-038-defectos-encontrados-en-la-revision.md) | E24 | lista | 6 | — | Guardar la configuración de grafos falla a veces en Windows (`EPERM` al renombrar) y cuatro detalles del panel |
+
 ## Formato (adaptado de la plantilla `spec-cambio.md`)
 
 - Encabezado YAML: `id`, `tipo: cambio`, `clase` (funcion | contrato | refactor | bug), `estado` (borrador | lista |
