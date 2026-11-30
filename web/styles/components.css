@@ -451,6 +451,36 @@
   padding-left: var(--kb-space-6);
 }
 
+/* The steps of the graphs' wizard (SC-2026-014): the current one stands out, the ones done can be opened again. */
+.kb-wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kb-wizard-steps__item {
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius-control);
+  padding: var(--kb-space-1) var(--kb-space-2);
+}
+
+.kb-wizard-steps__item--actual {
+  border-color: var(--kb-accent);
+  font-weight: 600;
+}
+
+.kb-wizard-steps__item--pendiente {
+  color: var(--kb-muted);
+}
+
+.kb-wizard-list__item {
+  display: grid;
+  gap: var(--kb-space-1);
+}
+
 /* White in either theme: the quiet zone is part of the drawing, and cameras need it light. */
 .kb-qr {
   border-radius: var(--kb-radius-control);

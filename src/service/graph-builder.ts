@@ -30,6 +30,8 @@ export interface PlannedRepo {
   /** What the panel asked of it (SC-2026-013: also `actualizar`), and when: the builder attends each request once. */
   pedido?: RequestMode;
   pedido_en?: string;
+  /** «Esta noche» (SC-2026-014): attended inside the window, and the repository is not looked at before. */
+  pedido_en_ventana?: true;
 }
 
 export interface PlannedProject {
@@ -48,6 +50,8 @@ export interface RebuildInput {
   repositorio?: string;
   /** `reconstruir` (from scratch) when absent; `actualizar` asks GitLab at once and builds only what moved (SC-2026-013). */
   modo?: RequestMode;
+  /** «Esta noche» (SC-2026-014): inside the builder's window, not now. */
+  ventana?: boolean;
 }
 
 /** Of two requests for the same repository, the one that does more: from scratch covers an update. */
@@ -113,6 +117,7 @@ export function graphPlan(ctx: ServiceContext, actor: Actor) {
           rama: rama ?? mainBranchOf(ctx, project, repo) ?? null,
           ...rest,
           ...(pedido ? { pedido: pedido.modo ?? 'reconstruir', pedido_en: pedido.pedido_en } : {}),
+          ...(pedido?.en_ventana ? { pedido_en_ventana: true as const } : {}),
         };
       };
       const revision = {
@@ -227,6 +232,7 @@ export function requestRebuild(ctx: ServiceContext, actor: Actor, input: Rebuild
     }
     const at = now(ctx).toISOString();
     const modo = input.modo ?? 'reconstruir';
+    const later = input.ventana === true;
     await ctx.builderState.update((state) => {
       const waiting = (repo: string) => state.pedidos.find((pedido) => pedido.proyecto === code && pedido.repo === repo);
       return {
@@ -237,15 +243,17 @@ export function requestRebuild(ctx: ServiceContext, actor: Actor, input: Rebuild
             ...repos.map((repo) => {
               const before = waiting(repo);
               const pending = before && (before.modo ?? 'reconstruir');
-              // The same request or a weaker one adds nothing: the one waiting stays, and with it the job that may be attending it.
-              if (before && pending === strongest(pending, modo)) return before;
-              return { proyecto: code, repo, pedido_en: at, pedido_por: actor.user, modo: strongest(pending, modo) };
+              // One waiting for now comes sooner than one for tonight (SC-2026-014); at the same time, the same request or a
+              // weaker one adds nothing: the one waiting stays, and with it the job that may be attending it.
+              const sooner = before !== undefined && !before.en_ventana && later;
+              if (before && (sooner || (Boolean(before.en_ventana) === later && pending === strongest(pending, modo)))) return before;
+              return { proyecto: code, repo, pedido_en: at, pedido_por: actor.user, modo: strongest(pending, modo), ...(later ? { en_ventana: true } : {}) };
             }),
           ],
         },
         result: undefined,
       };
     });
-    return { value: { pedido: true, proyecto: code, repos, modo }, ids: [project.id], counts: { repos: repos.length } };
+    return { value: { pedido: true, proyecto: code, repos, modo, ...(later ? { ventana: true } : {}) }, ids: [project.id], counts: { repos: repos.length } };
   });
 }

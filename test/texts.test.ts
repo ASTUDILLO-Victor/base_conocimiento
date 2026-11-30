@@ -83,6 +83,7 @@ const REVIEWED = new Set([
     'allí',
     'aquí',
     'así',
+    'atrás',
     'caché',
     'demás',
     'después',
@@ -128,8 +129,10 @@ const REVIEWED = new Set([
   ...['computername'],
   // Leaked passwords the policy refuses (src/access/passwords.ts): data, not text for anyone to read.
   ...['cambiame', 'changeme'],
-  // English in code and comments (PowerShell's [Runtime.InteropServices.Marshal] in the server guide).
+  // English in code and comments (PowerShell's [Runtime.InteropServices.Marshal] in the server guide); `scala`, a code
+  // extension graphify reads (src/builder/preview.ts).
   ...[
+    'scala',
     'basename',
     'came',
     'datetime',

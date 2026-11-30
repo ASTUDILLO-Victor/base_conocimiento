@@ -502,3 +502,21 @@ test('reconstruir o actualizar ahora desde el panel: el administrador lo pide (2
   assert.equal((await call('POST', '/api/admin/graphs/rebuild', { json: { proyecto: 'ERP' } })).status, 400);
   assert.equal((await call('POST', '/api/admin/graphs/rebuild', { json: { project: 'ERP', modo: 'todo' } })).status, 400, 'un modo inventado');
 });
+
+test('el asistente de grafos por el panel (SC-2026-014): lo que muestra y guardar un paso; lo que necesita al constructor, 503 BUILDER_OFF mientras no corre; un cuerpo inválido es 400 y el revisor recibe 403', async () => {
+  const view = await call('GET', '/api/admin/graphs/wizard/ERP');
+  assert.equal(view.status, 200, JSON.stringify(view.body));
+  assert.equal(view.body.data.proyecto, 'ERP');
+  const erp = view.body.data.repos[0].repositorio;
+  const probe = await call('POST', '/api/admin/graphs/wizard/ERP/repos/test', { json: { repositorios: [erp] } });
+  assert.deepEqual([probe.status, probe.body.error.code], [503, 'BUILDER_OFF']);
+  assert.equal((await call('GET', `/api/admin/graphs/wizard/ERP/branches?repositorio=${encodeURIComponent(erp)}`)).status, 503);
+  const invented = await call('POST', '/api/admin/graphs/wizard/ERP/preview', { json: { repositorio: erp, rama: 'development', perfil: 'cobol' } });
+  assert.equal(invented.status, 400, 'un perfil inventado');
+  const saved = await call('PUT', '/api/admin/graphs/wizard/ERP', { json: { paso: 2 } });
+  assert.deepEqual([saved.status, saved.body.data.paso], [200, 2]);
+  assert.equal((await call('GET', '/api/admin/graphs/wizard/ERP')).body.data.paso, 2, 'al volver, el paso guardado');
+  assert.equal((await call('PUT', '/api/admin/graphs/wizard/ERP', { json: { paso: 9 } })).status, 400);
+  assert.equal((await call('GET', '/api/admin/graphs/wizard/ERP', { token: tokens['revisora'] })).status, 403);
+  assert.equal((await call('GET', '/api/admin/graphs/nodes?project=ERP&repo=muranov2_erp')).status, 400, 'sin texto que buscar');
+});

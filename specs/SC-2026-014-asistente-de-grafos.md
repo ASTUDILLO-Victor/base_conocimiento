@@ -2,7 +2,7 @@
 id: SC-2026-014-asistente-de-grafos
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -15,6 +15,7 @@ repos: [kb-mcp]
 modulos:
   - kb-mcp/src/builder/ipc.ts               # pedidos nuevos: ramas, vista_previa
   - kb-mcp/src/builder/preview.ts           # nuevo: ramas de GitLab, archivos que entran y salen, perfil detectado
+  - kb-mcp/src/builder/builder.ts           # (agregado al implementar) la capa de contratos se rehace cuando cambian las reglas
   - kb-mcp/src/service/graph-wizard.ts      # nuevo: lo que el asistente pregunta al constructor y guarda
   - kb-mcp/src/graph/config.ts              # contratos.manuales; borrador del asistente
   - kb-mcp/src/graph/contracts/build.ts     # aristas a mano en la capa _contratos
@@ -178,3 +179,100 @@ El usuario firmó las cinco recomendaciones tal como están («si las firmo»).
   paso».
 - SC-2026-006 (pantallas de hoy), SC-2026-011 (credenciales), SC-2026-012 (`.graphifyignore` de las copias de V2),
   SC-2026-013 (cola, latido y ventana).
+- Implementación (2026-11-27, en el worktree `kb-mcp-sc014`):
+  - Constructor:
+    - `src/builder/preview.ts`, nuevo, responde las tres preguntas del asistente:
+      - `probar` hace `ls-remote` con la credencial de su alcance. Responde «responde», «sin rama», «sin
+        credencial», «rechazada» o «sin respuesta».
+      - `ramas` usa `ls-remote --symref`. Devuelve las ramas ordenadas, con la por omisión.
+      - `vista_previa` trae la rama a una copia aparte: `<espejos>/_asistente`, un clon parcial sin historia ni
+        contenido de archivos. Cuenta los archivos de código con la lista de extensiones de graphify y `git
+        check-ignore --no-index`, sin el `core.excludesFile` de la cuenta. Los agrupa por carpeta (las 15 más
+        grandes, con ejemplos), detecta el perfil por los archivos, lee el `.graphifyignore` propio y avisa del
+        código de terceros. El tamaño se estima en 15 KB por archivo que entra. Las vistas previas de una misma
+        copia se turnan.
+    - `ipc.ts`, `managed.ts` y `supervisor.ts` llevan las preguntas por el canal, con número y tiempo límite:
+      - si el hijo termina, las pendientes se rechazan;
+      - el servidor responde `BUILDER_OFF` (503) o `BUILDER_ERROR` (502).
+  - Contratos a mano:
+    - Van en `contratos.manuales`, dentro de las reglas: hasta 200, con `HTTP_CALL`, `EVENT`, `QUEUE` o `SHARED_DB`.
+    - Entran como aristas `MANUAL` con ancla `manual` en `_contratos`. Si un nodo ya no está, el contrato queda en
+      `manuales_sin_nodo`.
+    - El constructor guarda la firma de las reglas en su estado y rehace la capa cuando cambian.
+  - Servidor: `src/service/graph-wizard.ts`, nuevo, tiene cuatro partes:
+    - la vista del asistente: los repositorios de la ficha con su perfil sugerido, su credencial y su grafo, y el
+      paso guardado en `grafos/asistente.json`;
+    - las tres preguntas al constructor;
+    - guardar un paso: los repositorios nuevos entran a la ficha como en su editor, la configuración se escribe en
+      una sola operación auditada y se construye ahora o esta noche;
+    - la búsqueda de nodos.
+
+    Aparte de ese archivo, el servidor suma `POST /graphs/query` y `/graphs/path` para probar desde el panel,
+    `requestRebuild` con `ventana` y el plan con `pedido_en_ventana`.
+  - Panel:
+    - `GraphWizard`, con `WizardSteps`, `RepoPicker`, `BranchPicker`, `IgnorePreview` y `ManualContracts`;
+    - `web/core/wizard.js`, con lo que decide cada paso;
+    - el botón «Configurar paso a paso» en la pestaña Grafos, que dice en qué paso quedó el asistente.
+  - Documentación: README, docs/04 y contratos-mcp.
+- Precisiones:
+  1. **La capa de contratos se rehace cuando cambian sus reglas, sin esperar un trabajo.** Es `#newRules`, en
+     `src/builder/builder.ts`, un archivo que no estaba en `modulos`.
+     - Qué pasaba: un contrato a mano llegaba al grafo recién cuando terminaba otro trabajo del proyecto. En un
+       proyecto «solo a pedido», nunca. Lo encontró el humo.
+     - Qué hace ahora: cada minuto el constructor compara la firma de las reglas y, si cambió, rearma la capa apenas
+       el proyecto no tiene nada en cola. En el humo, la capa llegó de 23 a 24 s después de guardar.
+     - Prueba nueva en `test/builder.test.ts`.
+  2. «Construir esta noche» es un pedido con `ventana: true` (`POST /graphs/rebuild`; en el plan,
+     `pedido_en_ventana`). Antes de la ventana, el repositorio no se mira, ni por su reloj. Un pedido para ahora
+     reemplaza al de esta noche, nunca al revés.
+  3. La spec decía traer el repositorio a su espejo con `fetch --depth 1`. La vista previa usa en cambio una copia
+     aparte, con un clon parcial (`--filter=blob:none`), por tres razones:
+     - no toca el espejo que el constructor construye;
+     - no choca con un trabajo en curso;
+     - no baja el contenido de los archivos (solo el del `.graphifyignore`).
+  4. Contrato, tal como quedó:
+     - `branches` lleva `?repositorio=` (la spec decía `?url=`), como el resto de las rutas de grafos.
+     - La pregunta `vista_previa` lleva `{ proyecto, repo, url, rama, lineas[] }`: el servidor resuelve las líneas
+       del perfil y el constructor no necesita los perfiles.
+     - La respuesta suma `rama`, `commit`, `archivos` y `codigo`, y los ejemplos van separados en `{ entran, salen }`.
+     - La API suma `lineas_perfil` y `tope_bytes`.
+     - `probar` también responde `rechazada` (credencial que GitLab no acepta) y `sin_respuesta`.
+  5. La duración estimada del paso 4 es la última construcción del repositorio (`ultima_construccion_ms`). Para una
+     primera construcción, es un rango con sus archivos de código: el panel no conoce el tamaño del espejo de cada
+     repositorio.
+  6. Paso 5: el asistente muestra la misma vista previa de la pestaña Contratos (aristas por tipo, con lo detectado
+     en el propio proyecto, anclas faltantes y variables sin declarar) y una explicación corta de las reglas. No suma
+     otro ejemplo por regla.
+  7. Paso 3: la primera vista previa la pide el botón. Después se recalcula sola 1,2 s después del último cambio del
+     perfil o de las exclusiones, y mientras tanto dice que es de antes del cambio. Una que falló no se repite hasta
+     el próximo cambio.
+  8. Accesibilidad: los campos del buscador de nodos y el destino del camino tienen nombre (etiquetas ocultas).
+- Criterios 1–5 (2026-11-27):
+  - **Check completo, pendiente.** Tipos y lint, limpios. La corrida entera (`node --test --test-concurrency=4`, 568
+    pruebas) se cortó dos veces: la primera la detuve por no ver su avance; la segunda la paró Claude Code porque el
+    equipo se quedaba sin memoria. Iba en 155 pruebas en verde y ninguna falla, entre ellas las del constructor
+    gestionado, el constructor, la cola y la vista previa. Falta repetirla entera.
+  - Pruebas por archivo, todas en verde después del último cambio (`builder.test.ts` suma una prueba, 9 en total; la
+    cola tiene 6):
+
+    | Archivo | Resultado |
+    |---|---|
+    | `builder-preview` | 7/7 |
+    | `graph-wizard` | 5/5 |
+    | `graph-contracts` | en verde |
+    | `builder.test` y la cola | 15/15 |
+    | `web.test` | 59/59 |
+    | `texts` | 5/5 |
+  - Mutaciones: 30/30 (`herramientas/mutaciones-sc014.json`, `mutaciones-sc014-dos.json` y
+    `mutaciones-sc014-tres.json`). Las dos de `graph-wizard` se corren con la prueba anterior, que suma `pagos` a la
+    ficha. La del turno de las vistas previas también muere: sin el turno, dos `fetch` a la misma copia chocan.
+  - Humo con Playwright en Edge (`herramientas/humo-asistente.mjs`), **11/11 pasos**, sin errores en la consola: el
+    asistente completo, de un proyecto con un repositorio en la ficha a dos graficados y unidos por un contrato a
+    mano. Lo que recorre:
+    - un repositorio nuevo que entra a la ficha y uno de otro grupo, que se rechaza por falta de credencial;
+    - las ramas de GitLab, con `development` elegida;
+    - la vista previa con el `.graphifyignore` propio, recalculada sola, y el aviso de un jQuery minificado;
+    - «Guardar y construir» hasta los dos grafos al día;
+    - cerrar a mitad de camino y volver al paso 4;
+    - el contrato a mano y el camino que cruza los dos repositorios por él;
+    - «Terminar».

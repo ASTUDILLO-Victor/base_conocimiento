@@ -1,4 +1,4 @@
-import { type ContractRules, type ResolvedRules, ROUTE_FILES, resolveRules } from './rules.ts';
+import { type ContractRules, type ManualContract, type ManualRelation, type ResolvedRules, ROUTE_FILES, resolveRules } from './rules.ts';
 
 /**
  * The layer of contracts between the repositories of a project (SC-2026-003), in graphify's node-link format,
@@ -27,20 +27,23 @@ export interface ContractSources {
 /** Per repository with a graph in the project: its files, by `normPath`, and the id of each one's node. */
 export type FileIndex = Record<string, Record<string, string>>;
 
-export type ContractRelation = 'HTTP_CALL' | 'GATEWAY_ROUTE' | 'DEV_PROXY';
+/** The relations the rules find. */
+export type RuleRelation = 'HTTP_CALL' | 'GATEWAY_ROUTE' | 'DEV_PROXY';
+export type ContractRelation = RuleRelation | ManualRelation;
 
 export interface ContractEdge {
   source: string;
   target: string;
   relation: ContractRelation;
   _origin: 'contract';
-  confidence: 'DECLARED';
+  /** `DECLARED`, found by the rules; `MANUAL`, declared by hand in the panel (SC-2026-014). */
+  confidence: 'DECLARED' | 'MANUAL';
   confidence_score: number;
   weight: 1;
   source_file: string;
   source_location: string;
   context: string;
-  anchor: 'service' | 'repo-fallback';
+  anchor: 'service' | 'repo-fallback' | 'manual';
   note: string;
   env_gap?: true;
 }
@@ -71,12 +74,17 @@ export interface MissingAnchor {
 
 export interface ContractReport {
   aristas: number;
-  aristas_por_tipo: Record<ContractRelation, number>;
+  /** The edges the rules found, by relation; the ones declared by hand count in `manuales`. */
+  aristas_por_tipo: Record<RuleRelation, number>;
   env_gap: number;
   repo_fallback: number;
   a_ausentes: number;
   ausentes: string[];
   anclas_faltantes: MissingAnchor[];
+  /** Contracts declared by hand that entered the layer (SC-2026-014). */
+  manuales?: number;
+  /** Contracts declared by hand left out: a node that is no longer in its repository's graph. */
+  manuales_sin_nodo?: ManualContract[];
 }
 
 export interface ContractLayer {
@@ -127,7 +135,16 @@ function pickConsumer(byFile: Record<string, Array<[number, boolean]>>, service:
   return [chosen, Math.min(...(uses.length ? uses : lines.map(([line]) => line)))];
 }
 
-export function buildContracts(input: ContractRules, sources: ContractSources, index: FileIndex): { capa: ContractLayer; informe: ContractReport } {
+/**
+ * The layer and its report. `nodes`, the ids of every node of each repository's graph, checks the contracts declared
+ * by hand (SC-2026-014): one whose node is not there is left out and reported; without it, they all enter.
+ */
+export function buildContracts(
+  input: ContractRules,
+  sources: ContractSources,
+  index: FileIndex,
+  nodes?: Record<string, ReadonlySet<string>>,
+): { capa: ContractLayer; informe: ContractReport } {
   const rules: ResolvedRules = resolveRules(input);
   // The repositories with a graph that a service may be: not the gateway, the front nor the variables.
   const special = new Set([rules.gateway.repo, rules.proxy.repo, rules.variables.repo]);
@@ -296,6 +313,30 @@ export function buildContracts(input: ContractRules, sources: ContractSources, i
     }
   }
 
+  // 4) What the rules do not see, declared by hand in the panel (SC-2026-014): a queue, an event, a shared table.
+  const missingManual: ManualContract[] = [];
+  const exists = (repo: string, node: string) => nodes === undefined || nodes[repo]?.has(node) === true;
+  rules.manuales.forEach((manual, position) => {
+    if (!exists(manual.desde.repo, manual.desde.nodo) || !exists(manual.hacia.repo, manual.hacia.nodo)) {
+      missingManual.push(manual);
+      return;
+    }
+    edges.push({
+      source: `${manual.desde.repo}::${manual.desde.nodo}`,
+      target: `${manual.hacia.repo}::${manual.hacia.nodo}`,
+      relation: manual.relacion,
+      _origin: 'contract',
+      confidence: 'MANUAL',
+      confidence_score: 1,
+      weight: 1,
+      source_file: 'grafos/config.json',
+      source_location: `contratos.manuales[${position}]`,
+      context: manual.nota ?? `${manual.relacion} declarado a mano`,
+      anchor: 'manual',
+      note: 'Contrato declarado a mano en el panel (SC-2026-014): las reglas no lo ven.',
+    });
+  });
+
   // The same edge twice (a route written twice) counts once.
   const seen = new Set<string>();
   const links = edges.filter((one) => {
@@ -304,9 +345,11 @@ export function buildContracts(input: ContractRules, sources: ContractSources, i
     seen.add(key);
     return true;
   });
-  const nodes = [...absent.keys()].sort().map((service) => absent.get(service)!);
-  const absentIds = new Set(nodes.map((node) => node.id));
-  const count = (relation: ContractRelation) => links.filter((one) => one.relation === relation).length;
+  const absentNodes = [...absent.keys()].sort().map((service) => absent.get(service)!);
+  const absentIds = new Set(absentNodes.map((node) => node.id));
+  const byRules = links.filter((one) => one.confidence === 'DECLARED');
+  const count = (relation: RuleRelation) => byRules.filter((one) => one.relation === relation).length;
+  const manualCount = links.length - byRules.length;
   return {
     capa: {
       directed: false,
@@ -316,15 +359,19 @@ export function buildContracts(input: ContractRules, sources: ContractSources, i
         generated_by: 'kb-mcp (SC-2026-003)',
         origin_marker: "_origin == 'contract'",
         relations: {
-          HTTP_CALL: 'servicio -> servicio, por la variable de su URL',
+          HTTP_CALL: 'servicio -> servicio, por la variable de su URL (o declarado a mano)',
           GATEWAY_ROUTE: 'gateway -> servicio',
           DEV_PROXY: 'front -> gateway o servicio (proxy de desarrollo)',
+          EVENT: 'declarado a mano: un evento que un repositorio emite y otro escucha',
+          QUEUE: 'declarado a mano: un mensaje por una cola',
+          SHARED_DB: 'declarado a mano: una tabla que dos repositorios usan',
         },
+        confidence: { DECLARED: 'hallado por las reglas', MANUAL: 'declarado a mano en el panel' },
         confidence_score: { '1.0': 'declarado y usado', '0.5': 'usado sin declarar (env_gap)' },
         secrets: 'sin secretos: solo nombres de servicios y variables, rutas y líneas; ningún valor',
       },
       hyperedges: [],
-      nodes,
+      nodes: absentNodes,
       links,
     },
     informe: {
@@ -333,8 +380,10 @@ export function buildContracts(input: ContractRules, sources: ContractSources, i
       env_gap: links.filter((one) => one.env_gap).length,
       repo_fallback: links.filter((one) => one.anchor === 'repo-fallback').length,
       a_ausentes: links.filter((one) => absentIds.has(one.target)).length,
-      ausentes: nodes.map((node) => node.local_id),
+      ausentes: absentNodes.map((node) => node.local_id),
       anclas_faltantes: missing,
+      ...(manualCount ? { manuales: manualCount } : {}),
+      ...(missingManual.length ? { manuales_sin_nodo: missingManual } : {}),
     },
   };
 }

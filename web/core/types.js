@@ -213,7 +213,32 @@
  *   anclas?: Record<string, string>,
  *   gateway?: { repo?: string, archivo?: string, ruta?: string, entrada?: string },
  *   proxy?: { repo?: string, archivo?: string, claves?: Record<string, string> },
+ *   manuales?: ManualContract[],
  * }} ContractRules The rules of a project's contracts; what is left out takes the detected value.
+ * @typedef {{
+ *   desde: { repo: string, nodo: string }, hacia: { repo: string, nodo: string },
+ *   relacion: 'HTTP_CALL' | 'EVENT' | 'QUEUE' | 'SHARED_DB', nota?: string,
+ * }} ManualContract A contract declared by hand in the wizard (SC-2026-014): what the rules do not see.
+ * @typedef {{ id: string, label: string, archivo: string, linea: string }} FoundNode A node of a graph, to choose it.
+ * @typedef {{
+ *   repositorio: string, nombre: string, configurado: boolean, activo: boolean, rama?: string, rama_efectiva: string | null,
+ *   perfil: GraphProfile, excluir?: string[], credencial: string | null, grafo?: { rama: string, commit: string, nodos: number },
+ * }} WizardRepo A repository of the card as the wizard shows it.
+ * @typedef {{
+ *   proyecto: string, paso: number, constructor: { encendido: boolean, corre: boolean }, ventana: { desde: string, hasta: string },
+ *   credenciales: number, repos: WizardRepo[], revision?: ProjectRevision, contratos?: ContractRules, tope_bytes: number,
+ * }} WizardView What `GET /graphs/wizard/:codigo` answers (SC-2026-014).
+ * @typedef {{
+ *   repositorio: string, nuevo: boolean, estado: 'responde' | 'sin_rama' | 'sin_credencial' | 'rechazada' | 'sin_respuesta',
+ *   rama?: string, commit?: string, alcance?: string, mensaje?: string,
+ * }} WizardProbe Whether GitLab answers for a repository, and why not.
+ * @typedef {{ repositorio: string, ramas: string[], por_omision: string | null, sugerida: string | null }} WizardBranches The branches of a repository.
+ * @typedef {{
+ *   repositorio: string, perfil: GraphProfile, lineas_perfil: string[], rama: string, commit: string, archivos: number, codigo: number,
+ *   entran: number, salen: number, carpetas: Array<{ ruta: string, entran: number, salen: number, ejemplos: { entran: string[], salen: string[] } }>,
+ *   perfil_detectado: GraphProfile, ignore_propio?: string[], terceros: Array<{ patron: string, archivos: number }>,
+ *   bytes_estimados: number, tope_bytes: number,
+ * }} WizardPreview What a profile and some exclusions would leave in a repository's graph.
  * @typedef {{
  *   servicios: Record<string, string>,
  *   variables: { repo: string, archivo: string, patron: string },

@@ -12,6 +12,7 @@ import * as builderProcess from './builder-process.ts';
 import * as graphBuilder from './graph-builder.ts';
 import * as graphCredentials from './graph-credentials.ts';
 import * as graphSettings from './graph-config.ts';
+import * as graphWizard from './graph-wizard.ts';
 import * as graphPanel from './graph-panel.ts';
 import * as graphQueries from './graph-queries.ts';
 import * as graphs from './graphs.ts';
@@ -360,6 +361,31 @@ export class KnowledgeService {
 
   requestRebuild(actor: Actor, input: graphBuilder.RebuildInput) {
     return graphBuilder.requestRebuild(this.ctx, actor, input);
+  }
+
+  /** The graphs' wizard (SC-2026-014): what it shows, what it asks the builder the server runs, and what it saves. */
+  graphWizard(actor: Actor, project: string) {
+    return graphWizard.graphWizard(this.ctx, actor, this.builder, project);
+  }
+
+  probeWizardRepos(actor: Actor, project: string, input: { repositorios: string[] }) {
+    return graphWizard.probeWizardRepos(this.ctx, actor, this.builder, project, input);
+  }
+
+  wizardBranches(actor: Actor, project: string, input: { repositorio: string }) {
+    return graphWizard.wizardBranches(this.ctx, actor, this.builder, project, input);
+  }
+
+  wizardPreview(actor: Actor, project: string, input: graphWizard.WizardPreviewInput) {
+    return graphWizard.wizardPreview(this.ctx, actor, this.builder, project, input);
+  }
+
+  saveGraphWizard(actor: Actor, project: string, input: graphWizard.WizardSaveInput) {
+    return graphWizard.saveGraphWizard(this.ctx, actor, project, input);
+  }
+
+  graphNodes(actor: Actor, input: { project: string; repo: string; q: string; limit?: number }) {
+    return graphWizard.graphNodes(this.ctx, actor, input);
   }
 
   /** What the panel shows of the graphs (SC-2026-006): a reviewer or more reads the graphs and the builder; the preview is the administrator's. */

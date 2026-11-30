@@ -157,6 +157,37 @@ function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** A node as the panel shows it to choose one (SC-2026-014): its id, its label and where it is. */
+export interface FoundNode {
+  id: string;
+  label: string;
+  archivo: string;
+  linea: string;
+}
+
+/**
+ * The nodes that best match `text`, with graphify's ranking (the node whose id is `text` exactly, first): the panel
+ * offers them to choose the ends of a contract declared by hand, and the server, when one does not exist.
+ */
+export function findNodes(loaded: LoadedGraph, text: string, limit = 20): FoundNode[] {
+  const { nodes, files } = loaded.graph;
+  const shown = (node: number): FoundNode => ({
+    id: nodes.id[node]!,
+    label: nodes.label[node]!,
+    archivo: files[nodes.file[node]!] ?? '',
+    linea: nodes.line[node] ?? '',
+  });
+  const exact = nodes.id.indexOf(text.trim());
+  const terms = queryTerms(text);
+  const ranked = terms.length ? scoreNodes(loaded, terms).ranked.map(({ node }) => node) : [];
+  return [...new Set([...(exact >= 0 ? [exact] : []), ...ranked])].slice(0, limit).map(shown);
+}
+
+/** Whether the graph has a node with this id. */
+export function hasNode(loaded: LoadedGraph, id: string): boolean {
+  return loaded.graph.nodes.id.includes(id);
+}
+
 function compareKeys(a: [number, number, number, string], b: [number, number, number, string]): number {
   return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || compareText(a[3], b[3]);
 }

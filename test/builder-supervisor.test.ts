@@ -199,6 +199,23 @@ test('«Encender» arranca el constructor como hijo del servidor: sube por el ca
   );
 });
 
+test('el asistente de grafos pregunta por el canal al constructor que corre (SC-2026-014): GitLab responde, las ramas y la vista previa de un repositorio', {
+  timeout: 150_000,
+}, async () => {
+  assert.equal((await fx.service.builderProcess(ADMIN)).estado, 'encendido');
+  const probe = await fx.service.probeWizardRepos(ADMIN, 'MV3', { repositorios: [GATEWAY] });
+  assert.deepEqual(
+    probe.resultados.map((one) => [one.repositorio, one.estado, one.rama]),
+    [[GATEWAY, 'responde', 'master']],
+  );
+  const branches = await fx.service.wizardBranches(ADMIN, 'MV3', { repositorio: ARCHIVO });
+  // Its HEAD names a branch it does not have (master): no default branch, and the wizard proposes development.
+  assert.deepEqual([branches.ramas, branches.por_omision, branches.sugerida], [['development'], null, 'development']);
+  const preview = await fx.service.wizardPreview(ADMIN, 'MV3', { repositorio: ARCHIVO, rama: 'development', perfil: 'node-ts-vendor' });
+  assert.deepEqual([preview.archivos, preview.codigo, preview.entran, preview.perfil_detectado], [1, 1, 1, 'personalizado']);
+  assert.ok(preview.lineas_perfil.includes('node_modules/'), 'con las líneas del perfil, para mostrarlas');
+});
+
 test('«Detener» corta lo que se está construyendo: el hijo sale en 5 s o menos, no deja graphify vivo y libera la carpeta', { timeout: 150_000 }, async () => {
   assert.equal((await fx.service.builderProcessAction(ADMIN, 'detener')).estado, 'detenido');
   assert.equal((await fx.service.graphConfig(ADMIN)).constructor.encendido, false);
@@ -223,6 +240,11 @@ test('«Detener» corta lo que se está construyendo: el hijo sale en 5 s o meno
     // Free means what the next builder checks: no lock, or one left by a process that no longer runs. With the whole
     // suite running, the child may outlast its grace period and die by taskkill before removing its own lock.
     assert.equal(await lockOwner(mirrors), undefined, 'la carpeta de espejos queda libre');
+    await assert.rejects(
+      fx.service.wizardBranches(ADMIN, 'MV3', { repositorio: GATEWAY }),
+      code('BUILDER_OFF'),
+      'detenido, el asistente no tiene a quién preguntar',
+    );
   } finally {
     delete process.env['GRAPHIFY_FALSO_PID'];
     delete process.env['GRAPHIFY_FALSO_ESPERA_MS'];

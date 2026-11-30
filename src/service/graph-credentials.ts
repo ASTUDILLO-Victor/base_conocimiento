@@ -243,6 +243,11 @@ export function removeCredential(ctx: ServiceContext, actor: Actor, id: string) 
  * The credentials unsealed, for the builder the server runs and nobody else: no actor, no route. One that does not
  * open (another `clave.key`, or a file changed by hand) is left out: its repositories fail until it is loaded again.
  */
+/** The scopes of the credentials loaded, never a token (SC-2026-014: the wizard says which one covers each repository). */
+export async function credentialScopes(ctx: ServiceContext): Promise<string[]> {
+  return (await credentialsFile(ctx).read()).credenciales.map((credential) => credential.alcance);
+}
+
 export async function unsealedCredentials(ctx: ServiceContext): Promise<GitCredential[]> {
   const [data, box] = await Promise.all([credentialsFile(ctx).read(), secretsOf(ctx)]);
   const opened: GitCredential[] = [];

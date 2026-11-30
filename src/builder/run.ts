@@ -54,6 +54,10 @@ export interface RunOptions {
   cwd?: string;
   timeoutMs: number;
   env?: NodeJS.ProcessEnv;
+  /** What the program reads from its standard input (SC-2026-014: the paths `git check-ignore --stdin` checks). */
+  input?: string;
+  /** Exit codes that are not a failure besides 0: `git check-ignore` exits 1 when nothing is ignored. */
+  okCodes?: readonly number[];
 }
 
 /** A script (`.mjs`, `.js`, `.ts`) runs with this same Node; anything else, as a program. */
@@ -67,19 +71,31 @@ export function run(program: string, args: string[], options: RunOptions): Promi
   const env = options.env ?? process.env;
   if (stopping) return Promise.reject(new RunError(`${program}: el constructor se está deteniendo`));
   return new Promise((resolve, reject) => {
-    const child = spawn(command, argv, { cwd: options.cwd, env, windowsHide: true, timeout: options.timeoutMs, stdio: ['ignore', 'pipe', 'pipe'] });
+    const input = options.input;
+    const child = spawn(command, argv, {
+      cwd: options.cwd,
+      env,
+      windowsHide: true,
+      timeout: options.timeoutMs,
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+    });
     running.add(child);
     const out: Buffer[] = [];
     const err: Buffer[] = [];
-    child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
-    child.stderr.on('data', (chunk: Buffer) => err.push(chunk));
+    child.stdout?.on('data', (chunk: Buffer) => out.push(chunk));
+    child.stderr?.on('data', (chunk: Buffer) => err.push(chunk));
+    if (input !== undefined && child.stdin) {
+      // A program that ends before reading all of it closes the pipe: what it said is what counts.
+      child.stdin.on('error', () => undefined);
+      child.stdin.end(input, 'utf8');
+    }
     child.on('error', (error) => {
       running.delete(child);
       reject(new RunError(redact(`${program}: ${error.message}`, env)));
     });
     child.on('close', (code, signal) => {
       running.delete(child);
-      if (code === 0) {
+      if (code === 0 || (code !== null && options.okCodes?.includes(code))) {
         resolve(Buffer.concat(out).toString('utf8'));
         return;
       }

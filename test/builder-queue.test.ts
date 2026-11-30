@@ -292,6 +292,19 @@ test('el latido sale apenas arranca, con lo que está mirando', async () => {
   await waitFor(() => h.logs.some((line) => line.startsWith('SEIS/alfa ')));
 });
 
+test('un pedido para esta noche (SC-2026-014): antes de la ventana el repositorio no se mira, ni por su reloj; dentro de ella se atiende', async () => {
+  let clock = new Date(2026, 10, 12, 15, 0);
+  const plan = planOf([{ proyecto: 'OCHO', repos: [repo('beta', { pedido: 'actualizar', pedido_en: clock.toISOString(), pedido_en_ventana: true })] }]);
+  const h = await harness(plan, { now: () => clock });
+  assert.equal(await h.builder.tick(), undefined, 'a las 15, nada: ni el pedido ni la revisión periódica de un repositorio nuevo');
+  clock = new Date(2026, 10, 12, 21, 0);
+  assert.deepEqual(
+    (await h.builder.tick())!.map((job) => [job.repo, job.origen, job.resultado]),
+    [['beta', 'panel', 'construido']],
+    'a las 21, dentro de la ventana',
+  );
+});
+
 test('la reconstrucción de cero programada de un pesado espera la ventana; dentro de ella se hace, y un pedido del panel no espera', async () => {
   let clock = new Date(2026, 10, 2, 21, 0);
   const root = await mkdtemp(path.join(dir, 'espejos-'));

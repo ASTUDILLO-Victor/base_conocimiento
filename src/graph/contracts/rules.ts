@@ -37,6 +37,36 @@ const servicePattern = z
     }
   }, 'una expresión regular válida con el grupo (?<servicio>…)');
 
+/** The relations a contract declared by hand can have (SC-2026-014): what the rules do not see. */
+export const MANUAL_RELATIONS = ['HTTP_CALL', 'EVENT', 'QUEUE', 'SHARED_DB'] as const;
+export type ManualRelation = (typeof MANUAL_RELATIONS)[number];
+
+/** A node of a repository's graph, by its id there. */
+const nodeRef = z.strictObject({
+  repo: repoName,
+  nodo: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .regex(/^[^\p{Cc}]+$/u, 'sin saltos de línea ni caracteres de control'),
+});
+
+/** A contract declared by hand: from a node to another of another repository (or the same), with its relation. */
+export const manualContract = z.strictObject({
+  desde: nodeRef,
+  hacia: nodeRef,
+  relacion: z.enum(MANUAL_RELATIONS),
+  nota: z
+    .string()
+    .trim()
+    .max(200)
+    .regex(/^[^\p{Cc}]*$/u, 'sin saltos de línea ni caracteres de control')
+    .optional(),
+});
+
+export type ManualContract = z.infer<typeof manualContract>;
+
 export const contractRules = z.strictObject({
   /** Corrections where a service's repository is not named like it: `{ "autorizacion-docs": "autorizacion" }`. */
   servicios: z.record(serviceName, repoName).optional(),
@@ -86,6 +116,11 @@ export const contractRules = z.strictObject({
     })
     .partial()
     .optional(),
+  /**
+   * The contracts the rules do not see (SC-2026-014: a queue, an event, a shared table), declared by hand in the
+   * panel between nodes that exist in their repositories' graphs; they enter the layer marked `MANUAL`.
+   */
+  manuales: z.array(manualContract).max(200).optional(),
 });
 
 export type ContractRules = z.infer<typeof contractRules>;
@@ -101,6 +136,7 @@ export interface ResolvedRules {
   anclas: Record<string, string>;
   gateway: { repo: string; archivo: string; ruta: string; entrada: string };
   proxy: { repo: string; archivo: string; claves: Record<string, string> };
+  manuales: ManualContract[];
 }
 
 export const DEFAULT_RULES: ResolvedRules = {
@@ -110,6 +146,7 @@ export const DEFAULT_RULES: ResolvedRules = {
   anclas: {},
   gateway: { repo: 'gateway', archivo: 'config/gateway.config.yml', ruta: '/api/<servicio>/*', entrada: 'server.js' },
   proxy: { repo: 'front', archivo: 'proxy.conf.js', claves: { '/api': 'gateway', '/files': 'archivo' } },
+  manuales: [],
 };
 
 export function resolveRules(rules: ContractRules = {}): ResolvedRules {
@@ -120,6 +157,7 @@ export function resolveRules(rules: ContractRules = {}): ResolvedRules {
     anclas: { ...DEFAULT_RULES.anclas, ...rules.anclas },
     gateway: { ...DEFAULT_RULES.gateway, ...rules.gateway },
     proxy: { ...DEFAULT_RULES.proxy, ...rules.proxy },
+    manuales: rules.manuales ?? [],
   };
 }
 

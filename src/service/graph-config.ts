@@ -110,7 +110,8 @@ function changesOf(before: Record<string, RepoGraphConfig>, after: Record<string
  * other repository of the card shares (their graphs would overwrite each other); it is kept under the
  * URL as the card writes it. Without repositories nor contracts, the project leaves the configuration. When
  * the project's revision (SC-2026-013) is not given, the one it had stays: the screens that save repositories or
- * contracts do not lose it.
+ * contracts do not lose it; and so do its contracts declared by hand (SC-2026-014) when the rules come without
+ * `manuales` (an empty list removes them).
  */
 export function configureProjectGraphs(ctx: ServiceContext, actor: Actor, code: string, input: ProjectGraphInput) {
   return trackOperation(ctx, actor, 'configurar_grafos', 'write', async () => {
@@ -131,8 +132,12 @@ export function configureProjectGraphs(ctx: ServiceContext, actor: Actor, code: 
     }
     const { entry, counts } = await ctx.graphConfig.update((current) => {
       const proyectos = { ...current.proyectos };
-      const revision = input.revision ?? proyectos[projectCode]?.revision;
-      const entry: ProjectGraphConfig = { repos, ...(input.contratos ? { contratos: input.contratos } : {}), ...(revision ? { revision } : {}) };
+      const before = proyectos[projectCode];
+      const revision = input.revision ?? before?.revision;
+      // The contracts declared by hand (SC-2026-014) stay when the rules come without them: the contracts' tab saves only the rules.
+      const kept = before?.contratos?.manuales;
+      const contratos = input.contratos && input.contratos.manuales === undefined && kept ? { ...input.contratos, manuales: kept } : input.contratos;
+      const entry: ProjectGraphConfig = { repos, ...(contratos ? { contratos } : {}), ...(revision ? { revision } : {}) };
       const counts = changesOf(proyectos[projectCode]?.repos ?? {}, repos);
       if (Object.keys(repos).length || input.contratos) proyectos[projectCode] = entry;
       else delete proyectos[projectCode];

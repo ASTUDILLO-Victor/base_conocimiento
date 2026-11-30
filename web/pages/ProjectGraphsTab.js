@@ -8,12 +8,14 @@ import { GraphRepoForm } from '../components/organisms/GraphRepoForm.js';
 import { GraphsOverview } from '../components/organisms/GraphsOverview.js';
 import { api } from '../core/api.js';
 import { REFRESH_MS, repoValues, revisionValues, shouldRefresh, toProjectGraphs, toRevision } from '../core/graphs.js';
-import { html } from '../core/html.js';
+import { html, useState } from '../core/html.js';
+import { WIZARD_STEPS } from '../core/wizard.js';
 import { useApi } from '../hooks/useApi.js';
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js';
 import { useGraphActions } from '../hooks/useGraphActions.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
+import { GraphWizard } from './GraphWizard.js';
 
 /**
  * @typedef {import('../core/types.js').GraphsOverview} GraphsData
@@ -26,12 +28,20 @@ import { showToast } from '../hooks/useToast.js';
  * The «Grafos» tab of a project, the administrator's: the state of each of its graphs, with «update», «rebuild
  * from scratch» and «remove», «update the project» for all of them at once (SC-2026-013), and what the builder
  * graphs of each repository of its card and when it looks at them. The graphs come from the page, which also
- * decides with them whether «Contratos» shows; saving reloads them.
- * @param {{ code: string, graphs: import('../hooks/useApi.js').ApiState<GraphsData> }} props
+ * decides with them whether «Contratos» shows; saving reloads them. «Configurar paso a paso» opens the graphs' wizard
+ * (SC-2026-014) in its place, the main action while the project has no graph or the wizard was left halfway, which
+ * the tab says.
+ * @param {{ code: string, graphs: import('../hooks/useApi.js').ApiState<GraphsData>, onOpenContracts?: () => void }} props
  */
-export function ProjectGraphsTab({ code, graphs }) {
+export function ProjectGraphsTab({ code, graphs, onOpenContracts }) {
+  const [wizard, setWizard] = useState(false);
   /** @type {import('../hooks/useApi.js').ApiState<GraphConfigView>} */
-  const config = useApi('/graphs/config');
+  const config = useApi(wizard ? null : '/graphs/config');
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').WizardView>} */
+  const progress = useApi(wizard ? null : `/graphs/wizard/${code}`);
+  const reached = progress.data?.paso ?? 1;
+  /** The step the wizard was left at, between the first and the last. */
+  const halfway = reached > 1 && reached < WIZARD_STEPS.length ? WIZARD_STEPS.find((step) => step.paso === reached) : undefined;
   const rows = graphs.data?.grafos.filter((row) => row.proyecto === code) ?? [];
   useAutoRefresh(shouldRefresh(graphs.data && { ...graphs.data, grafos: rows }, undefined), graphs.reload, REFRESH_MS);
   const actions = useGraphActions(graphs.reload);
@@ -44,15 +54,34 @@ export function ProjectGraphsTab({ code, graphs }) {
     graphs.reload();
   });
 
+  if (wizard) {
+    const close = () => {
+      setWizard(false);
+      graphs.reload();
+    };
+    return html`<${GraphWizard} code=${code} onClose=${close} onOpenContracts=${onOpenContracts} />`;
+  }
+  const empty = !rows.some((row) => row.grafo);
+
   return html`<section class="kb-stack kb-stack--tight" aria-labelledby="proyecto-grafos">
       <div class="kb-actions kb-actions--between">
         <${Heading} level=${2} id="proyecto-grafos">Grafos del proyecto<//>
-        ${
-          hasActive
-            ? html`<${Button} variant="secondary" busy=${actions.busyKey === `proyecto:${code}`} onClick=${() => actions.updateProject(code)}>Actualizar el proyecto<//>`
-            : null
-        }
+        <div class="kb-actions">
+          <${Button} variant=${empty || halfway ? 'primary' : 'secondary'} onClick=${() => setWizard(true)}>Configurar paso a paso<//>
+          ${
+            hasActive
+              ? html`<${Button} variant="secondary" busy=${actions.busyKey === `proyecto:${code}`} onClick=${() => actions.updateProject(code)}>Actualizar el proyecto<//>`
+              : null
+          }
+        </div>
       </div>
+      ${
+        halfway
+          ? html`<p class="kb-note">
+              El asistente quedó en el paso ${halfway.paso} de ${WIZARD_STEPS.length}, «${halfway.label}»: «Configurar paso a paso» sigue desde ahí.
+            </p>`
+          : null
+      }
       ${graphs.error ? html`<${ErrorBanner} ...${graphs.error} onRetry=${graphs.reload} />` : null}
       ${
         graphs.data

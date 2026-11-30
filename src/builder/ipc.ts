@@ -34,6 +34,35 @@ export interface CredentialsMessage {
   lista: GitCredential[];
 }
 
+/**
+ * A question of the server to the builder it runs (SC-2026-014), for the graphs' wizard: only the builder talks
+ * with GitLab. Numbered apart from the builder's own requests (`pregunta`, not `id`), and answered by that number.
+ */
+export type BuilderQuestion =
+  | { pregunta: number; tipo: 'probar'; url: string; rama: string | null }
+  | { pregunta: number; tipo: 'ramas'; url: string }
+  | { pregunta: number; tipo: 'vista_previa'; proyecto: string; repo: string; url: string; rama: string; lineas: string[] };
+
+/** A question before it gets its number. */
+export type QuestionBody = BuilderQuestion extends infer Q ? (Q extends BuilderQuestion ? Omit<Q, 'pregunta'> : never) : never;
+
+export interface BuilderAnswer {
+  pregunta: number;
+  ok: boolean;
+  data?: unknown;
+  error?: { message: string };
+}
+
+const QUESTIONS = new Set(['probar', 'ramas', 'vista_previa']);
+
+export function isQuestion(value: unknown): value is BuilderQuestion {
+  return isObject(value) && Number.isInteger(value['pregunta']) && typeof value['tipo'] === 'string' && QUESTIONS.has(value['tipo']) && !('ok' in value);
+}
+
+export function isAnswer(value: unknown): value is BuilderAnswer {
+  return isObject(value) && Number.isInteger(value['pregunta']) && typeof value['ok'] === 'boolean';
+}
+
 const KINDS = new Set(['plan', 'estado', 'subir']);
 
 function isObject(value: unknown): value is Record<string, unknown> {

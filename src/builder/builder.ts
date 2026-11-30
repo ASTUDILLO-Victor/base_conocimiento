@@ -19,7 +19,7 @@ import type { CredentialState } from '../graph/credentials.ts';
 import type { JsonFile } from '../graph/json-file.ts';
 import { OVERLAY_REPO } from '../graph/manifest.ts';
 import type { PlannedProject, PlannedRepo } from '../service/graph-builder.ts';
-import { checkout, commitDate, credentialScopeOf, MissingBranchError, MissingCredentialError, remoteHead } from './git.ts';
+import { checkout, commitDate, credentialScopeOf, MissingBranchError, MissingCredentialError, refusedByGitlab, remoteHead } from './git.ts';
 import { buildGraph, graphifyVersion, writeIgnore } from './graphify.ts';
 import { redact } from './run.ts';
 import type { BuilderLink, BuilderPlan } from './server.ts';
@@ -88,8 +88,12 @@ export function inWindow(window: { desde: string; hasta: string } | undefined, n
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
-/** GitLab refused the credential, as git says it: not a network failure. */
-const REFUSED = /authentication failed|access denied|http basic|could not read username|\b40[13]\b/i;
+/** The signature of a project's contracts' rules, with the ones declared by hand: when it changes, the layer is built again. */
+function rulesSignature(project: PlannedProject): string {
+  return createHash('sha1')
+    .update(JSON.stringify(project.contratos ?? {}))
+    .digest('hex');
+}
 
 /** What GitLab did with each scope's credential since the last report: accepted once is accepted; else refused, else no answer. */
 function credentialStates(seen: Map<string, Set<CredentialState>>): Array<{ alcance: string; estado: CredentialState }> {
@@ -182,6 +186,8 @@ export class GraphBuilder {
   readonly #contracting = new Map<string, Promise<void>>();
   /** The projects with a graph built since their contracts were last built. */
   readonly #touched = new Set<string>();
+  /** The signature of each project's contracts' rules this process last looked at (SC-2026-014). */
+  readonly #rulesSeen = new Map<string, string>();
   /** The repositories whose wait for the window was logged, by the day it was. */
   readonly #windowNoted = new Map<string, string>();
   /** What the next report carries. */
@@ -214,8 +220,10 @@ export class GraphBuilder {
    */
   async tick(): Promise<BuilderJob[] | undefined> {
     const tasks = await this.#schedule(await this.#server.plan(), 'reloj');
-    if (!tasks.length) return undefined;
-    return this.#settle(tasks);
+    if (tasks.length) return this.#settle(tasks);
+    // Contracts whose rules changed are built without any job.
+    if (this.#contracting.size) await this.#settle([]);
+    return undefined;
   }
 
   /** Every repository of the plan once (only those the panel asked when not `due`); waits for all of it and a report. */
@@ -253,10 +261,13 @@ export class GraphBuilder {
     return path.join(this.#root, project, repo);
   }
 
-  /** The jobs of `tasks`, once they ended, the contracts of their projects were built, and a report went. */
+  /**
+   * The jobs of `tasks`, once they ended, the contracts being built (those of their projects, and those whose rules
+   * changed) ended too, and a report went.
+   */
   async #settle(tasks: Task[]): Promise<BuilderJob[]> {
     const jobs = (await Promise.all(tasks.map((task) => task.done))).filter((job): job is BuilderJob => job !== undefined);
-    await Promise.all([...new Set(tasks.map((task) => task.project.proyecto))].map((code) => this.#contracting.get(code)));
+    await Promise.all(this.#contracting.values());
     await this.#flush();
     return jobs;
   }
@@ -294,6 +305,9 @@ export class GraphBuilder {
         const key = `${project.proyecto}/${repo.repo}`;
         const attendedAt = this.#attended.get(key);
         const asked = repo.pedido !== undefined && (repo.pedido_en === undefined || attendedAt === undefined || Date.parse(repo.pedido_en) > attendedAt);
+        // «Esta noche» (SC-2026-014): before the window the repository is not looked at, not even by its clock (a new one
+        // would be built at once); inside it, its request is attended.
+        if (asked && repo.pedido_en_ventana && !inWindow(plan.ventana, now)) continue;
         // One that runs looks at its request, if one came meanwhile, when it ends.
         if (this.#running.has(key)) continue;
         const queued = this.#queue.find((task) => task.key === key);
@@ -309,20 +323,37 @@ export class GraphBuilder {
       }
     }
     this.#plan = plan;
-    if (!due.length) {
-      this.#dispatch();
-      return [];
+    const tasks: Task[] = [];
+    if (due.length) {
+      // The graphify that runs now: a new one rebuilds from scratch.
+      this.#version = await graphifyVersion(this.#graphify);
+      state.graphify = this.#version;
+      for (const { key, project, repo, reason } of due) {
+        this.#lastLook.set(key, at);
+        tasks.push(this.#task(key, project, repo, reason, now));
+      }
+      this.#queue.push(...tasks);
     }
-    // The graphify that runs now: a new one rebuilds from scratch.
-    this.#version = await graphifyVersion(this.#graphify);
-    state.graphify = this.#version;
-    const tasks = due.map(({ key, project, repo, reason }) => {
-      this.#lastLook.set(key, at);
-      return this.#task(key, project, repo, reason, now);
-    });
-    this.#queue.push(...tasks);
+    this.#newRules(plan);
     this.#dispatch();
     return tasks;
+  }
+
+  /**
+   * The projects whose contracts' rules changed since this process last looked, or that it never looked at: their
+   * layer is built at once when none of their repositories waits nor runs, and otherwise when the last one ends. So a
+   * contract declared by hand in the panel (SC-2026-014) reaches the graph in the builder's next minute, also in a
+   * project revised only on request, where no job would come to build it.
+   */
+  #newRules(plan: BuilderPlan): void {
+    for (const project of plan.proyectos) {
+      // One being built is looked at again in the next minute, with the rules of then.
+      if (project.contratos === undefined || this.#contracting.has(project.proyecto)) continue;
+      const rules = rulesSignature(project);
+      if (this.#rulesSeen.get(project.proyecto) === rules) continue;
+      this.#rulesSeen.set(project.proyecto, rules);
+      this.#contractsWhenIdle(project.proyecto);
+    }
   }
 
   #task(key: string, project: PlannedProject, repo: PlannedRepo, reason: QueueReason, since: Date): Task {
@@ -436,7 +467,7 @@ export class GraphBuilder {
             noteCredential('aceptada');
           } else if (!(error instanceof MissingCredentialError)) {
             this.#gitlab.failed += 1;
-            noteCredential(REFUSED.test((error as Error).message) ? 'rechazada' : 'sin_respuesta');
+            noteCredential(refusedByGitlab((error as Error).message) ? 'rechazada' : 'sin_respuesta');
           }
           throw error;
         },
@@ -718,7 +749,8 @@ export class GraphBuilder {
 
   /**
    * The contracts of a project of several repositories, built again when one of them changed (a source only
-   * included) and sent once a day otherwise. Returns the report and the sources, for the state.
+   * included) or its rules changed (SC-2026-014: a contract declared by hand is a rule), and sent once a day
+   * otherwise. Returns the report and the sources, for the state.
    */
   async #contracts(
     project: PlannedProject,
@@ -730,13 +762,15 @@ export class GraphBuilder {
     const today = dayOf(now);
     const file = path.join(this.#root, project.proyecto, `${OVERLAY_REPO}.json`);
     const branch = project.rama_contratos ?? 'principal';
-    if (!touched && known && (await exists(file))) {
+    const reglas = rulesSignature(project);
+    if (!touched && known && known.reglas === reglas && (await exists(file))) {
       if (known.enviado === today) return undefined;
       await this.#server.upload(file, { project: project.proyecto, repositorio: OVERLAY_REPO, rama: branch, commit: known.firma });
       state.contratos[project.proyecto] = { ...known, enviado: today };
       return undefined;
     }
     const index: FileIndex = {};
+    const nodes: Record<string, Set<string>> = {};
     const mirrors: Record<string, string> = {};
     for (const repo of project.repos) {
       const dir = this.mirrorOf(project.proyecto, repo.repo);
@@ -744,19 +778,25 @@ export class GraphBuilder {
       mirrors[repo.repo] = dir;
       if (repo.solo_fuente) continue;
       const graph = path.join(dir, 'graphify-out', 'graph.json');
-      if (await exists(graph)) index[repo.repo] = fileIndex((JSON.parse(await readFile(graph, 'utf8')) as { nodes?: unknown[] }).nodes ?? []);
+      if (!(await exists(graph))) continue;
+      const parsed = (JSON.parse(await readFile(graph, 'utf8')) as { nodes?: unknown[] }).nodes ?? [];
+      index[repo.repo] = fileIndex(parsed);
+      // Every node id, for the contracts declared by hand: one whose node is gone is left out and reported.
+      nodes[repo.repo] = new Set(parsed.flatMap((node) => (typeof (node as { id?: unknown })?.id === 'string' ? [(node as { id: string }).id] : [])));
     }
     const sources = await extractSources(mirrors, project.contratos);
-    const { capa, informe } = buildContracts(project.contratos ?? {}, sources, index);
+    const { capa, informe } = buildContracts(project.contratos ?? {}, sources, index, nodes);
     if (capa.links.length) {
       const text = JSON.stringify(capa);
       // The same layer is the same commit: sent again, the server only notes it.
       const firma = createHash('sha1').update(text).digest('hex');
       await writeFile(file, text, 'utf8');
       await this.#server.upload(file, { project: project.proyecto, repositorio: OVERLAY_REPO, rama: branch, commit: firma });
-      state.contratos[project.proyecto] = { firma, enviado: today };
+      state.contratos[project.proyecto] = { firma, enviado: today, reglas };
     }
-    this.#log(`${project.proyecto} contratos: ${informe.aristas} aristas, ${informe.anclas_faltantes.length} anclas faltantes`);
+    const manual = informe.manuales ? `, ${informe.manuales} a mano` : '';
+    const gone = informe.manuales_sin_nodo?.length ? `, ${informe.manuales_sin_nodo.length} a mano sin nodo` : '';
+    this.#log(`${project.proyecto} contratos: ${informe.aristas} aristas${manual}, ${informe.anclas_faltantes.length} anclas faltantes${gone}`);
     return { proyecto: project.proyecto, informe, fuentes: sources };
   }
 }

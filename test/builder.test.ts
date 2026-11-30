@@ -351,3 +351,35 @@ test('con credenciales del panel, cada repositorio entra con la de su grupo; uno
     delete process.env['GIT_ESPIA_LOG'];
   }
 });
+
+test('un contrato a mano guardado en el panel llega a la capa en el minuto siguiente del constructor, sin esperar ningún trabajo, también en un proyecto a pedido (SC-2026-014)', async () => {
+  // On request: no repository is looked at by its clock, so no job would end to build the contracts.
+  await fx.service.saveGraphWizard(ADMIN, 'MV3', { paso: 4, revision: { modo: 'a_pedido' } });
+  clock = new Date(clock.getTime() + 60 * 60_000);
+  assert.equal(await builder.tick(), undefined, 'a pedido, ningún repositorio se mira');
+  const before = (await graphs()).find((graph) => graph.repo === '_contratos')!;
+
+  await fx.service.saveGraphWizard(ADMIN, 'MV3', {
+    paso: 5,
+    contratos: { manuales: [{ desde: { repo: 'gateway', nodo: 'server_js' }, hacia: { repo: 'archivo', nodo: 'src_routes_index_ts' }, relacion: 'QUEUE' }] },
+  });
+  clock = new Date(clock.getTime() + 60_000);
+  assert.equal(await builder.tick(), undefined, 'ningún trabajo');
+  const after = (await graphs()).find((graph) => graph.repo === '_contratos')!;
+  assert.equal(after.aristas, before.aristas + 1);
+  const layer = JSON.parse(await readFile(path.join(mirrors, 'MV3', '_contratos.json'), 'utf8'));
+  assert.ok(
+    layer.links.some(
+      (link: { source: string; target: string; confidence: string }) =>
+        link.source === 'gateway::server_js' && link.target === 'archivo::src_routes_index_ts' && link.confidence === 'MANUAL',
+    ),
+    JSON.stringify(layer.links),
+  );
+
+  // The same rules a minute later: the layer is not built again.
+  const built = logs.filter((line) => line.startsWith('MV3 contratos:')).length;
+  clock = new Date(clock.getTime() + 60_000);
+  assert.equal(await builder.tick(), undefined);
+  assert.equal(logs.filter((line) => line.startsWith('MV3 contratos:')).length, built);
+  assert.equal((await graphs()).find((graph) => graph.repo === '_contratos')!.commit, after.commit);
+});

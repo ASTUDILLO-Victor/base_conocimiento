@@ -4,7 +4,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { graphifyVersion } from './graphify.ts';
 import type { GitCredential } from '../graph/credentials.ts';
-import { type BuilderReply, type BuilderRequest, type CredentialsMessage, isRequest, type StopMessage } from './ipc.ts';
+import {
+  type BuilderAnswer,
+  type BuilderReply,
+  type BuilderRequest,
+  type CredentialsMessage,
+  isAnswer,
+  isRequest,
+  type QuestionBody,
+  type StopMessage,
+} from './ipc.ts';
 import { killTree, redact, rememberSecrets } from './run.ts';
 import { lockOwner } from './state.ts';
 
@@ -61,6 +70,19 @@ export interface SupervisorOptions {
 
 export class BuilderLockedError extends Error {}
 
+/** A question for a builder that does not run (SC-2026-014): the wizard needs it on to reach GitLab. */
+export class BuilderOffError extends Error {}
+
+/** The builder answered a question with a failure, or did not answer in time, or ended before answering. */
+export class BuilderAnswerError extends Error {}
+
+interface PendingQuestion {
+  child: ChildProcess;
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
 const ENTRY = fileURLToPath(new URL('../cli/kb.ts', import.meta.url));
 /** The server's secrets: the builder needs none of them. */
 const SECRET_ENV = ['KB_DB_PASSWORD', 'KB_RESPALDO_CLAVE', 'KB_TOKEN', 'KB_BD_PASSWORD'];
@@ -89,6 +111,8 @@ export class BuilderSupervisor {
   #stopping = false;
   #lines: string[] = [];
   #writing: Promise<void> = Promise.resolve();
+  readonly #questions = new Map<number, PendingQuestion>();
+  #nextQuestion = 1;
 
   constructor(options: SupervisorOptions) {
     this.#options = options;
@@ -175,6 +199,39 @@ export class BuilderSupervisor {
     if (this.#child) await this.#sendCredentials(this.#child);
   }
 
+  /**
+   * Asks the builder that runs what only it can answer (SC-2026-014: GitLab and the files of a branch), and waits
+   * for its answer up to `timeoutMs`. A builder that does not run is a `BuilderOffError`; a failure, a late answer
+   * or a builder that ends before answering, a `BuilderAnswerError`.
+   */
+  ask(question: QuestionBody, timeoutMs: number): Promise<unknown> {
+    const child = this.#child;
+    if (!child?.connected) {
+      return Promise.reject(new BuilderOffError('El constructor no está encendido: enciéndalo en Sistema → Grafos para que el asistente consulte GitLab'));
+    }
+    const pregunta = this.#nextQuestion++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#questions.delete(pregunta);
+        reject(new BuilderAnswerError(`El constructor no respondió en ${Math.round(timeoutMs / 1000)} s`));
+      }, timeoutMs);
+      timer.unref();
+      this.#questions.set(pregunta, { child, resolve, reject, timer });
+      child.send({ ...question, pregunta }, (error) => {
+        if (error) this.#settle({ pregunta, ok: false, error: { message: `no se pudo preguntar al constructor: ${error.message}` } });
+      });
+    });
+  }
+
+  #settle(answer: BuilderAnswer): void {
+    const pending = this.#questions.get(answer.pregunta);
+    if (!pending) return;
+    this.#questions.delete(answer.pregunta);
+    clearTimeout(pending.timer);
+    if (answer.ok) pending.resolve(answer.data);
+    else pending.reject(new BuilderAnswerError(redact(answer.error?.message ?? 'el constructor no dijo por qué')));
+  }
+
   async #sendCredentials(child: ChildProcess): Promise<void> {
     const lista = (await this.#options.credentials?.()) ?? [];
     // This process hides them too: a line of the builder that carried one never reaches the panel nor the file.
@@ -239,7 +296,10 @@ export class BuilderSupervisor {
     this.#sendCredentials(child).catch((error: Error) => this.#note(`no se pudieron enviar las credenciales de GitLab: ${redact(error.message)}`, true));
     this.#read(child.stdout, false);
     this.#read(child.stderr, true);
-    child.on('message', (message: unknown) => void this.#answer(child, message));
+    child.on('message', (message: unknown) => {
+      if (isAnswer(message)) this.#settle(message);
+      else void this.#answer(child, message);
+    });
     child.once('error', (error) => {
       // A process that could not even start never says it ended.
       if (child.pid === undefined) this.#ended(child, started, `no se pudo arrancar: ${error.message}`);
@@ -248,6 +308,10 @@ export class BuilderSupervisor {
   }
 
   #ended(child: ChildProcess, started: number, why: string): void {
+    // Its questions are left without an answer: they fail now instead of at their time limit.
+    for (const [pregunta, pending] of this.#questions) {
+      if (pending.child === child) this.#settle({ pregunta, ok: false, error: { message: `el constructor terminó antes de responder (${why})` } });
+    }
     if (this.#child !== child) return;
     this.#child = undefined;
     if (this.#stopping) {

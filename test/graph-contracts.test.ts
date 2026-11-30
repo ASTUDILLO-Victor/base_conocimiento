@@ -76,6 +76,41 @@ test('con las fuentes de MV3, la capa es la de generar_contratos.py: las mismas 
   assert.equal(graph.nodes.id.length - graph.external.length, 4, 'los 4 absent:: son nodos propios de la capa');
 });
 
+test('los contratos a mano (SC-2026-014): entran marcados MANUAL con su relación, se cuentan aparte, sobreviven a que las reglas se rearmen con otras fuentes, y uno con un nodo que no está queda afuera y se informa', () => {
+  const [ventas] = Object.values(mv3.indice['ventas'] ?? {});
+  const [inventario] = Object.values(mv3.indice['inventario'] ?? {});
+  assert.ok(ventas && inventario, 'nodos de ventas e inventario en el índice de MV3');
+  const manuales = [
+    { desde: { repo: 'ventas', nodo: ventas }, hacia: { repo: 'inventario', nodo: inventario }, relacion: 'QUEUE' as const, nota: 'cola de pedidos' },
+    { desde: { repo: 'ventas', nodo: 'no_existe' }, hacia: { repo: 'inventario', nodo: inventario }, relacion: 'EVENT' as const },
+  ];
+  const rules = contractRules.parse({ manuales });
+  const nodes = { ventas: new Set(Object.values(mv3.indice['ventas']!)), inventario: new Set(Object.values(mv3.indice['inventario']!)) };
+  const { capa, informe } = buildContracts(rules, mv3.fuentes, mv3.indice, nodes);
+  const manual = capa.links.filter((edge) => edge.confidence === 'MANUAL');
+  assert.deepEqual(manual.map(key), [`ventas::${ventas} -QUEUE-> inventario::${inventario}`]);
+  assert.deepEqual([manual[0]!.context, manual[0]!.anchor, manual[0]!._origin], ['cola de pedidos', 'manual', 'contract']);
+  assert.deepEqual(
+    [informe.aristas, informe.aristas_por_tipo, informe.manuales],
+    [41, { HTTP_CALL: 29, GATEWAY_ROUTE: 9, DEV_PROXY: 2 }, 1],
+    'las de las reglas se cuentan como antes; las a mano, aparte',
+  );
+  assert.deepEqual(informe.manuales_sin_nodo, [manuales[1]], 'la de un nodo que no está queda afuera y se informa');
+
+  // Other sources: the rules' edges change, the one declared by hand stays.
+  const fewer = buildContracts(rules, { ...mv3.fuentes, gateway: [] }, mv3.indice, nodes);
+  assert.equal(fewer.informe.aristas_por_tipo.GATEWAY_ROUTE, 0);
+  assert.ok(fewer.capa.links.some((edge) => key(edge) === key(manual[0]!)));
+  // Without the graphs' nodes (the server's preview), every one enters.
+  assert.equal(buildContracts(rules, mv3.fuentes, mv3.indice).informe.manuales, 2);
+  assert.equal(compactGraph(capa, { overlay: true }).graph.edges.source.length, 41, 'la capa se guarda como siempre');
+
+  // The schema refuses a relation the panel does not offer and an end without a node.
+  assert.equal(contractRules.safeParse({ manuales: [{ ...manuales[0], relacion: 'RPC' }] }).success, false);
+  assert.equal(contractRules.safeParse({ manuales: [{ desde: { repo: 'ventas', nodo: ' ' }, hacia: manuales[0]!.hacia, relacion: 'EVENT' }] }).success, false);
+  assert.equal(resolveRules({}).manuales.length, 0, 'sin contratos a mano, ninguno');
+});
+
 test('sin el grafo de nomina, nomina pasa a ser un absent::; con el ancla de inventario en un archivo que no está, solo caen sus aristas y quedan en anclas_faltantes', () => {
   const { nomina: _nomina, ...withoutNomina } = mv3.indice;
   const { capa, informe } = buildContracts({}, mv3.fuentes, withoutNomina);

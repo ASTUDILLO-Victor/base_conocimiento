@@ -25,6 +25,8 @@ const MESSAGES = {
   DATABASE_UNAVAILABLE: 'La base de cuentas no está disponible',
   NOT_CONFIGURED: 'Este servidor no usa contraseñas',
   GRAPH_SHRUNK: 'El grafo nuevo tiene muchos menos nodos que el actual',
+  BUILDER_OFF: 'El constructor está apagado',
+  BUILDER_ERROR: 'El constructor no pudo responder',
   UNAUTHORIZED: 'La sesión no es válida o venció',
   NETWORK: 'No se pudo conectar con el servidor',
   ABORTED: 'Se canceló el envío',

@@ -2849,3 +2849,169 @@ test('las credenciales de GitLab en el panel: el formulario rechaza lo mismo que
     ],
   );
 });
+
+interface WizardModule {
+  WIZARD_STEPS: ReadonlyArray<{ paso: number; label: string }>;
+  PROBE_STATES: Record<string, { label: string; tone: string }>;
+  RELATION_LABELS: Record<string, string>;
+  CLAUDE_COMMAND: string;
+  wizardRows(view: unknown): WizardRowLike[];
+  addRepository(rows: WizardRowLike[], text: string): { rows: WizardRowLike[] } | { error: string };
+  cannotLeaveRepos(rows: WizardRowLike[]): string | undefined;
+  cannotLeaveBranches(rows: WizardRowLike[]): string | undefined;
+  cannotLeaveIgnores(rows: WizardRowLike[]): string | undefined;
+  hasContractsStep(rows: WizardRowLike[]): boolean;
+  previewWarnings(preview: unknown): string[];
+  toWizardSave(rows: WizardRowLike[], revision: unknown, construir: string): Record<string, unknown> & { repos: Record<string, unknown>; nuevos?: string[] };
+  manualProblems(values: unknown): Record<string, string>;
+  toContractsSave(rules: unknown, manuales: unknown[]): { paso: number; contratos: Record<string, unknown> };
+  pathToTry(manuales: unknown[]): { source: string; target: string } | undefined;
+  previewKey(row: WizardRowLike): string;
+  previewToRefresh(rows: WizardRowLike[]): WizardRowLike | undefined;
+  changesOf(row: WizardRowLike, saved: unknown): string[];
+  buildEstimate(lastMs: number | undefined, files: number | undefined): string;
+  extraExclusions(count: number): string;
+}
+
+type WizardRowLike = {
+  repositorio: string;
+  nombre: string;
+  nuevo: boolean;
+  configurado: boolean;
+  marcado: boolean;
+  rama: string;
+  perfil: string;
+  excluir: string;
+  probe?: { estado: string; mensaje?: string };
+  ramas?: { ramas: string[]; por_omision: string | null; sugerida: string | null };
+  preview?: unknown;
+  preview_de?: string;
+  pedido_de?: string;
+};
+
+test('el asistente de grafos (SC-2026-014): no deja pasar del paso 1 sin un repositorio marcado y con GitLab respondiendo, ni del paso 3 con una exclusión inválida; el paso 5 solo con dos o más; y lo que envía lo acepta la API', async () => {
+  const wizard = await webModule<WizardModule>('core/wizard.js');
+  const { MANUAL_RELATIONS } = await import('../src/graph/contracts/rules.ts');
+  assert.deepEqual(
+    wizard.WIZARD_STEPS.map((step) => step.paso),
+    [1, 2, 3, 4, 5, 6],
+  );
+  assert.deepEqual(Object.keys(wizard.RELATION_LABELS), [...MANUAL_RELATIONS], 'las mismas relaciones que el servidor');
+  assert.deepEqual(Object.keys(wizard.PROBE_STATES), ['responde', 'sin_rama', 'sin_credencial', 'rechazada', 'sin_respuesta']);
+
+  const view = await callApi('GET', '/graphs/wizard/ERP');
+  assert.equal(view.status, 200, JSON.stringify(view.body));
+  const rows = wizard.wizardRows(view.body.data);
+  assert.deepEqual(
+    rows.map((row) => [row.nombre, row.marcado, row.nuevo]),
+    [['muranov2_erp', true, false]],
+    'sin nada configurado, todos marcados',
+  );
+
+  // Step 1.
+  assert.equal(wizard.cannotLeaveRepos(rows.map((row) => ({ ...row, marcado: false }))), 'Marque al menos un repositorio.');
+  assert.equal(wizard.cannotLeaveRepos(rows), 'Pruebe GitLab con muranov2_erp.');
+  assert.equal(wizard.cannotLeaveRepos(rows.map((row) => ({ ...row, probe: { estado: 'sin_credencial' } }))), 'muranov2_erp: Sin credencial para su grupo.');
+  assert.equal(wizard.cannotLeaveRepos(rows.map((row) => ({ ...row, probe: { estado: 'responde' } }))), undefined);
+  assert.equal(
+    wizard.cannotLeaveRepos(rows.map((row) => ({ ...row, probe: { estado: 'sin_rama' } }))),
+    undefined,
+    'GitLab respondió: la rama se elige después',
+  );
+  assert.match((wizard.addRepository(rows, 'git@gitlab:grupo/x.git') as { error: string }).error, /dirección https/);
+  assert.match((wizard.addRepository(rows, rows[0]!.repositorio.replace(/\.git$/, '')) as { error: string }).error, /ya está en la lista/);
+  const added = wizard.addRepository(rows, 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_api.git') as { rows: WizardRowLike[] };
+  assert.deepEqual(
+    added.rows.map((row) => [row.nombre, row.nuevo, row.marcado]),
+    [
+      ['muranov2_erp', false, true],
+      ['muranov2_erp_api', true, true],
+    ],
+  );
+
+  // Steps 2 and 3.
+  const branches = { ramas: ['development', 'testing'], por_omision: 'testing', sugerida: 'development' };
+  assert.equal(wizard.cannotLeaveBranches(rows.map((row) => ({ ...row, rama: 'qa', ramas: branches }))), 'Elija la rama de muranov2_erp.');
+  assert.equal(wizard.cannotLeaveBranches(rows.map((row) => ({ ...row, rama: 'development', ramas: branches }))), undefined);
+  const many = Array.from({ length: 201 }, (_, at) => `x${at}/`).join('\n');
+  assert.match(wizard.cannotLeaveIgnores(rows.map((row) => ({ ...row, excluir: many }))) ?? '', /200 líneas/);
+  assert.match(wizard.cannotLeaveIgnores(rows.map((row) => ({ ...row, excluir: `a${String.fromCharCode(7)}b` }))) ?? '', /caracteres de control/);
+  assert.equal(wizard.cannotLeaveIgnores(rows.map((row) => ({ ...row, excluir: 'vendor/\n\n tmp/ ' }))), undefined);
+  assert.deepEqual(
+    wizard.previewWarnings({ entran: 0, bytes_estimados: 190 * 1024 * 1024, tope_bytes: 200 * 1024 * 1024, terceros: [{ patron: 'vendor/', archivos: 3 }] }),
+    [
+      'Entrarían 3 archivos de vendor/: casi siempre es código de terceros.',
+      'El grafo pesaría unos 190 MB, cerca del tope de 200 MB: sume exclusiones.',
+      'No entra ningún archivo de código: revise el perfil y las exclusiones.',
+    ],
+  );
+  assert.equal(wizard.hasContractsStep(rows), false, 'un solo repositorio: sin contratos');
+  assert.equal(wizard.hasContractsStep(added.rows), true);
+  // The preview is asked again after a change of its values, once (also when it failed), and not with invalid exclusions.
+  const shown = { ...rows[0]!, rama: 'development', perfil: 'php', excluir: 'tmp/', preview: { entran: 3 } };
+  const asked = { ...shown, pedido_de: wizard.previewKey(shown), preview_de: wizard.previewKey(shown) };
+  assert.equal(wizard.previewToRefresh([asked]), undefined, 'al día');
+  const changed = { ...asked, excluir: 'tmp/\nvendor/' };
+  assert.equal(wizard.previewToRefresh([changed]), changed, 'otra exclusión: se pide de nuevo');
+  assert.equal(wizard.previewToRefresh([{ ...changed, pedido_de: wizard.previewKey(changed) }]), undefined, 'ya pedida, aunque no haya respondido');
+  assert.equal(wizard.previewToRefresh([{ ...changed, excluir: many }]), undefined, 'con exclusiones inválidas, no');
+  assert.equal(wizard.previewToRefresh([{ ...changed, preview: undefined }]), undefined, 'la primera la pide el botón');
+  assert.equal(wizard.previewKey({ ...asked, excluir: ' tmp/ \n\n' }), wizard.previewKey(asked), 'los blancos no cuentan');
+
+  // Step 4: what saving changes, against the configuration it found, and how long a build may take.
+  const repo = (view.body.data as { repos: Array<Record<string, unknown>> }).repos[0]!;
+  const configured = { ...repo, configurado: true, activo: true, rama: 'testing', perfil: 'node-ts', excluir: [] };
+  assert.deepEqual(wizard.changesOf({ ...rows[0]!, rama: 'development', perfil: 'php', excluir: 'tmp/' }, configured), [
+    'rama: testing → development',
+    'perfil: node-ts → php',
+    'exclusiones extra: 0 → 1',
+  ]);
+  assert.deepEqual(wizard.changesOf({ ...rows[0]!, rama: 'testing', perfil: 'node-ts', excluir: '' }, configured), ['sin cambios']);
+  assert.deepEqual(wizard.changesOf({ ...rows[0]!, marcado: false }, configured), ['deja de graficarse']);
+  assert.deepEqual(wizard.changesOf({ ...rows[0]!, rama: 'testing', perfil: 'node-ts', excluir: '' }, { ...configured, activo: false }), [
+    'vuelve a graficarse',
+  ]);
+  assert.deepEqual(wizard.changesOf(rows[0]!, repo), ['empieza a graficarse'], 'sin configurar');
+  assert.deepEqual(wizard.changesOf(added.rows[1]!, undefined), ['nuevo en la ficha']);
+  assert.equal(wizard.buildEstimate(12 * 60_000, 900), 'La última construcción tardó 12 min.');
+  assert.equal(
+    wizard.buildEstimate(undefined, 900),
+    'Primera construcción, con 900 archivos de código: de unos minutos a casi una hora en un repositorio grande.',
+  );
+  assert.deepEqual([wizard.extraExclusions(1), wizard.extraExclusions(0)], ['1 exclusión extra', '0 exclusiones extra']);
+
+  // What it sends, the server takes; the new repositories go apart, for the card.
+  const ready = rows.map((row) => ({ ...row, rama: 'development', perfil: 'php', excluir: 'tmp/' }));
+  const body = wizard.toWizardSave(ready, { modo: 'a_pedido' }, 'ahora');
+  assert.deepEqual(body.repos, { [rows[0]!.repositorio]: { activo: true, rama: 'development', perfil: 'php', excluir: ['tmp/'] } });
+  assert.deepEqual(wizard.toWizardSave(added.rows, { modo: 'periodica' }, 'esta_noche').nuevos, [
+    'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_api.git',
+  ]);
+  const { construir: _construir, ...withoutBuild } = body;
+  const saved = await callApi('PUT', '/graphs/wizard/ERP', withoutBuild);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(((await callApi('GET', '/graphs/wizard/ERP')).body.data as { paso: number }).paso, 4);
+
+  // Step 5.
+  const manual = { desde: { repo: 'a', nodo: 'x' }, hacia: { repo: 'b', nodo: 'y' }, relacion: 'QUEUE' };
+  assert.deepEqual(wizard.manualProblems({ relacion: 'RPC', nota: '' }), {
+    desde: 'Elija el nodo de origen entre los que encuentra la búsqueda.',
+    hacia: 'Elija el nodo de destino entre los que encuentra la búsqueda.',
+    relacion: 'Elija la relación.',
+  });
+  assert.deepEqual(wizard.manualProblems({ ...manual, hacia: manual.desde, nota: '' }), { hacia: 'El destino es el mismo nodo que el origen.' });
+  assert.deepEqual(wizard.manualProblems({ ...manual, nota: 'cola de pedidos' }), {});
+  assert.deepEqual(wizard.toContractsSave({ anclas: { a: 'src/r.ts' } }, [manual]), { paso: 5, contratos: { anclas: { a: 'src/r.ts' }, manuales: [manual] } });
+  assert.deepEqual(wizard.pathToTry([manual]), { source: 'a::x', target: 'b::y' });
+  assert.equal(wizard.pathToTry([]), undefined);
+  assert.equal(wizard.CLAUDE_COMMAND, '/kb:contexto <la tarea>');
+
+  // The steps' bar: the contracts left out with a single repository; the steps reached can be opened again.
+  const { WizardSteps } = await webModule<{ WizardSteps(props: Record<string, unknown>): unknown }>('components/organisms/WizardSteps.js');
+  const bar = JSON.stringify(WizardSteps({ current: 4, reached: 4, skip: [5], onOpen: () => undefined }), (key, value) =>
+    typeof value === 'function' || key === 'type' ? undefined : value,
+  );
+  assert.ok(!bar.includes('5. Contratos') && bar.includes('6. Probar') && bar.includes('4. Revisar y construir'), bar);
+
+  await callApi('PUT', '/graphs/config/proyectos/ERP', { repos: {} });
+});

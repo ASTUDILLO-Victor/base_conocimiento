@@ -1,6 +1,6 @@
 # Índice de specs — kb-mcp
 
-> Actualizado: 2026-11-27 (SC-2026-001 a 004, 006, 010 y 011 verificadas; 005 y 014 listas; 007 a 009, 012 y 013 en
+> Actualizado: 2026-11-27 (SC-2026-001 a 004, 006, 010 y 011 verificadas; 005 lista; 007 a 009 y 012 a 014 en
 > implementación). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
 > adaptado a kb-mcp (ver «Formato» abajo). Un agente redacta; una persona revisa, corrige y firma pasando la
 > spec de `borrador` a `lista`. Tras `cerrada` no se edita: git es el historial.
@@ -26,7 +26,7 @@ Origen: `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (las 
 | [SC-2026-011](SC-2026-011-credenciales-gitlab-desde-el-panel.md) | R11 | verificada | 8 | 010 | Credenciales de GitLab por grupo cargadas en el panel: selladas con `clave.key`, solo escritura, fuera del respaldo |
 | [SC-2026-012](SC-2026-012-grafos-murano-v2.md) | R12 | en-implementacion (criterio 4: ASM y CASAV medidos; ERP y BVG solo a pedido, FIDU después; criterio 5 espera a ERP) | 6 | 011 | Perfil `php` y grafos centrales de ERP, ASM, BVG, CASAV y FIDU |
 | [SC-2026-013](SC-2026-013-constructor-por-repositorio.md) | R13 | en-implementacion (criterio 6: MV3 al día y latido durante CASAV; falta un commit de MV3 y las etapas de front y ASM) | 14 | 010, 011 | El constructor trabaja por repositorio: cola continua sin ciclos, latido vivo, «Actualizar el proyecto», revisión por proyecto, carriles liviano/pesado y ventana nocturna |
-| [SC-2026-014](SC-2026-014-asistente-de-grafos.md) | R14 | lista | 20 | 013 | Asistente paso a paso en Proyecto → Grafos: repositorios, ramas de GitLab, perfil detectado y vista previa del `.graphifyignore`, construir, contratos (reglas y a mano) y prueba |
+| [SC-2026-014](SC-2026-014-asistente-de-grafos.md) | R14 | en-implementacion (criterios 1–4 y humo del 5 cumplidos; falta repetir el check completo, cortado por falta de memoria, y el 6, manual) | 20 | 013 | Asistente paso a paso en Proyecto → Grafos: repositorios, ramas de GitLab, perfil detectado y vista previa del `.graphifyignore`, construir, contratos (reglas y a mano) y prueba |
 
 Total ≈ 76 h de R1 a R9, más ≈ 26 h de la ampliación del 2026-11-26 (R10 a R12; pedido del usuario: todo desde el
 panel, sin tokens por ventana, y los grafos de Murano V2) y ≈ 34 h de la del 2026-11-27 (R13 y R14; pedido del usuario
@@ -47,6 +47,7 @@ sugerido: 001 → 002 + 003 → 004 → 006 → 005 → 007 → 008 → 009; la 
 | `GET`/`POST /api/admin/graphs/builder/process` · `constructor.encendido`, `espejos` y `graphify` en `config.json` · canal IPC del constructor gestionado · `<configDir>/grafos/constructor.log` | panel; `kb serve` | SC-2026-010 |
 | `GET /api/admin/graphs/credentials` · `PUT`/`DELETE …/credentials/:id` · `<configDir>/grafos/credenciales.json` (fuera del respaldo) | panel; constructor gestionado por IPC | SC-2026-011 |
 | `src/graph/perfiles/php.txt` | constructor | SC-2026-012 |
+| `GET`/`PUT /api/admin/graphs/wizard/:codigo` · `POST …/wizard/:codigo/repos/test` · `GET …/wizard/:codigo/branches` · `POST …/wizard/:codigo/preview` · `GET /api/admin/graphs/nodes` · `POST /api/admin/graphs/query` y `…/path` · `<configDir>/grafos/asistente.json` · `contratos.manuales` en `config.json` · preguntas `probar`, `ramas` y `vista_previa` por el canal IPC · `<espejos>/_asistente` | panel (asistente); constructor gestionado | SC-2026-014 |
 
 Prerrequisito fuera del programa: **cuentas en MySQL activadas en el servidor real** (`auth.database`). Las piden el
 login del panel con usuario y contraseña y la cuenta de servicio con la que sube el constructor (SC-2026-004).

@@ -23,6 +23,9 @@ import {
   credentialBody,
   credentialChangeBody,
   graphBuilderBody,
+  graphNodesQuery,
+  graphPathBody,
+  graphQueryBody,
   graphRebuildBody,
   graphProjectBody,
   graphRemoveQuery,
@@ -43,6 +46,10 @@ import {
   sectionQuery,
   signInBody,
   userPatchBody,
+  wizardBranchesQuery,
+  wizardPreviewBody,
+  wizardProbeBody,
+  wizardSaveBody,
 } from './schemas.ts';
 
 /**
@@ -331,6 +338,61 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     route((req, actor) => {
       const body = contractsPreviewBody.parse(req.body);
       return service.previewContracts(actor, { project: body.project, ...(body.reglas ? { reglas: body.reglas } : {}) });
+    }),
+  );
+  // The graphs' wizard (SC-2026-014): what it shows, what it asks the builder, and each step it saves.
+  router.get(
+    '/graphs/wizard/:codigo',
+    route((req, actor) => service.graphWizard(actor, String(req.params['codigo']))),
+  );
+  router.post(
+    '/graphs/wizard/:codigo/repos/test',
+    route((req, actor) => service.probeWizardRepos(actor, String(req.params['codigo']), wizardProbeBody.parse(req.body))),
+  );
+  router.get(
+    '/graphs/wizard/:codigo/branches',
+    route((req, actor) => service.wizardBranches(actor, String(req.params['codigo']), wizardBranchesQuery.parse(req.query))),
+  );
+  router.post(
+    '/graphs/wizard/:codigo/preview',
+    route((req, actor) => {
+      const { excluir, ...body } = wizardPreviewBody.parse(req.body);
+      return service.wizardPreview(actor, String(req.params['codigo']), { ...body, ...(excluir ? { excluir } : {}) });
+    }),
+  );
+  router.put(
+    '/graphs/wizard/:codigo',
+    route((req, actor) => {
+      const { nuevos, repos, revision, contratos, construir, paso } = wizardSaveBody.parse(req.body);
+      return service.saveGraphWizard(actor, String(req.params['codigo']), {
+        paso,
+        ...(nuevos ? { nuevos } : {}),
+        ...(repos ? { repos } : {}),
+        ...(revision ? { revision } : {}),
+        ...(contratos ? { contratos } : {}),
+        ...(construir ? { construir } : {}),
+      });
+    }),
+  );
+  router.get(
+    '/graphs/nodes',
+    route((req, actor) => {
+      const { limit, ...query } = graphNodesQuery.parse(req.query);
+      return service.graphNodes(actor, { ...query, ...(limit ? { limit } : {}) });
+    }),
+  );
+  router.post(
+    '/graphs/query',
+    route((req, actor) => {
+      const { repositorio, budget, ...body } = graphQueryBody.parse(req.body);
+      return service.graphQuery(actor, { ...body, ...(repositorio ? { repositorio } : {}), ...(budget ? { budget } : {}) });
+    }),
+  );
+  router.post(
+    '/graphs/path',
+    route((req, actor) => {
+      const { repositorio, ...body } = graphPathBody.parse(req.body);
+      return service.graphPath(actor, { ...body, ...(repositorio ? { repositorio } : {}) });
     }),
   );
 

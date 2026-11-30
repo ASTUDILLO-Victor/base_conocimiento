@@ -2,7 +2,8 @@ import * as z from 'zod/v4';
 import { ROLES } from '../../access/roles.ts';
 import { MAX_TOKEN_DAYS } from '../../access/users.ts';
 import { REQUEST_MODES } from '../../graph/builder-state.ts';
-import { builderConfig, contractsConfig, projectGraphConfig } from '../../graph/config.ts';
+import { builderConfig, contractsConfig, PROFILES, projectGraphConfig, repoGraphConfig } from '../../graph/config.ts';
+import { WIZARD_STEPS } from '../../service/graph-wizard.ts';
 import { ENTRY_TYPES } from '../../knowledge/types.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { MAX_REPOSITORIES } from '../../service/projects.ts';
@@ -218,6 +219,54 @@ export const graphRebuildBody = z.strictObject({
   project: projectCode,
   repositorio: z.string().min(1).max(300).optional(),
   modo: z.enum(REQUEST_MODES).optional(),
+  /** «Esta noche» (SC-2026-014): inside the builder's window. */
+  ventana: z.boolean().optional(),
+});
+
+/** The graphs' wizard (SC-2026-014): the repositories to ask GitLab about, by their URL. */
+export const wizardProbeBody = z.strictObject({ repositorios: z.array(z.string().min(1).max(500)).min(1).max(MAX_REPOSITORIES) });
+
+export const wizardBranchesQuery = z.object({ repositorio: z.string().min(1).max(500) });
+
+/** What a profile and some exclusions would leave in a repository's graph. */
+export const wizardPreviewBody = z.strictObject({
+  repositorio: z.string().min(1).max(500),
+  rama: z.string().min(1).max(250),
+  perfil: z.enum(PROFILES),
+  excluir: repoGraphConfig.shape.excluir,
+});
+
+/** A step of the wizard to save: what each step confirms, and the step reached. */
+export const wizardSaveBody = z.strictObject({
+  paso: z.number().int().min(1).max(WIZARD_STEPS),
+  nuevos: z.array(z.string().min(1).max(500)).max(MAX_REPOSITORIES).optional(),
+  repos: projectGraphConfig.shape.repos.optional(),
+  revision: projectGraphConfig.shape.revision,
+  contratos: contractsConfig.optional(),
+  construir: z.enum(['ahora', 'esta_noche']).optional(),
+});
+
+/** The nodes of a repository's graph that best match a text. */
+export const graphNodesQuery = z.object({
+  project: projectCode,
+  repo: z.string().min(1).max(500),
+  q: z.string().min(1).max(300),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+/** The wizard's last step: a question to the project's graph, and a path between two of its symbols. */
+export const graphQueryBody = z.strictObject({
+  project: projectCode,
+  query: z.string().min(2).max(500),
+  repositorio: z.string().min(1).max(300).optional(),
+  budget: z.number().int().min(200).max(20000).optional(),
+});
+
+export const graphPathBody = z.strictObject({
+  project: projectCode,
+  source: z.string().min(1).max(300),
+  target: z.string().min(1).max(300),
+  repositorio: z.string().min(1).max(300).optional(),
 });
 
 /** The graph of a repository and branch to remove (SC-2026-006): the repository by its URL or its name, `_contratos` for the overlay. */

@@ -27,7 +27,11 @@ export type KbErrorCode =
   /** The server runs the graph builder itself (SC-2026-010): a builder apart is not taken. */
   | 'BUILDER_MANAGED'
   /** Another builder holds the mirrors' folder: stop it first. */
-  | 'BUILDER_LOCKED';
+  | 'BUILDER_LOCKED'
+  /** The graphs' wizard needs the builder the server runs, which is off (SC-2026-014): turn it on in the panel. */
+  | 'BUILDER_OFF'
+  /** The builder could not answer the wizard: GitLab refused or did not answer, or the builder did not answer in time. */
+  | 'BUILDER_ERROR';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

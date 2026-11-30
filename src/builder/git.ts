@@ -80,6 +80,77 @@ export class MissingBranchError extends Error {
   override readonly name = 'MissingBranchError';
 }
 
+/** GitLab refused the credential, as git says it: not a network failure. */
+const REFUSED = /authentication failed|access denied|http basic|could not read username|\b40[13]\b/i;
+
+export function refusedByGitlab(message: string): boolean {
+  return REFUSED.test(message);
+}
+
+/** The branches of a repository in GitLab, sorted, and its default one (SC-2026-014: the wizard offers them). */
+export async function remoteBranches(url: string): Promise<{ ramas: string[]; por_omision: string | null }> {
+  const out = await git(['ls-remote', '--symref', url, 'HEAD', 'refs/heads/*'], { timeoutMs: REMOTE_MS, url });
+  const ramas = [...out.matchAll(/^[0-9a-f]{40}\s+refs\/heads\/(\S+)$/gm)].map((match) => match[1]!).sort((a, b) => a.localeCompare(b));
+  return { ramas, por_omision: /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(out)?.[1] ?? null };
+}
+
+/**
+ * The head of `branch` in a bare copy for the wizard (SC-2026-014), apart from the mirrors, so a question never
+ * touches a mirror a build may be using: without history, and without the files' contents when GitLab allows it
+ * (a partial clone: the contents come only when asked, like the repository's own `.graphifyignore`). Returns its commit.
+ */
+export async function fetchTree(dir: string, url: string, branch: string): Promise<string> {
+  const local = { timeoutMs: LOCAL_MS };
+  if (!(await exists(path.join(dir, 'HEAD')))) {
+    await mkdir(path.dirname(dir), { recursive: true });
+    await git(['init', '--bare', '--quiet', dir], local);
+    for (const [key, value] of [
+      ['core.repositoryformatversion', '1'],
+      ['extensions.partialClone', 'origin'],
+      ['remote.origin.promisor', 'true'],
+      ['remote.origin.partialclonefilter', 'blob:none'],
+    ] as const) {
+      await git(['-C', dir, 'config', key, value], local);
+    }
+  }
+  await git(['-C', dir, 'config', 'remote.origin.url', url], local);
+  const ref = `refs/asistente/${branch}`;
+  await git(['-C', dir, 'fetch', '--quiet', '--no-tags', '--depth', '1', '--filter=blob:none', 'origin', `+refs/heads/${branch}:${ref}`], {
+    timeoutMs: FETCH_MS,
+    url,
+  });
+  return (await git(['-C', dir, 'rev-parse', ref], local)).trim();
+}
+
+/** The files of the commit `fetchTree` left for `branch`, with `/`. */
+export async function treeFiles(dir: string, branch: string): Promise<string[]> {
+  const out = await git(['-C', dir, 'ls-tree', '-r', '--name-only', '-z', `refs/asistente/${branch}`], { timeoutMs: LOCAL_MS });
+  return out.split('\0').filter(Boolean);
+}
+
+/** A file of that commit; its contents may come from GitLab now (a partial clone), with the repository's credential. */
+export async function fileAt(dir: string, url: string, branch: string, file: string): Promise<string> {
+  return git(['-C', dir, 'show', `refs/asistente/${branch}:${file}`], { timeoutMs: REMOTE_MS, url });
+}
+
+/**
+ * Which of `files` a set of ignore lines leaves out, asked to git with the rules graphify 0.9.57 reads its
+ * `.graphifyignore` with (negations included, the last line that matches wins), in a folder of its own and
+ * without the account's global ignore file.
+ */
+export async function ignoredBy(folder: string, lines: readonly string[], files: readonly string[]): Promise<Set<string>> {
+  await mkdir(folder, { recursive: true });
+  if (!(await exists(path.join(folder, '.git')))) await git(['init', '--quiet', folder], { timeoutMs: LOCAL_MS });
+  await writeFile(path.join(folder, '.gitignore'), lines.length ? `${lines.join('\n')}\n` : '', 'utf8');
+  if (!files.length) return new Set();
+  const out = await git(['-c', 'core.excludesFile=', '-C', folder, 'check-ignore', '--no-index', '--stdin', '-z'], {
+    timeoutMs: LOCAL_MS,
+    input: `${files.join('\0')}\0`,
+    okCodes: [1],
+  });
+  return new Set(out.split('\0').filter(Boolean));
+}
+
 /** The commit at the head of `branch` in GitLab; with no branch, the repository's default one and its head. */
 export async function remoteHead(url: string, branch: string | null): Promise<{ rama: string; commit: string }> {
   if (branch === null) {

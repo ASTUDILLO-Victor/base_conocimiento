@@ -1,6 +1,6 @@
 import * as z from 'zod/v4';
 import { PROJECT_CODE } from '../knowledge/ids.ts';
-import { repoName, serviceName } from './contracts/rules.ts';
+import { manualContract, repoName, serviceName } from './contracts/rules.ts';
 import { CREDENTIAL_STATES, scopeText } from './credentials.ts';
 import { JsonFile } from './json-file.ts';
 
@@ -110,6 +110,9 @@ export const contractReportSchema = z.strictObject({
   a_ausentes: count,
   ausentes: z.array(serviceName),
   anclas_faltantes: z.array(z.strictObject({ repo: repoName, archivo: z.string().max(300).nullable(), para: z.enum(['origen', 'destino', 'proxy']) })),
+  /** Contracts declared by hand that entered the layer, and the ones left out because a node is not there (SC-2026-014). */
+  manuales: count.optional(),
+  manuales_sin_nodo: z.array(manualContract).max(200).optional(),
 });
 
 /** Whether the builder reached GitLab in its last cycle: a `git ls-remote` that answered, or none that did. Never the credential. */
@@ -173,6 +176,8 @@ const stateSchema = z.strictObject({
       entregado_en: z.iso.datetime().optional(),
       /** `reconstruir` when absent: the only kind before SC-2026-013. */
       modo: z.enum(REQUEST_MODES).optional(),
+      /** «Esta noche» (SC-2026-014): the builder attends it inside its window, and does not look at the repository before. */
+      en_ventana: z.boolean().optional(),
     }),
   ),
 });

@@ -96,7 +96,10 @@ export function ProjectDetailPage({ params }) {
           ${list.total > DOCUMENTS_SIZE ? html`<p class="kb-muted kb-note">Se muestran ${DOCUMENTS_SIZE} de ${list.total}: vea todos en Documentos.</p>` : null}`,
       )}`;
   }
-  if (tab === 'grafos') panel = html`<${ProjectGraphsTab} code=${code} graphs=${graphs} />`;
+  if (tab === 'grafos') {
+    const openContracts = tabs.includes(CONTRACTS_TAB) ? () => setTab('contratos') : undefined;
+    panel = html`<${ProjectGraphsTab} code=${code} graphs=${graphs} onOpenContracts=${openContracts} />`;
+  }
   if (tab === 'contratos' && tabs.includes(CONTRACTS_TAB)) panel = html`<${ProjectContractsTab} code=${code} />`;
   if (tab === 'historial') {
     panel = html`<p class="kb-muted">Los commits que tocaron la carpeta del proyecto, del más reciente al más antiguo. Lo que cambió cada uno se ve en su entrada.</p>

@@ -40,8 +40,11 @@ const stateSchema = z.strictObject({
   ciclos: z.number().int().min(0).optional(),
   /** By `<PROYECTO>/<repo>`. */
   repos: z.record(z.string(), repoState),
-  /** By project: the signature of the last contracts layer sent and the day it was sent. */
-  contratos: z.record(z.string(), z.strictObject({ firma: z.string(), enviado: z.string() })),
+  /**
+   * By project: the signature of the last contracts layer sent, the day it was sent, and the signature of the rules it
+   * was built with (SC-2026-014: other rules build it again).
+   */
+  contratos: z.record(z.string(), z.strictObject({ firma: z.string(), enviado: z.string(), reglas: z.string().optional() })),
 });
 
 export type RepoState = z.infer<typeof repoState>;

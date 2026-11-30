@@ -101,7 +101,7 @@ una persona recibe 403):
 
 - `GET /api/graphs/plan` → `{ intervaloMinutos, paralelo, reconstruirCadaDias, horaReconstruccion, pesados,
   umbralPesadoMinutos, ventana: { desde, hasta }, proyectos: [{ proyecto, repos: [{ url, repo, rama, perfil, excluir[],
-  solo_fuente?, pedido?, pedido_en? }], contratos?, rama_contratos?, revision: { modo, minutos } }] }`: los repositorios
+  solo_fuente?, pedido?, pedido_en?, pedido_en_ventana? }], contratos?, rama_contratos?, revision: { modo, minutos } }] }`: los repositorios
   activos de la configuración de los grafos (SC-2026-002) que siguen en la ficha, de los proyectos que la cuenta ve.
   `rama` es la configurada o la `rama_principal` del módulo o del proyecto (`null`: la rama por omisión del
   repositorio). Con dos o más repositorios, `contratos` trae sus reglas (SC-2026-003), `rama_contratos` la rama con
@@ -109,7 +109,12 @@ una persona recibe 403):
   variables entra como `solo_fuente` (se espeja, nunca se grafica). `pedido` es lo que pidió el panel: `reconstruir`
   (de cero) o `actualizar` (SC-2026-013: preguntar a GitLab ya y construir solo lo que cambió), con `pedido_en`, para
   que el constructor atienda cada pedido una sola vez; el primer plan que lo entrega anota cuándo (`entregado_en` en
-  el estado). `revision` (SC-2026-013) dice cuándo se miran los repositorios del proyecto: `periodica` cada `minutos`
+  el estado). `pedido_en_ventana: true` (SC-2026-014, «esta noche» en el panel) hace que el pedido espere la `ventana`:
+  antes, el repositorio no se mira, ni por su reloj. Las reglas de `contratos` traen también los contratos a mano
+  (`manuales: [{ desde: { repo, nodo }, hacia: { repo, nodo }, relacion: HTTP_CALL | EVENT | QUEUE | SHARED_DB, nota? }]`),
+  que entran en la capa con `confidence: MANUAL` y `anchor: manual`; uno con un nodo que ya no está queda afuera y va
+  en el informe (`manuales_sin_nodo`), que cuenta los demás en `manuales`. Cuando cambian las reglas, el constructor
+  rehace la capa en su minuto siguiente, sin esperar un trabajo. `revision` (SC-2026-013) dice cuándo se miran los repositorios del proyecto: `periodica` cada `minutos`
   (los del proyecto o `intervaloMinutos`) o `a_pedido`. `pesados`, `umbralPesadoMinutos` y `ventana` son los carriles
   y la ventana de las reconstrucciones de cero programadas de los pesados; un servidor sin ellos deja al constructor
   como antes, sin carriles ni ventana.
@@ -135,6 +140,23 @@ recibe su estado y sus grafos por el canal del proceso, sin estas rutas ni token
 (canal de auditoría `constructor`). Mientras tanto, `GET /api/graphs/plan` y `POST /api/graphs/status` responden 409
 `BUILDER_MANAGED` a un constructor aparte: dos construirían los mismos grafos y se pisarían el estado. Subir un grafo
 a mano sigue igual.
+
+Por el mismo canal, el servidor le pregunta al constructor lo que el asistente del panel necesita de GitLab y de los
+archivos de una rama (SC-2026-014), porque solo el constructor habla con GitLab y toca los espejos. Cada pregunta lleva
+su número (`pregunta`) y espera su respuesta con un tiempo límite (60 s para probar y las ramas, 10 min para la vista
+previa); si el constructor termina, las preguntas pendientes se rechazan:
+
+- `probar` `{ url, rama }` → `{ estado: responde | sin_rama | sin_credencial | rechazada | sin_respuesta, rama?,
+  commit?, mensaje? }` (`git ls-remote` con la credencial de su alcance; sin `rama`, la por omisión).
+- `ramas` `{ url }` → `{ ramas[], por_omision }` (`ls-remote --symref`, ordenadas).
+- `vista_previa` `{ proyecto, repo, url, rama, lineas[] }` → `{ rama, commit, archivos, codigo, entran, salen,
+  carpetas[], perfil_detectado, ignore_propio?, terceros[], bytes_estimados }`: trae la rama a una copia aparte
+  (`<espejos>/_asistente`, sin historia ni contenido de archivos, `--filter=blob:none`), cuenta sus archivos de código
+  con `git check-ignore --no-index` sobre las líneas dadas (las del perfil y las extra) y lee el `.graphifyignore` del
+  repositorio, que solo se muestra. Las de un mismo repositorio se turnan: el panel la pide de nuevo con cada cambio.
+
+Un error de la respuesta llega sin secretos; el servidor responde 503 `BUILDER_OFF` con el constructor apagado y 502
+`BUILDER_ERROR` cuando la respuesta falla.
 
 ## 3. Lectura (rol lector o superior)
 

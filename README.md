@@ -522,7 +522,9 @@ arma `src/graph/contracts/` como lo hacía `generar_contratos.py` en AmbienteErp
 MV3), con reglas que son datos del proyecto (`contratos` en `grafos\config.json`): cada una que falta toma el
 valor de MV3. De los `.env` lee solo los nombres de las variables y su línea, nunca un valor. Un ancla que no
 está en su grafo deja afuera solo sus aristas y queda en `anclas_faltantes`. La corre el constructor
-(SC-2026-004).
+(SC-2026-004). Lo que las reglas no ven (una cola, un evento, una tabla compartida) se declara a mano en el panel
+(SC-2026-014, `contratos.manuales`): entre nodos que existen en los grafos, entra en la capa con confianza `MANUAL` y,
+si su nodo desaparece, queda afuera y se informa en `manuales_sin_nodo`.
 
 **El constructor** (SC-2026-004, SC-2026-013): `kb constructor` es un proceso aparte, junto al servidor, que
 mantiene los grafos sin que nadie los suba a mano. Cada minuto pide su plan al servidor (`GET /api/graphs/plan`) e
@@ -538,9 +540,10 @@ no cambió se reenvía una vez por día, para que el servidor sepa que describe 
 si la última de su repositorio tardó más de `constructor.umbralPesadoMinutos` (10), o si nunca se hizo: a lo sumo
 `constructor.pesados` (1) corren a la vez, y el resto de los trabajadores queda para las livianas, así que una
 construcción de V2 no deja a MV3 sin actualizar. Las reconstrucciones de cero programadas de un pesado esperan la
-ventana `constructor.ventana` (de 20:00 a 06:00); un pedido del panel no espera. Los contratos de un proyecto se
-rehacen cuando termina su último trabajo pendiente, si algo cambió (también un commit en `environments`, que se
-espeja sin graficarlo). Cada trabajo informa cuánto tardó cada etapa (git, graphify y servidor). Un repositorio que
+ventana `constructor.ventana` (de 20:00 a 06:00); un pedido del panel no espera, salvo uno «para esta noche»
+(SC-2026-014), que espera la ventana. Los contratos de un proyecto se rehacen cuando termina su último trabajo
+pendiente, si algo cambió (también un commit en `environments`, que se espeja sin graficarlo), y en el minuto
+siguiente cuando cambian sus reglas (también un contrato a mano), sin esperar ningún trabajo. Cada trabajo informa cuánto tardó cada etapa (git, graphify y servidor). Un repositorio que
 falla no frena a los demás y espera 1, 2, 4… veces el intervalo de su proyecto (hasta 12) antes de reintentarse; un solo
 constructor por carpeta de espejos. Entra con el token de la cuenta de servicio `constructor-grafos` en `KB_TOKEN`
 (y `KB_URL`); la credencial de GitLab sale de `KB_GITLAB_TOKEN` (y `KB_GITLAB_USUARIO`, el usuario del deploy token)
@@ -583,6 +586,31 @@ el último ciclo, cuándo vence (Inicio avisa 14 días antes y cuando una es rec
 credencial, con el alcance que los cubriría. Sin ninguna cargada, el constructor entra con la cuenta de Windows del
 servidor (su git y su administrador de credenciales); con una o más, un repositorio sin credencial no se trae. `KB_GIT`
 nombra otro git (uno portátil, por ejemplo).
+
+**El asistente paso a paso** (SC-2026-014): en Proyecto → Grafos, «Configurar paso a paso» (destacado mientras el
+proyecto no tiene grafos) guía al administrador en seis pasos, sin escribir ramas ni rutas a mano:
+
+1. **Repositorios**: los de la ficha y otros nuevos por su dirección, que se suman a la ficha al guardar con la misma
+   validación y auditoría que su editor; «Probar GitLab» dice, con la credencial de cada grupo, si GitLab responde o
+   qué falta (con un atajo a las credenciales).
+2. **Rama**: la de cada repositorio, entre las que tiene en GitLab, con `development` elegida cuando existe.
+3. **Qué entra en el grafo**: el perfil (el constructor sugiere uno por los archivos del repositorio), las exclusiones
+   extra y el `.graphifyignore` propio del repositorio, para sumarlo (nunca se usa en silencio); la vista previa cuenta
+   los archivos de código que entran y quedan afuera por carpeta, con ejemplos, el código de terceros que entraría y el
+   tamaño estimado, y se recalcula sola un momento después de cada cambio del perfil o de las exclusiones.
+4. **Revisar y construir**: el resumen dice qué cambia frente a lo guardado y cuánto puede tardar cada construcción (la
+   última, o un rango la primera vez); se guarda de una vez (una sola escritura auditada) y se construye ahora o esta
+   noche, en la ventana del constructor, con el avance en vivo.
+5. **Contratos**, con dos o más repositorios: lo que hallan las reglas y los contratos a mano (una llamada HTTP, un
+   evento, una cola o una tabla compartida), con sus extremos elegidos entre los nodos de los grafos.
+6. **Probar**: una consulta al grafo, un camino que cruza dos repositorios por los contratos y el comando para Claude
+   Code.
+
+El asistente recuerda el paso en que quedó (`grafos\asistente.json`), y la pestaña lo dice mientras quede a mitad de
+camino. Lo que necesita de GitLab y de los archivos de la
+rama se lo pregunta al constructor que corre, por su canal (el servidor no corre git para los grafos): con el
+constructor apagado, esos pasos dicen dónde encenderlo. Lo que deja configurado sigue editable en las pestañas Grafos y
+Contratos.
 
 **Instalarlo en el servidor** (SC-2026-007): `scripts\instalar-constructor.ps1` lo deja como la tarea programada
 «KB constructor», que arranca con el sistema sin sesión abierta y se reinicia sola si cae (hasta 5 veces, cada
