@@ -6,7 +6,7 @@ estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-26
-actualizada: 2026-11-26
+actualizada: 2026-11-30
 programa: Etapa 6 replanteada — grafos de código (ampliación del 2026-11-26, todo desde el panel)
 paso: R12
 horas: 6
@@ -152,3 +152,13 @@ mano entre agosto y octubre. No hay un perfil de exclusiones para PHP con Zend F
   usuario: «si»), así que esperan a que alguien apriete «Actualizar el proyecto»; FIDU queda para después (hace falta
   una credencial con alcance `…/murano1/murano-v1/`). Faltan, entonces, los grafos de ERP, BVG y FIDU y el criterio 5
   sobre ERP.
+- Criterio 4, BVG (2026-11-30, servidor real con `06326cf`; el usuario apretó «Actualizar el proyecto» a las 18:46 UTC):
+  `muranov2_erp_bvg` en `development` (`26a8646`), perfil `php`: **construido de cero en 3255,2 s (≈ 54 min: git
+  176,9 s, graphify 3072,8 s, servidor 5,4 s)**, en el carril pesado. `graph.json` de **138,9 MB** (compacto 21,3 MB),
+  **103 162 nodos** y 167 191 aristas. Sin nodos con archivo en `Zend/`, `vendor/`, `node_modules/` ni `public/` fuera
+  de `jsMurano`; quedan 178 en plugins de jQuery copiados dentro de `jsMurano`, como en ASM y CASAV. **Contra el grafo
+  local la diferencia es +26,1 %** (81 800 nodos), dentro del ±30 %: el local se armó sin `public/js/jsMurano`, que en
+  el central suma 21 341 nodos. En el código propio coinciden: `murano_ws/application/modules` 51 058 contra 51 029 y
+  `murano/application/modules` 30 200 contra 30 186 (+0,1 %). Mientras se construía, MV3 se revisó 11 veces (cada
+  5 min, los 11 repositorios, sin commits nuevos) y el latido nunca pasó de 94 s. ERP esperó en la cola, con «espera
+  un lugar para construcciones pesadas», y empezó al terminar BVG (19:41 UTC).
