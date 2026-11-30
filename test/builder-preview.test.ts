@@ -19,7 +19,7 @@ import { profileLines } from '../src/graph/config.ts';
 
 const run = promisify(execFile);
 const R = 'https://gitlab.test/grupo/';
-const ENV = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0'];
+const ENV = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_ALLOW_PROTOCOL'];
 const saved = Object.fromEntries(ENV.map((name) => [name, process.env[name]]));
 
 let dir: string;
@@ -69,6 +69,8 @@ before(async () => {
   process.env['GIT_CONFIG_COUNT'] = '1';
   process.env['GIT_CONFIG_KEY_0'] = `url.${pathToFileURL(remotes).href}/.insteadOf`;
   process.env['GIT_CONFIG_VALUE_0'] = R;
+  // The local repositories standing for GitLab are reached by `file`, which this environment allows (SC-2026-015).
+  process.env['GIT_ALLOW_PROTOCOL'] = 'https:file';
   setCredentials([]);
   await repositoryOf('tienda', ['master', 'development', 'feature/pagos'], TIENDA);
   await repositoryOf('panel', ['main'], { 'angular.json': '{}\n', 'package.json': '{}\n', 'src/app/app.component.ts': 'export class App {}\n' });

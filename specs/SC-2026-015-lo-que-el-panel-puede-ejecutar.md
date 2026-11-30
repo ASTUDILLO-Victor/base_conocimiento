@@ -2,7 +2,7 @@
 id: SC-2026-015-lo-que-el-panel-puede-ejecutar
 tipo: cambio
 clase: bug
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -109,3 +109,37 @@ Firmada el 2026-11-30 («firmo 015, 016 y 017»); se implementa con las recomend
 ## Trazas
 - Revisión crítica del 2026-11-27 (frente de seguridad, hallazgos A1 y A3); cadena `config.ts` → `run.ts` leída a mano.
 - SC-2026-010 (constructor gestionado), SC-2026-011 (credenciales del panel), ADR-025 G4.
+- Implementación (2026-11-30, en `kb-mcp-e7`, rama `etapa-7`):
+  - `src/knowledge/repo-url.ts` (nuevo): `repoUrlProblem`, la regla única, sin dependencias, para que la usen el
+    servicio y el constructor (que corre en otro proceso).
+  - `src/service/repositories.ts`: `checkRepoUrl` (400 con `details.problemas`, sin mostrar una contraseña) y
+    `assertRepositoriesFree` (409 `POSSIBLE_DUPLICATE`, sin nombrar un proyecto que el actor no ve). Las usan el alta
+    (`projects.ts`), la edición de la ficha (`entries.ts`, `set_field` de `repositorios`, también por MCP), la
+    configuración de grafos (`graph-config.ts`) y el asistente (`graph-wizard.ts`, que tenía su propia expresión).
+  - `src/service/graph-config.ts`: `configureGraphBuilder` rechaza `espejos` y `graphify` antes de tocar el archivo
+    (`INSTALLATION_VALUES`). Se quitó `applyBuilderSettings`, que reiniciaba el constructor cuando esos dos cambiaban
+    por pedido.
+  - `src/builder/supervisor.ts`: `settingsProblem` al arrancar, antes de `--version`; `builderEnv` sin
+    `KB_GITLAB_TOKEN` ni `KB_GITLAB_USUARIO`; `guarded` = `vaultDir` y `configDir` (`builder-process.ts`).
+  - `src/builder/git.ts`: `InvalidRepoUrlError` antes de cualquier git en las cinco funciones que reciben una dirección,
+    `--` antes de la dirección en `ls-remote` y en `config`, `GIT_ALLOW_PROTOCOL` y `requirePanelCredentials`, que
+    llama `managed.ts` al arrancar. `builder.ts` no cuenta una dirección rechazada como GitLab que falla.
+  - Documentación: `seguridad.md` (G4, G7 y la amenaza nueva G9), README, docs/04 y contratos-mcp.
+- Precisiones:
+  1. graphify también puede ser el que nombra `KB_GRAPHIFY` en el entorno del servidor: lo eligió quien arranca el
+     servidor, como el PATH, y ningún pedido lo cambia. Es la costura de las pruebas, que corren un graphify falso
+     (`.mjs`) con el modo gestionado.
+  2. `GIT_ALLOW_PROTOCOL` es `https` salvo que el entorno heredado ya lo defina: las pruebas habilitan `https:file` para
+     sus repositorios locales (`url.insteadOf`). Un administrador no toca el entorno del servidor.
+  3. En la configuración de grafos y en el asistente, un repositorio de la ficha se sigue pudiendo nombrar en cualquier
+     forma que git lo escriba (ssh, sin `.git`), como antes: lo que se guarda y llega a git es la dirección de la ficha,
+     comprobada. Una dirección que no es de la ficha se comprueba primero: con otra forma, 400; con la forma
+     `https://<servidor>/<ruta>`, 404, porque la ficha no la tiene.
+  4. El duplicado responde 409 `POSSIBLE_DUPLICATE` también en el alta y en el asistente (antes, `INVALID_ARGUMENT`),
+     porque es la misma función: cambian `test/entries.test.ts` y `test/graph-wizard.test.ts`.
+  5. La «lista de servidores permitidos» («Para revisar» 2) sale sola de la credencial obligatoria: una dirección de
+     otro servidor se guarda, pero ninguna credencial del panel la cubre y el constructor la rechaza antes de git.
+  6. `restore_version` de la ficha no vuelve a comprobar sus repositorios; el constructor los comprueba igual.
+  7. Las pruebas que fijaban `espejos` o `graphify` por el servicio los escriben ahora en `grafos/config.json`, como la
+     instalación (`installBuilder` en `test/helpers.ts`), y las que usan repositorios locales habilitan `file`;
+     `builder-gitlab.test.ts` pasó de `file:///` a `https://gitlab.test/` con `url.insteadOf`.

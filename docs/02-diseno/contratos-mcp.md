@@ -54,7 +54,7 @@ Códigos:
 | `VERSION_CONFLICT` | `expected_version` ≠ versión actual; incluye la versión actual (`releer`) |
 | `VALIDATION_FAILED` | el resultado no cumple el esquema o las reglas del validador; `details.problemas` lista campo y mensaje (`corregir_campos`). También cuando la nota en disco no se puede leer porque una edición a mano la rompió (`avisar_administrador`) |
 | `SECRET_DETECTED` | el contenido coincide con un patrón de secreto (indica patrón y línea, nunca el valor; `quitar_secretos`) |
-| `POSSIBLE_DUPLICATE` | `create_entry` encontró entradas muy similares y no se pasó `allow_similar` |
+| `POSSIBLE_DUPLICATE` | `create_entry` encontró entradas muy similares y no se pasó `allow_similar`; en `update_entry` sobre la ficha de un proyecto, un repositorio de `repositorios` que ya es de otro proyecto (SC-2026-015; cada uno, además, `https://<servidor>/<ruta>` sin usuario, consulta ni fragmento: si no, `INVALID_ARGUMENT`) |
 | `SENSITIVE_CHANGE` | el cambio requiere `propose_change` (§5); en `create_entry`, con la sugerencia `proponer_crear`; al poner `estado: archivado`, con `proponer_archivar` |
 | `TOO_LARGE` | se superan los límites de tamaño (`acortar`) |
 | `WRITE_FAILED` | falló la escritura o el commit; el archivo quedó como estaba (`reintentar`). También mientras el vault no admite commits —un merge o rebase a medias, un `index.lock` de un git que se cortó, una carpeta que git considera de otro usuario—: «El vault no admite escrituras: …», sin tocar ningún archivo, con `avisar_administrador`; `/healthz` lo informa como `vault_bloqueado` |

@@ -483,11 +483,46 @@ test('la configuración de los grafos: el revisor la lee y recibe 403 al escribi
     [`repos.${erp}.activo`, `repos.${erp}.perfil`],
   );
   assert.equal((await call('PUT', '/api/admin/graphs/config/constructor', { json: { siempre: true } })).status, 400, 'una clave desconocida');
+  const fixed = await call('PUT', '/api/admin/graphs/config/constructor', { json: { graphify: 'C:\\otro\\graphify.js' } });
+  assert.deepEqual([fixed.status, fixed.body.error.code], [400, 'INVALID_ARGUMENT'], 'lo fija la instalación del servidor (SC-2026-015)');
+  assert.match(fixed.body.error.message, /los fija la instalación del servidor/);
   const foreign = await call('PUT', '/api/admin/graphs/config/proyectos/ERP', {
     json: { repos: { 'https://gitlab.viamatica.com/murano1/otro/repo.git': { activo: true, perfil: 'node-ts' } } },
   });
   assert.deepEqual([foreign.status, foreign.body.error.code], [404, 'NOT_FOUND']);
   assert.equal((await call('PUT', '/api/admin/graphs/config/proyectos/NOEXISTE', { json: { repos: {} } })).status, 404);
+});
+
+test('un revisor que pone en la ficha de un proyecto el repositorio de otro recibe 409, y una dirección que no es https://<servidor>/<ruta>, 400 (SC-2026-015)', async () => {
+  const caja = 'https://gitlab.viamatica.com/murano1/caja/caja.git';
+  const created = await call('POST', '/api/admin/projects', {
+    json: { codigo: 'CAJA', nombre: 'Caja', descripcion: 'Caja chica', tecnologias: [], repositorios: [caja] },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const erp = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
+  const asReviewer = (method: string, url: string, json?: unknown) => call(method, url, { token: tokens['revisora'], ...(json === undefined ? {} : { json }) });
+  const setRepositories = async (repositorios: string[]) => {
+    const current = await asReviewer('GET', '/api/admin/entries/PRY-ERP');
+    return asReviewer('PATCH', '/api/admin/entries/PRY-ERP', {
+      expected_version: current.body.data.version,
+      operaciones: [{ op: 'set_field', campo: 'repositorios', valor: repositorios }],
+    });
+  };
+  // In another form git writes it, too.
+  const taken = await setRepositories([erp, 'https://GitLab.viamatica.com/murano1/caja/caja']);
+  assert.deepEqual([taken.status, taken.body.error.code], [409, 'POSSIBLE_DUPLICATE'], JSON.stringify(taken.body));
+  assert.match(taken.body.error.message, /ya es del proyecto CAJA: un repositorio es de un solo proyecto$/);
+  for (const wrong of ['git@gitlab.viamatica.com:murano1/caja/otro.git', '--upload-pack=touch x', 'https://oauth2:glpat-2@gitlab.viamatica.com/x.git']) {
+    const refused = await setRepositories([erp, wrong]);
+    assert.deepEqual([refused.status, refused.body.error.code], [400, 'INVALID_ARGUMENT'], wrong);
+    assert.doesNotMatch(JSON.stringify(refused.body), /glpat-2/, 'sin mostrar la contraseña');
+  }
+  const ws = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_ws.git';
+  const accepted = await setRepositories([erp, `  ${ws} `]);
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.deepEqual((await asReviewer('GET', '/api/admin/entries/PRY-ERP')).body.data.frontmatter.repositorios, [erp, ws], 'sin blancos');
+  // The rest of the file expects ERP with its one repository.
+  assert.equal((await setRepositories([erp])).status, 200);
 });
 
 test('reconstruir o actualizar ahora desde el panel: el administrador lo pide (201) para un repositorio activo o el proyecto; el revisor recibe 403; uno que no está activo, 404', async () => {

@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { GraphBuilder } from './builder.ts';
-import { setCredentials } from './git.ts';
+import { requirePanelCredentials, setCredentials } from './git.ts';
 import { type BuilderAnswer, IpcLink, isCredentials, isQuestion, isStop } from './ipc.ts';
 import { answerQuestion } from './preview.ts';
 import { redact, stopAll } from './run.ts';
@@ -22,6 +22,8 @@ const CREDENTIALS_WAIT_MS = 10_000;
 export async function runManagedBuilder(root: string, graphify: string): Promise<number> {
   const send = process.send?.bind(process);
   if (!send) throw new Error('kb constructor --gestionado lo arranca el servidor (kb serve); para correrlo aparte, sin --gestionado');
+  // Only the panel's credentials, one for each repository (SC-2026-015): the server's environment gives it none.
+  requirePanelCredentials();
   await mkdir(root, { recursive: true });
   const release = await acquireLock(root);
   const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);

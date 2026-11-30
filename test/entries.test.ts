@@ -636,10 +636,18 @@ test('en un proyecto de varios repositorios, get_project por la URL de uno trae 
   const card = { nombre: 'Murano V3', descripcion: 'Microservicios', tecnologias: [] };
   await fx.service.createProject(ADMIN, { ...card, codigo: 'MV3', repositorios: [finance, sales] });
   const taken = (whose: RegExp) => (error: { code: string; message: string; details?: { problemas?: Array<{ campo: string }> } }) =>
-    error.code === 'INVALID_ARGUMENT' && error.details?.problemas?.[0]?.campo === 'repositorios' && whose.test(error.message);
-  const copy = { ...card, codigo: 'MV3B', nombre: 'Murano V3 bis', repositorios: ['git@gitlab.viamatica.com:murano1/muranov3-ia/backend/ventas.git'] };
-  await assert.rejects(fx.service.createProject(ADMIN, copy), taken(/ya es del proyecto MV3$/), 'en cualquier forma que git lo escriba');
-  await assert.rejects(fx.service.createProject(actor('admin-asm', 'admin', ['ASM']), copy), taken(/ya es de otro proyecto$/), 'sin nombrar lo que no ve');
+    error.code === 'POSSIBLE_DUPLICATE' && error.details?.problemas?.[0]?.campo === 'repositorios' && whose.test(error.message);
+  const copy = { ...card, codigo: 'MV3B', nombre: 'Murano V3 bis', repositorios: ['HTTPS://GitLab.viamatica.com/murano1/muranov3-ia/backend/ventas/'] };
+  await assert.rejects(
+    fx.service.createProject(ADMIN, copy),
+    taken(/ya es del proyecto MV3: un repositorio es de un solo proyecto$/),
+    'en otra forma de escribirlo',
+  );
+  await assert.rejects(fx.service.createProject(actor('admin-asm', 'admin', ['ASM']), copy), taken(/ya es de otro proyecto: /), 'sin nombrar lo que no ve');
+  // The one form of an address (SC-2026-015): ssh, another transport or an option never reach the card.
+  for (const wrong of ['git@gitlab.viamatica.com:murano1/muranov3-ia/backend/otro.git', '--upload-pack=touch x', 'file:///c:/repos/x.git']) {
+    await assert.rejects(fx.service.createProject(ADMIN, { ...copy, repositorios: [wrong] }), { code: 'INVALID_ARGUMENT' }, wrong);
+  }
 
   const module = (titulo: string, codigo: string) => fx.service.create(dev, { project: 'MV3', tipo: 'modulo', titulo, campos: { codigo_modulo: codigo } });
   const set = async (id: string, campo: string, valor: string) =>

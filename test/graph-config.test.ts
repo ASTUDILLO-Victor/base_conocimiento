@@ -259,3 +259,29 @@ test('el constructor cambia solo los valores dados; sin ninguno se rechaza; dos 
   assert.deepEqual(stored.constructor, { ...DEFAULT_BUILDER, intervaloMinutos: 10, horaReconstruccion: 4 });
   assert.deepEqual(Object.keys(stored.proyectos).sort(), ['ERP', 'MV3']);
 });
+
+test('la carpeta de espejos y el graphify del constructor no cambian por pedido: los fija la instalación, y el archivo queda igual (SC-2026-015)', async () => {
+  const before = await onDisk();
+  for (const input of [{ graphify: 'C:\\otro\\graphify.js' }, { espejos: 'C:\\kb-grafos\\otros' }, { paralelo: 2, graphify: 'graphify' }]) {
+    const refused = await rejection(fx.service.configureGraphBuilder(ADMIN, input));
+    assert.equal(refused.code, 'INVALID_ARGUMENT', JSON.stringify(input));
+    assert.match(refused.message, /los fija la instalación del servidor/);
+  }
+  assert.equal(await onDisk(), before, 'el archivo no cambió');
+});
+
+test('una dirección que no nombra un repositorio de la ficha y no tiene la forma https://<servidor>/<ruta> se rechaza antes que nada; lo que se guarda es la URL de la ficha (SC-2026-015)', async () => {
+  const before = await onDisk();
+  for (const url of [
+    '--upload-pack=touch x',
+    'ext::sh -c touch% x',
+    'file:///c:/x',
+    'http://127.0.0.1/x',
+    'https://oauth2:glpat-1@gitlab.viamatica.com/x.git',
+  ]) {
+    const refused = await rejection(fx.service.configureProjectGraphs(ADMIN, 'ERP', { repos: { [url]: { activo: true, perfil: 'php' } } }));
+    assert.equal(refused.code, 'INVALID_ARGUMENT', url);
+    assert.doesNotMatch(refused.message, /glpat-1/, 'sin mostrar la contraseña');
+  }
+  assert.equal(await onDisk(), before);
+});

@@ -74,6 +74,7 @@ export function createBuilderSupervisor(ctx: ServiceContext): BuilderSupervisor 
     handle: answerer(ctx, () => supervisor!),
     credentials: () => unsealedCredentials(ctx),
     logFile: path.join(ctx.graphs.root, BUILDER_LOG),
+    guarded: [ctx.deps.config.vaultDir, ctx.deps.config.configDir],
   });
   return supervisor;
 }
@@ -127,13 +128,4 @@ export async function startManagedBuilder(ctx: ServiceContext, supervisor: Build
   const settings = builderSettingsOf(builder);
   await supervisor.start(settings, { retry: true });
   return supervisor.view(settings);
-}
-
-/** The settings changed: a builder running with others starts again with the new ones. */
-export async function applyBuilderSettings(ctx: ServiceContext, supervisor: BuilderSupervisor): Promise<void> {
-  const settings = builderSettingsOf((await ctx.graphConfig.read()).constructor);
-  const current = supervisor.settings;
-  if (!supervisor.running || !current || (current.espejos === settings.espejos && current.graphify === settings.graphify)) return;
-  await supervisor.stop();
-  await supervisor.start(settings, { retry: true });
 }

@@ -117,7 +117,7 @@ test('lo que necesita al constructor responde BUILDER_OFF mientras no corre; una
   const taken = await rejection(fx.service.probeWizardRepos(ADMIN, 'TIENDA', { repositorios: [CAJA_REPO] }));
   assert.deepEqual(
     [taken.code, taken.message],
-    ['INVALID_ARGUMENT', `El repositorio ${CAJA_REPO} ya es del proyecto CAJA: un repositorio es de un solo proyecto`],
+    ['POSSIBLE_DUPLICATE', `El repositorio ${CAJA_REPO} ya es del proyecto CAJA: un repositorio es de un solo proyecto`],
   );
   const branch = await rejection(fx.service.wizardPreview(ADMIN, 'TIENDA', { repositorio: API, rama: 'a..b', perfil: 'node-ts' }));
   assert.equal(branch.code, 'INVALID_ARGUMENT', 'una rama que git no acepta');

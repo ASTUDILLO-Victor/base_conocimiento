@@ -1,6 +1,6 @@
 import path from 'node:path';
 import * as z from 'zod/v4';
-import { type Actor, canAccessProject } from '../access/roles.ts';
+import type { Actor } from '../access/roles.ts';
 import type { QuestionBody } from '../builder/ipc.ts';
 import type { Preview, Probe } from '../builder/preview.ts';
 import { BuilderAnswerError, BuilderOffError, type BuilderSupervisor } from '../builder/supervisor.ts';
@@ -21,7 +21,7 @@ import { configureProjectGraphs } from './graph-config.ts';
 import { credentialScopes } from './graph-credentials.ts';
 import { mainBranchOf } from './graph-queries.ts';
 import { checkBranch } from './graphs.ts';
-import { normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
+import { assertRepositoriesFree, checkRepoUrl, normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
 import { repositoriesOf } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
@@ -59,9 +59,6 @@ function progressFile(ctx: ServiceContext): JsonFile<Progress> {
 const PROBE_MS = 60_000;
 const PREVIEW_MS = 10 * 60_000;
 
-/** A repository's address as the wizard takes a new one: https, without a user, ending in its name. */
-const NEW_REPOSITORY = /^https:\/\/[^\s/?#@]+(?:\/[^\s/?#@]+)+$/i;
-
 /** The builder's answer, or why there is none, as the service says it. */
 async function ask<T>(builder: BuilderSupervisor, question: QuestionBody, timeoutMs: number): Promise<T> {
   try {
@@ -74,27 +71,17 @@ async function ask<T>(builder: BuilderSupervisor, question: QuestionBody, timeou
 }
 
 /**
- * A repository the wizard may ask about: one of the card, as the card writes it; or a new one, an https address that
- * names a folder a graph can be kept under and that no other project's card lists (a repository is of one project,
- * ADR-016).
+ * A repository the wizard may ask about: one of the card, as the card writes it; or a new one. Either has the one form
+ * of a repository's address (SC-2026-015); a new one also names a folder a graph can be kept under, and no other
+ * project's card lists it (a repository is of one project, ADR-016).
  */
 function candidateOf(ctx: ServiceContext, actor: Actor, project: Entry, wanted: string): string {
   const card = repositoriesOf(project).find((repo) => normalizeRepoUrl(repo) === normalizeRepoUrl(wanted));
-  if (card) return shownRepoUrl(card);
-  const url = shownRepoUrl(wanted);
-  if (!NEW_REPOSITORY.test(url)) {
-    throw new KbError('INVALID_ARGUMENT', `«${url}» no es la dirección https de un repositorio, como https://gitlab.viamatica.com/grupo/repositorio.git`);
-  }
+  if (card) return checkRepoUrl(shownRepoUrl(card));
+  const url = checkRepoUrl(wanted);
   if (!REPO_NAME.test(repositoryName(url)))
     throw new KbError('INVALID_ARGUMENT', `El nombre del repositorio ${repositoryName(url)} no sirve como nombre de carpeta`);
-  const other = ctx.deps.index
-    .list({ types: ['proyecto'] })
-    .find((entry) => entry.id !== project.id && repositoriesOf(entry).some((repo) => normalizeRepoUrl(repo) === normalizeRepoUrl(url)));
-  if (other) {
-    // An administrator limited to some projects does not learn the code of another one from the error.
-    const whose = canAccessProject(actor, other.projectCode!) ? `del proyecto ${other.projectCode}` : 'de otro proyecto';
-    throw new KbError('INVALID_ARGUMENT', `El repositorio ${url} ya es ${whose}: un repositorio es de un solo proyecto`);
-  }
+  assertRepositoriesFree(ctx, actor, [url], project.id);
   return url;
 }
 

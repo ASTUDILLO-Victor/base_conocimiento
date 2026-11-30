@@ -1,5 +1,6 @@
 import { canAccessProject, type Actor } from '../access/roles.ts';
 import { PROJECT_CODE } from '../knowledge/ids.ts';
+import { repoUrlProblem } from '../knowledge/repo-url.ts';
 import type { Entry } from '../knowledge/types.ts';
 import { projectOrThrow, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
@@ -27,6 +28,38 @@ export function repositoryName(url: string): string {
 /** The URL as it can be shown back: without the user or token an https clone may carry. */
 export function shownRepoUrl(url: string): string {
   return url.trim().replace(/^([a-z+]+:\/\/)[^@/]+@/i, '$1');
+}
+
+/**
+ * A repository's address as a card keeps it, checked (SC-2026-015): the one form `repoUrlProblem` allows, so git never
+ * gets an option, another transport or a credential written into the address. Returns it without surrounding blanks.
+ */
+export function checkRepoUrl(url: string): string {
+  const problem = repoUrlProblem(url);
+  if (!problem) return url.trim();
+  const shown = shownRepoUrl(url);
+  throw new KbError('INVALID_ARGUMENT', `La dirección del repositorio «${shown}» ${problem}: escríbala como https://<servidor>/<ruta>`, {
+    problemas: [{ campo: 'repositorios', mensaje: `«${shown}» ${problem}. Use https://<servidor>/<ruta>, sin usuario, «?» ni «#».` }],
+  });
+}
+
+/**
+ * A repository is of one project (ADR-016): by it an agent finds its project. The first of `repositories` that the
+ * card of another project lists (any but `self`, the card being edited), in any form git writes it, is a
+ * POSSIBLE_DUPLICATE; the error does not name a project the actor does not see.
+ */
+export function assertRepositoriesFree(ctx: ServiceContext, actor: Actor, repositories: readonly string[], self?: string): void {
+  const others = ctx.deps.index.list({ types: ['proyecto'] }).filter((project) => project.id !== self);
+  for (const repository of repositories) {
+    const wanted = normalizeRepoUrl(repository);
+    const other = others.find((project) => repositoriesOf(project).some((repo) => normalizeRepoUrl(repo) === wanted));
+    if (!other) continue;
+    const whose = canAccessProject(actor, other.projectCode!) ? `del proyecto ${other.projectCode}` : 'de otro proyecto';
+    const shown = shownRepoUrl(repository);
+    throw new KbError('POSSIBLE_DUPLICATE', `El repositorio ${shown} ya es ${whose}: un repositorio es de un solo proyecto`, {
+      problemas: [{ campo: 'repositorios', mensaje: `${shown} ya es ${whose}: un repositorio es de un solo proyecto.` }],
+    });
+  }
 }
 
 /**

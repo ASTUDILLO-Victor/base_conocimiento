@@ -17,7 +17,7 @@ import { projectOrThrow, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { mainBranchOf } from './graph-queries.ts';
 import { checkBranch, repoKeyOf } from './graphs.ts';
-import { normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
+import { checkRepoUrl, normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
 import { repositoriesOf } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
@@ -123,9 +123,12 @@ export function configureProjectGraphs(ctx: ServiceContext, actor: Actor, code: 
       const wanted = url.trim();
       if (wanted === OVERLAY_REPO)
         throw new KbError('INVALID_ARGUMENT', 'Los contratos entre repositorios se configuran en «contratos», no como un repositorio');
+      // A repository of the card may be named in any form git writes it; what is kept is the card's address, in the one
+      // form allowed (SC-2026-015). An address that names none of the card's repositories is checked as such first.
+      const onCard = repositoriesOf(project).find((repo) => normalizeRepoUrl(repo) === normalizeRepoUrl(wanted));
+      if (!onCard) checkRepoUrl(wanted);
       repoKeyOf(ctx, actor, project, wanted);
-      const onCard = repositoriesOf(project).find((repo) => normalizeRepoUrl(repo) === normalizeRepoUrl(wanted))!;
-      const key = shownRepoUrl(onCard);
+      const key = checkRepoUrl(shownRepoUrl(onCard!));
       if (key in repos) throw new KbError('INVALID_ARGUMENT', `El repositorio ${key} aparece dos veces`);
       if (settings.rama !== undefined) checkBranch(settings.rama);
       repos[key] = settings;
@@ -147,10 +150,22 @@ export function configureProjectGraphs(ctx: ServiceContext, actor: Actor, code: 
   });
 }
 
+/**
+ * What the installation fixes in `grafos/config.json` and the panel only shows (SC-2026-015): the mirrors' folder and
+ * the graphify the builder runs. Each is a way to make the server run a program, so no request changes them.
+ */
+export const INSTALLATION_VALUES = ['espejos', 'graphify'] as const;
+
 /** Changes the values of the builder that are given; the rest stay. */
 export function configureGraphBuilder(ctx: ServiceContext, actor: Actor, input: BuilderInput) {
   return trackOperation(ctx, actor, 'configurar_grafos', 'write', async () => {
     requireRole(actor, 'admin');
+    const fixed = INSTALLATION_VALUES.filter((key) => input[key] !== undefined);
+    if (fixed.length) {
+      throw new KbError('INVALID_ARGUMENT', `${fixed.join(' y ')}: los fija la instalación del servidor en grafos/config.json; el panel solo los muestra`, {
+        problemas: fixed.map((campo) => ({ campo, mensaje: 'Lo fija la instalación del servidor; el panel solo lo muestra.' })),
+      });
+    }
     const given = Object.entries(input).filter(([, value]) => value !== undefined);
     if (!given.length) throw new KbError('INVALID_ARGUMENT', 'Indique al menos un valor del constructor');
     const { builder, changed } = await ctx.graphConfig.update((current) => {

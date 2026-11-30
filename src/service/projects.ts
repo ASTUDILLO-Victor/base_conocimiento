@@ -1,4 +1,4 @@
-import { canAccessProject, type Actor } from '../access/roles.ts';
+import type { Actor } from '../access/roles.ts';
 import { PROJECT_CODE, slugify } from '../knowledge/ids.ts';
 import { serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { buildBody } from '../knowledge/templates.ts';
@@ -7,7 +7,7 @@ import { projectIndexBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, projectSlugOf } from '../knowledge/layout.ts';
 import { assertValid, baseFrontmatter, projectOrThrow, requireRole, writeAndCommit, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
-import { normalizeRepoUrl, shownRepoUrl } from './repositories.ts';
+import { assertRepositoriesFree, checkRepoUrl } from './repositories.ts';
 import { byId, moduleSummary, repositoriesOf, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
@@ -64,21 +64,10 @@ export function createProject(ctx: ServiceContext, actor: Actor, input: ProjectI
       const message = `La carpeta Proyectos/${slug} ya es del proyecto ${owner.projectCode}`;
       throw fieldProblem('POSSIBLE_DUPLICATE', message, 'slug', `Esa carpeta ya es de ${owner.projectCode}: elija otra.`);
     }
-    // A repository belongs to one project: by it an agent finds its project, and its knowledge goes there (ADR-016).
-    for (const repository of input.repositorios) {
-      const wanted = normalizeRepoUrl(repository);
-      const other = projects.find((project) => repositoriesOf(project).some((repo) => normalizeRepoUrl(repo) === wanted));
-      if (!other) continue;
-      // An administrator limited to some projects does not learn the code of another one from the error.
-      const whose = canAccessProject(actor, other.projectCode!) ? `del proyecto ${other.projectCode}` : 'de otro proyecto';
-      const shown = shownRepoUrl(repository);
-      throw fieldProblem(
-        'INVALID_ARGUMENT',
-        `El repositorio ${shown} ya es ${whose}`,
-        'repositorios',
-        `${shown} ya es ${whose}: un repositorio es de un solo proyecto.`,
-      );
-    }
+    // The one form of a repository's address (SC-2026-015); a repository belongs to one project: by it an agent finds
+    // its project, and its knowledge goes there (ADR-016).
+    const repositorios = input.repositorios.map(checkRepoUrl);
+    assertRepositoriesFree(ctx, actor, repositorios);
     const id = `PRY-${code}`;
     const frontmatter: Frontmatter = {
       ...baseFrontmatter(ctx, actor, 'proyecto', id, input.nombre, undefined, 'humano'),
@@ -86,7 +75,7 @@ export function createProject(ctx: ServiceContext, actor: Actor, input: ProjectI
       ...(input.familia ? { familia: input.familia } : {}),
       descripcion: input.descripcion,
       tecnologias: input.tecnologias,
-      repositorios: input.repositorios,
+      repositorios,
       ...(input.rama_principal ? { rama_principal: input.rama_principal } : {}),
       estado_proyecto: 'activo',
       responsables: [],

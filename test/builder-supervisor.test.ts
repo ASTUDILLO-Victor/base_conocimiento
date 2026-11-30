@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,14 +10,16 @@ import { promisify } from 'node:util';
 import type { BuilderRequest } from '../src/builder/ipc.ts';
 import { killTree } from '../src/builder/run.ts';
 import { LOCK_FILE, lockOwner } from '../src/builder/state.ts';
-import { BuilderSupervisor, type ProcessView } from '../src/builder/supervisor.ts';
+import { BuilderSupervisor, builderEnv, type ProcessView, settingsProblem } from '../src/builder/supervisor.ts';
 import { insideMirrors } from '../src/service/builder-process.ts';
 import { KbError } from '../src/service/errors.ts';
-import { ADMIN, actor, createFixture, type Fixture } from './helpers.ts';
+import { ADMIN, actor, createFixture, type Fixture, installBuilder } from './helpers.ts';
 
 /**
  * The builder the server runs itself (SC-2026-010): `kb constructor --gestionado` as a child of the service, with
- * local git repositories standing for GitLab (`url.insteadOf`) and the fake graphify of the builder's tests.
+ * local git repositories standing for GitLab (`url.insteadOf`, reached by the `file` transport the environment allows)
+ * and the fake graphify of the builder's tests, named as the installation names one: KB_GRAPHIFY of the server's
+ * environment (SC-2026-015).
  */
 
 const run = promisify(execFile);
@@ -35,6 +38,10 @@ const ENV = [
   'KB_DB_PASSWORD',
   'KB_GIT',
   'GIT_ESPIA_LOG',
+  'KB_GRAPHIFY',
+  'GIT_ALLOW_PROTOCOL',
+  'KB_GITLAB_TOKEN',
+  'KB_GITLAB_USUARIO',
 ];
 const saved = Object.fromEntries(ENV.map((name) => [name, process.env[name]]));
 
@@ -93,6 +100,8 @@ before(async () => {
   process.env['GIT_CONFIG_COUNT'] = '1';
   process.env['GIT_CONFIG_KEY_0'] = `url.${pathToFileURL(remotes).href}/.insteadOf`;
   process.env['GIT_CONFIG_VALUE_0'] = R;
+  process.env['GIT_ALLOW_PROTOCOL'] = 'https:file';
+  process.env['KB_GRAPHIFY'] = FAKE_GRAPHIFY;
   process.env['GRAPHIFY_FALSO_LOG'] = path.join(dir, 'graphify.log');
   await commitTo('backend/gateway.git', 'master', { 'server.js': 'export {};\n' });
   await commitTo('backend/archivo.git', 'development', { 'src/routes/index.ts': 'export {};\n' });
@@ -127,24 +136,30 @@ after(async () => {
   await fx.cleanup();
 });
 
-test('«Encender» arranca el constructor como hijo del servidor: sube por el canal, sin token, a nombre de constructor-grafos, y el hijo no ve los secretos del servidor', {
+test('«Encender» arranca el constructor como hijo del servidor: sube por el canal, sin token, a nombre de constructor-grafos, y el hijo no ve los secretos del servidor ni su cuenta de GitLab', {
   timeout: 180_000,
 }, async (t) => {
   const seen = path.join(dir, 'entorno.json');
   const spy = path.join(dir, 'git-espia.log');
   process.env['KB_DB_PASSWORD'] = 'secreto-de-la-base';
+  // The account of a builder run apart (SC-2026-015): the one the server runs never gets it.
+  process.env['KB_GITLAB_TOKEN'] = 'glpat-del-entorno-7777';
+  process.env['KB_GITLAB_USUARIO'] = 'cuenta-del-entorno';
   process.env['GRAPHIFY_FALSO_ENTORNO'] = seen;
   // The git of the builder notes the token it gets (SC-2026-011): the panel's, through the channel.
   process.env['KB_GIT'] = fileURLToPath(new URL('./fixtures/git-espia.mjs', import.meta.url));
   process.env['GIT_ESPIA_LOG'] = spy;
-  // Also if it fails: the next tests run with the real git.
+  // Also if it fails: the next tests run with the real git and without the account.
   t.after(() => {
     delete process.env['KB_GIT'];
+    delete process.env['KB_GITLAB_TOKEN'];
+    delete process.env['KB_GITLAB_USUARIO'];
   });
   const credential = await fx.service.addGitlabCredential(ADMIN, { alcance: R, token: 'tok-del-panel-9999' });
+  await installBuilder(fx, { espejos: path.join(dir, 'espejos') });
   // Both repositories build at once, as before the lanes (SC-2026-013): their first builds would count as heavy and go
   // one after the other, and this test is about the process, not about the lanes (test/builder-queue.test.ts).
-  await fx.service.configureGraphBuilder(ADMIN, { espejos: path.join(dir, 'espejos'), graphify: FAKE_GRAPHIFY, pesados: 4 });
+  await fx.service.configureGraphBuilder(ADMIN, { pesados: 4 });
 
   const started = await fx.service.builderProcessAction(ADMIN, 'encender');
   assert.equal(started.estado, 'encendido');
@@ -163,7 +178,13 @@ test('«Encender» arranca el constructor como hijo del servidor: sube por el ca
     uploaded.every((graph) => graph.subido_por === 'constructor-grafos'),
     'a nombre de la cuenta del constructor',
   );
-  assert.deepEqual(JSON.parse(await readFile(seen, 'utf8')), { KB_DB_PASSWORD: false, KB_TOKEN: false, KB_RESPALDO_CLAVE: false });
+  assert.deepEqual(JSON.parse(await readFile(seen, 'utf8')), {
+    KB_DB_PASSWORD: false,
+    KB_TOKEN: false,
+    KB_RESPALDO_CLAVE: false,
+    KB_GITLAB_TOKEN: false,
+    KB_GITLAB_USUARIO: false,
+  });
 
   const view = await fx.service.builderProcess(ADMIN);
   assert.equal(view.pid, started.pid);
@@ -225,7 +246,7 @@ test('«Detener» corta lo que se está construyendo: el hijo sale en 5 s o meno
   process.env['GRAPHIFY_FALSO_PID'] = pidFile;
   process.env['GRAPHIFY_FALSO_ESPERA_MS'] = '120000';
   try {
-    await fx.service.configureGraphBuilder(ADMIN, { espejos: mirrors });
+    await installBuilder(fx, { espejos: mirrors });
     await fx.service.builderProcessAction(ADMIN, 'encender');
     const graphify = await until(async () => Number(await readFile(pidFile, 'utf8').catch(() => '')) || undefined, 90_000, 'graphify empieza a construir');
     assert.ok(alive(graphify));
@@ -257,10 +278,57 @@ test('con otra carpeta de espejos tomada por otro constructor, «Encender» resp
   const mirrors = path.join(dir, 'espejos-tomados');
   await mkdir(mirrors, { recursive: true });
   await writeFile(path.join(mirrors, LOCK_FILE), String(process.pid));
-  await fx.service.configureGraphBuilder(ADMIN, { espejos: mirrors });
+  await installBuilder(fx, { espejos: mirrors });
   await assert.rejects(fx.service.builderProcessAction(ADMIN, 'encender'), code('BUILDER_LOCKED'));
   assert.equal((await fx.service.graphConfig(ADMIN)).constructor.encendido, false);
   assert.equal((await fx.service.builderProcess(ADMIN)).estado, 'detenido');
+});
+
+test('«Encender» no ejecuta un graphify que no es «graphify» ni un .exe de esta máquina, ni usa espejos que se cruzan con el vault o la configuración: queda en «fallo» con el motivo (SC-2026-015)', {
+  timeout: 60_000,
+}, async () => {
+  const witness = path.join(dir, 'el-script-corrio.txt');
+  const script = path.join(dir, 'graphify-ajeno.js');
+  await writeFile(script, `require('node:fs').writeFileSync(${JSON.stringify(witness)}, 'corrió');\n`, 'utf8');
+  const cases: Array<[{ espejos?: string; graphify?: string }, RegExp]> = [
+    [{ graphify: script }, /no es un programa \.exe/],
+    [{ graphify: '\\\\servidor-de-otro\\comparte\\graphify.exe' }, /no es «graphify» ni una ruta absoluta de esta máquina/],
+    [{ graphify: path.join(dir, 'no-existe-graphify.exe') }, /no existe/],
+    [{ espejos: path.join(fx.config.vaultDir, 'espejos') }, /se cruza con/],
+    [{ espejos: fx.root }, /se cruza con/],
+  ];
+  try {
+    for (const [values, why] of cases) {
+      await installBuilder(fx, { espejos: path.join(dir, 'espejos-revisados'), graphify: undefined, ...values });
+      const view = await fx.service.builderProcessAction(ADMIN, 'encender');
+      assert.deepEqual([view.estado, view.pid], ['fallo', undefined], JSON.stringify(values));
+      assert.match(view.mensaje ?? '', why, JSON.stringify(values));
+      await fx.service.builderProcessAction(ADMIN, 'detener');
+    }
+    assert.equal(existsSync(witness), false, 'el script nunca corrió, ni con --version');
+  } finally {
+    await installBuilder(fx, { espejos: undefined, graphify: undefined });
+  }
+});
+
+test('lo que el supervisor acepta y el entorno con que arranca el hijo (SC-2026-015)', async () => {
+  const mirrors = path.join(dir, 'espejos-x');
+  const script = path.join(dir, 'graphify-ajeno.js');
+  const ok = (graphify: string, env: NodeJS.ProcessEnv = {}) => settingsProblem({ espejos: mirrors, graphify }, [fx.config.vaultDir], env);
+  assert.equal(await ok('graphify'), undefined, 'el del PATH');
+  assert.equal(await ok(script, { KB_GRAPHIFY: script }), undefined, 'el que nombra el entorno del servidor, como el PATH');
+  assert.match((await ok(script, { KB_GRAPHIFY: 'otro' })) ?? '', /no es un programa \.exe/);
+  assert.match((await ok('graphify.exe')) ?? '', /ni una ruta absoluta/, 'una ruta relativa');
+  assert.match((await ok('//servidor/comparte/graphify.exe')) ?? '', /ni una ruta absoluta/);
+  assert.match((await ok(path.join(dir, 'graphify.cmd'))) ?? '', /no es un programa \.exe/);
+  assert.match((await settingsProblem({ espejos: 'espejos', graphify: 'graphify' }, [], {})) ?? '', /no es una ruta absoluta/);
+  assert.equal(await settingsProblem({ espejos: path.join(fx.config.vaultDir, '..', 'vecina'), graphify: 'graphify' }, [fx.config.vaultDir], {}), undefined);
+
+  const env = builderEnv(
+    { PATH: 'C:\\bin', KB_DB_PASSWORD: 'p', KB_TOKEN: 't', KB_RESPALDO_CLAVE: 'r', KB_BD_PASSWORD: 'b', KB_GITLAB_TOKEN: 'glpat-x', KB_GITLAB_USUARIO: 'u' },
+    { espejos: 'C:\\kb-grafos\\espejos', graphify: 'graphify' },
+  );
+  assert.deepEqual(env, { PATH: 'C:\\bin', KB_GRAPHIFY: 'graphify', KB_ESPEJOS: 'C:\\kb-grafos\\espejos' });
 });
 
 test('el revisor ve el estado y el registro sin poder encender; un contribuidor no ve nada', async () => {
@@ -334,10 +402,49 @@ test('un constructor que termina solo vuelve a arrancar después de esperar y lo
   assert.equal(supervisor.view(settings).estado, 'detenido');
   assert.match(await readFile(logFile, 'utf8'), /gestionado por el servidor/);
 
-  const broken = new BuilderSupervisor({ handle, logFile });
-  await broken.start({ ...settings, graphify: path.join(dir, 'no-existe-graphify.exe') });
+  // A graphify the installation chose (KB_GRAPHIFY of the server's environment) that does not say its version.
+  const mute = path.join(dir, 'graphify-mudo.mjs');
+  await writeFile(mute, 'process.exit(3);\n', 'utf8');
+  const broken = new BuilderSupervisor({ handle, logFile, env: { ...process.env, KB_GRAPHIFY: mute } });
+  await broken.start({ ...settings, graphify: mute });
   const failed = broken.view(settings);
   assert.equal(failed.estado, 'fallo');
   assert.match(failed.mensaje ?? '', /graphify no responde/);
   assert.equal(failed.pid, undefined);
+});
+
+test('el constructor del servidor no trae un repositorio sin credencial del panel, aunque el servidor tenga KB_GITLAB_TOKEN (SC-2026-015)', {
+  timeout: 90_000,
+}, async () => {
+  const reports: Array<{ trabajos?: Array<{ repo: string; resultado: string; error?: string }> }> = [];
+  const plan = {
+    intervaloMinutos: 5,
+    paralelo: 1,
+    reconstruirCadaDias: 7,
+    horaReconstruccion: 2,
+    proyectos: [{ proyecto: 'MV3', repos: [{ url: GATEWAY, repo: 'gateway', rama: 'master', perfil: 'gateway', excluir: [] }] }],
+  };
+  const handle = async (request: BuilderRequest) => {
+    if (request.tipo === 'plan') return plan;
+    if (request.tipo === 'estado') reports.push(request.cuerpo as (typeof reports)[number]);
+    return { recibido: true };
+  };
+  // No credentials of the panel (the server sends an empty list) and the account of a builder run apart in the environment.
+  const supervisor = new BuilderSupervisor({
+    handle,
+    logFile: path.join(dir, 'sin-credencial.log'),
+    env: { ...process.env, KB_GITLAB_TOKEN: 'glpat-del-entorno-5555', KB_GITLAB_USUARIO: 'cuenta-del-entorno' },
+  });
+  try {
+    await supervisor.start({ espejos: path.join(dir, 'espejos-sin-credencial'), graphify: FAKE_GRAPHIFY });
+    const job = await until(
+      () => reports.flatMap((report) => report.trabajos ?? []).find((one) => one.repo === 'gateway'),
+      60_000,
+      'informa el trabajo de gateway',
+    );
+    assert.equal(job.resultado, 'error');
+    assert.match(job.error ?? '', /Sin credencial de GitLab para .*gateway\.git/);
+  } finally {
+    await supervisor.stop();
+  }
 });

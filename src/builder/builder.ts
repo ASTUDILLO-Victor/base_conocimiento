@@ -19,7 +19,16 @@ import type { CredentialState } from '../graph/credentials.ts';
 import type { JsonFile } from '../graph/json-file.ts';
 import { OVERLAY_REPO } from '../graph/manifest.ts';
 import type { PlannedProject, PlannedRepo } from '../service/graph-builder.ts';
-import { checkout, commitDate, credentialScopeOf, MissingBranchError, MissingCredentialError, refusedByGitlab, remoteHead } from './git.ts';
+import {
+  checkout,
+  commitDate,
+  credentialScopeOf,
+  InvalidRepoUrlError,
+  MissingBranchError,
+  MissingCredentialError,
+  refusedByGitlab,
+  remoteHead,
+} from './git.ts';
 import { buildGraph, graphifyVersion, writeIgnore } from './graphify.ts';
 import { redact } from './run.ts';
 import type { BuilderLink, BuilderPlan } from './server.ts';
@@ -465,7 +474,8 @@ export class GraphBuilder {
           if (error instanceof MissingBranchError) {
             this.#gitlab.answered += 1;
             noteCredential('aceptada');
-          } else if (!(error instanceof MissingCredentialError)) {
+          } else if (!(error instanceof MissingCredentialError) && !(error instanceof InvalidRepoUrlError)) {
+            // Without a credential, or with an address it refuses (SC-2026-015), the builder never asked GitLab.
             this.#gitlab.failed += 1;
             noteCredential(refusedByGitlab((error as Error).message) ? 'rechazada' : 'sin_respuesta');
           }

@@ -10,7 +10,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { UserStore } from '../src/access/users.ts';
 import { GraphBuilder } from '../src/builder/builder.ts';
-import { setCredentials } from '../src/builder/git.ts';
+import {
+  checkout,
+  fetchTree,
+  fileAt,
+  InvalidRepoUrlError,
+  MissingCredentialError,
+  remoteBranches,
+  remoteHead,
+  requirePanelCredentials,
+  setCredentials,
+} from '../src/builder/git.ts';
 import { redact } from '../src/builder/run.ts';
 import { BuilderServer } from '../src/builder/server.ts';
 import { acquireLock } from '../src/builder/state.ts';
@@ -41,7 +51,15 @@ let graphifyLog: string;
 let builder: GraphBuilder;
 let clock = new Date(2026, 10, 24, 10, 0);
 const logs: string[] = [];
-const ENV = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GRAPHIFY_FALSO_LOG', 'GRAPHIFY_FALSO_VERSION', 'KB_GITLAB_TOKEN'];
+const ENV = [
+  'GIT_CONFIG_COUNT',
+  'GIT_CONFIG_KEY_0',
+  'GIT_CONFIG_VALUE_0',
+  'GRAPHIFY_FALSO_LOG',
+  'GRAPHIFY_FALSO_VERSION',
+  'KB_GITLAB_TOKEN',
+  'GIT_ALLOW_PROTOCOL',
+];
 const saved = Object.fromEntries(ENV.map((name) => [name, process.env[name]]));
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
@@ -93,6 +111,8 @@ before(async () => {
   process.env['GIT_CONFIG_COUNT'] = '1';
   process.env['GIT_CONFIG_KEY_0'] = `url.${pathToFileURL(remotes).href}/.insteadOf`;
   process.env['GIT_CONFIG_VALUE_0'] = R;
+  // The local repositories standing for GitLab are reached by `file`, which this environment allows (SC-2026-015).
+  process.env['GIT_ALLOW_PROTOCOL'] = 'https:file';
   process.env['GRAPHIFY_FALSO_LOG'] = graphifyLog;
   process.env['KB_GITLAB_TOKEN'] = TOKEN_VALUE;
 
@@ -346,6 +366,58 @@ test('con credenciales del panel, cada repositorio entra con la de su grupo; uno
     assert.equal(status.credenciales[`${R}backend/`].estado, 'aceptada');
     assert.doesNotMatch(JSON.stringify(status) + logs.join('\n'), /tok-backend|tok-grupo/);
   } finally {
+    setCredentials([]);
+    delete process.env['KB_GIT'];
+    delete process.env['GIT_ESPIA_LOG'];
+  }
+});
+
+test('una dirección que no es https://<servidor>/<ruta> no llega a git; el constructor del servidor no usa la cuenta de su entorno, pasa la dirección después de «--» y llega a GitLab solo por https (SC-2026-015)', async () => {
+  const spy = path.join(dir, 'git-espia-015.log');
+  const calls = async () => (await readFile(spy, 'utf8').catch(() => '')).split('\n').filter(Boolean);
+  process.env['KB_GIT'] = fileURLToPath(new URL('./fixtures/git-espia.mjs', import.meta.url));
+  process.env['GIT_ESPIA_LOG'] = spy;
+  try {
+    const refused = [
+      '--upload-pack=touch x',
+      'file:///c:/x',
+      'ext::sh -c touch% x',
+      'http://127.0.0.1/x',
+      'https://oauth2:tok@gitlab.test/x.git',
+      'https://gitlab.viamatica.com/x.git?upload-pack=y',
+      'https://gitlab.viamatica.com/grupo/con espacio.git',
+      'https://gitlab.viamatica.com/',
+    ];
+    for (const url of refused) {
+      await assert.rejects(remoteHead(url, null), InvalidRepoUrlError, url);
+      await assert.rejects(remoteHead(url, 'master'), InvalidRepoUrlError, url);
+      await assert.rejects(remoteBranches(url), InvalidRepoUrlError, url);
+      await assert.rejects(checkout(path.join(dir, 'espejo-rechazado'), url, 'master'), InvalidRepoUrlError, url);
+      await assert.rejects(fetchTree(path.join(dir, 'arbol-rechazado'), url, 'master'), InvalidRepoUrlError, url);
+      await assert.rejects(fileAt(path.join(dir, 'arbol-rechazado'), url, 'master', 'README.md'), InvalidRepoUrlError, url);
+    }
+    await assert.rejects(remoteHead('https://oauth2:tok-visible@gitlab.test/x.git', null), (error: Error) => !error.message.includes('tok-visible'));
+    assert.deepEqual(await calls(), [], 'git nunca corrió');
+
+    // The builder the server runs: KB_GITLAB_TOKEN is in this environment, and a repository without the panel's credential fails before git.
+    requirePanelCredentials();
+    setCredentials([]);
+    await assert.rejects(remoteHead(GATEWAY, 'master'), MissingCredentialError);
+    assert.deepEqual(await calls(), [], 'ni con la cuenta del entorno');
+    setCredentials([{ alcance: R, usuario: 'oauth2', token: 'tok-del-panel-3333' }]);
+    assert.equal((await remoteHead(GATEWAY, 'master')).rama, 'master');
+    const [line] = await calls();
+    assert.equal(line?.split('\t')[0], 'tok-del-panel-3333', 'la del panel');
+    assert.match(line ?? '', / ls-remote -- https:\/\/gitlab\.viamatica\.com\/\S+gateway\.git refs\/heads\/master$/, 'la dirección después de «--»');
+    assert.equal((await remoteHead(GATEWAY, null)).rama, 'master', 'la rama por omisión');
+    assert.match((await calls())[1] ?? '', / ls-remote --symref -- https:\/\/gitlab\.viamatica\.com\/\S+gateway\.git HEAD$/);
+
+    // Without an environment that allows more, git reaches a remote only by https: the local repository (file) is refused.
+    delete process.env['GIT_ALLOW_PROTOCOL'];
+    await assert.rejects(remoteHead(GATEWAY, 'master'), /transport 'file' not allowed/);
+  } finally {
+    process.env['GIT_ALLOW_PROTOCOL'] = 'https:file';
+    requirePanelCredentials(false);
     setCredentials([]);
     delete process.env['KB_GIT'];
     delete process.env['GIT_ESPIA_LOG'];

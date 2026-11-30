@@ -5,6 +5,7 @@ import { AuditLog } from '../src/access/audit.ts';
 import { UserStore } from '../src/access/users.ts';
 import type { Actor, Role } from '../src/access/roles.ts';
 import type { KbConfig } from '../src/config.ts';
+import { GRAPH_CONFIG_FILE, GraphConfigFile } from '../src/graph/config.ts';
 import { KnowledgeService, type ServiceDeps } from '../src/service/knowledge-service.ts';
 import type { GitPort } from '../src/service/ports.ts';
 import { initVault } from '../src/service/vault-init.ts';
@@ -80,6 +81,19 @@ export async function createFixture() {
 }
 
 export type Fixture = Awaited<ReturnType<typeof createFixture>>;
+
+/**
+ * The values of the builder the installation fixes (SC-2026-015: no request changes them), written in
+ * `grafos/config.json` as the installer writes them; `undefined` takes one away.
+ */
+export async function installBuilder(fx: Fixture, values: { espejos?: string | undefined; graphify?: string | undefined }): Promise<void> {
+  const file = new GraphConfigFile(path.join(fx.config.configDir, 'grafos', GRAPH_CONFIG_FILE));
+  await file.update((current) => {
+    const builder = { ...current.constructor, ...values };
+    for (const key of ['espejos', 'graphify'] as const) if (builder[key] === undefined) delete builder[key];
+    return { next: { ...current, constructor: builder }, result: undefined };
+  });
+}
 
 /** A second service over the fixture's vault and audit log; `overrides` swaps adapters or the clock. */
 export async function openService(fx: Fixture, overrides: Partial<ServiceDeps> = {}): Promise<KnowledgeService> {

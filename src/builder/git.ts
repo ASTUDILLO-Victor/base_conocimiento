@@ -1,19 +1,41 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type GitCredential, scopeFor } from '../graph/credentials.ts';
+import { repoUrlProblem } from '../knowledge/repo-url.ts';
 import { type RunOptions, rememberSecrets, run } from './run.ts';
 
 /**
  * The mirrors of the repositories the builder graphs: one folder per repository with the tree of the commit it
  * builds and nothing of the history (a shallow fetch), the graph and its ignore file kept out of git's way. git
  * never asks anything. The GitLab credential of each repository is the one of its scope among those the panel
- * loaded (SC-2026-011), which the server sends to the builder it runs; without any, KB_GITLAB_TOKEN (and
- * KB_GITLAB_USUARIO) or the credential manager of the account that runs the builder. Each git that talks with
- * GitLab gets only the credential of its repository, in its own environment.
+ * loaded (SC-2026-011), which the server sends to the builder it runs; the builder the server runs needs one for
+ * every repository (SC-2026-015), and one run apart, without any, uses KB_GITLAB_TOKEN (and KB_GITLAB_USUARIO) or the
+ * credential manager of its account. Each git that talks with GitLab gets only the credential of its repository, in
+ * its own environment. A repository's address is checked before any git runs, goes after `--`, and git reaches it
+ * only by https.
  */
 
 /** The credentials of the panel, as the server sent them; empty until it does. */
 let panelCredentials: GitCredential[] = [];
+/** Whether every repository needs a credential of the panel: the builder the server runs (SC-2026-015). */
+let panelOnly = false;
+
+/** From now on a repository no credential of the panel covers fails, even with KB_GITLAB_TOKEN in the environment. */
+export function requirePanelCredentials(on = true): void {
+  panelOnly = on;
+}
+
+/** An address that is not `https://<server>/<path>`: refused before any git runs (SC-2026-015). */
+export class InvalidRepoUrlError extends Error {
+  override readonly name = 'InvalidRepoUrlError';
+}
+
+/** `url` when it has the one form of a repository's address; else an InvalidRepoUrlError that never shows a password. */
+function checked(url: string): string {
+  const problem = repoUrlProblem(url);
+  if (problem) throw new InvalidRepoUrlError(`La dirección del repositorio «${url.replace(/^([a-z+]+:\/\/)[^@/]+@/i, '$1')}» ${problem}`);
+  return url;
+}
 
 /** The credentials the server sent: from now on each repository uses the one of its scope, and none else. */
 export function setCredentials(list: readonly GitCredential[]): void {
@@ -32,7 +54,7 @@ export class MissingCredentialError extends Error {
 }
 
 function credentialEnv(url: string | undefined): NodeJS.ProcessEnv {
-  if (url === undefined || !panelCredentials.length) return {};
+  if (url === undefined || (!panelOnly && !panelCredentials.length)) return {};
   const credential = scopeFor(url, panelCredentials);
   if (!credential) throw new MissingCredentialError(`Sin credencial de GitLab para ${url}: cárguela en Sistema → Grafos del panel`);
   return { KB_GITLAB_TOKEN: credential.token, KB_GITLAB_USUARIO: credential.usuario };
@@ -61,10 +83,21 @@ function credentialArgs(env: NodeJS.ProcessEnv): string[] {
   ];
 }
 
-/** Runs git; with `url`, the one it talks to in GitLab, git gets the credential of that repository. */
+/**
+ * Runs git; with `url`, the one it talks to in GitLab, git gets the credential of that repository. git reaches a
+ * remote only by https (SC-2026-015), unless the environment it inherits names other transports itself: whoever starts
+ * the server chose them, as the tests do for their local repositories.
+ */
 export async function git(args: string[], options: RunOptions & { url?: string }): Promise<string> {
   const { url, ...rest } = options;
-  const env = { ...process.env, ...rest.env, ...credentialEnv(url), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
+  const inherited = { ...process.env, ...rest.env };
+  const env = {
+    ...inherited,
+    ...credentialEnv(url),
+    GIT_ALLOW_PROTOCOL: inherited['GIT_ALLOW_PROTOCOL']?.trim() || 'https',
+    GIT_TERMINAL_PROMPT: '0',
+    GCM_INTERACTIVE: 'never',
+  };
   return run(gitProgram(env), [...credentialArgs(env), ...args], { ...rest, env });
 }
 
@@ -89,7 +122,7 @@ export function refusedByGitlab(message: string): boolean {
 
 /** The branches of a repository in GitLab, sorted, and its default one (SC-2026-014: the wizard offers them). */
 export async function remoteBranches(url: string): Promise<{ ramas: string[]; por_omision: string | null }> {
-  const out = await git(['ls-remote', '--symref', url, 'HEAD', 'refs/heads/*'], { timeoutMs: REMOTE_MS, url });
+  const out = await git(['ls-remote', '--symref', '--', checked(url), 'HEAD', 'refs/heads/*'], { timeoutMs: REMOTE_MS, url });
   const ramas = [...out.matchAll(/^[0-9a-f]{40}\s+refs\/heads\/(\S+)$/gm)].map((match) => match[1]!).sort((a, b) => a.localeCompare(b));
   return { ramas, por_omision: /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(out)?.[1] ?? null };
 }
@@ -100,6 +133,7 @@ export async function remoteBranches(url: string): Promise<{ ramas: string[]; po
  * (a partial clone: the contents come only when asked, like the repository's own `.graphifyignore`). Returns its commit.
  */
 export async function fetchTree(dir: string, url: string, branch: string): Promise<string> {
+  checked(url);
   const local = { timeoutMs: LOCAL_MS };
   if (!(await exists(path.join(dir, 'HEAD')))) {
     await mkdir(path.dirname(dir), { recursive: true });
@@ -113,7 +147,7 @@ export async function fetchTree(dir: string, url: string, branch: string): Promi
       await git(['-C', dir, 'config', key, value], local);
     }
   }
-  await git(['-C', dir, 'config', 'remote.origin.url', url], local);
+  await git(['-C', dir, 'config', '--', 'remote.origin.url', url], local);
   const ref = `refs/asistente/${branch}`;
   await git(['-C', dir, 'fetch', '--quiet', '--no-tags', '--depth', '1', '--filter=blob:none', 'origin', `+refs/heads/${branch}:${ref}`], {
     timeoutMs: FETCH_MS,
@@ -130,7 +164,7 @@ export async function treeFiles(dir: string, branch: string): Promise<string[]> 
 
 /** A file of that commit; its contents may come from GitLab now (a partial clone), with the repository's credential. */
 export async function fileAt(dir: string, url: string, branch: string, file: string): Promise<string> {
-  return git(['-C', dir, 'show', `refs/asistente/${branch}:${file}`], { timeoutMs: REMOTE_MS, url });
+  return git(['-C', dir, 'show', `refs/asistente/${branch}:${file}`], { timeoutMs: REMOTE_MS, url: checked(url) });
 }
 
 /**
@@ -153,14 +187,15 @@ export async function ignoredBy(folder: string, lines: readonly string[], files:
 
 /** The commit at the head of `branch` in GitLab; with no branch, the repository's default one and its head. */
 export async function remoteHead(url: string, branch: string | null): Promise<{ rama: string; commit: string }> {
+  checked(url);
   if (branch === null) {
-    const out = await git(['ls-remote', '--symref', url, 'HEAD'], { timeoutMs: REMOTE_MS, url });
+    const out = await git(['ls-remote', '--symref', '--', url, 'HEAD'], { timeoutMs: REMOTE_MS, url });
     const named = /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(out)?.[1];
     const commit = /^([0-9a-f]{40})\s+HEAD$/m.exec(out)?.[1];
     if (!named || !commit) throw new MissingBranchError('El repositorio no dice cuál es su rama por omisión: configure la rama');
     return { rama: named, commit };
   }
-  const out = await git(['ls-remote', url, `refs/heads/${branch}`], { timeoutMs: REMOTE_MS, url });
+  const out = await git(['ls-remote', '--', url, `refs/heads/${branch}`], { timeoutMs: REMOTE_MS, url });
   const commit = /^([0-9a-f]{40})\s+refs\/heads\//m.exec(out)?.[1];
   if (!commit) throw new MissingBranchError(`La rama ${branch} no existe en el repositorio`);
   return { rama: branch, commit };
@@ -172,6 +207,7 @@ export async function remoteHead(url: string, branch: string | null): Promise<{ 
  * file). Returns the commit it left, which is the one built even if the branch moved since it was asked.
  */
 export async function checkout(dir: string, url: string, branch: string): Promise<string> {
+  checked(url);
   await mkdir(dir, { recursive: true });
   if (!(await exists(path.join(dir, '.git')))) await git(['init', '--quiet', dir], { timeoutMs: LOCAL_MS });
   const exclude = path.join(dir, '.git', 'info', 'exclude');
@@ -181,7 +217,7 @@ export async function checkout(dir: string, url: string, branch: string): Promis
     await mkdir(path.dirname(exclude), { recursive: true });
     await writeFile(exclude, `${excluded.replace(/\s*$/, excluded ? '\n' : '')}${missing.join('\n')}\n`, 'utf8');
   }
-  await git(['-C', dir, 'config', 'remote.origin.url', url], { timeoutMs: LOCAL_MS });
+  await git(['-C', dir, 'config', '--', 'remote.origin.url', url], { timeoutMs: LOCAL_MS });
   const tracking = `refs/remotes/origin/${branch}`;
   await git(['-C', dir, 'fetch', '--quiet', '--no-tags', '--depth', '1', 'origin', `+refs/heads/${branch}:${tracking}`], { timeoutMs: FETCH_MS, url });
   await git(['-C', dir, 'checkout', '--quiet', '--force', '--detach', tracking], { timeoutMs: LOCAL_MS });

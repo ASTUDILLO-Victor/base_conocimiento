@@ -49,7 +49,7 @@ import {
   type VaultWrite,
 } from './context.ts';
 import { KbError } from './errors.ts';
-import { assertRepositoryOf, isProjectCode, normalizeRepoUrl, projectsNamed, shownRepoUrl } from './repositories.ts';
+import { assertRepositoriesFree, assertRepositoryOf, checkRepoUrl, isProjectCode, normalizeRepoUrl, projectsNamed, shownRepoUrl } from './repositories.ts';
 import { listingSummary, moduleSummary, paginate, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
@@ -707,6 +707,17 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
           if (typeof valor !== 'string') throw new KbError('INVALID_ARGUMENT', 'El campo "repositorio" es la URL del remoto git, en texto');
           assertRepositoryOf(ctx, actor, projectCardOf(ctx, actor, frontmatter), valor);
           frontmatter['repositorio'] = shownRepoUrl(valor);
+          break;
+        }
+        // The repositories of a project's card, as when creating it (SC-2026-015): the one form of an address, and none
+        // that the card of another project lists.
+        if (campo === 'repositorios' && valor !== null) {
+          if (!Array.isArray(valor) || valor.some((value) => typeof value !== 'string')) {
+            throw new KbError('INVALID_ARGUMENT', 'El campo "repositorios" es una lista de direcciones https de repositorios');
+          }
+          const repositorios = (valor as string[]).map(checkRepoUrl);
+          assertRepositoriesFree(ctx, actor, repositorios, String(frontmatter['id']));
+          frontmatter['repositorios'] = repositorios;
           break;
         }
         // A list of links gets the checks of add_relation (existence, access, canonical form); this is how a relation is removed.

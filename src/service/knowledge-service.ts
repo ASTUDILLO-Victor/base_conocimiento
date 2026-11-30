@@ -301,11 +301,9 @@ export class KnowledgeService {
     return graphSettings.configureProjectGraphs(this.ctx, actor, project, input);
   }
 
-  /** A change of mirrors' folder or of graphify starts the builder the server runs again, with them. */
-  async configureGraphBuilder(actor: Actor, input: graphSettings.BuilderInput) {
-    const builder = await graphSettings.configureGraphBuilder(this.ctx, actor, input);
-    await builderProcess.applyBuilderSettings(this.ctx, this.builder);
-    return builder;
+  /** How the builder works (SC-2026-013); its mirrors' folder and its graphify are the installation's (SC-2026-015). */
+  configureGraphBuilder(actor: Actor, input: graphSettings.BuilderInput) {
+    return graphSettings.configureGraphBuilder(this.ctx, actor, input);
   }
 
   /** The builder the server runs (SC-2026-010): how it is doing, for a reviewer or more; turning it on and off, for the administrator. */

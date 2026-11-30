@@ -16,7 +16,8 @@ if (process.env.GRAPHIFY_FALSO_LOG) appendFileSync(process.env.GRAPHIFY_FALSO_LO
 // For the tests of the builder the server runs (SC-2026-010): what reached its environment, its process number,
 // and a long build that a stop has to cut short.
 if (process.env.GRAPHIFY_FALSO_ENTORNO) {
-  const seen = Object.fromEntries(['KB_DB_PASSWORD', 'KB_TOKEN', 'KB_RESPALDO_CLAVE'].map((name) => [name, name in process.env]));
+  const names = ['KB_DB_PASSWORD', 'KB_TOKEN', 'KB_RESPALDO_CLAVE', 'KB_GITLAB_TOKEN', 'KB_GITLAB_USUARIO'];
+  const seen = Object.fromEntries(names.map((name) => [name, name in process.env]));
   writeFileSync(process.env.GRAPHIFY_FALSO_ENTORNO, JSON.stringify(seen));
 }
 if (process.env.GRAPHIFY_FALSO_PID) writeFileSync(process.env.GRAPHIFY_FALSO_PID, String(process.pid));

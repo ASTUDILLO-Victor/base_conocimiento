@@ -568,9 +568,14 @@ cuenta del servidor (que necesita git y graphify) y sin token: el hijo pide el p
 proceso, y el servidor sube a nombre de `constructor-grafos` solo los grafos de la carpeta de espejos. Queda encendido
 en `grafos/config.json` y arranca solo cada vez que se levanta el servidor; si termina por su cuenta, el servidor lo
 vuelve a arrancar a los 1, 2, 4… minutos (hasta 30). «Detener» corta lo que construye (git y graphify con sus procesos)
-en 5 segundos o menos y «Reiniciar» lo levanta otra vez. La carpeta de espejos y el graphify se eligen en el mismo
-lugar; el registro queda en `<configuración>\grafos\constructor.log` (rotado a 10 MB) y sus últimas 200 líneas, en la
-página. Mientras está encendido, un constructor aparte recibe 409 `BUILDER_MANAGED` al pedir su plan. El modo aparte
+en 5 segundos o menos y «Reiniciar» lo levanta otra vez. La carpeta de espejos y el graphify los fija la instalación en
+`grafos/config.json` (`constructor.espejos` y `constructor.graphify`; sin ellos, `C:\kb-grafos\espejos` y el
+`graphify` del PATH) y la página solo los muestra (SC-2026-015): ningún pedido los cambia (400). Al arrancar se
+comprueban: graphify es `graphify`, el que nombra `KB_GRAPHIFY` en el entorno del servidor o un `.exe` de esta máquina
+que existe, nunca un script; la carpeta de espejos es una ruta de esta máquina fuera del vault y de la configuración.
+Si no cumplen, el constructor queda en «fallo» con el motivo y no ejecuta nada; se corrige el archivo y se aprieta
+«Encender». El registro queda en `<configuración>\grafos\constructor.log` (rotado a 10 MB) y sus últimas 200 líneas, en
+la página. Mientras está encendido, un constructor aparte recibe 409 `BUILDER_MANAGED` al pedir su plan. El modo aparte
 (la tarea de abajo, con su cuenta de Windows y su token) queda para correrlo en otra máquina.
 
 **Credenciales de GitLab desde el panel** (SC-2026-011): en la misma página, la sección «Credenciales de GitLab»
@@ -583,9 +588,19 @@ respaldo (tras restaurar se cargan otra vez) y cada carga, reemplazo o baja qued
 token. El servidor se las pasa al constructor que corre por su canal, al arrancarlo y cada vez que cambian, y cada `git`
 que va a GitLab recibe solo la de su repositorio. La página dice qué repositorios cubre cada una, si GitLab la aceptó en
 el último ciclo, cuándo vence (Inicio avisa 14 días antes y cuando una es rechazada) y qué repositorios quedan sin
-credencial, con el alcance que los cubriría. Sin ninguna cargada, el constructor entra con la cuenta de Windows del
-servidor (su git y su administrador de credenciales); con una o más, un repositorio sin credencial no se trae. `KB_GIT`
-nombra otro git (uno portátil, por ejemplo).
+credencial, con el alcance que los cubriría. El constructor encendido desde el panel usa solo estas credenciales
+(SC-2026-015): un repositorio que ninguna cubre falla con «Sin credencial de GitLab…» antes de llamar a git, aunque el
+entorno del servidor tenga `KB_GITLAB_TOKEN`, que el hijo además no recibe. El modo aparte, sin credenciales del panel,
+entra con `KB_GITLAB_TOKEN` o con la cuenta de Windows que lo corre. `KB_GIT` nombra otro git (uno portátil, por
+ejemplo).
+
+**Una sola forma para la dirección de un repositorio** (SC-2026-015): `https://<servidor>/<ruta>`, sin usuario,
+contraseña, consulta ni fragmento. La misma función la comprueba en el alta y la edición de la ficha del proyecto
+(también por MCP; un repositorio que ya es de otro proyecto responde 409 `POSSIBLE_DUPLICATE`), en la configuración de
+grafos, en el asistente y en el constructor, que la rechaza antes de llamar a git. Un repositorio de la ficha se puede
+nombrar en cualquier forma que git lo escriba (ssh, sin `.git`): se guarda con la dirección de la ficha. El constructor
+pasa la dirección a git después de `--` y llega a GitLab solo por https (`GIT_ALLOW_PROTOCOL=https`; si el entorno del
+servidor ya define esa variable, como el de las pruebas con sus repositorios locales, vale la suya).
 
 **El asistente paso a paso** (SC-2026-014): en Proyecto → Grafos, «Configurar paso a paso» (destacado mientras el
 proyecto no tiene grafos) guía al administrador en seis pasos, sin escribir ramas ni rutas a mano:
