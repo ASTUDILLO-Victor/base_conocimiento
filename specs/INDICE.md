@@ -1,7 +1,7 @@
 # Índice de specs — kb-mcp
 
 > Actualizado: 2026-11-30 (SC-2026-001 a 004, 006, 010 y 011 verificadas; 005 y 007 abandonadas; 008, 009 y 012 a
-> 014 en implementación; Etapa 7: 037 y 038 firmadas y en implementación). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
+> 014 en implementación; Etapa 7: 038 verificada y 037 en implementación). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
 > adaptado a kb-mcp (ver «Formato» abajo). Un agente redacta; una persona revisa, corrige y firma pasando la
 > spec de `borrador` a `lista`. Tras `cerrada` no se edita: git es el historial.
 
@@ -62,8 +62,8 @@ figuran las firmadas; las demás siguen en `borrador`, con su índice y el orden
 
 | ID | Paso | Estado | Horas | Depende de | Qué |
 |---|---|---|---|---|---|
-| [SC-2026-037](SC-2026-037-continuidad-y-relevo.md) | E23 | en-implementacion (criterios 1 y 2 cumplidos y el 6 hecho; el 7 pide la batería completa; 3, 4 y 5 son manuales, en el servidor real) | 8 | — | Copia del código dentro del respaldo, producción separada del desarrollo, `kb version`, relevo escrito y orden de las specs abiertas |
-| [SC-2026-038](SC-2026-038-defectos-encontrados-en-la-revision.md) | E24 | en-implementacion (criterios 1, 3 y 4 cumplidos; el 2 y el 5 piden la batería completa) | 6 | — | Guardar la configuración de grafos falla a veces en Windows (`EPERM` al renombrar) y cuatro detalles del panel |
+| [SC-2026-037](SC-2026-037-continuidad-y-relevo.md) | E23 | en-implementacion (criterios 1, 2 y 7 cumplidos y el 6 hecho; faltan el 3, el 4 y el 5, manuales: servidor real desde su clon, ensayo del segundo administrador, tokens y pedido a TI) | 8 | — | Copia del código dentro del respaldo, producción separada del desarrollo, `kb version`, relevo escrito y orden de las specs abiertas |
+| [SC-2026-038](SC-2026-038-defectos-encontrados-en-la-revision.md) | E24 | verificada | 6 | — | Guardar la configuración de grafos falla a veces en Windows (`EPERM` al renombrar) y cuatro detalles del panel |
 
 ## Formato (adaptado de la plantilla `spec-cambio.md`)
 

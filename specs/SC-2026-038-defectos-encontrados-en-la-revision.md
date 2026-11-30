@@ -2,7 +2,7 @@
 id: SC-2026-038-defectos-encontrados-en-la-revision
 tipo: cambio
 clase: bug
-estado: en-implementacion
+estado: verificada
 nivel: bajo
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -101,3 +101,10 @@ otra spec.
 - Revisión crítica del 2026-11-27: batería completa corrida en `kb-mcp` (`8fb971f`) mientras el servidor real y el
   constructor seguían en marcha; la prueba se repitió sola para descartar la carga.
 - Frente del panel de Gestión, hallazgos menores 15, 16 y 18.
+- **Verificada el 2026-11-30** sobre `c9d80ec` (rama `etapa-7`), con el servidor real y su constructor en marcha:
+  criterio 1, `test/json-file.test.ts` 6 de 6 (con el código anterior fallan 3: `EPERM` al renombrar y `EBUSY` al
+  leer); criterio 2, `test/graph-config.test.ts` 20 de 20 seguidas con `--test-concurrency=4` mientras corría la
+  batería completa; criterios 3 y 4, dentro de la batería; criterio 5, tipos y lint en 0 y 580 de 580 pruebas en la
+  primera corrida de ese commit, sin repetir ninguna suelta (38 minutos). La batería se corrió con
+  `node --test --test-concurrency=2 "test/*.test.ts"` en lugar del `npm test` sin límite, porque la máquina tenía
+  4 GB libres.
