@@ -63,7 +63,7 @@ figuran las firmadas; las demás siguen en `borrador`, con su índice y el orden
 | ID | Paso | Estado | Horas | Depende de | Qué |
 |---|---|---|---|---|---|
 | [SC-2026-037](SC-2026-037-continuidad-y-relevo.md) | E23 | lista | 8 | — | Copia del código dentro del respaldo, producción separada del desarrollo, `kb version`, relevo escrito y orden de las specs abiertas |
-| [SC-2026-038](SC-2026-038-defectos-encontrados-en-la-revision.md) | E24 | lista | 6 | — | Guardar la configuración de grafos falla a veces en Windows (`EPERM` al renombrar) y cuatro detalles del panel |
+| [SC-2026-038](SC-2026-038-defectos-encontrados-en-la-revision.md) | E24 | en-implementacion (criterios 1, 3 y 4 cumplidos; el 2 y el 5 piden la batería completa) | 6 | — | Guardar la configuración de grafos falla a veces en Windows (`EPERM` al renombrar) y cuatro detalles del panel |
 
 ## Formato (adaptado de la plantilla `spec-cambio.md`)
 

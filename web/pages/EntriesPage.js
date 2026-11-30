@@ -3,13 +3,10 @@ import { Button } from '../components/atoms/Button.js';
 import { Input } from '../components/atoms/Input.js';
 import { Link } from '../components/atoms/Link.js';
 import { Select } from '../components/atoms/Select.js';
-import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
-import { Pagination } from '../components/molecules/Pagination.js';
-import { EntryTable } from '../components/organisms/EntryTable.js';
+import { EntryResults } from '../components/organisms/EntryResults.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
-import { plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { projectOptions, typeOptions } from '../core/options.js';
 import { projectFamilies } from '../core/projects.js';
@@ -80,7 +77,7 @@ export function openingView(remembered, q) {
 /**
  * Every entry the vault serves: a search by text, or the list with filters, in pages. The selects apply
  * as soon as they change; the text, with «Buscar» or Enter. The filters stay while the tab is open. The
- * search of the top bar arrives as `?q=`.
+ * search of the top bar arrives as `?q=`. While a filter loads, the rows of the previous one show as busy.
  * @param {{ params?: Record<string, string> }} props
  */
 export function EntriesPage({ params = {} }) {
@@ -115,7 +112,6 @@ export function EntriesPage({ params = {} }) {
   };
 
   const families = projectFamilies(projects.data ?? []);
-  const rows = list.data ? (list.data.results ?? list.data.entries ?? []) : [];
   const searching = filters.q !== '';
   const create = html`<${Link} to=${withQuery('/entradas/nueva', { proyecto: filters.proyecto })} variant="secondary">Nueva entrada<//>`;
   return html`<${PageTemplate} title="Entradas" actions=${create}>
@@ -181,24 +177,13 @@ export function EntriesPage({ params = {} }) {
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     ${config.error ? html`<${ErrorBanner} ...${config.error} onRetry=${config.reload} />` : null}
     ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}
-    ${
-      list.data
-        ? html`<p class="kb-muted" aria-live="polite">${plural(list.data.total, searching ? 'resultado' : 'entrada', searching ? 'resultados' : 'entradas')}</p>
-            <${EntryTable} entries=${rows} />
-            ${
-              list.data.total > PAGE_SIZE
-                ? html`<${Pagination}
-                    offset=${view.offset}
-                    limit=${PAGE_SIZE}
-                    total=${list.data.total}
-                    busy=${list.loading}
-                    onChange=${(/** @type {number} */ offset) => setView({ filters, offset })}
-                  />`
-                : null
-            }`
-        : list.loading
-          ? html`<${Spinner} label="Cargando las entradas" />`
-          : null
-    }
+    <${EntryResults}
+      data=${list.data}
+      loading=${list.loading}
+      searching=${searching}
+      offset=${view.offset}
+      limit=${PAGE_SIZE}
+      onPage=${(/** @type {number} */ offset) => setView({ filters, offset })}
+    />
   <//>`;
 }

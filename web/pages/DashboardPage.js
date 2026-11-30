@@ -6,8 +6,8 @@ import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { KeyValueList } from '../components/molecules/KeyValueList.js';
 import { UserStatus } from '../components/molecules/UserStatus.js';
+import { DashboardGraphs } from '../components/organisms/DashboardGraphs.js';
 import { ExpiringTokens } from '../components/organisms/ExpiringTokens.js';
-import { GraphTiles } from '../components/organisms/GraphTiles.js';
 import { HealthSummary } from '../components/organisms/HealthSummary.js';
 import { ServerNotices } from '../components/organisms/ServerNotices.js';
 import { UncommittedFiles } from '../components/organisms/UncommittedFiles.js';
@@ -105,7 +105,7 @@ export function DashboardPage() {
     ${status.error ? html`<${ErrorBanner} ...${status.error} onRetry=${status.reload} />` : null}
     ${report ? html`<${ServerNotices} problems=${report.problemas} warnings=${report.avisos} />` : null}
     ${report ? html`<${VaultOverview} report=${report} />` : status.loading ? html`<${Spinner} label="Cargando el estado del vault" />` : null}
-    ${graphs.data ? html`<${GraphTiles} overview=${graphs.data} builder=${builder.data} now=${Date.now()} />` : null}
+    <${DashboardGraphs} graphs=${graphs} builder=${builder} now=${Date.now()} />
     ${
       tokens.length || files.length
         ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-pendiente">

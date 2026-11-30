@@ -188,8 +188,8 @@ Son del servicio, salvo la última (Usuarios); el panel adelanta algunas para av
   marcar `verificado`, el servidor escribe `verificado_por` y `fecha_verificacion`.
 - **Origen**: lo que crea el panel queda con `origen: humano`, también una propuesta; lo que crea un
   agente por MCP, con `origen: ia`.
-- **Entrada nueva**: el estado lo declara la persona (ADR-017); el formulario lo ofrece con la
-  omisión del servidor elegida (`resuelto` en un cambio, `aceptada` en una decisión). Un fix, una
+- **Entrada nueva**: el estado lo declara la persona (ADR-017); el formulario no trae ninguno
+  elegido y no deja crear la entrada sin elegirlo. Un fix, una
   funcionalidad o una opción nueva afectan al menos un módulo u opción; una opción pide su módulo, y
   una opción nueva, la opción que agrega (de ella toma el módulo). Si el servidor encuentra entradas
   con un título muy parecido, las lista y se puede crear igual («Crearla aunque haya entradas

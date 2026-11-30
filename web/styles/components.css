@@ -1072,6 +1072,13 @@ a.kb-tile:hover {
   border-top: 1px solid var(--kb-border);
 }
 
+/* Rows of the previous filter while the new ones arrive: dimmed, so nobody takes them for the answer. */
+.kb-results[aria-busy="true"] .kb-table-wrap,
+.kb-results[aria-busy="true"] .kb-empty {
+  cursor: progress;
+  opacity: 0.6;
+}
+
 .kb-listing__footer {
   border-top: 1px solid var(--kb-border);
   color: var(--kb-muted);

@@ -2589,6 +2589,162 @@ test('lo que envía el panel para configurar los grafos y los contratos de un pr
   await callApi('PUT', '/graphs/config/proyectos/ERP', { repos: {} });
 });
 
+test('los defectos del panel de SC-2026-038: «Reintentar» en Contratos vuelve a pedir la vista previa, Inicio dice que no pudo leer los grafos y Entradas marca como ocupadas las filas del filtro anterior', async () => {
+  // Contratos: the preview is asked by a piece of its own, and «Reintentar» sends the last request again.
+  type PreviewState = { preview: unknown; failure: unknown; asking: boolean };
+  const { createPreviewer, PREVIEW_PATH } = await webModule<{
+    PREVIEW_PATH: string;
+    createPreviewer(
+      post: (path: string, body: unknown) => Promise<unknown>,
+      onChange: (state: PreviewState) => void,
+    ): { ask(request: unknown, delay: number): void; retry(): void; stop(): void };
+  }>('core/graphs.js');
+  const sent: Array<{ path: string; body: unknown; resolve(value: unknown): void; reject(error: unknown): void }> = [];
+  const post = (path: string, body: unknown) => new Promise<unknown>((resolve, reject) => sent.push({ path, body, resolve, reject }));
+  const states: PreviewState[] = [];
+  const previewer = createPreviewer(post, (state) => states.push(state));
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const last = () => states.at(-1)!;
+
+  const request = { project: 'MV3', reglas: { gateway: { ruta: '/v1/<servicio>/*' } } };
+  previewer.ask(request, 0);
+  await wait(15);
+  assert.equal(PREVIEW_PATH, '/graphs/contracts/preview');
+  assert.deepEqual(
+    sent.map((one) => [one.path, one.body]),
+    [[PREVIEW_PATH, request]],
+  );
+  assert.equal(last().asking, true);
+  const failure = new Error('el constructor no responde');
+  sent[0]!.reject(failure);
+  await wait(15);
+  assert.deepEqual(last(), { preview: undefined, failure, asking: false }, 'sin vista previa: solo queda el error');
+
+  previewer.retry();
+  assert.deepEqual(
+    sent.map((one) => [one.path, one.body]),
+    [
+      [PREVIEW_PATH, request],
+      [PREVIEW_PATH, request],
+    ],
+    '«Reintentar» manda de nuevo el mismo pedido; antes volvía a leer la configuración y la vista previa no llegaba nunca',
+  );
+  assert.equal(last().asking, true, 'mientras reintenta, la pestaña muestra que espera');
+  sent[1]!.resolve({ fuentes_cambian: [] });
+  await wait(15);
+  assert.deepEqual(last(), { preview: { fuentes_cambian: [] }, failure: null, asking: false });
+
+  // Two changes in a row: only the last one leaves, and a late answer to an earlier request is dropped.
+  previewer.ask({ project: 'MV3', reglas: { servicios: { a: 'uno' } } }, 40);
+  previewer.ask({ project: 'MV3', reglas: { servicios: { a: 'dos' } } }, 0);
+  await wait(15);
+  assert.equal(sent.length, 3, 'el primero no llegó a salir');
+  assert.deepEqual(sent[2]!.body, { project: 'MV3', reglas: { servicios: { a: 'dos' } } });
+  previewer.ask({ project: 'MV3' }, 0);
+  await wait(15);
+  sent[3]!.resolve({ fuentes_cambian: ['de-ahora'] });
+  sent[2]!.resolve({ fuentes_cambian: ['de-antes'] });
+  await wait(15);
+  assert.deepEqual(last().preview, { fuentes_cambian: ['de-ahora'] }, 'cuenta la respuesta del último pedido');
+
+  // Leaving the tab drops what had not left; a preview that fails later keeps the last good one on screen.
+  previewer.ask({ project: 'MV3' }, 30);
+  previewer.stop();
+  await wait(60);
+  assert.equal(sent.length, 4, 'lo que estaba por salir no sale');
+  previewer.retry();
+  sent[4]!.reject(failure);
+  await wait(15);
+  assert.deepEqual([last().preview, last().failure, last().asking], [{ fuentes_cambian: ['de-ahora'] }, failure, false]);
+
+  const contractsPage = await source('pages/ProjectContractsTab.js');
+  assert.equal(contractsPage.match(/onRetry=\$\{previewer\.retry\}/g)?.length, 2, 'los dos avisos de la vista previa la vuelven a pedir');
+  assert.equal(contractsPage.match(/onRetry=\$\{config\.reload\}/g)?.length, 1, 'solo el aviso de la configuración la vuelve a leer');
+
+  // Inicio: an error of the graphs or of the builder's state is said, with «Reintentar» for what failed.
+  const { ErrorBanner } = await webModule<{ ErrorBanner: unknown }>('components/molecules/ErrorBanner.js');
+  const { GraphTiles } = await webModule<{ GraphTiles: unknown }>('components/organisms/GraphTiles.js');
+  const { DashboardGraphs } = await webModule<{ DashboardGraphs(props: Record<string, unknown>): unknown }>('components/organisms/DashboardGraphs.js');
+  const reloaded: string[] = [];
+  const answer = (name: string, fields: Record<string, unknown>) => ({
+    data: undefined,
+    error: null,
+    loading: false,
+    reload: () => reloaded.push(name),
+    ...fields,
+  });
+  const down = { title: 'No se pudo conectar con el servidor', detail: 'Compruebe que esté en marcha.' };
+  const overview = { resumen: { grafos: 2 }, grafos: [] };
+  const state = { cola: [] };
+  const shown = (graphs: Record<string, unknown>, builder: Record<string, unknown>) => {
+    const nodes = nodesOf(DashboardGraphs({ graphs: answer('grafos', graphs), builder: answer('constructor', builder), now: 0 }));
+    return { banners: nodes.filter((node) => node.type === ErrorBanner), tiles: nodes.filter((node) => node.type === GraphTiles) };
+  };
+
+  const noGraphs = shown({ error: down }, { data: state });
+  assert.deepEqual([noGraphs.banners.length, noGraphs.tiles.length], [1, 0], 'antes las fichas desaparecían sin aviso');
+  assert.equal(noGraphs.banners[0]!.props.title, down.title);
+  assert.equal(noGraphs.banners[0]!.props.detail, 'No se pudieron leer los grafos de código. Compruebe que esté en marcha.');
+  (noGraphs.banners[0]!.props.onRetry as () => void)();
+  assert.deepEqual(reloaded, ['grafos'], 'reintenta lo que falló, no lo que respondió');
+
+  const noBuilder = shown({ data: overview }, { error: { title: 'El servidor falló' } });
+  assert.deepEqual([noBuilder.banners.length, noBuilder.tiles.length], [1, 1], 'las fichas quedan con lo que sí llegó');
+  assert.equal(noBuilder.banners[0]!.props.detail, 'No se pudo leer el estado del constructor de grafos.');
+  assert.deepEqual([noBuilder.tiles[0]!.props.overview, noBuilder.tiles[0]!.props.builder], [overview, undefined]);
+
+  reloaded.length = 0;
+  const nothing = shown({ error: down }, { error: down });
+  assert.equal(nothing.banners.length, 1, 'un solo aviso cuando fallan los dos por lo mismo');
+  (nothing.banners[0]!.props.onRetry as () => void)();
+  assert.deepEqual(reloaded, ['grafos', 'constructor']);
+
+  const well = shown({ data: overview }, { data: state });
+  assert.deepEqual([well.banners.length, well.tiles.length], [0, 1]);
+  assert.deepEqual([well.tiles[0]!.props.overview, well.tiles[0]!.props.builder], [overview, state]);
+  assert.match(await source('pages/DashboardPage.js'), /<\$\{DashboardGraphs\} graphs=\$\{graphs\} builder=\$\{builder\}/);
+
+  // Entradas: while another filter loads, the rows on screen are the previous filter's and say so.
+  const { plural } = await webModule<{ plural(count: number, one: string, many: string): string }>('core/format.js');
+  const { Spinner } = await webModule<{ Spinner: unknown }>('components/atoms/Spinner.js');
+  const { Pagination } = await webModule<{ Pagination: unknown }>('components/molecules/Pagination.js');
+  const { EntryTable } = await webModule<{ EntryTable: unknown }>('components/organisms/EntryTable.js');
+  const { EntryResults, LOADING_ENTRIES } = await webModule<{
+    LOADING_ENTRIES: string;
+    EntryResults(props: Record<string, unknown>): VNode | null;
+  }>('components/organisms/EntryResults.js');
+  const entries = [{ id: 'FIX-ERP-0001', titulo: 'Cobro duplicado', tipo: 'fix', verificacion: 'pendiente' }];
+  const props = { data: { total: 120, entries }, loading: false, searching: false, offset: 0, limit: 50, onPage: () => undefined };
+  const count = (node: VNode) => nodesOf(node).find((one) => one.props['aria-live'] === 'polite')?.props.children;
+  const part = (node: VNode, type: unknown) => nodesOf(node).find((one) => one.type === type);
+
+  const quiet = EntryResults(props)!;
+  assert.deepEqual([quiet.props['aria-busy'], count(quiet)], [undefined, plural(120, 'entrada', 'entradas')]);
+  assert.equal(part(quiet, Pagination)?.props.busy, false);
+
+  const busy = EntryResults({ ...props, loading: true })!;
+  assert.match(String(busy.props.class), /(^| )kb-results( |$)/);
+  assert.deepEqual(
+    [busy.props['aria-busy'], count(busy)],
+    ['true', LOADING_ENTRIES],
+    'ocupada y lo anuncia: antes seguía mostrando el total del filtro anterior',
+  );
+  assert.match(LOADING_ENTRIES, /^Cargando/);
+  assert.deepEqual(part(busy, EntryTable)?.props.entries, entries, 'las filas anteriores siguen a la vista, atenuadas');
+  assert.equal(part(busy, Pagination)?.props.busy, true);
+  assert.match(
+    await source('styles/components.css'),
+    /\.kb-results\[aria-busy="true"\] \.kb-table-wrap,\s*\.kb-results\[aria-busy="true"\] \.kb-empty \{[^}]*opacity:/,
+  );
+
+  const found = EntryResults({ ...props, searching: true, data: { total: 1, results: entries } })!;
+  assert.equal(count(found), plural(1, 'resultado', 'resultados'));
+  assert.equal(part(found, Pagination), undefined, 'una sola página no lleva paginación');
+  assert.equal(EntryResults({ ...props, data: undefined, loading: true })?.type, Spinner, 'la primera carga, sin filas, muestra la espera');
+  assert.equal(EntryResults({ ...props, data: undefined }), null, 'tras un error no queda nada: el aviso lo pone la página');
+  assert.match(await source('pages/EntriesPage.js'), /<\$\{EntryResults\}\s+data=\$\{list\.data\}\s+loading=\$\{list\.loading\}/);
+});
+
 test('en Grafos el revisor solo lee: sin las acciones no hay columna de acciones, y con ellas, actualizar y reconstruir van solo en un repositorio activo y borrar solo donde hay grafo', async () => {
   type Column = { key: string; render(row: unknown): unknown };
   type Node = { type: unknown; props: Record<string, unknown> & { children?: unknown } };

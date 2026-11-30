@@ -22,6 +22,9 @@
  * @typedef {{ repositorio: string, configurado: boolean, activo: boolean, rama: string, rama_efectiva: string | null, perfil: GraphProfile, excluir: string }} RepoValues
  * @typedef {{ rama?: string, excluir?: string }} RepoErrors
  * @typedef {{ key: string, label: string, value: string, detail: string, to: string, tone: Tone }} GraphTile
+ * @typedef {import('./types.js').ContractsPreview} ContractsPreview
+ * @typedef {{ project: string, reglas?: ContractRules }} PreviewRequest
+ * @typedef {{ preview: ContractsPreview | undefined, failure: unknown, asking: boolean }} PreviewState The last preview that arrived, why the last request failed (`null` when it did not) and whether one is on its way.
  */
 
 /** How often a page with something queued or being built asks again. */
@@ -712,6 +715,64 @@ export const SOURCE_GROUPS = /** @type {const} */ ({
   gateway: 'las rutas del gateway',
   proxy: 'el proxy del front',
 });
+
+/** Where the panel asks for the preview of a project's contracts. */
+export const PREVIEW_PATH = '/graphs/contracts/preview';
+
+/**
+ * The preview of a project's contracts as the «Contratos» tab asks for it. `ask` sends a request after
+ * `delay` ms and drops one that had not left yet; only the answer to the last request counts; `retry`
+ * sends the last request again, at once; `stop` drops what is pending. «Reintentar» after a failed
+ * preview has to reach the server with the preview: reading the configuration again does not ask for it.
+ * @param {(path: string, body: PreviewRequest) => Promise<unknown>} post
+ * @param {(state: PreviewState) => void} onChange Called with every new state.
+ */
+export function createPreviewer(post, onChange) {
+  /** @type {PreviewState} */
+  let state = { preview: undefined, failure: null, asking: false };
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  /** @type {PreviewRequest | undefined} */
+  let last;
+  let turn = 0;
+  const set = (/** @type {Partial<PreviewState>} */ patch) => {
+    state = { ...state, ...patch };
+    onChange(state);
+  };
+  const send = (/** @type {PreviewRequest} */ request) => {
+    const mine = ++turn;
+    set({ asking: true });
+    post(PREVIEW_PATH, request).then(
+      (answer) => {
+        if (mine === turn) set({ preview: /** @type {ContractsPreview} */ (answer), failure: null, asking: false });
+      },
+      (failure) => {
+        if (mine === turn) set({ failure, asking: false });
+      },
+    );
+  };
+  const drop = () => {
+    clearTimeout(timer);
+    turn++;
+  };
+  return {
+    /** @param {PreviewRequest} request @param {number} delay */
+    ask(request, delay) {
+      drop();
+      last = request;
+      timer = setTimeout(() => send(request), delay);
+    },
+    retry() {
+      if (!last) return;
+      drop();
+      send(last);
+    },
+    stop() {
+      drop();
+      if (state.asking) set({ asking: false });
+    },
+  };
+}
 
 /** The note under the preview when a rule changes what the builder reads. @param {string[]} groups */
 export function sourcesNote(groups) {

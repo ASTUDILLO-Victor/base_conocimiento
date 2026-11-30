@@ -2,7 +2,7 @@
 id: SC-2026-038-defectos-encontrados-en-la-revision
 tipo: cambio
 clase: bug
-estado: lista
+estado: en-implementacion
 nivel: bajo
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -18,6 +18,10 @@ modulos:
   - kb-mcp/web/pages/DashboardPage.js
   - kb-mcp/web/pages/EntriesPage.js
   - kb-mcp/docs/04-panel-administracion.md
+  - kb-mcp/web/core/graphs.js              # (agregado al implementar) `createPreviewer`: quien pide la vista previa
+  - kb-mcp/web/components/organisms/DashboardGraphs.js, EntryResults.js   # (agregados al implementar) lo que se prueba sin navegador
+  - kb-mcp/web/styles/components.css       # (agregado al implementar) las filas atenuadas mientras carga
+  - kb-mcp/test/json-file.test.ts          # nuevo
 cumplimiento:
   datos_personales: false
   datos_pago: false
