@@ -370,13 +370,19 @@ node src/cli/kb.ts respaldo C:\Users\vastudillo\OneDrive\Respaldos-KB --config C
 Resultado esperado, en una línea:
 
 ```text
-Respaldo en C:\Users\vastudillo\OneDrive\Respaldos-KB\kb-respaldo-20261105-1300: 40 commits (664f91df), 23 entradas, auditoría 44 registros (cabeza 6822facf), 4,6 MB, cifrado
+Respaldo en C:\Users\vastudillo\OneDrive\Respaldos-KB\kb-respaldo-20261105-1300: 40 commits (664f91df), 23 entradas, auditoría 44 registros (cabeza 6822facf), código 184 commits (aac219c2), 4,6 MB, cifrado
 ```
 
 Queda una carpeta `kb-respaldo-AAAAMMDD-HHMM` con `vault.bundle.enc` (todos los commits del vault),
-`config\kb.config.json.enc`, `config\usuarios.json.enc`, `auditoria\*.jsonl.enc` y `manifiesto.json`,
+`codigo.bundle.enc` (todos los commits del código del servidor, de todas sus ramas: la carpeta desde la
+que corre el comando, o la de `--fuentes <carpeta>`), `config\kb.config.json.enc`,
+`config\usuarios.json.enc`, `auditoria\*.jsonl.enc` y `manifiesto.json`,
 que va en claro porque no tiene secretos: el commit, los conteos por tipo, el sha256 de cada archivo
-y la cabeza de la cadena de auditoría. La carpeta `tls\` no viaja: la clave privada se queda en el
+y la cabeza de la cadena de auditoría. También va en claro `descifrar.mjs`, que abre un archivo `.enc`
+con Node y nada más: es lo que permite recuperar el código cuando se perdió la máquina
+([`06-relevo.md`](06-relevo.md) §4). Si el código tiene archivos sin confirmar, el comando avisa: el
+bundle lleva solo commits. **El código viaja solo cifrado**: sin `KB_RESPALDO_CLAVE` el respaldo se hace
+sin él y lo dice (`PROBLEMA: el código del servidor no se respaldó`). La carpeta `tls\` no viaja: la clave privada se queda en el
 servidor y TI reemite el certificado. Las ediciones hechas en Obsidian sin confirmar no entran
 (aviso `editados a mano sin confirmar`): el bundle lleva solo commits. Con `--conservar 30` se borran
 los respaldos más viejos dejando 30; sin la opción no se borra nada.
@@ -432,8 +438,15 @@ con `-LogonType Password` o como servicio, porque nadie tiene la sesión abierta
    $env:KB_URL = 'https://kb-murano.viamatica.com:18787/mcp'
    node scripts/prueba-humo.ts ERP
    ```
-5. `Ctrl + C` en la ventana del servidor de la copia y borrar `C:\Temp\kb-simulacro`.
-6. Anotar la fecha y el resultado en el criterio 14 de
+5. La copia del código: repetir el paso 1 con otras carpetas y `--fuentes`, que clona `codigo.bundle`
+   con todas sus ramas. La tabla suma `código: commit` y `código: commits`, y el commit debe ser el que
+   muestra `node src/cli/kb.ts version` en el servidor.
+   ```powershell
+   node src/cli/kb.ts restaurar $respaldo.FullName --vault C:\Temp\kb-simulacro-2\vault --fuentes C:\Temp\kb-simulacro-2\kb-mcp
+   ```
+6. `Ctrl + C` en la ventana del servidor de la copia y borrar `C:\Temp\kb-simulacro` y
+   `C:\Temp\kb-simulacro-2`.
+7. Anotar la fecha y el resultado en el criterio 14 de
    [`02-diseno/trazabilidad-criterios.md`](02-diseno/trazabilidad-criterios.md).
 
 ### 8.5 Recuperar una entrada eliminada

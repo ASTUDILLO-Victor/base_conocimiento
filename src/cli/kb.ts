@@ -8,6 +8,7 @@ import { isRole, type Actor } from '../access/roles.ts';
 import { accountsOf, migrateUsers, oauthOf, openUserStore } from '../access/open-users.ts';
 import { UserStore, type NewUser } from '../access/users.ts';
 import { PASSPHRASE_VARIABLE, passphraseFromEnvironment } from '../backup/cifrado.ts';
+import { CODE_DIR, type CodeVersion, codeVersion } from '../backup/codigo.ts';
 import { createBackup } from '../backup/respaldo.ts';
 import { DEFAULT_MIRRORS, GraphBuilder } from '../builder/builder.ts';
 import { graphifyProgram } from '../builder/graphify.ts';
@@ -97,13 +98,20 @@ Uso:
   kb serve                                           servidor MCP por HTTP(S)
   kb stdio --usuario <usuario>                       servidor MCP por stdio (desarrollo)
   kb auditoria verificar                             verifica la cadena de auditoría
-  kb respaldo <carpeta> [--conservar <n>]            copia el vault (bundle git), la configuración y la
-                                                     auditoría a una carpeta con fecha; --conservar deja
-                                                     solo los <n> respaldos más nuevos
-  kb restaurar <respaldo> --vault <carpeta nueva> [--config <carpeta nueva>]
-                                                     reconstruye el vault (y la configuración) desde una
-                                                     carpeta kb-respaldo-… o un archivo .bundle, en carpetas
-                                                     vacías, y compara el resultado con el manifiesto
+  kb version                                         de qué commit corre este servidor y si su carpeta
+                                                     tiene cambios sin confirmar
+  kb respaldo <carpeta> [--conservar <n>] [--fuentes <carpeta>]
+                                                     copia el vault y el código del servidor (un bundle git
+                                                     de cada uno), la configuración y la auditoría a una
+                                                     carpeta con fecha; --conservar deja solo los <n>
+                                                     respaldos más nuevos; --fuentes toma el código de otra
+                                                     carpeta (la de desarrollo, con todas sus ramas); el
+                                                     código viaja solo cifrado, con KB_RESPALDO_CLAVE
+  kb restaurar <respaldo> --vault <carpeta nueva> [--config <carpeta nueva>] [--fuentes <carpeta nueva>]
+                                                     reconstruye el vault (y la configuración, y con
+                                                     --fuentes el código) desde una carpeta kb-respaldo-…
+                                                     o un archivo .bundle, en carpetas vacías, y compara
+                                                     el resultado con el manifiesto
 
 Identidad: proyecto, modulo, doc, bd importar, grafo, usuarios, clientes, reparar y validar se ejecutan como un administrador activo,
 tomado de --usuario <usuario>, de la variable KB_USER o de la cuenta del sistema operativo, en ese
@@ -123,10 +131,11 @@ function list(value: string | undefined): string[] {
  * `sync: false` for a one-shot command: the edits made in Obsidian are the server's to commit, once
  * they settle; a command only reports that they are there.
  */
-async function openService(config: KbConfig, users?: UserStore, options: { sync?: boolean } = {}): Promise<KnowledgeService> {
+async function openService(config: KbConfig, users?: UserStore, options: { sync?: boolean; code?: CodeVersion } = {}): Promise<KnowledgeService> {
   const audit = new AuditLog(config.configDir);
   await audit.load();
   const store = users ?? (await openUsers(config));
+  const { code, ...start } = options;
   const service = new KnowledgeService({
     config,
     repo: new VaultRepository(config.vaultDir),
@@ -136,8 +145,9 @@ async function openService(config: KbConfig, users?: UserStore, options: { sync?
     users: store,
     accounts: accountsOf(store),
     oauth: oauthOf(store),
+    ...(code ? { code } : {}),
   });
-  const { entries, problems, vaultProblem, temporariesRemoved } = await service.start(options);
+  const { entries, problems, vaultProblem, temporariesRemoved } = await service.start(start);
   console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);
   if (temporariesRemoved) console.error(`[kb] ${temporariesRemoved} archivo(s) temporal(es) de escrituras cortadas eliminados`);
   // The same facts /healthz and the panel show, for whoever started the process.
@@ -203,6 +213,7 @@ async function main(): Promise<number> {
       de: { type: 'string' },
       a: { type: 'string' },
       conservar: { type: 'string' },
+      fuentes: { type: 'string' },
       puerto: { type: 'string' },
       host: { type: 'string' },
       'usuario-bd': { type: 'string' },
@@ -277,14 +288,33 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  if (command === 'version') {
+    // Before the configuration is read: it tells what code this is, wherever its server keeps the vault.
+    const code = await codeVersion();
+    if (code.problema !== undefined) {
+      console.log(`kb-mcp ${code.kb_mcp} en ${code.carpeta}: sin commit que mostrar (${code.problema})`);
+      return 0;
+    }
+    const pending = code.sin_confirmar
+      ? `${code.sin_confirmar} archivo(s) sin confirmar: lo que corre no es exactamente ese commit`
+      : 'sin cambios sin confirmar';
+    console.log(
+      `kb-mcp ${code.kb_mcp}, commit ${code.commit} (${code.rama ? `rama ${code.rama}` : 'sin rama'}, ${code.commits} commits) en ${code.carpeta}; ${pending}`,
+    );
+    return 0;
+  }
+
   if (command === 'restaurar') {
     // Before the configuration is read: a restore builds a copy somewhere else and never touches the server's own.
     if (!subcommand || !values.vault)
-      throw new Error('Uso: kb restaurar <carpeta kb-respaldo-… o archivo .bundle> --vault <carpeta nueva> [--config <carpeta nueva>]');
+      throw new Error(
+        'Uso: kb restaurar <carpeta kb-respaldo-… o archivo .bundle> --vault <carpeta nueva> [--config <carpeta nueva>] [--fuentes <carpeta nueva>]',
+      );
     const result = await restoreBackup({
       source: subcommand,
       vaultDir: values.vault,
       ...(values.config ? { configDir: values.config } : {}),
+      ...(values.fuentes ? { codeDir: values.fuentes } : {}),
       passphrase: passphraseFromEnvironment(),
     });
     if (result.comparaciones.length) {
@@ -299,7 +329,7 @@ async function main(): Promise<number> {
       );
     }
     const entries = Object.values(result.entradas).reduce((total, count) => total + count, 0);
-    const where = `${result.commits} commits (${result.commit.slice(0, 8)}), ${entries} entradas en ${result.vaultDir}${result.configDir ? `; configuración en ${result.configDir}` : ''}`;
+    const where = `${result.commits} commits (${result.commit.slice(0, 8)}), ${entries} entradas en ${result.vaultDir}${result.configDir ? `; configuración en ${result.configDir}` : ''}${result.codeDir ? `; código en ${result.codeDir}` : ''}`;
     if (!result.ok) {
       const failed = result.comparaciones.filter((comparison) => !comparison.coincide).map((comparison) => comparison.campo);
       console.log(`Restauración con DIFERENCIAS en ${failed.join(', ')}: ${where}. Revise el respaldo antes de usar la copia.`);
@@ -669,7 +699,17 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     // A server started with its machine, or by a service manager, may come up before the network to the
     // accounts database: it waits for it a while instead of ending at once.
     const users = await retryWhileUnavailable(() => openUsers(config));
-    const service = await openService(config, users);
+    // What code this is, as its folder stands now: the panel and `kb version` say the same for as long as it runs.
+    const code = await codeVersion();
+    const service = await openService(config, users, { code });
+    console.error(
+      code.problema === undefined
+        ? `[kb] código: kb-mcp ${code.kb_mcp}, commit ${code.commit?.slice(0, 8)} (${code.rama ? `rama ${code.rama}` : 'sin rama'}) en ${code.carpeta}`
+        : `[kb] código: kb-mcp ${code.kb_mcp} en ${code.carpeta}, sin commit que mostrar (${code.problema})`,
+    );
+    if (code.sin_confirmar) {
+      console.error(`[kb] AVISO: la carpeta del código tiene ${code.sin_confirmar} archivo(s) sin confirmar: lo que corre no es exactamente ese commit`);
+    }
     await service.discardUnfinishedGraphUploads();
     const running = await startServer(service, users, config, {
       // The first failure and then one in ten: the scheduler already backs off, and the console must stay readable.
@@ -737,21 +777,27 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
   }
 
   if (command === 'respaldo') {
-    if (!subcommand) throw new Error('Uso: kb respaldo <carpeta> [--conservar <n>]');
+    if (!subcommand) throw new Error('Uso: kb respaldo <carpeta> [--conservar <n>] [--fuentes <carpeta del código>]');
     const keep = values.conservar === undefined ? undefined : Number(values.conservar);
     const passphrase = passphraseFromEnvironment();
     if (passphrase === undefined) console.error(`[kb] AVISO: respaldo sin cifrar; defina la variable ${PASSPHRASE_VARIABLE} para cifrarlo`);
-    const { folder, manifest, bytes, removed } = await createBackup({ config, destination: subcommand, keep, passphrase });
+    // The code this server runs travels with its vault, unless another folder (the one it is developed in) is named.
+    const codeDir = values.fuentes ? path.resolve(values.fuentes) : CODE_DIR;
+    const { folder, manifest, bytes, removed } = await createBackup({ config, destination: subcommand, keep, passphrase, codeDir });
     if (manifest.pendientes_sin_confirmar) {
       console.error(`[kb] ${manifest.pendientes_sin_confirmar} archivo(s) editados a mano sin confirmar: el respaldo lleva solo lo confirmado`);
+    }
+    if (manifest.codigo?.sin_confirmar) {
+      console.error(`[kb] AVISO: ${manifest.codigo.sin_confirmar} archivo(s) del código sin confirmar: el respaldo lleva solo sus commits`);
     }
     for (const skipped of manifest.auditoria.saltadas) console.error(`[kb] AVISO: auditoría ${skipped} es una línea cortada o ilegible`);
     for (const problem of manifest.problemas) console.error(`[kb] PROBLEMA: ${problem}`);
     if (removed.length) console.error(`[kb] respaldos anteriores eliminados: ${removed.join(', ')}`);
     const entries = Object.values(manifest.entradas).reduce((total, count) => total + count, 0);
     const size = `${(bytes / 1_048_576).toFixed(1).replace('.', ',')} MB`;
+    const code = manifest.codigo ? `código ${manifest.codigo.commits} commits (${manifest.codigo.commit.slice(0, 8)})` : 'sin el código';
     console.log(
-      `Respaldo en ${folder}: ${manifest.commits} commits (${manifest.commit.slice(0, 8)}), ${entries} entradas, auditoría ${manifest.auditoria.registros} registros (cabeza ${manifest.auditoria.cabeza.slice(0, 8)}), ${size}${manifest.cifrado ? ', cifrado' : ''}`,
+      `Respaldo en ${folder}: ${manifest.commits} commits (${manifest.commit.slice(0, 8)}), ${entries} entradas, auditoría ${manifest.auditoria.registros} registros (cabeza ${manifest.auditoria.cabeza.slice(0, 8)}), ${code}, ${size}${manifest.cifrado ? ', cifrado' : ''}`,
     );
     return 0;
   }

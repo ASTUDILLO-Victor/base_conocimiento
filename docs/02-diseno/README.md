@@ -45,8 +45,9 @@ fecha: 2026-10-28
   responde en el propio servidor (ADR-015); un revisor entra al panel para aprobar y verificar
   (ADR-018).
 - **Engram** se retira: conocimiento → vault vía MCP; memoria personal → memoria nativa de Claude Code.
-- **Respaldo** diario fuera del servidor con `kb respaldo` (bundle, configuración y auditoría, cifrados)
-  y simulacro mensual con `kb restaurar` (guía, Parte 8).
+- **Respaldo** diario fuera del servidor con `kb respaldo` (bundle del vault y del código, configuración y
+  auditoría, cifrados) y simulacro mensual con `kb restaurar` (guía, Parte 8). Qué hacer si quien
+  administra no está: [`06-relevo.md`](../06-relevo.md).
 
 ## 3. Decisiones
 

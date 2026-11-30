@@ -130,7 +130,7 @@ const REVIEWED = new Set([
   // Leaked passwords the policy refuses (src/access/passwords.ts): data, not text for anyone to read.
   ...['cambiame', 'changeme'],
   // English in code and comments (PowerShell's [Runtime.InteropServices.Marshal] in the server guide); `scala`, a code
-  // extension graphify reads (src/builder/preview.ts).
+  // extension graphify reads (src/builder/preview.ts); `refname`, a field of git's formats (src/vault/git.ts).
   ...[
     'scala',
     'basename',
@@ -145,6 +145,7 @@ const REVIEWED = new Set([
     'names',
     'nodes',
     'pathname',
+    'refname',
     'rename',
     'runtime',
     'same',

@@ -18,6 +18,7 @@ import type { AccountPort, AuditPort, GitPort, IndexPort, OAuthPort, UserPort, V
 import { RejectedTokens } from './rejected-tokens.ts';
 import { currentRequestId } from './request-context.ts';
 import { UploadTickets } from './upload-tickets.ts';
+import type { CodeVersion } from '../backup/codigo.ts';
 import { BUILDER_STATE_FILE, BuilderStateFile } from '../graph/builder-state.ts';
 import { GRAPH_CONFIG_FILE, GraphConfigFile } from '../graph/config.ts';
 import { GRAPHS_DIR, GraphStore } from '../graph/store.ts';
@@ -37,6 +38,11 @@ export interface ServiceDeps {
   passwords?: PasswordHasher;
   /** The code graphs; by default in `<configDir>/grafos`. */
   graphs?: GraphStore;
+  /**
+   * What code this server runs (SC-2026-037), read once when it starts: a commit that reaches its folder
+   * later is not what runs until the next start. Absent in a one-shot command.
+   */
+  code?: CodeVersion;
   now?: () => Date;
 }
 

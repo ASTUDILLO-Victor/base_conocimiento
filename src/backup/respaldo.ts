@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { AuditLog } from '../access/audit.ts';
@@ -10,9 +10,18 @@ import { GRAPHS_DIR } from '../graph/store.ts';
 import { ID_PREFIX } from '../knowledge/types.ts';
 import { LocalGit } from '../vault/git.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
-import { BackupCipher, ENCRYPTED_SUFFIX } from './cifrado.ts';
+import { BackupCipher, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE } from './cifrado.ts';
+import { codeVersion, gitFailure, packageVersion } from './codigo.ts';
 
 export const BUNDLE_FILE = 'vault.bundle';
+/** Every commit of every branch of the server's own code (SC-2026-037): with it, a lost machine is not a lost server. */
+export const CODE_BUNDLE_FILE = 'codigo.bundle';
+/**
+ * The tool that opens an encrypted file with Node alone. It goes in clear next to an encrypted backup:
+ * the code travels encrypted inside it, and without the code nothing else could open it.
+ */
+export const DECRYPTOR_FILE = 'descifrar.mjs';
+const DECRYPTOR_SOURCE = new URL('../../scripts/descifrar-respaldo.mjs', import.meta.url);
 export const MANIFEST_FILE = 'manifiesto.json';
 /** What the graph builder graphs (SC-2026-002); the graphs themselves do not travel: the builder makes them again. */
 export const GRAPH_CONFIG_IN_CONFIG = `${GRAPHS_DIR}/${GRAPH_CONFIG_FILE}`;
@@ -54,6 +63,11 @@ export interface BackupManifest {
   /** Entries at `commit`, by the prefix of their id. */
   entradas: Record<string, number>;
   auditoria: { archivos: string[]; registros: number; saltadas: string[]; cabeza: string; rota_en?: string };
+  /**
+   * The server's code as `codigo.bundle` carries it: the commit its folder stood on, and how many of its
+   * files were not committed (the bundle carries commits only). Absent when the backup carries no code.
+   */
+  codigo?: { commit: string; rama: string; commits: number; sin_confirmar: number };
   archivos: BackupFile[];
 }
 
@@ -65,6 +79,13 @@ export interface BackupOptions {
   keep?: number;
   /** Encrypts every file of the backup; absent, the backup is written in clear. */
   passphrase?: string;
+  /**
+   * The folder of the server's code, a git repository: every commit of every branch travels as
+   * `codigo.bundle`, and only encrypted. Absent, the backup carries no code. Without a passphrase, or with
+   * a folder that cannot be bundled, the code stays out; the backup is made all the same, and its manifest
+   * says so in `problemas`.
+   */
+  codeDir?: string;
   /** Where the clear copy is assembled before encryption; the system's temporary folder by default. */
   tmpdir?: string;
   /** Where `KB_DB_PASSWORD` is read when the users live in the database; the process's by default. */
@@ -86,11 +107,6 @@ export class BackupError extends Error {}
 function stamp(now: Date): string {
   const two = (value: number) => String(value).padStart(2, '0');
   return `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`;
-}
-
-async function packageVersion(): Promise<string> {
-  const raw = await readFile(new URL('../../package.json', import.meta.url), 'utf8');
-  return (JSON.parse(raw) as { version: string }).version;
 }
 
 /** The entries committed at a revision, counted by the prefix of their id: `<PREFIX>-….md` is one entry of that type. */
@@ -145,12 +161,16 @@ async function prune(destination: string, current: string, keep: number): Promis
  *
  * With a passphrase, nothing reaches the destination in clear (a synced folder keeps every file it
  * ever sees): the copy is assembled in a temporary folder and only its encrypted form is written there.
+ * The one file in clear next to it is the tool that decrypts (`descifrar.mjs`), which holds no secret.
+ *
+ * With `codeDir`, the server's own code travels too, as a second bundle (SC-2026-037).
  */
 export async function createBackup({
   config,
   destination,
   keep,
   passphrase,
+  codeDir,
   tmpdir = os.tmpdir(),
   env = process.env,
   now = new Date(),
@@ -206,8 +226,25 @@ export async function createBackup({
     const verification = await audit.verify();
     const cabeza = await audit.head();
 
+    let codigo: BackupManifest['codigo'];
+    let codeProblem: string | undefined;
+    if (codeDir !== undefined && passphrase === undefined) {
+      // The code leaves the server encrypted or not at all: in clear it would sit in a folder that may be synced.
+      codeProblem = `el código del servidor no se respaldó: un respaldo sin cifrar no lo lleva (defina la variable ${PASSPHRASE_VARIABLE})`;
+    } else if (codeDir !== undefined) {
+      const code = await codeVersion(codeDir);
+      try {
+        if (code.problema !== undefined) throw new Error(code.problema);
+        await new LocalGit(code.carpeta).bundle(path.join(staging, CODE_BUNDLE_FILE));
+        codigo = { commit: code.commit ?? '', rama: code.rama ?? '', commits: code.commits ?? 0, sin_confirmar: code.sin_confirmar ?? 0 };
+      } catch (error) {
+        await rm(path.join(staging, CODE_BUNDLE_FILE), { force: true });
+        codeProblem = `el código del servidor no se respaldó (${code.carpeta}): ${gitFailure(error)}`;
+      }
+    }
+
     const archivos: BackupFile[] = [];
-    for (const ruta of [BUNDLE_FILE, ...copied, ...months.map((name) => `auditoria/${name}`)]) {
+    for (const ruta of [BUNDLE_FILE, ...(codigo ? [CODE_BUNDLE_FILE] : []), ...copied, ...months.map((name) => `auditoria/${name}`)]) {
       const file = path.join(staging, ruta);
       archivos.push({ ruta, bytes: (await stat(file)).size, sha256: await sha256Of(file) });
     }
@@ -219,12 +256,14 @@ export async function createBackup({
         await mkdir(path.dirname(sealed), { recursive: true });
         await cipher.encrypt(path.join(staging, ruta), sealed);
       }
+      await copyFile(DECRYPTOR_SOURCE, path.join(folder, DECRYPTOR_FILE));
     }
 
     const problemas = [
       ...(problem ? [`el vault no admite escrituras: ${problem.detail}`] : []),
       ...(verification.brokenAt ? [`la cadena de auditoría está rota en ${verification.brokenAt}`] : []),
       ...(usersProblem ? [usersProblem] : []),
+      ...(codeProblem ? [codeProblem] : []),
     ];
     const manifest: BackupManifest = {
       version: 1,
@@ -245,6 +284,7 @@ export async function createBackup({
         cabeza,
         ...(verification.brokenAt ? { rota_en: verification.brokenAt } : {}),
       },
+      ...(codigo ? { codigo } : {}),
       archivos,
     };
     await writeFile(path.join(folder, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');

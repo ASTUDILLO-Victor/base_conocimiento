@@ -2,11 +2,11 @@
 id: SC-2026-007-instalacion-del-constructor
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: abandonada           # 2026-11-30, por SC-2026-037: la reemplazan SC-2026-010 (el servidor corre el constructor) y SC-2026-023 (el servidor como servicio)
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-25
+actualizada: 2026-11-30
 programa: Etapa 6 replanteada — grafos de código
 paso: R7
 horas: 4
@@ -134,3 +134,7 @@ cuenta de servicio y la credencial de GitLab) guardados fuera del panel y del va
   **El usuario aceptó ese resultado** (decisión del 2026-11-25): el 0 se comprueba en la máquina donde se instale de
   verdad, con git para todos (`winget install --id Git.Git -e --scope machine`), junto con los criterios 3 y 4. El
   chequeo acepta el primer git del PATH que esté fuera de un perfil y, si no hay ninguno, dice cómo instalarlo.
+- **Abandonada el 2026-11-30** (SC-2026-037, firmada ese día): desde SC-2026-010 el servidor corre el constructor
+  como proceso hijo y se enciende desde el panel, sin cuenta ni tarea propias; lo que quedaba de esta spec (que
+  arranque con Windows) pasa a SC-2026-023, el servidor como servicio. `scripts/instalar-constructor.ps1` queda
+  para quien quiera el constructor aparte.

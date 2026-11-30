@@ -39,6 +39,14 @@ test('el estado informa el commit servido, las entradas y cuándo terminó la ú
   assert.equal(service.status().served_commit, status.served_commit);
 });
 
+test('el estado del administrador dice qué código corre el servidor, tal como estaba al arrancar; un comando de una vez no lo dice (SC-2026-037)', async () => {
+  assert.equal((await service.vaultStatus(ADMIN)).codigo, undefined, 'este servicio arrancó sin saberlo');
+  const code = { kb_mcp: '0.1.0', carpeta: 'C:\\kb\\kb-mcp', commit: 'a'.repeat(40), rama: 'main', commits: 184, sin_confirmar: 2 };
+  const served = await openService(fx, { code });
+  assert.deepEqual((await served.vaultStatus(ADMIN)).codigo, code);
+  assert.equal('codigo' in served.status(), false, 'lo que responde sin token no describe la máquina');
+});
+
 test('una edición manual en el servidor cambia el commit servido', async () => {
   const previous = service.status().served_commit;
   const project = await service.get(ADMIN, { id: 'PRY-ERP' });

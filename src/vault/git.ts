@@ -87,15 +87,18 @@ export class LocalGit {
   /**
    * A repository cloned from a bundle, left as `init()` leaves one: no remote (a bundle is not a place
    * to push to), line endings untouched, and long paths allowed for whoever opens it without this
-   * wrapper. `dir` does not exist yet or holds nothing; its parent folder must exist.
+   * wrapper. `dir` does not exist yet or holds nothing; its parent folder must exist. With `allBranches`,
+   * every branch of the bundle stays as a local one (the code's repository has several; a vault, one).
    */
-  static async cloneBundle(bundle: string, dir: string, env: NodeJS.ProcessEnv = {}): Promise<LocalGit> {
+  static async cloneBundle(bundle: string, dir: string, env: NodeJS.ProcessEnv = {}, options: { allBranches?: boolean } = {}): Promise<LocalGit> {
     const target = path.resolve(dir);
     // `clone -c` writes each setting into the new repository and already applies it to the first checkout:
     // with a global autocrlf=true, a checkout before the setting would leave every file "modified".
     const settings = ['core.longpaths=true', 'core.autocrlf=false', 'core.safecrlf=false'].flatMap((setting) => ['-c', setting]);
     await new LocalGit(path.dirname(target), env).git(['clone', '--quiet', ...settings, bundle, target]);
     const git = new LocalGit(target, env);
+    // A clone keeps the other branches as the remote's only: they would go away with it.
+    if (options.allBranches) await git.git(['fetch', '--quiet', '--update-head-ok', 'origin', '+refs/heads/*:refs/heads/*']);
     await git.git(['remote', 'remove', 'origin']);
     return git;
   }
@@ -282,6 +285,16 @@ export class LocalGit {
   /** How many commits lead to `ref`. */
   async commitCount(ref = 'HEAD'): Promise<number> {
     return Number((await this.git(['rev-list', '--count', ref])).trim());
+  }
+
+  /** The folder of the working tree `dir` is in: `dir` itself, or a folder above it when `dir` is inside a repository. */
+  async topLevel(): Promise<string> {
+    return (await this.git(['rev-parse', '--show-toplevel'])).trim();
+  }
+
+  /** The local branches, by name. */
+  async branches(): Promise<string[]> {
+    return (await this.git(['for-each-ref', '--format=%(refname:short)', 'refs/heads'])).split('\n').filter(Boolean).sort();
   }
 
   /** Every file committed at `ref`, as posix paths relative to the vault; the working tree is not consulted. */

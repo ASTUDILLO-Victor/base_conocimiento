@@ -8,7 +8,7 @@ import { LocalGit } from '../vault/git.ts';
 import { VaultRepository } from '../vault/repository.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
 import { BackupCipher, CipherError, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE } from './cifrado.ts';
-import { BUNDLE_FILE, type BackupManifest, countEntries, GRAPH_CONFIG_IN_CONFIG, MANIFEST_FILE, USERS_IN_BACKUP } from './respaldo.ts';
+import { BUNDLE_FILE, type BackupManifest, CODE_BUNDLE_FILE, countEntries, GRAPH_CONFIG_IN_CONFIG, MANIFEST_FILE, USERS_IN_BACKUP } from './respaldo.ts';
 
 /** Where the users of the backup wait when the restored configuration keeps them in the database. */
 export const USERS_SET_ASIDE = 'usuarios.json.respaldo';
@@ -20,6 +20,8 @@ export interface RestoreOptions {
   vaultDir: string;
   /** Same, for `kb.config.json`, the users and the audit log; absent, only the vault is restored. */
   configDir?: string;
+  /** Same, for the server's own code, cloned from `codigo.bundle` with every branch; the backup must carry it. */
+  codeDir?: string;
   passphrase?: string;
   /** Where an encrypted backup is decrypted before use; the system's temporary folder by default. */
   tmpdir?: string;
@@ -36,6 +38,7 @@ export interface Comparison {
 export interface RestoreResult {
   vaultDir: string;
   configDir?: string;
+  codeDir?: string;
   manifest?: BackupManifest;
   commit: string;
   commits: number;
@@ -159,26 +162,38 @@ async function restoreConfig(clear: string | undefined, manifest: BackupManifest
  * Rebuilds a vault (and, if asked, its configuration) from a backup, in folders that hold nothing: a
  * restore never lands on top of a vault in use. With a manifest, every file is checked by size and
  * sha256 before the clone, and the copy is then compared fact by fact (commit, commits, entries by
- * type, audit records and chain head) so the drill ends with a verdict and not with a feeling.
+ * type, audit records and chain head) so the drill ends with a verdict and not with a feeling. The code,
+ * when asked for, is cloned with every branch and compared by its commit.
  */
-export async function restoreBackup({ source, vaultDir, configDir, passphrase, tmpdir = os.tmpdir() }: RestoreOptions): Promise<RestoreResult> {
+export async function restoreBackup({ source, vaultDir, configDir, codeDir, passphrase, tmpdir = os.tmpdir() }: RestoreOptions): Promise<RestoreResult> {
   const from = path.resolve(source);
   const vault = path.resolve(vaultDir);
   const config = configDir === undefined ? undefined : path.resolve(configDir);
+  const code = codeDir === undefined ? undefined : path.resolve(codeDir);
   const info = await stat(from).catch(() => undefined);
   if (!info) throw new RestoreError(`No existe ${from}`);
   const bare = info.isFile();
   if (bare && !from.endsWith('.bundle')) throw new RestoreError(`${from} no es una carpeta de respaldo ni un archivo .bundle`);
   const manifest = bare ? undefined : await readManifest(from);
   if (manifest?.cifrado && passphrase === undefined) throw new RestoreError(`El respaldo está cifrado: defina la variable ${PASSPHRASE_VARIABLE} con su clave`);
+  if (code !== undefined && !manifest?.codigo)
+    throw new RestoreError('Este respaldo no lleva el código del servidor: no hay qué restaurar en la carpeta del código');
   // The copy must not swallow its own source: a target folder never holds the backup, nor lives inside a backup folder.
   const overlaps = (folder: string) => isInside(from, folder) || (!bare && isInside(folder, from));
-  const targets: Array<[string, string]> = [['el vault', vault], ...(config === undefined ? [] : [['la configuración', config] as [string, string]])];
+  const targets: Array<[string, string]> = [
+    ['el vault', vault],
+    ...(config === undefined ? [] : [['la configuración', config] as [string, string]]),
+    ...(code === undefined ? [] : [['el código', code] as [string, string]]),
+  ];
   for (const [what, folder] of targets) {
     if (overlaps(folder)) throw new RestoreError(`La carpeta para ${what} (${folder}) no puede estar dentro del respaldo ni contenerlo`);
   }
-  if (config !== undefined && (isInside(config, vault) || isInside(vault, config))) {
-    throw new RestoreError('El vault y la configuración van en carpetas distintas, ninguna dentro de la otra');
+  for (const [index, [, one]] of targets.entries()) {
+    for (const [, other] of targets.slice(index + 1)) {
+      if (isInside(one, other) || isInside(other, one)) {
+        throw new RestoreError('El vault, la configuración y el código van en carpetas distintas, ninguna dentro de la otra');
+      }
+    }
   }
 
   // Both folders are claimed before anything is written: a restore that cannot finish leaves nothing behind.
@@ -222,9 +237,15 @@ export async function restoreBackup({ source, vaultDir, configDir, passphrase, t
         compare('auditoría: cadena', recorded, verification.ok ? 'íntegra' : `rota en ${verification.brokenAt}`);
       }
     }
+    if (code !== undefined && manifest?.codigo) {
+      const cloned = await LocalGit.cloneBundle(path.join(clear!, CODE_BUNDLE_FILE), code, {}, { allBranches: true });
+      compare('código: commit', manifest.codigo.commit, await cloned.head());
+      compare('código: commits', manifest.codigo.commits, await cloned.commitCount());
+    }
     return {
       vaultDir: vault,
       ...(config === undefined ? {} : { configDir: config }),
+      ...(code === undefined ? {} : { codeDir: code }),
       ...(manifest ? { manifest } : {}),
       commit,
       commits,

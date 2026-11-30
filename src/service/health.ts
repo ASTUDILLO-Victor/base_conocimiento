@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
+import type { CodeVersion } from '../backup/codigo.ts';
 import { daysUnsent, type GraphManifest } from '../graph/manifest.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
 import { EVIDENCED_TYPES, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
@@ -50,6 +51,8 @@ export interface VaultReport extends VaultStatus {
   vault_dir: string;
   /** When this server loaded the vault (ISO 8601). */
   iniciado?: string;
+  /** What code this server runs, as its folder was when it started (SC-2026-037); absent in a one-shot command. */
+  codigo?: CodeVersion;
 }
 
 /** The knowledge that waits for a reviewer: users, proposals and indexes are not checked by anyone. */
@@ -220,6 +223,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       tokens_por_vencer: ctx.deps.users.expiringSoon(TOKEN_NOTICE_DAYS, now(ctx)).map(({ user, name, expires }) => ({ user, name, expires })),
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
+      ...(ctx.deps.code ? { codigo: ctx.deps.code } : {}),
     };
     return { value: report };
   });

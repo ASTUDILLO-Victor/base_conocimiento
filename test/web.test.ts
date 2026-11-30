@@ -2745,6 +2745,36 @@ test('los defectos del panel de SC-2026-038: «Reintentar» en Contratos vuelve 
   assert.match(await source('pages/EntriesPage.js'), /<\$\{EntryResults\}\s+data=\$\{list\.data\}\s+loading=\$\{list\.loading\}/);
 });
 
+test('Inicio dice de qué commit corre el servidor, y si su carpeta tenía archivos sin confirmar al arrancar (SC-2026-037)', async () => {
+  type Code = { kb_mcp: string; carpeta: string; commit?: string; rama?: string; commits?: number; sin_confirmar?: number; problema?: string };
+  const { codeSummary } = await webModule<{ codeSummary(code: Code | undefined): string }>('core/format.js');
+  const clean: Code = {
+    kb_mcp: '0.1.0',
+    carpeta: 'C:\\kb\\kb-mcp',
+    commit: 'aac219c2f0e4d5b6a7c8d9e0f1a2b3c4d5e6f7a8',
+    rama: 'main',
+    commits: 184,
+    sin_confirmar: 0,
+  };
+  assert.equal(codeSummary(clean), 'kb-mcp 0.1.0, commit aac219c (rama main)');
+  assert.equal(
+    codeSummary({ ...clean, sin_confirmar: 3 }),
+    'kb-mcp 0.1.0, commit aac219c (rama main); 3 archivos sin confirmar: lo que corre no es exactamente ese commit',
+  );
+  assert.match(codeSummary({ ...clean, sin_confirmar: 1 }), /; 1 archivo sin confirmar: /);
+  assert.equal(codeSummary({ ...clean, rama: '' }), 'kb-mcp 0.1.0, commit aac219c (sin rama)', 'un clon dejado en un commit conocido');
+  assert.equal(
+    codeSummary({ kb_mcp: '0.1.0', carpeta: 'C:\\kb\\kb-mcp', problema: 'no es la carpeta de un repositorio git' }),
+    'kb-mcp 0.1.0, sin commit que mostrar (no es la carpeta de un repositorio git)',
+  );
+  assert.equal(codeSummary(undefined), '—', 'un servidor anterior no lo dice');
+
+  // The report of the server carries it as the panel reads it: this server, started by the test, was not told.
+  const report = (await callApi('GET', '/status')).body.data as { codigo?: Code; served_commit: string };
+  assert.equal(report.codigo, undefined);
+  assert.match(await source('pages/DashboardPage.js'), /label: 'Código del servidor', value: codeSummary\(report\.codigo\)/);
+});
+
 test('en Grafos el revisor solo lee: sin las acciones no hay columna de acciones, y con ellas, actualizar y reconstruir van solo en un repositorio activo y borrar solo donde hay grafo', async () => {
   type Column = { key: string; render(row: unknown): unknown };
   type Node = { type: unknown; props: Record<string, unknown> & { children?: unknown } };

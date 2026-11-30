@@ -14,7 +14,7 @@ import { UncommittedFiles } from '../components/organisms/UncommittedFiles.js';
 import { VaultOverview } from '../components/organisms/VaultOverview.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
-import { formatDate, formatDateTime, plural, projectsLabel, roleLabel, shortSha } from '../core/format.js';
+import { codeSummary, formatDate, formatDateTime, plural, projectsLabel, roleLabel, shortSha } from '../core/format.js';
 import { html, useEffect, useState } from '../core/html.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
@@ -160,6 +160,8 @@ export function DashboardPage() {
               items=${[
                 { label: 'Carpeta del vault', value: html`<code class="kb-path">${report.vault_dir}</code>` },
                 { label: 'Commit servido', value: html`<code class="kb-path">${report.served_commit}</code>` },
+                { label: 'Código del servidor', value: codeSummary(report.codigo) },
+                ...(report.codigo ? [{ label: 'Carpeta del código', value: html`<code class="kb-path">${report.codigo.carpeta}</code>` }] : []),
                 { label: 'Servidor iniciado', value: formatDateTime(report.iniciado) },
                 { label: 'Última revisión de ediciones', value: formatDateTime(report.ultima_sincronizacion) },
               ]}

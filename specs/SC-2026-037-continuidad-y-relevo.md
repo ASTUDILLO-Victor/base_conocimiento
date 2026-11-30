@@ -2,7 +2,7 @@
 id: SC-2026-037-continuidad-y-relevo
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -17,6 +17,10 @@ modulos:
   - kb-mcp/src/cli/kb.ts                   # `kb version` dice de qué commit corre el servidor
   - kb-mcp/docs/06-relevo.md               # nuevo: qué hacer si quien administra no está
   - kb-mcp/specs/INDICE.md                 # estados de 005, 007, 012, 013 y 014
+  - kb-mcp/src/backup/codigo.ts            # (agregado al implementar) nuevo: de qué commit corre el código
+  - kb-mcp/src/backup/restaurar.ts         # (agregado al implementar) `--fuentes`: clona el código y compara su commit
+  - kb-mcp/src/vault/git.ts                # (agregado al implementar) clonar un bundle con todas sus ramas
+  - kb-mcp/scripts/descifrar-respaldo.mjs  # (agregado al implementar) nuevo: abre un `.enc` solo con Node
 cumplimiento:
   datos_personales: false
   datos_pago: false
@@ -53,6 +57,15 @@ y no hay nada escrito sobre qué hacer si quien administra no está o el disco f
 - **Copia del código**: el respaldo diario incluye un `git bundle` de `kb-mcp` (todas las ramas), cifrado como el
   resto (SC-2026-025). No usa GitLab. «Probar la restauración» comprueba que el bundle se puede clonar y que su
   cabeza es el commit del servidor.
+- **(Agregado al implementar) El código cifrado se tiene que poder abrir sin el código**: junto a un respaldo
+  cifrado va, en claro, `descifrar.mjs`, que abre un `.enc` con Node y nada más. Sin él, perder la máquina era
+  perder también lo único que sabe descifrar el respaldo. `kb respaldo --fuentes <carpeta>` toma el código de otra
+  carpeta (la de desarrollo, con todas sus ramas) y `kb restaurar --fuentes <carpeta nueva>` lo clona y compara su
+  commit con el del manifiesto. El código viaja **solo cifrado**: un respaldo sin clave (que hoy se permite, con
+  aviso) no lo lleva y lo dice en `problemas`, porque la carpeta de respaldos está sincronizada con la nube.
+- **(Agregado al implementar) Inicio dice qué código corre**: hasta que exista Sistema → Servidor (SC-2026-023), la
+  ficha «Servidor» de Inicio muestra versión, commit, rama y archivos sin confirmar de la carpeta del código, leídos
+  al arrancar; `kb serve` lo anota también en su consola.
 - **Producción separada del desarrollo**: el servidor corre desde un clon propio (`C:\kb\kb-mcp`) en un commit
   conocido; `kb version` y Sistema → Servidor dicen cuál. Desplegar es traer ese clon a un commit de `main` que pasó
   `npm run check`, y reiniciar. La carpeta del Escritorio queda solo para desarrollar.

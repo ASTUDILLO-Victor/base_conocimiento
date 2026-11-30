@@ -47,7 +47,17 @@
  *   tokens_por_vencer: Array<{ user: string, name: string, expires: string }>,
  *   vault_dir: string,
  *   iniciado?: string,
+ *   codigo?: CodeVersion,
  * }} VaultReport
+ * @typedef {{
+ *   kb_mcp: string,
+ *   carpeta: string,
+ *   commit?: string,
+ *   rama?: string,
+ *   commits?: number,
+ *   sin_confirmar?: number,
+ *   problema?: string,
+ * }} CodeVersion What code the server runs, as its folder was when it started: without `commit`, the folder is no git repository and `problema` says why.
  * @typedef {{ confirmados: string[], commit?: string }} SyncResult
  * @typedef {{
  *   entradas: number,

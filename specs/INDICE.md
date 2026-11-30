@@ -1,7 +1,7 @@
 # Índice de specs — kb-mcp
 
-> Actualizado: 2026-11-27 (SC-2026-001 a 004, 006, 010 y 011 verificadas; 005 lista; 007 a 009 y 012 a 014 en
-> implementación). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
+> Actualizado: 2026-11-30 (SC-2026-001 a 004, 006, 010 y 011 verificadas; 005 y 007 abandonadas; 008, 009 y 012 a
+> 014 en implementación; Etapa 7: 037 y 038 firmadas y en implementación). Formato: el de la metodología SDD-MV3 (`AmbienteErpIA/guarda/metodologia-specs`),
 > adaptado a kb-mcp (ver «Formato» abajo). Un agente redacta; una persona revisa, corrige y firma pasando la
 > spec de `borrador` a `lista`. Tras `cerrada` no se edita: git es el historial.
 
@@ -17,9 +17,9 @@ Origen: `C:\Users\vastudillo\Desktop\base_conocimiento\analisis-grafos.md` (las 
 | [SC-2026-002](SC-2026-002-config-grafos-administrable.md) | R2 | verificada | 8 | 001 | Configuración de los grafos (repositorios, ramas, perfiles, reglas de contratos) guardada y editable por API, auditada y en el respaldo |
 | [SC-2026-003](SC-2026-003-contratos-por-reglas.md) | R3 | verificada | 12 | 002 | Generador de contratos entre repositorios por reglas editables, en TypeScript; reemplaza `generar_contratos.py` |
 | [SC-2026-004](SC-2026-004-constructor-de-grafos.md) | R4 | verificada | 14 | 002, 003 | `kb constructor`: proceso aparte que vigila GitLab, construye con graphify, genera contratos, sube por la API y reporta su estado |
-| [SC-2026-005](SC-2026-005-webhooks-gitlab.md) | R5 | lista (espera a TI) | 3 | 004 | Receptor opcional de webhooks de push de GitLab que adelanta la construcción; desde el 2026-11-25 también genera su secreto en el panel |
+| [SC-2026-005](SC-2026-005-webhooks-gitlab.md) | R5 | abandonada (2026-11-30, SC-2026-037: adelanta a lo sumo 5 minutos y depende dos veces de TI) | 3 | 004 | Receptor opcional de webhooks de push de GitLab que adelanta la construcción; desde el 2026-11-25 también genera su secreto en el panel |
 | [SC-2026-006](SC-2026-006-panel-de-grafos.md) | R6 | verificada | 16 | 002, 004 | Panel: Proyecto → Grafos, Proyecto → Contratos (con vista previa), Sistema → Grafos (`/grafos`, el revisor lee), ficha y avisos en Inicio |
-| [SC-2026-007](SC-2026-007-instalacion-del-constructor.md) | R7 | en-implementacion (falta la instalación real) | 4 | 004 | Instalación del constructor en el servidor como servicio, requisitos y guía |
+| [SC-2026-007](SC-2026-007-instalacion-del-constructor.md) | R7 | abandonada (2026-11-30, SC-2026-037: la reemplazan 010 y, para el servidor como servicio, SC-2026-023) | 4 | 004 | Instalación del constructor en el servidor como servicio, requisitos y guía |
 | [SC-2026-008](SC-2026-008-integracion-kit-y-mv3.md) | R8 | en-implementacion (008a hecha; 008b la hace el programa hipocampo) | 8 | 001 (coordinar con `hipocampo` SC-2026-003a–c) | Kit `kb` y mv3-kit consultan `kb-grafos`; graphify local pasa a opcional |
 | [SC-2026-009](SC-2026-009-cierre-etapa-6.md) | R9 | en-implementacion (009a: documentación) | 6 | todas | ADR-025, seguridad, documentación, manuales, construir MV3 y V2 en el servidor real (V2 pasa a SC-2026-012) |
 | [SC-2026-010](SC-2026-010-constructor-desde-el-panel.md) | R10 | verificada | 12 | 004, 006 | El servidor arranca el constructor como proceso hijo y lo enciende, vigila y detiene desde el panel; canal IPC, sin token ni ventana |
@@ -62,7 +62,7 @@ figuran las firmadas; las demás siguen en `borrador`, con su índice y el orden
 
 | ID | Paso | Estado | Horas | Depende de | Qué |
 |---|---|---|---|---|---|
-| [SC-2026-037](SC-2026-037-continuidad-y-relevo.md) | E23 | lista | 8 | — | Copia del código dentro del respaldo, producción separada del desarrollo, `kb version`, relevo escrito y orden de las specs abiertas |
+| [SC-2026-037](SC-2026-037-continuidad-y-relevo.md) | E23 | en-implementacion (criterios 1 y 2 cumplidos y el 6 hecho; el 7 pide la batería completa; 3, 4 y 5 son manuales, en el servidor real) | 8 | — | Copia del código dentro del respaldo, producción separada del desarrollo, `kb version`, relevo escrito y orden de las specs abiertas |
 | [SC-2026-038](SC-2026-038-defectos-encontrados-en-la-revision.md) | E24 | en-implementacion (criterios 1, 3 y 4 cumplidos; el 2 y el 5 piden la batería completa) | 6 | — | Guardar la configuración de grafos falla a veces en Windows (`EPERM` al renombrar) y cuatro detalles del panel |
 
 ## Formato (adaptado de la plantilla `spec-cambio.md`)

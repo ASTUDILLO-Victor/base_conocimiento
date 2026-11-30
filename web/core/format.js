@@ -54,6 +54,20 @@ export function shortSha(sha) {
   return sha ? sha.slice(0, 7) : '—';
 }
 
+/**
+ * What code the server runs, in a line: its version, the commit its folder stood on when it started and,
+ * when files there were not committed, that what runs is not exactly that commit.
+ * @param {import('./types.js').CodeVersion | undefined} code Absent when the server does not say it.
+ */
+export function codeSummary(code) {
+  if (!code) return '—';
+  if (!code.commit) return `kb-mcp ${code.kb_mcp}, sin commit que mostrar${code.problema ? ` (${code.problema})` : ''}`;
+  const pending = code.sin_confirmar
+    ? `; ${plural(code.sin_confirmar, 'archivo sin confirmar', 'archivos sin confirmar')}: lo que corre no es exactamente ese commit`
+    : '';
+  return `kb-mcp ${code.kb_mcp}, commit ${shortSha(code.commit)} (${code.rama ? `rama ${code.rama}` : 'sin rama'})${pending}`;
+}
+
 /** @param {string} role */
 export function roleLabel(role) {
   return ROLES[/** @type {keyof typeof ROLES} */ (role)] ?? role;

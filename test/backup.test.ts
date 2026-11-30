@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { BackupCipher, ENCRYPTED_SUFFIX } from '../src/backup/cifrado.ts';
-import { BUNDLE_FILE, type BackupManifest, countEntries, createBackup, MANIFEST_FILE } from '../src/backup/respaldo.ts';
+import { BackupCipher, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE } from '../src/backup/cifrado.ts';
+import { codeVersion } from '../src/backup/codigo.ts';
+import { BUNDLE_FILE, type BackupManifest, CODE_BUNDLE_FILE, countEntries, createBackup, DECRYPTOR_FILE, MANIFEST_FILE } from '../src/backup/respaldo.ts';
 import { restoreBackup } from '../src/backup/restaurar.ts';
+import { codeRepository } from './code-fixtures.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 
 const run = promisify(execFile);
@@ -232,7 +234,12 @@ test('con clave, al destino llega cada archivo cifrado y nada en claro; el manif
     const passphrase = 'clave de la prueba';
     const { folder, manifest, bytes } = await createBackup({ config: fx.config, destination, passphrase, tmpdir });
     assert.equal(manifest.cifrado, true);
-    assert.deepEqual(await filesUnder(folder), [MANIFEST_FILE, ...manifest.archivos.map((file) => `${file.ruta}${ENCRYPTED_SUFFIX}`)].sort());
+    assert.deepEqual(await filesUnder(folder), [DECRYPTOR_FILE, MANIFEST_FILE, ...manifest.archivos.map((file) => `${file.ruta}${ENCRYPTED_SUFFIX}`)].sort());
+    assert.equal(
+      await readFile(path.join(folder, DECRYPTOR_FILE), 'utf8'),
+      await readFile(new URL('../scripts/descifrar-respaldo.mjs', import.meta.url), 'utf8'),
+      'lo único en claro además del manifiesto es la herramienta que descifra, tal como está en el repositorio (SC-2026-037)',
+    );
     assert.deepEqual(await readdir(tmpdir), [], 'la copia temporal en claro se borró');
     assert.deepEqual(JSON.parse(await readFile(path.join(folder, MANIFEST_FILE), 'utf8')), manifest, 'el manifiesto no se cifra: no tiene secretos');
 
@@ -318,6 +325,168 @@ test('las credenciales de GitLab del constructor no viajan en el respaldo: tras 
     });
     assert.ok(!manifest.archivos.some((file) => file.ruta.includes('credenciales')), 'el manifiesto no las nombra');
     assert.deepEqual(await readdir(path.join(folder, 'config', 'grafos')).catch(() => []), [], 'sin configuración de grafos ni credenciales');
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('el código del servidor viaja en el respaldo como un segundo bundle, cifrado y con todas sus ramas; el descifrador que va al lado lo abre solo con Node, y al restaurarlo queda en el mismo commit (SC-2026-037)', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const codeDir = path.join(fx.root, 'codigo');
+    const head = await codeRepository(codeDir);
+    const passphrase = 'clave del respaldo del código';
+    const tmpdir = path.join(fx.root, 'temporal');
+    const { folder, manifest } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos'), passphrase, tmpdir, codeDir });
+    assert.deepEqual(manifest.codigo, { commit: head, rama: 'etapa', commits: 2, sin_confirmar: 0 });
+    assert.deepEqual(manifest.problemas, []);
+    const sealedCode = `${CODE_BUNDLE_FILE}${ENCRYPTED_SUFFIX}`;
+    assert.deepEqual(
+      (await readdir(folder)).sort(),
+      ['auditoria', 'config', sealedCode, DECRYPTOR_FILE, MANIFEST_FILE, `${BUNDLE_FILE}${ENCRYPTED_SUFFIX}`].sort(),
+      'el código no queda sin cifrar; en claro, solo el manifiesto y la herramienta que descifra',
+    );
+    assert.equal((await readFile(path.join(folder, sealedCode))).subarray(0, 4).toString('ascii'), 'KBR1');
+    assert.deepEqual(await readdir(tmpdir), [], 'la copia en claro se borró');
+
+    // The machine is gone, and kb-mcp with it: the tool next to the backup opens the code with Node alone.
+    const elsewhere = path.join(fx.root, 'otra-maquina');
+    await mkdir(elsewhere);
+    for (const name of [DECRYPTOR_FILE, sealedCode]) await copyFile(path.join(folder, name), path.join(elsewhere, name));
+    const { [PASSPHRASE_VARIABLE]: _unset, ...environment } = process.env;
+    const decrypt = (key: string | undefined, ...args: string[]) =>
+      run(process.execPath, [DECRYPTOR_FILE, ...args], {
+        cwd: elsewhere,
+        env: { ...environment, ...(key === undefined ? {} : { [PASSPHRASE_VARIABLE]: key }) },
+        windowsHide: true,
+      }).then(
+        ({ stdout }) => ({ code: 0, stdout, stderr: '' }),
+        (error: { code: number; stderr: string }) => ({ code: error.code, stdout: '', stderr: error.stderr }),
+      );
+    const withoutKey = await decrypt(undefined, sealedCode);
+    assert.deepEqual([withoutKey.code, /Defina la variable KB_RESPALDO_CLAVE/.test(withoutKey.stderr)], [2, true]);
+    const wrongKey = await decrypt('otra clave', sealedCode);
+    assert.deepEqual([wrongKey.code, /la clave no corresponde o el archivo fue alterado/.test(wrongKey.stderr)], [1, true]);
+    assert.deepEqual((await readdir(elsewhere)).sort(), [sealedCode, DECRYPTOR_FILE].sort(), 'una clave equivocada no deja nada a medias');
+
+    const opened = await decrypt(passphrase, sealedCode);
+    assert.equal(opened.code, 0, opened.stderr);
+    assert.match(opened.stdout, /codigo\.bundle: \d+ bytes/);
+    const recorded = manifest.archivos.find((file) => file.ruta === CODE_BUNDLE_FILE)!;
+    const bytes = await readFile(path.join(elsewhere, CODE_BUNDLE_FILE));
+    assert.deepEqual(
+      [bytes.length, createHash('sha256').update(bytes).digest('hex')],
+      [recorded.bytes, recorded.sha256],
+      'lo descifrado es lo que anotó el manifiesto',
+    );
+    await run('git', ['clone', '--quiet', CODE_BUNDLE_FILE, 'kb-mcp'], { cwd: elsewhere, windowsHide: true });
+    assert.equal(await git(path.join(elsewhere, 'kb-mcp'), 'rev-parse', 'HEAD'), head, 'clonarlo da el mismo commit');
+    const again = await decrypt(passphrase, sealedCode);
+    assert.deepEqual([again.code, /Ya existe .*codigo\.bundle/.test(again.stderr)], [1, true], 'no pisa lo que ya descifró');
+
+    // With kb-mcp back, `kb restaurar` brings the code too: every branch, compared by its commit.
+    const restored = path.join(fx.root, 'copia');
+    const result = await restoreBackup({
+      source: folder,
+      vaultDir: path.join(restored, 'vault'),
+      configDir: path.join(restored, 'config'),
+      codeDir: path.join(restored, 'kb-mcp'),
+      passphrase,
+      tmpdir,
+    });
+    assert.ok(result.ok, JSON.stringify(result.comparaciones));
+    assert.equal(result.codeDir, path.join(restored, 'kb-mcp'));
+    assert.deepEqual(
+      result.comparaciones.filter((one) => one.campo.startsWith('código')).map((one) => [one.campo, one.esperado, one.encontrado]),
+      [
+        ['código: commit', head, head],
+        ['código: commits', '2', '2'],
+      ],
+    );
+    const copy = path.join(restored, 'kb-mcp');
+    assert.deepEqual((await git(copy, 'branch', '--format=%(refname:short)')).split('\n').sort(), ['etapa', 'main'], 'con todas sus ramas');
+    assert.equal(await git(copy, 'remote'), '', 'sin remoto: un bundle no es un lugar adonde subir');
+    assert.equal(await readFile(path.join(copy, 'servidor.txt'), 'utf8'), 'dos\n');
+    assert.deepEqual(await readdir(tmpdir), []);
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('el código solo viaja cifrado: sin clave el respaldo no lo lleva y lo dice; una carpeta que no es un repositorio lo deja fuera, y el respaldo se hace igual', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const codeDir = path.join(fx.root, 'codigo');
+    const head = await codeRepository(codeDir);
+    const destination = path.join(fx.root, 'respaldos');
+    const passphrase = 'clave del respaldo del código';
+    const tmpdir = path.join(fx.root, 'temporal');
+
+    // What the server runs, as `kb version` says it: clean, then with a new file and a changed one.
+    const clean = await codeVersion(codeDir);
+    assert.match(clean.kb_mcp, /^\d+\.\d+\.\d+$/);
+    assert.deepEqual(clean, { kb_mcp: clean.kb_mcp, carpeta: codeDir, commit: head, rama: 'etapa', commits: 2, sin_confirmar: 0 });
+    await writeFile(path.join(codeDir, 'nuevo.txt'), 'sin commit\n', 'utf8');
+    await writeFile(path.join(codeDir, 'servidor.txt'), 'tres\n', 'utf8');
+    assert.equal((await codeVersion(codeDir)).sin_confirmar, 2);
+
+    // In clear, the code would sit in a folder that may be synced: it stays out, and the manifest says why.
+    const clear = await createBackup({ config: fx.config, destination, codeDir });
+    assert.equal(clear.manifest.codigo, undefined);
+    assert.deepEqual(clear.manifest.problemas, [
+      'el código del servidor no se respaldó: un respaldo sin cifrar no lo lleva (defina la variable KB_RESPALDO_CLAVE)',
+    ]);
+    assert.deepEqual((await readdir(clear.folder)).sort(), ['auditoria', 'config', MANIFEST_FILE, BUNDLE_FILE].sort(), 'ni el código ni el descifrador');
+
+    // Encrypted, it travels right after the vault, and the manifest counts what a bundle does not carry.
+    const sealed = await createBackup({ config: fx.config, destination, passphrase, tmpdir, codeDir });
+    assert.deepEqual(sealed.manifest.codigo, { commit: head, rama: 'etapa', commits: 2, sin_confirmar: 2 }, 'el bundle lleva commits: lo demás se cuenta');
+    assert.deepEqual(
+      sealed.manifest.archivos.slice(0, 2).map((file) => file.ruta),
+      [BUNDLE_FILE, CODE_BUNDLE_FILE],
+    );
+
+    // Without a folder for the code, the backup is the one of always.
+    const plain = await createBackup({ config: fx.config, destination, passphrase, tmpdir });
+    assert.equal(plain.manifest.codigo, undefined);
+    assert.deepEqual(plain.manifest.problemas, []);
+    assert.ok(plain.manifest.archivos.every((file) => file.ruta !== CODE_BUNDLE_FILE));
+
+    // Code copied without its history, and a folder inside another repository: git would answer for something else.
+    const copied = path.join(fx.root, 'copiado');
+    const inner = path.join(codeDir, 'src');
+    for (const dir of [copied, inner]) await mkdir(dir);
+    for (const [dir, why] of [
+      [copied, /not a git repository/i],
+      [inner, /no es la carpeta de un repositorio git/],
+    ] as const) {
+      assert.match((await codeVersion(dir)).problema ?? '', why);
+      const made = await createBackup({ config: fx.config, destination, passphrase, tmpdir, codeDir: dir });
+      assert.equal(made.manifest.codigo, undefined);
+      assert.equal(made.manifest.problemas.length, 1, JSON.stringify(made.manifest.problemas));
+      assert.match(made.manifest.problemas[0]!, /^el código del servidor no se respaldó \(/);
+      assert.match(made.manifest.problemas[0]!, why);
+      assert.ok(!(await readdir(made.folder)).includes(`${CODE_BUNDLE_FILE}${ENCRYPTED_SUFFIX}`));
+      assert.equal(made.manifest.archivos[0]!.ruta, BUNDLE_FILE, 'el vault viaja igual');
+      assert.ok(made.manifest.archivos.every((file) => file.ruta !== CODE_BUNDLE_FILE));
+    }
+    assert.deepEqual(await readdir(tmpdir), [], 'ninguna copia en claro quedó atrás');
+
+    // A backup without the code cannot restore it, and says so before writing anything.
+    const target = path.join(fx.root, 'copia');
+    await assert.rejects(
+      restoreBackup({ source: plain.folder, vaultDir: path.join(target, 'vault'), codeDir: path.join(target, 'kb-mcp'), passphrase, tmpdir }),
+      /no lleva el código del servidor/,
+    );
+    assert.deepEqual(await readdir(target).catch(() => []), []);
+    await assert.rejects(
+      restoreBackup({ source: sealed.folder, vaultDir: path.join(target, 'vault'), codeDir: path.join(target, 'vault', 'kb-mcp'), passphrase, tmpdir }),
+      /van en carpetas distintas/,
+    );
+
+    // A head that is on no branch (a clone left at a known commit) is told as such.
+    await git(codeDir, 'checkout', '--quiet', '--detach');
+    assert.equal((await codeVersion(codeDir)).rama, '');
   } finally {
     await fx.cleanup();
   }

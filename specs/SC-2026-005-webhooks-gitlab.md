@@ -2,11 +2,11 @@
 id: SC-2026-005-webhooks-gitlab
 tipo: cambio
 clase: funcion
-estado: lista                # se implementa cuando TI permita los webhooks de GitLab hacia la red interna
+estado: abandonada           # 2026-11-30, por SC-2026-037: ahorra a lo sumo 5 minutos por construcción y depende dos veces de TI
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-19
-actualizada: 2026-11-23
+actualizada: 2026-11-30
 programa: Etapa 6 replanteada — grafos de código
 paso: R5
 horas: 3
@@ -101,3 +101,6 @@ se refleje en segundos, GitLab puede avisar con un webhook. Es un acelerador opc
 - `base_conocimiento/analisis-grafos.md` §5 y §9 (decisión 3).
 - Plan `~/.claude/plans/mis-jefes-me-pidieron-buzzing-dongarra.md`, Etapa 6 (replanteo del 2026-11-19).
 - Base: `678aaa5` (G2, router `/api/graphs`), `ff36a23` (G4b, aviso de grafo viejo que el sondeo mantiene).
+- **Abandonada el 2026-11-30** (SC-2026-037, firmada ese día): el constructor ya revisa GitLab cada minuto, así que
+  el webhook adelantaría a lo sumo 5 minutos construcciones que tardan de 9 a 45, y pide dos permisos a TI (salida
+  de GitLab hacia la red interna y el nombre del servidor). No se retira código: lo ya escrito queda sin uso.
