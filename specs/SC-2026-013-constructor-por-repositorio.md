@@ -230,3 +230,7 @@ El usuario firmó las cuatro recomendaciones tal como están («si las firmo»).
   más que la construcción de cero del 27/11 (graphify 2703,5 s contra 1465,2 s); en parte de ese lapso el mismo equipo
   corría la batería completa de pruebas (580, sobre `c9d80ec`, después de las 17:44 UTC). Falta anotar las etapas de
   `front` y ASM, que no se reconstruyeron desde el 27/11.
+- Criterio 6, tercera parte (2026-11-30, servidor real con `06326cf`): **con ERP construyéndose de cero** (19:41 a
+  20:39 UTC, 3511 s, carril pesado), MV3 se revisó 11 veces (los 11 repositorios, cada 5 a 6 min, sin commits nuevos) y
+  **el mayor intervalo del latido fue de 116 s**: nunca llegó a 3 min. Durante BVG de cero (18:46 a 19:41 UTC), 94 s.
+  Con la segunda parte, del criterio 6 solo faltan las etapas de `front` y ASM.

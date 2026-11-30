@@ -162,3 +162,18 @@ mano entre agosto y octubre. No hay un perfil de exclusiones para PHP con Zend F
   `murano/application/modules` 30 200 contra 30 186 (+0,1 %). Mientras se construía, MV3 se revisó 11 veces (cada
   5 min, los 11 repositorios, sin commits nuevos) y el latido nunca pasó de 94 s. ERP esperó en la cola, con «espera
   un lugar para construcciones pesadas», y empezó al terminar BVG (19:41 UTC).
+- Criterio 4, ERP (2026-11-30, el mismo servidor): `muranov2_erp` en `development` (`7f3b69e`), perfil `php`:
+  **construido de cero en 3511,0 s (≈ 58,5 min: git 75,0 s, graphify 3429,0 s, servidor 6,9 s)**, en el carril pesado.
+  `graph.json` de **140,2 MB** (compacto 21,7 MB), **104 553 nodos** y 168 286 aristas. Sin nodos con archivo en `Zend/`,
+  `vendor/`, `node_modules/` ni `public/` fuera de `jsMurano`; quedan 181 en plugins de jQuery copiados dentro de
+  `jsMurano`. **Contra el grafo local la diferencia es +0,2 %** (104 323 nodos); en el código propio,
+  `murano_ws/application/modules` 51 365 contra 51 122 y `murano/application/modules` 30 048 contra 29 907 (+0,5 %: el
+  central es de un commit más nuevo). Mientras se construía, MV3 se revisó 11 veces (los 11 repositorios, sin commits
+  nuevos ni errores) y el latido nunca pasó de 116 s.
+- Criterio 5, ERP (2026-11-30, después de que terminara su construcción): cinco `graph_query` reales por `kb-grafos`
+  (Streamable HTTP, presupuesto 2000) tardaron **1169 ms la primera, en frío** (incluye cargar el grafo compacto), y
+  **94 a 303 ms** las demás, con 69 a 2 900 nodos recorridos: «controlador de cuentas por cobrar», «CxcController»,
+  «registrar cobro de factura de cliente», «nota de credito cxc» y «estado de cuenta del cliente». **Cumplido.**
+  Referencia sobre BVG, con tres de esas preguntas: 1074 ms en frío y 185 a 369 ms después.
+- Estado al 2026-11-30: el criterio 4 está medido en ASM, CASAV, BVG y ERP; falta FIDU, que necesita una credencial con
+  alcance `…/murano1/murano-v1/`. El criterio 5 está cumplido.
