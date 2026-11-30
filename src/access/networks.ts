@@ -20,12 +20,10 @@ export function cidrParts(text: string): { address: string; prefix: number; fami
   return undefined;
 }
 
-/** An address as it is compared: an IPv4 written as IPv6 by a dual-stack listener (`::ffff:10.1.2.3`) is that IPv4. */
-function plainAddress(address: string): string {
-  return /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address)?.[1] ?? address;
-}
-
-/** Whether an address is in one of the networks: built once, asked on every request. */
+/**
+ * Whether an address is in one of the networks: built once, asked on every request. An IPv4 written as IPv6 by a
+ * dual-stack listener (`::ffff:10.1.2.3`) is checked against the IPv4 networks: `BlockList` knows that form.
+ */
 export function networkCheck(networks: readonly string[]): (address: string | undefined) => boolean {
   const list = new BlockList();
   for (const network of networks) {
@@ -34,9 +32,8 @@ export function networkCheck(networks: readonly string[]): (address: string | un
   }
   return (address) => {
     if (!address) return false;
-    const plain = plainAddress(address);
-    const version = isIP(plain);
-    return version !== 0 && list.check(plain, version === 4 ? 'ipv4' : 'ipv6');
+    const version = isIP(address);
+    return version !== 0 && list.check(address, version === 4 ? 'ipv4' : 'ipv6');
   };
 }
 
