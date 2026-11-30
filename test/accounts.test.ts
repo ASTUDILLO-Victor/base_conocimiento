@@ -668,6 +668,7 @@ test('un administrador limitado a ERP gestiona solo usuarios de ERP y nunca da �
   await assert.rejects(service.updateUser(limited, 'jefa', { name: 'Otra jefa' }), rejectsWith('FORBIDDEN'), 'un usuario de todos los proyectos no es suyo');
   await assert.rejects(service.setTemporaryPassword(limited, 'jefa', HERE), rejectsWith('FORBIDDEN'), 'ni le da una contraseña');
   await assert.rejects(service.renewToken(limited, 'jefa', 30), rejectsWith('FORBIDDEN'), 'ni le renueva el token');
+  await assert.rejects(service.removeSecondFactor(limited, 'jefa', { address: HERE }), rejectsWith('FORBIDDEN'), 'ni le quita el segundo factor');
   assert.equal((await service.updateUser(limited, 'jagurto', { name: 'Lector de ERP' })).name, 'Lector de ERP', 'uno de ERP, sí');
   // A user of another project is not its own either, nor may it give that project.
   await fx.service.createProject(ADMIN, { codigo: 'MV3', nombre: 'Murano V3', descripcion: 'Microservicios', tecnologias: [], repositorios: [] });
