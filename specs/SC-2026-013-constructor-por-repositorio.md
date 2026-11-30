@@ -6,7 +6,7 @@ estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
-actualizada: 2026-11-27
+actualizada: 2026-11-30
 programa: Etapa 6 replanteada — grafos de código (ampliación del 2026-11-27, uso real con V2)
 paso: R13
 horas: 14
@@ -220,3 +220,13 @@ El usuario firmó las cuatro recomendaciones tal como están («si las firmo»).
   `{ fase: construir, carril: pesado, de_cero: true }`. Etapas de CASAV: git 76,5 s, graphify 1465,2 s, servidor 3,3 s.
   Falta ver un commit de MV3 llegar a su grafo durante una construcción de V2 (en esa media hora no hubo commits) y
   las etapas de `front` y ASM, que se anotan con su próxima construcción.
+- Criterio 6, segunda parte (2026-11-30, servidor real todavía con `6eb3451`): mientras **CASAV se actualizaba** con su
+  commit `2eff719` (de 17:15:48 a 18:01:35 UTC, 2747,3 s: git 40,0 s, graphify 2703,5 s, servidor 3,9 s; carril
+  pesado), **llegó un commit a MV3/archivo**: la revisión de las 17:26:44 todavía veía `97a2f50` y la siguiente
+  construyó `9e5f389`, que quedó en su grafo a las 17:32:22 (72,8 s: git 4,4 s, graphify 68,4 s). Del commit visible en
+  GitLab a su grafo pasaron **menos de 6 min**, dentro de los 10, sin esperar a CASAV. Precisiones: (1) fue durante una
+  actualización de CASAV y no con ERP de cero, que seguía «solo a pedido»; el carril y el reparto son los mismos. (2) La
+  actualización se fue casi entera en graphify (98 %), porque `update` vuelve a extraer todo (ver Evidencia), y tardó
+  más que la construcción de cero del 27/11 (graphify 2703,5 s contra 1465,2 s); en parte de ese lapso el mismo equipo
+  corría la batería completa de pruebas (580, sobre `c9d80ec`, después de las 17:44 UTC). Falta anotar las etapas de
+  `front` y ASM, que no se reconstruyeron desde el 27/11.
