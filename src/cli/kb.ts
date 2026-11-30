@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { AuditLog } from '../access/audit.ts';
+import { LOOPBACK_NETWORKS, panelOnNetwork } from '../access/networks.ts';
 import { retryWhileUnavailable } from '../access/db.ts';
 import { isRole, type Actor } from '../access/roles.ts';
 import { accountsOf, migrateUsers, oauthOf, openUserStore } from '../access/open-users.ts';
@@ -21,7 +22,7 @@ import { extractFromServer, SCHEMA_PASSWORD_VARIABLE } from '../schema-map/mysql
 import { defaultConfigDir, loadConfig, readConfigFile, resolveConfig, type KbConfig } from '../config.ts';
 import { panelExposureIssue } from '../http/app.ts';
 import { onShutdownSignal, startServer } from '../http/lifecycle.ts';
-import { certificateWarning, readCertificate } from '../http/warnings.ts';
+import { certificateWarning, readCertificate, secondFactorWarning } from '../http/warnings.ts';
 import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
 import { KnowledgeService } from '../service/knowledge-service.ts';
@@ -724,6 +725,12 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
       console.error('[kb] ADVERTENCIA: escuchando sin TLS fuera de localhost; use un proxy HTTPS o configure "tls".');
     }
     if (running.panelUrl) console.error(`[kb] Panel de administración en ${running.panelUrl}`);
+    if (panelOnNetwork(config.admin)) {
+      // On the network (SC-2026-017): from where it opens, and who cannot open it from their machine yet.
+      console.error(`[kb] El panel responde a las redes ${(config.admin.allowedNetworks ?? LOOPBACK_NETWORKS).join(', ')} ("admin.allowedNetworks")`);
+      const gaps = secondFactorWarning(await service.secondFactorGaps());
+      if (gaps) console.error(`[kb] AVISO: ${gaps}`);
+    }
     if (running.builder) {
       const { estado, pid, mensaje, espejos } = running.builder;
       console.error(

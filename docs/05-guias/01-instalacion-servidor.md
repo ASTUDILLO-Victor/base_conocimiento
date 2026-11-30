@@ -60,9 +60,9 @@ A GitLab se sube **solo el código** (`kb-mcp`). El vault y la configuración nu
 | Puerto | Protocolo | Quién lo usa | Alcance |
 |---|---|---|---|
 | 8787 | HTTPS | Claude Code de los desarrolladores (`/mcp`), el script de documentos (`/api/documents`) y los monitores (`/healthz`, sin token) | Toda la red interna o VPN |
-| 8788 | HTTP | El panel de administración (`/admin/`) | Solo `127.0.0.1` del propio servidor: se abre desde el servidor, por escritorio remoto |
+| 8788 | HTTP | El panel de administración (`/admin/`) | Solo `127.0.0.1` del propio servidor: se abre desde el servidor, por escritorio remoto. Opcional: HTTPS desde la red interna (SC-2026-017, «Firewall de Windows») |
 
-> Importante: el panel de administración responde únicamente en el propio servidor. Los revisores (QA, líderes) y el administrador entran por escritorio remoto al servidor y abren `http://127.0.0.1:8788/admin/` en el navegador. Abrir el puerto 8787 a la red no expone el panel.
+> Importante: por omisión el panel de administración responde únicamente en el propio servidor. Los revisores (QA, líderes) y el administrador entran por escritorio remoto al servidor y abren `http://127.0.0.1:8788/admin/` en el navegador. Abrir el puerto 8787 a la red no expone el panel. Desde SC-2026-017 se puede abrir a la red interna, por HTTPS y desde las redes que se permitan.
 
 ## Requisitos
 
@@ -289,7 +289,8 @@ Todas las claves, con su valor por omisión:
 | `watchIntervalSeconds` | `10` | Cada cuántos segundos busca ediciones hechas en Obsidian. |
 | `quietSeconds` | `20` | Segundos sin cambios antes de confirmar esas ediciones con un commit. |
 | `admin.enabled` | `false` | Enciende el panel de administración. |
-| `admin.host` / `admin.port` | `127.0.0.1` / `8788` | Dónde escucha el panel. Fuera de loopback exige `tls` y una aprobación aparte. |
+| `admin.host` / `admin.port` | `127.0.0.1` / `8788` | Dónde escucha el panel. Fuera de loopback exige `tls` (SC-2026-017). |
+| `admin.allowedNetworks` | solo esta máquina | Redes desde las que se acepta el panel, en notación CIDR (`10.10.80.0/24`). Desde otra, 403. |
 
 Variables de entorno que lee el servidor y la CLI:
 
@@ -431,7 +432,29 @@ New-NetFirewallRule -DisplayName 'KB MCP 8787' -Direction Inbound -Protocol TCP 
   -RemoteAddress 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 ```
 
-El puerto 8788 no se abre: el panel es solo local.
+El puerto 8788 no se abre mientras el panel sea solo local. Para que los revisores lo abran desde su
+PC (SC-2026-017, opcional, recién con SC-2026-015 y SC-2026-016 verificadas), en `kb.config.json`:
+
+```json
+"admin": {
+  "enabled": true,
+  "host": "0.0.0.0",
+  "port": 8788,
+  "allowedNetworks": ["127.0.0.0/8", "::1/128", "10.10.80.0/24"]
+}
+```
+
+y una regla que abra el 8788 solo a esa red (PowerShell como administrador):
+
+```powershell
+New-NetFirewallRule -DisplayName 'KB panel 8788' -Direction Inbound `
+  -Protocol TCP -LocalPort 8788 -Action Allow -Profile Domain,Private `
+  -RemoteAddress 10.10.80.0/24
+```
+
+El panel queda en `https://kb-murano.viamatica.com:8788/admin/`, con el certificado del MCP. Antes,
+cada revisor y cada administrador activa su segundo factor desde el propio servidor: sin él, desde
+otra PC no entra, y `kb serve` dice al arrancar quién falta.
 
 ### Alternativa: servicio con NSSM
 

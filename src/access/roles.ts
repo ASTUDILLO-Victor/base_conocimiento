@@ -8,6 +8,11 @@ export function hasRole(role: Role, minimum: Role): boolean {
   return LEVEL[role] >= LEVEL[minimum];
 }
 
+/** Reviewers and administrators verify, approve and administer: they need a second factor (ADR-023). */
+export function secondFactorRequired(role: Role): boolean {
+  return hasRole(role, 'revisor');
+}
+
 export function isRole(value: unknown): value is Role {
   return typeof value === 'string' && (ROLES as readonly string[]).includes(value);
 }

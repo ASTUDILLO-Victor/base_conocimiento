@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import * as z from 'zod/v4';
+import { cidrParts } from './access/networks.ts';
 
 export interface KbConfig {
   vaultDir: string;
@@ -36,9 +37,10 @@ export interface KbConfig {
   quietSeconds: number;
   /**
    * The administration panel (ADR-015): off by default; when on, it answers only on its own listener,
-   * on loopback unless there is TLS.
+   * on loopback unless there is TLS. `allowedNetworks` (SC-2026-017): the networks it answers, in CIDR
+   * notation; this machine only when absent.
    */
-  admin: { enabled: boolean; host: string; port: number };
+  admin: { enabled: boolean; host: string; port: number; allowedNetworks?: string[] };
   /**
    * Accounts (ADR-023): without `database`, users and their tokens stay in `usuarios.json` and there are
    * no passwords. `passwordMinLength`: 12 when absent. `personalTokensUntil` (`AAAA-MM-DD`): from that
@@ -110,6 +112,9 @@ const publicUrl = z
   .string()
   .refine(isPublicUrl, 'debe ser la dirección con que el equipo entra al servidor, como https://kb.empresa:8787: https (http solo en localhost) y sin ruta');
 
+/** A network the panel answers (SC-2026-017), in CIDR notation. */
+const network = z.string().refine((value) => cidrParts(value) !== undefined, 'una red en notación CIDR, como 10.10.80.0/24 o ::1/128');
+
 /**
  * What `kb.config.json` may say. Strict: the administrator edits this file by hand, and a misspelt key
  * (`alowedHosts`) ignored in silence would switch a protection off without anyone noticing.
@@ -136,7 +141,14 @@ const fileSchema = z.strictObject({
     .optional(),
   watchIntervalSeconds: positiveInt.optional(),
   quietSeconds: z.number().int().min(0).optional(),
-  admin: z.strictObject({ enabled: z.boolean().optional(), host: text.optional(), port: port.optional() }).optional(),
+  admin: z
+    .strictObject({
+      enabled: z.boolean().optional(),
+      host: text.optional(),
+      port: port.optional(),
+      allowedNetworks: z.array(network).min(1).max(50).optional(),
+    })
+    .optional(),
   auth: z
     .strictObject({
       database: z.strictObject({ host: text, port: port.optional(), database: text.optional(), user: text, tls: z.boolean().optional() }).optional(),
@@ -192,10 +204,12 @@ function describeIssue(issue: z.core.$ZodIssue): string {
     case 'invalid_type':
       return `${where}: debe ser ${EXPECTED[issue.expected] ?? issue.expected}`;
     case 'too_small':
+      if (issue.origin === 'array') return `${where}: debe tener al menos ${String(issue.minimum)} elemento(s)`;
       return issue.origin === 'string'
         ? `${where}: no puede estar vacío`
         : `${where}: debe ser un entero mayor que ${Number(issue.minimum) - (issue.inclusive ? 1 : 0)}`;
     case 'too_big':
+      if (issue.origin === 'array') return `${where}: debe tener como mucho ${String(issue.maximum)} elementos`;
       return `${where}: debe ser un entero hasta ${String(issue.maximum)}`;
     case 'invalid_union':
       return `${where}: debe ser verdadero o falso, un texto o un número`;

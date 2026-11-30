@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { ErrorRequestHandler, Request, RequestHandler } from 'express';
 import { withRequest } from '../service/request-context.ts';
+import { LOOPBACK_NETWORKS, networkCheck } from '../access/networks.ts';
 
 /** Middleware shared by every route of the HTTP server: the MCP endpoint and the administration panel. */
 
@@ -95,14 +96,25 @@ export function markPanelRequest(req: IncomingMessage): void {
 /**
  * When the panel has its own listener, its routes answer 404 to a request that came in through the
  * other one, as if they did not exist: the MCP port can face the network and the panel still cannot.
+ * And they answer only the networks of `admin.allowedNetworks` (SC-2026-017; this machine when absent): from any
+ * other address, 403 `FORBIDDEN_NETWORK` before the token is looked at. The address is the connection's, unless
+ * `trustProxy` names a proxy in front.
  */
-export function panelGate(ownListener: boolean): RequestHandler {
+export function panelGate(ownListener: boolean, networks: readonly string[] = LOOPBACK_NETWORKS): RequestHandler {
+  const allowed = networkCheck(networks);
   return (req, res, next) => {
-    if (!ownListener || viaPanelListener.has(req)) {
-      next();
+    if (ownListener && !viaPanelListener.has(req)) {
+      res.status(404).json({ ok: false, error: { code: 'NOT_FOUND', message: 'No existe' } });
       return;
     }
-    res.status(404).json({ ok: false, error: { code: 'NOT_FOUND', message: 'No existe' } });
+    if (!allowed(req.ip)) {
+      res.status(403).json({
+        ok: false,
+        error: { code: 'FORBIDDEN_NETWORK', message: 'El panel no se abre desde esta red: el administrador la agrega en "admin.allowedNetworks"' },
+      });
+      return;
+    }
+    next();
   };
 }
 

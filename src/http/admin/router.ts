@@ -60,7 +60,7 @@ import {
 export function createAdminRouter(service: KnowledgeService, verifier: OAuthTokenVerifier, config: KbConfig, ownListener: boolean): Router {
   const router = Router();
   const address = (req: Request) => req.ip ?? 'desconocido';
-  router.use(panelGate(ownListener), rateLimit(config.limits.requestsPerMinutePerIp, address, apiLimited));
+  router.use(panelGate(ownListener, config.admin.allowedNetworks), rateLimit(config.limits.requestsPerMinutePerIp, address, apiLimited));
 
   // ---------------------------------------------------------------- signing in (ADR-023): before the token, since it is how one is got
   router.get('/session', (_req, res) => {
@@ -123,6 +123,11 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/avisos-seguridad',
     route((_req, actor) => service.securityNotices(actor)),
+  );
+  // The panel sessions of the last day, with their address (SC-2026-017).
+  router.get(
+    '/sessions/recent',
+    route((_req, actor) => service.recentSessions(actor)),
   );
   router.post(
     '/me/segundo-factor/quitar',

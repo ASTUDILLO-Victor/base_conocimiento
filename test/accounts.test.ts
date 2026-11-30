@@ -712,3 +712,84 @@ test('la sesión del panel vence a los 30 minutos sin uso: un pedido de la perso
   assert.equal(await service.panelSession(again), undefined, 'aun usándola, a las 8 horas se termina');
   assert.ok(clock.getTime() - start <= 8 * 3_600_000 + 25 * 60_000);
 });
+
+/** The service with the panel on the network (SC-2026-017): on every interface, by HTTPS, for the development network. */
+function onTheNetwork(): Promise<KnowledgeService> {
+  const admin = { enabled: true, host: '0.0.0.0', port: 8788, allowedNetworks: ['10.10.80.0/24', '127.0.0.0/8', '::1/128'] };
+  return openService(fx, { accounts, passwords: new PasswordHasher(4, FAST), now: () => clock, config: { ...fx.config, admin } });
+}
+
+test('con el panel en la red, un revisor sin segundo factor no obtiene sesión desde otra máquina y se le indica activarlo en el servidor; ahí sí, y con el factor activo entra desde su PC (SC-2026-017)', async () => {
+  const network = await onTheNetwork();
+  const fromServer = rejectsWith('SECOND_FACTOR_ON_SERVER', /actívelo primero desde el propio servidor/);
+  const { contrasena: temporal } = await network.setTemporaryPassword(ADMIN, 'mcardenas', HERE);
+  await assert.rejects(network.signIn({ user: 'mcardenas', password: temporal, address: HERE }), fromServer, 'ni la sesión para cambiar la temporal');
+  await assert.rejects(
+    network.signIn({ user: 'mcardenas', password: 'otra cosa bien larga', address: HERE }),
+    rejectsWith('INVALID_CREDENTIALS'),
+    'sin la contraseña, lo de siempre',
+  );
+
+  // On the server itself it changes the temporary password and sets the factor up.
+  assert.equal((await network.signIn({ user: 'mcardenas', password: temporal, address: '127.0.0.1' })).debe_cambiar, true);
+  const reviewer = actor('mcardenas', 'revisor');
+  const changed = await network.changePassword(reviewer, { actual: temporal, nueva: 'la frase larga del revisor', address: '::1' });
+  assert.equal(changed.configurar_segundo_factor, true);
+  await assert.rejects(
+    network.signIn({ user: 'mcardenas', password: 'la frase larga del revisor', address: '::ffff:10.10.80.70' }),
+    fromServer,
+    'una IPv4 escrita como IPv6 también es otra máquina',
+  );
+  const key = base32Decode((await network.startSecondFactor(reviewer)).clave);
+  await network.confirmSecondFactor(reviewer, { codigo: totpAt(key, clock), address: '127.0.0.1' });
+  later(30);
+  const remote = await network.signIn({ user: 'mcardenas', password: 'la frase larga del revisor', code: totpAt(key, clock), address: HERE });
+  assert.deepEqual([remote.debe_cambiar, remote.configurar_segundo_factor], [false, false], 'con el factor activo entra desde su PC');
+
+  // A reader needs no second factor; with the panel on this machine only, nothing changes.
+  const { contrasena: lector } = await network.setTemporaryPassword(ADMIN, 'jagurto', HERE);
+  assert.equal((await network.signIn({ user: 'jagurto', password: lector, address: HERE })).debe_cambiar, true);
+  await fx.service.createUser(ADMIN, { user: 'rsolis', name: 'Revisora local', email: 'rsolis@test.local', role: 'revisor', projects: ['ERP'], validDays: 30 });
+  const onlyHere = await openService(fx, {
+    accounts,
+    passwords: new PasswordHasher(4, FAST),
+    now: () => clock,
+    config: { ...fx.config, admin: { enabled: true, host: '127.0.0.1', port: 8788 } },
+  });
+  const { contrasena: local } = await onlyHere.setTemporaryPassword(ADMIN, 'rsolis', HERE);
+  assert.equal(
+    (await onlyHere.signIn({ user: 'rsolis', password: local, address: HERE })).debe_cambiar,
+    true,
+    'con el panel solo en esta máquina, la regla no corre',
+  );
+  const audit = await readFile(path.join(fx.config.configDir, 'auditoria', `${clock.toISOString().slice(0, 7)}.jsonl`), 'utf8');
+  assert.match(audit, /"code":"SECOND_FACTOR_ON_SERVER"/, 'el rechazo queda en la auditoría');
+});
+
+test('con el panel en la red, Inicio dice quién necesita el segundo factor y no lo tiene, y las sesiones del panel del último día con su dirección; solo el administrador (SC-2026-017)', async () => {
+  const network = await onTheNetwork();
+  const { panel, key } = await confirmedAdmin(network, 'jefa');
+  assert.deepEqual(
+    (await network.securityNotices(panel)).sin_segundo_factor,
+    [{ usuario: 'mcardenas', rol: 'revisor' }],
+    'jefa lo tiene y el lector no lo necesita',
+  );
+  assert.deepEqual((await service.securityNotices(panel)).sin_segundo_factor, [], 'con el panel solo en esta máquina, nadie');
+
+  later(25 * 3600);
+  await network.signIn({ user: 'jefa', password: 'una frase propia bastante larga', code: totpAt(key, clock), address: HERE });
+  const jefaAt = clock.toISOString();
+  later(60);
+  const { contrasena } = await network.setTemporaryPassword(ADMIN, 'jagurto', HERE);
+  await network.signIn({ user: 'jagurto', password: contrasena, address: '10.10.80.71' });
+  assert.deepEqual(
+    (await network.recentSessions(panel)).sesiones,
+    [
+      { usuario: 'jagurto', rol: 'lector', direccion: '10.10.80.71', desde: clock.toISOString() },
+      { usuario: 'jefa', rol: 'admin', direccion: HERE, desde: jefaAt },
+    ],
+    'de la más nueva a la más vieja; las de hace más de 24 horas no',
+  );
+  await assert.rejects(network.recentSessions(actor('mcardenas', 'revisor')), rejectsWith('FORBIDDEN'));
+  assert.deepEqual((await fx.service.recentSessions(ADMIN)).sesiones, [], 'sin la base de cuentas no hay sesiones del panel');
+});

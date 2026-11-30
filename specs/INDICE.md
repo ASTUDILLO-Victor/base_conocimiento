@@ -66,7 +66,7 @@ figuran las firmadas; las demás siguen en `borrador`, con su índice y el orden
 | [SC-2026-038](SC-2026-038-defectos-encontrados-en-la-revision.md) | E24 | verificada | 6 | — | Guardar la configuración de grafos falla a veces en Windows (`EPERM` al renombrar) y cuatro detalles del panel |
 | [SC-2026-015](SC-2026-015-lo-que-el-panel-puede-ejecutar.md) | E1 | verificada | 8 | — | Cierra la ejecución de un programa elegido por configuración y valida las URL de los repositorios |
 | [SC-2026-016](SC-2026-016-confirmar-con-segundo-factor.md) | E2 | en-implementacion (criterios mecánicos en curso; el 5 es manual, en el servidor real) | 12 | — | Confirmación con el segundo factor para lo de alto riesgo; sesión, bloqueo y administrador limitado |
-| [SC-2026-017](SC-2026-017-panel-en-la-red.md) | E3 | lista | 8 | 015, 016 | El panel se abre desde la red interna, por HTTPS, desde las redes permitidas (en el servidor real, recién con 015 y 016 verificadas) |
+| [SC-2026-017](SC-2026-017-panel-en-la-red.md) | E3 | en-implementacion (criterios 1, 2 y 5 mecánicos en curso; el 3 y el 4 son manuales, con el firewall y el DNS de TI) | 8 | 015, 016 | El panel se abre desde la red interna, por HTTPS, desde las redes permitidas (en el servidor real, recién con 015 y 016 verificadas) |
 
 ## Formato (adaptado de la plantilla `spec-cambio.md`)
 

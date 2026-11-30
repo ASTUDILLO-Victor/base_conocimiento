@@ -5,7 +5,8 @@ proyectos y módulos, documentos, entradas, propuestas, verificación, auditorí
 Un **revisor** entra con su propio token y ve solo Entradas, Propuestas y Verificación
 ([ADR-018](02-diseno/adr/ADR-018-revision-de-personas.md)): revisar y verificar son actos de una
 persona, y el panel es el único lugar donde se hacen. Corre dentro de `kb serve`, viene **apagado**
-y, encendido, responde **solo en el propio servidor** (`http://127.0.0.1:8788/admin/`). La decisión
+y, encendido, responde **solo en el propio servidor** (`http://127.0.0.1:8788/admin/`), salvo que se
+configure para la red interna, por HTTPS y desde las redes permitidas (SC-2026-017, §1). La decisión
 y sus alternativas están en [ADR-015](02-diseno/adr/ADR-015-panel-de-administracion.md).
 
 El panel no tiene reglas propias, salvo un resguardo en Usuarios (§4): cada pantalla llama a los
@@ -35,12 +36,29 @@ aparece una línea más:
 |---|---|
 | `enabled: false` (por defecto) | No existen `/admin` ni `/api/admin`: el servidor se comporta igual que sin panel |
 | `enabled: true` con `host` en loopback (`127.0.0.1`, `localhost` o `::1`) | Un segundo listener en `host:port`, por HTTP. Por el puerto del MCP, `/admin` y `/api/admin` responden 404 |
-| `enabled: true` con `host` fuera de loopback | Exige `tls`: sin él, `kb serve` no arranca y explica por qué; con él, el listener del panel usa HTTPS. Necesita una aprobación aparte (ADR-015) |
+| `enabled: true` con `host` fuera de loopback | Exige `tls`: sin él, `kb serve` no arranca y explica por qué; con él, el listener del panel usa HTTPS y responde a las redes de `allowedNetworks` (abajo). Desde SC-2026-017, con SC-2026-015 y 016 verificadas (ADR-015) |
 | `enabled: true` con el mismo `host` y `port` que el MCP | Un único listener para los dos; fuera de loopback también exige `tls` |
 
 Con el panel encendido, `allowedHosts` y `allowedOrigins` (también uno configurado) suman
-`localhost`, `127.0.0.1` y `admin.host` (entre corchetes si es IPv6, como `[::1]`): el navegador del
-servidor abre el panel por esos nombres y los manda en `Host` y, al cambiar algo, en `Origin`.
+`localhost`, `127.0.0.1`, `admin.host` (entre corchetes si es IPv6, como `[::1]`) y el nombre de
+`publicUrl` (SC-2026-017): el navegador abre el panel por esos nombres y los manda en `Host` y, al
+cambiar algo, en `Origin`. Un `Host` que no está en la lista recibe 403.
+
+**El panel en la red interna** (SC-2026-017). `admin.allowedNetworks` es la lista de redes desde
+las que se acepta el panel, en notación CIDR; sin ella, solo esta máquina (`["127.0.0.0/8",
+"::1/128"]`). Un pedido a `/admin` o a `/api/admin` desde otra dirección recibe 403
+`FORBIDDEN_NETWORK` antes de mirar el token. Sin `trustProxy` se usa la dirección de la conexión.
+Por ejemplo, para la red de desarrollo:
+
+```json
+"admin": { "enabled": true, "host": "0.0.0.0", "port": 8788, "allowedNetworks": ["127.0.0.0/8", "::1/128", "10.10.80.0/24"] }
+```
+
+Así el panel responde en `https://<nombre de publicUrl>:8788/admin/` con el mismo certificado que el
+MCP. El puerto lo abre TI en el firewall solo para quienes revisan. Con el panel en la red, un
+revisor o un administrador sin segundo factor activo no obtiene sesión desde otra máquina: lo activa
+primero desde el propio servidor; `kb serve` avisa al arrancar cuáles faltan, e Inicio también.
+Inicio muestra además las sesiones del panel de las últimas 24 horas, con su dirección.
 
 Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb serve`.
 
@@ -254,7 +272,11 @@ Treinta fallos de una dirección en 15 minutos la hacen esperar, pruebe el nombr
 respuesta es la misma exista o no la cuenta. Una operación de alto riesgo (SC-2026-016) sin una
 confirmación de los últimos 5 minutos responde 403 `CONFIRMATION_REQUIRED` con `sugerencia:
 confirmar`; `POST /me/confirmar` con el código la confirma para esa sesión. Con `usuarios.json`, todo
-sigue con el token y no hay confirmación.
+sigue con el token y no hay confirmación. Desde una dirección que no está en `admin.allowedNetworks`,
+`/admin` y `/api/admin` responden 403 `FORBIDDEN_NETWORK` antes de mirar el token (SC-2026-017). Con
+el panel en la red, `POST /session` de un revisor o un administrador sin segundo factor activo, desde
+otra máquina, responde 403 `SECOND_FACTOR_ON_SERVER` con la contraseña correcta (y la respuesta de
+siempre con una equivocada); ni la sesión para cambiar una contraseña temporal se abre.
 
 Respuestas: `{ "ok": true, "served_commit": "…", "data": … }`. Errores:
 `{ "ok": false, "error": { "code", "message", "details"?, "sugerencia"?, "request_id"? } }`: `details`
@@ -280,7 +302,7 @@ Las listas de una query van separadas por comas (`tipo=fix,modulo`); `limit` y `
 
 | Recurso | Rutas |
 |---|---|
-| Sesión con contraseña (ADR-023) | `GET /session` → `{ modo: "contrasena" \| "token" }` y `POST /session` `{ usuario, contrasena, codigo? }` → 201 `{ token, vence, debe_cambiar, configurar_segundo_factor, usuario }`, las dos sin token · `DELETE /session` (cierra la de la solicitud) · `PUT /me/contrasena` `{ actual, nueva }` → la sesión nueva (cierra todas las del usuario) · segundo factor: `POST /me/segundo-factor` → `{ clave, enlace, emisor, cuenta, qr: { lado, trazo } }` (la clave para escribir en la app, el enlace `otpauth://` y ese enlace como QR: el trazo SVG de los módulos oscuros sobre un cuadro de `lado` módulos con la zona en blanco incluida; lo dibuja el servidor, sin dependencias) · `POST /me/segundo-factor/confirmar` `{ codigo }` → la sesión nueva con `codigos_respaldo` (diez, se muestran una vez) · `POST /me/segundo-factor/codigos` `{ contrasena, codigo }` → `{ codigos_respaldo }` nuevos (SC-2026-016: también el código) · `POST /me/segundo-factor/quitar` `{ contrasena, codigo }` · `POST /me/confirmar` `{ codigo }` → `{ confirmada_hasta }` (SC-2026-016: la sesión puede hacer lo de alto riesgo durante 5 minutos; un código equivocado es 401 `INVALID_CREDENTIALS` y cuenta como intento; auditoría `confirmar_sesion`) · `GET /avisos-seguridad` (administrador) → `{ avisos: [{ texto, en, por }] }` (los avisos de los últimos 7 días, del más nuevo al más viejo) |
+| Sesión con contraseña (ADR-023) | `GET /session` → `{ modo: "contrasena" \| "token" }` y `POST /session` `{ usuario, contrasena, codigo? }` → 201 `{ token, vence, debe_cambiar, configurar_segundo_factor, usuario }`, las dos sin token · `DELETE /session` (cierra la de la solicitud) · `PUT /me/contrasena` `{ actual, nueva }` → la sesión nueva (cierra todas las del usuario) · segundo factor: `POST /me/segundo-factor` → `{ clave, enlace, emisor, cuenta, qr: { lado, trazo } }` (la clave para escribir en la app, el enlace `otpauth://` y ese enlace como QR: el trazo SVG de los módulos oscuros sobre un cuadro de `lado` módulos con la zona en blanco incluida; lo dibuja el servidor, sin dependencias) · `POST /me/segundo-factor/confirmar` `{ codigo }` → la sesión nueva con `codigos_respaldo` (diez, se muestran una vez) · `POST /me/segundo-factor/codigos` `{ contrasena, codigo }` → `{ codigos_respaldo }` nuevos (SC-2026-016: también el código) · `POST /me/segundo-factor/quitar` `{ contrasena, codigo }` · `POST /me/confirmar` `{ codigo }` → `{ confirmada_hasta }` (SC-2026-016: la sesión puede hacer lo de alto riesgo durante 5 minutos; un código equivocado es 401 `INVALID_CREDENTIALS` y cuenta como intento; auditoría `confirmar_sesion`) · `GET /avisos-seguridad` (administrador) → `{ avisos: [{ texto, en, por }], sin_segundo_factor: [{ usuario, rol }] }` (los avisos de los últimos 7 días, del más nuevo al más viejo; con el panel en la red, también quiénes lo necesitan y no lo tienen, SC-2026-017) · `GET /sessions/recent` (administrador) → `{ sesiones: [{ usuario, rol, direccion, desde }] }` (las sesiones del panel abiertas en las últimas 24 horas, SC-2026-017) |
 | Sesión y vault | `GET /me` · `GET /config` (límites, formatos, roles, tipos, secciones) · `GET /status` (con `problemas`, `avisos`, `tokens_por_vencer`, `archivos_sin_commit` y los contadores `resueltos_sin_evidencia`, `resueltos_sin_verificar` y `cambios_estancados`) · `GET /health` (el informe de `kb validar`) · `POST /vault/sync` · `POST /vault/reload` |
 | Auditoría | `GET /audit/verify` · `GET /audit/months` · `GET /audit/events?month=AAAA-MM&user&tool&result&client&request_id&limit&cursor` (sin `month`, busca la `request_id` en todos los meses y trae `meses`, los meses donde está; sin ninguno de los dos, 400) · `GET /audit/export?month&user&tool&result&client&request_id` (lo mismo sin páginas, como adjunto `application/x-ndjson`, de la línea más antigua a la más nueva: `auditoria-AAAA-MM.jsonl`, `auditoria-AAAA-MM-filtrada.jsonl` o `auditoria-<referencia>.jsonl`; cada exportación queda en la auditoría como `exportar_auditoria`) |
 | Usuarios | `GET /users` · `POST /users` → 201 `{ usuario, token }` · `GET /users/:user` · `PATCH /users/:user` (`nombre`, `email`, `rol`, `proyectos`, `vence`) · `POST /users/:user/renew` `{ dias }` → `{ usuario, token }` · `DELETE /users/:user` (revoca; la ficha `USR-` queda archivada) · con las cuentas en la base: `GET /users/:user/cuenta` → `{ usuario, contrasena: ninguna \| temporal \| propia, fallos, bloqueo?, segundo_factor: ninguno \| pendiente \| activo, segundo_factor_obligatorio, codigos_respaldo? }` (la propia o, para el administrador, cualquiera) · `POST /users/:user/contrasena` → `{ usuario, contrasena }` (temporal, se muestra una vez; cierra las sesiones del usuario y lo desbloquea) · `POST /users/:user/restablecer` `{ segundo_factor? }` → 201 `{ usuario, enlace, vence, reinicia_segundo_factor }` (solo el administrador y con `publicUrl`: el enlace a `/cuenta/restablecer` para que el usuario elija su contraseña; sirve una vez y por 24 horas, se muestra una vez y uno nuevo anula los anteriores sin usar; con `segundo_factor`, usarlo también quita el factor) · `POST /users/:user/desbloquear` · `DELETE /users/:user/segundo-factor` (teléfono perdido: sin código, cierra sus sesiones) |

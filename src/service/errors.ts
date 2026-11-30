@@ -33,7 +33,9 @@ export type KbErrorCode =
   /** The builder could not answer the wizard: GitLab refused or did not answer, or the builder did not answer in time. */
   | 'BUILDER_ERROR'
   /** An operation of high risk needs a session confirmed with the second factor in the last minutes (SC-2026-016). */
-  | 'CONFIRMATION_REQUIRED';
+  | 'CONFIRMATION_REQUIRED'
+  /** With the panel on the network, a role that needs a second factor and has none active gets no session from another machine: it sets it up on the server (SC-2026-017). */
+  | 'SECOND_FACTOR_ON_SERVER';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

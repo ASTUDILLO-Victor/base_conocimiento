@@ -465,9 +465,19 @@ export class KnowledgeService {
     return accounts.confirmSession(this.ctx, actor, input);
   }
 
-  /** What every administrator sees in Inicio for a week (SC-2026-016). */
+  /** What every administrator sees in Inicio for a week (SC-2026-016), and who still needs a second factor (SC-2026-017). */
   securityNotices(actor: Actor) {
     return securityNotices.securityNotices(this.ctx, actor);
+  }
+
+  /** The panel sessions of the last day, with their address (SC-2026-017). */
+  recentSessions(actor: Actor) {
+    return securityNotices.recentSessions(this.ctx, actor);
+  }
+
+  /** With the panel on the network, who still needs a second factor (SC-2026-017): for the console of `kb serve`. */
+  secondFactorGaps() {
+    return securityNotices.secondFactorGaps(this.ctx);
   }
 
   signOut(actor: Actor, token: string) {

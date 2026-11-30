@@ -1,9 +1,10 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ADDRESS_LIMIT, type AttemptChannel, accountLock, addressLimited, attemptedName, type Lock, strongestLock } from '../access/attempts.ts';
+import { isLoopback, panelOnNetwork } from '../access/networks.ts';
 import type { SessionScope, StoredFactor, StoredPassword } from '../access/mysql-accounts.ts';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PasswordBusyError, type PasswordHash, passwordProblem, temporaryPassword } from '../access/passwords.ts';
 import { QR_QUIET_ZONE, qrModules, qrPath } from '../access/qr.ts';
-import { type Actor, hasRole, type Role } from '../access/roles.ts';
+import { type Actor, hasRole, secondFactorRequired } from '../access/roles.ts';
 import { base32Encode, matchingStep, otpauthUri, TOTP } from '../access/totp.ts';
 import type { PublicUser } from '../access/users.ts';
 import { now, requireRole, type ServiceContext } from './context.ts';
@@ -124,11 +125,6 @@ function resetCodeHash(code: string): Buffer {
 export const BACKUP_CODES = 10;
 const BACKUP_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
-/** Reviewers and administrators verify, approve and administer: they need a second factor (ADR-023). */
-export function secondFactorRequired(role: Role): boolean {
-  return hasRole(role, 'revisor');
-}
-
 /** What the sealed secret of a user is bound to: moved to another user, it does not open. */
 function sealContext(user: string): string {
   return `usuario:${user}`;
@@ -220,6 +216,20 @@ async function secondFactorMatches(ctx: ServiceContext, accounts: AccountPort, u
   return backup !== undefined && accounts.useBackupCode(user, box.mac(backup), at);
 }
 
+/**
+ * With the panel on the network (SC-2026-017), a role that needs a second factor and has none active gets no session
+ * from another machine, not even one to change a temporary password: whoever had just the password would set up an
+ * app of its own for that account. It sets the factor up first on the server itself.
+ */
+async function enrollmentProblem(ctx: ServiceContext, accounts: AccountPort, usuario: PublicUser, address: string): Promise<KbError | undefined> {
+  if (!panelOnNetwork(ctx.deps.config.admin) || isLoopback(address) || !secondFactorRequired(usuario.role)) return undefined;
+  if ((await accounts.secondFactor(usuario.user))?.confirmed) return undefined;
+  return new KbError(
+    'SECOND_FACTOR_ON_SERVER',
+    'Su rol exige el segundo factor y el panel está en la red: actívelo primero desde el propio servidor, o pida ayuda al administrador',
+  );
+}
+
 /** The scope of a new session: a temporary password first, then the second factor the role requires. */
 async function scopeFor(accounts: AccountPort, usuario: PublicUser, mustChange: boolean): Promise<SessionScope> {
   if (mustChange) return 'cambiar_contrasena';
@@ -302,6 +312,8 @@ export async function signIn(ctx: ServiceContext, input: SignInInput): Promise<S
       const known = activeUser(ctx, attemptedName(input.user));
       const { audit, refuse } = attemptAudit(ctx, { client, requestId: request.requestId, tool: 'iniciar_sesion', known, address: input.address, at });
       const { usuario, stored } = await checkCredentials(ctx, accounts, { input, known, channel: 'panel', at, refuse });
+      const enrollment = await enrollmentProblem(ctx, accounts, usuario, input.address);
+      if (enrollment) await refuse(enrollment);
       const session = await openSession(accounts, usuario, await scopeFor(accounts, usuario, stored.mustChange), input.address, at);
       await audit('ok');
       return session;

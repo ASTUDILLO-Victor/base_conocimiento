@@ -1,9 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { attemptedName } from '../access/attempts.ts';
 import type { NextTokens } from '../access/mysql-oauth.ts';
-import type { Actor } from '../access/roles.ts';
+import { type Actor, secondFactorRequired } from '../access/roles.ts';
 import type { PublicUser } from '../access/users.ts';
-import { accountsOf, activeUser, attemptAudit, checkCredentials, secondFactorRequired, type SignInInput } from './accounts.ts';
+import { accountsOf, activeUser, attemptAudit, checkCredentials, type SignInInput } from './accounts.ts';
 import { now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import type { OAuthPort } from './ports.ts';

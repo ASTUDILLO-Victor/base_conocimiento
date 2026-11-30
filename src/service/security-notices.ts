@@ -1,6 +1,7 @@
 import path from 'node:path';
 import * as z from 'zod/v4';
-import type { Actor } from '../access/roles.ts';
+import { panelOnNetwork } from '../access/networks.ts';
+import { type Actor, type Role, secondFactorRequired } from '../access/roles.ts';
 import { JsonFile } from '../graph/json-file.ts';
 import { now, requireRole, type ServiceContext } from './context.ts';
 import { trackOperation } from './tracking.ts';
@@ -8,11 +9,14 @@ import { trackOperation } from './tracking.ts';
 /**
  * What every administrator sees in Inicio for a week (SC-2026-016): an administrator whose second factor another one
  * removed, and a new administrator. Whoever did it cannot keep it from the others. Kept next to the configuration
- * (`avisos-seguridad.json`), out of the vault; a notice older than a week goes away.
+ * (`avisos-seguridad.json`), out of the vault; a notice older than a week goes away. With the panel on the network
+ * (SC-2026-017), Inicio also shows who cannot open it from their machine yet and the panel sessions of the last day.
  */
 
 export const NOTICES_FILE = 'avisos-seguridad.json';
 export const NOTICE_DAYS = 7;
+/** How far back Inicio lists the panel sessions (SC-2026-017). */
+export const RECENT_SESSION_HOURS = 24;
 
 const noticesSchema = z.strictObject({
   version: z.literal(1),
@@ -55,11 +59,50 @@ export async function addSecurityNotice(ctx: ServiceContext, actor: Actor, texto
   }));
 }
 
-/** The notices of the last week, the newest first: the administrator's. */
+/**
+ * With the panel on the network (SC-2026-017), the active reviewers and administrators without a second factor: they
+ * get no session from their machines until they set it up on the server. None with the panel on this machine only,
+ * or without the accounts in the database.
+ */
+export async function secondFactorGaps(ctx: ServiceContext): Promise<Array<{ usuario: string; rol: Role }>> {
+  const accounts = ctx.deps.accounts;
+  if (!accounts || !panelOnNetwork(ctx.deps.config.admin)) return [];
+  const gaps: Array<{ usuario: string; rol: Role }> = [];
+  for (const record of ctx.deps.users.list()) {
+    if (!record.active || !secondFactorRequired(record.role)) continue;
+    if (!(await accounts.secondFactor(record.user))?.confirmed) gaps.push({ usuario: record.user, rol: record.role });
+  }
+  return gaps.sort((a, b) => a.usuario.localeCompare(b.usuario));
+}
+
+/** The notices of the last week, the newest first, and who still needs a second factor: the administrator's. */
 export function securityNotices(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'ver_avisos_seguridad', 'read', async () => {
     requireRole(actor, 'admin');
     const { avisos } = await noticesFile(ctx).read();
-    return { value: { avisos: lastWeek(avisos, now(ctx)).reverse() } };
+    await ctx.deps.users.refresh();
+    return { value: { avisos: lastWeek(avisos, now(ctx)).reverse(), sin_segundo_factor: await secondFactorGaps(ctx) } };
+  });
+}
+
+/**
+ * The panel sessions opened in the last day, the newest first (SC-2026-017): whose, with which role, from which address
+ * and when. The administrator's; none without the accounts in the database.
+ */
+export function recentSessions(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'ver_sesiones_recientes', 'read', async () => {
+    requireRole(actor, 'admin');
+    const accounts = ctx.deps.accounts;
+    if (!accounts) return { value: { sesiones: [] } };
+    await ctx.deps.users.refresh();
+    const roles = new Map(ctx.deps.users.list().map((record) => [record.user, record.role]));
+    const since = new Date(now(ctx).getTime() - RECENT_SESSION_HOURS * 3_600_000);
+    const sesiones = (await accounts.recentSessions(since)).map((session) => ({
+      usuario: session.user,
+      rol: roles.get(session.user) ?? '',
+      direccion: session.address,
+      desde: session.opened,
+    }));
+    return { value: { sesiones } };
   });
 }

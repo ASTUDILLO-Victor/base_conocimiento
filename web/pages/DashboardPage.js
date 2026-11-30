@@ -9,6 +9,7 @@ import { UserStatus } from '../components/molecules/UserStatus.js';
 import { DashboardGraphs } from '../components/organisms/DashboardGraphs.js';
 import { ExpiringTokens } from '../components/organisms/ExpiringTokens.js';
 import { HealthSummary } from '../components/organisms/HealthSummary.js';
+import { RecentSessions } from '../components/organisms/RecentSessions.js';
 import { SecurityNotices } from '../components/organisms/SecurityNotices.js';
 import { ServerNotices } from '../components/organisms/ServerNotices.js';
 import { UncommittedFiles } from '../components/organisms/UncommittedFiles.js';
@@ -49,8 +50,10 @@ export function DashboardPage() {
   const graphs = useApi('/graphs');
   /** @type {import('../hooks/useApi.js').ApiState<BuilderData>} */
   const builder = useApi('/graphs/builder');
-  /** @type {import('../hooks/useApi.js').ApiState<{ avisos: import('../components/organisms/SecurityNotices.js').SecurityNotice[] }>} */
+  /** @type {import('../hooks/useApi.js').ApiState<{ avisos: import('../components/organisms/SecurityNotices.js').SecurityNotice[], sin_segundo_factor?: import('../components/organisms/SecurityNotices.js').MissingSecondFactor[] }>} */
   const notices = useApi('/avisos-seguridad');
+  /** @type {import('../hooks/useApi.js').ApiState<{ sesiones: import('../components/organisms/RecentSessions.js').RecentSession[] }>} */
+  const sessions = useApi('/sessions/recent');
   // A failed reload drops the data of `useApi`: the last report stays on screen under the error.
   const [lastReport, setLastReport] = useState(/** @type {VaultReport | undefined} */ (undefined));
   useEffect(() => {
@@ -62,6 +65,7 @@ export function DashboardPage() {
     graphs.reload();
     builder.reload();
     notices.reload();
+    sessions.reload();
   };
 
   // The state follows the server every minute while the tab is visible, and at once when it comes back
@@ -108,7 +112,7 @@ export function DashboardPage() {
   return html`<${PageTemplate} title="Inicio" actions=${actions}>
     ${status.error ? html`<${ErrorBanner} ...${status.error} onRetry=${status.reload} />` : null}
     ${report ? html`<${ServerNotices} problems=${report.problemas} warnings=${report.avisos} />` : null}
-    <${SecurityNotices} notices=${notices.data?.avisos ?? []} />
+    <${SecurityNotices} notices=${notices.data?.avisos ?? []} missing=${notices.data?.sin_segundo_factor ?? []} />
     ${report ? html`<${VaultOverview} report=${report} />` : status.loading ? html`<${Spinner} label="Cargando el estado del vault" />` : null}
     <${DashboardGraphs} graphs=${graphs} builder=${builder} now=${Date.now()} />
     ${
@@ -157,6 +161,7 @@ export function DashboardPage() {
           : null
       }
     </div>
+    <${RecentSessions} sessions=${sessions.data?.sesiones ?? []} />
     <section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-servidor">
       <${Heading} level=${2} id="inicio-servidor">Servidor<//>
       ${

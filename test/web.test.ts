@@ -1331,6 +1331,46 @@ test('Inicio muestra los avisos de seguridad de la semana, del más nuevo al má
   );
 });
 
+test('Inicio muestra quién no tiene el segundo factor con el panel en la red, y las sesiones del panel del último día con su dirección (SC-2026-017)', async () => {
+  type Missing = { usuario: string; rol: string };
+  type Recent = { usuario: string; rol: string; direccion: string; desde: string };
+  const { SecurityNotices } = await webModule<{ SecurityNotices(props: { notices: unknown[]; missing?: Missing[] }): VNode | null }>(
+    'components/organisms/SecurityNotices.js',
+  );
+  const banner = SecurityNotices({
+    notices: [],
+    missing: [
+      { usuario: 'mcardenas', rol: 'revisor' },
+      { usuario: 'lperez', rol: 'admin' },
+    ],
+  });
+  assert.ok(banner, 'sin avisos de la semana igual se muestra');
+  assert.equal(nodesOf(banner).filter((node) => node.type === 'li').length, 0);
+  const detail = nodesOf(banner).find((node) => node.type === 'p' && node.props.class === 'kb-banner__detail');
+  assert.match(JSON.stringify(detail?.props.children), /mcardenas \(Revisor\), lperez \(Administrador\)/);
+
+  const { RecentSessions } = await webModule<{ RecentSessions(props: { sessions: Recent[] }): VNode | null }>('components/organisms/RecentSessions.js');
+  assert.equal(RecentSessions({ sessions: [] }), null);
+  const shown = RecentSessions({
+    sessions: [
+      { usuario: 'jagurto', rol: 'lector', direccion: '10.10.80.71', desde: '2026-11-30T15:01:00.000Z' },
+      { usuario: 'jefa', rol: 'admin', direccion: '', desde: '2026-11-30T15:00:00.000Z' },
+    ],
+  });
+  assert.ok(shown);
+  const items = nodesOf(shown).filter((node) => node.type === 'li');
+  assert.equal(items.length, 2, 'una por sesión, en el orden que llega');
+  assert.deepEqual(
+    items.map((item) => nodesOf(item).find((node) => typeof node.props.to === 'string')?.props.to),
+    ['/usuarios/jagurto', '/usuarios/jefa'],
+  );
+  assert.deepEqual(
+    items.map((item) => nodesOf(item).find((node) => node.type === 'code')?.props.children),
+    ['10.10.80.71', 'dirección desconocida'],
+  );
+  assert.match(JSON.stringify(items[0]?.props.children), /Lector/);
+});
+
 test('una operación de alto riesgo que pide confirmar pide el código y, confirmada, se repite con el mismo cuerpo; cancelada, queda rechazada (SC-2026-016)', async () => {
   const api = await webModule<{
     request(method: string, path: string, options?: { json?: unknown }): Promise<unknown>;

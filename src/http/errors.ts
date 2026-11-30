@@ -30,6 +30,7 @@ const STATUS: Record<KbErrorCode, number> = {
   BUILDER_OFF: 503,
   BUILDER_ERROR: 502,
   CONFIRMATION_REQUIRED: 403,
+  SECOND_FACTOR_ON_SERVER: 403,
 };
 
 export function statusOf(code: KbErrorCode): number {

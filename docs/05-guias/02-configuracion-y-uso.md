@@ -23,7 +23,7 @@ La instalación del servidor está en la Guía 1. Esta guía da por hecho que el
 | Servidor `kb-mcp` | En el servidor, puerto 8787 (HTTPS) | El único camino de los desarrolladores al vault. Verifica token, rol y reglas, escribe la nota y hace el commit. Su código es lo único de la kb que está en GitLab. |
 | Configuración | En el servidor, fuera del vault | Usuarios (el token se guarda solo como huella), auditoría, certificado y `kb.config.json`. |
 | Claude Code de cada desarrollador | En su PC | Se conecta a `https://kb-murano.viamatica.com:8787/mcp` con su token personal. Con el kit instalado tiene los comandos `/kb:…`. |
-| Panel de administración | `http://127.0.0.1:8788/admin/`, **solo en el servidor** (escritorio remoto) | Pantallas para usuarios, proyectos, documentos, entradas, propuestas, verificación, auditoría y salud. |
+| Panel de administración | `http://127.0.0.1:8788/admin/`, **en el servidor** (escritorio remoto); si el administrador lo abrió a la red interna (SC-2026-017), `https://kb-murano.viamatica.com:8788/admin/` desde la PC | Pantallas para usuarios, proyectos, documentos, entradas, propuestas, verificación, auditoría y salud. |
 | Obsidian | En el servidor | Para que el administrador lea, ordene y corrija el vault a mano. |
 | CLI `kb` | `node src\cli\kb.ts …`, desde la carpeta `kb-mcp` del servidor | Comandos del administrador: usuarios, proyectos, documentos, validar, respaldar, levantar el servidor. |
 

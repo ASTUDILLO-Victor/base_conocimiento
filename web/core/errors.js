@@ -21,6 +21,7 @@ const MESSAGES = {
   PASSWORD_CHANGE_REQUIRED: 'Cambie la contraseña temporal para seguir',
   TOTP_REQUIRED: 'Falta el código de verificación',
   SECOND_FACTOR_REQUIRED: 'Configure el segundo factor para seguir',
+  SECOND_FACTOR_ON_SERVER: 'Active el segundo factor desde el propio servidor',
   CONFIRMATION_REQUIRED: 'Confirme con el código de su segundo factor para seguir',
   BUSY: 'El servidor está ocupado; intente de nuevo en unos segundos',
   DATABASE_UNAVAILABLE: 'La base de cuentas no está disponible',

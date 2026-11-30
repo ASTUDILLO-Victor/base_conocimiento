@@ -16,6 +16,13 @@ fecha_decision: 2026-10-30
 > 2026-10-30. Implementada en los pasos F1 a F7 del plan (desde `aaee9b6`), documentada en F8
 > ([`docs/04-panel-administracion.md`](../../04-panel-administracion.md)) y probada de punta a punta
 > en F9; los arreglos de esos dos pasos son `d45548a`, `6eb98db` y `c0aa279`.
+>
+> Anotada el 2026-11-30 (SC-2026-017, firmada ese día): el panel puede salir de loopback, a la red
+> interna, con TLS y solo desde las redes de `admin.allowedNetworks` (sin ellas, esta máquina), con los
+> nombres de `publicUrl` y `allowedHosts`; un revisor o un administrador sin segundo factor activo no
+> obtiene sesión desde otra máquina, e Inicio muestra las sesiones de las últimas 24 horas. Es la
+> «aprobación aparte» de la decisión 1, y se usa en el servidor real recién con SC-2026-015 (lo que el
+> panel puede ejecutar) y SC-2026-016 (segundo factor para lo de alto riesgo) verificadas.
 
 ## Contexto
 El requerimiento no pide una interfaz, y su §6.3 prohíbe exponer por defecto las operaciones de

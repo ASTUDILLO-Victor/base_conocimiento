@@ -75,9 +75,11 @@ export function panelUrl(config: KbConfig): string {
 export function createHttpApp(service: KnowledgeService, users: UserStore, config: KbConfig, options: { webDir?: string } = {}): Express {
   const issue = panelExposureIssue(config);
   if (issue) throw new Error(issue);
-  // The panel is opened from the server itself, by its loopback names: its requests carry the name in
-  // `Host` and, when they change something, in `Origin`, so both lists take it, even an `allowedOrigins` of the configuration.
-  const panelNames = config.admin.enabled ? ['localhost', '127.0.0.1', urlHost(config.admin.host)] : [];
+  // The panel is opened from the server itself, by its loopback names, and on the network by the name of `publicUrl`
+  // (SC-2026-017): its requests carry the name in `Host` and, when they change something, in `Origin`, so both lists
+  // take it, even an `allowedOrigins` of the configuration.
+  const publicName = config.publicUrl ? [new URL(config.publicUrl).hostname] : [];
+  const panelNames = config.admin.enabled ? ['localhost', '127.0.0.1', urlHost(config.admin.host), ...publicName] : [];
   const allowedHosts = [...new Set([...config.allowedHosts, ...panelNames])];
   const app = createMcpExpressApp({
     host: config.host,
@@ -119,7 +121,7 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
   if (config.admin.enabled) {
     const ownListener = panelHasOwnListener(config);
     app.use('/api/admin', createAdminRouter(service, createPanelVerifier(service, users), config, ownListener));
-    app.use('/admin', panelGate(ownListener), createAdminStatic(options.webDir ?? WEB_DIR));
+    app.use('/admin', panelGate(ownListener, config.admin.allowedNetworks), createAdminStatic(options.webDir ?? WEB_DIR));
   }
   app.use('/api', apiNotFound);
   app.use('/api', apiErrorHandler);

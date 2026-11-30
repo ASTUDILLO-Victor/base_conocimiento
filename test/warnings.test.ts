@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { certificateWarning } from '../src/http/warnings.ts';
+import { certificateWarning, secondFactorWarning } from '../src/http/warnings.ts';
 import { daysUntil, tokenNotice } from '../src/service/health.ts';
 import { RejectedTokens } from '../src/service/rejected-tokens.ts';
 
@@ -40,4 +40,19 @@ test('los tokens rechazados se cuentan por dirección durante una hora y se audi
   assert.equal(rejected.recent(start + 61_000), 4);
   assert.equal(rejected.recent(start + 3_600_000 + 1500), 2, 'lo de hace más de una hora se olvida');
   assert.equal(rejected.recent(start + 2 * 3_600_000), 0);
+});
+
+test('con el panel en la red, kb serve nombra a quienes les falta el segundo factor; sin ninguno no dice nada (SC-2026-017)', () => {
+  assert.equal(secondFactorWarning([]), undefined);
+  assert.equal(
+    secondFactorWarning([{ usuario: 'mcardenas', rol: 'revisor' }]),
+    'el panel está en la red y mcardenas (revisor) no tiene el segundo factor activo: no entra desde otra máquina hasta activarlo desde este servidor',
+  );
+  assert.match(
+    secondFactorWarning([
+      { usuario: 'ana', rol: 'admin' },
+      { usuario: 'mcardenas', rol: 'revisor' },
+    ]) ?? '',
+    /^el panel está en la red y ana \(admin\), mcardenas \(revisor\) no tienen el segundo factor activo: no entran desde otra máquina/,
+  );
 });

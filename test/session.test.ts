@@ -423,3 +423,19 @@ test('por HTTP, la sesión se estira con lo que la persona hace (x-kb-inactivo) 
   advance(5.1);
   assert.equal(await me(0), 401, 'a los 30 minutos sin uso, vence');
 });
+
+test('por HTTP, Inicio pide las sesiones del panel del último día con su dirección y quién no tiene el segundo factor; un revisor no (SC-2026-017)', async () => {
+  const jefa = await fullSession('jefa');
+  const recent = await call('GET', '/api/admin/sessions/recent', { token: jefa });
+  assert.equal(recent.status, 200, JSON.stringify(recent.body));
+  const mine = recent.body.data.sesiones.filter((session: { usuario: string }) => session.usuario === 'jefa');
+  assert.ok(mine.length > 0, 'la sesión que acaba de abrir');
+  assert.deepEqual(Object.keys(mine[0]).sort(), ['desde', 'direccion', 'rol', 'usuario']);
+  assert.deepEqual([mine[0].rol, mine[0].direccion], ['admin', '127.0.0.1']);
+  const notices = await call('GET', '/api/admin/avisos-seguridad', { token: jefa });
+  assert.equal(notices.status, 200, JSON.stringify(notices.body));
+  assert.deepEqual(notices.body.data.sin_segundo_factor, [], 'con el panel solo en esta máquina, nadie');
+  const rita = await fullSession('rita');
+  const refused = await call('GET', '/api/admin/sessions/recent', { token: rita });
+  assert.deepEqual([refused.status, refused.body.error.code], [403, 'FORBIDDEN']);
+});

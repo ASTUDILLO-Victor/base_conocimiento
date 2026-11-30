@@ -208,3 +208,20 @@ test('las rutas relativas del archivo se resuelven contra su carpeta, no contra 
   assert.deepEqual(config.tls, { certFile: path.join(path.resolve(dir), 'tls', 'fullchain.pem'), keyFile: path.join(path.resolve(dir), 'tls', 'privkey.pem') });
   assert.notEqual(config.vaultDir, path.resolve('vault'), 'el cwd no interviene');
 });
+
+test('admin.allowedNetworks son las redes del panel en notación CIDR: una mal escrita o una lista vacía detienen la carga (SC-2026-017)', async () => {
+  const vaultDir = path.join(dir, 'vault');
+  await configWith({ vaultDir, admin: { enabled: true } });
+  assert.equal((await loadConfig(dir)).admin.allowedNetworks, undefined, 'sin la lista, solo esta máquina');
+  await configWith({ vaultDir, admin: { enabled: true, host: '0.0.0.0', allowedNetworks: ['10.10.80.0/24', '::1/128'] } });
+  assert.deepEqual((await loadConfig(dir)).admin, { enabled: true, host: '0.0.0.0', port: 8788, allowedNetworks: ['10.10.80.0/24', '::1/128'] });
+  await configWith({ vaultDir, admin: { allowedNetworks: ['10.10.80.0/24', '10.10.80.1', '10.0.0.0/33'] } });
+  await assert.rejects(loadConfig(dir), (error: Error) => {
+    assert.match(error.message, /admin\.allowedNetworks\.1: una red en notación CIDR, como 10\.10\.80\.0\/24 o ::1\/128/);
+    assert.match(error.message, /admin\.allowedNetworks\.2: una red en notación CIDR/);
+    assert.doesNotMatch(error.message, /allowedNetworks\.0/);
+    return true;
+  });
+  await configWith({ vaultDir, admin: { allowedNetworks: [] } });
+  await assert.rejects(loadConfig(dir), /admin\.allowedNetworks: debe tener al menos 1 elemento\(s\)/);
+});

@@ -2,7 +2,7 @@
 id: SC-2026-017-panel-en-la-red
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -104,3 +104,29 @@ código puede entrar antes, pero el panel del servidor real sale de loopback rec
 ## Trazas
 - Revisión crítica del 2026-11-27: `netstat` y `curl` contra el servidor real; inventario consola ↔ panel (fila 0).
 - ADR-015 (panel de administración), ADR-018 (revisión de personas), SC-2026-011 «Para revisar» 1 y 4.
+- Implementación (2026-11-30, en `kb-mcp-e7`, rama `etapa-7`, sobre SC-2026-016 `821bbde`):
+  - `src/access/networks.ts` (nuevo): `cidrParts`, `networkCheck` (con `net.BlockList`; una IPv4 escrita como IPv6,
+    `::ffff:10.1.2.3`, cuenta como IPv4), `isLoopback`, `panelOnNetwork` y `LOOPBACK_NETWORKS`.
+  - `src/config.ts`: `admin.allowedNetworks` (de 1 a 50 redes, cada una en notación CIDR, o el arranque falla).
+  - `src/http/middleware.ts` y `app.ts`: `panelGate` responde 403 `FORBIDDEN_NETWORK` a `/admin` y a `/api/admin`
+    desde una dirección fuera de la lista, antes del token y del límite por dirección; el nombre de `publicUrl` se
+    suma a los nombres del panel.
+  - `src/service/accounts.ts`: `enrollmentProblem` en el ingreso (403 `SECOND_FACTOR_ON_SERVER`, auditado).
+  - `src/service/security-notices.ts`: `secondFactorGaps` (en `GET /avisos-seguridad`, `sin_segundo_factor`) y
+    `recentSessions` (`GET /sessions/recent`); `src/http/warnings.ts`: `secondFactorWarning` para `kb serve`, que
+    además dice a qué redes responde el panel.
+  - Panel: `SecurityNotices` muestra quién no tiene el segundo factor y `RecentSessions` (nuevo), en Inicio.
+  - Documentación: `seguridad.md` E2, ADR-015 anotado, docs/04 y las guías 1 y 2.
+- Precisiones:
+  1. La regla del ingreso vale para cualquier sesión del panel, no solo la de configurar el segundo factor: con la
+     contraseña temporal, quien la interceptara la cambiaría desde su PC. El enlace para elegir la contraseña no
+     abre sesión, así que no necesita la regla.
+  2. Código propio, `SECOND_FACTOR_ON_SERVER`, y no `SECOND_FACTOR_REQUIRED`: el panel ya usa ese para llevar a
+     configurar el factor, que desde otra máquina no se puede. La contraseña se revisa antes: equivocada, responde
+     lo de siempre, y el rechazo no cuenta como intento fallido.
+  3. «En la red» es `admin.host` fuera de loopback (`127.0.0.1`, `localhost`, `::1`); «otra máquina» es una dirección
+     fuera de `127.0.0.0/8` y `::1`. Con el panel solo en esta máquina, nada cambia.
+  4. Las sesiones recientes incluyen las ya cerradas: lo que importa es desde dónde se abrieron. Sin la base de
+     cuentas no hay sesiones del panel, y la lista sale vacía.
+  5. `secondFactorRequired` pasó a `src/access/roles.ts` y las redes a `src/access/`: así el servicio no importa
+     de `http/` y no queda un ciclo entre `accounts.ts` y `security-notices.ts`.
