@@ -27,6 +27,8 @@ export interface Actor {
   agent: boolean;
   /** A service account (ADR-023): a script, never a person. */
   service?: boolean;
+  /** The panel session it came with, as the hash of its token in hex (SC-2026-016): what a confirmation is kept for. */
+  session?: string;
 }
 
 export function canAccessProject(actor: Actor, projectCode: string | undefined): boolean {

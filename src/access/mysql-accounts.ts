@@ -1,4 +1,4 @@
-import { type AttemptChannel, type AttemptFactor, attemptedName, LOCKED_UNTIL_UNLOCKED } from './attempts.ts';
+import { type AttemptChannel, type AttemptFactor, attemptedName, FAILURES_READ, type Failure } from './attempts.ts';
 import type { Sealed } from './crypto-box.ts';
 import { type Database, fromSqlDate, type Sql, toSqlDate } from './db.ts';
 import type { PasswordHash, ScryptParams } from './passwords.ts';
@@ -171,17 +171,17 @@ export class MysqlAccounts {
     ]);
   }
 
-  /** The failures of a name since its last success (or unlock), newest first; no more than lock it for good. */
-  async failuresOf(user: string): Promise<Date[]> {
+  /** The failures of a name since its last success (or unlock), newest first, each with its address (SC-2026-016). */
+  async failuresOf(user: string): Promise<Failure[]> {
     const name = attemptedName(user);
-    const rows = await this.db.rows<{ at: string }>(
-      `SELECT en AS at FROM intento_acceso
+    const rows = await this.db.rows<{ at: string; address: string }>(
+      `SELECT en AS at, direccion AS address FROM intento_acceso
         WHERE nombre_usuario = ? AND exito = 0
           AND id > (SELECT COALESCE(MAX(id), 0) FROM intento_acceso WHERE nombre_usuario = ? AND exito = 1)
-        ORDER BY id DESC LIMIT ${LOCKED_UNTIL_UNLOCKED}`,
+        ORDER BY id DESC LIMIT ${FAILURES_READ}`,
       [name, name],
     );
-    return rows.map((row) => new Date(fromSqlDate(row.at)));
+    return rows.map((row) => ({ at: new Date(fromSqlDate(row.at)), address: row.address }));
   }
 
   /** Failures from an address since `since`, whatever names it tried. */
@@ -253,6 +253,30 @@ export class MysqlAccounts {
       [tokenHash, toSqlDate(now)],
     );
     return row ? { user: row.user, expires: fromSqlDate(row.expires), scope: SCOPES.has(row.scope) ? (row.scope as SessionScope) : '' } : undefined;
+  }
+
+  /**
+   * A session in use lasts until `until` (SC-2026-016: some minutes after its last use), never more than `maxHours`
+   * after it opened. A session that is no longer open stays as it is.
+   */
+  async touchSession(tokenHash: Buffer, until: Date, maxHours: number, now = new Date()): Promise<void> {
+    await this.db.run(
+      `UPDATE token SET expira_en = LEAST(?, DATE_ADD(emitido_en, INTERVAL ? HOUR))
+        WHERE hash = ? AND tipo = 'panel' AND revocado_en IS NULL AND expira_en > ?`,
+      [toSqlDate(until), maxHours, tokenHash, toSqlDate(now)],
+    );
+  }
+
+  /** The panel sessions opened since `since`, newest first (SC-2026-017): whose, from which address and when. */
+  async recentSessions(since: Date): Promise<Array<{ user: string; address: string; opened: string }>> {
+    const rows = await this.db.rows<{ user: string; address: string | null; opened: string }>(
+      `SELECT u.nombre_usuario AS user, t.direccion AS address, t.emitido_en AS opened
+         FROM token t JOIN usuario u ON u.id = t.usuario_id
+        WHERE t.tipo = 'panel' AND t.emitido_en >= ?
+        ORDER BY t.emitido_en DESC, t.id DESC LIMIT 200`,
+      [toSqlDate(since)],
+    );
+    return rows.map((row) => ({ user: row.user, address: row.address ?? '', opened: fromSqlDate(row.opened) }));
   }
 
   /** Closes one session (signing out); false when it was not open. */

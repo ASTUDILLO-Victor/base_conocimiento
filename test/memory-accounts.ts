@@ -1,4 +1,4 @@
-import { attemptedName, LOCKED_UNTIL_UNLOCKED } from '../src/access/attempts.ts';
+import { attemptAddress, attemptedName, FAILURES_READ, type Failure } from '../src/access/attempts.ts';
 import type { Sealed } from '../src/access/crypto-box.ts';
 import {
   type Attempt,
@@ -17,8 +17,10 @@ import type { AccountPort } from '../src/service/ports.ts';
 
 interface MemorySession {
   user: string;
+  opened: Date;
   expires: Date;
   scope: SessionScope;
+  address: string;
   revoked: boolean;
 }
 
@@ -68,20 +70,20 @@ export class MemoryAccounts implements AccountPort {
   }
 
   async recordAttempt(attempt: Attempt, now = new Date()): Promise<void> {
-    this.attempts.push({ name: attemptedName(attempt.user), address: attempt.address, success: attempt.success, at: now });
+    this.attempts.push({ name: attemptedName(attempt.user), address: attemptAddress(attempt.address), success: attempt.success, at: now });
   }
 
-  async failuresOf(user: string): Promise<Date[]> {
+  async failuresOf(user: string): Promise<Failure[]> {
     const mine = this.attempts.filter((attempt) => attempt.name === attemptedName(user));
     return mine
       .slice(mine.findLastIndex((attempt) => attempt.success) + 1)
-      .map((attempt) => attempt.at)
+      .map((attempt) => ({ at: attempt.at, address: attempt.address }))
       .reverse()
-      .slice(0, LOCKED_UNTIL_UNLOCKED);
+      .slice(0, FAILURES_READ);
   }
 
   async failuresFrom(address: string, since: Date): Promise<number> {
-    return this.attempts.filter((attempt) => attempt.address === address && !attempt.success && attempt.at >= since).length;
+    return this.attempts.filter((attempt) => attempt.address === attemptAddress(address) && !attempt.success && attempt.at >= since).length;
   }
 
   async unlock(user: string, address: string, now = new Date()): Promise<void> {
@@ -108,15 +110,35 @@ export class MemoryAccounts implements AccountPort {
     return true;
   }
 
-  async createSession(session: NewSession): Promise<void> {
+  async createSession(session: NewSession, now = new Date()): Promise<void> {
     this.requireActive(session.user);
-    this.sessions.set(session.tokenHash.toString('hex'), { user: session.user, expires: session.expires, scope: session.scope, revoked: false });
+    this.sessions.set(session.tokenHash.toString('hex'), {
+      user: session.user,
+      opened: now,
+      expires: session.expires,
+      scope: session.scope,
+      address: attemptAddress(session.address),
+      revoked: false,
+    });
   }
 
   async session(tokenHash: Buffer, now = new Date()): Promise<PanelSession | undefined> {
     const session = this.sessions.get(tokenHash.toString('hex'));
     if (!session || session.revoked || session.expires <= now || !this.isActive(session.user)) return undefined;
     return { user: session.user, expires: session.expires.toISOString(), scope: session.scope };
+  }
+
+  async touchSession(tokenHash: Buffer, until: Date, maxHours: number, now = new Date()): Promise<void> {
+    const session = this.sessions.get(tokenHash.toString('hex'));
+    if (!session || session.revoked || session.expires <= now) return;
+    session.expires = new Date(Math.min(until.getTime(), session.opened.getTime() + maxHours * 3_600_000));
+  }
+
+  async recentSessions(since: Date): Promise<Array<{ user: string; address: string; opened: string }>> {
+    return [...this.sessions.values()]
+      .filter((session) => session.opened >= since)
+      .sort((a, b) => b.opened.getTime() - a.opened.getTime())
+      .map((session) => ({ user: session.user, address: session.address, opened: session.opened.toISOString() }));
   }
 
   async revokeSession(tokenHash: Buffer): Promise<boolean> {

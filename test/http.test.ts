@@ -296,17 +296,27 @@ test('con "tls", el servidor atiende por HTTPS con el certificado configurado', 
     const secure = listen(createHttpApp(fx.service, users, config), config);
     await new Promise<void>((resolve) => secure.once('listening', () => resolve()));
     try {
-      const health = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const health = await new Promise<{ status: number; body: string; hsts: unknown }>((resolve, reject) => {
         httpsGet({ host: '127.0.0.1', port: (secure.address() as AddressInfo).port, path: '/healthz', ca: readFileSync(certFile) }, (res) => {
           let body = '';
           res.setEncoding('utf8');
           res.on('data', (chunk: string) => {
             body += chunk;
           });
-          res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, body, hsts: res.headers['strict-transport-security'] }));
         }).on('error', reject);
       });
       assert.equal(health.status, 200);
+      assert.equal(health.hsts, 'max-age=15552000', 'con TLS, el navegador se queda en https medio año (SC-2026-016)');
+      const { tls: _tls, ...withoutTls } = config;
+      const plain = createHttpApp(fx.service, users, withoutTls).listen(0, '127.0.0.1');
+      await new Promise<void>((resolve) => plain.once('listening', () => resolve()));
+      try {
+        const answer = await fetch(`http://127.0.0.1:${(plain.address() as AddressInfo).port}/healthz`);
+        assert.equal(answer.headers.get('strict-transport-security'), null, 'sin TLS, nada');
+      } finally {
+        await new Promise<void>((resolve) => plain.close(() => resolve()));
+      }
       const probe = JSON.parse(health.body) as { ok: boolean; avisos: string[] };
       assert.equal(probe.ok, true);
       assert.ok(probe.avisos.includes('certificado_por_vencer'), 'un certificado de un día está por vencer');

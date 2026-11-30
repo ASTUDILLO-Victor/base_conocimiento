@@ -16,6 +16,8 @@ import {
   type VaultWrite,
 } from './context.ts';
 import { KbError } from './errors.ts';
+import { requireConfirmation, requireWithinScope } from './high-risk.ts';
+import { addSecurityNotice } from './security-notices.ts';
 import { trackOperation } from './tracking.ts';
 
 /**
@@ -67,12 +69,17 @@ function checkRole(role: unknown): Role {
   return role;
 }
 
+/** The project codes as they are kept: upper case, without blanks or repeats. */
+function projectCodes(projects: string[]): string[] {
+  return [...new Set(projects.map((project) => project.trim().toUpperCase()).filter(Boolean))];
+}
+
 /**
  * Project codes in upper case: `*` means every project, any other must be a registered project. An
  * empty list is refused rather than read as "all": it would let the user into nothing.
  */
 function checkProjects(ctx: ServiceContext, projects: string[]): string[] {
-  const codes = [...new Set(projects.map((project) => project.trim().toUpperCase()).filter(Boolean))];
+  const codes = projectCodes(projects);
   if (!codes.length) invalidField('proyectos', 'Indique al menos un proyecto, o * para todos', 'Elija al menos un proyecto, o * para todos.');
   if (codes.includes('*')) return ['*'];
   for (const code of codes) {
@@ -197,6 +204,8 @@ export function getUser(ctx: ServiceContext, actor: Actor, user: string) {
 export function createUser(ctx: ServiceContext, actor: Actor, input: NewUser) {
   return trackOperation(ctx, actor, 'crear_usuario', 'write', async () => {
     requireRole(actor, 'admin');
+    // A limited administrator hears «not yours» before whether a project exists (SC-2026-016).
+    requireWithinScope(actor, projectCodes(input.projects));
     const user = checkNewUser(input.user);
     const data: NewUser = {
       user,
@@ -213,6 +222,8 @@ export function createUser(ctx: ServiceContext, actor: Actor, input: NewUser) {
       }
       checkServiceRole(data.role);
     }
+    // Who reviews or administers is created with a confirmed session (SC-2026-016).
+    const confirmed = hasRole(data.role, 'revisor') && requireConfirmation(ctx, actor);
     return ctx.mutex.run(async () => {
       await ctx.deps.users.refresh();
       if (ctx.deps.users.list().some((record) => record.user === user && record.active)) {
@@ -220,7 +231,8 @@ export function createUser(ctx: ServiceContext, actor: Actor, input: NewUser) {
       }
       const commit = await commitProfile(ctx, actor, { user, name: data.name, role: data.role }, 'crear-usuario');
       const token = await inStore(() => ctx.deps.users.create(data, now(ctx)));
-      return { value: { usuario: findUser(ctx, user, true), token }, ids: [`USR-${user}`], commit };
+      if (data.role === 'admin') await addSecurityNotice(ctx, actor, `${actor.user} creó el administrador ${user}`);
+      return { value: { usuario: findUser(ctx, user, true), token }, ids: [`USR-${user}`], commit, confirmed };
     });
   });
 }
@@ -238,6 +250,7 @@ function checkServiceRole(role: Role): void {
 export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patch: UserPatch) {
   return trackOperation(ctx, actor, 'editar_usuario', 'write', async () => {
     requireRole(actor, 'admin');
+    if (patch.projects !== undefined) requireWithinScope(actor, projectCodes(patch.projects));
     const changes: UserPatch = {
       ...(patch.name !== undefined ? { name: checkName(patch.name) } : {}),
       ...(patch.email !== undefined ? { email: checkEmail(patch.email) } : {}),
@@ -253,10 +266,15 @@ export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patc
       await ctx.deps.users.refresh();
       const current = findUser(ctx, user, true);
       if (current.service && changes.role !== undefined) checkServiceRole(changes.role);
+      requireWithinScope(actor, current.projects);
+      // Promoting to reviewer or administrator needs a confirmed session (SC-2026-016).
+      const promoted = changes.role !== undefined && hasRole(changes.role, 'revisor') && !hasRole(current.role, changes.role);
+      const confirmed = promoted && requireConfirmation(ctx, actor);
       const subject = { user, name: changes.name ?? current.name, role: changes.role ?? current.role };
       const commit = await commitProfile(ctx, actor, subject, 'editar-usuario');
       const usuario = await inStore(() => ctx.deps.users.update(user, changes));
-      return { value: usuario, ids: [`USR-${user}`], commit };
+      if (promoted && changes.role === 'admin') await addSecurityNotice(ctx, actor, `${actor.user} hizo administrador a ${user}`);
+      return { value: usuario, ids: [`USR-${user}`], commit, confirmed };
     });
   });
 }
@@ -268,9 +286,12 @@ export function renewToken(ctx: ServiceContext, actor: Actor, user: string, vali
     const days = checkDays(validDays);
     return ctx.mutex.run(async () => {
       await ctx.deps.users.refresh();
-      findUser(ctx, user, true);
+      const current = findUser(ctx, user, true);
+      // Another's token, within the administrator's projects and with a confirmed session (SC-2026-016).
+      if (user !== actor.user) requireWithinScope(actor, current.projects);
+      const confirmed = user !== actor.user && requireConfirmation(ctx, actor);
       const token = await inStore(() => ctx.deps.users.renew(user, days, now(ctx)));
-      return { value: { usuario: findUser(ctx, user, true), token }, ids: [`USR-${user}`] };
+      return { value: { usuario: findUser(ctx, user, true), token }, ids: [`USR-${user}`], confirmed };
     });
   });
 }

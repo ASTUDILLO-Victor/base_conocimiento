@@ -16,6 +16,43 @@ function bearer(token) {
 const SENT_CREDENTIALS = new Set(['INVALID_CREDENTIALS', 'TOTP_REQUIRED']);
 
 /**
+ * When the person last clicked or typed in the panel (SC-2026-016). Every request says how long ago it was, so the
+ * server keeps a session alive while someone uses it, and not because a page left open asks again on its own.
+ */
+let lastInteraction = Date.now();
+
+/** Notes the clicks and keys of the person; the panel calls it once, when it starts. @param {EventTarget} target */
+export function watchInteraction(target) {
+  const note = () => {
+    lastInteraction = Date.now();
+  };
+  target.addEventListener('pointerdown', note, true);
+  target.addEventListener('keydown', note, true);
+}
+
+/** Seconds since the person last clicked or typed. */
+export function idleSeconds(now = Date.now()) {
+  return Math.max(0, Math.floor((now - lastInteraction) / 1000));
+}
+
+/**
+ * Who asks the person for the code of the second factor when an operation of high risk needs a recent
+ * confirmation (SC-2026-016): it answers true once the session is confirmed, false when the person gives up.
+ * @type {(() => Promise<boolean>) | undefined}
+ */
+let confirmer;
+
+/** @param {(() => Promise<boolean>) | undefined} ask */
+export function setConfirmer(ask) {
+  confirmer = ask;
+}
+
+/** Confirms the session with the code of the second factor (SC-2026-016): for five minutes, it may do what is of high risk. @param {string} code */
+export function confirmSession(code) {
+  return request('POST', '/me/confirmar', { json: { codigo: code.trim() } });
+}
+
+/**
  * The data of an answer of the API, or the error it carries. A 401 about the token ends the session
  * (`expireSession`), unless the token was the caller's own (the login checks one before keeping it); a
  * 401 `INVALID_CREDENTIALS` or `TOTP_REQUIRED` is about the password or the code that was sent and
@@ -43,14 +80,33 @@ function settle(status, statusText, payload, sessionToken) {
 }
 
 /**
+ * A request to the API. An operation of high risk that answers `CONFIRMATION_REQUIRED` (SC-2026-016) asks the person
+ * for the code of the second factor and, once the session is confirmed, goes again with the same body; if the person
+ * gives up, the refusal stays.
  * @param {string} method
  * @param {string} path
  * @param {{ json?: unknown, token?: string, anonymous?: boolean }} [options] `token` replaces the session's (the login checks one before keeping it); `anonymous` sends none (signing in).
  * @returns {Promise<any>}
  */
 export async function request(method, path, options = {}) {
+  try {
+    return await send(method, path, options);
+  } catch (error) {
+    const confirmable = error instanceof ApiError && error.code === 'CONFIRMATION_REQUIRED' && !options.anonymous && !options.token;
+    if (!confirmable || !confirmer || !(await confirmer())) throw error;
+    return send(method, path, options);
+  }
+}
+
+/**
+ * @param {string} method
+ * @param {string} path
+ * @param {{ json?: unknown, token?: string, anonymous?: boolean }} options
+ * @returns {Promise<any>}
+ */
+async function send(method, path, options) {
   /** @type {Record<string, string>} */
-  const headers = options.anonymous ? {} : { authorization: bearer(options.token) };
+  const headers = options.anonymous ? {} : { authorization: bearer(options.token), 'x-kb-inactivo': String(idleSeconds()) };
   if (options.json !== undefined) headers['content-type'] = 'application/json';
   /** @type {Response} */
   let response;
@@ -77,6 +133,7 @@ export function upload(path, file, onProgress, signal) {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${BASE}${path}`);
     xhr.setRequestHeader('authorization', bearer());
+    xhr.setRequestHeader('x-kb-inactivo', String(idleSeconds()));
     xhr.setRequestHeader('content-type', 'application/octet-stream');
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(event.loaded, event.total);
@@ -111,7 +168,7 @@ export async function download(path) {
   /** @type {Response} */
   let response;
   try {
-    response = await fetch(`${BASE}${path}`, { headers: { authorization: bearer() } });
+    response = await fetch(`${BASE}${path}`, { headers: { authorization: bearer(), 'x-kb-inactivo': String(idleSeconds()) } });
   } catch (error) {
     throw new ApiError(0, 'NETWORK', error instanceof Error ? error.message : String(error));
   }

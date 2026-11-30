@@ -93,8 +93,15 @@ test('los fallos se cuentan por nombre desde el último éxito o desbloqueo, y p
   await attempt('JAgurto ', false, 2);
   await attempt('jagurto', false, 3, '10.10.80.70');
   await attempt('no-existe', false, 4);
-  assert.deepEqual(await accounts.failuresOf('jagurto'), [later(3), later(2)], 'después del éxito, sin importar mayúsculas ni dirección');
-  assert.deepEqual(await accounts.failuresOf('no-existe'), [later(4)], 'un nombre sin cuenta también se cuenta');
+  assert.deepEqual(
+    await accounts.failuresOf('jagurto'),
+    [
+      { at: later(3), address: '10.10.80.70' },
+      { at: later(2), address: '10.10.80.68' },
+    ],
+    'después del éxito, sin importar mayúsculas, cada uno con su dirección (SC-2026-016)',
+  );
+  assert.deepEqual(await accounts.failuresOf('no-existe'), [{ at: later(4), address: '10.10.80.68' }], 'un nombre sin cuenta también se cuenta');
   assert.equal(await accounts.failuresFrom('10.10.80.68', later(0)), 3);
   assert.equal(await accounts.failuresFrom('10.10.80.68', later(2)), 2);
 

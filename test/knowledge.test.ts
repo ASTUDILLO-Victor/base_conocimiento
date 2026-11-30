@@ -167,6 +167,18 @@ test('el escáner de secretos informa el patrón y la línea, nunca el valor', (
   assert.deepEqual(scanSecrets('La variable MYSQL_PASS se define en el .env del servidor.'), []);
 });
 
+test('el escáner reconoce los tokens del propio sistema: personal, sesión del panel, OAuth y ticket de subida, y no un id de cliente (SC-2026-016)', () => {
+  const random = 'Abc_def-123456789012345678901234567890123';
+  for (const prefix of ['kb_', 'kbp_', 'kba_', 'kbr_', 'kbc_', 'kbu_']) {
+    assert.deepEqual(
+      scanSecrets(`quedó en el chat: ${prefix}${random}`).map((finding) => finding.pattern),
+      ['token_kb'],
+      prefix,
+    );
+  }
+  assert.deepEqual(scanSecrets('el cliente kbcl_AbCdEfGhIjKlMnOpQrStUv se registró solo'), [], 'un id de cliente es público');
+});
+
 test('quitar más del 20 % del contenido o marcar datos sensibles es un cambio sensible', () => {
   const long = Array.from({ length: 20 }, (_, i) => `Línea de contenido número ${i} con detalle suficiente.`).join('\n');
   const previous = { frontmatter: { confidencialidad: 'interna' }, body: long };

@@ -493,6 +493,29 @@ test('la configuración de los grafos: el revisor la lee y recibe 403 al escribi
   assert.equal((await call('PUT', '/api/admin/graphs/config/proyectos/NOEXISTE', { json: { repos: {} } })).status, 404);
 });
 
+test('un administrador limitado a ERP que edita a un usuario de todos los proyectos, o da «todos», recibe 403 (SC-2026-016)', async () => {
+  const limited = await users.create({
+    user: 'admin-erp',
+    name: 'Admin de ERP',
+    email: 'admin-erp@test.local',
+    role: 'admin',
+    projects: ['ERP'],
+    validDays: 30,
+  });
+  const edited = await call('PATCH', '/api/admin/users/jefa', { token: limited, json: { nombre: 'Jefa con otro nombre' } });
+  assert.deepEqual([edited.status, edited.body.error.code], [403, 'FORBIDDEN'], JSON.stringify(edited.body));
+  const everything = await call('POST', '/api/admin/users', {
+    token: limited,
+    json: { usuario: 'global', nombre: 'Usuario global', email: 'global@test.local', rol: 'lector', proyectos: ['*'] },
+  });
+  assert.deepEqual([everything.status, everything.body.error.code], [403, 'FORBIDDEN'], JSON.stringify(everything.body));
+  const own = await call('POST', '/api/admin/users', {
+    token: limited,
+    json: { usuario: 'lector-erp', nombre: 'Lector de ERP', email: 'lector-erp@test.local', rol: 'lector', proyectos: ['ERP'] },
+  });
+  assert.equal(own.status, 201, JSON.stringify(own.body));
+});
+
 test('un revisor que pone en la ficha de un proyecto el repositorio de otro recibe 409, y una dirección que no es https://<servidor>/<ruta>, 400 (SC-2026-015)', async () => {
   const caja = 'https://gitlab.viamatica.com/murano1/caja/caja.git';
   const created = await call('POST', '/api/admin/projects', {

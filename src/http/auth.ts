@@ -64,7 +64,7 @@ export function createPanelVerifier(service: KnowledgeService, users: UserStore)
         clientId: session.usuario.user,
         scopes: session.scope ? [session.scope] : [],
         expiresAt: Math.floor(Date.parse(session.vence) / 1000),
-        extra: { user: session.usuario, scope: session.scope },
+        extra: { user: session.usuario, scope: session.scope, session: session.sesion },
       };
     },
   };
@@ -161,7 +161,8 @@ export function actorFromAuth(auth: { extra?: Record<string, unknown> } | undefi
   const user = auth?.extra?.['user'] as PublicUser | undefined;
   if (!user) return undefined;
   const { client, agent } = CHANNELS[channel];
-  const actor = UserStore.toActor(user, true, client, agent);
+  const session = channel === 'panel' && typeof auth?.extra?.['session'] === 'string' ? auth.extra['session'] : undefined;
+  const actor = { ...UserStore.toActor(user, true, client, agent), ...(session ? { session } : {}) };
   if (!auth?.extra?.['oauth']) return actor;
   // Signed in with OAuth, the client renews its own tokens: the personal token's expiry says nothing about this connection.
   const { expires: _personal, ...renewed } = actor;

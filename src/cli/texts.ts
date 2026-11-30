@@ -6,6 +6,7 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
   indicar_version: 'Indique la versión nueva con --version <versión>.',
   inicializar_vault: 'Cree el vault con "kb init --vault <carpeta>".',
   forzar_subida: 'Si la reducción es correcta (se quitó código o cambió .graphifyignore), repita la subida con --forzar.',
+  confirmar: 'En el panel, confirme con el código de su segundo factor y repita la operación; en la consola del servidor ("kb usuarios …") no hace falta.',
 };
 
 /** The error as the CLI prints it: code and fact, the hint when there is one, then the details. */

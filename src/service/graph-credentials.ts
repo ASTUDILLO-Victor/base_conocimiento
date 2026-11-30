@@ -14,6 +14,7 @@ import {
 } from '../graph/credentials.ts';
 import { now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
+import { requireConfirmation } from './high-risk.ts';
 import { normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
 import { secretsOf } from './secret-box.ts';
 import { repositoriesOf } from './summaries.ts';
@@ -171,6 +172,7 @@ export function listCredentials(ctx: ServiceContext, actor: Actor) {
 export function addCredential(ctx: ServiceContext, actor: Actor, input: NewCredentialInput) {
   return trackOperation(ctx, actor, 'cargar_credencial_gitlab', 'write', async () => {
     requireRole(actor, 'admin');
+    const confirmed = requireConfirmation(ctx, actor);
     const scope = checkScope(input.alcance);
     const token = checkToken(input.token);
     const credential: StoredCredential = {
@@ -189,7 +191,7 @@ export function addCredential(ctx: ServiceContext, actor: Actor, input: NewCrede
       }
       return { next: { ...current, credenciales: [...current.credenciales, credential] }, result: undefined };
     });
-    return { value: shown(credential, isoDate(now(ctx))), ids: [scope] };
+    return { value: shown(credential, isoDate(now(ctx))), ids: [scope], confirmed };
   });
 }
 
@@ -197,6 +199,7 @@ export function addCredential(ctx: ServiceContext, actor: Actor, input: NewCrede
 export function replaceCredential(ctx: ServiceContext, actor: Actor, id: string, change: CredentialChange) {
   return trackOperation(ctx, actor, 'reemplazar_credencial_gitlab', 'write', async () => {
     requireRole(actor, 'admin');
+    const confirmed = requireConfirmation(ctx, actor);
     if (Object.values(change).every((value) => value === undefined)) {
       throw new KbError('INVALID_ARGUMENT', 'Indique qué cambia: el usuario, el token, la nota o el vencimiento');
     }
@@ -222,20 +225,21 @@ export function replaceCredential(ctx: ServiceContext, actor: Actor, id: string,
       }
       return { next: { ...data, credenciales: data.credenciales.map((one) => (one.id === id ? next : one)) }, result: next };
     });
-    return { value: shown(updated, isoDate(now(ctx))), ids: [updated.alcance] };
+    return { value: shown(updated, isoDate(now(ctx))), ids: [updated.alcance], confirmed };
   });
 }
 
-/** Removes a credential: its repositories are reached with no credential of the panel until another covers them. */
+/** Removes a credential: the builder the server runs does not reach its repositories until another covers them (SC-2026-015). */
 export function removeCredential(ctx: ServiceContext, actor: Actor, id: string) {
   return trackOperation(ctx, actor, 'quitar_credencial_gitlab', 'write', async () => {
     requireRole(actor, 'admin');
+    const confirmed = requireConfirmation(ctx, actor);
     const removed = await credentialsFile(ctx).update((data) => {
       const found = data.credenciales.find((one) => one.id === id);
       if (!found) throw new KbError('NOT_FOUND', `No hay una credencial ${id}`);
       return { next: { ...data, credenciales: data.credenciales.filter((one) => one.id !== id) }, result: found };
     });
-    return { value: { quitada: true, alcance: removed.alcance }, ids: [removed.alcance] };
+    return { value: { quitada: true, alcance: removed.alcance }, ids: [removed.alcance], confirmed };
   });
 }
 

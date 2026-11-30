@@ -7,7 +7,7 @@
  * @typedef {{ usuario: PanelUser, token: string }} IssuedToken A user and its new token, which the server returns only once.
  * @typedef {{ usuario: PanelUser, contrasena: string }} IssuedPassword A user and its temporary password (ADR-023), returned only once.
  * @typedef {{ usuario: string, enlace: string, vence: string, reinicia_segundo_factor: boolean }} IssuedReset A link for a user to choose a new password (ADR-023), returned only once.
- * @typedef {{ usuario: string, contrasena: 'ninguna' | 'temporal' | 'propia', fallos: number, bloqueo?: { hasta: string | null }, segundo_factor: 'ninguno' | 'pendiente' | 'activo', segundo_factor_obligatorio: boolean, codigos_respaldo?: number }} AccountStatus The panel password of a user, its lock and its second factor.
+ * @typedef {{ usuario: string, contrasena: 'ninguna' | 'temporal' | 'propia', fallos: number, bloqueo?: { hasta: string | null, direccion: string }, segundo_factor: 'ninguno' | 'pendiente' | 'activo', segundo_factor_obligatorio: boolean, codigos_respaldo?: number }} AccountStatus The panel password of a user, its lock and its second factor.
  * @typedef {{
  *   limites: { maxBodyBytes: number, maxDocumentBytes: number, maxOperations: number },
  *   formatos: string[],

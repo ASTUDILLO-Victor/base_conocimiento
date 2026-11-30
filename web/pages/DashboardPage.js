@@ -9,6 +9,7 @@ import { UserStatus } from '../components/molecules/UserStatus.js';
 import { DashboardGraphs } from '../components/organisms/DashboardGraphs.js';
 import { ExpiringTokens } from '../components/organisms/ExpiringTokens.js';
 import { HealthSummary } from '../components/organisms/HealthSummary.js';
+import { SecurityNotices } from '../components/organisms/SecurityNotices.js';
 import { ServerNotices } from '../components/organisms/ServerNotices.js';
 import { UncommittedFiles } from '../components/organisms/UncommittedFiles.js';
 import { VaultOverview } from '../components/organisms/VaultOverview.js';
@@ -48,6 +49,8 @@ export function DashboardPage() {
   const graphs = useApi('/graphs');
   /** @type {import('../hooks/useApi.js').ApiState<BuilderData>} */
   const builder = useApi('/graphs/builder');
+  /** @type {import('../hooks/useApi.js').ApiState<{ avisos: import('../components/organisms/SecurityNotices.js').SecurityNotice[] }>} */
+  const notices = useApi('/avisos-seguridad');
   // A failed reload drops the data of `useApi`: the last report stays on screen under the error.
   const [lastReport, setLastReport] = useState(/** @type {VaultReport | undefined} */ (undefined));
   useEffect(() => {
@@ -58,6 +61,7 @@ export function DashboardPage() {
     health.reload();
     graphs.reload();
     builder.reload();
+    notices.reload();
   };
 
   // The state follows the server every minute while the tab is visible, and at once when it comes back
@@ -104,6 +108,7 @@ export function DashboardPage() {
   return html`<${PageTemplate} title="Inicio" actions=${actions}>
     ${status.error ? html`<${ErrorBanner} ...${status.error} onRetry=${status.reload} />` : null}
     ${report ? html`<${ServerNotices} problems=${report.problemas} warnings=${report.avisos} />` : null}
+    <${SecurityNotices} notices=${notices.data?.avisos ?? []} />
     ${report ? html`<${VaultOverview} report=${report} />` : status.loading ? html`<${Spinner} label="Cargando el estado del vault" />` : null}
     <${DashboardGraphs} graphs=${graphs} builder=${builder} now=${Date.now()} />
     ${

@@ -11,6 +11,8 @@ export interface Tracked<T> {
   restricted?: boolean;
   /** How much a bulk write did; the audit line keeps it. */
   counts?: Record<string, number>;
+  /** An operation of high risk done with a confirmed session (SC-2026-016); the audit line says so. */
+  confirmed?: boolean;
 }
 
 /**
@@ -46,6 +48,7 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
           commit: result.commit,
           served: ctx.state.head,
           ...(result.counts ? { counts: result.counts } : {}),
+          ...(result.confirmed ? { confirmada: true as const } : {}),
         });
       }
       return result.value;

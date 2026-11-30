@@ -22,6 +22,16 @@ fecha_decision: 2026-11-12
 > (CIMD), que obligarían al servidor a salir a internet; no hay scopes OAuth, porque lo que cada uno
 > puede hacer sale de su rol; el administrador registra a mano un cliente para un Claude Code que no se
 > registre solo (`kb clientes registrar`), y quitar un cliente corta sus tokens al instante.
+>
+> Anotada el 2026-11-30 (SC-2026-016, antes de abrir el panel a la red con SC-2026-017): la sesión del
+> panel vence a los 30 minutos sin uso y a las 8 horas en total, deslizando `expira_en` sin cambiar el
+> esquema; las operaciones de alto riesgo piden una sesión confirmada con el segundo factor en los
+> últimos 5 minutos (la confirmación vive en memoria, por sesión) y dejan `confirmada: true` en la
+> auditoría; el bloqueo cuenta por usuario y dirección (1, 5 y 15 minutos; a los 50 fallos desde una
+> dirección, solo allí y hasta que un administrador lo abra); renovar los códigos de respaldo pide
+> contraseña y código; un administrador limitado gestiona solo usuarios de sus proyectos. Cae así la
+> razón de SC-2026-011 «Para revisar» 4 para no pedir la contraseña al cargar una credencial: el panel
+> solo escuchaba en esta máquina.
 
 ## Contexto
 Hoy cada persona entra con un token `kb_` de 256 bits que emite el administrador, que se guarda como

@@ -57,13 +57,21 @@ Para apagarlo: `"enabled": false` (o quitar el bloque `admin`) y reiniciar `kb s
 
 - **Con las cuentas en la base** (`auth.database`, ADR-023) el panel pide **usuario y contraseña** en
   vez del token (lo pregunta al servidor con `GET /api/admin/session`), y lo que guarda la pestaña es
-  la sesión `kbp_` de 8 horas, no el token personal. La primera contraseña es temporal: la da el
+  la sesión `kbp_`, no el token personal: vence a los 30 minutos sin uso y a las 8 horas en total
+  (SC-2026-016; solo cuenta lo que hace la persona, no una página que se actualiza sola). La primera contraseña es temporal: la da el
   administrador (`kb usuarios contrasena <usuario>`, o «Dar contraseña temporal» en el usuario) y,
   al entrar con ella, el panel solo muestra **Mi cuenta** hasta que la persona elige una propia.
   «Mi cuenta» (abajo, junto a «Salir») cambia la contraseña con la actual; al cambiarla se cierran las
   demás sesiones de esa persona. «Salir» también cierra la sesión en el servidor. Cinco intentos
-  fallidos hacen esperar 1 minuto, y más fallos, más espera (§5); el administrador ve en el usuario
-  si la cuenta está bloqueada y la desbloquea. El token personal sigue sirviendo para Claude Code:
+  fallidos desde una dirección hacen esperar 1 minuto, y más fallos, más espera (§5); desde otra
+  dirección la cuenta sigue entrando (SC-2026-016); el administrador ve en el usuario si la cuenta
+  está bloqueada, desde qué dirección, y la desbloquea. Lo de **alto riesgo** (dar una contraseña
+  temporal o un enlace, quitarle el segundo factor a otro, crear o promover a revisor o administrador,
+  renovar el token de otro y las credenciales de GitLab) pide el código del segundo factor en un
+  diálogo y la acción sigue sola; la confirmación vale 5 minutos para esa sesión (SC-2026-016). Quitar
+  el segundo factor de un administrador o crear uno deja un aviso en Inicio para todos los
+  administradores durante 7 días, y un administrador limitado a algunos proyectos gestiona solo
+  usuarios de esos proyectos. El token personal sigue sirviendo para Claude Code:
   renovarlo desde el panel ya no cambia la sesión. Revisores y administradores configuran además un
   **segundo factor** en «Mi cuenta» (la clave en Google o Microsoft Authenticator, un código para
   confirmarla y diez códigos de respaldo que se muestran una vez); hasta tenerlo, el panel solo muestra
@@ -229,7 +237,9 @@ usuario: `requestsPerMinute` es del MCP y de la API de documentos (`/api/documen
 del MCP, con el mismo sobre, canal `api` en la auditoría; `contratos-mcp.md` §2).
 
 Con las cuentas en la base (`auth.database`, ADR-023), el token del panel es una **sesión** `kbp_`
-de 8 horas que abre `POST /session` con usuario y contraseña, después del límite por dirección y
+(30 minutos sin uso, 8 horas en total: cada pedido con `X-KB-Inactivo` menor que 60, los segundos
+desde el último clic o tecla de la persona, la estira; SC-2026-016) que abre `POST /session` con
+usuario y contraseña, después del límite por dirección y
 antes del token; el `kb_` personal ya no abre el panel, y una sesión `kbp_` no abre `/mcp` ni
 `/api/documents`. Con una contraseña temporal, la sesión solo sirve para `GET /me`,
 `PUT /me/contrasena` y `DELETE /session` (si no, 403 `PASSWORD_CHANGE_REQUIRED`). Revisores y
@@ -238,9 +248,13 @@ sesión solo sirve para `GET /me`, configurarlo y `DELETE /session` (si no, 403
 `SECOND_FACTOR_REQUIRED`); con él, `POST /session` sin `codigo` responde 401 `TOTP_REQUIRED` y se
 repite con el código de la app o un código de respaldo. Ningún código vale dos veces, y uno equivocado
 cuenta como intento fallido. Cinco fallos
-seguidos de un nombre en el día lo hacen esperar 1 minuto, diez 15 y veinte 60; a los 50 solo lo abre
-un administrador. Treinta fallos de una dirección en 15 minutos la hacen esperar, pruebe el nombre que
-pruebe. La respuesta es la misma exista o no la cuenta. Con `usuarios.json`, todo sigue con el token.
+seguidos de un nombre desde una dirección en el día lo hacen esperar ahí 1 minuto, diez 5 y veinte 15;
+a los 50 desde esa dirección solo lo abre un administrador, y desde otra entra igual (SC-2026-016).
+Treinta fallos de una dirección en 15 minutos la hacen esperar, pruebe el nombre que pruebe. La
+respuesta es la misma exista o no la cuenta. Una operación de alto riesgo (SC-2026-016) sin una
+confirmación de los últimos 5 minutos responde 403 `CONFIRMATION_REQUIRED` con `sugerencia:
+confirmar`; `POST /me/confirmar` con el código la confirma para esa sesión. Con `usuarios.json`, todo
+sigue con el token y no hay confirmación.
 
 Respuestas: `{ "ok": true, "served_commit": "…", "data": … }`. Errores:
 `{ "ok": false, "error": { "code", "message", "details"?, "sugerencia"?, "request_id"? } }`: `details`
@@ -266,7 +280,7 @@ Las listas de una query van separadas por comas (`tipo=fix,modulo`); `limit` y `
 
 | Recurso | Rutas |
 |---|---|
-| Sesión con contraseña (ADR-023) | `GET /session` → `{ modo: "contrasena" \| "token" }` y `POST /session` `{ usuario, contrasena, codigo? }` → 201 `{ token, vence, debe_cambiar, configurar_segundo_factor, usuario }`, las dos sin token · `DELETE /session` (cierra la de la solicitud) · `PUT /me/contrasena` `{ actual, nueva }` → la sesión nueva (cierra todas las del usuario) · segundo factor: `POST /me/segundo-factor` → `{ clave, enlace, emisor, cuenta, qr: { lado, trazo } }` (la clave para escribir en la app, el enlace `otpauth://` y ese enlace como QR: el trazo SVG de los módulos oscuros sobre un cuadro de `lado` módulos con la zona en blanco incluida; lo dibuja el servidor, sin dependencias) · `POST /me/segundo-factor/confirmar` `{ codigo }` → la sesión nueva con `codigos_respaldo` (diez, se muestran una vez) · `POST /me/segundo-factor/codigos` `{ contrasena }` → `{ codigos_respaldo }` nuevos · `POST /me/segundo-factor/quitar` `{ contrasena, codigo }` |
+| Sesión con contraseña (ADR-023) | `GET /session` → `{ modo: "contrasena" \| "token" }` y `POST /session` `{ usuario, contrasena, codigo? }` → 201 `{ token, vence, debe_cambiar, configurar_segundo_factor, usuario }`, las dos sin token · `DELETE /session` (cierra la de la solicitud) · `PUT /me/contrasena` `{ actual, nueva }` → la sesión nueva (cierra todas las del usuario) · segundo factor: `POST /me/segundo-factor` → `{ clave, enlace, emisor, cuenta, qr: { lado, trazo } }` (la clave para escribir en la app, el enlace `otpauth://` y ese enlace como QR: el trazo SVG de los módulos oscuros sobre un cuadro de `lado` módulos con la zona en blanco incluida; lo dibuja el servidor, sin dependencias) · `POST /me/segundo-factor/confirmar` `{ codigo }` → la sesión nueva con `codigos_respaldo` (diez, se muestran una vez) · `POST /me/segundo-factor/codigos` `{ contrasena, codigo }` → `{ codigos_respaldo }` nuevos (SC-2026-016: también el código) · `POST /me/segundo-factor/quitar` `{ contrasena, codigo }` · `POST /me/confirmar` `{ codigo }` → `{ confirmada_hasta }` (SC-2026-016: la sesión puede hacer lo de alto riesgo durante 5 minutos; un código equivocado es 401 `INVALID_CREDENTIALS` y cuenta como intento; auditoría `confirmar_sesion`) · `GET /avisos-seguridad` (administrador) → `{ avisos: [{ texto, en, por }] }` (los avisos de los últimos 7 días, del más nuevo al más viejo) |
 | Sesión y vault | `GET /me` · `GET /config` (límites, formatos, roles, tipos, secciones) · `GET /status` (con `problemas`, `avisos`, `tokens_por_vencer`, `archivos_sin_commit` y los contadores `resueltos_sin_evidencia`, `resueltos_sin_verificar` y `cambios_estancados`) · `GET /health` (el informe de `kb validar`) · `POST /vault/sync` · `POST /vault/reload` |
 | Auditoría | `GET /audit/verify` · `GET /audit/months` · `GET /audit/events?month=AAAA-MM&user&tool&result&client&request_id&limit&cursor` (sin `month`, busca la `request_id` en todos los meses y trae `meses`, los meses donde está; sin ninguno de los dos, 400) · `GET /audit/export?month&user&tool&result&client&request_id` (lo mismo sin páginas, como adjunto `application/x-ndjson`, de la línea más antigua a la más nueva: `auditoria-AAAA-MM.jsonl`, `auditoria-AAAA-MM-filtrada.jsonl` o `auditoria-<referencia>.jsonl`; cada exportación queda en la auditoría como `exportar_auditoria`) |
 | Usuarios | `GET /users` · `POST /users` → 201 `{ usuario, token }` · `GET /users/:user` · `PATCH /users/:user` (`nombre`, `email`, `rol`, `proyectos`, `vence`) · `POST /users/:user/renew` `{ dias }` → `{ usuario, token }` · `DELETE /users/:user` (revoca; la ficha `USR-` queda archivada) · con las cuentas en la base: `GET /users/:user/cuenta` → `{ usuario, contrasena: ninguna \| temporal \| propia, fallos, bloqueo?, segundo_factor: ninguno \| pendiente \| activo, segundo_factor_obligatorio, codigos_respaldo? }` (la propia o, para el administrador, cualquiera) · `POST /users/:user/contrasena` → `{ usuario, contrasena }` (temporal, se muestra una vez; cierra las sesiones del usuario y lo desbloquea) · `POST /users/:user/restablecer` `{ segundo_factor? }` → 201 `{ usuario, enlace, vence, reinicia_segundo_factor }` (solo el administrador y con `publicUrl`: el enlace a `/cuenta/restablecer` para que el usuario elija su contraseña; sirve una vez y por 24 horas, se muestra una vez y uno nuevo anula los anteriores sin usar; con `segundo_factor`, usarlo también quita el factor) · `POST /users/:user/desbloquear` · `DELETE /users/:user/segundo-factor` (teléfono perdido: sin código, cierra sus sesiones) |

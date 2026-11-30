@@ -59,8 +59,10 @@ export function rejectedTokens(note: (address: string) => void): RequestHandler 
   };
 }
 
-export const baseHeaders: RequestHandler = (_req, res, next) => {
+export const baseHeaders: RequestHandler = (req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
+  // With TLS, the browser keeps to https for half a year (SC-2026-016): a link by http never reaches the panel in clear.
+  if (req.secure) res.set('Strict-Transport-Security', 'max-age=15552000');
   next();
 };
 

@@ -32,13 +32,12 @@ import {
   historyQuery,
   moduleBody,
   newUserBody,
-  ownPasswordBody,
+  passwordAndCodeBody,
   passwordChangeBody,
   projectBody,
   projectHistoryQuery,
   proposalsQuery,
   relatedQuery,
-  removeSecondFactorBody,
   renewBody,
   resetBody,
   searchQuery,
@@ -79,6 +78,12 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   });
 
   router.use(watchRejectedTokens(service, 'panel'), requireToken(verifier), requirePanelAccess, requestContext('panel'));
+  // A session lasts while someone uses the panel (SC-2026-016): the panel says how many seconds ago the person clicked or typed.
+  router.use((req, _res, next) => {
+    const idle = req.get('x-kb-inactivo');
+    const expires = new Date((req.auth?.expiresAt ?? 0) * 1000);
+    service.touchPanelSession(req.auth?.token ?? '', expires, idle !== undefined && /^\d{1,9}$/.test(idle) ? Number(idle) : undefined).then(() => next(), next);
+  });
 
   const route = jsonRoute(service);
   const id = (req: Request) => String(req.params['id']);
@@ -105,12 +110,24 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   );
   router.post(
     '/me/segundo-factor/codigos',
-    route((req, actor) => service.renewBackupCodes(actor, { contrasena: ownPasswordBody.parse(req.body).contrasena, address: address(req) })),
+    route((req, actor) => {
+      const body = passwordAndCodeBody.parse(req.body);
+      return service.renewBackupCodes(actor, { contrasena: body.contrasena, codigo: body.codigo, address: address(req) });
+    }),
+  );
+  // The session confirmed with the second factor for five minutes, for what is of high risk (SC-2026-016).
+  router.post(
+    '/me/confirmar',
+    route((req, actor) => service.confirmSession(actor, { codigo: secondFactorCodeBody.parse(req.body).codigo, address: address(req) })),
+  );
+  router.get(
+    '/avisos-seguridad',
+    route((_req, actor) => service.securityNotices(actor)),
   );
   router.post(
     '/me/segundo-factor/quitar',
     route((req, actor) => {
-      const body = removeSecondFactorBody.parse(req.body);
+      const body = passwordAndCodeBody.parse(req.body);
       return service.removeSecondFactor(actor, actor.user, { contrasena: body.contrasena, codigo: body.codigo, address: address(req) });
     }),
   );

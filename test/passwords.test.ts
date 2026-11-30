@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountLock, addressLimited, attemptedName } from '../src/access/attempts.ts';
+import { accountLock, addressLimited, attemptedName, strongestLock } from '../src/access/attempts.ts';
 import { PasswordBusyError, PasswordHasher, passwordProblem, SCRYPT_PARAMS, temporaryPassword } from '../src/access/passwords.ts';
 
 /** Cheap parameters: these tests check the logic, not the cost. */
@@ -74,20 +74,48 @@ test('más verificaciones simultáneas que el límite se rechazan al instante, t
   assert.equal(await hasher.verify('una contraseña cualquiera', stored), true, 'al terminar, se libera el lugar');
 });
 
-test('el bloqueo crece con los fallos seguidos del día y a los 50 queda para el administrador', () => {
-  const failures = (count: number, minutes = 0) => Array.from({ length: count }, (_, index) => minutesAgo(minutes + index));
-  assert.equal(accountLock([], NOW), undefined);
-  assert.equal(accountLock(failures(4), NOW), undefined);
-  assert.deepEqual(accountLock(failures(5), NOW), { until: new Date(NOW.getTime() + 60_000) });
-  assert.equal(accountLock(failures(5, 2), NOW), undefined, 'pasado el minuto se puede volver a intentar');
-  assert.deepEqual(accountLock(failures(10, 5), NOW), { until: minutesAgo(-10) });
-  assert.deepEqual(accountLock(failures(20, 30), NOW), { until: minutesAgo(-30) });
-  assert.equal(accountLock(failures(20, 61), NOW), undefined);
-  assert.equal(accountLock([...failures(4), ...failures(30, 25 * 60)], NOW), undefined, 'los de hace más de un día no suman al tiempo de espera');
-  assert.deepEqual(accountLock(failures(50, 3 * 24 * 60), NOW), {}, 'a los 50 seguidos, aunque sean viejos, solo el administrador la abre');
+test('el bloqueo crece con los fallos seguidos del día desde una dirección (1, 5 y 15 minutos) y a los 50 queda para el administrador (SC-2026-016)', () => {
+  const HERE = '10.1.2.3';
+  const failures = (count: number, minutes = 0, address = HERE) => Array.from({ length: count }, (_, index) => ({ at: minutesAgo(minutes + index), address }));
+  assert.equal(accountLock([], NOW, HERE), undefined);
+  assert.equal(accountLock(failures(4), NOW, HERE), undefined);
+  assert.deepEqual(accountLock(failures(5), NOW, HERE), { until: new Date(NOW.getTime() + 60_000), address: HERE });
+  assert.equal(accountLock(failures(5, 2), NOW, HERE), undefined, 'pasado el minuto se puede volver a intentar');
+  assert.deepEqual(accountLock(failures(10, 2), NOW, HERE), { until: minutesAgo(-3), address: HERE }, 'a los 10, cinco minutos');
+  assert.deepEqual(accountLock(failures(20, 10), NOW, HERE), { until: minutesAgo(-5), address: HERE }, 'a los 20, quince minutos');
+  assert.equal(accountLock(failures(20, 16), NOW, HERE), undefined, 'nunca más de quince');
+  assert.equal(accountLock([...failures(4), ...failures(30, 25 * 60)], NOW, HERE), undefined, 'los de hace más de un día no suman al tiempo de espera');
+  assert.deepEqual(
+    accountLock(failures(50, 3 * 24 * 60), NOW, HERE),
+    { address: HERE },
+    'a los 50 seguidos, aunque sean viejos, solo el administrador la abre',
+  );
 
   assert.equal(addressLimited(29), false);
   assert.equal(addressLimited(30), true);
   assert.equal(attemptedName('  VAstudillo '), 'vastudillo');
   assert.equal(attemptedName('x'.repeat(80)).length, 64);
+});
+
+test('50 fallos desde una dirección no bloquean el ingreso del mismo usuario desde otra: cada dirección cuenta los suyos (SC-2026-016)', () => {
+  const at = (minutes: number, address: string) => ({ at: minutesAgo(minutes), address });
+  const attacker = Array.from({ length: 50 }, (_, index) => at(index, '192.168.7.66'));
+  const own = [at(1, '10.1.2.3'), at(2, '10.1.2.3')];
+  const failures = [...attacker, ...own];
+  assert.deepEqual(accountLock(failures, NOW, '192.168.7.66'), { address: '192.168.7.66' }, 'desde la que falló, solo el administrador la abre');
+  assert.equal(accountLock(failures, NOW, '10.1.2.3'), undefined, 'desde otra, el usuario entra');
+  assert.equal(accountLock(failures, NOW, '10.9.9.9'), undefined);
+  assert.deepEqual(strongestLock(failures, NOW), { address: '192.168.7.66' }, 'la cuenta muestra el bloqueo más fuerte, con su dirección');
+  const timed = [...Array.from({ length: 5 }, (_, index) => at(index, 'a')), ...Array.from({ length: 10 }, (_, index) => at(index, 'b'))];
+  assert.deepEqual(strongestLock(timed, NOW), { until: minutesAgo(-5), address: 'b' }, 'entre esperas, la más larga');
+  assert.equal(accountLock([at(0, 'x'.repeat(60))], NOW, 'x'.repeat(60)), undefined);
+  assert.deepEqual(
+    accountLock(
+      Array.from({ length: 5 }, (_, index) => at(index, 'x'.repeat(45))),
+      NOW,
+      'x'.repeat(60),
+    ),
+    { until: new Date(NOW.getTime() + 60_000), address: 'x'.repeat(45) },
+    'la dirección se compara como la guarda la base: hasta 45 caracteres',
+  );
 });

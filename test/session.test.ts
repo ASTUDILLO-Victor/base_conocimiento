@@ -84,7 +84,21 @@ async function fullSession(user: string, nueva = `una frase propia y larga, la $
   assert.equal(first.status, 201, JSON.stringify(first.body));
   const changed = await call('PUT', '/api/admin/me/contrasena', { token: first.body.data.token, json: { actual: contrasena, nueva } });
   assert.equal(changed.status, 200, JSON.stringify(changed.body));
-  return changed.body.data.configurar_segundo_factor ? (await setUpSecondFactor(changed.body.data.token)).token : changed.body.data.token;
+  if (!changed.body.data.configurar_segundo_factor) return changed.body.data.token;
+  const { token, codes } = await setUpSecondFactor(changed.body.data.token);
+  backupCodes.set(user, codes);
+  return token;
+}
+
+/** The backup codes of each one's second factor: a session confirms with one (a code of the app is used once per 30 s). */
+const backupCodes = new Map<string, string[]>();
+
+/** Confirms the session of `user` with the second factor, as an operation of high risk asks (SC-2026-016). */
+async function confirm(token: string, user: string): Promise<void> {
+  const codigo = backupCodes.get(user)?.pop();
+  assert.ok(codigo, `${user} no tiene códigos de respaldo`);
+  const confirmed = await call('POST', '/api/admin/me/confirmar', { token, json: { codigo } });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
 }
 
 before(async () => {
@@ -181,6 +195,12 @@ test('cinco fallos frenan el nombre con 429 y Retry-After; el administrador da c
   assert.deepEqual([status.body.data.contrasena, status.body.data.fallos, Boolean(status.body.data.bloqueo)], ['ninguna', 5, true]);
   const unlocked = await call('POST', '/api/admin/users/rita/desbloquear', { token: admin });
   assert.deepEqual([unlocked.status, unlocked.body.data], [200, { usuario: 'rita', desbloqueado: true }]);
+  // Giving a password is of high risk (SC-2026-016): without a confirmed session, 403 with what to do.
+  const unconfirmed = await call('POST', '/api/admin/users/rita/contrasena', { token: admin });
+  assert.deepEqual([unconfirmed.status, unconfirmed.body.error.code, unconfirmed.body.error.sugerencia], [403, 'CONFIRMATION_REQUIRED', 'confirmar']);
+  const wrong = await call('POST', '/api/admin/me/confirmar', { token: admin, json: { codigo: '000000' } });
+  assert.deepEqual([wrong.status, wrong.body.error.code], [401, 'INVALID_CREDENTIALS'], 'un código equivocado no termina la sesión: 401 por el código');
+  await confirm(admin, 'jefa');
   const given = await call('POST', '/api/admin/users/rita/contrasena', { token: admin });
   assert.equal(given.status, 200);
   assert.match(given.body.data.contrasena, /^[\w]{4}(-[\w]{4}){3}$/);
@@ -204,6 +224,7 @@ test('cinco fallos frenan el nombre con 429 y Retry-After; el administrador da c
 test('el administrador quita el segundo factor de un revisor que perdió el teléfono: se le cierran las sesiones y al entrar configura uno nuevo', async () => {
   const admin = await fullSession('jefa', 'la cuarta del sistema');
   const rita = await fullSession('rita', 'la nueva de la revisora');
+  await confirm(admin, 'jefa');
   const removed = await call('DELETE', '/api/admin/users/rita/segundo-factor', { token: admin });
   assert.deepEqual([removed.status, removed.body.data], [200, { usuario: 'rita', quitado: true }]);
   assert.equal((await call('GET', '/api/admin/me', { token: rita })).status, 401, 'sus sesiones se cerraron');
@@ -295,6 +316,7 @@ const codeOf = (link: string) => new URL(link).searchParams.get('codigo') ?? '';
 
 test('el administrador da desde el panel un enlace para elegir contraseña, con la dirección pública; un revisor no puede', async () => {
   const boss = await fullSession('jefa');
+  await confirm(boss, 'jefa');
   const issued = await call('POST', '/api/admin/users/luis/restablecer', { token: boss, json: { segundo_factor: false } });
   assert.equal(issued.status, 201, JSON.stringify(issued.body));
   assert.match(issued.body.data.enlace, /^https:\/\/kb\.test:8787\/cuenta\/restablecer\?codigo=[A-Za-z0-9_-]{43}$/);
@@ -372,4 +394,32 @@ test('sin las cuentas en la base la página no existe; muchas visitas desde una 
   let status = 0;
   for (let i = 0; i < 25 && status !== 429; i++) status = (await resetPage('GET', { code: 'cualquiera' })).status;
   assert.equal(status, 429);
+});
+
+test('por HTTP, la sesión se estira con lo que la persona hace (x-kb-inactivo) y a los 30 minutos sin uso responde 401 (SC-2026-016)', async () => {
+  let clock = new Date();
+  const advance = (minutes: number) => {
+    clock = new Date(clock.getTime() + minutes * 60_000);
+  };
+  const timed = await openService(fx, { accounts, passwords: new PasswordHasher(4, FAST), now: () => clock });
+  const config: KbConfig = { ...fx.config, port: 8787, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
+  const base = await open(listenPanel(createHttpApp(timed, fx.users, config), config));
+  await fx.users.create({ user: 'tina', name: 'Tina Revisora', email: 'tina@test.local', role: 'revisor', projects: ['ERP'], validDays: 30 });
+  const tina = actor('tina', 'revisor');
+  const { contrasena } = await timed.setTemporaryPassword(ADMIN, 'tina', 'prueba');
+  await timed.changePassword(tina, { actual: contrasena, nueva: 'una frase de la revisora, larga', address: 'prueba' });
+  const key = base32Decode((await timed.startSecondFactor(tina)).clave);
+  const { token } = await timed.confirmSecondFactor(tina, { codigo: totpAt(key, clock), address: 'prueba' });
+  const me = async (idle?: number) => {
+    const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+    if (idle !== undefined) headers['x-kb-inactivo'] = String(idle);
+    return (await fetch(`${base}/api/admin/me`, { headers })).status;
+  };
+  advance(20);
+  assert.equal(await me(3), 200, 'la persona hizo clic hace 3 s: la sesión se estira');
+  advance(25);
+  assert.equal(await me(1500), 200, 'sigue abierta, pero un pedido que la página hace sola no la estira');
+  assert.equal(await me(), 200, 'ni uno sin la cabecera');
+  advance(5.1);
+  assert.equal(await me(0), 401, 'a los 30 minutos sin uso, vence');
 });

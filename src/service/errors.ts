@@ -31,7 +31,9 @@ export type KbErrorCode =
   /** The graphs' wizard needs the builder the server runs, which is off (SC-2026-014): turn it on in the panel. */
   | 'BUILDER_OFF'
   /** The builder could not answer the wizard: GitLab refused or did not answer, or the builder did not answer in time. */
-  | 'BUILDER_ERROR';
+  | 'BUILDER_ERROR'
+  /** An operation of high risk needs a session confirmed with the second factor in the last minutes (SC-2026-016). */
+  | 'CONFIRMATION_REQUIRED';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never
@@ -99,6 +101,8 @@ export const SUGGESTIONS = [
   'usar_codigo_local',
   /** A repository has graphs of several branches and none is the main one, or no repository has the branch asked for: repeat naming a branch (`details.ramas`, `details.omitidos`) or a repository. */
   'elegir_grafo',
+  /** An operation of high risk needs a recent confirmation of the session: confirm it with the second factor and repeat it (SC-2026-016). */
+  'confirmar',
 ] as const;
 
 export type Suggestion = (typeof SUGGESTIONS)[number];

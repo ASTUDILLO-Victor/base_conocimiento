@@ -113,6 +113,11 @@ export interface ServiceContext {
   readonly graphConfig: GraphConfigFile;
   /** What the graph builder last reported, and the rebuilds asked of it (SC-2026-004). */
   readonly builderState: BuilderStateFile;
+  /**
+   * The panel sessions confirmed with the second factor (SC-2026-016): the hash of each token, in hex, and until when
+   * (ms). In memory: a restarted server asks for the code again.
+   */
+  readonly confirmations: Map<string, number>;
   readonly state: ServiceState;
 }
 
@@ -128,6 +133,7 @@ export function createContext(deps: ServiceDeps): ServiceContext {
     graphs,
     graphConfig: new GraphConfigFile(path.join(graphs.root, GRAPH_CONFIG_FILE)),
     builderState: new BuilderStateFile(path.join(graphs.root, BUILDER_STATE_FILE)),
+    confirmations: new Map(),
     state: { head: '', problems: [] },
   };
 }

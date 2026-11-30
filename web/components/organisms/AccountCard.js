@@ -35,9 +35,10 @@ export function AccountCard({ status, busy = false, onTemporary, onReset, onUnlo
     ${
       lock
         ? html`<div class="kb-banner kb-banner--warn" role="status">
-            <p class="kb-banner__title">Cuenta bloqueada por intentos fallidos</p>
+            <p class="kb-banner__title">Cuenta bloqueada desde ${lock.direccion} por intentos fallidos</p>
             <p class="kb-banner__detail">
-              ${lock.hasta ? `Puede volver a intentar desde ${formatDateTime(lock.hasta)}.` : 'Solo un administrador puede desbloquearla.'}
+              ${lock.hasta ? `Desde esa dirección puede volver a intentar a partir de ${formatDateTime(lock.hasta)}.` : 'Desde esa dirección, solo un administrador puede desbloquearla.'}
+              Desde otra entra igual.
             </p>
           </div>`
         : null

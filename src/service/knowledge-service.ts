@@ -20,6 +20,7 @@ import * as health from './health.ts';
 import * as projects from './projects.ts';
 import * as proposals from './proposals.ts';
 import * as schemaMap from './schema-map.ts';
+import * as securityNotices from './security-notices.ts';
 import { noteRejectedToken } from './rejected-tokens.ts';
 import * as sync from './sync.ts';
 import * as personalTokens from './personal-tokens.ts';
@@ -454,6 +455,21 @@ export class KnowledgeService {
     return accounts.panelSession(this.ctx, token);
   }
 
+  /** A request of a panel session in use moves its end (SC-2026-016); `idle`, the seconds since the person last clicked or typed. */
+  touchPanelSession(token: string, expires: Date, idle: number | undefined) {
+    return accounts.touchPanelSession(this.ctx, token, expires, idle);
+  }
+
+  /** The session confirmed with the second factor, for what is of high risk (SC-2026-016). */
+  confirmSession(actor: Actor, input: { codigo: string; address: string }) {
+    return accounts.confirmSession(this.ctx, actor, input);
+  }
+
+  /** What every administrator sees in Inicio for a week (SC-2026-016). */
+  securityNotices(actor: Actor) {
+    return securityNotices.securityNotices(this.ctx, actor);
+  }
+
   signOut(actor: Actor, token: string) {
     return accounts.signOut(this.ctx, actor, token);
   }
@@ -490,7 +506,7 @@ export class KnowledgeService {
     return accounts.confirmSecondFactor(this.ctx, actor, input);
   }
 
-  renewBackupCodes(actor: Actor, input: { contrasena: string; address: string }) {
+  renewBackupCodes(actor: Actor, input: { contrasena: string; codigo: string; address: string }) {
     return accounts.renewBackupCodes(this.ctx, actor, input);
   }
 

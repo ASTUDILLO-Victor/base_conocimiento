@@ -4,7 +4,8 @@ const SECRET_PATTERNS: Record<string, RegExp> = {
   token_gitlab: /\bglpat-[0-9A-Za-z_-]{20,}/,
   token_github: /\bgh[pousr]_[0-9A-Za-z]{30,}/,
   token_npm: /\bnpm_[0-9A-Za-z]{30,}/,
-  token_kb: /\bkb_[0-9A-Za-z_-]{40,}/,
+  // The system's own: personal (kb_), panel session (kbp_), OAuth access, refresh and code (kba_, kbr_, kbc_), upload ticket (kbu_).
+  token_kb: /\bkb[pacru]?_[0-9A-Za-z_-]{40,}/,
   jwt: /\beyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{5,}/,
   url_con_credenciales: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:[^\s@/]{3,}@/i,
   asignacion_password: /(password|passwd|pwd|contrase[ñn]a|mysql_pass)\s*[:=]\s*["']?[^\s"'<>`]{4,}/i,

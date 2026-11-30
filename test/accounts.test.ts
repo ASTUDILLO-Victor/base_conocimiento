@@ -79,7 +79,11 @@ test('con la contraseña temporal la sesión solo sirve para cambiarla; al cambi
   );
   const first = await service.signIn({ user: ' MCardenas', password: temporal, address: HERE });
   assert.match(first.token, /^kbp_[\w-]{43}$/);
-  assert.deepEqual([first.debe_cambiar, first.vence, first.usuario.user], [true, new Date(clock.getTime() + 8 * 3_600_000).toISOString(), 'mcardenas']);
+  assert.deepEqual(
+    [first.debe_cambiar, first.vence, first.usuario.user],
+    [true, new Date(clock.getTime() + 30 * 60_000).toISOString(), 'mcardenas'],
+    'vence a los 30 minutos sin uso (SC-2026-016)',
+  );
   assert.equal((await service.panelSession(first.token))?.scope, 'cambiar_contrasena');
   const other = await service.signIn({ user: 'mcardenas', password: temporal, address: '10.10.80.70' });
 
@@ -153,7 +157,7 @@ test('los fallos bloquean el nombre, exista o no, antes de mirar la contraseña;
   for (const name of ['jagurto', 'fantasma']) {
     await assert.rejects(service.signIn({ user: name, password: contrasena, address: HERE }), (error: unknown) => {
       assert.ok(error instanceof KbError && error.code === 'ACCOUNT_LOCKED');
-      assert.equal(error.message, 'Demasiados intentos fallidos: espere 1 minuto(s) y vuelva a intentar', 'igual exista o no la cuenta');
+      assert.equal(error.message, 'Demasiados intentos fallidos desde esta dirección: espere 1 minuto(s) y vuelva a intentar', 'igual exista o no la cuenta');
       assert.deepEqual(error.details, { hasta: new Date(clock.getTime() + 60_000).toISOString(), reintentar_en_segundos: 60 });
       return true;
     });
@@ -165,20 +169,22 @@ test('los fallos bloquean el nombre, exista o no, antes de mirar la contraseña;
   for (let index = 0; index < 50; index++)
     await accounts.recordAttempt({ user: 'jagurto', address: '10.0.0.9', channel: 'panel', factor: 'contrasena', success: false }, clock);
   later(24 * 3600);
-  assert.deepEqual((await service.accountStatus(ADMIN, 'jagurto')).bloqueo, { hasta: null });
+  assert.deepEqual((await service.accountStatus(ADMIN, 'jagurto')).bloqueo, { hasta: null, direccion: '10.0.0.9' });
   await assert.rejects(
-    service.signIn({ user: 'jagurto', password: contrasena, address: HERE }),
-    rejectsWith('ACCOUNT_LOCKED', /un administrador tiene que desbloquearla/),
+    service.signIn({ user: 'jagurto', password: contrasena, address: '10.0.0.9' }),
+    rejectsWith('ACCOUNT_LOCKED', /desde esta dirección .*un administrador tiene que desbloquearla/),
   );
   await assert.rejects(service.unlockUser(actor('mcardenas', 'revisor'), 'jagurto', HERE), rejectsWith('FORBIDDEN'));
   await service.unlockUser(ADMIN, 'jagurto', 'cli');
-  assert.equal((await service.signIn({ user: 'jagurto', password: contrasena, address: HERE })).usuario.user, 'jagurto');
+  assert.equal((await service.signIn({ user: 'jagurto', password: contrasena, address: '10.0.0.9' })).usuario.user, 'jagurto');
 
   for (let index = 0; index < 50; index++)
     await accounts.recordAttempt({ user: 'jagurto', address: '10.0.0.9', channel: 'panel', factor: 'contrasena', success: false }, clock);
+  // Past the address's own 15-minute limit, only the account's lock for good is left there.
+  later(16 * 60);
   const { contrasena: nueva } = await service.setTemporaryPassword(ADMIN, 'jagurto', 'cli');
   assert.equal(
-    (await service.signIn({ user: 'jagurto', password: nueva, address: HERE })).usuario.user,
+    (await service.signIn({ user: 'jagurto', password: nueva, address: '10.0.0.9' })).usuario.user,
     'jagurto',
     'una contraseña temporal también desbloquea',
   );
@@ -294,10 +300,13 @@ test('el segundo factor se configura con la clave, se confirma con un código y 
   assert.equal((await service.accountStatus(me, 'mcardenas')).codigos_respaldo, 9);
 
   await assert.rejects(
-    service.renewBackupCodes(me, { contrasena: 'no es la mía', address: HERE }),
+    service.renewBackupCodes(me, { contrasena: 'no es la mía', codigo: '000000', address: HERE }),
     rejectsWith('INVALID_CREDENTIALS', /contraseña no es correcta/),
   );
-  const renewed = await service.renewBackupCodes(me, { contrasena: mine, address: HERE });
+  // The password alone is not enough (SC-2026-016): a code of the second factor too.
+  await assert.rejects(service.renewBackupCodes(me, { contrasena: mine, codigo: '000000', address: HERE }), rejectsWith('INVALID_CREDENTIALS', /código/));
+  later(30);
+  const renewed = await service.renewBackupCodes(me, { contrasena: mine, codigo: totpAt(key, clock), address: HERE });
   assert.equal(renewed.codigos_respaldo.length, 10);
   await assert.rejects(
     service.signIn({ user: 'mcardenas', password: mine, address: HERE, code: confirmed.codigos_respaldo[1]! }),
@@ -505,4 +514,201 @@ test('una cuenta de servicio: solo con la base, hasta contribuidor, sin contrase
   const hasher = new PasswordHasher(4, FAST);
   await accounts.setPassword('prueba-humo', await hasher.hash('una contraseña puesta a mano'), false, clock);
   await assert.rejects(service.signIn({ user: 'prueba-humo', password: 'una contraseña puesta a mano', address: HERE }), rejectsWith('INVALID_CREDENTIALS'));
+});
+
+/** An administrator with its own password and an active second factor, and its full panel session; `key` makes its codes. */
+async function confirmedAdmin(linked: KnowledgeService, user: string): Promise<{ panel: ReturnType<typeof actor>; key: Buffer }> {
+  await linked.createUser(ADMIN, { user, name: `Nombre ${user}`, email: `${user}@test.local`, role: 'admin', projects: ['*'], validDays: 30 });
+  const { contrasena } = await linked.setTemporaryPassword(ADMIN, user, HERE);
+  const me = actor(user, 'admin');
+  await linked.changePassword(me, { actual: contrasena, nueva: 'una frase propia bastante larga', address: HERE });
+  const key = base32Decode((await linked.startSecondFactor(me)).clave);
+  const enrolled = await linked.confirmSecondFactor(me, { codigo: totpAt(key, clock), address: HERE });
+  const session = await linked.panelSession(enrolled.token);
+  assert.ok(session);
+  return { panel: { ...me, client: 'panel', session: session.sesion }, key };
+}
+
+test('cada operación de alto riesgo pide una sesión del panel confirmada con el segundo factor hace menos de 5 minutos; un código equivocado cuenta como intento (SC-2026-016)', async () => {
+  const linked = await withPublicUrl();
+  const { panel, key } = await confirmedAdmin(linked, 'jefa');
+  // mcardenas, a reviewer with a second factor of its own, for removing another's.
+  const { contrasena } = await linked.setTemporaryPassword(ADMIN, 'mcardenas', HERE);
+  const reviewer = actor('mcardenas', 'revisor');
+  await linked.changePassword(reviewer, { actual: contrasena, nueva: 'la frase larga del revisor', address: HERE });
+  await linked.confirmSecondFactor(reviewer, { codigo: totpAt(base32Decode((await linked.startSecondFactor(reviewer)).clave), clock), address: HERE });
+  const credential = await linked.addGitlabCredential(ADMIN, { alcance: 'https://gitlab.test/grupo/', token: 'glpat-del-panel-para-probar' });
+  let created = 0;
+  const operations: Array<[string, () => Promise<unknown>]> = [
+    ['contraseña temporal', () => linked.setTemporaryPassword(panel, 'jagurto', HERE)],
+    ['enlace para elegir contraseña', () => linked.issueReset(panel, 'jagurto', { withSecondFactor: true })],
+    ['quitar el segundo factor de otro', () => linked.removeSecondFactor(panel, 'mcardenas', { address: HERE })],
+    [
+      'crear un revisor',
+      () =>
+        linked.createUser(panel, {
+          user: `rev${++created}`,
+          name: 'Revisor nuevo',
+          email: 'rev@test.local',
+          role: 'revisor',
+          projects: ['ERP'],
+          validDays: 30,
+        }),
+    ],
+    ['hacer administrador a otro', () => linked.updateUser(panel, 'jagurto', { role: 'admin' })],
+    ['renovar el token de otro', () => linked.renewToken(panel, 'jagurto', 30)],
+    [
+      'cargar una credencial de GitLab',
+      () => linked.addGitlabCredential(panel, { alcance: `https://gitlab.test/otro${++created}/`, token: 'glpat-otro-para-probar' }),
+    ],
+    ['reemplazar una credencial de GitLab', () => linked.replaceGitlabCredential(panel, credential.id, { nota: 'reemplazada' })],
+    ['quitar una credencial de GitLab', () => linked.removeGitlabCredential(panel, credential.id)],
+  ];
+  const refusedAll = async (why: string) => {
+    for (const [name, operation] of operations) {
+      await assert.rejects(operation(), rejectsWith('CONFIRMATION_REQUIRED', /código de su segundo factor/), `${name}: ${why}`);
+    }
+  };
+  await refusedAll('sin confirmar');
+  assert.equal((await linked.renewToken(panel, 'jefa', 30)).usuario.user, 'jefa', 'el propio token se renueva sin confirmar');
+
+  const before = (await linked.accountStatus(ADMIN, 'jefa')).fallos;
+  await assert.rejects(linked.confirmSession(panel, { codigo: '000000', address: HERE }), rejectsWith('INVALID_CREDENTIALS', /no es correcto/));
+  assert.equal((await linked.accountStatus(ADMIN, 'jefa')).fallos, before + 1, 'un código equivocado cuenta como intento fallido');
+  await assert.rejects(
+    linked.confirmSession({ ...panel, session: undefined }, { codigo: '000000', address: HERE }),
+    rejectsWith('FORBIDDEN'),
+    'sin sesión del panel no hay qué confirmar',
+  );
+  later(30);
+  const confirmed = await linked.confirmSession(panel, { codigo: totpAt(key, clock), address: HERE });
+  assert.equal(confirmed.confirmada_hasta, new Date(clock.getTime() + 5 * 60_000).toISOString());
+  await assert.rejects(
+    linked.setTemporaryPassword({ ...panel, session: 'otra-sesion' }, 'jagurto', HERE),
+    rejectsWith('CONFIRMATION_REQUIRED'),
+    'vale para esa sesión, no para otra de la misma persona',
+  );
+
+  later(4 * 60 + 59);
+  for (const [name, operation] of operations) await assert.doesNotReject(operation(), name);
+  // Back to a reader, so the next round is a promotion again.
+  await linked.updateUser(ADMIN, 'jagurto', { role: 'lector' });
+
+  later(2);
+  await refusedAll('a los 5 minutos y un segundo');
+
+  const audit = (await readFile(path.join(fx.config.configDir, 'auditoria', `${clock.toISOString().slice(0, 7)}.jsonl`), 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+  const confirmedTools = audit.filter((line) => line['confirmada'] === true).map((line) => line['tool']);
+  assert.deepEqual(
+    [...new Set(confirmedTools)].sort(),
+    [
+      'cargar_credencial_gitlab',
+      'crear_usuario',
+      'editar_usuario',
+      'emitir_restablecimiento',
+      'fijar_contrasena_temporal',
+      'quitar_credencial_gitlab',
+      'quitar_segundo_factor',
+      'reemplazar_credencial_gitlab',
+      'renovar_token',
+    ],
+    'cada operación de alto riesgo anota que se hizo con la sesión confirmada',
+  );
+  assert.ok(audit.some((line) => line['tool'] === 'confirmar_sesion' && line['result'] === 'ok' && line['user'] === 'jefa'));
+  assert.ok(audit.some((line) => line['tool'] === 'confirmar_sesion' && line['result'] === 'error' && line['code'] === 'INVALID_CREDENTIALS'));
+});
+
+test('quitar el segundo factor de un administrador o crear uno deja un aviso para todos los administradores durante 7 días; la CLI no pide confirmar (SC-2026-016)', async () => {
+  const linked = await withPublicUrl();
+  const { panel, key } = await confirmedAdmin(linked, 'jefa');
+  const { panel: other } = await confirmedAdmin(linked, 'tomas');
+  later(30);
+  await linked.confirmSession(panel, { codigo: totpAt(key, clock), address: HERE });
+  await linked.removeSecondFactor(panel, 'tomas', { address: HERE });
+  later(60);
+  await linked.createUser(
+    { ...actor('jefa', 'admin'), client: 'cli' },
+    { user: 'nueva', name: 'Admin nueva', email: 'nueva@test.local', role: 'admin', projects: ['*'], validDays: 30 },
+  );
+  await linked.updateUser(panel, 'mcardenas', { name: 'Nombre cambiado' });
+  later(60);
+  await linked.updateUser(panel, 'jagurto', { role: 'admin' });
+  const { avisos } = await linked.securityNotices(other);
+  assert.deepEqual(
+    avisos.map((aviso) => [aviso.texto, aviso.por]),
+    [
+      ['jefa hizo administrador a jagurto', 'jefa'],
+      ['jefa creó el administrador nueva', 'jefa'],
+      ['jefa quitó el segundo factor de tomas', 'jefa'],
+      ['admin creó el administrador tomas', 'admin'],
+      ['admin creó el administrador jefa', 'admin'],
+    ],
+    'lo ve otro administrador, del más nuevo al más viejo; cambiar un nombre no avisa',
+  );
+  await assert.rejects(linked.securityNotices(actor('mcardenas', 'revisor')), rejectsWith('FORBIDDEN'));
+  later(7 * 24 * 3600 - 60);
+  assert.deepEqual(
+    (await linked.securityNotices(other)).avisos.map((aviso) => aviso.texto),
+    ['jefa hizo administrador a jagurto', 'jefa creó el administrador nueva'],
+    'a los 7 días se va',
+  );
+});
+
+test('un administrador limitado a ERP gestiona solo usuarios de ERP y nunca da «todos» (SC-2026-016)', async () => {
+  const limited = actor('erp-admin', 'admin', ['ERP']);
+  await assert.rejects(service.updateUser(limited, 'mcardenas', { projects: ['*'] }), rejectsWith('FORBIDDEN', /no da acceso a todos/));
+  await assert.rejects(
+    service.createUser(limited, { user: 'global', name: 'Usuario global', email: 'global@test.local', role: 'lector', projects: ['*'], validDays: 30 }),
+    rejectsWith('FORBIDDEN', /no da acceso a todos/),
+  );
+  await fx.service.createUser(ADMIN, { user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 });
+  await assert.rejects(service.updateUser(limited, 'jefa', { name: 'Otra jefa' }), rejectsWith('FORBIDDEN'), 'un usuario de todos los proyectos no es suyo');
+  await assert.rejects(service.setTemporaryPassword(limited, 'jefa', HERE), rejectsWith('FORBIDDEN'), 'ni le da una contraseña');
+  await assert.rejects(service.renewToken(limited, 'jefa', 30), rejectsWith('FORBIDDEN'), 'ni le renueva el token');
+  assert.equal((await service.updateUser(limited, 'jagurto', { name: 'Lector de ERP' })).name, 'Lector de ERP', 'uno de ERP, sí');
+  // A user of another project is not its own either, nor may it give that project.
+  await fx.service.createProject(ADMIN, { codigo: 'MV3', nombre: 'Murano V3', descripcion: 'Microservicios', tecnologias: [], repositorios: [] });
+  await fx.service.createUser(ADMIN, {
+    user: 'dev-mv3',
+    name: 'Desarrollador MV3',
+    email: 'mv3@test.local',
+    role: 'contribuidor',
+    projects: ['MV3'],
+    validDays: 30,
+  });
+  await assert.rejects(service.updateUser(limited, 'dev-mv3', { name: 'Otro' }), rejectsWith('FORBIDDEN', /MV3 no es de los suyos/));
+  await assert.rejects(service.updateUser(limited, 'jagurto', { projects: ['ERP', 'MV3'] }), rejectsWith('FORBIDDEN', /MV3 no es de los suyos/));
+});
+
+test('la sesión del panel vence a los 30 minutos sin uso: un pedido de la persona la estira, uno que la página hace sola no, y nunca pasa de 8 horas (SC-2026-016)', async () => {
+  const { contrasena } = await service.setTemporaryPassword(ADMIN, 'jagurto', HERE);
+  const reader = actor('jagurto', 'lector');
+  const { token } = await service.changePassword(reader, { actual: contrasena, nueva: 'la frase del lector larga', address: HERE });
+  const end = async () => (await service.panelSession(token))?.vence;
+  assert.equal(await end(), new Date(clock.getTime() + 30 * 60_000).toISOString());
+  const opened = clock.getTime();
+
+  later(20 * 60);
+  await service.touchPanelSession(token, new Date((await end())!), 5);
+  assert.equal(await end(), new Date(clock.getTime() + 30 * 60_000).toISOString(), 'la persona hizo clic hace 5 s: se estira');
+  later(25 * 60);
+  await service.touchPanelSession(token, new Date((await end())!), 1500);
+  await service.touchPanelSession(token, new Date((await end())!), undefined);
+  assert.equal(await end(), new Date(opened + 50 * 60_000).toISOString(), 'una página que se actualiza sola no la estira');
+  later(5 * 60 + 1);
+  assert.equal(await service.panelSession(token), undefined, 'a los 30 minutos sin uso, vence');
+
+  const again = (await service.signIn({ user: 'jagurto', password: 'la frase del lector larga', address: HERE })).token;
+  const start = clock.getTime();
+  for (let minute = 25; minute <= 8 * 60 + 30; minute += 25) {
+    later(25 * 60);
+    const current = await service.panelSession(again);
+    if (!current) break;
+    await service.touchPanelSession(again, new Date(current.vence), 0);
+  }
+  assert.equal(await service.panelSession(again), undefined, 'aun usándola, a las 8 horas se termina');
+  assert.ok(clock.getTime() - start <= 8 * 3_600_000 + 25 * 60_000);
 });

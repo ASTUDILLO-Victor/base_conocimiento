@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { ADDRESS_LIMIT, type AttemptChannel, accountLock, addressLimited, attemptedName, type Lock } from '../access/attempts.ts';
+import { ADDRESS_LIMIT, type AttemptChannel, accountLock, addressLimited, attemptedName, type Lock, strongestLock } from '../access/attempts.ts';
 import type { SessionScope, StoredFactor, StoredPassword } from '../access/mysql-accounts.ts';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PasswordBusyError, type PasswordHash, passwordProblem, temporaryPassword } from '../access/passwords.ts';
 import { QR_QUIET_ZONE, qrModules, qrPath } from '../access/qr.ts';
@@ -10,6 +10,8 @@ import { now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import type { AccountPort } from './ports.ts';
 import { withRequest } from './request-context.ts';
+import { CONFIRMATION_MINUTES, requireConfirmation, requireManageable } from './high-risk.ts';
+import { addSecurityNotice } from './security-notices.ts';
 import { trackOperation } from './tracking.ts';
 import { secretsOf } from './secret-box.ts';
 
@@ -22,8 +24,12 @@ import { secretsOf } from './secret-box.ts';
  * (`clave.key`), never stored in clear, and its backup codes are kept as MACs.
  */
 
-/** How long a panel session lasts (U-D4): a working day, then the password again. */
+/** How long a panel session lasts at most (U-D4): a working day, then the password again. */
 export const SESSION_HOURS = 8;
+/** How long a panel session lasts without use (SC-2026-016): each use moves it, never past `SESSION_HOURS`. */
+export const SESSION_IDLE_MINUTES = 30;
+/** A request counts as use when the person clicked or typed in the panel this recently: a page that asks again on its own does not. */
+export const ACTIVE_SECONDS = 60;
 const SESSION_PREFIX = 'kbp_';
 
 /** SHA-256 of a session token: what the database keeps and looks up. */
@@ -63,8 +69,11 @@ export interface AccountStatus {
   contrasena: 'ninguna' | 'temporal' | 'propia';
   /** Failed sign-ins since the last success. */
   fallos: number;
-  /** Absent when the account may sign in; `hasta: null` waits for an administrator. */
-  bloqueo?: { hasta: string | null };
+  /**
+   * Absent when the account may sign in from everywhere; `hasta: null` waits for an administrator. It is the strongest
+   * of the locks by address (SC-2026-016): from any other `direccion` the account goes on.
+   */
+  bloqueo?: { hasta: string | null; direccion: string };
   /** `pendiente`: started and not confirmed with a code yet; it does not count until then. */
   segundo_factor: 'ninguno' | 'pendiente' | 'activo';
   /** Its role requires one: without it, signing in only lets it set one up. */
@@ -183,13 +192,13 @@ async function usedBefore(ctx: ServiceContext, accounts: AccountPort, user: stri
 
 function lockError(lock: Lock, at: Date): KbError {
   if (!lock.until) {
-    return new KbError('ACCOUNT_LOCKED', 'La cuenta quedó bloqueada por intentos fallidos: un administrador tiene que desbloquearla', {
+    return new KbError('ACCOUNT_LOCKED', 'La cuenta quedó bloqueada desde esta dirección por intentos fallidos: un administrador tiene que desbloquearla', {
       hasta: null,
       reintentar_en_segundos: null,
     });
   }
   const seconds = Math.ceil((lock.until.getTime() - at.getTime()) / 1000);
-  return new KbError('ACCOUNT_LOCKED', `Demasiados intentos fallidos: espere ${Math.ceil(seconds / 60)} minuto(s) y vuelva a intentar`, {
+  return new KbError('ACCOUNT_LOCKED', `Demasiados intentos fallidos desde esta dirección: espere ${Math.ceil(seconds / 60)} minuto(s) y vuelva a intentar`, {
     hasta: lock.until.toISOString(),
     reintentar_en_segundos: seconds,
   });
@@ -263,7 +272,8 @@ export function attemptAudit(
 /** Opens a session of `scope` for an active user: the token goes back once, its hash to the database. */
 async function openSession(accounts: AccountPort, usuario: PublicUser, scope: SessionScope, address: string, at: Date): Promise<Session> {
   const token = `${SESSION_PREFIX}${randomBytes(32).toString('base64url')}`;
-  const expires = new Date(at.getTime() + SESSION_HOURS * 3_600_000);
+  // It lasts while it is used (SC-2026-016): each use moves it, up to SESSION_HOURS from now.
+  const expires = new Date(at.getTime() + Math.min(SESSION_IDLE_MINUTES * 60_000, SESSION_HOURS * 3_600_000));
   await accounts.createSession({ user: usuario.user, tokenHash: sessionTokenHash(token), expires, address, scope }, at);
   return {
     token,
@@ -316,7 +326,7 @@ export async function checkCredentials(
   const name = attemptedName(input.user);
   const waiting = await addressLockError(accounts, input.address, at);
   if (waiting) await refuse(waiting);
-  const lock = accountLock(await accounts.failuresOf(name), at);
+  const lock = accountLock(await accounts.failuresOf(name), at, input.address);
   if (lock) await refuse(lockError(lock, at));
 
   const stored = input.password.length <= PASSWORD_MAX_LENGTH * 4 ? await accounts.password(name) : undefined;
@@ -350,14 +360,62 @@ async function closeSessions(ctx: ServiceContext, accounts: AccountPort, user: s
   await ctx.deps.oauth?.revokeUserTokens(user, at);
 }
 
-/** The user and scope of an open panel session; undefined for any other token or one that is closed. */
-export async function panelSession(ctx: ServiceContext, token: string): Promise<{ usuario: PublicUser; scope: SessionScope; vence: string } | undefined> {
+/**
+ * The user and scope of an open panel session, and the hash of its token in hex (`sesion`, what a confirmation is
+ * kept for); undefined for any other token or one that is closed.
+ */
+export async function panelSession(
+  ctx: ServiceContext,
+  token: string,
+): Promise<{ usuario: PublicUser; scope: SessionScope; vence: string; sesion: string } | undefined> {
   if (!token.startsWith(SESSION_PREFIX) || !ctx.deps.accounts) return undefined;
-  const session = await ctx.deps.accounts.session(sessionTokenHash(token), now(ctx));
+  const hash = sessionTokenHash(token);
+  const session = await ctx.deps.accounts.session(hash, now(ctx));
   if (!session) return undefined;
   await ctx.deps.users.refresh();
   const usuario = activeUser(ctx, session.user);
-  return usuario ? { usuario, scope: session.scope, vence: session.expires } : undefined;
+  return usuario ? { usuario, scope: session.scope, vence: session.expires, sesion: hash.toString('hex') } : undefined;
+}
+
+/**
+ * A request of a panel session (SC-2026-016) moves its end to `SESSION_IDLE_MINUTES` from now when the person clicked
+ * or typed in the panel within `ACTIVE_SECONDS` (`idle`, the seconds the panel says; without it, not), never past
+ * `SESSION_HOURS` after the session opened: a page left open that asks again on its own does not keep it alive. At most
+ * once a minute: `expires` is the end the session has now.
+ */
+export async function touchPanelSession(ctx: ServiceContext, token: string, expires: Date, idle: number | undefined): Promise<void> {
+  if (!token.startsWith(SESSION_PREFIX) || !ctx.deps.accounts || idle === undefined || idle >= ACTIVE_SECONDS) return;
+  const at = now(ctx);
+  const until = new Date(at.getTime() + SESSION_IDLE_MINUTES * 60_000);
+  if (until.getTime() - expires.getTime() < 60_000) return;
+  await ctx.deps.accounts.touchSession(sessionTokenHash(token), until, SESSION_HOURS, at);
+}
+
+/**
+ * The person confirms its panel session with a code of its second factor (SC-2026-016): for `CONFIRMATION_MINUTES` it
+ * may do what is of high risk. A wrong code counts as a failed attempt from that address, as at signing in, and an
+ * address or an account that waits there is refused before the code is checked.
+ */
+export function confirmSession(ctx: ServiceContext, actor: Actor, input: { codigo: string; address: string }) {
+  return trackOperation(ctx, actor, 'confirmar_sesion', 'write', async () => {
+    const accounts = accountsOf(ctx);
+    if (!actor.session) throw new KbError('FORBIDDEN', 'Se confirma solo una sesión del panel abierta con contraseña');
+    const at = now(ctx);
+    const waiting = await addressLockError(accounts, input.address, at);
+    if (waiting) throw waiting;
+    const lock = accountLock(await accounts.failuresOf(actor.user), at, input.address);
+    if (lock) throw lockError(lock, at);
+    const factor = await accounts.secondFactor(actor.user);
+    if (!factor?.confirmed) throw new KbError('FORBIDDEN', 'Active su segundo factor (Mi cuenta) antes de una operación de alto riesgo');
+    if (!(await secondFactorMatches(ctx, accounts, actor.user, factor, input.codigo, at))) {
+      await accounts.recordAttempt({ user: actor.user, address: input.address, channel: 'panel', factor: 'totp', success: false }, at);
+      throw new KbError('INVALID_CREDENTIALS', 'El código no es correcto o ya se usó', { factor: 'totp' });
+    }
+    const until = at.getTime() + CONFIRMATION_MINUTES * 60_000;
+    for (const [session, end] of ctx.confirmations) if (end <= at.getTime()) ctx.confirmations.delete(session);
+    ctx.confirmations.set(actor.session, until);
+    return { value: { confirmada_hasta: new Date(until).toISOString() }, ids: [`USR-${actor.user}`] };
+  });
 }
 
 /** Closes the session of `token`, the one the request came with. */
@@ -377,7 +435,7 @@ export function changePassword(ctx: ServiceContext, actor: Actor, change: Passwo
   return trackOperation(ctx, actor, 'cambiar_contrasena', 'write', async () => {
     const accounts = accountsOf(ctx);
     const at = now(ctx);
-    const lock = accountLock(await accounts.failuresOf(actor.user), at);
+    const lock = accountLock(await accounts.failuresOf(actor.user), at, change.address);
     if (lock) throw lockError(lock, at);
     const problem = policyProblem(ctx, change.nueva, actor.user);
     if (problem) invalidField('nueva', problem);
@@ -420,11 +478,13 @@ export function setTemporaryPassword(ctx: ServiceContext, actor: Actor, user: st
     const usuario = activeUser(ctx, user);
     if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
     refuseServiceAccount(usuario);
+    requireManageable(actor, usuario);
+    const confirmed = requireConfirmation(ctx, actor);
     const password = temporaryPassword();
     await accounts.setPassword(user, await checking(() => ctx.passwords.hash(password)), true, at);
     await closeSessions(ctx, accounts, user, at);
     await accounts.unlock(user, address, at);
-    return { value: { usuario, contrasena: password }, ids: [`USR-${user}`] };
+    return { value: { usuario, contrasena: password }, ids: [`USR-${user}`], confirmed };
   });
 }
 
@@ -438,13 +498,13 @@ export function accountStatus(ctx: ServiceContext, actor: Actor, user: string) {
     if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
     const stored = await accounts.password(user);
     const failures = await accounts.failuresOf(user);
-    const lock = accountLock(failures, now(ctx));
+    const lock = strongestLock(failures, now(ctx));
     const factor = await accounts.secondFactor(user);
     const status: AccountStatus = {
       usuario: user,
       contrasena: !stored ? 'ninguna' : stored.mustChange ? 'temporal' : 'propia',
       fallos: failures.length,
-      ...(lock ? { bloqueo: { hasta: lock.until?.toISOString() ?? null } } : {}),
+      ...(lock ? { bloqueo: { hasta: lock.until?.toISOString() ?? null, direccion: lock.address } } : {}),
       segundo_factor: !factor ? 'ninguno' : factor.confirmed ? 'activo' : 'pendiente',
       segundo_factor_obligatorio: secondFactorRequired(usuario.role),
       ...(factor?.confirmed ? { codigos_respaldo: await accounts.backupCodesLeft(user) } : {}),
@@ -488,6 +548,8 @@ export function issueReset(ctx: ServiceContext, actor: Actor, user: string, inpu
     const usuario = activeUser(ctx, user);
     if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
     refuseServiceAccount(usuario);
+    requireManageable(actor, usuario);
+    const confirmed = requireConfirmation(ctx, actor);
     const code = randomBytes(32).toString('base64url');
     const expires = new Date(at.getTime() + RESET_HOURS * 3_600_000);
     await accounts.createReset({ user, hash: resetCodeHash(code), issuedBy: actor.user, withSecondFactor: input.withSecondFactor, expires }, at);
@@ -497,7 +559,7 @@ export function issueReset(ctx: ServiceContext, actor: Actor, user: string, inpu
       vence: expires.toISOString(),
       reinicia_segundo_factor: input.withSecondFactor,
     };
-    return { value: issued, ids: [`USR-${user}`] };
+    return { value: issued, ids: [`USR-${user}`], confirmed };
   });
 }
 
@@ -615,7 +677,7 @@ async function requireOwnPassword(
   address: string,
   at: Date,
 ): Promise<void> {
-  const lock = accountLock(await accounts.failuresOf(user), at);
+  const lock = accountLock(await accounts.failuresOf(user), at, address);
   if (lock) throw lockError(lock, at);
   const stored = await accounts.password(user);
   if (!password || !(await checking(() => ctx.passwords.verify(password, stored)))) {
@@ -624,13 +686,24 @@ async function requireOwnPassword(
   }
 }
 
-/** The owner asks for new backup codes, giving its password: shown once, and the previous ones stop working. */
-export function renewBackupCodes(ctx: ServiceContext, actor: Actor, input: { contrasena: string; address: string }) {
+/**
+ * The owner asks for new backup codes, giving its password and a code of the second factor (SC-2026-016: a session
+ * left open and the password are not enough): shown once, and the previous ones stop working.
+ */
+export function renewBackupCodes(ctx: ServiceContext, actor: Actor, input: { contrasena: string; codigo: string; address: string }) {
   return trackOperation(ctx, actor, 'renovar_codigos_respaldo', 'write', async () => {
     const accounts = accountsOf(ctx);
     const at = now(ctx);
     await requireOwnPassword(ctx, accounts, actor.user, input.contrasena, input.address, at);
-    if (!(await accounts.secondFactor(actor.user))?.confirmed) throw new KbError('INVALID_ARGUMENT', 'No tiene un segundo factor activo');
+    const factor = await accounts.secondFactor(actor.user);
+    if (!factor?.confirmed) throw new KbError('INVALID_ARGUMENT', 'No tiene un segundo factor activo');
+    if (!(await secondFactorMatches(ctx, accounts, actor.user, factor, input.codigo, at))) {
+      await accounts.recordAttempt({ user: actor.user, address: input.address, channel: 'cuenta', factor: 'totp', success: false }, at);
+      throw new KbError('INVALID_CREDENTIALS', 'El código no es correcto o ya se usó', {
+        factor: 'totp',
+        problemas: [{ campo: 'codigo', mensaje: 'No es un código válido.' }],
+      });
+    }
     const box = await secretsOf(ctx);
     const codes = Array.from({ length: BACKUP_CODES }, newBackupCode);
     await accounts.renewBackupCodes(
@@ -655,7 +728,11 @@ export function removeSecondFactor(ctx: ServiceContext, actor: Actor, user: stri
     const accounts = accountsOf(ctx);
     const at = now(ctx);
     await ctx.deps.users.refresh();
-    if (!activeUser(ctx, user)) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
+    const usuario = activeUser(ctx, user);
+    if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
+    // Another's, from the panel (SC-2026-016): within the administrator's projects, with a confirmed session.
+    if (!owner) requireManageable(actor, usuario);
+    const confirmed = !owner && requireConfirmation(ctx, actor);
     const factor = await accounts.secondFactor(user);
     if (!factor) throw new KbError('NOT_FOUND', `${user} no tiene segundo factor`);
     if (owner) {
@@ -669,6 +746,8 @@ export function removeSecondFactor(ctx: ServiceContext, actor: Actor, user: stri
     }
     await accounts.removeSecondFactor(user);
     if (!owner) await closeSessions(ctx, accounts, user, at);
-    return { value: { usuario: user, quitado: true }, ids: [`USR-${user}`] };
+    // Every administrator sees it in Inicio for a week (SC-2026-016).
+    if (!owner && hasRole(usuario.role, 'admin')) await addSecurityNotice(ctx, actor, `${actor.user} quitó el segundo factor de ${user}`);
+    return { value: { usuario: user, quitado: true }, ids: [`USR-${user}`], confirmed };
   });
 }

@@ -1308,6 +1308,95 @@ test('si el token deja de valer, la sesión termina sin preguntar antes de salir
   }
 });
 
+test('Inicio muestra los avisos de seguridad de la semana, del más nuevo al más viejo; sin avisos, nada (SC-2026-016)', async () => {
+  type Notice = { texto: string; en: string; por: string };
+  const { SecurityNotices } = await webModule<{ SecurityNotices(props: { notices: Notice[] }): VNode | null }>('components/organisms/SecurityNotices.js');
+  assert.equal(SecurityNotices({ notices: [] }), null);
+  const shown = SecurityNotices({
+    notices: [
+      { texto: 'vastudillo creó el administrador lperez', en: '2026-11-28T15:00:00.000Z', por: 'vastudillo' },
+      { texto: 'vastudillo quitó el segundo factor de dfranco', en: '2026-11-27T19:30:00.000Z', por: 'vastudillo' },
+    ],
+  });
+  assert.ok(shown);
+  assert.equal(shown.props.role, 'status');
+  const items = nodesOf(shown).filter((node) => node.type === 'li');
+  assert.deepEqual(
+    items.map((item) => (item.props.children as unknown[]).slice(0, 2)),
+    [
+      ['vastudillo creó el administrador lperez', ', '],
+      ['vastudillo quitó el segundo factor de dfranco', ', '],
+    ],
+    'cada aviso con su fecha, en el orden que llega',
+  );
+});
+
+test('una operación de alto riesgo que pide confirmar pide el código y, confirmada, se repite con el mismo cuerpo; cancelada, queda rechazada (SC-2026-016)', async () => {
+  const api = await webModule<{
+    request(method: string, path: string, options?: { json?: unknown }): Promise<unknown>;
+    setConfirmer(ask: (() => Promise<boolean>) | undefined): void;
+    confirmSession(code: string): Promise<unknown>;
+  }>('core/api.js');
+  const { appStore } = await webModule<PanelStore>('core/state.js');
+  const saved = globalThis.fetch;
+  const sent: Array<{ method: string; path: string; body: unknown; idle: string | null }> = [];
+  let confirmed = false;
+  const answer = (status: number, payload: unknown) => new Response(JSON.stringify(payload), { status });
+  globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    const path = String(input).replace('/api/admin', '');
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    sent.push({ method: init?.method ?? 'GET', path, body, idle: new Headers(init?.headers).get('x-kb-inactivo') });
+    if (path === '/me/confirmar') {
+      confirmed = body.codigo === '123456';
+      return confirmed
+        ? answer(200, { ok: true, data: { confirmada_hasta: '2026-11-30T21:05:00.000Z' } })
+        : answer(401, { ok: false, error: { code: 'INVALID_CREDENTIALS', message: 'El código no es correcto o ya se usó', details: { factor: 'totp' } } });
+    }
+    return confirmed
+      ? answer(200, { ok: true, data: { usuario: 'dfranco' } })
+      : answer(403, { ok: false, error: { code: 'CONFIRMATION_REQUIRED', message: 'Confirme con su segundo factor', sugerencia: 'confirmar' } });
+  };
+  try {
+    appStore.set({ session: { token: 'kbp_sesion', user: { user: 'jefa', role: 'admin' } } });
+    let asked = 0;
+    api.setConfirmer(async () => {
+      asked++;
+      await assert.rejects(api.confirmSession('000000'), { code: 'INVALID_CREDENTIALS' });
+      assert.equal((appStore.get().session as { token?: string } | null)?.token, 'kbp_sesion', 'un código equivocado no termina la sesión');
+      await api.confirmSession(' 123456 ');
+      return true;
+    });
+    const body = { segundo_factor: true };
+    assert.deepEqual(await api.request('POST', '/users/dfranco/restablecer', { json: body }), { usuario: 'dfranco' });
+    assert.equal(asked, 1);
+    assert.deepEqual(
+      sent.map((one) => [one.method, one.path, one.body]),
+      [
+        ['POST', '/users/dfranco/restablecer', body],
+        ['POST', '/me/confirmar', { codigo: '000000' }],
+        ['POST', '/me/confirmar', { codigo: '123456' }],
+        ['POST', '/users/dfranco/restablecer', body],
+      ],
+      'la misma acción, con el mismo cuerpo, después de confirmar',
+    );
+    assert.ok(
+      sent.every((one) => /^\d+$/.test(one.idle ?? '')),
+      'cada pedido dice cuántos segundos lleva la persona sin tocar el panel',
+    );
+
+    confirmed = false;
+    sent.length = 0;
+    api.setConfirmer(async () => false);
+    await assert.rejects(api.request('DELETE', '/users/dfranco/segundo-factor'), { code: 'CONFIRMATION_REQUIRED' });
+    assert.equal(sent.length, 1, 'cancelada, no se repite');
+    assert.equal((appStore.get().session as { token?: string } | null)?.token, 'kbp_sesion', 'y la sesión sigue');
+  } finally {
+    globalThis.fetch = saved;
+    api.setConfirmer(undefined);
+    appStore.set({ session: null });
+  }
+});
+
 test('un borrador sobrevive solo al fin de la sesión: salir del formulario de otra manera lo descarta, y dos formularios no se mezclan', async () => {
   const { appStore } = await webModule<PanelStore>('core/state.js');
   const drafts = await webModule<DraftsModule>('hooks/useDraft.js');

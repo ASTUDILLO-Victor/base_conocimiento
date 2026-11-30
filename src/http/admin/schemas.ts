@@ -70,9 +70,8 @@ export const passwordChangeBody = z.object({ actual: secret, nueva: secret });
 
 export const secondFactorCodeBody = z.object({ codigo: code.min(1) });
 
-export const ownPasswordBody = z.object({ contrasena: secret });
-
-export const removeSecondFactorBody = z.object({ contrasena: secret, codigo: code.min(1) });
+/** The owner's password and a code of its second factor: to remove it, and to renew the backup codes (SC-2026-016). */
+export const passwordAndCodeBody = z.object({ contrasena: secret, codigo: code.min(1) });
 
 /** A link to set a new password; `segundo_factor` also removes the second factor when it is used. */
 export const resetBody = z.object({ segundo_factor: z.boolean().optional() });

@@ -69,6 +69,8 @@ export type AccountPort = Pick<
   | 'useReset'
   | 'createSession'
   | 'session'
+  | 'touchSession'
+  | 'recentSessions'
   | 'revokeSession'
   | 'revokeSessions'
   | 'secondFactor'

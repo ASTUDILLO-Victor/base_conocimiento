@@ -3,7 +3,9 @@ import { Button } from './components/atoms/Button.js';
 import { Spinner } from './components/atoms/Spinner.js';
 import { ErrorBanner } from './components/molecules/ErrorBanner.js';
 import { ToastStack } from './components/molecules/ToastStack.js';
+import { askConfirmation, SessionConfirmation } from './components/organisms/SessionConfirmation.js';
 import { AppShell } from './components/templates/AppShell.js';
+import { setConfirmer, watchInteraction } from './core/api.js';
 import { ApiError, describeError } from './core/errors.js';
 import { roleLabel } from './core/format.js';
 import { html, render, useEffect, useRef, useState } from './core/html.js';
@@ -88,6 +90,11 @@ function App() {
     if (restoring) restore();
   }, []);
 
+  // An operation of high risk asks for the code of the second factor in a dialog, and goes again once confirmed (SC-2026-016).
+  useEffect(() => {
+    setConfirmer(session ? askConfirmation : undefined);
+  }, [session]);
+
   useEffect(() => {
     if (restoring) return;
     if (!session && path !== '/login') navigate('/login');
@@ -158,8 +165,13 @@ function App() {
     >
       <${Page} key=${path} params=${found?.params ?? {}} />
     <//>
+    <${SessionConfirmation} />
     ${notices}`;
 }
 
 const root = document.getElementById('app');
-if (root) render(html`<${App} />`, root);
+if (root) {
+  // A session stays alive while someone uses it, not because a page left open asks again on its own (SC-2026-016).
+  watchInteraction(document);
+  render(html`<${App} />`, root);
+}

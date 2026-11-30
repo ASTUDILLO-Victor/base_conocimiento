@@ -2,7 +2,7 @@
 id: SC-2026-016-confirmar-con-segundo-factor
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -114,3 +114,37 @@ Firmada el 2026-11-30 («firmo 015, 016 y 017»); se implementa con las recomend
 - Revisión crítica del 2026-11-27 (frente de seguridad, hallazgos A2, M6, M7, M8 y la tabla de controles mínimos).
 - ADR-023 (cuentas y OAuth), SC-2026-011 «Para revisar» 4 (se decidió no pedir la contraseña porque el panel solo
   escuchaba en esta máquina: esa razón cae con SC-2026-017).
+- Implementación (2026-11-30, en `kb-mcp-e7`, rama `etapa-7`):
+  - `src/service/high-risk.ts` (nuevo): `requireConfirmation` (403 `CONFIRMATION_REQUIRED`, sugerencia `confirmar`),
+    `requireWithinScope` y `requireManageable` (el administrador limitado). Las usan `accounts.ts` (contraseña
+    temporal, enlace, quitar el segundo factor de otro), `users.ts` (crear o promover a revisor o administrador,
+    renovar el token de otro) y `graph-credentials.ts` (cargar, reemplazar y quitar).
+  - `src/service/accounts.ts`: `confirmSession` (`POST /me/confirmar`), `touchPanelSession`, sesión de 30 minutos
+    deslizante con tope de 8 horas, bloqueo por dirección, códigos de respaldo con contraseña y código, avisos.
+  - `src/service/security-notices.ts` (nuevo): `<configDir>/avisos-seguridad.json` y `GET /avisos-seguridad`.
+  - `src/access/attempts.ts`: `Failure` con dirección, `accountLock(fallos, ahora, dirección)` y `strongestLock`;
+    `failuresOf` devuelve fecha y dirección (MySQL y el falso en memoria), y el puerto suma `touchSession` y
+    `recentSessions` (la segunda la usa SC-2026-017).
+  - `src/http`: el verificador del panel pasa el hash de la sesión al actor (`actor.session`); el router estira la
+    sesión con `X-KB-Inactivo` y suma las dos rutas; HSTS con TLS en `baseHeaders`.
+  - Panel: `web/core/api.js` (marca de inactividad en cada pedido; ante `CONFIRMATION_REQUIRED`, pide el código y
+    repite la acción), `SessionConfirmation` (el diálogo), `SecurityNotices` en Inicio y el bloqueo con su dirección
+    en la ficha del usuario.
+  - Documentación: `seguridad.md` (S4, S6, I1 y la amenaza nueva S15), ADR-023 anotado y docs/04.
+- Precisiones:
+  1. La confirmación vive en la memoria del servidor, por sesión: un reinicio la pide otra vez. Así no cambia el
+     esquema de `kb_usuarios`, y la inactividad tampoco: se desliza `token.expira_en`, con tope en `emitido_en` + 8 h.
+  2. «Sin uso» se mide con lo que hace la persona: el panel manda en `X-KB-Inactivo` los segundos desde el último
+     clic o tecla, y el servidor estira la sesión solo si son menos de 60. Sin eso, Grafos (cada 15 s) e Inicio
+     (cada minuto) la mantendrían viva con la pestaña abandonada.
+  3. Se pide confirmación solo a las operaciones del panel (`client: 'panel'`) con las cuentas en la base. La CLI
+     del servidor no la pide (quien la corre tiene la máquina), y con `usuarios.json` nadie tiene segundo factor.
+  4. El alcance del administrador limitado vale para toda la cuenta ajena, no solo para crear y editar: también para
+     la contraseña temporal, el enlace, quitar el segundo factor y renovar el token. Si no, un administrador de ERP
+     podría tomar la cuenta de uno de todos los proyectos.
+  5. El aviso de 7 días sale también al promover a administrador, no solo al crearlo: el riesgo es el mismo.
+  6. El bloqueo por dirección empieza de nuevo con cualquier ingreso bueno de la cuenta, como antes. Contra un
+     atacante quedan las esperas del día (1, 5 y 15 minutos) y el límite de 30 fallos por dirección en 15 minutos.
+  7. La detección de secretos reconoce además `kbr_` y `kbc_` (renovación y código de OAuth), que también son
+     secretos; un id de cliente `kbcl_` es público y queda afuera.
+  8. Renovar los códigos de respaldo no tenía pantalla en el panel: cambia solo la API.

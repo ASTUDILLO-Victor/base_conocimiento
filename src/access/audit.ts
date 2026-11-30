@@ -20,6 +20,8 @@ export interface AuditEvent {
   address?: string;
   /** How much a bulk write did, such as the tables an import of the map of the database added, changed or retired. */
   counts?: Record<string, number>;
+  /** An operation of high risk done with a session confirmed with the second factor (SC-2026-016). */
+  confirmada?: true;
 }
 
 export interface AuditFilter {
