@@ -2,7 +2,7 @@
 id: SC-2026-015-lo-que-el-panel-puede-ejecutar
 tipo: cambio
 clase: bug
-estado: en-implementacion
+estado: verificada
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -143,3 +143,7 @@ Firmada el 2026-11-30 («firmo 015, 016 y 017»); se implementa con las recomend
   7. Las pruebas que fijaban `espejos` o `graphify` por el servicio los escriben ahora en `grafos/config.json`, como la
      instalación (`installBuilder` en `test/helpers.ts`), y las que usan repositorios locales habilitan `file`;
      `builder-gitlab.test.ts` pasó de `file:///` a `https://gitlab.test/` con `url.insteadOf`.
+- Verificación (2026-11-30, sobre `66f7e55`, en un worktree aparte): mutaciones **35/35**
+  (`herramientas/mutaciones-sc015.json`: cada una hace fallar la prueba de su criterio); batería completa (typecheck,
+  lint y `node --test` de todas las pruebas con concurrencia 2, lo mismo que `npm run check`) **588 de 588** en 52
+  minutos. Criterios 1 a 5 cumplidos.
