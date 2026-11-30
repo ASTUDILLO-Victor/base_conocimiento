@@ -148,3 +148,12 @@ Firmada el 2026-11-30 («firmo 015, 016 y 017»); se implementa con las recomend
   7. La detección de secretos reconoce además `kbr_` y `kbc_` (renovación y código de OAuth), que también son
      secretos; un id de cliente `kbcl_` es público y queda afuera.
   8. Renovar los códigos de respaldo no tenía pantalla en el panel: cambia solo la API.
+  9. El alcance del administrador limitado se revisa antes que la existencia de los proyectos (`projectCodes` en
+     `users.ts`): si no, por la diferencia entre `INVALID_ARGUMENT` y `FORBIDDEN` sabría qué códigos existen fuera de
+     los suyos. Lo encontró la verificación (la prueba creaba el proyecto con otra instancia del servicio) y entró en
+     el mismo commit.
+- Verificación (2026-11-30, sobre `821bbde` y `b6b8e3d`, en un worktree aparte): typecheck y lint en 0;
+  `accounts` y `knowledge` 31 de 31; mutaciones **38/38** (`herramientas/mutaciones-sc016.json`; la que quitaba el
+  alcance al quitar el segundo factor de otro sobrevivía hasta la prueba de `b6b8e3d`); batería completa con
+  SC-2026-017, sobre `2756cb2` (typecheck, lint y todas las pruebas, lo mismo que `npm run check`): **608 de 608** en
+  58 minutos. Criterios 1 a 4 y 6 cumplidos; el 5 es manual, en el servidor real.

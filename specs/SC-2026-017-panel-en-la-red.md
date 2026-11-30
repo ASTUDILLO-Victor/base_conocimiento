@@ -130,3 +130,10 @@ código puede entrar antes, pero el panel del servidor real sale de loopback rec
      cuentas no hay sesiones del panel, y la lista sale vacía.
   5. `secondFactorRequired` pasó a `src/access/roles.ts` y las redes a `src/access/`: así el servicio no importa
      de `http/` y no queda un ciclo entre `accounts.ts` y `security-notices.ts`.
+  6. La comparación de una IPv4 escrita como IPv6 (`::ffff:10.1.2.3`) la hace `net.BlockList`: la conversión propia
+     sobraba (su mutación sobrevivía) y salió en `3c99606`. La guarda `version !== 0` queda por claridad, aunque
+     `check` ya responde `false` a lo que no es una dirección (mutante equivalente, fuera de la cuenta).
+- Verificación (2026-11-30, sobre `2756cb2` y `3c99606`, en un worktree aparte): pruebas propias 6 de 6 y `config` y
+  `warnings` 14 de 14; mutaciones **28/28** (`herramientas/mutaciones-sc017.json`); batería completa con
+  SC-2026-016, sobre `2756cb2` (typecheck, lint y todas las pruebas, lo mismo que `npm run check`): **608 de 608** en
+  58 minutos; `3c99606`, que solo quita código equivalente, pasó después typecheck, lint, `http-panel` y sus mutaciones. Criterios 1, 2 y 5 cumplidos; el 3 y el 4 son manuales, con el puerto y el DNS de TI.
