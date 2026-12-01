@@ -2,11 +2,11 @@
 id: SC-2026-014-asistente-de-grafos
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
-actualizada: 2026-11-27
+actualizada: 2026-12-01
 programa: Etapa 6 replanteada — grafos de código (ampliación del 2026-11-27, uso real con V2)
 paso: R14
 horas: 20
@@ -131,7 +131,7 @@ asistente deja configurado sigue editable en las pantallas de hoy, que no se ree
    repositorios.
 6. `[manual]` En el servidor real, el usuario configura con el asistente un proyecto de microservicios que todavía no
    tenga grafos (o MV3 desde una copia de prueba) sin salir del asistente ni escribir ramas o rutas a mano, y con
-   `graph_path` cruza dos repositorios.
+   `graph_path` cruza dos repositorios. (Ampliado el 2026-12-01 a pedido del usuario a los tres tipos de proyecto: ver Trazas.)
 
 ## Alcance
 - El asistente (seis pasos), los pedidos `ramas` y `vista_previa` al constructor, el perfil detectado por repositorio,
@@ -281,3 +281,19 @@ El usuario firmó las cinco recomendaciones tal como están («si las firmo»).
     - cerrar a mitad de camino y volver al paso 4;
     - el contrato a mano y el camino que cruza los dos repositorios por él;
     - «Terminar».
+- Criterio 6 (manual), 2026-12-01, en el servidor real con `8fd60ab`. A pedido del usuario («esto debería servir
+  para todo tipo de proyecto») se probó con los tres tipos; la «copia de prueba de MV3» ya no es posible desde
+  SC-2026-015, porque un repositorio pertenece a un solo proyecto (409).
+  - **Varios repositorios (MV3)**: el asistente se recorrió sin escribir ramas ni rutas a mano; «Guardar y construir»
+    pidió una actualización y los diez repositorios quedaron «sin cambios» en segundos. `graph_path` cruza
+    repositorios en un salto: `gateway::server` → `seguridad::src_modules_routes` (`GATEWAY_ROUTE`, ruta
+    `/api/seguridad/*`) y `financiero::src_helpers_seguridadhelper` → seguridad (`HTTP_CALL`, `URL_MS_SEGURIDAD`).
+  - **Un repositorio con grafo (CASAV)**: sin el paso de contratos; la actualización, «sin cambios» en 2,9 s;
+    `graph_query` responde (188 nodos para «factura cliente»).
+  - **Proyecto nuevo, sin grafo (FIDU, PHP con Zend 1)**: con la credencial de `murano1/murano-v1/` cargada desde el
+    panel (pidió el código, SC-2026-016), el asistente tomó el repositorio de la ficha, la rama `development` de la
+    lista y el perfil `php`; se construyó de cero en 32 minutos (git 54,5 s, graphify 31,5 min) con 73 302 nodos, y
+    `graph_query` responde.
+  - Dos hallazgos de la prueba, arreglados en `fc8eedd`: el paso 1 no nombraba el botón «Probar GitLab», y «Cuándo
+    construir» venía en «ahora», así que la primera construcción de FIDU arrancó en horario de trabajo; ahora es «esta
+    noche» por omisión cuando un repositorio marcado no tiene grafo (prueba del asistente y 3 mutaciones).
