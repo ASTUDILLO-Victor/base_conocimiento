@@ -2,7 +2,7 @@
 id: SC-2026-018-cola-de-verificacion-por-clase
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -159,3 +159,14 @@ panel esté en la red (SC-2026-017): desde la 019 nadie verifica lo propio, y ho
   esperaba un índice `pendiente`, la prueba del kit que buscaba los botones de veredicto en la cola (la skill
   `/kb:qa` dice ahora dónde están: kit 0.9.1) y dos pruebas de SC-2026-016 que fallaban desde el 1 de diciembre
   porque la auditoría usaba dos relojes. Criterios 1 a 4 y 6 cumplidos; el 5 es manual, en el servidor real.
+- Criterio 5 (manual), 2026-12-01, en el servidor real con `fbf47fd`: al arrancar, 21 notas que nadie verifica pasaron
+  a `no-verificable` en un commit (`0b10fe8`, `KB-Operation: migracion`; las tres plantillas de Obsidian quedan
+  como estaban). Inicio y el menú mostraron **22** de conocimiento por verificar (las 19 de la revisión más las 3
+  del día) y **620** de catálogo por aceptar; la cola de conocimiento, de la más antigua a la más nueva, con autor
+  y días en espera. El usuario aceptó seis grupos, cada uno en **un commit** con `KB-Grupo`: entre ellos, las 42
+  opciones de `MOD-MV3-NOM` (`f06aa74`), las 35 de `MOD-MV3-INV` y las 5 de `MOD-MV3-NOTIF`, todas con
+  `verificacion_grupo: true`. Dos detalles que vio se corrigieron después: la línea de la muestra sin espacio y las
+  plantillas de un vault nuevo, que ponían `pendiente` a todo.
+  - Para SC-2026-019: uno de los grupos aceptados (los 11 módulos de MV3) lo había cargado el mismo revisor. La
+    regla de no verificar lo propio de la 019 habla del veredicto de una entrada; hay que decidir si también deja
+    afuera lo propio al aceptar un grupo.
