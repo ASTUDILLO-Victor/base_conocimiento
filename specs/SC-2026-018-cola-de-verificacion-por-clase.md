@@ -152,3 +152,10 @@ panel esté en la red (SC-2026-017): desde la 019 nadie verifica lo propio, y ho
   8. Las vistas de Obsidian se generan al crear el vault o un proyecto (`INDEX.md`, la nota IDX): las que ya existen
      conservan su vista única. Usan solo `and`: pendiente, vigente y ningún tipo de la otra clase.
   9. `verificacion_grupo` no se edita con `set_field`, y lo borran un veredicto individual o una reverificación.
+- Verificación (2026-12-01, en un worktree aparte): mutaciones **23/23** (`herramientas/mutaciones-sc018.json`); batería
+  completa (typecheck, lint y todas las pruebas con concurrencia 2) sobre 018 y `fix(auditoria)`: 612 de 614, y las
+  dos que faltaban (OAuth y subidas, que leían la auditoría del mes real con un reloj fijo) pasan en sus archivos,
+  14 de 14, sin cambios de código: **614 de 614**. Al correrla aparecieron, y se corrigieron, una prueba de salud que
+  esperaba un índice `pendiente`, la prueba del kit que buscaba los botones de veredicto en la cola (la skill
+  `/kb:qa` dice ahora dónde están: kit 0.9.1) y dos pruebas de SC-2026-016 que fallaban desde el 1 de diciembre
+  porque la auditoría usaba dos relojes. Criterios 1 a 4 y 6 cumplidos; el 5 es manual, en el servidor real.
