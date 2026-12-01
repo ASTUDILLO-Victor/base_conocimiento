@@ -92,13 +92,15 @@ test('los pendientes de verificación cuentan solo lo que un revisor verifica, y
   clock = new Date();
   const pending = (await service.list(ADMIN, { verificacion: 'pendiente', incluir_inactivas: true, limit: 1000 })).entries;
   assert.ok(
-    pending.some((entry) => entry.tipo === 'indice'),
-    'el índice del proyecto nace pendiente',
+    pending.every((entry) => VERIFIABLE_TYPES.includes(entry.tipo)),
+    'lo que nadie verifica no espera: el índice del proyecto nace no-verificable (SC-2026-018)',
   );
-  const knowledge = pending.filter((entry) => VERIFIABLE_TYPES.includes(entry.tipo));
-  assert.ok(knowledge.length > 0 && knowledge.length < pending.length);
+  // What counts is current only: the obsolete and the archived are out of the queue.
+  const knowledge = (await service.list(ADMIN, { verificacion: 'pendiente', limit: 1000 })).entries;
+  assert.ok(knowledge.length > 0);
   const report = await service.vaultStatus(ADMIN);
   assert.equal(report.pendientes_de_verificacion, knowledge.length);
+  assert.equal(report.conocimiento_por_verificar + report.catalogo_por_aceptar, knowledge.length, 'las dos clases suman lo mismo');
   assert.equal((await service.auditVault(ADMIN)).pendientes_de_verificacion, knowledge.length, 'kb validar dice lo mismo');
   const erp = knowledge.filter((entry) => entry.proyecto === 'ERP').length;
   assert.equal((await service.project(ADMIN, { project: 'ERP' })).pendientes_de_verificacion, erp, 'get_project también');

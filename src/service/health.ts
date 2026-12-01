@@ -8,6 +8,7 @@ import { type Entry, INACTIVE_STATES, VERIFIABLE_TYPES } from '../knowledge/type
 import type { LoadProblem } from '../vault/repository.ts';
 import { issuesFor, now, requireRole, type ServiceContext } from './context.ts';
 import { trackOperation } from './tracking.ts';
+import { pendingCounts } from './verification-queue.ts';
 
 /** What the server is serving right now. */
 export interface VaultStatus {
@@ -34,7 +35,12 @@ export interface Probe {
 
 /** What the administrator sees of the vault: the served state, the pending work and the server itself. */
 export interface VaultReport extends VaultStatus {
+  /** What waits for a verdict, current only: the knowledge and the catalog together. */
   pendientes_de_verificacion: number;
+  /** Of those, the knowledge a reviewer opens one by one (SC-2026-018). */
+  conocimiento_por_verificar: number;
+  /** And the catalog, accepted by group after a sample (SC-2026-018). */
+  catalogo_por_aceptar: number;
   propuestas_pendientes: number;
   /** Changes declared resolved without a commit (ADR-020). */
   resueltos_sin_evidencia: number;
@@ -57,7 +63,10 @@ export interface VaultReport extends VaultStatus {
 
 /** The knowledge that waits for a reviewer: users, proposals and indexes are not checked by anyone. */
 function pendingVerification(entries: Entry[]): number {
-  return entries.filter((entry) => VERIFIABLE_TYPES.includes(entry.type) && entry.frontmatter['verificacion'] === 'pendiente').length;
+  return entries.filter(
+    (entry) =>
+      VERIFIABLE_TYPES.includes(entry.type) && entry.frontmatter['verificacion'] === 'pendiente' && !INACTIVE_STATES.has(String(entry.frontmatter['estado'])),
+  ).length;
 }
 
 function pendingProposals(entries: Entry[]): string[] {
@@ -211,9 +220,12 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
     // A blocked vault may not even answer `git status`; the report says so in `problemas` instead of failing.
     const pending = ctx.state.vaultProblem ? [] : await ctx.deps.git.changedPaths().catch(() => []);
     const queues = changeQueues(entries, now(ctx));
+    const waiting = pendingCounts(ctx, actor);
     const report: VaultReport = {
       ...status(ctx),
-      pendientes_de_verificacion: pendingVerification(entries),
+      pendientes_de_verificacion: waiting.conocimiento + waiting.catalogo,
+      conocimiento_por_verificar: waiting.conocimiento,
+      catalogo_por_aceptar: waiting.catalogo,
       propuestas_pendientes: pendingProposals(entries).length,
       resueltos_sin_evidencia: queues.resueltos_sin_evidencia.length,
       resueltos_sin_verificar: queues.resueltos_sin_verificar.length,

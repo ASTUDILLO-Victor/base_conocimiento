@@ -1,7 +1,9 @@
 import type { Actor } from '../access/roles.ts';
 import type { GitProblem } from '../vault/git.ts';
+import { serializeNote } from '../knowledge/note.ts';
+import { VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import { isEntryPath, readNote, type LoadProblem } from '../vault/repository.ts';
-import { now, requireRole, type ServiceContext } from './context.ts';
+import { now, parseStoredNote, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { status } from './health.ts';
 import { withRequest, type RequestContext } from './request-context.ts';
@@ -41,8 +43,56 @@ export async function start(ctx: ServiceContext, options: StartOptions = {}): Pr
   const temporariesRemoved = await ctx.deps.repo.removeStaleTemporaries();
   if (!problem && options.sync !== false) await syncManualChanges(ctx);
   await reload(ctx);
+  if (!problem && options.sync !== false) {
+    // Once, after SC-2026-018: what nobody verifies stops waiting in the queue. A failure is told, and the server serves anyway.
+    await settleUnverifiable(ctx).catch((error) => console.error('[kb] no se pudo pasar a no-verificable lo que nadie verifica:', failureOf(error)));
+  }
   ctx.state.startedAt = now(ctx).toISOString();
   return { entries: ctx.deps.index.size(), problems: ctx.state.problems, ...(problem ? { vaultProblem: problem } : {}), temporariesRemoved };
+}
+
+/**
+ * The notes nobody verifies (users, indexes, proposals, the map of the database) wait for no verdict (SC-2026-018):
+ * those still `pendiente` from before become `no-verificable`, all in one commit, and nothing else in them changes.
+ * Returns how many changed.
+ */
+export async function settleUnverifiable(ctx: ServiceContext): Promise<number> {
+  const { repo, git, index, config } = ctx.deps;
+  const stale = index.all().filter((entry) => !VERIFIABLE_TYPES.includes(entry.type) && entry.frontmatter['verificacion'] === 'pendiente');
+  if (!stale.length) return 0;
+  return ctx.mutex.run(() =>
+    withRequest({ client: 'scheduler' }, async (request) => {
+      const written: Array<{ path: string; before: string }> = [];
+      for (const entry of stale) {
+        const raw = await repo.read(entry.path);
+        if (raw === undefined) continue;
+        const note = parseStoredNote(entry.id, raw);
+        if (note.frontmatter['verificacion'] !== 'pendiente') continue;
+        note.frontmatter['verificacion'] = 'no-verificable';
+        await repo.writeAtomic(entry.path, serializeNote(note.frontmatter, note.body));
+        written.push({ path: entry.path, before: raw });
+      }
+      if (!written.length) return 0;
+      try {
+        const message = `kb(verificacion): ${written.length} nota(s) que nadie verifica pasan a no-verificable (SC-2026-018)`;
+        ctx.state.head = await git.commitPaths(
+          written.map((file) => file.path),
+          message,
+          config.manualAuthor,
+          { 'KB-Operation': 'migracion', 'KB-Request-Id': request.requestId },
+        );
+      } catch (error) {
+        for (const file of written) await repo.writeAtomic(file.path, file.before);
+        throw error;
+      }
+      for (const file of written) {
+        const raw = await repo.read(file.path);
+        const note = raw === undefined ? undefined : readNote(file.path, raw);
+        if (note && 'entry' in note) index.upsert(note.entry);
+      }
+      return written.length;
+    }),
+  );
 }
 
 /** Resolves once no operation runs, the write lock is free and the audit trail is on disk: the moment a server can stop. */

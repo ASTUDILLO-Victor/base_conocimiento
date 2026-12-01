@@ -24,5 +24,6 @@ export function resetVerification(frontmatter: Frontmatter): Frontmatter {
   frontmatter['verificacion'] = 'pendiente';
   delete frontmatter['verificado_por'];
   delete frontmatter['fecha_verificacion'];
+  delete frontmatter['verificacion_grupo'];
   return frontmatter;
 }

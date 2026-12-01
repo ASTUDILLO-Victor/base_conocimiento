@@ -244,10 +244,12 @@ test('/kb:qa trae lo resuelto sin verificar con sus pruebas, y manda a verificar
   assert.ok(flat.includes('`verificacion` pendiente, `tipo` fix y funcionalidad, `estado` resuelto'), 'la cola es lo resuelto sin verificar');
   assert.ok(SECTIONS.fix.includes('Pruebas') && flat.includes('la sección «Pruebas»'), 'el fix dice cómo se probó en «Pruebas»');
   assert.ok(SECTIONS.funcionalidad.includes('Pruebas y validaciones') && flat.includes('«Pruebas y validaciones»'));
-  const panel = await readFile(new URL('../web/pages/VerificationPage.js', import.meta.url), 'utf8');
+  // The verdict is given on the entry's page (SC-2026-018): the queue opens the entry.
+  const panel = await readFile(new URL('../web/components/organisms/VerdictBox.js', import.meta.url), 'utf8');
   for (const label of ['Verificada', 'No verificable']) {
-    assert.ok(panel.includes(`>${label}<`) && flat.includes(`«${label}»`), `el panel tiene el botón ${label} y la skill lo nombra`);
+    assert.ok(new RegExp(`>\\s*${label}\\s*<`).test(panel) && flat.includes(`«${label}»`), `el panel tiene el botón ${label} y la skill lo nombra`);
   }
+  assert.ok(flat.includes('ábralo desde Verificación y, en su página'), 'y dice dónde está el veredicto');
   assert.ok(flat.includes('- revisor o admin:') && flat.includes('- lector o contribuidor:'), 'se adapta al rol del sobre');
   assert.ok(flat.includes('se cuentan desde `fecha_resolucion`') && flat.includes('/-/commit/<sha>'), 'la espera y el enlace al commit, como el panel');
 });

@@ -114,7 +114,7 @@ export function listProjects(ctx: ServiceContext, actor: Actor) {
           repositorios: repositoriesOf(project),
           modulos: index.list({ project: code, types: ['modulo'] }).length,
           documentos: index.list({ project: code, types: ['documento'] }).length,
-          pendientes_de_verificacion: index.list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'pendiente' }).length,
+          pendientes_de_verificacion: index.list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'pendiente', activeOnly: true }).length,
         };
       }),
     };

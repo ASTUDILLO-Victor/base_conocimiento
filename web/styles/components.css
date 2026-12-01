@@ -192,6 +192,14 @@
   background: var(--kb-navy-900);
 }
 
+/* The catalog that waits apart from the knowledge (SC-2026-018): the same figure, quieter. */
+.kb-shell__count--quiet {
+  background: transparent;
+  border: 1px solid var(--kb-nav-active);
+  color: var(--kb-on-navy);
+  font-weight: 400;
+}
+
 .kb-shell__user {
   align-items: center;
   background: var(--kb-navy-800);

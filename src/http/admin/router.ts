@@ -33,6 +33,9 @@ import {
   moduleBody,
   newUserBody,
   passwordAndCodeBody,
+  acceptGroupBody,
+  verificationGroupsQuery,
+  verificationQueueQuery,
   passwordChangeBody,
   projectBody,
   projectHistoryQuery,
@@ -475,6 +478,19 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.patch(
     '/entries/:id',
     route((req, actor) => service.update(actor, { id: id(req), ...updateEntryInput.omit({ id: true }).parse(req.body) })),
+  );
+  // The verification queue by class, the groups of the catalog and their acceptance (SC-2026-018).
+  router.get(
+    '/verification/queue',
+    route((req, actor) => service.verificationQueue(actor, verificationQueueQuery.parse(req.query))),
+  );
+  router.get(
+    '/verification/groups',
+    route((req, actor) => service.verificationGroups(actor, verificationGroupsQuery.parse(req.query))),
+  );
+  router.post(
+    '/verification/groups/accept',
+    route((req, actor) => service.acceptVerificationGroup(actor, acceptGroupBody.parse(req.body))),
   );
   router.get(
     '/entries/:id/related',

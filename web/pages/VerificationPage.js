@@ -1,11 +1,13 @@
 // @ts-check
-import { Button } from '../components/atoms/Button.js';
+import { Input } from '../components/atoms/Input.js';
 import { Select } from '../components/atoms/Select.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
 import { Pagination } from '../components/molecules/Pagination.js';
-import { EntryTable } from '../components/organisms/EntryTable.js';
+import { Tabs } from '../components/molecules/Tabs.js';
+import { CatalogGroups } from '../components/organisms/CatalogGroups.js';
+import { VerificationQueueTable } from '../components/organisms/VerificationQueueTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
 import { ApiError } from '../core/errors.js';
@@ -13,170 +15,215 @@ import { plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { STATES } from '../core/new-entry.js';
 import { projectOptions, typeOptions } from '../core/options.js';
+import {
+  acceptBody,
+  groupPlace,
+  groupsPath,
+  KNOWLEDGE_TYPES,
+  knowledgeQueuePath,
+  NO_KNOWLEDGE_FILTERS,
+  QUEUE_PAGE_SIZE,
+  WAIT_STEPS,
+} from '../core/verification.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
-import { useFocusLater } from '../hooks/useFocusLater.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 import { showToast } from '../hooks/useToast.js';
 
 /**
- * @typedef {import('../core/types.js').EntryList} EntryList
- * @typedef {import('../core/types.js').EntrySummary} EntrySummary
  * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
- * @typedef {{ proyecto: string, tipo: string, estado: string }} VerificationFilters
- * @typedef {'verificado' | 'no-verificable'} Verdict
+ * @typedef {import('../core/verification.js').KnowledgeFilters} KnowledgeFilters
+ * @typedef {import('../core/verification.js').CatalogGroup} CatalogGroup
+ * @typedef {import('../components/organisms/VerificationQueueTable.js').QueueRow} QueueRow
+ * @typedef {import('../components/organisms/CatalogGroups.js').SamplePreview} SamplePreview
+ * @typedef {{ conocimiento: number, catalogo: number }} PerClass
+ * @typedef {{ total: number, results: QueueRow[], por_clase: PerClass }} QueueList
+ * @typedef {{ grupos: CatalogGroup[], por_clase: PerClass }} GroupList
+ * @typedef {{ verificadas: number, omitidas: Array<{ id: string, motivo: string }>, commit?: string }} GroupAccepted
+ * @typedef {{ tab: 'conocimiento' | 'catalogo', filters: KnowledgeFilters, offset: number, catalogProject: string }} QueueView
  */
 
-const PAGE_SIZE = 50;
-/** @type {VerificationFilters} */
-const NO_FILTERS = { proyecto: '', tipo: '', estado: '' };
 /** How far a change or a decision got: the queue can show, for instance, only the changes declared resolved. */
-const QUEUE_STATES = [...STATES.estado_cambio, ...STATES.estado_decision];
-/** The knowledge a reviewer checks; users, proposals and the generated indexes are not in the queue. */
-export const VERIFIABLE_TYPES = [
-  'proyecto',
-  'modulo',
-  'opcion',
-  'arquitectura',
-  'decision',
-  'conocimiento',
-  'fix',
-  'funcionalidad',
-  'opcion-nueva',
-  'documento',
-];
+export const QUEUE_STATES = [...STATES.estado_cambio, ...STATES.estado_decision];
 
-/** The address of a page of the queue: what waits for verification, of the types a reviewer checks. @param {VerificationFilters} filters @param {number} offset */
-export function verificationPath(filters, offset) {
-  const query = new URLSearchParams({ verificacion: 'pendiente', tipo: filters.tipo || VERIFIABLE_TYPES.join(','), limit: String(PAGE_SIZE) });
-  if (offset) query.set('cursor', String(offset));
-  if (filters.proyecto) query.set('project', filters.proyecto);
-  if (filters.estado) query.set('estado', filters.estado);
-  return `/entries?${query}`;
-}
+/** @type {QueueView} */
+const NO_VIEW = { tab: 'conocimiento', filters: NO_KNOWLEDGE_FILTERS, offset: 0, catalogProject: '' };
 
 /**
- * What the queue opens with: what the tab remembered, unless the address brings a state (the tile
- * «Resueltos sin verificar» of Inicio sends `?estado=resuelto`), which starts the queue with that state alone.
- * @param {{ filters: VerificationFilters, offset: number }} remembered
+ * What the queue opens with: what the tab remembered, unless the address brings a state (the tile «Resueltos sin
+ * verificar» of Inicio sends `?estado=resuelto`), which opens the knowledge with that state alone.
+ * @param {QueueView} remembered
  * @param {string | undefined} estado
- * @returns {{ filters: VerificationFilters, offset: number }}
+ * @returns {QueueView}
  */
 export function openingQueue(remembered, estado) {
-  if (estado && QUEUE_STATES.includes(estado)) return { filters: { ...NO_FILTERS, estado }, offset: 0 };
-  return { filters: { ...NO_FILTERS, ...remembered.filters }, offset: remembered.offset };
+  if (estado && QUEUE_STATES.includes(estado)) return { ...NO_VIEW, filters: { ...NO_KNOWLEDGE_FILTERS, estado } };
+  return { ...NO_VIEW, ...remembered, filters: { ...NO_KNOWLEDGE_FILTERS, ...remembered.filters } };
 }
 
 /**
- * The body of `PATCH /entries/:id` that records the verdict of a reviewer on an entry, at the version
- * the list showed: if someone changed it since, the server refuses it.
- * @param {EntrySummary} entry
- * @param {Verdict} verdict
- */
-export function verdictBody(entry, verdict) {
-  return { expected_version: entry.version, operaciones: [{ op: 'set_field', campo: 'verificacion', valor: verdict }] };
-}
-
-/**
- * The verification queue: the entries a reviewer has not checked yet, most recently updated first.
- * «Verificada» records who checked it and when; «No verificable», that it cannot be checked (the server
- * removes then who and when). The filters stay while the tab is open; the address may bring a state.
+ * The verification queue (SC-2026-018), in two tabs. **Conocimiento**: what a reviewer opens one by one, the oldest
+ * first, with its author and how long it waits; the verdict is given on the entry's page. **Catálogo**: projects,
+ * modules, options and documents by group, accepted together once the sample of each was opened.
  * @param {{ params?: Record<string, string> }} props
  */
 export function VerificationPage({ params = {} }) {
-  const [view, setView] = useRemembered('verificacion', { filters: NO_FILTERS, offset: 0 }, (remembered) => openingQueue(remembered, params['estado']));
+  const [view, setView] = useRemembered('verificacion', NO_VIEW, (remembered) => openingQueue(remembered, params['estado']));
   const { filters } = view;
-  const [working, setWorking] = useState(/** @type {{ id: string, verdict: Verdict } | null} */ (null));
-  const focusLater = useFocusLater();
   /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
   const projects = useApi('/projects');
-  /** @type {import('../hooks/useApi.js').ApiState<EntryList>} */
-  const list = useApi(verificationPath(filters, view.offset));
-  useOffsetWithin(list.data?.total, view.offset, PAGE_SIZE, (offset) => setView({ filters, offset }));
-  const apply = (/** @type {VerificationFilters} */ next) => setView({ filters: next, offset: 0 });
+  /** @type {import('../hooks/useApi.js').ApiState<QueueList>} */
+  const knowledge = useApi(view.tab === 'conocimiento' ? knowledgeQueuePath(filters, view.offset) : null);
+  /** @type {import('../hooks/useApi.js').ApiState<GroupList>} */
+  const groups = useApi(view.tab === 'catalogo' ? groupsPath(view.catalogProject) : null);
+  useOffsetWithin(knowledge.data?.total, view.offset, QUEUE_PAGE_SIZE, (offset) => setView({ ...view, offset }));
+  // What the reviewer opened of each sample, while the page is open.
+  const [seen, setSeen] = useState(/** @type {string[]} */ ([]));
+  const [preview, setPreview] = useState(/** @type {SamplePreview | null} */ (null));
+  const [opening, setOpening] = useState(/** @type {string | undefined} */ (undefined));
+  const [accepting, setAccepting] = useState(/** @type {string | undefined} */ (undefined));
 
-  const judge = useAction(async (/** @type {EntrySummary} */ entry, /** @type {Verdict} */ verdict) => {
-    if (working) return;
-    setWorking({ id: entry.id, verdict });
+  const apply = (/** @type {KnowledgeFilters} */ next) => setView({ ...view, filters: next, offset: 0 });
+  const set = (/** @type {keyof KnowledgeFilters} */ key) => (/** @type {string} */ value) => apply({ ...filters, [key]: value });
+
+  const open = useAction(async (/** @type {string} */ id) => {
+    setOpening(id);
     try {
-      await api.patch(`/entries/${entry.id}`, verdictBody(entry, verdict));
+      const entry = /** @type {{ id: string, titulo: string, tipo: string, body?: string }} */ (await api.get(`/entries/${id}`));
+      setPreview({ id: entry.id, titulo: entry.titulo, tipo: entry.tipo, cuerpo: entry.body ?? '' });
+      setSeen((current) => (current.includes(id) ? current : [...current, id]));
+    } finally {
+      setOpening(undefined);
+    }
+  });
+
+  const accept = useAction(async (/** @type {CatalogGroup} */ group) => {
+    setAccepting(group.grupo);
+    try {
+      const result = /** @type {GroupAccepted} */ (await api.post('/verification/groups/accept', acceptBody(group, seen)));
+      const left = result.omitidas.length
+        ? `; ${plural(result.omitidas.length, 'quedó afuera', 'quedaron afuera')}: ${result.omitidas.map((one) => `${one.id} (${one.motivo})`).join(', ')}`
+        : '';
       showToast({
         kind: 'ok',
-        title: verdict === 'verificado' ? 'Entrada verificada' : 'Entrada marcada como no verificable',
-        detail: `${entry.id} · ${entry.titulo}`,
+        title: `Grupo aceptado: ${groupPlace(group)}`,
+        detail: `${plural(result.verificadas, 'entrada verificada', 'entradas verificadas')}${left}`,
       });
     } catch (error) {
-      // Someone changed it since the list was read: the list comes again, with its current version.
-      if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') list.reload();
+      // Someone changed the group since it was read: the list comes again, with its new sample.
+      if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') groups.reload();
       throw error;
     } finally {
-      setWorking(null);
+      setAccepting(undefined);
     }
-    list.reload();
-    // The row goes away with its buttons: the count of the queue takes the focus, and is read.
-    focusLater('verificacion-total');
+    setPreview(null);
+    groups.reload();
   });
 
-  // The row that works keeps its buttons enabled (a disabled button drops the focus), and the clicked one
-  // shows it is busy; the other rows wait.
-  /** @param {EntrySummary} entry @param {Verdict} verdict */
-  const state = (entry, verdict) => ({
-    busy: working?.id === entry.id && working.verdict === verdict,
-    disabled: working !== null && working.id !== entry.id,
-  });
-  const actions = {
-    label: 'Revisión',
-    render: (/** @type {EntrySummary} */ entry) => html`<span class="kb-actions">
-      <${Button} variant="secondary" size="sm" ...${state(entry, 'verificado')} onClick=${() => judge.run(entry, 'verificado')}>Verificada<//>
-      <${Button} variant="ghost" size="sm" ...${state(entry, 'no-verificable')} onClick=${() => judge.run(entry, 'no-verificable')}>No verificable<//>
-    </span>`,
-  };
-  return html`<${PageTemplate}
-    title="Verificación"
-    description="Entradas que un revisor todavía no verificó: proyectos, módulos, opciones, cambios, decisiones, conocimiento y documentos. Ábralas para revisarlas antes de marcarlas."
-  >
-    <div class="kb-card kb-filters" role="group" aria-label="Filtrar la cola">
+  // The counts come with whichever list is open: what the reviewer may see of each class.
+  const perClass = knowledge.data?.por_clase ?? groups.data?.por_clase;
+  const tabs = [
+    { key: 'conocimiento', label: 'Conocimiento', ...(perClass ? { count: perClass.conocimiento } : {}) },
+    { key: 'catalogo', label: 'Catálogo', ...(perClass ? { count: perClass.catalogo } : {}) },
+  ];
+  const knowledgePanel = html`<div class="kb-stack">
+    <div class="kb-card kb-filters" role="group" aria-label="Filtrar el conocimiento">
       <${Field} id="verificacion-proyecto" label="Proyecto">
-        <${Select}
-          id="verificacion-proyecto"
-          value=${filters.proyecto}
-          onChange=${(/** @type {string} */ proyecto) => apply({ ...filters, proyecto })}
-          options=${projectOptions(projects.data, 'Todos')}
-        />
+        <${Select} id="verificacion-proyecto" value=${filters.proyecto} onChange=${set('proyecto')} options=${projectOptions(projects.data, 'Todos')} />
+      <//>
+      <${Field} id="verificacion-modulo" label="Módulo" hint="Su ID, como MOD-ERP-CXC.">
+        <${Input} id="verificacion-modulo" value=${filters.modulo} onInput=${set('modulo')} />
+      <//>
+      <${Field} id="verificacion-autor" label="Autor">
+        <${Input} id="verificacion-autor" value=${filters.autor} onInput=${set('autor')} />
       <//>
       <${Field} id="verificacion-tipo" label="Tipo">
-        <${Select} id="verificacion-tipo" value=${filters.tipo} onChange=${(/** @type {string} */ tipo) => apply({ ...filters, tipo })} options=${typeOptions(VERIFIABLE_TYPES, 'Todos')} />
+        <${Select} id="verificacion-tipo" value=${filters.tipo} onChange=${set('tipo')} options=${typeOptions(KNOWLEDGE_TYPES, 'Todos')} />
       <//>
       <${Field} id="verificacion-estado" label="Estado">
         <${Select}
           id="verificacion-estado"
           value=${filters.estado}
-          onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })}
+          onChange=${set('estado')}
           options=${[{ value: '', label: 'Todos' }, ...QUEUE_STATES.map((value) => ({ value, label: value }))]}
         />
       <//>
+      <${Field} id="verificacion-espera" label="En espera">
+        <${Select}
+          id="verificacion-espera"
+          value=${filters.espera}
+          onChange=${set('espera')}
+          options=${[{ value: '', label: 'Cualquiera' }, ...WAIT_STEPS.map((days) => ({ value: String(days), label: `Más de ${days} días` }))]}
+        />
+      <//>
     </div>
-    ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
-    ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}
+    ${knowledge.error ? html`<${ErrorBanner} ...${knowledge.error} onRetry=${knowledge.reload} />` : null}
     ${
-      list.data
-        ? html`<p id="verificacion-total" class="kb-muted" aria-live="polite" tabindex="-1">${plural(list.data.total, 'entrada pendiente', 'entradas pendientes')}</p>
-            <${EntryTable} entries=${list.data.entries} caption="Pendientes de verificación" empty="No hay entradas pendientes de verificación." verification=${false} action=${actions} />
+      knowledge.data
+        ? html`<p id="verificacion-total" class="kb-muted" aria-live="polite" tabindex="-1">
+              ${plural(knowledge.data.total, 'entrada espera', 'entradas esperan')} verificación, de la más antigua a la más nueva.
+            </p>
+            <${VerificationQueueTable} rows=${knowledge.data.results} />
             ${
-              list.data.total > PAGE_SIZE
+              knowledge.data.total > QUEUE_PAGE_SIZE
                 ? html`<${Pagination}
                     offset=${view.offset}
-                    limit=${PAGE_SIZE}
-                    total=${list.data.total}
-                    busy=${list.loading}
-                    onChange=${(/** @type {number} */ offset) => setView({ filters, offset })}
+                    limit=${QUEUE_PAGE_SIZE}
+                    total=${knowledge.data.total}
+                    busy=${knowledge.loading}
+                    onChange=${(/** @type {number} */ offset) => setView({ ...view, offset })}
                   />`
                 : null
             }`
-        : list.loading
+        : knowledge.loading
           ? html`<${Spinner} label="Cargando la cola" />`
           : null
     }
+  </div>`;
+  const catalogPanel = html`<div class="kb-stack">
+    <div class="kb-card kb-filters" role="group" aria-label="Filtrar el catálogo">
+      <${Field} id="catalogo-proyecto" label="Proyecto">
+        <${Select}
+          id="catalogo-proyecto"
+          value=${view.catalogProject}
+          onChange=${(/** @type {string} */ catalogProject) => setView({ ...view, catalogProject })}
+          options=${projectOptions(projects.data, 'Todos')}
+        />
+      <//>
+    </div>
+    <p class="kb-muted">
+      El catálogo describe lo que existe y suele cargarse en tandas: se acepta por grupo, después de abrir la muestra que eligió el servidor.
+    </p>
+    ${groups.error ? html`<${ErrorBanner} ...${groups.error} onRetry=${groups.reload} />` : null}
+    ${
+      groups.data
+        ? html`<${CatalogGroups}
+            groups=${groups.data.grupos}
+            seen=${seen}
+            opening=${opening}
+            preview=${preview}
+            accepting=${accepting}
+            onOpen=${open.run}
+            onAccept=${accept.run}
+          />`
+        : groups.loading
+          ? html`<${Spinner} label="Cargando el catálogo" />`
+          : null
+    }
+  </div>`;
+  return html`<${PageTemplate}
+    title="Verificación"
+    description="El conocimiento se abre y se verifica de a una entrada; el catálogo se acepta por grupo, después de abrir una muestra."
+  >
+    ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
+    <${Tabs}
+      id="verificacion"
+      label="Clases de la cola"
+      tabs=${tabs}
+      current=${view.tab}
+      onChange=${(/** @type {string} */ tab) => setView({ ...view, tab: tab === 'catalogo' ? 'catalogo' : 'conocimiento' })}
+      >${view.tab === 'catalogo' ? catalogPanel : knowledgePanel}<//
+    >
   <//>`;
 }

@@ -1,0 +1,58 @@
+// @ts-check
+import { formatDay, plural } from '../../core/format.js';
+import { html } from '../../core/html.js';
+import { groupPlace, sampleSeen } from '../../core/verification.js';
+import { Button } from '../atoms/Button.js';
+import { Heading } from '../atoms/Heading.js';
+import { EmptyState } from '../molecules/EmptyState.js';
+
+/**
+ * @typedef {import('../../core/verification.js').CatalogGroup} CatalogGroup
+ * @typedef {{ id: string, titulo: string, tipo: string, cuerpo: string }} SamplePreview
+ */
+
+/**
+ * The catalog that waits (SC-2026-018), by group: project, module, author and day of creation. Each group shows how
+ * many entries it has and a sample the server chose; «Abrir» shows an entry of the sample here, and «Aceptar el grupo»
+ * is enabled once every one of them was opened. Accepting writes the whole group in one commit.
+ * @param {{
+ *   groups: CatalogGroup[],
+ *   seen: string[],
+ *   opening?: string | undefined,
+ *   preview?: SamplePreview | null,
+ *   accepting?: string | undefined,
+ *   onOpen: (id: string) => void,
+ *   onAccept: (group: CatalogGroup) => void,
+ * }} props
+ */
+export function CatalogGroups({ groups, seen, opening, preview = null, accepting, onOpen, onAccept }) {
+  if (!groups.length) return html`<${EmptyState} title="No hay catálogo esperando aceptación." />`;
+  return html`<div class="kb-stack">
+    ${groups.map((group, index) => {
+      const ready = sampleSeen(group, seen);
+      const opened = group.muestra.filter((one) => seen.includes(one.id)).length;
+      const heading = `catalogo-grupo-${index}`;
+      return html`<section class="kb-card kb-stack kb-stack--tight" key=${group.grupo} aria-labelledby=${heading}>
+        <${Heading} level=${3} id=${heading}>${groupPlace(group)} · ${group.autor || 'sin autor'} · ${formatDay(group.dia)}<//>
+        <p class="kb-muted">
+          ${plural(group.total, 'entrada', 'entradas')}; muestra de ${group.muestra.length}, abiertas ${opened}.
+          ${ready ? null : 'Abra cada una antes de aceptar el grupo.'}
+        </p>
+        <ul class="kb-ref-list">
+          ${group.muestra.map(
+            (one) => html`<li key=${one.id}>
+              <${Button} variant="ghost" size="sm" busy=${opening === one.id} onClick=${() => onOpen(one.id)}>
+                ${seen.includes(one.id) ? 'Abierta' : 'Abrir'}
+              <//>
+              ${one.titulo} <span class="kb-muted">${one.id}</span>
+              ${preview?.id === one.id ? html`<pre class="kb-body" tabindex="0" aria-label=${`Contenido de ${one.id}`}>${preview.cuerpo}</pre>` : null}
+            </li>`,
+          )}
+        </ul>
+        <div class="kb-actions">
+          <${Button} busy=${accepting === group.grupo} disabled=${!ready} onClick=${() => onAccept(group)}>Aceptar el grupo<//>
+        </div>
+      </section>`;
+    })}
+  </div>`;
+}

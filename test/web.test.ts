@@ -289,22 +289,32 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
 
   const shell = await webModule<{
     initials(name: string, user?: string): string;
-    navCounts(status: Record<string, number> | undefined): Record<string, { value: number; text: string }>;
+    navCounts(status: Record<string, number> | undefined): Record<string, { value: number; second?: number; text: string }>;
     searchPath(text: string): string;
   }>('core/shell.js');
   assert.deepEqual(
     [shell.initials('Administrador de prueba'), shell.initials('María Fernanda López'), shell.initials('  ana  '), shell.initials('', 'vastudillo')],
     ['AD', 'MF', 'A', 'V'],
   );
-  assert.deepEqual(shell.navCounts({ propuestas_pendientes: 2, pendientes_de_verificacion: 1, entradas: 40 }), {
+  assert.deepEqual(shell.navCounts({ propuestas_pendientes: 2, conocimiento_por_verificar: 1, entradas: 40 }), {
     '/propuestas': { value: 2, text: '2 pendientes' },
     '/verificacion': { value: 1, text: '1 por verificar' },
   });
   assert.deepEqual(
-    shell.navCounts({ propuestas_pendientes: 1, pendientes_de_verificacion: 0 }),
+    shell.navCounts({ propuestas_pendientes: 1, conocimiento_por_verificar: 0 }),
     { '/propuestas': { value: 1, text: '1 pendiente' } },
     'lo que está en cero no se muestra',
   );
+  assert.deepEqual(
+    shell.navCounts({ conocimiento_por_verificar: 19, catalogo_por_aceptar: 620 })['/verificacion'],
+    { value: 19, second: 620, text: '19 por verificar; 620 de catálogo por aceptar' },
+    'el catálogo, aparte (SC-2026-018)',
+  );
+  assert.deepEqual(shell.navCounts({ conocimiento_por_verificar: 0, catalogo_por_aceptar: 3 })['/verificacion'], {
+    value: 0,
+    second: 3,
+    text: '3 de catálogo por aceptar',
+  });
   assert.deepEqual(shell.navCounts(undefined), {});
 
   assert.equal(shell.searchPath('  cobro duplicado '), '/entradas?q=cobro+duplicado');
@@ -1919,57 +1929,169 @@ test('el diff entre el contenido actual y el propuesto marca cada línea como lo
   assert.equal(lineDiff('igual\n', 'igual\n').split('\n').length, 2, 'sin cambios, solo la línea que abre el bloque');
 });
 
-test('la cola de verificación trae solo el conocimiento pendiente, y el veredicto que envía lo acepta la API', async () => {
-  type QueueFilters = { proyecto: string; tipo: string; estado?: string };
-  const { verificationPath, verdictBody, openingQueue, VERIFIABLE_TYPES } = await webModule<{
-    verificationPath(filters: QueueFilters, offset: number): string;
+test('la cola de conocimiento trae solo el conocimiento pendiente, con autor y días en espera, y el veredicto que envía la entrada lo acepta la API (SC-2026-018)', async () => {
+  type Filters = { proyecto: string; modulo: string; autor: string; tipo: string; estado: string; espera: string };
+  const verification = await webModule<{
+    knowledgeQueuePath(filters: Filters, offset: number): string;
     verdictBody(entry: { version: string }, verdict: string): unknown;
-    openingQueue(remembered: { filters: QueueFilters; offset: number }, estado: string | undefined): { filters: QueueFilters; offset: number };
+    KNOWLEDGE_TYPES: string[];
+    CATALOG_TYPES: string[];
     VERIFIABLE_TYPES: string[];
+    NO_KNOWLEDGE_FILTERS: Filters;
+  }>('core/verification.js');
+  const { openingQueue } = await webModule<{
+    openingQueue(remembered: { tab: string; filters: Filters; offset: number; catalogProject: string }, estado: string | undefined): unknown;
   }>('pages/VerificationPage.js');
   const server = await import('../src/knowledge/types.ts');
-  assert.deepEqual(
-    [...VERIFIABLE_TYPES].sort(),
-    [...server.VERIFIABLE_TYPES].sort(),
-    'la cola trae lo mismo que cuenta Inicio: todo tipo nuevo de conocimiento entra en las dos',
-  );
+  assert.deepEqual(verification.KNOWLEDGE_TYPES, [...server.KNOWLEDGE_TYPES], 'las mismas clases que el servidor');
+  assert.deepEqual(verification.CATALOG_TYPES, [...server.CATALOG_TYPES]);
+  assert.deepEqual([...verification.VERIFIABLE_TYPES].sort(), [...server.VERIFIABLE_TYPES].sort(), 'la cola trae lo mismo que cuenta Inicio');
+  const none = verification.NO_KNOWLEDGE_FILTERS;
   await createFix();
   await createFix();
   // Only fixes: a restricted note another test left in the queue cannot be verified from the panel (every edit on it is sensitive).
-  const queue = await callApi('GET', verificationPath({ proyecto: 'ERP', tipo: 'fix' }, 0));
+  const queue = await callApi('GET', verification.knowledgeQueuePath({ ...none, proyecto: 'ERP', tipo: 'fix' }, 0));
   assert.equal(queue.status, 200, JSON.stringify(queue.body));
-  const entries = (queue.body.data as { entries: Array<{ id: string; tipo: string; verificacion: string; version: string }> }).entries;
-  assert.ok(entries.length > 1);
-  assert.ok(entries.every((entry) => VERIFIABLE_TYPES.includes(entry.tipo) && entry.verificacion === 'pendiente'));
+  const data = queue.body.data as {
+    results: Array<{ id: string; tipo: string; autor: string; dias_en_espera: number; version: string }>;
+    por_clase: Record<string, number>;
+  };
+  assert.ok(data.results.length > 1);
+  assert.ok(data.results.every((row) => row.tipo === 'fix' && typeof row.autor === 'string' && typeof row.dias_en_espera === 'number'));
+  assert.deepEqual(Object.keys(data.por_clase).sort(), ['catalogo', 'conocimiento']);
 
-  const [first, second] = entries;
-  const verified = await callApi('PATCH', `/entries/${first!.id}`, verdictBody(first!, 'verificado'));
+  const [first, second] = data.results;
+  const verified = await callApi('PATCH', `/entries/${first!.id}`, verification.verdictBody(first!, 'verificado'));
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
   assert.equal(((await callApi('GET', `/entries/${first!.id}`)).body.data as EntryData).frontmatter['verificado_por'], '[[USR-jefa]]');
-  const stale = await callApi('PATCH', `/entries/${first!.id}`, verdictBody(first!, 'no-verificable'));
+  const stale = await callApi('PATCH', `/entries/${first!.id}`, verification.verdictBody(first!, 'no-verificable'));
   assert.equal(stale.status, 409, 'con la versión de la lista vieja, el servidor lo rechaza');
-  const unverifiable = await callApi('PATCH', `/entries/${second!.id}`, verdictBody(second!, 'no-verificable'));
+  const unverifiable = await callApi('PATCH', `/entries/${second!.id}`, verification.verdictBody(second!, 'no-verificable'));
   assert.equal(unverifiable.status, 200, JSON.stringify(unverifiable.body));
-  const again = (await callApi('GET', verificationPath({ proyecto: 'ERP', tipo: '' }, 0))).body.data as { entries: Array<{ id: string }> };
-  assert.ok(!again.entries.some((entry) => entry.id === first!.id || entry.id === second!.id), 'las dos salen de la cola');
+  const again = (await callApi('GET', verification.knowledgeQueuePath({ ...none, proyecto: 'ERP' }, 0))).body.data as { results: Array<{ id: string }> };
+  assert.ok(!again.results.some((row) => row.id === first!.id || row.id === second!.id), 'las dos salen de la cola');
+  const waited = await callApi('GET', verification.knowledgeQueuePath({ ...none, espera: '30', autor: 'nadie' }, 0));
+  assert.equal(waited.status, 200, 'la espera y el autor los acepta la API');
 
   // By state: «Resueltos sin verificar» of Inicio opens the queue at ?estado=resuelto, which replaces what the tab remembered.
-  const reported = (await callApi('GET', verificationPath({ proyecto: 'ERP', tipo: '', estado: 'reportado' }, 0))).body.data as {
-    entries: Array<{ estado?: string }>;
+  await createFix();
+  const reported = (await callApi('GET', verification.knowledgeQueuePath({ ...none, proyecto: 'ERP', estado: 'reportado' }, 0))).body.data as {
+    results: Array<{ estado?: string }>;
   };
-  assert.ok(reported.entries.length > 0 && reported.entries.every((entry) => entry.estado === 'reportado'));
-  const remembered = { filters: { proyecto: 'ERP', tipo: 'decision', estado: '' }, offset: 50 };
-  assert.deepEqual(openingQueue(remembered, 'resuelto'), { filters: { proyecto: '', tipo: '', estado: 'resuelto' }, offset: 0 });
+  assert.ok(reported.results.length > 0 && reported.results.every((row) => row.estado === 'reportado'));
+  const remembered = { tab: 'catalogo', filters: { ...none, proyecto: 'ERP', tipo: 'decision' }, offset: 50, catalogProject: 'ERP' };
+  assert.deepEqual(openingQueue(remembered, 'resuelto'), { tab: 'conocimiento', filters: { ...none, estado: 'resuelto' }, offset: 0, catalogProject: '' });
   assert.deepEqual(openingQueue(remembered, 'listo'), remembered, 'un estado que no existe no cambia la cola');
-  assert.deepEqual(
-    openingQueue({ filters: { proyecto: 'ERP', tipo: '' }, offset: 0 }, undefined).filters.estado,
-    '',
-    'lo recordado sin estado empieza sin filtro',
-  );
 
   const { proposalsPath } = await webModule<{ proposalsPath(filters: { estado: string; proyecto: string }, offset: number): string }>('pages/ProposalsPage.js');
   assert.equal(proposalsPath({ estado: '', proyecto: '' }, 0), '/proposals?limit=50');
   assert.equal((await callApi('GET', proposalsPath({ estado: 'aprobada', proyecto: 'ERP' }, 0))).status, 200);
+});
+
+test('la fila de conocimiento no ofrece veredicto, el veredicto está en la entrada, y «Aceptar el grupo» se habilita recién con toda la muestra abierta (SC-2026-018)', async () => {
+  type Row = {
+    id: string;
+    titulo: string;
+    tipo: string;
+    proyecto?: string;
+    autor: string;
+    estado?: string;
+    creado: string;
+    dias_en_espera: number;
+    version: string;
+  };
+  type Group = { grupo: string; proyecto?: string; modulo?: string; autor: string; dia: string; total: number; muestra: Array<{ id: string; titulo: string }> };
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  const isButton = (label: string) => (node: VNode) => node.type === Button && JSON.stringify(node.props.children).includes(label);
+
+  const { VerificationQueueTable } = await webModule<{ VerificationQueueTable(props: { rows: Row[] }): VNode }>(
+    'components/organisms/VerificationQueueTable.js',
+  );
+  const row = {
+    id: 'FIX-ERP-0001',
+    titulo: 'Cobro duplicado',
+    tipo: 'fix',
+    proyecto: 'ERP',
+    autor: 'dev2',
+    estado: 'resuelto',
+    creado: '2026-10-01',
+    dias_en_espera: 61,
+    version: 'v1',
+  };
+  const columns = VerificationQueueTable({ rows: [row] }).props.columns as Array<{ label: string; render(row: Row): unknown }>;
+  assert.deepEqual(
+    columns.map((column) => column.label),
+    ['Entrada', 'Tipo', 'Proyecto', 'Módulo', 'Autor', 'Estado', 'En espera'],
+  );
+  assert.ok(!columns.flatMap((column) => nodesOf(column.render(row))).some((node) => node.type === Button), 'la fila no tiene botones: se abre la entrada');
+  assert.match(JSON.stringify(columns.at(-1)!.render(row)), /61 días/);
+
+  const { CatalogGroups } = await webModule<{
+    CatalogGroups(props: { groups: Group[]; seen: string[]; onOpen(id: string): void; onAccept(group: Group): void; preview?: unknown }): VNode;
+  }>('components/organisms/CatalogGroups.js');
+  const group = {
+    grupo: 'ERP|MOD-ERP-CXC|dev1|2026-11-12#abc',
+    proyecto: 'ERP',
+    modulo: 'MOD-ERP-CXC',
+    autor: 'dev1',
+    dia: '2026-11-12',
+    total: 120,
+    muestra: [
+      { id: 'OPC-ERP-CXC-UNA', titulo: 'Una' },
+      { id: 'OPC-ERP-CXC-DOS', titulo: 'Dos' },
+    ],
+  };
+  const rendered = (seen: string[], preview?: unknown) =>
+    nodesOf(CatalogGroups({ groups: [group], seen, preview, onOpen: () => undefined, onAccept: () => undefined }));
+  assert.equal(rendered(['OPC-ERP-CXC-UNA']).find(isButton('Aceptar el grupo'))?.props.disabled, true, 'falta abrir una de la muestra');
+  assert.equal(rendered(['OPC-ERP-CXC-UNA', 'OPC-ERP-CXC-DOS']).find(isButton('Aceptar el grupo'))?.props.disabled, false);
+  assert.equal(rendered([]).filter(isButton('Abrir')).length, 2);
+  const shown = rendered(['OPC-ERP-CXC-UNA'], { id: 'OPC-ERP-CXC-UNA', titulo: 'Una', tipo: 'opcion', cuerpo: '# Una\n\nLa pantalla.' });
+  assert.ok(
+    shown.some((node) => node.type === 'pre' && node.props.children === '# Una\n\nLa pantalla.'),
+    'la abierta se lee ahí mismo',
+  );
+
+  const verification = await webModule<{
+    sampleSeen(group: Group, seen: string[]): boolean;
+    acceptBody(group: Group, seen: string[]): { grupo: string; vistas: string[] };
+    awaitsVerdict(frontmatter: Record<string, unknown>, role: string): boolean;
+    groupsPath(project: string): string;
+  }>('core/verification.js');
+  assert.deepEqual(
+    verification.acceptBody(group, ['OPC-ERP-CXC-DOS', 'OTRA']),
+    { grupo: group.grupo, vistas: ['OPC-ERP-CXC-DOS'] },
+    'solo lo abierto de la muestra',
+  );
+  assert.equal(verification.sampleSeen(group, ['OPC-ERP-CXC-DOS']), false);
+  assert.deepEqual(
+    [
+      verification.awaitsVerdict({ tipo: 'fix', verificacion: 'pendiente' }, 'revisor'),
+      verification.awaitsVerdict({ tipo: 'fix', verificacion: 'pendiente' }, 'contribuidor'),
+      verification.awaitsVerdict({ tipo: 'fix', verificacion: 'verificado' }, 'admin'),
+      verification.awaitsVerdict({ tipo: 'usuario', verificacion: 'pendiente' }, 'admin'),
+    ],
+    [true, false, false, false],
+  );
+  const { VerdictBox } = await webModule<{ VerdictBox(props: { busy?: string; onVerdict(verdict: string): void }): VNode }>(
+    'components/organisms/VerdictBox.js',
+  );
+  const box = nodesOf(VerdictBox({ busy: 'verificado', onVerdict: () => undefined }));
+  assert.deepEqual(
+    [box.find(isButton('Verificada'))?.props.busy, box.find(isButton('No verificable'))?.props.disabled],
+    [true, true],
+    'la que trabaja muestra que trabaja y la otra espera',
+  );
+
+  // What the panel sends to accept a group, the API takes; without the whole sample it answers INCOMPLETE_SAMPLE.
+  const groups = (await callApi('GET', verification.groupsPath('ERP'))).body.data as { grupos: Group[] };
+  assert.ok(Array.isArray(groups.grupos));
+  const waiting = groups.grupos.find((one) => one.muestra.length > 0);
+  if (waiting) {
+    const refused = await callApi('POST', '/verification/groups/accept', verification.acceptBody(waiting, []));
+    assert.equal(refused.status, 400, JSON.stringify(refused.body));
+    assert.equal((refused.body as { error?: { code?: string } }).error?.code, 'INCOMPLETE_SAMPLE');
+  }
 });
 
 type ProposalValues = { tipo: string; nuevo_titulo: string; destino_modulo: string; contenido_propuesto: string; motivo: string };

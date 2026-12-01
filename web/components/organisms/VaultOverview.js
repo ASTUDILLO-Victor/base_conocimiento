@@ -22,9 +22,16 @@ export function VaultOverview({ report }) {
     <${StatTile} label="Entradas" value=${report.entradas} />
     <${StatTile} label="Propuestas pendientes" value=${report.propuestas_pendientes} tone=${toneFor(report.propuestas_pendientes, 'warn')} to="/propuestas" />
     <${StatTile}
-      label="Pendientes de verificación"
-      value=${report.pendientes_de_verificacion}
-      tone=${toneFor(report.pendientes_de_verificacion, 'warn')}
+      label="Conocimiento por verificar"
+      value=${report.conocimiento_por_verificar ?? report.pendientes_de_verificacion}
+      tone=${toneFor(report.conocimiento_por_verificar ?? report.pendientes_de_verificacion, 'warn')}
+      hint="Se abre y se verifica de a una entrada."
+      to="/verificacion"
+    />
+    <${StatTile}
+      label="Catálogo por aceptar"
+      value=${report.catalogo_por_aceptar ?? 0}
+      hint="Proyectos, módulos, opciones y documentos: se aceptan por grupo."
       to="/verificacion"
     />
     <${StatTile}

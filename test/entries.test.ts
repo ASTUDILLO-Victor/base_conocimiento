@@ -866,3 +866,34 @@ test('un documento eliminado vuelve con su adjunto, byte por byte, desde el mism
   const report = await fx.service.auditVault(ADMIN);
   assert.deepEqual([report.documentos_sin_archivo, report.documentos_modificados, report.adjuntos_sin_ficha], [[], [], []]);
 });
+
+test('un usuario, un índice y una propuesta nuevos nacen no-verificable: nadie los verifica; el conocimiento nace pendiente (SC-2026-018)', async () => {
+  await fx.service.createUser(ADMIN, {
+    user: 'nueva.persona',
+    name: 'Nueva Persona',
+    email: 'nueva@test.local',
+    role: 'lector',
+    projects: ['ERP'],
+    validDays: 30,
+  });
+  assert.equal((await fx.service.get(ADMIN, { id: 'USR-nueva.persona' })).frontmatter['verificacion'], 'no-verificable', 'el usuario');
+  await fx.service.createProject(ADMIN, {
+    codigo: 'CASAV',
+    nombre: 'muranov2_erp_casav',
+    descripcion: 'ERP de CASAV',
+    tecnologias: [],
+    repositorios: ['https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp_casav.git'],
+  });
+  assert.equal((await fx.service.get(ADMIN, { id: 'IDX-CASAV' })).frontmatter['verificacion'], 'no-verificable', 'el índice');
+  assert.equal((await fx.service.get(ADMIN, { id: 'PRY-CASAV' })).frontmatter['verificacion'], 'pendiente', 'la ficha del proyecto es catálogo');
+  const note = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Algo que se propone archivar',
+    repositorio: ERP_REPO,
+    secciones: { Descripción: 'Texto.' },
+  });
+  assert.equal((await fx.service.get(dev, { id: note.id })).frontmatter['verificacion'], 'pendiente', 'el conocimiento');
+  const proposal = await fx.service.propose(dev, { id: note.id, tipo_cambio: 'archivar', expected_version: note.version, motivo: 'Prueba.' });
+  assert.equal((await fx.service.get(ADMIN, { id: proposal.id })).frontmatter['verificacion'], 'no-verificable', 'la propuesta');
+});

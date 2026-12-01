@@ -21,6 +21,7 @@ import * as projects from './projects.ts';
 import * as proposals from './proposals.ts';
 import * as schemaMap from './schema-map.ts';
 import * as securityNotices from './security-notices.ts';
+import * as verificationQueue from './verification-queue.ts';
 import { noteRejectedToken } from './rejected-tokens.ts';
 import * as sync from './sync.ts';
 import * as personalTokens from './personal-tokens.ts';
@@ -468,6 +469,21 @@ export class KnowledgeService {
   /** What every administrator sees in Inicio for a week (SC-2026-016), and who still needs a second factor (SC-2026-017). */
   securityNotices(actor: Actor) {
     return securityNotices.securityNotices(this.ctx, actor);
+  }
+
+  /** The verification queue of a class: the oldest first, with author and days waiting (SC-2026-018). */
+  verificationQueue(actor: Actor, input: verificationQueue.QueueInput) {
+    return verificationQueue.verificationQueue(this.ctx, actor, input);
+  }
+
+  /** The groups of the catalog that wait, each with its sample (SC-2026-018). */
+  verificationGroups(actor: Actor, input: { project?: string | undefined }) {
+    return verificationQueue.verificationGroups(this.ctx, actor, input);
+  }
+
+  /** Accepts a group of the catalog in one commit, once its sample was opened (SC-2026-018). */
+  acceptVerificationGroup(actor: Actor, input: verificationQueue.AcceptGroupInput) {
+    return verificationQueue.acceptGroup(this.ctx, actor, input);
   }
 
   /** The panel sessions of the last day, with their address (SC-2026-017). */

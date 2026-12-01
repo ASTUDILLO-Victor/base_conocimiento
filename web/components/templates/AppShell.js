@@ -14,7 +14,7 @@ import { Link } from '../atoms/Link.js';
  * @param {{
  *   groups: Array<{ group?: string, items: import('../../routes.js').NavItem[] }>,
  *   crumbs?: Array<{ label: string, to?: string }>,
- *   counts?: Record<string, { value: number, text: string }>,
+ *   counts?: Record<string, { value: number, second?: number, text: string }>,
  *   current: string,
  *   userName: string,
  *   userId: string,
@@ -56,7 +56,8 @@ export function AppShell({ groups, crumbs = [], counts = {}, current, userName, 
                   >
                     ${item.icon ? html`<${Icon} name=${item.icon} />` : null}
                     <span class="kb-shell__label">${item.label}</span>
-                    ${count ? html`<span class="kb-shell__count" aria-hidden="true">${count.value}</span>` : null}
+                    ${count && count.value > 0 ? html`<span class="kb-shell__count" aria-hidden="true">${count.value}</span>` : null}
+                    ${count?.second ? html`<span class="kb-shell__count kb-shell__count--quiet" aria-hidden="true">${count.second}</span>` : null}
                   </a>
                 </li>`;
               })}

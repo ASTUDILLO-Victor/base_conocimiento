@@ -197,21 +197,54 @@ views:
       - actualizado
 \`\`\`
 
-## Pendientes de verificación
+## Conocimiento por verificar
 
 \`\`\`base
 filters:
   and:
     - file.inFolder("Proyectos/muranov2-erp")
     - 'verificacion == "pendiente"'
+    - 'estado != "archivado"'
+    - 'estado != "obsoleto"'
+    - 'tipo != "proyecto"'
+    - 'tipo != "modulo"'
+    - 'tipo != "opcion"'
+    - 'tipo != "documento"'
 views:
   - type: table
-    name: Pendientes de verificación
+    name: Conocimiento por verificar
     order:
       - file.name
       - tipo
       - titulo
       - creado_por
+      - creado
+\`\`\`
+
+## Catálogo por aceptar
+
+\`\`\`base
+filters:
+  and:
+    - file.inFolder("Proyectos/muranov2-erp")
+    - 'verificacion == "pendiente"'
+    - 'estado != "archivado"'
+    - 'estado != "obsoleto"'
+    - 'tipo != "fix"'
+    - 'tipo != "funcionalidad"'
+    - 'tipo != "decision"'
+    - 'tipo != "conocimiento"'
+    - 'tipo != "opcion-nueva"'
+    - 'tipo != "arquitectura"'
+views:
+  - type: table
+    name: Catálogo por aceptar
+    order:
+      - file.name
+      - tipo
+      - titulo
+      - creado_por
+      - creado
 \`\`\`
 `,
   );
@@ -237,20 +270,52 @@ views:
       - actualizado
 \`\`\`
 
-## Pendientes de verificación
+## Conocimiento por verificar
 
 \`\`\`base
 filters:
   and:
     - 'verificacion == "pendiente"'
+    - 'estado != "archivado"'
+    - 'estado != "obsoleto"'
+    - 'tipo != "proyecto"'
+    - 'tipo != "modulo"'
+    - 'tipo != "opcion"'
+    - 'tipo != "documento"'
 views:
   - type: table
-    name: Pendientes
+    name: Conocimiento por verificar
     order:
       - file.name
       - tipo
       - titulo
       - creado_por
+      - creado
+\`\`\`
+
+## Catálogo por aceptar
+
+\`\`\`base
+filters:
+  and:
+    - 'verificacion == "pendiente"'
+    - 'estado != "archivado"'
+    - 'estado != "obsoleto"'
+    - 'tipo != "fix"'
+    - 'tipo != "funcionalidad"'
+    - 'tipo != "decision"'
+    - 'tipo != "conocimiento"'
+    - 'tipo != "opcion-nueva"'
+    - 'tipo != "arquitectura"'
+views:
+  - type: table
+    name: Catálogo por aceptar
+    order:
+      - file.name
+      - tipo
+      - titulo
+      - creado_por
+      - creado
 \`\`\`
 
 ## Propuestas pendientes

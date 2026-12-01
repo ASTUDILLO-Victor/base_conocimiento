@@ -94,7 +94,7 @@ export interface SimilarEntry {
 }
 
 const NOT_AGENT_EDITABLE: ReadonlySet<EntryType> = new Set(['indice', 'usuario', 'propuesta', 'documento']);
-const MANAGED_FIELDS = new Set(['actualizado', 'actualizado_por', 'verificado_por', 'fecha_verificacion', 'aliases']);
+const MANAGED_FIELDS = new Set(['actualizado', 'actualizado_por', 'verificado_por', 'fecha_verificacion', 'verificacion_grupo', 'aliases']);
 const RELATION_FIELDS = new Set(['afecta', 'relacionados', 'reemplaza', 'modulo', 'tablas']);
 /** The types that name the tables of the database they touch (ADR-024). */
 const TABLE_LINK_TYPES: ReadonlySet<string> = new Set(['modulo', 'opcion', 'fix', 'funcionalidad', 'opcion-nueva', 'conocimiento']);
@@ -316,7 +316,7 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
         mapa_bd: databaseMap(ctx, code),
         // How many code graphs the project has (ADR-025): they are asked on the MCP server of their own, kb-grafos.
         grafos: (await ctx.graphs.list(code)).length,
-        pendientes_de_verificacion: ctx.deps.index.list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'pendiente' }).length,
+        pendientes_de_verificacion: ctx.deps.index.list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'pendiente', activeOnly: true }).length,
       },
     };
   });
@@ -735,6 +735,8 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
         if (campo === 'verificacion') {
           requireRole(actor, 'revisor');
           requirePerson(actor);
+          // A verdict on the entry itself replaces the acceptance of its group (SC-2026-018).
+          delete frontmatter['verificacion_grupo'];
           if (valor === 'verificado') {
             frontmatter['verificado_por'] = userLink(actor);
             frontmatter['fecha_verificacion'] = today(ctx);

@@ -35,7 +35,9 @@ export type KbErrorCode =
   /** An operation of high risk needs a session confirmed with the second factor in the last minutes (SC-2026-016). */
   | 'CONFIRMATION_REQUIRED'
   /** With the panel on the network, a role that needs a second factor and has none active gets no session from another machine: it sets it up on the server (SC-2026-017). */
-  | 'SECOND_FACTOR_ON_SERVER';
+  | 'SECOND_FACTOR_ON_SERVER'
+  /** A group of the catalog is accepted only after the reviewer opened its whole sample (SC-2026-018). */
+  | 'INCOMPLETE_SAMPLE';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

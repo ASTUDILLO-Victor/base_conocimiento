@@ -25,6 +25,7 @@
     "verificacion": { "enum": ["pendiente", "verificado", "no-verificable"] },
     "verificado_por": { "$ref": "#/$defs/wikilink" },
     "fecha_verificacion": { "$ref": "#/$defs/fecha" },
+    "verificacion_grupo": { "type": "boolean" },
     "confidencialidad": { "enum": ["interna", "restringida"] },
     "creado": { "$ref": "#/$defs/fecha" },
     "actualizado": { "$ref": "#/$defs/fecha" },

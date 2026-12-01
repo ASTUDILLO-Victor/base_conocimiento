@@ -37,7 +37,8 @@ proyectos a los que el usuario tiene acceso.
    tabla y cuántas otras entradas (decisiones, conocimiento, módulos) esperan verificación
    (`pendientes_de_verificacion` de `get_project`).
 6. **Cómo se verifica.** Termine con lo que corresponde según el `rol`:
-   - revisor o admin: «Pruébelo y márquelo en el panel: Verificación → «Verificada» o «No verificable»»;
+   - revisor o admin: «Pruébelo y márquelo en el panel: ábralo desde Verificación y, en su página,
+     «Verificada» o «No verificable»»;
    - lector o contribuidor: «Pásele esta lista a un revisor: usted no puede verificar».
 
    Si el sobre trajo `aviso_token`, repítalo.

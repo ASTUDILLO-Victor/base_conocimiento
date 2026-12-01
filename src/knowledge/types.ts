@@ -62,11 +62,28 @@ export type AgentCreatableType = (typeof AGENT_CREATABLE_TYPES)[number];
 export const CHANGE_TYPES: ReadonlySet<EntryType> = new Set<EntryType>(['fix', 'funcionalidad', 'opcion-nueva']);
 
 /**
- * The knowledge a reviewer checks. Users, proposals and the generated indexes are born `verificacion: pendiente` too, but nobody
- * verifies them; the map of the database is born `no-verificable`: it is read from the database itself (ADR-024).
+ * What a reviewer checks, in two classes (SC-2026-018). **Knowledge** is what someone learned in a task: each entry is
+ * opened and judged on its own. The **catalog** describes what exists (projects, modules, options, documents), is often
+ * loaded in batches and is accepted by group after a sample. Users, proposals, the generated indexes and the map of the
+ * database (ADR-024) are born `no-verificable`: nobody verifies them.
  */
-const NOT_VERIFIED: ReadonlySet<EntryType> = new Set<EntryType>(['usuario', 'propuesta', 'indice', 'tabla']);
-export const VERIFIABLE_TYPES: readonly EntryType[] = ENTRY_TYPES.filter((type) => !NOT_VERIFIED.has(type));
+export const KNOWLEDGE_TYPES = ['fix', 'funcionalidad', 'decision', 'conocimiento', 'opcion-nueva', 'arquitectura'] as const satisfies readonly EntryType[];
+export const CATALOG_TYPES = ['proyecto', 'modulo', 'opcion', 'documento'] as const satisfies readonly EntryType[];
+export const VERIFICATION_CLASSES = ['conocimiento', 'catalogo'] as const;
+export type VerificationClass = (typeof VERIFICATION_CLASSES)[number];
+export const VERIFIABLE_TYPES: readonly EntryType[] = [...KNOWLEDGE_TYPES, ...CATALOG_TYPES];
+
+/** The class of a type in the verification queue; undefined for a type nobody verifies. */
+export function verificationClassOf(type: EntryType): VerificationClass | undefined {
+  if ((KNOWLEDGE_TYPES as readonly EntryType[]).includes(type)) return 'conocimiento';
+  if ((CATALOG_TYPES as readonly EntryType[]).includes(type)) return 'catalogo';
+  return undefined;
+}
+
+/** The types of a class. */
+export function typesOfClass(kind: VerificationClass): readonly EntryType[] {
+  return kind === 'conocimiento' ? KNOWLEDGE_TYPES : CATALOG_TYPES;
+}
 
 /**
  * The states of a change and of a decision; `policy/frontmatter.schema.json` lists the same values.

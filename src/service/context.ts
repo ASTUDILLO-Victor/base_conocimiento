@@ -5,7 +5,7 @@ import type { KbConfig } from '../config.ts';
 import { isoDate, PROJECT_CODE } from '../knowledge/ids.ts';
 import { NoteFormatError, noteName, parseNote, serializeNote, wikilink, type ParsedNote } from '../knowledge/note.ts';
 import { classifyChange } from '../knowledge/sensitivity.ts';
-import type { Entry, EntryType, Frontmatter } from '../knowledge/types.ts';
+import { type Entry, type EntryType, type Frontmatter, VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import { validateNote, type ValidationIssue } from '../knowledge/validation.ts';
 import { contributionsBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor } from '../knowledge/layout.ts';
@@ -281,7 +281,8 @@ export function baseFrontmatter(
     ...(projectCode ? { proyecto: wikilink(`PRY-${projectCode}`) } : {}),
     estado: 'vigente',
     origen: origin,
-    verificacion: 'pendiente',
+    // Only what a reviewer checks waits for a verdict; a user, an index or a proposal never does (SC-2026-018).
+    verificacion: VERIFIABLE_TYPES.includes(type) ? 'pendiente' : 'no-verificable',
     confidencialidad: 'interna',
     creado: date,
     actualizado: date,

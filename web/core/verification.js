@@ -1,0 +1,83 @@
+// @ts-check
+import { hasRole } from './roles.js';
+
+/**
+ * The verification queue of the panel (SC-2026-018): knowledge, opened one by one, the oldest first; the catalog,
+ * accepted by group once its sample was opened. The same classes as the server (`src/knowledge/types.ts`).
+ */
+
+export const KNOWLEDGE_TYPES = ['fix', 'funcionalidad', 'decision', 'conocimiento', 'opcion-nueva', 'arquitectura'];
+export const CATALOG_TYPES = ['proyecto', 'modulo', 'opcion', 'documento'];
+export const VERIFIABLE_TYPES = [...KNOWLEDGE_TYPES, ...CATALOG_TYPES];
+/** The waits a reviewer filters by, in days: more than a week, two, a month. */
+export const WAIT_STEPS = [7, 14, 30];
+export const QUEUE_PAGE_SIZE = 50;
+
+/**
+ * @typedef {{ proyecto: string, modulo: string, autor: string, tipo: string, estado: string, espera: string }} KnowledgeFilters
+ * @typedef {{ grupo: string, proyecto?: string, modulo?: string, autor: string, dia: string, total: number, muestra: Array<{ id: string, titulo: string }> }} CatalogGroup
+ */
+
+/** @type {KnowledgeFilters} */
+export const NO_KNOWLEDGE_FILTERS = { proyecto: '', modulo: '', autor: '', tipo: '', estado: '', espera: '' };
+
+/**
+ * The address of a page of the knowledge queue.
+ * @param {KnowledgeFilters} filters
+ * @param {number} offset
+ */
+export function knowledgeQueuePath(filters, offset) {
+  const query = new URLSearchParams({ clase: 'conocimiento', limit: String(QUEUE_PAGE_SIZE) });
+  if (offset) query.set('cursor', String(offset));
+  if (filters.proyecto) query.set('project', filters.proyecto);
+  if (filters.modulo) query.set('modulo', filters.modulo);
+  if (filters.autor) query.set('autor', filters.autor);
+  if (filters.tipo) query.set('tipo', filters.tipo);
+  if (filters.estado) query.set('estado', filters.estado);
+  if (filters.espera) query.set('espera_min', filters.espera);
+  return `/verification/queue?${query}`;
+}
+
+/** The groups of the catalog, of a project or of all. @param {string} project */
+export function groupsPath(project) {
+  return project ? `/verification/groups?${new URLSearchParams({ project })}` : '/verification/groups';
+}
+
+/** Whether every entry of the sample of a group was opened: only then the group can be accepted. @param {CatalogGroup} group @param {string[]} seen */
+export function sampleSeen(group, seen) {
+  return group.muestra.every((one) => seen.includes(one.id));
+}
+
+/**
+ * The body of `POST /verification/groups/accept`: the group as it was read, and the entries of its sample opened.
+ * @param {CatalogGroup} group
+ * @param {string[]} seen
+ */
+export function acceptBody(group, seen) {
+  return { grupo: group.grupo, vistas: group.muestra.map((one) => one.id).filter((id) => seen.includes(id)) };
+}
+
+/** «ERP / MOD-ERP-CXC», or the project alone, or «Sin proyecto». @param {CatalogGroup} group */
+export function groupPlace(group) {
+  return [group.proyecto, group.modulo].filter(Boolean).join(' / ') || 'Sin proyecto';
+}
+
+/**
+ * The body of `PATCH /entries/:id` that records a reviewer's verdict on an entry, at the version shown: if someone
+ * changed it since, the server refuses it.
+ * @param {{ version: string }} entry
+ * @param {'verificado' | 'no-verificable'} verdict
+ */
+export function verdictBody(entry, verdict) {
+  return { expected_version: entry.version, operaciones: [{ op: 'set_field', campo: 'verificacion', valor: verdict }] };
+}
+
+/**
+ * Whether the page of an entry offers the verdict: to a reviewer, on an entry of the queue that waits for one. The row
+ * of the queue no longer offers it: the entry is opened first.
+ * @param {Record<string, unknown>} frontmatter
+ * @param {string} role
+ */
+export function awaitsVerdict(frontmatter, role) {
+  return hasRole(role, 'revisor') && VERIFIABLE_TYPES.includes(String(frontmatter['tipo'])) && frontmatter['verificacion'] === 'pendiente';
+}

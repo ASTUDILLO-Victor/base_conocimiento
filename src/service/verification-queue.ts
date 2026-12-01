@@ -1,0 +1,289 @@
+import { createHash } from 'node:crypto';
+import type { Actor } from '../access/roles.ts';
+import { linkTarget, serializeNote, type ParsedNote } from '../knowledge/note.ts';
+import { typesOfClass, type Entry, type EntryType, type Frontmatter, type VerificationClass } from '../knowledge/types.ts';
+import { contentVersion } from '../vault/repository.ts';
+import {
+  assertNotSensitive,
+  assertValid,
+  now,
+  parseStoredNote,
+  projectOrThrow,
+  requirePerson,
+  requireRole,
+  today,
+  touch,
+  userLink,
+  writeAndCommit,
+  type ServiceContext,
+  type VaultWrite,
+} from './context.ts';
+import { KbError } from './errors.ts';
+import { paginate } from './summaries.ts';
+import { trackOperation } from './tracking.ts';
+
+/**
+ * The verification queue by class (SC-2026-018). **Knowledge** waits for a reviewer who opens each entry, the oldest
+ * first. The **catalog**, mostly loaded in batches, is accepted by group (project, module, author and day of creation)
+ * once the reviewer opened a sample the server chose: all of it in one commit. What is obsolete or archived is out.
+ */
+
+const DAY_MS = 86_400_000;
+/** The waits a reviewer filters by, in days: more than a week, two, a month. */
+export const WAIT_STEPS = [7, 14, 30] as const;
+
+export interface QueueInput {
+  clase: VerificationClass;
+  project?: string | undefined;
+  modulo?: string | undefined;
+  autor?: string | undefined;
+  tipo?: EntryType[] | undefined;
+  estado?: string[] | undefined;
+  espera_min?: number | undefined;
+  cursor?: string | undefined;
+  limit: number;
+}
+
+/** Who wrote an entry first: the user of its `creado_por`. */
+export function authorOf(entry: Entry): string {
+  const target = linkTarget(entry.frontmatter['creado_por']) ?? '';
+  return target.startsWith('USR-') ? target.slice(4) : target;
+}
+
+/** The day an entry entered the base; for one without `creado`, the day of its last update. */
+function createdDay(entry: Entry): string {
+  const created = entry.frontmatter['creado'];
+  return (typeof created === 'string' ? created : (entry.updated ?? '')).slice(0, 10);
+}
+
+/** Whole days since the entry entered the base. */
+export function waitingDays(entry: Entry, at: Date): number {
+  const start = Date.parse(`${createdDay(entry)}T00:00:00Z`);
+  return Number.isNaN(start) ? 0 : Math.max(0, Math.floor((at.getTime() - start) / DAY_MS));
+}
+
+function stateOf(entry: Entry): unknown {
+  return entry.frontmatter['estado_cambio'] ?? entry.frontmatter['estado_decision'] ?? entry.frontmatter['estado'];
+}
+
+function assertTypesOfClass(kind: VerificationClass, types: readonly EntryType[] | undefined): void {
+  const allowed = typesOfClass(kind);
+  const outside = (types ?? []).filter((type) => !allowed.includes(type));
+  if (outside.length) {
+    throw new KbError('INVALID_ARGUMENT', `${outside.join(', ')} no ${outside.length === 1 ? 'es' : 'son'} de la clase ${kind}: ${allowed.join(', ')}`);
+  }
+}
+
+/** What waits for a verdict in a class, current only, within what the actor may read. */
+function pendingOf(
+  ctx: ServiceContext,
+  actor: Actor,
+  kind: VerificationClass,
+  filter: { project?: string | undefined; modulo?: string | undefined; tipo?: readonly EntryType[] | undefined; estado?: string[] | undefined },
+): Entry[] {
+  return ctx.deps.index.list({
+    projects: actor.projects,
+    ...(filter.project ? { project: filter.project } : {}),
+    types: filter.tipo?.length ? [...filter.tipo] : [...typesOfClass(kind)],
+    ...(filter.modulo ? { moduleId: filter.modulo } : {}),
+    ...(filter.estado?.length ? { states: filter.estado } : {}),
+    verification: 'pendiente',
+    activeOnly: true,
+  });
+}
+
+/** How many pending entries of each class the actor sees: what Inicio and the menu count. */
+export function pendingCounts(ctx: ServiceContext, actor: Pick<Actor, 'projects'>): { conocimiento: number; catalogo: number } {
+  const count = (kind: VerificationClass) =>
+    ctx.deps.index.list({ projects: actor.projects, types: [...typesOfClass(kind)], verification: 'pendiente', activeOnly: true }).length;
+  return { conocimiento: count('conocimiento'), catalogo: count('catalogo') };
+}
+
+/** A row of the queue. */
+function queueRow(entry: Entry, at: Date) {
+  return {
+    id: entry.id,
+    titulo: entry.title,
+    tipo: entry.type,
+    proyecto: entry.projectCode,
+    ...(entry.moduleId ? { modulo: entry.moduleId } : {}),
+    autor: authorOf(entry),
+    estado: stateOf(entry),
+    creado: createdDay(entry),
+    dias_en_espera: waitingDays(entry, at),
+    version: entry.version,
+  };
+}
+
+/** The queue of a class: the oldest first, with who wrote each entry and how many days it has been waiting. */
+export function verificationQueue(ctx: ServiceContext, actor: Actor, input: QueueInput) {
+  return trackOperation(ctx, actor, 'cola_verificacion', 'read', async () => {
+    requireRole(actor, 'revisor');
+    assertTypesOfClass(input.clase, input.tipo);
+    const at = now(ctx);
+    const project = input.project ? projectOrThrow(ctx, actor, input.project).projectCode : undefined;
+    const entries = pendingOf(ctx, actor, input.clase, { project, modulo: input.modulo, tipo: input.tipo, estado: input.estado })
+      .filter((entry) => input.autor === undefined || authorOf(entry) === input.autor)
+      .filter((entry) => input.espera_min === undefined || waitingDays(entry, at) > input.espera_min)
+      .sort((a, b) => createdDay(a).localeCompare(createdDay(b)) || a.id.localeCompare(b.id));
+    const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
+    // How many wait in each class, for the tabs of the panel: what the reviewer sees, whatever the filters.
+    return { value: { total: entries.length, results: page.map((entry) => queueRow(entry, at)), next_cursor, por_clase: pendingCounts(ctx, actor) } };
+  });
+}
+
+/**
+ * How many entries of a group the reviewer opens before accepting it: 5 (all of a smaller group), or 5 % when the
+ * group passes 100, never more than 20.
+ */
+export function sampleSize(total: number): number {
+  return total <= 100 ? Math.min(5, total) : Math.min(20, Math.ceil(total * 0.05));
+}
+
+interface CatalogGroup {
+  /** The key and, after `#`, a print of its entries and their versions: a group read before a change no longer matches. */
+  grupo: string;
+  proyecto: string | undefined;
+  modulo?: string;
+  autor: string;
+  dia: string;
+  total: number;
+  muestra: Array<{ id: string; titulo: string }>;
+  members: Entry[];
+}
+
+/**
+ * The sample of a group: chosen by the server, the same while the group does not change (so asking again does not
+ * pick an easier one), and a new one when it does.
+ */
+function sampleOf(members: Entry[], print: string): Entry[] {
+  return members
+    .map((entry) => ({ entry, rank: createHash('sha256').update(`${print}:${entry.id}`).digest('hex') }))
+    .sort((a, b) => a.rank.localeCompare(b.rank))
+    .slice(0, sampleSize(members.length))
+    .map(({ entry }) => entry);
+}
+
+function catalogGroups(ctx: ServiceContext, actor: Actor, project: string | undefined): CatalogGroup[] {
+  const byKey = new Map<string, Entry[]>();
+  for (const entry of pendingOf(ctx, actor, 'catalogo', { project })) {
+    const key = [entry.projectCode ?? '', entry.moduleId ?? '', authorOf(entry), createdDay(entry)].join('|');
+    byKey.set(key, [...(byKey.get(key) ?? []), entry]);
+  }
+  return [...byKey.entries()]
+    .map(([key, entries]) => {
+      const members = entries.sort((a, b) => a.id.localeCompare(b.id));
+      const print = createHash('sha256')
+        .update(members.map((entry) => `${entry.id}@${entry.version}`).join('\n'))
+        .digest('hex')
+        .slice(0, 16);
+      const [proyecto, modulo, autor = '', dia = ''] = key.split('|');
+      return {
+        grupo: `${key}#${print}`,
+        proyecto: proyecto || undefined,
+        ...(modulo ? { modulo } : {}),
+        autor,
+        dia,
+        total: members.length,
+        muestra: sampleOf(members, print).map((entry) => ({ id: entry.id, titulo: entry.title })),
+        members,
+      };
+    })
+    .sort((a, b) => (a.proyecto ?? '').localeCompare(b.proyecto ?? '') || a.dia.localeCompare(b.dia) || a.grupo.localeCompare(b.grupo));
+}
+
+/** The groups of the catalog that wait, with their sample. */
+export function verificationGroups(ctx: ServiceContext, actor: Actor, input: { project?: string | undefined }) {
+  return trackOperation(ctx, actor, 'grupos_catalogo', 'read', async () => {
+    requireRole(actor, 'revisor');
+    const project = input.project ? projectOrThrow(ctx, actor, input.project).projectCode : undefined;
+    const grupos = catalogGroups(ctx, actor, project).map(({ members: _members, ...group }) => group);
+    return { value: { grupos, por_clase: pendingCounts(ctx, actor) } };
+  });
+}
+
+export interface AcceptGroupInput {
+  grupo: string;
+  /** The IDs of the sample the reviewer opened. */
+  vistas: string[];
+}
+
+/** The note of a catalog entry once its group is accepted: who and when, and that it was by group. */
+function acceptedNote(ctx: ServiceContext, actor: Actor, previous: ParsedNote): ParsedNote {
+  const frontmatter: Frontmatter = {
+    ...previous.frontmatter,
+    verificacion: 'verificado',
+    verificado_por: userLink(actor),
+    fecha_verificacion: today(ctx),
+    verificacion_grupo: true,
+  };
+  return { frontmatter: touch(ctx, actor, frontmatter), body: previous.body };
+}
+
+/**
+ * Accepts a group of the catalog: every entry of it in one commit, with `verificacion_grupo: true`, once the
+ * reviewer opened the whole sample. A group that changed since it was read answers 409; an entry with content
+ * that needs a proposal stays out, with its reason.
+ */
+export function acceptGroup(ctx: ServiceContext, actor: Actor, input: AcceptGroupInput) {
+  return trackOperation(ctx, actor, 'aceptar_grupo', 'write', async () => {
+    requireRole(actor, 'revisor');
+    requirePerson(actor);
+    const key = input.grupo.split('#')[0] ?? '';
+    const outcome = await ctx.mutex.run(async () => {
+      const groups = catalogGroups(ctx, actor, undefined);
+      const group = groups.find((one) => one.grupo === input.grupo);
+      if (!group) {
+        if (groups.some((one) => one.grupo.split('#')[0] === key)) {
+          throw new KbError('VERSION_CONFLICT', 'El grupo cambió desde que se leyó: vuelva a abrir el catálogo y revise la muestra nueva');
+        }
+        throw new KbError('NOT_FOUND', 'No hay un grupo del catálogo pendiente con esa clave');
+      }
+      const seen = new Set(input.vistas);
+      const missing = group.muestra.filter((one) => !seen.has(one.id)).map((one) => one.id);
+      if (missing.length) {
+        throw new KbError('INCOMPLETE_SAMPLE', `Falta abrir ${missing.length} de las ${group.muestra.length} entradas de la muestra`, { faltan: missing });
+      }
+      const files: VaultWrite[] = [];
+      const omitidas: Array<{ id: string; motivo: string }> = [];
+      for (const entry of group.members) {
+        const raw = await ctx.deps.repo.read(entry.path);
+        if (raw === undefined || contentVersion(raw) !== entry.version) {
+          throw new KbError('VERSION_CONFLICT', `${entry.id} cambió desde que se leyó el grupo: vuelva a abrir el catálogo`);
+        }
+        const previous = parseStoredNote(entry.id, raw);
+        const next = acceptedNote(ctx, actor, previous);
+        try {
+          assertNotSensitive(previous, next);
+        } catch (error) {
+          if (!(error instanceof KbError) || error.code !== 'SENSITIVE_CHANGE') throw error;
+          omitidas.push({ id: entry.id, motivo: 'tiene contenido sensible: se verifica en Obsidian' });
+          continue;
+        }
+        assertValid(ctx, entry.path, next);
+        files.push({ path: entry.path, raw: serializeNote(next.frontmatter, next.body), before: raw });
+      }
+      const where = [group.proyecto, group.modulo].filter(Boolean).join(' / ') || 'sin proyecto';
+      const commit = files.length
+        ? await writeAndCommit(
+            ctx,
+            actor,
+            files,
+            `kb(verificar): grupo del catálogo ${where}, ${group.autor} ${group.dia} (${files.length})`,
+            'aceptar_grupo',
+            {
+              'KB-Grupo': key,
+            },
+          )
+        : undefined;
+      return { group, verificadas: files.length, omitidas, commit };
+    });
+    const { group, ...result } = outcome;
+    return {
+      value: { verificadas: result.verificadas, omitidas: result.omitidas, ...(result.commit ? { commit: result.commit } : {}) },
+      ids: group.muestra.map((one) => one.id),
+      counts: { total: group.total, verificadas: result.verificadas, omitidas: result.omitidas.length },
+      ...(result.commit ? { commit: result.commit } : {}),
+    };
+  });
+}

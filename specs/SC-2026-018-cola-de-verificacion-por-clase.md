@@ -2,7 +2,7 @@
 id: SC-2026-018-cola-de-verificacion-por-clase
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -118,3 +118,37 @@ panel esté en la red (SC-2026-017): desde la 019 nadie verifica lo propio, y ho
 ## Trazas
 - Revisión crítica del 2026-11-27 (frente de curación: números del vault e historial de veredictos).
 - Pedido del usuario del 19/11 (`mejoras-pendientes.md` §7); ADR-018, ADR-020.
+- Implementación (2026-12-01, en `kb-mcp-e7`, rama `etapa-7`, sobre `b51a223`):
+  - `src/knowledge/types.ts`: `KNOWLEDGE_TYPES`, `CATALOG_TYPES`, `verificationClassOf` y `typesOfClass`, en un solo lugar;
+    `baseFrontmatter` hace nacer `no-verificable` lo que no es de ninguna de las dos clases.
+  - `src/service/verification-queue.ts` (nuevo): la cola por clase, los grupos con su muestra y `acceptGroup`
+    (un commit con `verificacion_grupo: true` y el trailer `KB-Grupo`); `INCOMPLETE_SAMPLE` (400).
+  - `src/service/sync.ts`: `settleUnverifiable` al arrancar el servidor.
+  - `/status` con `conocimiento_por_verificar` y `catalogo_por_aceptar`; las vistas de Obsidian, en dos.
+  - Panel: `VerificationPage` con las pestañas Conocimiento y Catálogo, los organismos
+    `VerificationQueueTable`, `CatalogGroups` y `VerdictBox`, `web/core/verification.js`, Inicio y el menú con los
+    dos números.
+  - Documentación: docs/04 (la página y la API) y `ciclo-del-conocimiento.md`.
+- Precisiones:
+  1. **El veredicto de hoy pasa a la página de la entrada**: «Verificada» y «No verificable», para un revisor, en una
+     entrada de la cola que espera uno. Sin eso, con 018 en `main` y 019 esperando a SC-2026-017, el conocimiento no
+     se podría verificar desde el panel. SC-2026-019 lo reemplaza por sus tres veredictos con nota.
+  2. Los días en espera se cuentan desde `creado`, que es también el orden de la cola (de la más antigua a la más
+     nueva).
+  3. La muestra se elige con un hash de las entradas del grupo y sus versiones: es la misma mientras el grupo no
+     cambia (pedirla de nuevo no da una más fácil) y otra cuando cambia. Esa huella va en `grupo`, después de `#`,
+     y por eso un grupo que cambió desde que se leyó responde 409.
+  4. Una entrada del grupo con contenido sensible (restringida o con bandera de cumplimiento) queda afuera de la
+     aceptación con su motivo, como hoy el veredicto individual; SC-2026-019 deja de tratar el veredicto como cambio
+     sensible.
+  5. La línea de auditoría de `aceptar_grupo` lleva la muestra en `ids` y el total, las verificadas y las omitidas en
+     `counts`; la clave del grupo va en el trailer del commit.
+  6. Lo que nadie verifica y estaba `pendiente` pasa a `no-verificable` una sola vez, al arrancar el servidor, en un
+     commit del autor de las ediciones manuales (`KB-Operation: migracion`). Si falla, la consola lo dice y el
+     servidor sirve igual; la CLI no lo hace.
+  7. `/status` conserva `pendientes_de_verificacion` (ahora solo lo vigente: conocimiento más catálogo) y suma los dos
+     números; los contadores por proyecto también cuentan solo lo vigente. La cola y los grupos traen `por_clase`
+     para las pestañas, porque un revisor no lee `/status`.
+  8. Las vistas de Obsidian se generan al crear el vault o un proyecto (`INDEX.md`, la nota IDX): las que ya existen
+     conservan su vista única. Usan solo `and`: pendiente, vigente y ningún tipo de la otra clase.
+  9. `verificacion_grupo` no se edita con `set_field`, y lo borran un veredicto individual o una reverificación.

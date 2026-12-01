@@ -38,6 +38,8 @@
  * }} VaultStatus What stops the server from working (git blocked, audit chain broken…) and what deserves a look, as texts.
  * @typedef {VaultStatus & {
  *   pendientes_de_verificacion: number,
+ *   conocimiento_por_verificar?: number,
+ *   catalogo_por_aceptar?: number,
  *   propuestas_pendientes: number,
  *   resueltos_sin_evidencia: number,
  *   resueltos_sin_verificar: number,

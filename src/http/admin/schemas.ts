@@ -4,7 +4,7 @@ import { MAX_TOKEN_DAYS } from '../../access/users.ts';
 import { REQUEST_MODES } from '../../graph/builder-state.ts';
 import { builderConfig, contractsConfig, PROFILES, projectGraphConfig, repoGraphConfig } from '../../graph/config.ts';
 import { WIZARD_STEPS } from '../../service/graph-wizard.ts';
-import { ENTRY_TYPES } from '../../knowledge/types.ts';
+import { ENTRY_TYPES, VERIFICATION_CLASSES } from '../../knowledge/types.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { MAX_REPOSITORIES } from '../../service/projects.ts';
 
@@ -131,6 +131,24 @@ export const entriesQuery = z.object({
   limit: limit(200, 50),
   cursor,
 });
+
+// ---------------------------------------------------------------- verification queue (SC-2026-018)
+
+export const verificationQueueQuery = z.object({
+  clase: z.enum(VERIFICATION_CLASSES).default('conocimiento'),
+  project: projectCode.optional(),
+  modulo: entryId.optional(),
+  autor: z.string().trim().min(1).max(100).optional(),
+  tipo: commaList(z.enum(ENTRY_TYPES), ENTRY_TYPES.length).optional(),
+  estado: commaList(z.string().max(40), 10).optional(),
+  espera_min: z.coerce.number().int().min(0).max(3650).optional(),
+  limit: limit(200, 50),
+  cursor,
+});
+
+export const verificationGroupsQuery = z.object({ project: projectCode.optional() });
+
+export const acceptGroupBody = z.strictObject({ grupo: z.string().min(3).max(400), vistas: z.array(entryId).max(50) });
 
 export const searchQuery = z.object({
   q: z.string().min(2).max(500),
