@@ -3176,6 +3176,7 @@ interface WizardModule {
   cannotLeaveBranches(rows: WizardRowLike[]): string | undefined;
   cannotLeaveIgnores(rows: WizardRowLike[]): string | undefined;
   hasContractsStep(rows: WizardRowLike[]): boolean;
+  defaultBuild(rows: WizardRowLike[]): string;
   previewWarnings(preview: unknown): string[];
   toWizardSave(rows: WizardRowLike[], revision: unknown, construir: string): Record<string, unknown> & { repos: Record<string, unknown>; nuevos?: string[] };
   manualProblems(values: unknown): Record<string, string>;
@@ -3201,6 +3202,7 @@ type WizardRowLike = {
   ramas?: { ramas: string[]; por_omision: string | null; sugerida: string | null };
   preview?: unknown;
   preview_de?: string;
+  grafo?: { rama: string; commit: string; nodos: number };
   pedido_de?: string;
 };
 
@@ -3225,7 +3227,7 @@ test('el asistente de grafos (SC-2026-014): no deja pasar del paso 1 sin un repo
 
   // Step 1.
   assert.equal(wizard.cannotLeaveRepos(rows.map((row) => ({ ...row, marcado: false }))), 'Marque al menos un repositorio.');
-  assert.equal(wizard.cannotLeaveRepos(rows), 'Pruebe GitLab con muranov2_erp.');
+  assert.equal(wizard.cannotLeaveRepos(rows), 'Toque «Probar GitLab» para comprobar que el servidor llega a muranov2_erp.');
   assert.equal(wizard.cannotLeaveRepos(rows.map((row) => ({ ...row, probe: { estado: 'sin_credencial' } }))), 'muranov2_erp: Sin credencial para su grupo.');
   assert.equal(wizard.cannotLeaveRepos(rows.map((row) => ({ ...row, probe: { estado: 'responde' } }))), undefined);
   assert.equal(
@@ -3294,6 +3296,13 @@ test('el asistente de grafos (SC-2026-014): no deja pasar del paso 1 sin un repo
     'Primera construcción, con 900 archivos de código: de unos minutos a casi una hora en un repositorio grande.',
   );
   assert.deepEqual([wizard.extraExclusions(1), wizard.extraExclusions(0)], ['1 exclusión extra', '0 exclusiones extra']);
+
+  // Tonight by default while a marked repository has no graph; now once they all have one.
+  assert.equal(wizard.defaultBuild(rows), 'esta_noche', 'sin grafo todavía: su primera construcción es de cero');
+  const graphed = rows.map((row) => ({ ...row, grafo: { rama: 'development', commit: 'abc1234', nodos: 120 } }));
+  assert.equal(wizard.defaultBuild(graphed), 'ahora', 'con grafo, una actualización sin novedades tarda segundos');
+  const unmarked = { ...rows[0]!, repositorio: 'https://gitlab.viamatica.com/murano1/otro.git', nombre: 'otro', marcado: false };
+  assert.equal(wizard.defaultBuild([...graphed, unmarked]), 'ahora', 'uno sin marcar no cuenta');
 
   // What it sends, the server takes; the new repositories go apart, for the card.
   const ready = rows.map((row) => ({ ...row, rama: 'development', perfil: 'php', excluir: 'tmp/' }));

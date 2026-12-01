@@ -128,7 +128,7 @@ export function cannotLeaveRepos(rows) {
   const marked = rows.filter((row) => row.marcado);
   if (!marked.length) return 'Marque al menos un repositorio.';
   const untested = marked.filter((row) => !row.probe);
-  if (untested.length) return `Pruebe GitLab con ${untested.map((row) => row.nombre).join(', ')}.`;
+  if (untested.length) return `Toque «Probar GitLab» para comprobar que el servidor llega a ${untested.map((row) => row.nombre).join(', ')}.`;
   const failing = marked.find((row) => !reached(row));
   return failing ? `${failing.nombre}: ${probeState(failing.probe?.estado ?? '').label}.` : undefined;
 }
@@ -238,6 +238,17 @@ export function buildEstimate(lastMs, files) {
   if (lastMs !== undefined) return `La última construcción tardó ${durationText(lastMs)}.`;
   const counted = files === undefined ? '' : `, con ${files} archivos de código`;
   return `Primera construcción${counted}: de unos minutos a casi una hora en un repositorio grande.`;
+}
+
+/**
+ * When the wizard builds unless the administrator chooses: tonight if a marked repository has no graph yet, since its
+ * first build is from scratch and may take almost an hour while the team works; now otherwise, since an update with
+ * nothing new takes seconds.
+ * @param {WizardRow[]} rows
+ * @returns {'ahora' | 'esta_noche'}
+ */
+export function defaultBuild(rows) {
+  return rows.some((row) => row.marcado && !row.grafo) ? 'esta_noche' : 'ahora';
 }
 
 /** Whether the contracts' step applies: two or more repositories marked. @param {WizardRow[]} rows */

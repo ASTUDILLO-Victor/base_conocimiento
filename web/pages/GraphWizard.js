@@ -27,6 +27,7 @@ import {
   cannotLeaveIgnores,
   cannotLeaveRepos,
   changesOf,
+  defaultBuild,
   extraExclusions,
   hasContractsStep,
   lines,
@@ -91,7 +92,9 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
   const [failure, setFailure] = useState(/** @type {Failure | null} */ (null));
   const [blocked, setBlocked] = useState(/** @type {string | undefined} */ (undefined));
   const [revision, setRevision] = useState(() => revisionValues(view.revision));
-  const [construir, setConstruir] = useState(/** @type {'ahora' | 'esta_noche'} */ ('ahora'));
+  // Until the administrator chooses, tonight when a marked repository has no graph yet, now otherwise.
+  const [chosen, setChosen] = useState(/** @type {'ahora' | 'esta_noche' | undefined} */ (undefined));
+  const construir = chosen ?? defaultBuild(rows);
   const [saved, setSaved] = useState(view.paso >= 4);
   const [manuales, setManuales] = useState(/** @type {ManualContract[]} */ (view.contratos?.manuales ?? []));
   const [contracts, setContracts] = useState(/** @type {ContractsPreview | undefined} */ (undefined));
@@ -331,7 +334,11 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
                     <//>`
                   : null
               }
-              <${Field} id="asistente-construir" label="Cuándo construir" hint="La primera construcción de un repositorio grande puede tardar casi una hora.">
+              <${Field}
+                id="asistente-construir"
+                label="Cuándo construir"
+                hint="Con un repositorio que todavía no tiene grafo, esta noche por omisión: la primera construcción de uno grande puede tardar casi una hora."
+              >
                 <${Select}
                   id="asistente-construir"
                   value=${construir}
@@ -339,7 +346,7 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
                     { value: 'ahora', label: 'Ahora' },
                     { value: 'esta_noche', label: `Esta noche (de ${view.ventana.desde} a ${view.ventana.hasta})` },
                   ]}
-                  onChange=${(/** @type {string} */ value) => setConstruir(value === 'esta_noche' ? 'esta_noche' : 'ahora')}
+                  onChange=${(/** @type {string} */ value) => setChosen(value === 'esta_noche' ? 'esta_noche' : 'ahora')}
                   describedBy="asistente-construir-hint"
                 />
               <//>

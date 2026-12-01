@@ -615,7 +615,8 @@ proyecto no tiene grafos) guía al administrador en seis pasos, sin escribir ram
    tamaño estimado, y se recalcula sola un momento después de cada cambio del perfil o de las exclusiones.
 4. **Revisar y construir**: el resumen dice qué cambia frente a lo guardado y cuánto puede tardar cada construcción (la
    última, o un rango la primera vez); se guarda de una vez (una sola escritura auditada) y se construye ahora o esta
-   noche, en la ventana del constructor, con el avance en vivo.
+   noche, en la ventana del constructor, con el avance en vivo; esta noche por omisión si algún repositorio marcado
+   todavía no tiene grafo, porque su primera construcción es de cero.
 5. **Contratos**, con dos o más repositorios: lo que hallan las reglas y los contratos a mano (una llamada HTTP, un
    evento, una cola o una tabla compartida), con sus extremos elegidos entre los nodos de los grafos.
 6. **Probar**: una consulta al grafo, un camino que cruza dos repositorios por los contratos y el comando para Claude
