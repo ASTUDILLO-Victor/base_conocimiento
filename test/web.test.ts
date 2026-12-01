@@ -2046,6 +2046,9 @@ test('la fila de conocimiento no ofrece veredicto, el veredicto está en la entr
   assert.equal(rendered(['OPC-ERP-CXC-UNA']).find(isButton('Aceptar el grupo'))?.props.disabled, true, 'falta abrir una de la muestra');
   assert.equal(rendered(['OPC-ERP-CXC-UNA', 'OPC-ERP-CXC-DOS']).find(isButton('Aceptar el grupo'))?.props.disabled, false);
   assert.equal(rendered([]).filter(isButton('Abrir')).length, 2);
+  const { sampleLine } = await webModule<{ sampleLine(group: Group, opened: number, ready: boolean): string }>('components/organisms/CatalogGroups.js');
+  assert.equal(sampleLine(group, 1, false), '120 entradas; muestra de 2, abiertas 1. Abra cada una antes de aceptar el grupo.', 'con su espacio');
+  assert.equal(sampleLine(group, 2, true), '120 entradas; muestra de 2, abiertas 2.');
   const shown = rendered(['OPC-ERP-CXC-UNA'], { id: 'OPC-ERP-CXC-UNA', titulo: 'Una', tipo: 'opcion', cuerpo: '# Una\n\nLa pantalla.' });
   assert.ok(
     shown.some((node) => node.type === 'pre' && node.props.children === '# Una\n\nLa pantalla.'),

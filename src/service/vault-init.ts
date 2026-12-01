@@ -1,6 +1,6 @@
 import { PLACEHOLDER } from '../knowledge/note.ts';
 import { SECTIONS } from '../knowledge/templates.ts';
-import { ENTRY_TYPES, ID_PREFIX, RECORD_TYPES, type EntryType } from '../knowledge/types.ts';
+import { ENTRY_TYPES, ID_PREFIX, RECORD_TYPES, type EntryType, VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import { rootIndexBody } from '../knowledge/views.ts';
 import type { GitAuthor } from '../vault/git.ts';
 import type { GitSetupPort, VaultSetupPort } from './ports.ts';
@@ -118,7 +118,8 @@ function template(type: EntryType): string {
     'proyecto: "[[PRY-COD]]"',
     'estado: vigente',
     'origen: humano',
-    'verificacion: pendiente',
+    // As the server writes it (SC-2026-018): what nobody verifies is born that way, in Obsidian too.
+    `verificacion: ${VERIFIABLE_TYPES.includes(type) ? 'pendiente' : 'no-verificable'}`,
     'confidencialidad: interna',
     'creado: {{date:YYYY-MM-DD}}',
     'actualizado: {{date:YYYY-MM-DD}}',

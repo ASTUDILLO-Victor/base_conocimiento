@@ -45,3 +45,17 @@ test('el vault no se crea sobre una carpeta que ya tiene archivos', async () => 
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });
+
+test('las plantillas de Obsidian hacen nacer cada nota como el servidor: lo que nadie verifica, no-verificable (SC-2026-018)', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-init-'));
+  try {
+    const vault = path.join(root, 'vault');
+    await initVault(deps(vault), AUTHOR);
+    const verdictOf = async (type: string) =>
+      /^verificacion: (.+)$/m.exec(await readFile(path.join(vault, '_Sistema', 'Plantillas', `${type}.md`), 'utf8'))?.[1];
+    for (const type of ['usuario', 'indice', 'propuesta', 'tabla']) assert.equal(await verdictOf(type), 'no-verificable', type);
+    for (const type of ['fix', 'conocimiento', 'opcion', 'proyecto']) assert.equal(await verdictOf(type), 'pendiente', type);
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});

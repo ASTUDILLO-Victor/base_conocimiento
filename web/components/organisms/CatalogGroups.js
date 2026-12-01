@@ -12,6 +12,18 @@ import { EmptyState } from '../molecules/EmptyState.js';
  */
 
 /**
+ * «42 entradas; muestra de 5, abiertas 2. Abra cada una antes de aceptar el grupo.», in one text: two pieces of a
+ * template lose the space between them.
+ * @param {CatalogGroup} group
+ * @param {number} opened
+ * @param {boolean} ready
+ */
+export function sampleLine(group, opened, ready) {
+  const counted = `${plural(group.total, 'entrada', 'entradas')}; muestra de ${group.muestra.length}, abiertas ${opened}.`;
+  return ready ? counted : `${counted} Abra cada una antes de aceptar el grupo.`;
+}
+
+/**
  * The catalog that waits (SC-2026-018), by group: project, module, author and day of creation. Each group shows how
  * many entries it has and a sample the server chose; «Abrir» shows an entry of the sample here, and «Aceptar el grupo»
  * is enabled once every one of them was opened. Accepting writes the whole group in one commit.
@@ -35,8 +47,7 @@ export function CatalogGroups({ groups, seen, opening, preview = null, accepting
       return html`<section class="kb-card kb-stack kb-stack--tight" key=${group.grupo} aria-labelledby=${heading}>
         <${Heading} level=${3} id=${heading}>${groupPlace(group)} · ${group.autor || 'sin autor'} · ${formatDay(group.dia)}<//>
         <p class="kb-muted">
-          ${plural(group.total, 'entrada', 'entradas')}; muestra de ${group.muestra.length}, abiertas ${opened}.
-          ${ready ? null : 'Abra cada una antes de aceptar el grupo.'}
+          ${sampleLine(group, opened, ready)}
         </p>
         <ul class="kb-ref-list">
           ${group.muestra.map(
