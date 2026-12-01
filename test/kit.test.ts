@@ -144,6 +144,19 @@ test('el kit 0.10.0 muestra primero lo devuelto: /kb:contexto, el recordatorio d
   assert.ok(orchestrator.includes('«Devuelto a usted»'), 'y el orquestador propone corregirlo primero');
 });
 
+test('el kit 0.10.0 separa lo verificado de la hipótesis: /kb:contexto no usa lo devuelto y el orquestador no toma lo sin verificar como restricción (SC-2026-021)', async () => {
+  const context = (await readFile(new URL('skills/contexto/SKILL.md', PLUGIN), 'utf8')).replace(/\s+/g, ' ');
+  assert.ok(context.includes('**[Verificado]**') && context.includes('**[Sin verificar (hipótesis)]**'), 'dos marcas para lo que dice la base');
+  assert.ok(!context.includes('[Declarado]'), 'la marca vieja no queda');
+  assert.ok(context.includes('`confianza`') && context.includes('Lo devuelto (`confianza` devuelta) no entra en el informe'));
+  assert.ok(context.includes('Solo lo [Verificado] es una restricción'));
+  const orchestrator = (await readFile(new URL('agents/orquestador.md', PLUGIN), 'utf8')).replace(/\s+/g, ' ');
+  assert.ok(orchestrator.includes('Tome como restricciones lo Verificado'));
+  assert.ok(orchestrator.includes('nunca es una restricción ni una causa confirmada'));
+  const { SKILLS } = (await import(new URL('hooks/recordatorio.mjs', PLUGIN).href)) as { SKILLS: string };
+  assert.match(SKILLS, /`confianza`: lo que no está verificado es una hipótesis/);
+});
+
 test('el hook de inicio corre el recordatorio del plugin: nombra todas las skills, avisa lo que falta y nunca falla', async () => {
   const hooks = JSON.parse(await readFile(new URL('hooks/hooks.json', PLUGIN), 'utf8')) as {
     hooks?: Record<string, Array<{ hooks: Array<{ command: string }> }>>;
@@ -288,7 +301,9 @@ test('/kb:lider resume el proyecto en cuatro partes y dice quién resuelve cada 
 test('/kb:contexto arma el Context Pack: sus diez secciones en orden (Grafo desde el kit 0.9.0) y cada ítem con su marca de procedencia', async () => {
   const text = await readFile(new URL('skills/contexto/SKILL.md', PLUGIN), 'utf8');
   assert.ok(text.includes('Objetivo · Negocio · Arquitectura · Grafo · Código · Contratos · Tests · Restricciones · Desconocidos · Referencias'));
-  for (const mark of ['[Declarado]', '[Observado]', '[Inferido]', '[Desconocido]']) assert.ok(text.includes(`**${mark}**`), mark);
+  // What the base says is verified or a hypothesis since the kit 0.10.0 (SC-2026-021).
+  for (const mark of ['[Verificado]', '[Sin verificar (hipótesis)]', '[Observado]', '[Inferido]', '[Desconocido]'])
+    assert.ok(text.includes(`**${mark}**`), mark);
   assert.ok(text.includes('`git remote get-url origin`') && text.includes('`get_project`'), 'el proyecto sale de la URL del repositorio');
   assert.ok(text.includes('`modulos_del_repositorio`'), 'en un proyecto de varios repositorios, el módulo sale del repositorio (ADR-022)');
 });

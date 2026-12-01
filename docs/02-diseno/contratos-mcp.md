@@ -162,11 +162,11 @@ Un error de la respuesta llega sin secretos; el servidor responde 503 `BUILDER_O
 
 | Herramienta | Entrada | Salida |
 |---|---|---|
-| `search_knowledge` | `query`, `project?` o `familia?`, `tipo?[]`, `modulo?`, `estado?[]`, `tags?[]`, `incluir_inactivas?`, `limit` = 10 (≤ 50), `cursor?` | `results[]`: `id, titulo, tipo, proyecto, modulo, fragmento, version, actualizado, score` (un `documento` trae además `archivo`, `formato`, `version_documento`, `tamano_bytes`, `fecha_documento` y `resumen`); `next_cursor`. Con `tipo: ["tabla"]` busca en el mapa de la base de datos (ADR-024): una tabla se encuentra por su nombre, sus columnas, su esquema o su prefijo |
-| `list_entries` | `project?` o `familia?`, `tipo?[]`, `modulo?`, `estado?[]`, `verificacion?` (`pendiente`, `verificado`, `devuelta` o `no-verificable`), `actualizado_desde?`, `incluir_inactivas?`, `limit` = 50 (≤ 200), `cursor?` | solo metadatos (un `documento` trae además el archivo, el formato, la versión, el tamaño, la fecha y el resumen) |
+| `search_knowledge` | `query`, `project?` o `familia?`, `tipo?[]`, `modulo?`, `estado?[]`, `tags?[]`, `incluir_inactivas?`, `solo_verificadas?`, `limit` = 10 (≤ 50), `cursor?` | `total`: las entradas que tienen todas las palabras de `query`, que van primero; si son menos que `limit`, la página se completa con las que tienen la mayoría (más de la mitad) y las demás no se devuelven. En cada grupo, el puntaje de texto por el factor de su confianza (`score`, SC-2026-021). `results[]`: `id, titulo, tipo, proyecto, modulo, verificacion, confianza, motivo_devolucion?, fragmento, version, actualizado, score` (un `documento` trae además `archivo`, `formato`, `version_documento`, `tamano_bytes`, `fecha_documento` y `resumen`); `next_cursor`; `aviso?`. Con `tipo: ["tabla"]` busca en el mapa de la base de datos (ADR-024): una tabla se encuentra por su nombre, sus columnas, su esquema o su prefijo |
+| `list_entries` | `project?` o `familia?`, `tipo?[]`, `modulo?`, `estado?[]`, `verificacion?` (`pendiente`, `verificado`, `devuelta` o `no-verificable`), `actualizado_desde?`, `incluir_inactivas?`, `solo_verificadas?`, `limit` = 50 (≤ 200), `cursor?` | solo metadatos, con `confianza` y `motivo_devolucion?` (un `documento` trae además el archivo, el formato, la versión, el tamaño, la fecha y el resumen); `aviso?` |
 | `get_entry` | `id`, `section?` | `id, ruta, version` (SHA-256), `frontmatter`, `body` o `section`, `sections[]`, `links: {out[], in[]}`, `truncated` |
 | `get_project` | `project` (código o URL de un repo de la ficha) | ficha, `otros_proyectos[]` (por URL: los códigos de otros proyectos visibles cuya ficha también lista ese repositorio; la ficha es la del primero), `modulos_del_repositorio[]` (por URL: los módulos del proyecto cuyo `repositorio` es ese; `[]` por código), `modulos[]` (con `codigo_modulo`, `repositorio` y `rama_principal`), `cambios_recientes[]` (10), `decisiones_vigentes[]` (10, solo `estado_decision: aceptada`), `documentos[]`, `pendientes_de_verificacion` (lo que un revisor verifica: sin usuarios, propuestas, índices ni tablas), `mapa_bd` (`{esquema, tablas, generado_en}`: el esquema de referencia, cuántas tablas vigentes tiene y la fecha de la última extracción que cambió alguna, para ver cuán viejo es; `null` si el proyecto no tiene mapa, ADR-024), `grafos` (cuántos grafos de código tiene el proyecto, contando la capa de contratos; se consultan en el MCP `kb-grafos`, §3.1, ADR-025). Las listas dejan fuera lo obsoleto o archivado; `devueltas[]` `{ id, titulo, motivo, devuelta_por, fecha }`: lo que un revisor le devolvió a quien llama (lo escribió o lo editó por última vez), SC-2026-019 |
-| `get_related` | `id`, `depth` = 1 (≤ 2) | `nodes[]`, `edges[]` de `{from, to}`: todo enlace del frontmatter (afecta, relacionados, reemplaza, tablas, modulo, claves_foraneas de una tabla…) o del cuerpo, en los dos sentidos (backlinks) |
+| `get_related` | `id`, `depth` = 1 (≤ 2), `solo_verificadas?` (deja la entrada pedida y, de las demás, lo verificado) | `nodes[]` (con `confianza` y `motivo_devolucion?`), `edges[]` de `{from, to}`: todo enlace del frontmatter (afecta, relacionados, reemplaza, tablas, modulo, claves_foraneas de una tabla…) o del cuerpo, en los dos sentidos (backlinks); `aviso?` |
 | `get_change_history` | `id` o `project`, `since?`, `autor?` (contribuciones de una persona), `limit` = 20, `diff?: {from, to}` | `ruta`, `commits[]`: `sha, date, author, email, subject, operation`; `diff: {diff, truncated}` acotado a `maxDiffBytes` (contenido no confiable, como toda lectura). Si el `id` fue eliminado, el historial es el de su archivo y trae `eliminada: true`, `eliminada_en` (commit del borrado) y `ultima_version` (commit anterior, el que `restore_version` usa por omisión) |
 | `validate_entry` | `{tipo, titulo?, frontmatter, body}` o `{id}` | `valid, errors[]` (`field`, `message`), `similar[]` — **sin efectos** |
 
@@ -180,6 +180,18 @@ familia que el usuario ve; `project` y `familia` juntos responden `INVALID_ARGUM
 sin proyectos visibles, `NOT_FOUND` (ADR-022). Sin `estado` ni `incluir_inactivas`,
 las dos lecturas dejan fuera las entradas `obsoleto` o `archivado` y las propuestas ya resueltas; el
 panel pide siempre todo.
+
+Confianza (SC-2026-021): cada entrada de una lista (`search_knowledge`, `list_entries`, `get_related` y
+las listas de `get_project`) trae `confianza`: `verificada` (el veredicto de una persona, SC-2026-019),
+`sin-verificar` (conocimiento que nadie comprobó todavía), `devuelta` (con `motivo_devolucion`, la nota del
+revisor), `catalogo` (proyectos, módulos y opciones aceptados con su grupo o sin veredicto, SC-2026-018) o
+`referencia` (documentos, tablas y lo que nadie verifica: usuarios, propuestas e índices). La búsqueda
+multiplica el puntaje de texto por el factor de `CONFIDENCE_FACTORS` en `src/vault/search-index.ts`:
+`verificada` 1,3; `sin-verificar` 1; `devuelta` 0,3; `catalogo` 0,6; `referencia` 0,4; una tabla cuya
+«Descripción» sigue en «_Pendiente._» no pasa de 0,2. Cambiar esa tabla no cambia el contrato. Cuando algún
+resultado de la página no está verificado, la respuesta trae `aviso` («3 de 5 resultados no están
+verificados: trátelos como hipótesis y compruébelos en el código»). `solo_verificadas` deja solo lo
+`verificada`.
 
 ### 3.1 MCP de grafos (`kb-grafos`, en `/grafos/mcp`)
 

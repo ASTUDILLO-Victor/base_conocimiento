@@ -104,12 +104,14 @@
  *   modulo?: string,
  *   estado?: string,
  *   verificacion?: string,
+ *   confianza?: string,
+ *   motivo_devolucion?: string,
  *   actualizado?: string,
  *   version: string,
- * }} EntrySummary An entry in a list; `version` is the one an update states.
+ * }} EntrySummary An entry in a list; `version` is the one an update states; `confianza`, how far to lean on it (SC-2026-021).
  * @typedef {EntrySummary & { score: number, fragmento: string }} SearchHit
- * @typedef {{ total: number, entries: EntrySummary[], next_cursor?: string }} EntryList
- * @typedef {{ total: number, results: SearchHit[], next_cursor?: string }} SearchResults
+ * @typedef {{ total: number, entries: EntrySummary[], next_cursor?: string, aviso?: string }} EntryList
+ * @typedef {{ total: number, results: SearchHit[], next_cursor?: string, aviso?: string }} SearchResults A search: `total` counts the results with every word; the page can end with some that have most of them.
  * @typedef {{
  *   id: string,
  *   ruta: string,

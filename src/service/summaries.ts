@@ -1,5 +1,6 @@
 import { getSection } from '../knowledge/note.ts';
 import type { Entry } from '../knowledge/types.ts';
+import { confidenceOf } from '../knowledge/verification.ts';
 
 /** How much of a document's summary a listing shows. */
 const SUMMARY_CHARS = 300;
@@ -11,8 +12,12 @@ export function repositoriesOf(project: Entry): string[] {
   return typeof value === 'string' ? [value] : [];
 }
 
-/** The fields every listing shows for an entry. */
+/**
+ * The fields every listing shows for an entry. `confianza` says how far to lean on it (SC-2026-021); one sent back to
+ * its author says why, in the reviewer's words.
+ */
 export function summary(entry: Entry) {
+  const confianza = confidenceOf(entry);
   return {
     id: entry.id,
     titulo: entry.title,
@@ -21,6 +26,8 @@ export function summary(entry: Entry) {
     modulo: entry.moduleId,
     estado: entry.frontmatter['estado_cambio'] ?? entry.frontmatter['estado_decision'] ?? entry.frontmatter['estado'],
     verificacion: entry.frontmatter['verificacion'],
+    confianza,
+    ...(confianza === 'devuelta' ? { motivo_devolucion: entry.frontmatter['nota_verificacion'] } : {}),
     actualizado: entry.updated,
     version: entry.version,
   };

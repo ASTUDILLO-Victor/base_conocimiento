@@ -1,6 +1,27 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { ParsedNote } from './note.ts';
-import { VERIFIABLE_TYPES, type EntryType, type Frontmatter } from './types.ts';
+import { VERIFIABLE_TYPES, verificationClassOf, type Entry, type EntryType, type Frontmatter } from './types.ts';
+
+/**
+ * How far a reader can lean on an entry (SC-2026-021), from a person's verdict down to what nobody checks.
+ * **verificada**: a reviewer checked it and said what (SC-2026-019). **sin-verificar**: knowledge nobody checked yet, a
+ * hypothesis. **devuelta**: a reviewer sent it back to its author. **catalogo**: what exists (projects, modules,
+ * options), accepted with its group or still without a verdict (SC-2026-018). **referencia**: documents, the map of the
+ * database and what nobody verifies (users, proposals, the generated indexes).
+ */
+export const CONFIDENCES = ['verificada', 'sin-verificar', 'devuelta', 'catalogo', 'referencia'] as const;
+export type Confidence = (typeof CONFIDENCES)[number];
+
+/** The confidence of an entry, from its verdict and its type. */
+export function confidenceOf(entry: Pick<Entry, 'type' | 'frontmatter'>): Confidence {
+  const verdict = entry.frontmatter['verificacion'];
+  if (verdict === 'devuelta') return 'devuelta';
+  // Accepted with its group, an entry was seen in a sample, not on its own.
+  if (verdict === 'verificado' && entry.frontmatter['verificacion_grupo'] === undefined) return 'verificada';
+  const kind = verificationClassOf(entry.type);
+  if (kind === 'conocimiento') return 'sin-verificar';
+  return kind === 'catalogo' && entry.type !== 'documento' ? 'catalogo' : 'referencia';
+}
 
 /**
  * The fields that say what an entry claims: the title, how far a change or a decision got, the

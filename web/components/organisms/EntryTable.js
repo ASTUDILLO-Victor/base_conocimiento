@@ -2,6 +2,7 @@
 import { typeLabel } from '../../core/entries.js';
 import { formatDay } from '../../core/format.js';
 import { html } from '../../core/html.js';
+import { ConfidenceBadge } from '../molecules/ConfidenceBadge.js';
 import { RowTitle } from '../molecules/RowTitle.js';
 import { VerificationBadge } from '../molecules/VerificationBadge.js';
 import { DataTable } from './DataTable.js';
@@ -25,21 +26,28 @@ const COLUMNS = [
   { key: 'actualizado', label: 'Actualizada', nowrap: true, render: (row) => formatDay(row.actualizado) },
 ];
 
+/** @type {EntryColumn} */
+const CONFIDENCE = { key: 'confianza', label: 'Confianza', nowrap: true, render: (row) => html`<${ConfidenceBadge} value=${row.confianza} />` };
+
 /**
  * Entries in a table, each with a link to its page. `action` adds a last column with what can be done
  * with each one (mark it verified); `verification={false}` leaves out the column of the verification,
- * where every row has the same.
+ * where every row has the same. `confidence` shows, in its place, how far to lean on each one: what a
+ * search orders by (SC-2026-021).
  * @param {{
  *   entries: EntryRow[],
  *   caption?: string,
  *   empty?: string,
  *   verification?: boolean,
+ *   confidence?: boolean,
  *   action?: { label: string, render: (row: EntryRow) => import('preact').ComponentChildren },
  * }} props
  */
-export function EntryTable({ entries, caption = 'Entradas', empty = 'No hay entradas con esos filtros.', verification = true, action }) {
+export function EntryTable({ entries, caption = 'Entradas', empty = 'No hay entradas con esos filtros.', verification = true, confidence = false, action }) {
   /** @type {EntryColumn[]} */
-  const columns = COLUMNS.filter((column) => verification || column.key !== 'verificacion');
+  const columns = COLUMNS.filter((column) => verification || column.key !== 'verificacion').map((column) =>
+    confidence && column.key === 'verificacion' ? CONFIDENCE : column,
+  );
   if (action) columns.push({ key: 'accion', label: action.label, nowrap: true, render: action.render });
   return html`<${DataTable} caption=${caption} columns=${columns} rows=${entries} rowKey=${(/** @type {EntryRow} */ row) => row.id} empty=${empty} />`;
 }

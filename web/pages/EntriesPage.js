@@ -173,7 +173,7 @@ export function EntriesPage({ params = {} }) {
       </div>
     </form>
     <p id="entradas-nota" class="kb-muted kb-note">
-      Con texto, la búsqueda ordena por relevancia y no filtra por verificación. Sin texto, primero van las actualizadas más recientemente.
+      Con texto, primero van las entradas que tienen todas las palabras, por relevancia y confianza: lo verificado sube; lo devuelto, el catálogo y las tablas sin descripción bajan. La búsqueda no filtra por verificación. Sin texto, primero van las actualizadas más recientemente.
     </p>
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     ${config.error ? html`<${ErrorBanner} ...${config.error} onRetry=${config.reload} />` : null}

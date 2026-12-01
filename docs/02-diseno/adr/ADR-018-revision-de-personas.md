@@ -72,3 +72,9 @@ descarga y restaurar → 403), `test/users.test.ts` (el propio registro, sí; el
 > —verificada, devuelta al autor o no verificable— y una nota obligatoria de lo que se comprobó. Quien escribió la
 > entrada o la editó por última vez no la marca verificada (`OWN_ENTRY`), tampoco al aceptar un grupo del catálogo:
 > la persona que revisa es otra. El veredicto no es un cambio sensible.
+
+> Anotada el 2026-12-01 (SC-2026-021): el veredicto de una persona cuenta para quien consume la base. Cada entrada
+> de una lista trae su `confianza` (verificada, sin verificar, devuelta, catálogo o referencia); la búsqueda pone
+> primero las entradas con todas las palabras y, en cada grupo, multiplica el puntaje de texto por un factor de la
+> confianza, y avisa cuántos resultados no están verificados. Lo aceptado con su grupo del catálogo cuenta como
+> catálogo, no como verificado: nadie lo abrió de a uno. El kit 0.10.0 toma lo sin verificar como hipótesis.

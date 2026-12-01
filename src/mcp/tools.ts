@@ -29,6 +29,9 @@ const SECTION_GUIDE = AGENT_CREATABLE_TYPES.map((type) => `${type}: ${SECTIONS[t
 const ADDITIVE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
 
+/** Only what a person verified (SC-2026-021). */
+const verifiedOnly = z.boolean().optional().describe('Solo lo que comprobó una persona (confianza verificada)');
+
 /**
  * One server instance per request or connection, exposing only the tools the caller's role allows. The code
  * graphs answer on a server of their own, `kb-grafos` (`graph-tools.ts`).
@@ -40,7 +43,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'search_knowledge',
     {
       title: 'Buscar conocimiento',
-      description: `Busca en la base de conocimiento por texto (título, ID, descripción, metadatos y cuerpo) y filtros (proyecto o familia de proyectos, tipo, módulo, estado, tags). Por módulo encuentra también los cambios que lo afectan. Úsela antes de investigar un problema. Las entradas de tipo documento son fichas de archivos adjuntos (PDF, Word, Excel…) con su archivo, formato y resumen; el archivo no se descarga por MCP.${UNTRUSTED}`,
+      description: `Busca en la base de conocimiento por texto (título, ID, descripción, metadatos y cuerpo) y filtros (proyecto o familia de proyectos, tipo, módulo, estado, tags). Por módulo encuentra también los cambios que lo afectan. Úsela antes de investigar un problema. Primero van las entradas que tienen todas las palabras (las cuenta "total"); si son menos que limit, siguen las que tienen la mayoría. Cada resultado trae su "confianza": verificada (la comprobó una persona), sin-verificar (una hipótesis), devuelta (con su motivo_devolucion), catalogo o referencia; lo verificado sube y lo demás baja. Las entradas de tipo documento son fichas de archivos adjuntos (PDF, Word, Excel…) con su archivo, formato y resumen; el archivo no se descarga por MCP.${UNTRUSTED}`,
       inputSchema: z.object({
         query: z.string().min(2).max(500),
         project: projectCode.optional(),
@@ -50,6 +53,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         estado: z.array(z.string().max(40)).max(10).optional(),
         tags: z.array(z.string().max(60)).max(10).optional(),
         incluir_inactivas: z.boolean().optional().describe('Incluye también las entradas obsoletas o archivadas y las propuestas ya resueltas'),
+        solo_verificadas: verifiedOnly,
         limit: z.number().int().min(1).max(50).default(10),
         cursor: z.string().max(10).optional(),
       }),
@@ -72,6 +76,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         verificacion: z.enum(['pendiente', 'verificado', 'devuelta', 'no-verificable']).optional(),
         actualizado_desde: isoDay.optional(),
         incluir_inactivas: z.boolean().optional().describe('Incluye también las entradas obsoletas o archivadas y las propuestas ya resueltas'),
+        solo_verificadas: verifiedOnly,
         limit: z.number().int().min(1).max(200).default(50),
         cursor: z.string().max(10).optional(),
       }),
@@ -107,7 +112,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     {
       title: 'Entradas relacionadas',
       description: `Entradas vinculadas por enlaces, backlinks y relaciones (afecta, relacionados, reemplaza, tablas), hasta 2 niveles.${UNTRUSTED}`,
-      inputSchema: z.object({ id: entryId, depth: z.number().int().min(1).max(2).default(1) }),
+      inputSchema: z.object({ id: entryId, depth: z.number().int().min(1).max(2).default(1), solo_verificadas: verifiedOnly }),
       annotations: READ,
     },
     async (input) => execute(service, actor, () => service.related(actor, input)),

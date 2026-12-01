@@ -42,7 +42,10 @@ ADR-007, ADR-017, ADR-018, ADR-019 y ADR-020.
 7. El panel avisa de «resueltos sin evidencia», «resueltos sin verificar hace más de 14 días» y
    «cambios estancados» (reportados o en análisis sin actualizar en más de 90 días; ADR-020). Nada
    se archiva solo: una persona decide.
-8. Lo no verificado no desaparece, pero cada respuesta al agente lo marca como pendiente: el
+8. Lo no verificado no desaparece, pero cada respuesta al agente lo marca: cada entrada trae su
+   confianza (verificada, sin verificar, devuelta, catálogo o referencia), la búsqueda sube lo
+   verificado y baja lo demás, y avisa cuántos resultados no están verificados. El kit toma lo sin
+   verificar como hipótesis que se comprueba en el código, nunca como restricción (SC-2026-021): el
    desarrollador sabe cuánto confiar.
 9. Un fix sin commit no puede figurar como resuelto: el servidor lo rechaza y pide «en análisis»
    (ADR-020).

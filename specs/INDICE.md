@@ -69,7 +69,7 @@ figuran las firmadas; las demás siguen en `borrador`, con su índice y el orden
 | [SC-2026-017](SC-2026-017-panel-en-la-red.md) | E3 | en-implementacion (criterios 1, 2 y 5 cumplidos: mutaciones 28/28 y batería 608/608; faltan el 3 y el 4, manuales, con el puerto y el DNS de TI) | 8 | 015, 016 | El panel se abre desde la red interna, por HTTPS, desde las redes permitidas (en el servidor real, recién con 015 y 016 verificadas) |
 | [SC-2026-018](SC-2026-018-cola-de-verificacion-por-clase.md) | E4 | verificada | 14 | — | La cola separa conocimiento de catálogo; el catálogo se acepta por grupo, con muestra |
 | [SC-2026-019](SC-2026-019-veredicto-con-contenido-y-devolucion.md) | E5 | en-implementacion (criterios mecánicos en curso; el 5 es manual, con el kit 0.10.0; a `main` con SC-2026-017 en la red) | 16 | 018 | El veredicto se da desde la entrada, dice qué se comprobó, no lo da el autor y puede devolverla (a `main` con SC-2026-017 en la red) |
-| [SC-2026-021](SC-2026-021-la-verificacion-cuenta-en-la-busqueda.md) | E7 | lista | 12 | 018, 019 | La búsqueda ordena y avisa por confianza; el kit trata lo no verificado como hipótesis (a `main` con SC-2026-017 en la red) |
+| [SC-2026-021](SC-2026-021-la-verificacion-cuenta-en-la-busqueda.md) | E7 | en-implementacion (criterios mecánicos en curso; el 5 es manual, en el servidor real, y contra el vault real en solo lectura ya se cumple) | 12 | 018, 019 | La búsqueda ordena y avisa por confianza; el kit trata lo no verificado como hipótesis (a `main` con SC-2026-017 en la red) |
 
 ## Formato (adaptado de la plantilla `spec-cambio.md`)
 

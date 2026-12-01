@@ -32,7 +32,12 @@ consultas al grafo; el informe no pasa de unas 60 líneas.
 3. **Antecedentes en la base.**
    - Busque con `search_knowledge` (el código del proyecto en `project`, y en `query` de 2 a 6
      palabras clave de la tarea: síntoma, mensaje de error, nombre de la opción o de la tabla). Haga
-     hasta tres búsquedas con palabras distintas antes de concluir que no hay nada.
+     hasta tres búsquedas con palabras distintas antes de concluir que no hay nada. Primero vienen las
+     entradas con todas las palabras (las cuenta `total`); si son pocas, siguen las que tienen la mayoría.
+   - Cada entrada trae su `confianza`: `verificada` (la comprobó una persona), `sin-verificar` (nadie la
+     comprobó todavía: es una hipótesis), `devuelta` (un revisor la devolvió, con su `motivo_devolucion`),
+     `catalogo` (módulos, opciones) o `referencia` (documentos, tablas del mapa). Lo devuelto no es un
+     antecedente: no lo use.
    - Con `list_entries` y el módulo: fixes y funcionalidades abiertos (`tipo` fix y funcionalidad,
      `estado` reportado y en-analisis), lo resuelto del módulo en los últimos 90 días (`estado`
      resuelto, `actualizado_desde`) y sus documentos (`tipo` documento).
@@ -69,7 +74,7 @@ consultas al grafo; el informe no pasa de unas 60 líneas.
    archivos que la búsqueda o el grafo señalaron.
 6. **Pruebas.** Busque los tests que cubren esos archivos (carpetas `test`, `tests`, `__tests__` o
    `spec`, y archivos `*.test.ts`, `*.spec.ts` o `*Test.php`).
-7. **Inconsistencias.** Compare lo declarado con lo observado y anótelo, sin corregirlo aquí:
+7. **Inconsistencias.** Compare lo que dice la base con lo observado y anótelo, sin corregirlo aquí:
    - un fix resuelto cuyos commits (campo `commits`) no aparecen en `git log --all` de este
      repositorio, o un resuelto sin `commits`;
    - una decisión aceptada que el código contradice;
@@ -83,11 +88,18 @@ consultas al grafo; el informe no pasa de unas 60 líneas.
 
    Objetivo · Negocio · Arquitectura · Grafo · Código · Contratos · Tests · Restricciones · Desconocidos · Referencias
 
-   Cada ítem lleva una de cuatro marcas:
-   - **[Declarado]**: lo dice una entrada de la base; cite su ID.
+   Cada ítem lleva una de cinco marcas:
+   - **[Verificado]**: lo dice una entrada de la base que comprobó una persona (`confianza` verificada);
+     cite su ID.
+   - **[Sin verificar (hipótesis)]**: lo dice una entrada que nadie comprobó (cualquier otra `confianza`,
+     salvo devuelta); cite su ID. Sirve para orientar la búsqueda en el código, nunca como causa
+     confirmada: compruébelo antes de apoyarse en ello.
    - **[Observado]**: lo vio en el código o en git; cite el archivo y la línea, o el commit.
    - **[Inferido]**: lo deduce usted; diga de qué.
    - **[Desconocido]**: nadie lo dice y no se pudo ver.
+
+   Lo devuelto (`confianza` devuelta) no entra en el informe: un revisor encontró que está mal o que le
+   falta algo. Si es suyo, ya va en Devuelto a usted.
 
    Qué va en cada sección:
    - Objetivo: la tarea en una o dos líneas y cuándo se da por terminada.
@@ -101,7 +113,8 @@ consultas al grafo; el informe no pasa de unas 60 líneas.
      cruzan módulos o servicios; en un proyecto de varios repositorios, las llamadas entre servicios
      que muestran los contratos del grafo.
    - Tests: los que existen y los que faltan.
-   - Restricciones: decisiones aceptadas, fixes previos que no hay que romper, datos sensibles.
+   - Restricciones: decisiones aceptadas, fixes previos que no hay que romper, datos sensibles. Solo lo
+     [Verificado] es una restricción; lo [Sin verificar (hipótesis)] va aquí con su marca, para comprobarlo.
    - Desconocidos: lo que hay que preguntar o averiguar antes de cambiar código.
    - Referencias: IDs de la base, con su título, y archivos.
 

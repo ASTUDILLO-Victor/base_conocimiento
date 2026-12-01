@@ -14,8 +14,10 @@ escribe en la base en esta sesión: registra una vez, al final.
    usted», dígaselo al usuario y proponga corregir eso primero.
 2. Si el informe trae Desconocidos que impiden avanzar, pregúntelos al usuario antes de tocar código,
    uno por vez.
-3. Tome como restricciones lo Declarado: las decisiones aceptadas y los fixes previos que no hay que
-   romper. Si el cambio contradice una decisión vigente, dígalo y espere la respuesta del usuario.
+3. Tome como restricciones lo Verificado: las decisiones aceptadas y los fixes previos que no hay que
+   romper. Lo Sin verificar (hipótesis) orienta dónde buscar en el código, nunca es una restricción ni
+   una causa confirmada: compruébelo en el código antes de apoyarse en ello. Si el cambio contradice una
+   decisión vigente, dígalo y espere la respuesta del usuario.
 
 ## Durante la tarea
 

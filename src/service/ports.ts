@@ -45,6 +45,7 @@ export type IndexPort = Pick<
   | 'projectEntry'
   | 'list'
   | 'query'
+  | 'search'
 >;
 
 /** Append-only audit trail: the service appends to it and lets the administrator read and verify it. */

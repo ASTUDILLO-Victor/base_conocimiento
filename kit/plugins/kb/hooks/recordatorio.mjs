@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const SKILLS =
-  'Base de conocimiento del equipo (MCP kb): antes de investigar o cambiar código, use /kb:contexto con la tarea; al terminar, /kb:cerrar registra lo resuelto con su estado real. Documentos: /kb:doc. QA: /kb:qa. Líder: /kb:lider. Lo que un revisor le devolvió aparece en `devueltas` de get_project, y /kb:contexto lo muestra primero: se corrige antes que lo nuevo.';
+  'Base de conocimiento del equipo (MCP kb): antes de investigar o cambiar código, use /kb:contexto con la tarea; al terminar, /kb:cerrar registra lo resuelto con su estado real. Documentos: /kb:doc. QA: /kb:qa. Líder: /kb:lider. Lo que un revisor le devolvió aparece en `devueltas` de get_project, y /kb:contexto lo muestra primero: se corrige antes que lo nuevo. Cada entrada trae su `confianza`: lo que no está verificado es una hipótesis que se comprueba en el código.';
 
 /**
  * The lines to show for these environment variables: the skills, and what is missing to use them. With

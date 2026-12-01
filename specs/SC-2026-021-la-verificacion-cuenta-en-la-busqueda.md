@@ -2,7 +2,7 @@
 id: SC-2026-021-la-verificacion-cuenta-en-la-busqueda
 tipo: cambio
 clase: contrato
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -110,3 +110,48 @@ panel esté en la red (SC-2026-017): desde la 019 nadie verifica lo propio, y ho
 ## Trazas
 - Revisión crítica del 2026-11-27 (frente de curación, hallazgo 3; consulta en vivo por MCP).
 - ADR-012 (modelo de confianza), ADR-017, `ciclo-del-conocimiento.md`; SC-2026-008 (kit 0.9.0).
+- Implementación (2026-12-01, en `kb-mcp-e7`, rama `etapa-7`, sobre 019 `c6603ea`; no pasa a `main` hasta que el panel
+  esté en la red, SC-2026-017):
+  - `src/knowledge/verification.ts`: `CONFIDENCES` y `confidenceOf`, de dónde sale la confianza de una entrada.
+  - `src/vault/search-index.ts`: la tabla `CONFIDENCE_FACTORS`, `UNDESCRIBED_TABLE_FACTOR` y `searchFactor`; el filtro
+    `verifiedOnly`; `search()`, con todas las palabras primero, la página completada con la mayoría y `total`.
+  - `src/service/summaries.ts`: `confianza` y `motivo_devolucion` en cada resumen. `src/service/entries.ts`:
+    `search_knowledge` con `search()`, y `aviso` y `solo_verificadas` en las tres lecturas.
+  - MCP (`src/mcp/tools.ts`) y API del panel (`src/http/admin/schemas.ts`, con `z.stringbool`): `solo_verificadas`.
+  - Panel: `ConfidenceBadge`; en Entradas, con texto, la columna Confianza en lugar de Verificación y el conteo de las
+    que tienen todas las palabras y las que tienen la mayoría.
+  - Kit 0.10.0, el mismo de 019: `/kb:contexto` con [Verificado] y [Sin verificar (hipótesis)] y sin lo devuelto; el
+    orquestador y el recordatorio de inicio.
+  - Documentación: `contratos-mcp.md`, `ciclo-del-conocimiento.md` (la línea 8 ya es cierta), docs/04, ADR-018 anotado,
+    README y la guía 2 con su PDF.
+  - Pruebas: `test/search-index.test.ts` (criterios 1 y 2), `test/mcp-tools.test.ts` (criterio 3, por MCP y por la API
+    del panel), `test/kit.test.ts` y `test/web.test.ts`.
+- Precisiones:
+  1. El factor de 0,5 por evidencia «no encontrada» depende de SC-2026-020, que sigue en borrador: el código no tiene un
+     estado de evidencia que mirar. Se suma a `searchFactor` cuando 020 se implemente.
+  2. «La mayoría» es más de la mitad de las palabras distintas de la consulta: con dos palabras son las dos, y lo que
+     tiene menos no se devuelve. En el vault real, «cobro duplicado», «anticipo proveedor», «nota de credito», «cierre de
+     caja» y «retencion iva compras» traen entre 10 y 161 entradas con todas las palabras.
+  3. Lo aceptado con su grupo del catálogo cuenta como `catalogo`, no como `verificada`: el veredicto de una persona es
+     por entrada (SC-2026-019). Un documento es `referencia` aunque en la cola sea catálogo; usuarios, propuestas e
+     índices también. El conocimiento con veredicto «no verificable» es `sin-verificar`.
+  4. `confianza` va en todo resumen, también en las listas de `get_project`, no solo en las tres herramientas del
+     contrato: el kit separa lo verificado en todo el informe.
+  5. El aviso cuenta, de los resultados de la página, los que no son `verificada`, catálogo y referencias incluidos, como
+     dice «Comportamiento esperado».
+  6. `query()`, la comparación de un título nuevo con los existentes para avisar duplicados, sigue por texto solo: un
+     duplicado devuelto o de catálogo se tiene que encontrar igual.
+  7. En el panel, con texto, la columna Confianza reemplaza a Verificación: la confianza ya dice si una persona la
+     verificó, y la verificación sigue en la página de cada entrada. Como `total` cuenta solo las que tienen todas las
+     palabras, el conteo dice aparte cuántas completan la página.
+  8. La prueba del criterio 1 suma 100 notas que no dicen nada de la consulta, como un vault real: con solo las 43 notas
+     que tienen todas las palabras, BM25 pierde los pesos y las opciones quedan con puntajes ínfimos. La prueba comprueba
+     antes que, por texto solo, una tabla entra entre las 5 primeras: lo que la saca son los factores. Sus tablas
+     comparten las palabras como las reales, dos en el nombre y el resto en las columnas; una tabla con todas las palabras
+     en el nombre es la que se busca, y puede subir («Para revisar» 2).
+  9. Hallazgo fuera de alcance: el marcador «_Pendiente._» de las secciones vacías se indexa como texto, así que la
+     palabra «pendiente» de una consulta la tienen casi todas las notas. Ya pasaba antes; queda para una spec aparte.
+  10. El criterio 5 se midió contra el vault real, en solo lectura (2043 notas, el 2026-12-01): «factura descuento SRI
+      rechaza» trae primero los dos fixes, que ya están verificados (FIX-ASM-20261127-WDDL y FIX-ASM-20261117-HUSE), y
+      ninguna tabla entre los 5 primeros (la primera queda en el puesto 7; antes estaba en el 2). Tres entradas tienen
+      las cuatro palabras. Falta repetirlo en el servidor real, con este código en marcha.

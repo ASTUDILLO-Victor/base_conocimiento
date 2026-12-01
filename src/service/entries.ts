@@ -7,7 +7,7 @@ import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { TABLE_GENERATED_FIELDS, TABLE_GENERATED_SECTIONS } from '../knowledge/tables.ts';
 import { stripAccents } from '../knowledge/text.ts';
 import { buildBody } from '../knowledge/templates.ts';
-import { needsReverification, resetVerification } from '../knowledge/verification.ts';
+import { confidenceOf, needsReverification, resetVerification } from '../knowledge/verification.ts';
 import {
   CHANGE_STATES,
   CHANGE_TYPES,
@@ -150,6 +150,8 @@ export interface SearchInput {
   tags?: string[];
   /** Also the obsolete or archived entries and the resolved proposals; a filter by `estado` includes them anyway. */
   incluir_inactivas?: boolean;
+  /** Only what a person verified (SC-2026-021). */
+  solo_verificadas?: boolean;
   limit: number;
   cursor?: string;
 }
@@ -164,6 +166,7 @@ export interface ListInput {
   verificacion?: string;
   actualizado_desde?: string;
   incluir_inactivas?: boolean;
+  solo_verificadas?: boolean;
   limit: number;
   cursor?: string;
 }
@@ -191,6 +194,23 @@ function readFilter(ctx: ServiceContext, actor: Actor, input: SearchInput | List
     moduleId: input.modulo,
     states: input.estado,
     activeOnly: !input.estado?.length && !input.incluir_inactivas,
+    verifiedOnly: input.solo_verificadas,
+  };
+}
+
+/**
+ * What an agent is told when a page carries entries nobody verified (SC-2026-021): they are a hypothesis until it
+ * checks them in the code.
+ */
+function unverifiedNotice(entries: Entry[]): { aviso?: string } {
+  const unverified = entries.filter((entry) => confidenceOf(entry) !== 'verificada').length;
+  if (!unverified) return {};
+  const count = `${unverified} de ${entries.length} ${entries.length === 1 ? 'resultado' : 'resultados'}`;
+  return {
+    aviso:
+      unverified === 1
+        ? `${count} no está verificado: trátelo como hipótesis y compruébelo en el código`
+        : `${count} no están verificados: trátelos como hipótesis y compruébelos en el código`,
   };
 }
 
@@ -206,6 +226,8 @@ export interface ProjectQuery {
 export interface RelatedInput {
   id: string;
   depth: number;
+  /** Only what a person verified, besides the entry asked for (SC-2026-021). */
+  solo_verificadas?: boolean;
 }
 
 export interface HistoryInput {
@@ -248,13 +270,14 @@ function similarTo(ctx: ServiceContext, title: string, filter: EntryFilter): Sim
 
 export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: SearchInput) {
   return trackOperation(ctx, actor, 'search_knowledge', 'read', async () => {
-    const hits = ctx.deps.index.query(input.query, { ...readFilter(ctx, actor, input), tags: input.tags });
+    const { hits, total } = ctx.deps.index.search(input.query, { ...readFilter(ctx, actor, input), tags: input.tags }, input.limit);
     const { page, next_cursor } = paginate(hits, input.cursor, input.limit);
     return {
       value: {
-        total: hits.length,
+        total,
         results: page.map((hit) => ({ ...listingSummary(hit.entry), score: hit.score, fragmento: hit.snippet })),
         next_cursor,
+        ...unverifiedNotice(page.map((hit) => hit.entry)),
       },
       restricted: page.some((hit) => isRestricted(hit.entry)),
       ids: page.filter((hit) => isRestricted(hit.entry)).map((hit) => hit.entry.id),
@@ -266,7 +289,7 @@ export function listEntries(ctx: ServiceContext, actor: Actor, input: ListInput)
   return trackOperation(ctx, actor, 'list_entries', 'read', async () => {
     const entries = ctx.deps.index.list({ ...readFilter(ctx, actor, input), verification: input.verificacion, updatedSince: input.actualizado_desde });
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
-    return { value: { total: entries.length, entries: page.map(listingSummary), next_cursor } };
+    return { value: { total: entries.length, entries: page.map(listingSummary), next_cursor, ...unverifiedNotice(page) } };
   });
 }
 
@@ -385,9 +408,12 @@ export function getRelated(ctx: ServiceContext, actor: Actor, input: RelatedInpu
       }
       frontier = next;
     }
+    if (input.solo_verificadas) {
+      for (const [id, entry] of nodes) if (id !== root.id && confidenceOf(entry) !== 'verificada') nodes.delete(id);
+    }
     const visible = edges.filter((edge) => nodes.has(edge.from) && nodes.has(edge.to));
     const unique = [...new Map(visible.map((edge) => [`${edge.from}>${edge.to}`, edge])).values()];
-    return { value: { nodes: [...nodes.values()].map(summary), edges: unique } };
+    return { value: { nodes: [...nodes.values()].map(summary), edges: unique, ...unverifiedNotice([...nodes.values()]) } };
   });
 }
 

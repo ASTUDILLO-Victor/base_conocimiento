@@ -410,10 +410,12 @@ test('los componentes del sistema de diseño: los estados llevan punto y texto, 
   );
 
   const { VerificationBadge } = await webModule<{ VerificationBadge(props: { value: unknown }): VNode }>('components/molecules/VerificationBadge.js');
+  const { ConfidenceBadge } = await webModule<{ ConfidenceBadge(props: { value: unknown }): VNode }>('components/molecules/ConfidenceBadge.js');
   const { ProposalState } = await webModule<{ ProposalState(props: { value: unknown }): VNode }>('components/molecules/ProposalState.js');
   const { UserStatus } = await webModule<{ UserStatus(props: { user: { active: boolean; expires: string } }): VNode }>('components/molecules/UserStatus.js');
   for (const shown of [
     VerificationBadge({ value: 'pendiente' }),
+    ConfidenceBadge({ value: 'sin-verificar' }),
     ProposalState({ value: 'aprobada' }),
     UserStatus({ user: { active: false, expires: '2027-01-01T00:00:00Z' } }),
   ]) {
@@ -3022,6 +3024,23 @@ test('los defectos del panel de SC-2026-038: «Reintentar» en Contratos vuelve 
   const found = EntryResults({ ...props, searching: true, data: { total: 1, results: entries } })!;
   assert.equal(count(found), plural(1, 'resultado', 'resultados'));
   assert.equal(part(found, Pagination), undefined, 'una sola página no lleva paginación');
+  // SC-2026-021: a search shows how far to lean on each row, and counts apart those with only most of the words.
+  assert.deepEqual([part(found, EntryTable)?.props.confidence, part(quiet, EntryTable)?.props.confidence], [true, false]);
+  const partial = EntryResults({ ...props, searching: true, data: { total: 1, results: [...entries, ...entries, ...entries] } })!;
+  assert.equal(count(partial), '1 resultado con todas las palabras y 2 con la mayoría de ellas');
+  const { resultsCount } = await webModule<{ resultsCount(total: number, shown: number, searching: boolean): string }>('components/organisms/EntryResults.js');
+  assert.deepEqual(
+    [resultsCount(0, 3, true), resultsCount(120, 50, true), resultsCount(120, 50, false)],
+    ['Ningún resultado con todas las palabras; 3 con la mayoría de ellas', '120 resultados', '120 entradas'],
+  );
+  const table = (confidence: boolean) =>
+    (EntryTable as (props: Record<string, unknown>) => VNode)({ entries: [{ ...entries[0], confianza: 'devuelta' }], confidence });
+  const columns = (node: VNode) => (node.props.columns as Array<{ key: string; render: (row: unknown) => VNode }>).map((column) => column.key);
+  assert.deepEqual(columns(table(true)), ['entrada', 'tipo', 'proyecto', 'estado', 'confianza', 'actualizado'], 'la confianza en lugar de la verificación');
+  assert.ok(columns(table(false)).includes('verificacion'));
+  const { ConfidenceBadge } = await webModule<{ ConfidenceBadge: unknown }>('components/molecules/ConfidenceBadge.js');
+  const confidenceColumn = (table(true).props.columns as Array<{ key: string; render: (row: unknown) => VNode }>).find((column) => column.key === 'confianza')!;
+  assert.equal(confidenceColumn.render({ confianza: 'devuelta' }).type, ConfidenceBadge);
   assert.equal(EntryResults({ ...props, data: undefined, loading: true })?.type, Spinner, 'la primera carga, sin filas, muestra la espera');
   assert.equal(EntryResults({ ...props, data: undefined }), null, 'tras un error no queda nada: el aviso lo pone la página');
   assert.match(await source('pages/EntriesPage.js'), /<\$\{EntryResults\}\s+data=\$\{list\.data\}\s+loading=\$\{list\.loading\}/);

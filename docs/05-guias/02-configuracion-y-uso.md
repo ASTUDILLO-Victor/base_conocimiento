@@ -287,7 +287,7 @@ En el workspace de Murano V3 (`AmbienteErpIA`), el kit propio del proyecto (mv3-
 
 ### El flujo: contexto, trabajo, cierre
 
-1. **Al empezar una tarea**, en Claude Code dentro del repositorio: `/kb:contexto <la tarea en sus palabras>`. Arma el contexto (Context Pack) con lo que dice la base del proyecto, el módulo, los fixes abiertos, las decisiones vigentes y los documentos, y lo que se ve en el código; cada dato va marcado como **Declarado** (lo dice la kb), **Observado** (está en el código), **Inferido** o **Desconocido**. No escribe nada.
+1. **Al empezar una tarea**, en Claude Code dentro del repositorio: `/kb:contexto <la tarea en sus palabras>`. Arma el contexto (Context Pack) con lo que dice la base del proyecto, el módulo, los fixes abiertos, las decisiones vigentes y los documentos, y lo que se ve en el código; cada dato va marcado como **Verificado** (lo dice la kb y lo comprobó una persona), **Sin verificar (hipótesis)** (lo dice la kb y nadie lo comprobó: el agente lo comprueba en el código antes de apoyarse en ello), **Observado** (está en el código), **Inferido** o **Desconocido**. Lo que un revisor devolvió no entra. No escribe nada.
 2. **Trabajar** como siempre: cambios, pruebas, commit.
 3. **Al terminar**: `/kb:cerrar`. Mira el estado real del repositorio (rama, commits, `git status`), propone el estado (`resuelto` si está commiteado y probado; si no, `en-analisis`), pide confirmación y registra la entrada (o completa una que ya existía, sin duplicar), enlazada al módulo. Nunca marca `verificado`: eso lo hace una persona en el panel.
 4. Lo registrado **se publica al instante** con verificación pendiente: cualquier compañero lo encuentra desde ya con `search_knowledge`, y la cola Verificación del panel lo muestra a QA.

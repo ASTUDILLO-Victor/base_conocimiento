@@ -32,6 +32,8 @@ function limit(max: number, fallback: number) {
 
 const cursor = z.string().max(10).optional();
 const days = z.number().int().min(1).max(MAX_TOKEN_DAYS);
+/** Only what a person verified (SC-2026-021): `solo_verificadas=true`. */
+const verifiedOnly = z.stringbool().optional();
 
 // ---------------------------------------------------------------- users
 
@@ -128,6 +130,7 @@ export const entriesQuery = z.object({
   estado: commaList(z.string().max(40), 10).optional(),
   verificacion: z.enum(['pendiente', 'verificado', 'devuelta', 'no-verificable']).optional(),
   actualizado_desde: isoDay.optional(),
+  solo_verificadas: verifiedOnly,
   limit: limit(200, 50),
   cursor,
 });
@@ -158,13 +161,14 @@ export const searchQuery = z.object({
   modulo: entryId.optional(),
   estado: commaList(z.string().max(40), 10).optional(),
   tags: commaList(z.string().max(60), 10).optional(),
+  solo_verificadas: verifiedOnly,
   limit: limit(50, 10),
   cursor,
 });
 
 export const sectionQuery = z.object({ section: z.string().min(1).max(120).optional() });
 
-export const relatedQuery = z.object({ depth: z.coerce.number().int().min(1).max(2).default(1) });
+export const relatedQuery = z.object({ depth: z.coerce.number().int().min(1).max(2).default(1), solo_verificadas: verifiedOnly });
 
 export const historyQuery = z.object({
   since: z.string().max(30).optional(),

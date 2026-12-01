@@ -1,7 +1,32 @@
 import MiniSearch from 'minisearch';
-import { linkKey, linkTarget } from '../knowledge/note.ts';
+import { getSection, linkKey, linkTarget, PLACEHOLDER } from '../knowledge/note.ts';
 import { stripAccents } from '../knowledge/text.ts';
 import { INACTIVE_STATES, type Entry, type EntryType } from '../knowledge/types.ts';
+import { confidenceOf, type Confidence } from '../knowledge/verification.ts';
+
+/**
+ * How much the text score of a result counts by what backs it (SC-2026-021): a person's verdict lifts it; what was sent
+ * back, the catalog loaded in batches and the references sink. A first proposal, to tune with the real queries: changing
+ * it does not change the contract.
+ */
+export const CONFIDENCE_FACTORS: Readonly<Record<Confidence, number>> = {
+  verificada: 1.3,
+  'sin-verificar': 1,
+  devuelta: 0.3,
+  catalogo: 0.6,
+  referencia: 0.4,
+};
+
+/** The most a table counts while nobody has written what it is for: its «Descripción» still says «_Pendiente._». */
+export const UNDESCRIBED_TABLE_FACTOR = 0.2;
+
+/** What an entry's text score is multiplied by in a search. */
+export function searchFactor(entry: Entry): number {
+  const factor = CONFIDENCE_FACTORS[confidenceOf(entry)];
+  if (entry.type !== 'tabla') return factor;
+  const description = getSection(entry.body, 'Descripción');
+  return !description || description === PLACEHOLDER ? Math.min(factor, UNDESCRIBED_TABLE_FACTOR) : factor;
+}
 
 export interface EntryFilter {
   projects?: ReadonlySet<string> | 'all';
@@ -15,12 +40,20 @@ export interface EntryFilter {
   updatedSince?: string;
   /** Leaves out what is no longer current: obsolete or archived entries and resolved proposals. */
   activeOnly?: boolean;
+  /** Only what a person verified (SC-2026-021). */
+  verifiedOnly?: boolean;
 }
 
 export interface SearchHit {
   entry: Entry;
   score: number;
   snippet: string;
+}
+
+/** What a search answers (SC-2026-021): its results in order, and how many entries have every term of the query. */
+export interface SearchResult {
+  hits: SearchHit[];
+  total: number;
 }
 
 interface IndexedDocument {
@@ -40,6 +73,17 @@ const RESOLVED_PROPOSALS = new Set(['aprobada', 'rechazada']);
 
 function normalizeTerm(term: string): string {
   return stripAccents(term).toLowerCase();
+}
+
+const tokenize: (text: string) => string[] = MiniSearch.getDefault('tokenize');
+
+/** The distinct terms of a query, as the index reads them. */
+function queryTerms(text: string): string[] {
+  return [...new Set(tokenize(text).map(normalizeTerm).filter(Boolean))];
+}
+
+function rounded(score: number): number {
+  return Math.round(score * 100) / 100;
 }
 
 /** The frontmatter fields `meta` is made of. */
@@ -68,7 +112,7 @@ export class KnowledgeIndex {
   private paths = new Map<string, string[]>();
   private names = new Map<string, string>();
   private incomingLinks = new Map<string, Set<string>>();
-  private search = KnowledgeIndex.createSearch();
+  private fullText = KnowledgeIndex.createSearch();
 
   private static createSearch(): MiniSearch<IndexedDocument> {
     return new MiniSearch<IndexedDocument>({
@@ -84,7 +128,7 @@ export class KnowledgeIndex {
     this.paths.clear();
     this.names.clear();
     this.incomingLinks.clear();
-    this.search = KnowledgeIndex.createSearch();
+    this.fullText = KnowledgeIndex.createSearch();
     for (const entry of entries) this.store(entry);
     this.relinkAll();
   }
@@ -101,7 +145,7 @@ export class KnowledgeIndex {
     if (!entry) return;
     this.forgetPath(id, entry.path);
     this.entries.delete(id);
-    if (this.search.has(id)) this.search.discard(id);
+    if (this.fullText.has(id)) this.fullText.discard(id);
     this.relinkAll();
   }
 
@@ -127,8 +171,8 @@ export class KnowledgeIndex {
       meta: META_FIELDS.flatMap((field) => stringList(frontmatter[field])).join(' '),
       body: entry.body,
     };
-    if (this.search.has(entry.id)) this.search.replace(document);
-    else this.search.add(document);
+    if (this.fullText.has(entry.id)) this.fullText.replace(document);
+    else this.fullText.add(document);
   }
 
   private forgetPath(id: string, relativePath: string): void {
@@ -227,6 +271,7 @@ export class KnowledgeIndex {
       if (!states.some((state) => typeof state === 'string' && filter.states!.includes(state))) return false;
     }
     if (filter.verification && entry.frontmatter['verificacion'] !== filter.verification) return false;
+    if (filter.verifiedOnly && confidenceOf(entry) !== 'verificada') return false;
     if (filter.tags?.length) {
       const tags = stringList(entry.frontmatter['tags']);
       if (!filter.tags.every((tag) => tags.includes(tag))) return false;
@@ -241,11 +286,34 @@ export class KnowledgeIndex {
       .sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? '') || a.id.localeCompare(b.id));
   }
 
-  query(text: string, filter: EntryFilter): SearchHit[] {
-    const terms = text.split(/\s+/).filter(Boolean).map(normalizeTerm);
-    return this.search.search(text, { filter: (result) => this.matches(this.entries.get(String(result.id))!, filter) }).map((result) => {
+  /** The entries that match `text`, with their text score and how many terms of the query each one has. */
+  private matching(text: string, filter: EntryFilter): Array<{ hit: SearchHit; terms: number }> {
+    const words = text.split(/\s+/).filter(Boolean).map(normalizeTerm);
+    return this.fullText.search(text, { filter: (result) => this.matches(this.entries.get(String(result.id))!, filter) }).map((result) => {
       const entry = this.entries.get(String(result.id))!;
-      return { entry, score: Math.round(result.score * 100) / 100, snippet: snippetFor(entry.body, terms) };
+      return { hit: { entry, score: result.score, snippet: snippetFor(entry.body, words) }, terms: result.queryTerms.length };
     });
+  }
+
+  /** The entries that match `text`, in order of their text score alone: what a new title is compared against. */
+  query(text: string, filter: EntryFilter): SearchHit[] {
+    return this.matching(text, filter).map(({ hit }) => ({ ...hit, score: rounded(hit.score) }));
+  }
+
+  /**
+   * A search as agents and the panel get it (SC-2026-021). First the entries with every term of the query; when they
+   * are fewer than `limit`, the page is completed with those that have most of them, and the rest are left out. Within
+   * each group, the text score times `searchFactor`: a verified fix comes before a pending one, and both before a table
+   * nobody described. `total` counts the entries with every term.
+   */
+  search(text: string, filter: EntryFilter, limit: number): SearchResult {
+    const wanted = queryTerms(text).length;
+    const ranked = this.matching(text, filter)
+      .map(({ hit, terms }) => ({ hit: { ...hit, score: hit.score * searchFactor(hit.entry) }, terms }))
+      .sort((a, b) => b.hit.score - a.hit.score || a.hit.entry.id.localeCompare(b.hit.entry.id));
+    const complete = ranked.filter(({ terms }) => terms === wanted);
+    const most = ranked.filter(({ terms }) => terms < wanted && terms * 2 > wanted);
+    const shown = complete.length >= limit ? complete : [...complete, ...most.slice(0, limit - complete.length)];
+    return { hits: shown.map(({ hit }) => ({ ...hit, score: rounded(hit.score) })), total: complete.length };
   }
 }

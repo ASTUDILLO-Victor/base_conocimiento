@@ -9,6 +9,20 @@ import { EntryTable } from './EntryTable.js';
 export const LOADING_ENTRIES = 'Cargando las entradas…';
 
 /**
+ * What the count of Entradas says. A search counts the entries with every word (SC-2026-021); when they do not
+ * fill the page, the rest of it has those with most of the words, and the count says how many.
+ * @param {number} total
+ * @param {number} shown The rows of the page.
+ * @param {boolean} searching
+ */
+export function resultsCount(total, shown, searching) {
+  if (!searching) return plural(total, 'entrada', 'entradas');
+  if (shown <= total) return plural(total, 'resultado', 'resultados');
+  const complete = total ? `${plural(total, 'resultado', 'resultados')} con todas las palabras y` : 'Ningún resultado con todas las palabras;';
+  return `${complete} ${shown - total} con la mayoría de ellas`;
+}
+
+/**
  * The results of Entradas: how many there are, the table and its pages. While another filter or page
  * loads, the rows on screen still belong to the previous one: the block is marked as busy, which dims the
  * table, and the count says «Cargando» until the answer arrives, so nobody reads them as the rows of the
@@ -25,10 +39,10 @@ export const LOADING_ENTRIES = 'Cargando las entradas…';
 export function EntryResults({ data, loading, searching, offset, limit, onPage }) {
   if (!data) return loading ? html`<${Spinner} label="Cargando las entradas" />` : null;
   const rows = data.results ?? data.entries ?? [];
-  const count = plural(data.total, searching ? 'resultado' : 'entrada', searching ? 'resultados' : 'entradas');
+  const count = resultsCount(data.total, rows.length, searching);
   return html`<div class="kb-results kb-stack" aria-busy=${loading ? 'true' : undefined}>
     <p class="kb-muted" aria-live="polite">${loading ? LOADING_ENTRIES : count}</p>
-    <${EntryTable} entries=${rows} />
+    <${EntryTable} entries=${rows} confidence=${searching} />
     ${data.total > limit ? html`<${Pagination} offset=${offset} limit=${limit} total=${data.total} busy=${loading} onChange=${onPage} />` : null}
   </div>`;
 }
