@@ -13,11 +13,13 @@ import {
   CHANGE_TYPES,
   DECISION_STATES,
   STATE_FIELD,
+  VERDICT_NOTE,
   VERIFIABLE_TYPES,
   type AgentCreatableType,
   type Entry,
   type EntryType,
   type Frontmatter,
+  type Verdict,
 } from '../knowledge/types.ts';
 import { moduleViews } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
@@ -59,7 +61,8 @@ export type UpdateOperation =
   | { op: 'set_field'; campo: string; valor: FieldValue }
   | { op: 'replace_section'; seccion: string; contenido: string }
   | { op: 'append_section'; seccion: string; contenido: string }
-  | { op: 'add_relation'; campo: 'afecta' | 'relacionados' | 'reemplaza' | 'tablas'; destino_id: string };
+  | { op: 'add_relation'; campo: 'afecta' | 'relacionados' | 'reemplaza' | 'tablas'; destino_id: string }
+  | { op: 'set_verdict'; veredicto: Verdict; nota: string };
 
 export interface CreateInput {
   project: string;
@@ -94,7 +97,15 @@ export interface SimilarEntry {
 }
 
 const NOT_AGENT_EDITABLE: ReadonlySet<EntryType> = new Set(['indice', 'usuario', 'propuesta', 'documento']);
-const MANAGED_FIELDS = new Set(['actualizado', 'actualizado_por', 'verificado_por', 'fecha_verificacion', 'verificacion_grupo', 'aliases']);
+const MANAGED_FIELDS = new Set([
+  'actualizado',
+  'actualizado_por',
+  'verificado_por',
+  'fecha_verificacion',
+  'verificacion_grupo',
+  'nota_verificacion',
+  'aliases',
+]);
 const RELATION_FIELDS = new Set(['afecta', 'relacionados', 'reemplaza', 'modulo', 'tablas']);
 /** The types that name the tables of the database they touch (ADR-024). */
 const TABLE_LINK_TYPES: ReadonlySet<string> = new Set(['modulo', 'opcion', 'fix', 'funcionalidad', 'opcion-nueva', 'conocimiento']);
@@ -317,9 +328,29 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
         // How many code graphs the project has (ADR-025): they are asked on the MCP server of their own, kb-grafos.
         grafos: (await ctx.graphs.list(code)).length,
         pendientes_de_verificacion: ctx.deps.index.list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'pendiente', activeOnly: true }).length,
+        // What a reviewer sent back to whoever asks (SC-2026-019): what is wrong, before anything else.
+        devueltas: returnedTo(ctx, actor, code),
       },
     };
   });
+}
+
+/**
+ * The entries of a project a reviewer returned to `actor`, because it wrote them or edited them last
+ * (SC-2026-019), with the reason, who returned them and when.
+ */
+function returnedTo(ctx: ServiceContext, actor: Actor, code: string) {
+  const me = `USR-${actor.user}`;
+  return ctx.deps.index
+    .list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'devuelta', activeOnly: true })
+    .filter((entry) => [entry.frontmatter['creado_por'], entry.frontmatter['actualizado_por']].some((link) => linkTarget(link) === me))
+    .map((entry) => ({
+      id: entry.id,
+      titulo: entry.title,
+      motivo: entry.frontmatter['nota_verificacion'] ?? '',
+      devuelta_por: linkTarget(entry.frontmatter['verificado_por'])?.replace(/^USR-/, '') ?? '',
+      fecha: entry.frontmatter['fecha_verificacion'] ?? '',
+    }));
 }
 
 /**
@@ -677,6 +708,36 @@ function assertNotGenerated(note: ParsedNote, operation: UpdateOperation): void 
   }
 }
 
+/**
+ * A reviewer's verdict on an entry of the queue (SC-2026-019): who, when and the note of what was checked, for the three of
+ * them. Whoever wrote the entry or edited it last does not mark it verified; it may return it or mark it unverifiable.
+ * A verdict on the entry itself replaces the acceptance of its group (SC-2026-018).
+ */
+function applyVerdict(ctx: ServiceContext, actor: Actor, frontmatter: Frontmatter, verdict: { veredicto: Verdict; nota: string }): void {
+  requireRole(actor, 'revisor');
+  requirePerson(actor);
+  const type = String(frontmatter['tipo']);
+  if (!VERIFIABLE_TYPES.includes(type as EntryType)) throw new KbError('INVALID_ARGUMENT', `Las entradas de tipo ${type} no se verifican`);
+  const note = verdict.nota.trim();
+  if (note.length < VERDICT_NOTE.min || note.length > VERDICT_NOTE.max) {
+    const message = `La nota dice qué se comprobó: de ${VERDICT_NOTE.min} a ${VERDICT_NOTE.max} caracteres`;
+    throw new KbError('INVALID_ARGUMENT', message, { problemas: [{ campo: 'nota', mensaje: message }] });
+  }
+  const me = `USR-${actor.user}`;
+  const own = [frontmatter['creado_por'], frontmatter['actualizado_por']].some((link) => linkTarget(link) === me);
+  if (verdict.veredicto === 'verificado' && own) {
+    throw new KbError(
+      'OWN_ENTRY',
+      'Quien escribió la entrada o la editó por última vez no la verifica: puede devolverla o marcarla no verificable, y la verifica otro revisor',
+    );
+  }
+  delete frontmatter['verificacion_grupo'];
+  frontmatter['verificacion'] = verdict.veredicto;
+  frontmatter['verificado_por'] = userLink(actor);
+  frontmatter['fecha_verificacion'] = today(ctx);
+  frontmatter['nota_verificacion'] = note;
+}
+
 function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, operations: UpdateOperation[]): ParsedNote {
   const frontmatter: Frontmatter = structuredClone(note.frontmatter);
   let body = note.body;
@@ -732,23 +793,17 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
           });
           break;
         }
+        // The verdict says what was checked (SC-2026-019): it is given with set_verdict and its note, never as a field.
         if (campo === 'verificacion') {
-          requireRole(actor, 'revisor');
-          requirePerson(actor);
-          // A verdict on the entry itself replaces the acceptance of its group (SC-2026-018).
-          delete frontmatter['verificacion_grupo'];
-          if (valor === 'verificado') {
-            frontmatter['verificado_por'] = userLink(actor);
-            frontmatter['fecha_verificacion'] = today(ctx);
-          } else {
-            delete frontmatter['verificado_por'];
-            delete frontmatter['fecha_verificacion'];
-          }
+          throw new KbError('INVALID_ARGUMENT', 'El veredicto se da con la operación set_verdict, con una nota de lo que se comprobó');
         }
         if (valor === null) delete frontmatter[campo];
         else frontmatter[campo] = valor;
         break;
       }
+      case 'set_verdict':
+        applyVerdict(ctx, actor, frontmatter, operation);
+        break;
       case 'replace_section':
         assertSize(ctx, operation.contenido, 'El contenido');
         body = replaceSection(body, operation.seccion, operation.contenido);
@@ -774,12 +829,15 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
 }
 
 export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInput) {
-  return trackOperation(ctx, actor, 'update_entry', 'write', async () => {
+  // A verdict goes alone (SC-2026-019): it is not an edit of the content, and its audit line names it.
+  const verdict = input.operaciones.find((operation) => operation.op === 'set_verdict');
+  return trackOperation(ctx, actor, verdict ? 'verificar_entrada' : 'update_entry', 'write', async () => {
     requireRole(actor, 'contribuidor');
     if (input.operaciones.length === 0) throw new KbError('INVALID_ARGUMENT', 'Indique al menos una operación');
     if (input.operaciones.length > ctx.deps.config.limits.maxOperations) throw new KbError('TOO_LARGE', 'Demasiadas operaciones en una sola actualización');
+    if (verdict && input.operaciones.length > 1) throw new KbError('INVALID_ARGUMENT', 'El veredicto va solo, sin otros cambios en la misma actualización');
     const entry = entryOrThrow(ctx, actor, input.id);
-    if (NOT_AGENT_EDITABLE.has(entry.type) && !hasRole(actor.role, 'admin')) {
+    if (!verdict && NOT_AGENT_EDITABLE.has(entry.type) && !hasRole(actor.role, 'admin')) {
       throw new KbError('FORBIDDEN', `Las entradas de tipo ${entry.type} las administra el administrador`);
     }
     if (entry.type === 'proyecto') requireRole(actor, 'revisor');
@@ -794,9 +852,18 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
       if (serializeNote(next.frontmatter, next.body) === serializeNote(previous.frontmatter, previous.body)) {
         return { version: current, commit: undefined, sin_cambios: true };
       }
+      if (verdict) {
+        // Who edited the entry last stays as it was: that is whom the rule of the own entry looks at. A verdict is
+        // not a sensitive change: a reviewer who reads a restricted note verifies it.
+        assertValid(ctx, entry.path, next);
+        const updated = serializeNote(next.frontmatter, next.body);
+        const files = [{ path: entry.path, raw: updated, before: raw }];
+        const commit = await writeAndCommit(ctx, actor, files, `kb(verificar): ${entry.id} ${entry.title} (${verdict.veredicto})`, 'verificar');
+        return { version: contentVersion(updated), commit, sin_cambios: false };
+      }
       const setFields = new Set(input.operaciones.flatMap((operation) => (operation.op === 'set_field' ? [operation.campo] : [])));
-      // The entry now claims something the reviewer did not check, unless this same update gives the verdict on it (ADR-020).
-      if (!setFields.has('verificacion') && needsReverification(previous, next)) resetVerification(next.frontmatter);
+      // The entry now claims something the reviewer did not check (ADR-020).
+      if (needsReverification(previous, next)) resetVerification(next.frontmatter);
       touch(ctx, actor, next.frontmatter);
       assertValid(ctx, entry.path, next);
       // The state is valid by now: what it asks for comes after the schema, as when creating.
@@ -809,7 +876,12 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
       const commit = await writeAndCommit(ctx, actor, files, `kb(actualizar): ${entry.id} ${entry.title}`, 'actualizar', motivoTrailer(input.motivo));
       return { version: contentVersion(updated), commit, sin_cambios: false };
     });
-    return { value: { id: entry.id, ruta: entry.path, ...result }, ids: [entry.id], commit: result.commit };
+    return {
+      value: { id: entry.id, ruta: entry.path, ...result },
+      ids: [entry.id],
+      commit: result.commit,
+      ...(verdict ? { verdict: verdict.veredicto } : {}),
+    };
   });
 }
 

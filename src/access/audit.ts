@@ -22,6 +22,8 @@ export interface AuditEvent {
   counts?: Record<string, number>;
   /** An operation of high risk done with a session confirmed with the second factor (SC-2026-016). */
   confirmada?: true;
+  /** The verdict a reviewer gave (SC-2026-019); its note is in the vault, not here. */
+  veredicto?: string;
 }
 
 export interface AuditFilter {

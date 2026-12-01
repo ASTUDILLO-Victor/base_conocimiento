@@ -26,7 +26,10 @@ ADR-007, ADR-017, ADR-018, ADR-019 y ADR-020.
 4. La cola «Verificación» del panel muestra lo pendiente en dos clases (SC-2026-018). El
    **conocimiento** (fix, funcionalidad, decisión, conocimiento, opción nueva, arquitectura) va de
    la más antigua a la más nueva: QA o el líder abre la entrada, mira la evidencia (enlace al commit
-   en GitLab) y, en su página, la marca «verificada» o «no verificable». El **catálogo** (proyectos,
+   en GitLab) y, en su página, la marca «verificada», «devuelta al autor» o «no verificable», siempre
+   con una nota de lo que comprobó (SC-2026-019). Quien la escribió o la editó por última vez no la
+   verifica: puede devolverla, y la verifica otro. Lo devuelto le aparece primero a su autor en
+   `/kb:contexto`, con el motivo, y vuelve a la cola cuando lo corrige. El **catálogo** (proyectos,
    módulos, opciones y documentos), que suele cargarse en tandas, se acepta por grupo (proyecto,
    módulo, autor y día) después de abrir una muestra que elige el servidor, en un solo commit. Lo
    hace una persona, nunca un agente.

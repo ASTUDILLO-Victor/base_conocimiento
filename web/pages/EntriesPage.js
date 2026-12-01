@@ -30,6 +30,7 @@ const VERIFICATION = [
   { value: '', label: 'Todas' },
   { value: 'pendiente', label: 'Pendientes' },
   { value: 'verificado', label: 'Verificadas' },
+  { value: 'devuelta', label: 'Devueltas a su autor' },
   { value: 'no-verificable', label: 'No verificables' },
 ];
 

@@ -239,7 +239,7 @@ test('lo verificado vuelve a la cola cuando cambia lo que la entrada afirma, tam
   });
   const field = (campo: string, valor: string | string[]) => ({ op: 'set_field' as const, campo, valor });
   const section = (contenido: string) => ({ op: 'append_section' as const, seccion: 'Pruebas y validaciones', contenido });
-  const verify = field('verificacion', 'verificado');
+  const verify = { op: 'set_verdict' as const, veredicto: 'verificado' as const, nota: 'Probado en caja con una tarjeta real.' };
   const update = async (who: typeof dev, operaciones: Parameters<typeof fx.service.update>[1]['operaciones']) =>
     fx.service.update(who, { id, expected_version: await versionOf(id), operaciones });
   const verdict = async () => {
@@ -263,8 +263,7 @@ test('lo verificado vuelve a la cola cuando cambia lo que la entrada afirma, tam
     await update(dev, operaciones);
     assert.deepEqual(await verdict(), PENDING, JSON.stringify(operaciones));
   }
-  // A reviewer who edits and verifies in one update gives the verdict on the result.
-  await update(reviewer, [section('Probado con tarjeta de crédito.'), verify]);
+  await update(reviewer, [verify]);
   assert.deepEqual(await verdict(), VERIFIED);
 
   // A restored version was checked at another time, even if it was verified then; so was a deleted entry brought back.
@@ -896,4 +895,115 @@ test('un usuario, un índice y una propuesta nuevos nacen no-verificable: nadie 
   assert.equal((await fx.service.get(dev, { id: note.id })).frontmatter['verificacion'], 'pendiente', 'el conocimiento');
   const proposal = await fx.service.propose(dev, { id: note.id, tipo_cambio: 'archivar', expected_version: note.version, motivo: 'Prueba.' });
   assert.equal((await fx.service.get(ADMIN, { id: proposal.id })).frontmatter['verificacion'], 'no-verificable', 'la propuesta');
+});
+
+test('el veredicto lleva su nota: los tres guardan quién, cuándo y la nota; sin nota es 400; quien la escribió no la verifica pero la puede devolver; set_field verificacion es 400 (SC-2026-019)', async () => {
+  const writer = actor('escritora', 'revisor');
+  const checker = actor('verificador', 'revisor');
+  const note = await fx.service.create(writer, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Cómo se cierra la caja chica cada día',
+    repositorio: ERP_REPO,
+    secciones: { Descripción: 'Al final del día, con el arqueo.' },
+  });
+  const read = async () => (await fx.service.get(ADMIN, { id: note.id })).frontmatter;
+  const give = async (who: typeof writer, veredicto: 'verificado' | 'devuelta' | 'no-verificable', nota: string) =>
+    fx.service.update(who, { id: note.id, expected_version: await versionOf(note.id), operaciones: [{ op: 'set_verdict', veredicto, nota }] });
+
+  await assert.rejects(
+    fx.service.update(checker, {
+      id: note.id,
+      expected_version: await versionOf(note.id),
+      operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }],
+    }),
+    { code: 'INVALID_ARGUMENT', message: /set_verdict/ },
+  );
+  await assert.rejects(give(checker, 'verificado', 'Está bien.'), { code: 'INVALID_ARGUMENT' }, 'sin una nota de lo que se comprobó');
+  await assert.rejects(give(writer, 'verificado', 'Lo comprobé yo misma contra el código.'), { code: 'OWN_ENTRY' });
+  await assert.rejects(give(dev, 'verificado', 'Lo comprobé contra el código del repositorio.'), { code: 'FORBIDDEN' }, 'un contribuidor no da veredictos');
+
+  await assert.rejects(
+    fx.service.update(checker, {
+      id: note.id,
+      expected_version: await versionOf(note.id),
+      operaciones: [
+        { op: 'set_verdict', veredicto: 'verificado', nota: 'Revisé el arqueo y coincide con el código.' },
+        { op: 'replace_section', seccion: 'Descripción', contenido: 'Otra cosa.' },
+      ],
+    }),
+    { code: 'INVALID_ARGUMENT', message: /va solo/ },
+  );
+
+  const editor = (await read())['actualizado_por'];
+  await give(checker, 'devuelta', 'Falta decir quién firma el arqueo.');
+  let after = await read();
+  assert.deepEqual(
+    [after['verificacion'], after['verificado_por'], after['nota_verificacion'], after['actualizado_por'], typeof after['fecha_verificacion']],
+    ['devuelta', '[[USR-verificador]]', 'Falta decir quién firma el arqueo.', editor, 'string'],
+    'un veredicto no cuenta como edición: quien la editó por última vez sigue siendo la autora',
+  );
+  await give(writer, 'devuelta', 'Me falta decir quién firma el arqueo.');
+  assert.equal((await read())['verificado_por'], '[[USR-escritora]]', 'su autora también la puede devolver');
+
+  // Its author edits it: it waits again, and the note stays only in the history.
+  await fx.service.update(writer, {
+    id: note.id,
+    expected_version: await versionOf(note.id),
+    operaciones: [{ op: 'replace_section', seccion: 'Descripción', contenido: 'Al final del día, con el arqueo que firma el cajero.' }],
+  });
+  after = await read();
+  assert.deepEqual([after['verificacion'], after['nota_verificacion']], ['pendiente', undefined]);
+  // Whoever edited it last does not verify it either, though it did not write it.
+  const second = actor('editora', 'revisor');
+  await fx.service.update(second, {
+    id: note.id,
+    expected_version: await versionOf(note.id),
+    operaciones: [{ op: 'append_section', seccion: 'Descripción', contenido: 'Lo firma el cajero de turno.' }],
+  });
+  await assert.rejects(give(second, 'verificado', 'Revisé el arqueo contra el módulo de caja.'), { code: 'OWN_ENTRY' });
+
+  await give(checker, 'verificado', 'Revisé el arqueo en el módulo de caja y coincide.');
+  after = await read();
+  assert.deepEqual(
+    [after['verificacion'], after['verificado_por'], after['nota_verificacion']],
+    ['verificado', '[[USR-verificador]]', 'Revisé el arqueo en el módulo de caja y coincide.'],
+  );
+  await give(checker, 'no-verificable', 'No hay ambiente donde reproducir el cierre.');
+  assert.deepEqual([(await read())['verificacion'], (await read())['nota_verificacion']], ['no-verificable', 'No hay ambiente donde reproducir el cierre.']);
+
+  const month = new Date().toISOString().slice(0, 7);
+  const lines = (await fx.audit.read(month, { tool: 'verificar_entrada', limit: 50 })).records.filter(
+    (line) => line.ids.includes(note.id) && line.result === 'ok',
+  );
+  assert.deepEqual(
+    lines.map((line) => line.veredicto),
+    ['no-verificable', 'verificado', 'devuelta', 'devuelta'],
+    'la auditoría nombra el veredicto, sin la nota, de la más nueva a la más vieja',
+  );
+  assert.ok(lines.every((line) => !JSON.stringify(line).includes('arqueo')));
+});
+
+test('un veredicto no es un cambio sensible: una nota restringida se verifica sin propuesta (SC-2026-019)', async () => {
+  const proposal = await fx.service.propose(dev, {
+    project: 'ERP',
+    tipo_cambio: 'crear',
+    nueva_entrada: {
+      tipo: 'conocimiento',
+      titulo: 'Dónde se piden las claves del banco de pruebas',
+      campos: { confidencialidad: 'restringida' },
+      secciones: { Descripción: 'Se piden a tesorería; nunca se escriben aquí.' },
+    },
+    motivo: 'Documentar dónde se piden.',
+  });
+  const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Solo dice dónde pedirlas.' });
+  const id = String(result.entrada);
+  const checker = actor('verificadora', 'revisor');
+  await fx.service.update(checker, {
+    id,
+    expected_version: await versionOf(id),
+    operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Tesorería confirma que las da ella, por canal privado.' }],
+  });
+  const { frontmatter } = await fx.service.get(ADMIN, { id });
+  assert.deepEqual([frontmatter['confidencialidad'], frontmatter['verificacion']], ['restringida', 'verificado']);
 });

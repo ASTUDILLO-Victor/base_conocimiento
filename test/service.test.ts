@@ -129,14 +129,18 @@ test('borrar gran parte de una nota, o verificarla sin ser revisor o siendo el a
     { code: 'SENSITIVE_CHANGE' },
   );
   await assert.rejects(
-    fx.service.update(dev2, { id: note.id, expected_version: note.version, operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }] }),
+    fx.service.update(dev2, {
+      id: note.id,
+      expected_version: note.version,
+      operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Revisé el contenido contra el código y coincide.' }],
+    }),
     { code: 'FORBIDDEN' },
   );
   await assert.rejects(
     fx.service.update(actor('rev1', 'revisor', 'all', true), {
       id: note.id,
       expected_version: note.version,
-      operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }],
+      operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Revisé el contenido contra el código y coincide.' }],
     }),
     { code: 'FORBIDDEN', suggestion: 'revisar_como_persona' },
     'el agente de un revisor tampoco verifica',
@@ -144,7 +148,7 @@ test('borrar gran parte de una nota, o verificarla sin ser revisor o siendo el a
   const verified = await fx.service.update(reviewer1, {
     id: note.id,
     expected_version: note.version,
-    operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }],
+    operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Revisé el contenido contra el código y coincide.' }],
   });
   const entry = await fx.service.get(reader, { id: note.id });
   assert.equal(entry.frontmatter['verificacion'], 'verificado');

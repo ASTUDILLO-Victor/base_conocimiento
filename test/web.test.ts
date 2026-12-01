@@ -1933,7 +1933,7 @@ test('la cola de conocimiento trae solo el conocimiento pendiente, con autor y d
   type Filters = { proyecto: string; modulo: string; autor: string; tipo: string; estado: string; espera: string };
   const verification = await webModule<{
     knowledgeQueuePath(filters: Filters, offset: number): string;
-    verdictBody(entry: { version: string }, verdict: string): unknown;
+    verdictBody(entry: { version: string }, verdict: string, note: string): unknown;
     KNOWLEDGE_TYPES: string[];
     CATALOG_TYPES: string[];
     VERIFIABLE_TYPES: string[];
@@ -1961,12 +1961,20 @@ test('la cola de conocimiento trae solo el conocimiento pendiente, con autor y d
   assert.deepEqual(Object.keys(data.por_clase).sort(), ['catalogo', 'conocimiento']);
 
   const [first, second] = data.results;
-  const verified = await callApi('PATCH', `/entries/${first!.id}`, verification.verdictBody(first!, 'verificado'));
+  const verified = await callApi(
+    'PATCH',
+    `/entries/${first!.id}`,
+    verification.verdictBody(first!, 'verificado', 'Revisé el commit y el cambio está donde dice.'),
+  );
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
   assert.equal(((await callApi('GET', `/entries/${first!.id}`)).body.data as EntryData).frontmatter['verificado_por'], '[[USR-jefa]]');
-  const stale = await callApi('PATCH', `/entries/${first!.id}`, verification.verdictBody(first!, 'no-verificable'));
+  const stale = await callApi('PATCH', `/entries/${first!.id}`, verification.verdictBody(first!, 'no-verificable', 'No hay forma de reproducirlo en pruebas.'));
   assert.equal(stale.status, 409, 'con la versión de la lista vieja, el servidor lo rechaza');
-  const unverifiable = await callApi('PATCH', `/entries/${second!.id}`, verification.verdictBody(second!, 'no-verificable'));
+  const unverifiable = await callApi(
+    'PATCH',
+    `/entries/${second!.id}`,
+    verification.verdictBody(second!, 'no-verificable', 'No hay forma de reproducirlo en pruebas.'),
+  );
   assert.equal(unverifiable.status, 200, JSON.stringify(unverifiable.body));
   const again = (await callApi('GET', verification.knowledgeQueuePath({ ...none, proyecto: 'ERP' }, 0))).body.data as { results: Array<{ id: string }> };
   assert.ok(!again.results.some((row) => row.id === first!.id || row.id === second!.id), 'las dos salen de la cola');
@@ -2076,14 +2084,34 @@ test('la fila de conocimiento no ofrece veredicto, el veredicto está en la entr
     ],
     [true, false, false, false],
   );
-  const { VerdictBox } = await webModule<{ VerdictBox(props: { busy?: string; onVerdict(verdict: string): void }): VNode }>(
-    'components/organisms/VerdictBox.js',
-  );
-  const box = nodesOf(VerdictBox({ busy: 'verificado', onVerdict: () => undefined }));
+  // The verdict on the entry's page (SC-2026-019): three of them, each with a note of 20 characters or more.
+  type BoxProps = {
+    choice: string;
+    note: string;
+    busy?: boolean;
+    error?: string;
+    onChoice(choice: string): void;
+    onNote(note: string): void;
+    onSubmit(): void;
+  };
+  const { VerdictBox } = await webModule<{ VerdictBox(props: BoxProps): VNode }>('components/organisms/VerdictBox.js');
+  const { Select } = await webModule<{ Select: unknown }>('components/atoms/Select.js');
+  const box = (choice: string, note: string) =>
+    nodesOf(VerdictBox({ choice, note, onChoice: () => undefined, onNote: () => undefined, onSubmit: () => undefined }));
+  const select = box('', '').find((node) => node.type === Select);
+  assert.ok(select);
+  const choices = (select.props.options as Array<{ value: string }>).map((one) => one.value);
+  assert.deepEqual(choices, ['', 'verificado', 'devuelta', 'no-verificable']);
+  const send = (choice: string, note: string) => box(choice, note).find(isButton('Dar el veredicto'))?.props.disabled;
   assert.deepEqual(
-    [box.find(isButton('Verificada'))?.props.busy, box.find(isButton('No verificable'))?.props.disabled],
-    [true, true],
-    'la que trabaja muestra que trabaja y la otra espera',
+    [
+      send('', 'Una nota con bastante texto para pasar.'),
+      send('devuelta', 'Corta'),
+      send('devuelta', '   diecinueve letras   '),
+      send('devuelta', 'Falta el commit que lo resuelve.'),
+    ],
+    [true, true, true, false],
+    'sin veredicto, o con menos de 20 caracteres de nota, no se envía',
   );
 
   // What the panel sends to accept a group, the API takes; without the whole sample it answers INCOMPLETE_SAMPLE.

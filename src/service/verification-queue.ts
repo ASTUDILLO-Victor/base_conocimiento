@@ -4,7 +4,6 @@ import { linkTarget, serializeNote, type ParsedNote } from '../knowledge/note.ts
 import { typesOfClass, type Entry, type EntryType, type Frontmatter, type VerificationClass } from '../knowledge/types.ts';
 import { contentVersion } from '../vault/repository.ts';
 import {
-  assertNotSensitive,
   assertValid,
   now,
   parseStoredNote,
@@ -12,7 +11,6 @@ import {
   requirePerson,
   requireRole,
   today,
-  touch,
   userLink,
   writeAndCommit,
   type ServiceContext,
@@ -210,6 +208,7 @@ export interface AcceptGroupInput {
 
 /** The note of a catalog entry once its group is accepted: who and when, and that it was by group. */
 function acceptedNote(ctx: ServiceContext, actor: Actor, previous: ParsedNote): ParsedNote {
+  // Not an edit of the content (SC-2026-019): who edited it last stays as it was.
   const frontmatter: Frontmatter = {
     ...previous.frontmatter,
     verificacion: 'verificado',
@@ -217,7 +216,14 @@ function acceptedNote(ctx: ServiceContext, actor: Actor, previous: ParsedNote): 
     fecha_verificacion: today(ctx),
     verificacion_grupo: true,
   };
-  return { frontmatter: touch(ctx, actor, frontmatter), body: previous.body };
+  delete frontmatter['nota_verificacion'];
+  return { frontmatter, body: previous.body };
+}
+
+/** Whether the reviewer wrote the entry or edited it last: then another one verifies it (SC-2026-019). */
+function ownEntry(actor: Actor, frontmatter: Frontmatter): boolean {
+  const me = `USR-${actor.user}`;
+  return [frontmatter['creado_por'], frontmatter['actualizado_por']].some((link) => linkTarget(link) === me);
 }
 
 /**
@@ -252,14 +258,12 @@ export function acceptGroup(ctx: ServiceContext, actor: Actor, input: AcceptGrou
           throw new KbError('VERSION_CONFLICT', `${entry.id} cambió desde que se leyó el grupo: vuelva a abrir el catálogo`);
         }
         const previous = parseStoredNote(entry.id, raw);
-        const next = acceptedNote(ctx, actor, previous);
-        try {
-          assertNotSensitive(previous, next);
-        } catch (error) {
-          if (!(error instanceof KbError) || error.code !== 'SENSITIVE_CHANGE') throw error;
-          omitidas.push({ id: entry.id, motivo: 'tiene contenido sensible: se verifica en Obsidian' });
+        // Nobody verifies its own (SC-2026-019): what the reviewer loaded or edited last waits for another one.
+        if (ownEntry(actor, previous.frontmatter)) {
+          omitidas.push({ id: entry.id, motivo: 'la cargó o la editó usted: la acepta otro revisor' });
           continue;
         }
+        const next = acceptedNote(ctx, actor, previous);
         assertValid(ctx, entry.path, next);
         files.push({ path: entry.path, raw: serializeNote(next.frontmatter, next.body), before: raw });
       }

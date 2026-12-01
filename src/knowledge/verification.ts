@@ -25,5 +25,7 @@ export function resetVerification(frontmatter: Frontmatter): Frontmatter {
   delete frontmatter['verificado_por'];
   delete frontmatter['fecha_verificacion'];
   delete frontmatter['verificacion_grupo'];
+  // The note of the last verdict stays in the history (SC-2026-019); the entry waits for a new one.
+  delete frontmatter['nota_verificacion'];
   return frontmatter;
 }

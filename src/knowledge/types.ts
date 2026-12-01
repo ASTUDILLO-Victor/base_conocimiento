@@ -80,6 +80,15 @@ export function verificationClassOf(type: EntryType): VerificationClass | undefi
   return undefined;
 }
 
+/**
+ * The verdicts of a reviewer (SC-2026-019), each with a note of what was checked: **verificado**, what was checked;
+ * **devuelta**, what is wrong or missing, back to its author; **no-verificable**, why there is no way to check it.
+ */
+export const VERDICTS = ['verificado', 'devuelta', 'no-verificable'] as const;
+export type Verdict = (typeof VERDICTS)[number];
+/** The note of a verdict: enough to say what was checked, never a whole report. */
+export const VERDICT_NOTE = { min: 20, max: 2000 } as const;
+
 /** The types of a class. */
 export function typesOfClass(kind: VerificationClass): readonly EntryType[] {
   return kind === 'conocimiento' ? KNOWLEDGE_TYPES : CATALOG_TYPES;

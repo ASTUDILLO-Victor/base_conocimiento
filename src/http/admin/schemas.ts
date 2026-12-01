@@ -126,7 +126,7 @@ export const entriesQuery = z.object({
   tipo: commaList(z.enum(ENTRY_TYPES), ENTRY_TYPES.length).optional(),
   modulo: entryId.optional(),
   estado: commaList(z.string().max(40), 10).optional(),
-  verificacion: z.enum(['pendiente', 'verificado', 'no-verificable']).optional(),
+  verificacion: z.enum(['pendiente', 'verificado', 'devuelta', 'no-verificable']).optional(),
   actualizado_desde: isoDay.optional(),
   limit: limit(200, 50),
   cursor,

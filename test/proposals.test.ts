@@ -174,9 +174,14 @@ test('aprobar mover cambia el módulo de una opción y la lista bajo el módulo 
 });
 
 test('aprobar un título o un cuerpo nuevos devuelve la entrada verificada a la cola; moverla, no', async () => {
+  // Another reviewer verifies: whoever approved a change applied it, and does not verify its own (SC-2026-019).
   const verified = async (id: string) => {
     const { version } = await fx.service.get(ADMIN, { id });
-    await fx.service.update(reviewer, { id, expected_version: version, operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }] });
+    await fx.service.update(actor('rev2', 'revisor'), {
+      id,
+      expected_version: version,
+      operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Revisé el contenido contra el código y coincide.' }],
+    });
     return (await fx.service.get(ADMIN, { id })).version;
   };
   const approved = async (input: Parameters<typeof fx.service.propose>[1]) => {
@@ -221,7 +226,7 @@ test('aprobar un título o un cuerpo nuevos devuelve la entrada verificada a la 
     expected_version: await verified(option.id),
     motivo: 'Se cobra con cheque.',
   });
-  assert.deepEqual(await verdict(option.id), ['verificado', '[[USR-rev1]]'], 'movida, dice lo mismo');
+  assert.deepEqual(await verdict(option.id), ['verificado', '[[USR-rev2]]'], 'movida, dice lo mismo');
 });
 
 test('mover un documento lleva la nota y el adjunto; una nota sin carpeta por módulo solo cambia el campo; otro proyecto o un módulo no se mueven', async () => {

@@ -80,3 +80,7 @@ Datos del vault el 2026-11-11: 8 fixes resueltos, todos con `commits` y ninguno 
   necesita para registrar; la comprobación la hace el kit en la máquina del desarrollador.
 - **Reverificar ante cualquier cambio**: llenaría la cola con ediciones de etiquetas o relaciones,
   que no cambian lo que la entrada afirma; descartada.
+
+> Anotada el 2026-12-01 (SC-2026-019): «devuelta» es el contrario de «verificada»: la entrada vuelve a `pendiente`
+> cuando se edita su contenido, como una verificada, y la nota de la devolución queda en el historial. Un veredicto
+> no cuenta como edición: `actualizado_por` sigue siendo quien editó por última vez.

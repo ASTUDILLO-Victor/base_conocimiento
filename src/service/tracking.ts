@@ -13,6 +13,8 @@ export interface Tracked<T> {
   counts?: Record<string, number>;
   /** An operation of high risk done with a confirmed session (SC-2026-016); the audit line says so. */
   confirmed?: boolean;
+  /** The verdict a reviewer gave (SC-2026-019): the audit line names it, without its note. */
+  verdict?: string;
 }
 
 /**
@@ -50,6 +52,7 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
             served: ctx.state.head,
             ...(result.counts ? { counts: result.counts } : {}),
             ...(result.confirmed ? { confirmada: true as const } : {}),
+            ...(result.verdict ? { veredicto: result.verdict } : {}),
           },
           // The service's clock, as the sign-in attempts: a test with a fixed clock finds every line in its month.
           now(ctx),

@@ -50,7 +50,7 @@ export function typeLabel(type) {
 /** The values the schema allows for each field that has a closed list. */
 export const FIELD_OPTIONS = {
   estado: ['borrador', 'vigente', 'obsoleto', 'archivado'],
-  verificacion: ['pendiente', 'verificado', 'no-verificable'],
+  verificacion: ['pendiente', 'verificado', 'devuelta', 'no-verificable'],
   confidencialidad: ['interna', 'restringida'],
   estado_proyecto: ['activo', 'mantenimiento', 'retirado'],
   estado_decision: ['propuesta', 'aceptada', 'reemplazada', 'rechazada'],

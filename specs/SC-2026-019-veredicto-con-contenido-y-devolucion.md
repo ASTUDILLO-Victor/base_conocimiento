@@ -2,7 +2,7 @@
 id: SC-2026-019-veredicto-con-contenido-y-devolucion
 tipo: cambio
 clase: contrato
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -118,3 +118,32 @@ panel esté en la red (SC-2026-017): desde la 019 nadie verifica lo propio, y ho
 - Revisión crítica del 2026-11-27 (frente de curación, hallazgos 1, 5 y 6; frente del panel, hallazgos sobre notas
   restringidas).
 - ADR-018 (revisión de personas), ADR-020 (evidencia y reverificación), `ciclo-del-conocimiento.md`.
+- Implementación (2026-12-01, en `kb-mcp-e7`, rama `etapa-7`, sobre 018 `c396a21`; no pasa a `main` hasta que el panel
+  esté en la red, SC-2026-017):
+  - `src/knowledge/types.ts`: `VERDICTS` y `VERDICT_NOTE`; esquema con `devuelta` y `nota_verificacion`.
+  - `src/service/entries.ts`: la operación `set_verdict` (`applyVerdict`), `OWN_ENTRY` (403), `set_field verificacion`
+    rechazado, y `updateEntry` con el veredicto solo, auditado como `verificar_entrada` con `veredicto`;
+    `get_project.devueltas`. `src/knowledge/verification.ts`: la reverificación borra la nota.
+  - `src/service/verification-queue.ts`: aceptar un grupo deja afuera lo propio y ya no trata lo sensible aparte.
+  - Panel: `VerdictBox` con el veredicto elegido y su nota, en la página de la entrada; «Devuelta» en la insignia, el
+    filtro de Entradas y los valores del campo.
+  - Kit 0.10.0: `/kb:contexto` empieza por «Devuelto a usted», el recordatorio de inicio y el orquestador lo dicen,
+    y `/kb:qa` nombra los tres veredictos.
+  - Documentación: ADR-018 y ADR-020 anotados, `contratos-mcp.md`, `ciclo-del-conocimiento.md` y docs/04.
+- Precisiones:
+  1. Un veredicto no toca `actualizado` ni `actualizado_por`: si no, el revisor que devolvió una entrada quedaría como
+     su último editor y no podría verificarla después de que el autor la corrige.
+  2. El veredicto va solo en su actualización, sin otras operaciones.
+  3. La regla de no verificar lo propio vale también al aceptar un grupo del catálogo (la regla estricta de «Para
+     revisar» 1): lo que el revisor cargó o editó por última vez queda afuera, con su motivo. Salió de la prueba
+     manual de 018, donde el mismo revisor aceptó un grupo que había cargado.
+  4. Quien aprueba una propuesta la aplica y queda como su último editor: la verifica otro revisor.
+  5. Un revisor ya verifica documentos: el control «los documentos los administra el administrador» es para editarlos,
+     no para el veredicto.
+  6. El criterio 3 se prueba en `test/http.test.ts`: no hay un `mcp-tools.test.ts`, y las herramientas MCP se prueban
+     por HTTP ahí (también el agente que no puede dar un veredicto).
+  7. El recordatorio de inicio no usa la red, a propósito, y no puede contar las devueltas: dice que están en
+     `devueltas` de `get_project`; `/kb:contexto` las muestra primero, con su motivo.
+  8. Al volver a `pendiente`, la nota del último veredicto sale de la entrada y queda en el historial.
+  9. La prueba del kit comparaba versiones como texto (`0.10.0` quedaba antes que `0.9.0`): ahora compara número a
+     número.

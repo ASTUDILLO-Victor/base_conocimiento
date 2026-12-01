@@ -5,7 +5,7 @@ import { after, before, test } from 'node:test';
 import { VERIFIABLE_TYPES } from '../src/knowledge/types.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
 import { miniGraph } from './graph-fixtures.ts';
-import { ADMIN, createFixture, openService, type Fixture } from './helpers.ts';
+import { ADMIN, actor, createFixture, openService, type Fixture } from './helpers.ts';
 
 const ERP_REPO = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
 
@@ -181,7 +181,12 @@ test('las colas de cambios: resueltos sin commits, resueltos sin verificar a los
   assert.deepEqual(await queues('2026-11-16T12:00:00.000Z'), [[bare.id], [], []], 'a los 14 días todavía no vence');
   assert.deepEqual(await queues('2026-11-17T12:00:00.000Z'), [[bare.id], [bare.id, resolved.id].sort(), []]);
 
-  await setField(resolved.id, 'verificacion', 'verificado');
+  // Whoever wrote it does not verify it (SC-2026-019): another reviewer does.
+  await service.update(actor('revisora', 'revisor'), {
+    id: resolved.id,
+    expected_version: (await service.get(ADMIN, { id: resolved.id })).version,
+    operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Probado el depósito en el banco de pruebas.' }],
+  });
   assert.deepEqual(await queues('2027-01-31T12:00:00.000Z'), [[bare.id], [bare.id], []], 'lo verificado sale; a los 90 días sin tocar, todavía no se estanca');
   assert.deepEqual(await queues('2027-02-01T12:00:00.000Z'), [[bare.id], [bare.id], [open.id]]);
 

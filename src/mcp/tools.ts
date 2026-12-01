@@ -69,7 +69,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
         tipo: entryTypes.optional(),
         modulo: entryId.optional(),
         estado: z.array(z.string().max(40)).max(10).optional(),
-        verificacion: z.enum(['pendiente', 'verificado', 'no-verificable']).optional(),
+        verificacion: z.enum(['pendiente', 'verificado', 'devuelta', 'no-verificable']).optional(),
         actualizado_desde: isoDay.optional(),
         incluir_inactivas: z.boolean().optional().describe('Incluye también las entradas obsoletas o archivadas y las propuestas ya resueltas'),
         limit: z.number().int().min(1).max(200).default(50),

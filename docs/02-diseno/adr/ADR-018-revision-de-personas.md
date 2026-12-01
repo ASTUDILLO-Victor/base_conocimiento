@@ -67,3 +67,8 @@ le responden 403), `test/admin-api.test.ts` (el revisor ve su registro, rechaza 
 con `revisado_por` y verifica con `verificado_por`; usuarios, estado, salud, sincronizar, auditoría,
 descarga y restaurar → 403), `test/users.test.ts` (el propio registro, sí; el de otro, no) y
 `test/web.test.ts` (rutas, menú y página inicial por rol; los roles del panel en el orden del servidor).
+
+> Anotada el 2026-12-01 (SC-2026-019): el veredicto se da desde la página de la entrada con una de tres opciones
+> —verificada, devuelta al autor o no verificable— y una nota obligatoria de lo que se comprobó. Quien escribió la
+> entrada o la editó por última vez no la marca verificada (`OWN_ENTRY`), tampoco al aceptar un grupo del catálogo:
+> la persona que revisa es otra. El veredicto no es un cambio sensible.

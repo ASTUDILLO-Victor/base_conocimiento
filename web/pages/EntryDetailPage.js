@@ -221,21 +221,26 @@ export function EntryDetailPage({ params }) {
     navigateFrom(from, `/propuestas/${result.id}`);
   }, explain);
 
-  // The verdict of a reviewer, given here once the entry was read (SC-2026-018), at the version shown.
-  const [verdicting, setVerdicting] = useState(/** @type {'verificado' | 'no-verificable' | undefined} */ (undefined));
-  const judge = useAction(async (/** @type {'verificado' | 'no-verificable'} */ verdict) => {
+  // The verdict of a reviewer with its note, given here once the entry was read (SC-2026-019), at the version shown.
+  const [verdictChoice, setVerdictChoice] = useState('');
+  const [verdictNote, setVerdictNote] = useState('');
+  const [verdictError, setVerdictError] = useState(/** @type {string | undefined} */ (undefined));
+  const judge = useAction(async () => {
     if (!data) return;
-    setVerdicting(verdict);
+    setVerdictError(undefined);
     try {
-      await api.patch(path, verdictBody(data, verdict));
-      showToast({ kind: 'ok', title: verdict === 'verificado' ? 'Entrada verificada' : 'Entrada marcada como no verificable', detail: data.id });
+      await api.patch(path, verdictBody(data, verdictChoice, verdictNote));
+      const titles = { verificado: 'Entrada verificada', devuelta: 'Entrada devuelta a su autor', 'no-verificable': 'Entrada marcada como no verificable' };
+      showToast({ kind: 'ok', title: titles[/** @type {keyof typeof titles} */ (verdictChoice)] ?? 'Veredicto guardado', detail: data.id });
     } catch (error) {
       // Someone changed it since it was read: the page shows the version on disk.
       if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') entry.reload();
+      // Whoever wrote it or edited it last does not verify it: the box says so where the reviewer is looking.
+      if (error instanceof ApiError && error.code === 'OWN_ENTRY') setVerdictError(error.message);
       throw error;
-    } finally {
-      setVerdicting(undefined);
     }
+    setVerdictChoice('');
+    setVerdictNote('');
     refresh();
   });
 
@@ -371,7 +376,19 @@ export function EntryDetailPage({ params }) {
     }
     content = html`<p class="kb-muted"><code>${data.id}</code> · ${typeLabel(type)}${because ? ` · No se edita aquí: ${because}.` : ''}</p>
       ${validation ? html`<${ValidationReport} result=${validation} />` : null}
-      ${awaitsVerdict(data.frontmatter, session?.user.role ?? '') ? html`<${VerdictBox} busy=${verdicting} onVerdict=${judge.run} />` : null}
+      ${
+        awaitsVerdict(data.frontmatter, session?.user.role ?? '')
+          ? html`<${VerdictBox}
+            choice=${verdictChoice}
+            note=${verdictNote}
+            busy=${judge.busy}
+            error=${verdictError}
+            onChoice=${setVerdictChoice}
+            onNote=${setVerdictNote}
+            onSubmit=${judge.run}
+          />`
+          : null
+      }
       <${Tabs} id="entrada" label="Partes de la entrada" tabs=${TABS} current=${tab} onChange=${setTab}>${panel}<//>`;
   }
 

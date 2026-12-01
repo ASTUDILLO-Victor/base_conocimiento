@@ -6,6 +6,7 @@ import { Badge } from '../atoms/Badge.js';
 const LOOK = {
   verificado: { tone: 'ok', label: 'Verificada' },
   pendiente: { tone: 'warn', label: 'Pendiente' },
+  devuelta: { tone: 'danger', label: 'Devuelta' },
   'no-verificable': { tone: 'neutral', label: 'No verificable' },
 };
 

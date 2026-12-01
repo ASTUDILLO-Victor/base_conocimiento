@@ -246,13 +246,27 @@ test('entradas: buscar, editar con control de versión (409 si cambió), validar
   const found = await call('GET', '/api/admin/entries/search?q=cuentas&tipo=modulo');
   const id = found.body.data.results[0].id as string;
   const current = await call('GET', `/api/admin/entries/${id}`);
-  const update = (expected_version: string) =>
-    call('PATCH', `/api/admin/entries/${id}`, { json: { expected_version, operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }] } });
-  const verified = await update(current.body.data.version);
+  const update = (expected_version: string, token?: string) =>
+    call('PATCH', `/api/admin/entries/${id}`, {
+      ...(token ? { token } : {}),
+      json: { expected_version, operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Revisé el contenido contra el código y coincide.' }] },
+    });
+  // jefa created the module in the panel: another reviewer verifies it (SC-2026-019).
+  const own = await update(current.body.data.version);
+  assert.deepEqual([own.status, own.body.error.code], [403, 'OWN_ENTRY']);
+  const other = await users.create({
+    user: 'otra-revisora',
+    name: 'Otra Revisora',
+    email: 'otra.revisora@test.local',
+    role: 'revisor',
+    projects: ['*'],
+    validDays: 30,
+  });
+  const verified = await update(current.body.data.version, other);
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
-  const stale = await update(current.body.data.version);
+  const stale = await update(current.body.data.version, other);
   assert.deepEqual([stale.status, stale.body.error.code], [409, 'VERSION_CONFLICT']);
-  assert.equal((await call('GET', `/api/admin/entries/${id}`)).body.data.frontmatter.verificado_por, '[[USR-jefa]]');
+  assert.equal((await call('GET', `/api/admin/entries/${id}`)).body.data.frontmatter.verificado_por, '[[USR-otra-revisora]]');
 
   assert.equal((await call('POST', `/api/admin/entries/${id}/validate`)).body.data.valid, true);
   const history = await call('GET', `/api/admin/entries/${id}/history?limit=5`);
@@ -309,7 +323,7 @@ test('un revisor entra al panel: ve su registro, revisa lo ajeno y verifica; lo 
   const current = await asReviewer('GET', `/api/admin/entries/${id}`);
   const verified = await asReviewer('PATCH', `/api/admin/entries/${id}`, {
     expected_version: current.body.data.version,
-    operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }],
+    operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Revisé el contenido contra el código y coincide.' }],
   });
   assert.equal(verified.status, 200, JSON.stringify(verified.body));
   assert.equal((await asReviewer('GET', `/api/admin/entries/${id}`)).body.data.frontmatter.verificado_por, '[[USR-revisora]]', 'una persona, en el panel');
@@ -317,6 +331,13 @@ test('un revisor entra al panel: ve su registro, revisa lo ajeno y verifica; lo 
   const uploaded = await call('POST', '/api/admin/documents?project=ERP&fileName=Permisos.pdf', { bytes: PDF('Prueba de permisos del revisor') });
   assert.equal(uploaded.status, 201, JSON.stringify(uploaded.body));
   const document = uploaded.body.data.id as string;
+  // A reviewer verifies a document too (SC-2026-019): what only the administrator does is editing it.
+  const documentNow = await asReviewer('GET', `/api/admin/entries/${document}`);
+  const documentVerdict = await asReviewer('PATCH', `/api/admin/entries/${document}`, {
+    expected_version: documentNow.body.data.version,
+    operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'El PDF abre y dice lo que dice su ficha.' }],
+  });
+  assert.equal(documentVerdict.status, 200, JSON.stringify(documentVerdict.body));
   const restore = { commit: me.body.served_commit, expected_version: verified.body.data.version, motivo: 'Prueba de permisos' };
   const refused: Array<[string, string, unknown?]> = [
     ['GET', '/api/admin/users'],

@@ -37,7 +37,9 @@ export type KbErrorCode =
   /** With the panel on the network, a role that needs a second factor and has none active gets no session from another machine: it sets it up on the server (SC-2026-017). */
   | 'SECOND_FACTOR_ON_SERVER'
   /** A group of the catalog is accepted only after the reviewer opened its whole sample (SC-2026-018). */
-  | 'INCOMPLETE_SAMPLE';
+  | 'INCOMPLETE_SAMPLE'
+  /** Whoever wrote or last edited an entry does not verify it (SC-2026-019): it may return it, or mark it unverifiable. */
+  | 'OWN_ENTRY';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

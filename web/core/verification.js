@@ -62,14 +62,35 @@ export function groupPlace(group) {
   return [group.proyecto, group.modulo].filter(Boolean).join(' / ') || 'Sin proyecto';
 }
 
+/** The verdicts of a reviewer (SC-2026-019), as the server takes them, each with what its note says. */
+export const VERDICT_CHOICES = [
+  { value: 'verificado', label: 'Verificada: qué se comprobó' },
+  { value: 'devuelta', label: 'Devuelta al autor: qué está mal o qué falta' },
+  { value: 'no-verificable', label: 'No verificable: por qué no se puede comprobar' },
+];
+/** The note of a verdict: enough to say what was checked. */
+export const VERDICT_NOTE_MIN = 20;
+
 /**
- * The body of `PATCH /entries/:id` that records a reviewer's verdict on an entry, at the version shown: if someone
- * changed it since, the server refuses it.
- * @param {{ version: string }} entry
- * @param {'verificado' | 'no-verificable'} verdict
+ * Why the verdict cannot be sent yet, or undefined when it can: one chosen, and a note of 20 characters or more.
+ * @param {string} choice
+ * @param {string} note
  */
-export function verdictBody(entry, verdict) {
-  return { expected_version: entry.version, operaciones: [{ op: 'set_field', campo: 'verificacion', valor: verdict }] };
+export function verdictProblem(choice, note) {
+  if (!VERDICT_CHOICES.some((one) => one.value === choice)) return 'Elija el veredicto.';
+  if (note.trim().length < VERDICT_NOTE_MIN) return `La nota dice qué se comprobó: ${VERDICT_NOTE_MIN} caracteres o más.`;
+  return undefined;
+}
+
+/**
+ * The body of `PATCH /entries/:id` that records a reviewer's verdict and its note on an entry, at the version shown: if
+ * someone changed it since, the server refuses it.
+ * @param {{ version: string }} entry
+ * @param {string} verdict
+ * @param {string} note
+ */
+export function verdictBody(entry, verdict, note) {
+  return { expected_version: entry.version, operaciones: [{ op: 'set_verdict', veredicto: verdict, nota: note.trim() }] };
 }
 
 /**

@@ -1,25 +1,47 @@
 // @ts-check
 import { html } from '../../core/html.js';
+import { VERDICT_CHOICES, verdictProblem } from '../../core/verification.js';
 import { Button } from '../atoms/Button.js';
 import { Heading } from '../atoms/Heading.js';
+import { Select } from '../atoms/Select.js';
+import { Textarea } from '../atoms/Textarea.js';
+import { Field } from '../molecules/Field.js';
 
 /**
- * The verdict of a reviewer on an entry that waits for one, given from its page once it was read (SC-2026-018): the row
- * of the queue no longer offers it. «Verificada» records who checked it and when; «No verificable», that there is no
- * way to check it.
- * @param {{ busy?: 'verificado' | 'no-verificable' | undefined, onVerdict: (verdict: 'verificado' | 'no-verificable') => void }} props
+ * The verdict of a reviewer on an entry that waits for one, given from its page once it was read (SC-2026-019): verified,
+ * returned to its author, or unverifiable, always with a note of what was checked. The note stays in the entry and in
+ * its history; the author sees a returned entry first, with its reason.
+ * @param {{
+ *   choice: string,
+ *   note: string,
+ *   busy?: boolean,
+ *   error?: string | undefined,
+ *   onChoice: (choice: string) => void,
+ *   onNote: (note: string) => void,
+ *   onSubmit: () => void,
+ * }} props
  */
-export function VerdictBox({ busy, onVerdict }) {
+export function VerdictBox({ choice, note, busy = false, error, onChoice, onNote, onSubmit }) {
+  const problem = verdictProblem(choice, note);
   return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="entrada-veredicto">
     <${Heading} level=${2} id="entrada-veredicto">Verificación<//>
-    <p class="kb-muted">Esta entrada espera el veredicto de un revisor. Revísela antes de marcarla.</p>
+    <p class="kb-muted">Esta entrada espera el veredicto de un revisor. Diga qué comprobó: la nota queda en la entrada y en su historial.</p>
+    <${Field} id="veredicto-elegido" label="Veredicto">
+      <${Select} id="veredicto-elegido" value=${choice} onChange=${onChoice} options=${[{ value: '', label: 'Elija uno' }, ...VERDICT_CHOICES]} />
+    <//>
+    <${Field} id="veredicto-nota" label="Nota" hint="Qué comprobó, qué está mal o falta, o por qué no se puede comprobar: 20 caracteres o más." error=${error}>
+      <${Textarea}
+        id="veredicto-nota"
+        value=${note}
+        onInput=${onNote}
+        rows=${3}
+        maxLength=${2000}
+        invalid=${Boolean(error)}
+        describedBy=${error ? 'veredicto-nota-hint veredicto-nota-error' : 'veredicto-nota-hint'}
+      />
+    <//>
     <div class="kb-actions">
-      <${Button} variant="secondary" busy=${busy === 'verificado'} disabled=${busy !== undefined && busy !== 'verificado'} onClick=${() => onVerdict('verificado')}>
-        Verificada
-      <//>
-      <${Button} variant="ghost" busy=${busy === 'no-verificable'} disabled=${busy !== undefined && busy !== 'no-verificable'} onClick=${() => onVerdict('no-verificable')}>
-        No verificable
-      <//>
+      <${Button} busy=${busy} disabled=${problem !== undefined} onClick=${onSubmit}>Dar el veredicto<//>
     </div>
   </section>`;
 }

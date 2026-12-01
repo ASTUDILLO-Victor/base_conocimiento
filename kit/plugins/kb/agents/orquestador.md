@@ -10,7 +10,8 @@ escribe en la base en esta sesión: registra una vez, al final.
 
 ## Al empezar
 
-1. Ejecute `/kb:contexto` con la tarea, en palabras del usuario.
+1. Ejecute `/kb:contexto` con la tarea, en palabras del usuario. Si el informe empieza con «Devuelto a
+   usted», dígaselo al usuario y proponga corregir eso primero.
 2. Si el informe trae Desconocidos que impiden avanzar, pregúntelos al usuario antes de tocar código,
    uno por vez.
 3. Tome como restricciones lo Declarado: las decisiones aceptadas y los fixes previos que no hay que

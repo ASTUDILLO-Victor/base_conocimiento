@@ -119,7 +119,29 @@ test('/kb:contexto y el orquestador consultan primero kb-grafos y caen al grafo 
   assert.ok(context.includes('`dias_desde_commit`') && context.includes('git rev-list --count'), 'dice cuán viejo es el grafo frente al código local');
   assert.match(context, /Objetivo · Negocio · Arquitectura · Grafo · Código/, 'el informe tiene la sección Grafo');
   const plugin = await manifest(new URL('.claude-plugin/plugin.json', PLUGIN));
-  assert.ok(String(plugin.version) >= '0.9.0', 'kit 0.9.0 o posterior');
+  assert.ok(atLeast(String(plugin.version), '0.9.0'), 'kit 0.9.0 o posterior');
+});
+
+/** Whether a version is the given one or later, number by number: as text, 0.10.0 would come before 0.9.0. */
+function atLeast(version: string, minimum: string): boolean {
+  const parts = (text: string) => text.split('.').map(Number);
+  const [a, b] = [parts(version), parts(minimum)];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  }
+  return true;
+}
+
+test('el kit 0.10.0 muestra primero lo devuelto: /kb:contexto, el recordatorio de inicio y el orquestador (SC-2026-019)', async () => {
+  const plugin = await manifest(new URL('.claude-plugin/plugin.json', PLUGIN));
+  assert.ok(atLeast(String(plugin.version), '0.10.0'), 'kit 0.10.0 o posterior');
+  assert.deepEqual([atLeast('0.10.0', '0.9.0'), atLeast('0.9.1', '0.10.0'), atLeast('1.0.0', '0.10.0')], [true, false, true]);
+  const context = (await readFile(new URL('skills/contexto/SKILL.md', PLUGIN), 'utf8')).replace(/\s+/g, ' ');
+  assert.ok(context.includes('`devueltas`') && context.includes('**Devuelto a usted**'), 'el informe empieza por lo devuelto');
+  const { SKILLS } = (await import(new URL('hooks/recordatorio.mjs', PLUGIN).href)) as { SKILLS: string };
+  assert.match(SKILLS, /`devueltas` de get_project/);
+  const orchestrator = (await readFile(new URL('agents/orquestador.md', PLUGIN), 'utf8')).replace(/\s+/g, ' ');
+  assert.ok(orchestrator.includes('«Devuelto a usted»'), 'y el orquestador propone corregirlo primero');
 });
 
 test('el hook de inicio corre el recordatorio del plugin: nombra todas las skills, avisa lo que falta y nunca falla', async () => {
@@ -245,9 +267,10 @@ test('/kb:qa trae lo resuelto sin verificar con sus pruebas, y manda a verificar
   assert.ok(SECTIONS.fix.includes('Pruebas') && flat.includes('la sección «Pruebas»'), 'el fix dice cómo se probó en «Pruebas»');
   assert.ok(SECTIONS.funcionalidad.includes('Pruebas y validaciones') && flat.includes('«Pruebas y validaciones»'));
   // The verdict is given on the entry's page (SC-2026-018): the queue opens the entry.
-  const panel = await readFile(new URL('../web/components/organisms/VerdictBox.js', import.meta.url), 'utf8');
-  for (const label of ['Verificada', 'No verificable']) {
-    assert.ok(new RegExp(`>\\s*${label}\\s*<`).test(panel) && flat.includes(`«${label}»`), `el panel tiene el botón ${label} y la skill lo nombra`);
+  // The three verdicts of the entry's page, each with its note (SC-2026-019).
+  const panel = await readFile(new URL('../web/core/verification.js', import.meta.url), 'utf8');
+  for (const label of ['Verificada', 'Devuelta al autor', 'No verificable']) {
+    assert.ok(panel.includes(`label: '${label}:`) && flat.includes(`«${label}»`), `el panel ofrece ${label} y la skill lo nombra`);
   }
   assert.ok(flat.includes('ábralo desde Verificación y, en su página'), 'y dice dónde está el veredicto');
   assert.ok(flat.includes('- revisor o admin:') && flat.includes('- lector o contribuidor:'), 'se adapta al rol del sobre');

@@ -13,7 +13,7 @@ import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listen } from '../src/http/app.ts';
 import { RULES } from '../src/mcp/texts.ts';
-import { ADMIN, createFixture, type Fixture, openService } from './helpers.ts';
+import { ADMIN, actor, createFixture, type Fixture, openService } from './helpers.ts';
 
 let fx: Fixture;
 let server: Server;
@@ -131,7 +131,7 @@ test('un revisor por MCP no revisa ni verifica (eso lo hace una persona); un adm
       arguments: {
         id: created.data.id,
         expected_version: created.data.version,
-        operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }],
+        operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Revisé el contenido contra el código y coincide.' }],
       },
     }),
   );
@@ -630,4 +630,39 @@ test('un error por MCP describe el hecho y trae la sugerencia con la herramienta
   assert.equal(missing.error?.code, 'NOT_FOUND');
   assert.equal(missing.error?.sugerencia, undefined, 'sin sugerencia, sin pista');
   assert.equal(missing.error?.pista, undefined);
+});
+
+test('get_project trae en devueltas lo que un revisor le devolvió a quien llama, con su motivo, y a otro no le trae nada (SC-2026-019)', async () => {
+  const author = await connect(
+    await users.create({ user: 'autor2', name: 'Autor Dos', email: 'autor2@test.local', role: 'contribuidor', projects: ['*'], validDays: 30 }),
+  );
+  const other = await connect(
+    await users.create({ user: 'otro2', name: 'Otro Dos', email: 'otro2@test.local', role: 'contribuidor', projects: ['*'], validDays: 30 }),
+  );
+  const created = payload(
+    await author.callTool({
+      name: 'create_entry',
+      arguments: {
+        project: 'ERP',
+        repositorio: ERP_REPO,
+        tipo: 'conocimiento',
+        titulo: 'Cierre de caja con el arqueo firmado',
+        secciones: { Descripción: 'El arqueo cierra la caja al final del día.' },
+      },
+    }),
+  );
+  assert.equal(created.ok, true, JSON.stringify(created.error));
+  // A person returns it from the panel.
+  await fx.service.update(actor('revisora2', 'revisor'), {
+    id: created.data.id,
+    expected_version: created.data.version,
+    operaciones: [{ op: 'set_verdict', veredicto: 'devuelta', nota: 'Falta decir quién firma el arqueo.' }],
+  });
+  const mine = payload(await author.callTool({ name: 'get_project', arguments: { project: 'ERP' } }));
+  assert.deepEqual(
+    (mine.data.devueltas as Array<{ id: string; motivo: string; devuelta_por: string }>).map((one) => [one.id, one.motivo, one.devuelta_por]),
+    [[created.data.id, 'Falta decir quién firma el arqueo.', 'revisora2']],
+  );
+  const theirs = payload(await other.callTool({ name: 'get_project', arguments: { project: 'ERP' } }));
+  assert.deepEqual(theirs.data.devueltas, [], 'solo las de quien llama');
 });

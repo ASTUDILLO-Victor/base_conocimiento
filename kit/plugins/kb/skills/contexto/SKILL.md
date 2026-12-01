@@ -19,7 +19,8 @@ consultas al grafo; el informe no pasa de unas 60 líneas.
 
 1. **Proyecto.** Ejecute `git remote get-url origin` en el repositorio en que trabaja y consulte
    `get_project` con esa URL. Tome el código del proyecto y, de la respuesta, `modulos`,
-   `modulos_del_repositorio`, `decisiones_vigentes`, `cambios_recientes`, `documentos` y `mapa_bd`; del sobre,
+   `modulos_del_repositorio`, `decisiones_vigentes`, `cambios_recientes`, `documentos`, `mapa_bd` y `devueltas`
+   (lo que un revisor le devolvió a usted, con su motivo); del sobre,
    `rol` y `aviso_token` si viene. Si la respuesta trae `otros_proyectos`, otra ficha también declara
    este repositorio: dígalo en Desconocidos. Si responde `NOT_FOUND` con `registrar_repositorio`, el repositorio no está en ninguna ficha:
    dígalo, siga solo con el código (pasos 4 a 7) y marque como Desconocido todo lo de la base.
@@ -76,7 +77,9 @@ consultas al grafo; el informe no pasa de unas 60 líneas.
    - una tabla o una columna que el código usa y el mapa de la base no tiene, o que el mapa tiene y el
      código ya no usa;
    - dos entradas que dicen cosas distintas sobre lo mismo.
-8. **Informe.** Responda con estas secciones, en este orden, cada una corta:
+8. **Informe.** Si `devueltas` trae algo, empiece por **Devuelto a usted**: cada entrada con su ID, su
+   título, el motivo y quién la devolvió; se corrigen antes que lo nuevo. Después, responda con estas
+   secciones, en este orden, cada una corta:
 
    Objetivo · Negocio · Arquitectura · Grafo · Código · Contratos · Tests · Restricciones · Desconocidos · Referencias
 

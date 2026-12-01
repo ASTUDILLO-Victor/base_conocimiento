@@ -224,7 +224,7 @@ test('aceptar un grupo de 120 opciones hace un commit y las deja con verificacio
   await service.update(reviewer, {
     id: created[0]!,
     expected_version: one.version,
-    operaciones: [{ op: 'set_field', campo: 'verificacion', valor: 'verificado' }],
+    operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Revisé el contenido contra el código y coincide.' }],
   });
   assert.equal((await service.get(dev, { id: created[0]! })).frontmatter['verificacion_grupo'], undefined);
   // And editing one makes it wait again, without the mark of its group.
@@ -256,4 +256,22 @@ test('al arrancar, lo que nadie verifica deja de esperar: un usuario pendiente d
   const head = git('rev-parse', 'HEAD');
   await openService(fx, { now: () => clock });
   assert.equal(git('rev-parse', 'HEAD'), head, 'la segunda vez no hay nada que hacer');
+});
+
+test('al aceptar un grupo, lo que el revisor cargó queda afuera con su motivo: nadie verifica lo propio (SC-2026-019)', async () => {
+  at('2026-11-20T15:00:00Z');
+  const mine = await service.create(reviewer, {
+    project: 'ERP',
+    tipo: 'modulo',
+    titulo: 'Caja chica',
+    campos: { codigo_modulo: 'CCH' },
+    secciones: { Descripción: 'Fondos menores de cada sucursal.' },
+  });
+  at('2026-12-01T15:00:00Z');
+  const group = (await service.verificationGroups(reviewer, { project: 'ERP' })).grupos.find((one) => one.autor === 'rev1');
+  assert.ok(group);
+  const result = await service.acceptVerificationGroup(reviewer, { grupo: group.grupo, vistas: group.muestra.map((one) => one.id) });
+  assert.deepEqual([result.verificadas, result.omitidas.map((one) => one.id), result.commit], [0, [mine.id], undefined]);
+  assert.match(result.omitidas[0]!.motivo, /la cargó o la editó usted/);
+  assert.equal((await service.get(reviewer, { id: mine.id })).frontmatter['verificacion'], 'pendiente');
 });

@@ -24,6 +24,7 @@ const MESSAGES = {
   SECOND_FACTOR_ON_SERVER: 'Active el segundo factor desde el propio servidor',
   CONFIRMATION_REQUIRED: 'Confirme con el código de su segundo factor para seguir',
   INCOMPLETE_SAMPLE: 'Abra todas las entradas de la muestra antes de aceptar el grupo',
+  OWN_ENTRY: 'Quien la escribió o la editó por última vez no la verifica',
   BUSY: 'El servidor está ocupado; intente de nuevo en unos segundos',
   DATABASE_UNAVAILABLE: 'La base de cuentas no está disponible',
   NOT_CONFIGURED: 'Este servidor no usa contraseñas',

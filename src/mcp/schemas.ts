@@ -1,5 +1,15 @@
 import * as z from 'zod/v4';
-import { AGENT_CREATABLE_TYPES, CHANGE_KINDS, CHANGE_STATES, DECISION_STATES, ENTRY_TYPES, STATE_FIELD, type AgentCreatableType } from '../knowledge/types.ts';
+import {
+  AGENT_CREATABLE_TYPES,
+  CHANGE_KINDS,
+  CHANGE_STATES,
+  DECISION_STATES,
+  ENTRY_TYPES,
+  STATE_FIELD,
+  VERDICT_NOTE,
+  VERDICTS,
+  type AgentCreatableType,
+} from '../knowledge/types.ts';
 
 /** The argument primitives the MCP tools and the administration API both validate. */
 
@@ -101,6 +111,8 @@ export const updateEntryInput = z.object({
         z.object({ op: z.literal('replace_section'), seccion: z.string().min(1).max(120), contenido: sectionContent }),
         z.object({ op: z.literal('append_section'), seccion: z.string().min(1).max(120), contenido: sectionContent }),
         z.object({ op: z.literal('add_relation'), campo: z.enum(['afecta', 'relacionados', 'reemplaza', 'tablas']), destino_id: entryId }),
+        // A reviewer's verdict with its note (SC-2026-019): a person's, never an agent's.
+        z.object({ op: z.literal('set_verdict'), veredicto: z.enum(VERDICTS), nota: z.string().trim().min(VERDICT_NOTE.min).max(VERDICT_NOTE.max) }),
       ]),
     )
     .min(1)
