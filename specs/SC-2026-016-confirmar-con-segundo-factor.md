@@ -2,11 +2,11 @@
 id: SC-2026-016-confirmar-con-segundo-factor
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
-actualizada: 2026-11-30
+actualizada: 2026-12-01
 programa: Etapa 7 — curación y todo desde el panel (revisión crítica del 2026-11-27)
 paso: E2
 horas: 12
@@ -157,3 +157,9 @@ Firmada el 2026-11-30 («firmo 015, 016 y 017»); se implementa con las recomend
   alcance al quitar el segundo factor de otro sobrevivía hasta la prueba de `b6b8e3d`); batería completa con
   SC-2026-017, sobre `2756cb2` (typecheck, lint y todas las pruebas, lo mismo que `npm run check`): **608 de 608** en
   58 minutos. Criterios 1 a 4 y 6 cumplidos; el 5 es manual, en el servidor real.
+- Criterio 5 (manual), 2026-12-01, en el servidor real con `8fd60ab`: crear el administrador de prueba `prueba-016`
+  desde el panel respondió `CONFIRMATION_REQUIRED` (14:24:36Z), el panel pidió el código, y con la sesión confirmada
+  (14:24:55Z) lo creó y dejó el aviso; quitarle el segundo factor pidió el código otra vez (14:30:48Z, sesión nueva) y,
+  confirmado (14:30:58Z), lo quitó y dejó «vastudillo quitó el segundo factor de prueba-016» en Inicio. De paso,
+  cinco contraseñas equivocadas de `prueba-016` desde 127.0.0.1 la frenaron un minuto (`ACCOUNT_LOCKED`). La cuenta
+  de prueba se revoca al terminar.
