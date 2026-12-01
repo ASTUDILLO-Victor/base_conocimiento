@@ -2,11 +2,11 @@
 id: SC-2026-012-grafos-murano-v2
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-26
-actualizada: 2026-11-30
+actualizada: 2026-12-01
 programa: Etapa 6 replanteada — grafos de código (ampliación del 2026-11-26, todo desde el panel)
 paso: R12
 horas: 6
@@ -177,3 +177,12 @@ mano entre agosto y octubre. No hay un perfil de exclusiones para PHP con Zend F
   Referencia sobre BVG, con tres de esas preguntas: 1074 ms en frío y 185 a 369 ms después.
 - Estado al 2026-11-30: el criterio 4 está medido en ASM, CASAV, BVG y ERP; falta FIDU, que necesita una credencial con
   alcance `…/murano1/murano-v1/`. El criterio 5 está cumplido.
+- Criterio 4, FIDU (2026-12-01, servidor real con `8fd60ab`): con la credencial de `…/murano1/murano-v1/` cargada desde
+  el panel y FIDU configurado con el asistente (SC-2026-014), `muranov1_erp_fidu` en `development` (`cabaa27`), perfil
+  `php`: **construido de cero en 1946,8 s (≈ 32 min: git 54,5 s, graphify 1889,0 s, servidor 3,3 s)**, en el carril
+  pesado. `graph.json` de **91,9 MB** (compacto 14,2 MB), **73 302 nodos** y 115 938 aristas. Sin nodos con archivo en
+  `Zend/`, `vendor/`, `node_modules/` ni `public/` fuera de `jsMurano`; quedan 175 en plugins de jQuery copiados dentro
+  de `jsMurano`, como en los otros. Código propio: `murano_ws/application/modules` 34 575 y
+  `murano/application/modules` 23 434; `jsMurano` 14 790. Contra el grafo local, **+17,8 % por tamaño** (78 MB): el
+  conteo de nodos del local no se pudo repetir, porque esa copia ya no está en esta máquina. `graph_query` responde.
+- Estado al 2026-12-01: el criterio 4 está medido en los cinco y el 5 está cumplido: **verificada**.
