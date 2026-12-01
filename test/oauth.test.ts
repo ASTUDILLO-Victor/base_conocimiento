@@ -552,7 +552,8 @@ test('el administrador lista, registra a mano y quita clientes; quitar uno corta
     [manual.client_id],
   );
 
-  const month = new Date().toISOString().slice(0, 7);
+  // The month of the service's clock: every audit line follows it.
+  const month = clock.toISOString().slice(0, 7);
   for (const [tool, ok] of [
     ['registrar_cliente', 1],
     ['quitar_cliente', 1],

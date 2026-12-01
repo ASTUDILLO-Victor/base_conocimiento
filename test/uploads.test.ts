@@ -53,7 +53,8 @@ test('un lector no pide tickets; con publicUrl el ticket dice a qué servidor su
   fx.config.publicUrl = 'https://kb.test:8787';
   const issued = await service.requestUpload(DEV);
   assert.equal(issued.servidor, 'https://kb.test:8787');
-  const lines = (await fx.audit.read(new Date().toISOString().slice(0, 7), { tool: 'request_upload', limit: 10 })).records;
+  // The month of the service's clock: every audit line follows it.
+  const lines = (await fx.audit.read(clock.toISOString().slice(0, 7), { tool: 'request_upload', limit: 10 })).records;
   assert.deepEqual(
     lines.map((line) => [line.user, line.result, line.ids]),
     [

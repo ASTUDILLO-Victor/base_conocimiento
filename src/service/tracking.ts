@@ -1,5 +1,5 @@
 import type { Actor } from '../access/roles.ts';
-import type { ServiceContext } from './context.ts';
+import { now, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { withRequest } from './request-context.ts';
 
@@ -40,20 +40,27 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
     try {
       const result = await task();
       if (kind !== 'read' || result.restricted) {
-        await ctx.deps.audit.record({
-          ...who,
-          tool,
-          ids: result.ids ?? [],
-          result: 'ok',
-          commit: result.commit,
-          served: ctx.state.head,
-          ...(result.counts ? { counts: result.counts } : {}),
-          ...(result.confirmed ? { confirmada: true as const } : {}),
-        });
+        await ctx.deps.audit.record(
+          {
+            ...who,
+            tool,
+            ids: result.ids ?? [],
+            result: 'ok',
+            commit: result.commit,
+            served: ctx.state.head,
+            ...(result.counts ? { counts: result.counts } : {}),
+            ...(result.confirmed ? { confirmada: true as const } : {}),
+          },
+          // The service's clock, as the sign-in attempts: a test with a fixed clock finds every line in its month.
+          now(ctx),
+        );
       }
       return result.value;
     } catch (error) {
-      await ctx.deps.audit.record({ ...who, tool, ids: [], result: 'error', code: error instanceof KbError ? error.code : 'INTERNAL', served: ctx.state.head });
+      await ctx.deps.audit.record(
+        { ...who, tool, ids: [], result: 'error', code: error instanceof KbError ? error.code : 'INTERNAL', served: ctx.state.head },
+        now(ctx),
+      );
       throw error;
     } finally {
       ctx.inflight.leave();
