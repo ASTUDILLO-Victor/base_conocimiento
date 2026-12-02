@@ -147,3 +147,16 @@ panel esté en la red (SC-2026-017): desde la 019 nadie verifica lo propio, y ho
   8. Al volver a `pendiente`, la nota del último veredicto sale de la entrada y queda en el historial.
   9. La prueba del kit comparaba versiones como texto (`0.10.0` quedaba antes que `0.9.0`): ahora compara número a
      número.
+- Verificación mecánica (2026-12-01):
+  - Mutaciones 16/16 (`herramientas/mutaciones-sc019.json`).
+  - Batería sobre `358b88a`: 618/620. Las dos que fallaron todavía marcaban la verificación con `set_field`: «lo
+    verificado vuelve a la cola», en `entries.test.ts`, y «las colas de cambios», en `health.test.ts`, donde ahora
+    verifica otra revisora porque la autora no puede. Se corrigieron junto con una frase vieja de `contratos-mcp.md`
+    («salvo que la misma actualización fije `verificacion`»), en el amend `c6603ea`.
+  - Batería sobre `c6603ea`: 619/620, y una cancelada por tiempo, «la CLI migra y después trabaja con la base» de
+    `open-users.test.ts`, que no toca nada de 019. Lanza 21 comandos de la CLI, cada uno arranca Node con el servidor
+    entero, y en esta máquina tardan de 3 a 29 s cada uno: sola y con más tiempo pasó en 294 s, y en la batería de
+    `358b88a`, en 174 s. Su límite pasó de 5 a 10 minutos en `f3491ef`. El criterio 6 queda para la batería de la 021,
+    que corre sobre esto.
+  - Los criterios 1 a 4 se cumplen; el 3 en `test/http.test.ts` (precisión 6). El 5 es manual, con el kit 0.10.0
+    cuando se reparta.
