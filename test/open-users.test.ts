@@ -172,7 +172,9 @@ test('si un correo ya es de otro usuario de la base, la migración no deja a nad
   }
 });
 
-test('la CLI migra y después trabaja con la base, y cada comando termina: la conexión se cierra', { skip: WITHOUT_MYSQL, timeout: 300_000 }, async () => {
+// 21 commands, each starting Node with the whole server: on a loaded Windows machine one takes from 3 to 29 s, and the
+// test took 174 s one day and 294 s another with the same code.
+test('la CLI migra y después trabaja con la base, y cada comando termina: la conexión se cierra', { skip: WITHOUT_MYSQL, timeout: 600_000 }, async () => {
   const kb = (args: string[], extra: Record<string, string> = {}) => {
     const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^KB_/i.test(name)));
     return new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
