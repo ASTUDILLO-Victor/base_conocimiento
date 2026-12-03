@@ -160,3 +160,7 @@ panel esté en la red (SC-2026-017): desde la 019 nadie verifica lo propio, y ho
     que corre sobre esto.
   - Los criterios 1 a 4 se cumplen; el 3 en `test/http.test.ts` (precisión 6). El 5 es manual, con el kit 0.10.0
     cuando se reparta.
+- Criterio 6 (2026-12-03), con la batería de la 021: sobre `f3a8236`, 625/628. Una de las tres fallas venía de esta
+  spec: la prueba de la cola de 018 en `test/web.test.ts` verificaba los dos primeros fixes de la cola, y alguno podía
+  ser de otra prueba, editado por la misma revisora, lo que desde aquí es `OWN_ENTRY` (arreglo en `8ea320e`). Las
+  otras dos eran una fecha fija en `test/builder.test.ts` (`34e5d29`). Sobre `8ea320e`: 628/628. Se cumple el criterio 6.

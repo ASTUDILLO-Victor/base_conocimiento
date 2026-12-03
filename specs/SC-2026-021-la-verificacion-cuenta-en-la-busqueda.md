@@ -155,3 +155,16 @@ panel esté en la red (SC-2026-017): desde la 019 nadie verifica lo propio, y ho
       rechaza» trae primero los dos fixes, que ya están verificados (FIX-ASM-20261127-WDDL y FIX-ASM-20261117-HUSE), y
       ninguna tabla entre los 5 primeros (la primera queda en el puesto 7; antes estaba en el 2). Tres entradas tienen
       las cuatro palabras. Falta repetirlo en el servidor real, con este código en marcha.
+- Verificación mecánica (2026-12-03):
+  - Mutaciones 41/41 (`herramientas/mutaciones-sc021.json`). La corrida del 2026-12-01 se cortó en la 27.ª, con las
+    26 anteriores muertas, y dejó aplicada la mutación en curso; se deshizo y el 2026-12-03 corrieron las 15 que faltaban.
+  - Batería sobre `f3a8236`: 625/628. Las tres que fallaron eran defectos de las pruebas, no de 021:
+    - Dos de `test/builder.test.ts`, «otra versión de graphify…» y la del contrato a mano, que fallaba en cadena. El
+      constructor de la prueba corre con un reloj simulado que llega al 2026-12-02, y el servidor fechaba el pedido del
+      panel con el reloj real: desde ese día el pedido quedaba después de todo trabajo y nadie lo atendía. También
+      fallaban en `main`. Arreglo en `34e5d29`: el servidor de la prueba usa el mismo reloj.
+    - La de la cola de conocimiento en `test/web.test.ts` (de 018) verificaba los dos primeros fixes de la cola, que
+      pueden ser de otra prueba y editados por la misma revisora: desde SC-2026-019 eso es `OWN_ENTRY`. Fallaba a
+      veces, porque los del mismo día van por ID y el sufijo es al azar. Arreglo en `8ea320e`: verifica los dos que crea.
+  - Batería sobre `8ea320e`: 628/628 en 48 min, con tipos y lint en 0.
+  - Se cumplen los criterios 1 a 4 y el 6. El 5 se repite en el servidor real cuando este código corra allí.
