@@ -4,10 +4,12 @@ import { compareVersions, KIT_VERSION } from '../kit/kit.ts';
 import { isoDate, projectCodeFromId } from '../knowledge/ids.ts';
 import { linkTarget } from '../knowledge/note.ts';
 import { type Entry, INACTIVE_STATES, KNOWLEDGE_TYPES } from '../knowledge/types.ts';
+import { isResolvedChange } from '../knowledge/evidence.ts';
 import { confidenceOf } from '../knowledge/verification.ts';
 import { REPORT_RESULTS } from '../usage/usage.ts';
 import { now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
+import { evidenceOf } from './evidence-check.ts';
 import { trackOperation } from './tracking.ts';
 import { pendingCounts, waitingDays } from './verification-queue.ts';
 
@@ -171,6 +173,7 @@ async function measure(ctx: ServiceContext, actor: Actor, query: IndicatorsQuery
     .list({ projects: scope.projects, types: [...KNOWLEDGE_TYPES], verification: 'pendiente', activeOnly: true })
     .map((entry) => waitingDays(entry, at));
   const verified = knowledge.filter((entry) => confidenceOf(entry) === 'verificada');
+  const resolved = knowledge.filter((entry) => isResolvedChange(entry.frontmatter));
   const reads = await ctx.usage.allReads();
   const read = knowledge.filter((entry) => reads[entry.id]);
   const modules = entries.filter((entry) => entry.type === 'modulo');
@@ -208,7 +211,11 @@ async function measure(ctx: ServiceContext, actor: Actor, query: IndicatorsQuery
           (entry) =>
             entry.frontmatter['verificacion'] === 'verificado' && userOf(entry.frontmatter['verificado_por']) === userOf(entry.frontmatter['creado_por']),
         ).length,
-        resueltos_con_evidencia_comprobada: NO_DATA('SC-2026-020'),
+        // SC-2026-020: of the changes declared resolved, how many have their commits found on their branch.
+        resueltos_con_evidencia_comprobada: {
+          comprobados: resolved.filter((entry) => evidenceOf(ctx, entry)?.estado === 'comprobada').length,
+          resueltos: resolved.length,
+        },
       },
       uso: {
         leidas_alguna_vez: read.length,

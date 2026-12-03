@@ -40,6 +40,8 @@ export async function start(ctx: ServiceContext, options: StartOptions = {}): Pr
     throw new KbError('VAULT_NOT_INITIALIZED', `El vault ${ctx.deps.config.vaultDir} no está inicializado`, undefined, 'inicializar_vault');
   }
   await noteVaultProblem(ctx, problem);
+  // What was found of the evidence before (SC-2026-020): the summaries read it at once.
+  await ctx.evidence.load().catch((error: unknown) => console.error('[kb] no se pudo leer evidencia.json:', error));
   const temporariesRemoved = await ctx.deps.repo.removeStaleTemporaries();
   if (!problem && options.sync !== false) await syncManualChanges(ctx);
   await reload(ctx);

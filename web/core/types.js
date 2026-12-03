@@ -125,7 +125,9 @@
  *   lecturas?: number,
  *   ultima_lectura?: string,
  *   reportes?: EntryReport[],
- * }} EntryDetail For a reviewer, also how much it is read and what its consumers reported (SC-2026-034).
+ *   evidencia?: { estado: string, faltan?: string[], motivo?: string, comprobada_en?: string },
+ * }} EntryDetail For a reviewer, also how much it is read and what its consumers reported (SC-2026-034); a change with
+ * commits, what the server found of them (SC-2026-020).
  * @typedef {{ resultado: 'util' | 'incorrecta' | 'desactualizada', nota?: string, por: string, en: string, atendido?: { por: string, en: string } }} EntryReport
  * @typedef {{ id: string, ruta: string, version: string, commit?: string, sin_cambios: boolean }} EntryUpdate
  * @typedef {{ sha: string, date: string, author: string, email: string, subject: string, operation?: string }} CommitInfo

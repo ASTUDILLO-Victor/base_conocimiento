@@ -7,6 +7,7 @@ import { EVIDENCED_TYPES, isResolvedChange, missingEvidence } from '../knowledge
 import { type Entry, INACTIVE_STATES, VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import type { LoadProblem } from '../vault/repository.ts';
 import { issuesFor, now, requireRole, type ServiceContext } from './context.ts';
+import { evidenceOf } from './evidence-check.ts';
 import { peopleWithoutKit } from './kit.ts';
 import { trackOperation } from './tracking.ts';
 import { pendingCounts } from './verification-queue.ts';
@@ -57,6 +58,8 @@ export interface VaultReport extends VaultStatus {
   tokens_por_vencer: Array<{ user: string; name: string; expires: string }>;
   /** People with an active account who have no kit or have not used the base by MCP in 14 days (SC-2026-033). */
   personas_sin_kit: number;
+  /** Changes declared resolved whose commits are not on their branch (SC-2026-020). */
+  resueltos_fuera_de_rama: number;
   vault_dir: string;
   /** When this server loaded the vault (ISO 8601). */
   iniciado?: string;
@@ -237,6 +240,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       archivos_sin_commit: pending,
       tokens_por_vencer: ctx.deps.users.expiringSoon(TOKEN_NOTICE_DAYS, now(ctx)).map(({ user, name, expires }) => ({ user, name, expires })),
       personas_sin_kit: await peopleWithoutKit(ctx),
+      resueltos_fuera_de_rama: entries.filter((entry) => isResolvedChange(entry.frontmatter) && evidenceOf(ctx, entry)?.estado === 'no-encontrada').length,
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
       ...(ctx.deps.code ? { codigo: ctx.deps.code } : {}),

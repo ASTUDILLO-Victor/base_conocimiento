@@ -13,7 +13,7 @@
  * @typedef {{
  *   adopcion: { personas: number, con_kit_al_dia: number, kit: string },
  *   curacion: { cola_conocimiento: number, cola_catalogo: number, antiguedad_mediana_dias: number | null, antiguedad_maxima_dias: number | null },
- *   confianza: { conocimiento: number, verificadas: number, porcentaje_verificado: number | null, verificadas_por_su_autor: number, resueltos_con_evidencia_comprobada: NoData },
+ *   confianza: { conocimiento: number, verificadas: number, porcentaje_verificado: number | null, verificadas_por_su_autor: number, resueltos_con_evidencia_comprobada: { comprobados: number, resueltos: number } | NoData },
  *   uso: { leidas_alguna_vez: number, nunca_leidas: number, mas_leidas: Array<{ id: string, titulo: string, lecturas: number }> },
  *   cobertura: { modulos: number, modulos_con_conocimiento: number, tablas_con_descripcion: NoData },
  * }} IndicatorsToday
@@ -52,6 +52,14 @@ export function measureLabel(value, unit = '') {
   if (typeof value === 'object') return `Sin dato (llega con ${value.spec})`;
   const rounded = Number.isInteger(value) ? value : Math.round(value * 10) / 10;
   return unit ? `${rounded} ${unit}` : String(rounded);
+}
+
+/**
+ * The resolved changes whose commits the server found on their branch (SC-2026-020), or what still waits for it.
+ * @param {{ comprobados: number, resueltos: number } | NoData} value
+ */
+export function evidenceLabel(value) {
+  return 'sin_dato' in value ? measureLabel(value) : shareLabel(value.comprobados, value.resueltos);
 }
 
 /**

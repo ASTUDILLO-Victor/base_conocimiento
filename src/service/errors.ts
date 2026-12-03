@@ -43,7 +43,9 @@ export type KbErrorCode =
   /** The kit is handed out with the address the team reaches the server at (SC-2026-033): without `publicUrl`, there is none to give. */
   | 'NO_PUBLIC_URL'
   /** More reports of entries than a person makes in an hour (SC-2026-034): wait a while. */
-  | 'TOO_MANY_REPORTS';
+  | 'TOO_MANY_REPORTS'
+  /** The commits a resolved change declares are not on its branch (SC-2026-020): it is not verified, it is returned. */
+  | 'EVIDENCE_NOT_FOUND';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never
@@ -113,6 +115,8 @@ export const SUGGESTIONS = [
   'elegir_grafo',
   /** An operation of high risk needs a recent confirmation of the session: confirm it with the second factor and repeat it (SC-2026-016). */
   'confirmar',
+  /** The entry cannot be verified as it is (its commits are not on its branch, SC-2026-020): return it to its author. */
+  'devolver',
 ] as const;
 
 export type Suggestion = (typeof SUGGESTIONS)[number];

@@ -69,7 +69,7 @@ test('los números de adopción, curación y confianza coinciden con los contado
     verificadas: 21,
     porcentaje_verificado: 88,
     verificadas_por_su_autor: 0,
-    resueltos_con_evidencia_comprobada: { sin_dato: true, spec: 'SC-2026-020' },
+    resueltos_con_evidencia_comprobada: { comprobados: 0, resueltos: 0 },
   });
   assert.equal(data.actual.curacion.cola_conocimiento, 2, 'las dos que nadie miró; la devuelta espera a su autora');
   assert.deepEqual(data.actual.cobertura.tablas_con_descripcion, { sin_dato: true, spec: 'SC-2026-030' });

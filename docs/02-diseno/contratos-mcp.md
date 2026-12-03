@@ -178,6 +178,13 @@ Un error de la respuesta llega sin secretos; el servidor responde 503 `BUILDER_O
 | `validate_entry` | `{tipo, titulo?, frontmatter, body}` o `{id}` | `valid, errors[]` (`field`, `message`), `similar[]` — **sin efectos** |
 | `report_entry` | `id`, `resultado` (`util`, `incorrecta` o `desactualizada`), `nota?` (20 a 1000 caracteres; obligatoria en `incorrecta` y `desactualizada`) | `id, resultado, en_cola`. La única de esta lista que escribe, y no en el vault: el reporte queda en `<configDir>/uso/reportes.json` y en la auditoría (`reportar_entrada`). Una `incorrecta` o `desactualizada` pone la entrada en la cola de conocimiento marcada «reportada», sin tocar su veredicto, hasta el próximo veredicto de un revisor, que la atiende. Sin nota, `INVALID_ARGUMENT`; más de 30 reportes de una persona en una hora, `TOO_MANY_REPORTS` (SC-2026-034) |
 
+Evidencia (SC-2026-020): un fix o una funcionalidad con `repositorio`, `rama` y `commits` trae, en
+`search_knowledge`, `list_entries` y `get_entry`, `evidencia: { estado, faltan?, motivo?, comprobada_en? }`:
+`comprobada` (sus commits están en la rama), `no-encontrada` (con los que faltan), `sin-acceso` (el repositorio no
+tiene espejo o el constructor está detenido, con el motivo) o `sin-comprobar`. Lo comprueba el servidor al crear o
+cambiar la evidencia y cada hora lo pendiente, en la historia que guarda el constructor; un `verificado` sobre una
+`no-encontrada` responde `EVIDENCE_NOT_FOUND` con la sugerencia de devolverla.
+
 Uso (SC-2026-034): el servidor cuenta, por día y persona, las búsquedas (`search_knowledge`), las lecturas
 de una entrada (`get_entry`) y las consultas a los grafos (`graph_query`, `graph_explain`, `graph_path`,
 `graph_summary`), y por entrada cuántas veces se leyó y cuándo; nunca el texto de lo que se buscó. Quedan

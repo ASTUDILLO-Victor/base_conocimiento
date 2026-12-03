@@ -3682,3 +3682,42 @@ test('Indicadores: los pedidos con sus filtros, lo que falta dice qué spec lo t
   assert.match(shownText(used), /Leída 3 veces/);
   assert.match(shownText(used), /Incorrecta.*lee.*El banco devuelve 51\..*atendido por rita/);
 });
+
+test('la evidencia en el panel: la marca de cada estado, lo que falta, el porqué y «Comprobar ahora»; el indicador con números (SC-2026-020)', async () => {
+  const { EvidenceBox, evidenceBadge } = await webModule<{
+    EvidenceBox(props: Record<string, unknown>): VNode | null;
+    evidenceBadge(evidence: unknown): VNode | null;
+  }>('components/organisms/EvidenceBox.js');
+  const { Badge } = await webModule<{ Badge: unknown }>('components/atoms/Badge.js');
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  assert.equal(evidenceBadge(undefined), null, 'sin commits declarados, nada');
+  assert.deepEqual(
+    ['comprobada', 'no-encontrada', 'sin-acceso', 'sin-comprobar'].map((estado) => {
+      const badge = evidenceBadge({ estado })!;
+      return [badge.type === Badge, badge.props['tone'], shownText(badge)];
+    }),
+    [
+      [true, 'ok', 'Commits en la rama'],
+      [true, 'danger', 'Commits que no están en la rama'],
+      [true, 'warn', 'Sin acceso al repositorio'],
+      [true, 'neutral', 'Sin comprobar todavía'],
+    ],
+  );
+  assert.equal(EvidenceBox({ onCheck: () => undefined }), null);
+  let checks = 0;
+  const box = EvidenceBox({ evidence: { estado: 'no-encontrada', faltan: ['abc1234'], comprobada_en: '2026-12-03T15:00:00.000Z' }, onCheck: () => checks++ })!;
+  assert.match(shownText(box), /No están en la rama: abc1234/);
+  assert.match(shownText(box), /devuélvala a su autor/);
+  const button = nodesOf(box).find((node) => node.type === Button)!;
+  assert.equal(shownText(button), 'Comprobar ahora');
+  (button.props['onClick'] as () => void)();
+  assert.equal(checks, 1);
+  assert.match(
+    shownText(EvidenceBox({ evidence: { estado: 'sin-acceso', motivo: 'el constructor está detenido' }, onCheck: () => undefined })),
+    /el constructor está detenido/,
+  );
+
+  const { evidenceLabel } = await webModule<{ evidenceLabel(value: unknown): string }>('core/indicators.js');
+  assert.equal(evidenceLabel({ comprobados: 3, resueltos: 4 }), '3 de 4 (75 %)');
+  assert.equal(evidenceLabel({ sin_dato: true, spec: 'SC-2026-020' }), 'Sin dato (llega con SC-2026-020)');
+});

@@ -32,6 +32,7 @@ export interface StartServerOptions {
 
 /** How often the server reads the graphs' manifests again (ADR-025). */
 const GRAPH_REFRESH_MS = 60_000;
+const EVIDENCE_RECHECK_MS = 60 * 60_000;
 
 /** A failure to bind is one line the administrator can act on, not a stack trace. */
 function listening(server: Server, what: string): Promise<void> {
@@ -72,6 +73,12 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   graphWatch.unref();
   // The builder left on starts with the server; one that cannot is shown in the panel, it never stops the server.
   const builder = await service.startManagedBuilder().catch(() => undefined);
+  // The evidence of the resolved changes, checked in the history the builder keeps (SC-2026-020): what is due, every hour.
+  const evidenceWatch = setInterval(
+    () => void service.recheckEvidence().catch((error: unknown) => console.error('[kb] comprobar la evidencia:', error)),
+    EVIDENCE_RECHECK_MS,
+  );
+  evidenceWatch.unref();
 
   const bound: KbConfig = {
     ...config,
@@ -85,6 +92,7 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
     ...(builder ? { builder } : {}),
     async stop() {
       clearInterval(graphWatch);
+      clearInterval(evidenceWatch);
       // First the builder, with git and graphify: nothing of it outlives the server.
       await service.stopManagedBuilder();
       await scheduler.stop();

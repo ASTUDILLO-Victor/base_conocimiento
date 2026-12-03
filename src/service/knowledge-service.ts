@@ -17,6 +17,7 @@ import * as graphPanel from './graph-panel.ts';
 import * as graphQueries from './graph-queries.ts';
 import * as graphs from './graphs.ts';
 import * as health from './health.ts';
+import * as evidence from './evidence-check.ts';
 import * as indicators from './indicators.ts';
 import * as kit from './kit.ts';
 import * as usage from './usage.ts';
@@ -186,11 +187,48 @@ export class KnowledgeService {
   // ---------------------------------------------------------------- entries: writes and proposals
 
   create(actor: Actor, input: entries.CreateInput) {
-    return entries.createEntry(this.ctx, actor, input);
+    return entries.createEntry(this.ctx, actor, input).then((created) => this.checkSoon(created));
   }
 
   update(actor: Actor, input: entries.UpdateInput) {
-    return entries.updateEntry(this.ctx, actor, input);
+    return entries.updateEntry(this.ctx, actor, input).then((updated) => this.checkSoon(updated));
+  }
+
+  // ---------------------------------------------------------------- evidence checked in the mirror (SC-2026-020)
+
+  /** Who answers the builder's questions: the builder the server runs, or a test's. */
+  private readonly ask: evidence.AskBuilder = (question, timeoutMs) =>
+    this.ctx.deps.askBuilder ? this.ctx.deps.askBuilder(question, timeoutMs) : this.builder.ask(question, timeoutMs);
+
+  /**
+   * After a write, the entry's evidence is checked if it declares commits it was not checked for, without waiting:
+   * only with the builder running (with it stopped, the hourly pass does it once it runs).
+   */
+  private checkSoon<T extends { id: string }>(written: T): T {
+    if (this.ctx.deps.askBuilder || this.builder.running) {
+      // In flight like a request: a server that stops (and `idle()`) waits for it.
+      this.ctx.inflight.enter();
+      evidence
+        .recheckEvidence(this.ctx, this.ask, written.id)
+        .catch((error: unknown) => console.error('[kb] comprobar la evidencia:', error))
+        .finally(() => this.ctx.inflight.leave());
+    }
+    return written;
+  }
+
+  /** The last result of an entry's evidence (a reviewer). */
+  entryEvidence(actor: Actor, id: string) {
+    return evidence.entryEvidence(this.ctx, actor, id);
+  }
+
+  /** «Comprobar ahora» (a reviewer). */
+  checkEntryEvidence(actor: Actor, id: string) {
+    return evidence.checkEntryEvidence(this.ctx, this.ask, actor, id);
+  }
+
+  /** Checks the evidence that is due (never checked, changed, or not found for a day): `kb serve` every hour. */
+  recheckEvidence(only?: string) {
+    return evidence.recheckEvidence(this.ctx, this.ask, only);
   }
 
   restore(actor: Actor, input: entries.RestoreInput) {

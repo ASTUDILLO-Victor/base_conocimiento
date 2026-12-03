@@ -24,6 +24,8 @@ import { GRAPH_CONFIG_FILE, GraphConfigFile } from '../graph/config.ts';
 import { GRAPHS_DIR, GraphStore } from '../graph/store.ts';
 import { KIT_ACTIVITY_FILE, KitActivity } from '../kit/activity.ts';
 import { UsageStore } from '../usage/usage.ts';
+import { EVIDENCE_FILE, EvidenceCache } from '../knowledge/evidence-cache.ts';
+import type { QuestionBody } from '../builder/ipc.ts';
 
 export interface ServiceDeps {
   config: KbConfig;
@@ -46,6 +48,11 @@ export interface ServiceDeps {
    */
   code?: CodeVersion;
   now?: () => Date;
+  /**
+   * Who answers a question for the builder (SC-2026-020): by default the builder the server runs. A test answers in
+   * this same process, with the builder's own code over local repositories.
+   */
+  askBuilder?: (question: QuestionBody, timeoutMs: number) => Promise<unknown>;
 }
 
 /** Serializes the vault writes: one at a time, in arrival order, failures included. */
@@ -124,6 +131,8 @@ export interface ServiceContext {
   readonly kitActivity: KitActivity;
   /** How the base is used: searches, reads and graph queries per day and person, reads per entry, reports (SC-2026-034). */
   readonly usage: UsageStore;
+  /** What the server found of the commits each entry declares (SC-2026-020). */
+  readonly evidence: EvidenceCache;
   readonly state: ServiceState;
 }
 
@@ -142,6 +151,7 @@ export function createContext(deps: ServiceDeps): ServiceContext {
     confirmations: new Map(),
     kitActivity: new KitActivity(path.join(deps.config.configDir, KIT_ACTIVITY_FILE)),
     usage: new UsageStore(deps.config.configDir),
+    evidence: new EvidenceCache(path.join(deps.config.configDir, EVIDENCE_FILE)),
     state: { head: '', problems: [] },
   };
 }

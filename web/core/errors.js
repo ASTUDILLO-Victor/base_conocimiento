@@ -27,6 +27,7 @@ const MESSAGES = {
   OWN_ENTRY: 'Quien la escribió o la editó por última vez no la verifica',
   NO_PUBLIC_URL: 'Falta la dirección del servidor para armar el kit',
   TOO_MANY_REPORTS: 'Demasiados reportes en una hora',
+  EVIDENCE_NOT_FOUND: 'Sus commits no están en la rama: devuélvala a su autor',
   BUSY: 'El servidor está ocupado; intente de nuevo en unos segundos',
   DATABASE_UNAVAILABLE: 'La base de cuentas no está disponible',
   NOT_CONFIGURED: 'Este servidor no usa contraseñas',

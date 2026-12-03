@@ -20,6 +20,7 @@ import type { EntryReport } from '../usage/usage.ts';
 import { KbError } from './errors.ts';
 import { paginate } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
+import { evidenceOf } from './evidence-check.ts';
 import { openReportsByEntry } from './usage.ts';
 
 /**
@@ -143,7 +144,10 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
     return {
       value: {
         total: entries.length,
-        results: page.map((entry) => queueRow(entry, at, reported.get(entry.id))),
+        results: page.map((entry) => {
+          const evidencia = evidenceOf(ctx, entry);
+          return { ...queueRow(entry, at, reported.get(entry.id)), ...(evidencia ? { evidencia } : {}) };
+        }),
         next_cursor,
         por_clase: await pendingCounts(ctx, actor),
       },

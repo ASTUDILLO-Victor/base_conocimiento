@@ -2,7 +2,7 @@
 id: SC-2026-020-commits-comprobados-en-el-espejo
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -118,3 +118,34 @@ precisiones de la firma:
 ## Trazas
 - Revisión crítica del 2026-11-27 (frente de curación, hallazgo 4).
 - ADR-020, SC-2026-010 (canal entre el servidor y el constructor), SC-2026-013 (cola por repositorio).
+- Implementación (2026-12-03, en `kb-mcp-e7`, rama `etapa-7`):
+  - Constructor: `historyDir` y `commitsOnBranch` (`src/builder/git.ts`); la pregunta `commits` (`ipc.ts`,
+    `preview.ts`).
+  - `src/knowledge/evidence-cache.ts` (`evidencia.json`, `sameEvidence`) y `src/service/evidence-check.ts`
+    (`declaredEvidence`, `evidenceOf`, `checkEvidence`, `checkEntryEvidence`, `entryEvidence`, `recheckEvidence` y
+    `assertEvidenceFound`).
+  - Servicio: el bloqueo del veredicto en `updateEntry`; `evidencia` en `search_knowledge`, `list_entries`,
+    `get_entry` y la fila de la cola; `resueltos_fuera_de_rama` en `/status`; el indicador de SC-2026-034.
+  - Servidor: la revisión cada hora en `src/http/lifecycle.ts`; las rutas `/entries/:id/evidence` y
+    `/entries/:id/evidence/check`.
+  - Panel: `EvidenceBox` y `evidenceBadge`. Documentación: ADR-020 anotada, `contratos-mcp.md`, `docs/04` y la
+    guía 2 con su PDF.
+  - Pruebas: `test/evidence-check.test.ts` (criterios 1, 2, 3, 6 y 7), `test/indicators.test.ts` y
+    `test/web.test.ts`.
+- Precisiones:
+  1. La historia va en `<espejos>/_historia/<huella de la dirección>.git`: un repositorio sin árbol de trabajo, con
+     solo los commits de las ramas preguntadas. Se pregunta con `rev-parse --verify` y `for-each-ref --contains`, y
+     no con `merge-base --is-ancestor`, porque quien ejecuta git en el constructor no da el código de salida. Con
+     `GIT_NO_LAZY_FETCH=1`, un commit que la historia no tiene no se va a buscar a GitLab.
+  2. Una rama que no existe en GitLab da «no encontrada», con todos sus commits en `faltan` y el motivo: la rama
+     está mal, no falta acceso.
+  3. Solo «no encontrada» bloquea el veredicto. «Sin acceso» no: lo decide el revisor.
+  4. Después de crear o cambiar una entrada, la comprobación se lanza sin esperar, solo con el constructor
+     encendido, y cuenta como trabajo en curso: `idle()` la espera. Con el constructor apagado, la hace la revisión
+     de cada hora cuando vuelve.
+  5. La revisión de cada hora comprueba lo que nunca se comprobó, lo que cambió de commits y lo que lleva un día
+     «no encontrado» o «sin acceso».
+  6. `ServiceDeps.askBuilder` deja a una prueba responder con el código del constructor en el mismo proceso.
+  7. El criterio 3 se prueba en `test/evidence-check.test.ts`, que tiene el espejo, y no en `test/entries.test.ts`.
+  8. La sugerencia `devolver` tiene su pista en el MCP, para el autor: corregir rama o commits con `update_entry`.
+  9. En Salud, el número está en `/status` (`resueltos_fuera_de_rama`), no en el informe de `kb validar`.

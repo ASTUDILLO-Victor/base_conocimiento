@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type GitCredential, scopeFor } from '../graph/credentials.ts';
@@ -228,4 +229,52 @@ export async function checkout(dir: string, url: string, branch: string): Promis
 /** When the mirror's commit was made (ISO 8601). */
 export async function commitDate(dir: string): Promise<string> {
   return (await git(['-C', dir, 'log', '-1', '--format=%cI', 'HEAD'], { timeoutMs: LOCAL_MS })).trim();
+}
+
+/** A commit as an entry declares it: its hash, whole or from 7 characters. */
+const COMMIT = /^[0-9a-f]{7,40}$/i;
+/** A branch git takes as such, never an option. */
+const BRANCH = /^(?!-)(?!.*\.\.)[\w./-]{1,200}$/;
+
+/**
+ * Where the builder keeps the history of a repository's commits (SC-2026-020): apart from its mirror, which has one
+ * commit only, under `_historia/` in the mirrors' folder, by the address.
+ */
+export function historyDir(root: string, url: string): string {
+  const key = url
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\.git$/i, '')
+    .toLowerCase();
+  return path.join(root, '_historia', `${createHash('sha256').update(key).digest('hex').slice(0, 16)}.git`);
+}
+
+/**
+ * Which of `commits` are on `branch` as GitLab has it now (SC-2026-020). The mirror has a single commit (a shallow
+ * fetch), so the builder keeps apart the history of the branch: its commits, without trees nor files
+ * (`--filter=tree:0`), fetched again before answering, which is light even for a big repository. A commit is on the
+ * branch when the branch contains it; one git does not know, or a hash that is not one, is missing.
+ */
+export async function commitsOnBranch(dir: string, url: string, branch: string, commits: readonly string[]): Promise<{ estan: string[]; faltan: string[] }> {
+  checked(url);
+  if (!BRANCH.test(branch)) throw new MissingBranchError(`«${branch}» no es una rama`);
+  if (!(await exists(dir))) {
+    await mkdir(dir, { recursive: true });
+    await git(['init', '--quiet', '--bare', dir], { timeoutMs: LOCAL_MS });
+  }
+  await git(['-C', dir, 'config', '--', 'remote.origin.url', url], { timeoutMs: LOCAL_MS });
+  const ref = `refs/heads/${branch}`;
+  await git(['-C', dir, 'fetch', '--quiet', '--no-tags', '--filter=tree:0', 'origin', `+${ref}:${ref}`], { timeoutMs: FETCH_MS, url });
+  // What the history does not have is missing: git does not go to GitLab for each unknown commit.
+  const local = { timeoutMs: LOCAL_MS, env: { GIT_NO_LAZY_FETCH: '1' } };
+  const estan: string[] = [];
+  const faltan: string[] = [];
+  for (const commit of commits) {
+    const sha = COMMIT.test(commit)
+      ? (await git(['-C', dir, 'rev-parse', '--verify', '--quiet', `${commit}^{commit}`], { ...local, okCodes: [1] })).trim()
+      : '';
+    const contained = sha ? (await git(['-C', dir, 'for-each-ref', '--format=%(refname)', '--contains', sha, ref], local)).trim() : '';
+    (contained ? estan : faltan).push(commit);
+  }
+  return { estan, faltan };
 }

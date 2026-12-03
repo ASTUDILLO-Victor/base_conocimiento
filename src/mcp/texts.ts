@@ -62,4 +62,6 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
     'La base no tiene ese grafo de código: siga con el código local (Grep, o graphify-out si el repositorio lo tiene) y avise al administrador. graph_list muestra los que hay.',
   elegir_grafo:
     'Repita la consulta (graph_query, graph_explain, graph_path o graph_summary) con rama igual a una de details.ramas (o de las de details.omitidos), o con repositorio para consultar uno solo (sirve la URL de git remote get-url origin).',
+  devolver:
+    'Los commits de details.faltan no están en la rama que declara la entrada: corrija rama o commits con set_field de update_entry (git branch -r --contains <sha> dice en qué rama están); el servidor la comprueba otra vez y un revisor la verifica.',
 };

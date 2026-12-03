@@ -479,6 +479,7 @@ Cuando algo falla, el panel muestra un título, el detalle y una «Referencia»:
 2. Pulsar **Verificada** si es correcta, o **No verificable** si no se puede confirmar (por ejemplo, depende de un caso que ya no existe). Si tiene errores, corregirla antes con «Editar campos» o «Editar secciones».
 3. El servidor anota quién verificó y cuándo. Una entrada restringida no se verifica desde el panel: queda para Obsidian.
 4. Una fila marcada **Reportada** es una entrada que alguien usó y señaló como incorrecta o desactualizada (`/kb:cerrar` lo pregunta al terminar una tarea): pasar el mouse sobre la marca muestra quién y qué dijo, y la página de la entrada, en «Uso», cuántas veces se leyó y todos sus reportes. Con el veredicto, el reporte queda atendido y la entrada sale de la cola.
+5. En un fix o una funcionalidad resueltos, la marca de **evidencia** dice si sus commits están en la rama que declara: el servidor lo comprueba solo (al registrarla, al cambiar sus commits y cada hora lo pendiente) con la historia que guarda el constructor de grafos. «Commits que no están en la rama» no se verifica: devuélvala a su autor para que corrija la rama o los commits. «Sin acceso» dice por qué (el repositorio no tiene grafo activo, o el constructor está detenido) y no impide verificar. En la página de la entrada, «Comprobar ahora» vuelve a preguntar.
 
 ### Revisar las propuestas (revisor o admin)
 

@@ -41,7 +41,9 @@ export interface CredentialsMessage {
 export type BuilderQuestion =
   | { pregunta: number; tipo: 'probar'; url: string; rama: string | null }
   | { pregunta: number; tipo: 'ramas'; url: string }
-  | { pregunta: number; tipo: 'vista_previa'; proyecto: string; repo: string; url: string; rama: string; lineas: string[] };
+  | { pregunta: number; tipo: 'vista_previa'; proyecto: string; repo: string; url: string; rama: string; lineas: string[] }
+  /** Whether the commits an entry declares are on its branch (SC-2026-020). */
+  | { pregunta: number; tipo: 'commits'; url: string; rama: string; commits: string[] };
 
 /** A question before it gets its number. */
 export type QuestionBody = BuilderQuestion extends infer Q ? (Q extends BuilderQuestion ? Omit<Q, 'pregunta'> : never) : never;
@@ -53,7 +55,7 @@ export interface BuilderAnswer {
   error?: { message: string };
 }
 
-const QUESTIONS = new Set(['probar', 'ramas', 'vista_previa']);
+const QUESTIONS = new Set(['probar', 'ramas', 'vista_previa', 'commits']);
 
 export function isQuestion(value: unknown): value is BuilderQuestion {
   return isObject(value) && Number.isInteger(value['pregunta']) && typeof value['tipo'] === 'string' && QUESTIONS.has(value['tipo']) && !('ok' in value);

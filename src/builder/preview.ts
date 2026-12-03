@@ -2,9 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Profile } from '../graph/config.ts';
 import {
+  commitsOnBranch,
   credentialScopeOf,
   fetchTree,
   fileAt,
+  historyDir,
   ignoredBy,
   MissingBranchError,
   MissingCredentialError,
@@ -209,5 +211,7 @@ export function answerQuestion(root: string, question: BuilderQuestion): Promise
       return remoteBranches(question.url);
     case 'vista_previa':
       return previewRepository(root, question);
+    case 'commits':
+      return commitsOnBranch(historyDir(root, question.url), question.url, question.rama, question.commits);
   }
 }

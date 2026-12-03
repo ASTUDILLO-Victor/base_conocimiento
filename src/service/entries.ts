@@ -25,7 +25,14 @@ import { moduleViews } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
 import type { EntryFilter } from '../vault/search-index.ts';
+import { assertEvidenceFound, evidenceOf } from './evidence-check.ts';
 import { entryUsage } from './usage.ts';
+
+/** A summary of a listing, with what the server found of its commits when it declares them (SC-2026-020). */
+function withEvidence(ctx: ServiceContext, entry: Entry) {
+  const evidencia = evidenceOf(ctx, entry);
+  return evidencia ? { ...listingSummary(entry), evidencia } : listingSummary(entry);
+}
 import {
   assertNotSensitive,
   assertPathFits,
@@ -276,7 +283,7 @@ export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: Search
     return {
       value: {
         total,
-        results: page.map((hit) => ({ ...listingSummary(hit.entry), score: hit.score, fragmento: hit.snippet })),
+        results: page.map((hit) => ({ ...withEvidence(ctx, hit.entry), score: hit.score, fragmento: hit.snippet })),
         next_cursor,
         ...unverifiedNotice(page.map((hit) => hit.entry)),
       },
@@ -290,7 +297,7 @@ export function listEntries(ctx: ServiceContext, actor: Actor, input: ListInput)
   return trackOperation(ctx, actor, 'list_entries', 'read', async () => {
     const entries = ctx.deps.index.list({ ...readFilter(ctx, actor, input), verification: input.verificacion, updatedSince: input.actualizado_desde });
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
-    return { value: { total: entries.length, entries: page.map(listingSummary), next_cursor, ...unverifiedNotice(page) } };
+    return { value: { total: entries.length, entries: page.map((entry) => withEvidence(ctx, entry)), next_cursor, ...unverifiedNotice(page) } };
   });
 }
 
@@ -315,8 +322,9 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
       truncated,
     };
     return {
-      // How much it is read and what its consumers reported, for a reviewer (SC-2026-034).
-      value: Object.assign(read, hasRole(actor.role, 'revisor') ? await entryUsage(ctx, entry.id) : {}),
+      // What the server found of the commits it declares (SC-2026-020; absent when it declares none), and how much it is
+      // read and what its consumers reported, for a reviewer (SC-2026-034).
+      value: Object.assign(read, { evidencia: evidenceOf(ctx, entry) }, hasRole(actor.role, 'revisor') ? await entryUsage(ctx, entry.id) : {}),
       restricted: isRestricted(entry),
       ids: [entry.id],
     };
@@ -870,6 +878,8 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
       throw new KbError('FORBIDDEN', `Las entradas de tipo ${entry.type} las administra el administrador`);
     }
     if (entry.type === 'proyecto') requireRole(actor, 'revisor');
+    // Commits that are not on their branch are not verified (SC-2026-020).
+    if (verdict?.veredicto === 'verificado') assertEvidenceFound(ctx, entry);
 
     const result = await ctx.mutex.run(async () => {
       const raw = await ctx.deps.repo.read(entry.path);

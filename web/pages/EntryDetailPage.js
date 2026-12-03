@@ -45,6 +45,7 @@ import { useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
 import { EntryUsage } from '../components/organisms/EntryUsage.js';
+import { EvidenceBox } from '../components/organisms/EvidenceBox.js';
 import { VerdictBox } from '../components/organisms/VerdictBox.js';
 import { awaitsVerdict, verdictBody } from '../core/verification.js';
 
@@ -236,13 +237,20 @@ export function EntryDetailPage({ params }) {
     } catch (error) {
       // Someone changed it since it was read: the page shows the version on disk.
       if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') entry.reload();
-      // Whoever wrote it or edited it last does not verify it: the box says so where the reviewer is looking.
-      if (error instanceof ApiError && error.code === 'OWN_ENTRY') setVerdictError(error.message);
+      // Whoever wrote it or edited it last does not verify it, nor is verified a change whose commits are not on its
+      // branch (SC-2026-020): the box says so where the reviewer is looking.
+      if (error instanceof ApiError && (error.code === 'OWN_ENTRY' || error.code === 'EVIDENCE_NOT_FOUND')) setVerdictError(error.message);
       throw error;
     }
     setVerdictChoice('');
     setVerdictNote('');
     refresh();
+  });
+
+  // «Comprobar ahora» (SC-2026-020): whether the commits it declares are on its branch, asked again to the builder.
+  const checkEvidence = useAction(async () => {
+    await api.post(`${path}/evidence/check`);
+    entry.reload();
   });
 
   const validate = useAction(async () => {
@@ -391,6 +399,11 @@ export function EntryDetailPage({ params }) {
           : null
       }
       <${EntryUsage} reads=${data.lecturas} lastRead=${data.ultima_lectura} reports=${data.reportes} />
+      ${
+        hasRole(session?.user.role ?? '', 'revisor')
+          ? html`<${EvidenceBox} evidence=${data.evidencia} busy=${checkEvidence.busy} onCheck=${checkEvidence.run} />`
+          : null
+      }
       <${Tabs} id="entrada" label="Partes de la entrada" tabs=${TABS} current=${tab} onChange=${setTab}>${panel}<//>`;
   }
 

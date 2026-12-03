@@ -495,6 +495,15 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     '/entries/:id',
     route((req, actor) => service.update(actor, { id: id(req), ...updateEntryInput.omit({ id: true }).parse(req.body) })),
   );
+  // Whether the commits a change declares are on its branch (SC-2026-020).
+  router.get(
+    '/entries/:id/evidence',
+    route((req, actor) => service.entryEvidence(actor, id(req))),
+  );
+  router.post(
+    '/entries/:id/evidence/check',
+    route((req, actor) => service.checkEntryEvidence(actor, id(req))),
+  );
   // The verification queue by class, the groups of the catalog and their acceptance (SC-2026-018).
   router.get(
     '/verification/queue',

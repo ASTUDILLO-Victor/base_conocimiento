@@ -1,6 +1,6 @@
 // @ts-check
 import { html } from '../../core/html.js';
-import { measureLabel, shareLabel } from '../../core/indicators.js';
+import { evidenceLabel, measureLabel, shareLabel } from '../../core/indicators.js';
 import { KeyValueList } from '../molecules/KeyValueList.js';
 
 /**
@@ -26,7 +26,7 @@ export function IndicatorsToday({ today }) {
     ${card('hoy-confianza', 'Confianza', [
       { label: 'Conocimiento verificado', value: shareLabel(confianza.verificadas, confianza.conocimiento) },
       { label: 'Verificadas por su propio autor', value: String(confianza.verificadas_por_su_autor) },
-      { label: 'Resueltos con evidencia comprobada', value: measureLabel(confianza.resueltos_con_evidencia_comprobada) },
+      { label: 'Resueltos con sus commits en la rama', value: evidenceLabel(confianza.resueltos_con_evidencia_comprobada) },
     ])}
     ${card('hoy-uso', 'Uso', [
       { label: 'Conocimiento leído alguna vez', value: shareLabel(uso.leidas_alguna_vez, uso.leidas_alguna_vez + uso.nunca_leidas) },

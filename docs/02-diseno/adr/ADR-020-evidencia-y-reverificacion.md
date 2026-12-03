@@ -84,3 +84,10 @@ Datos del vault el 2026-11-11: 8 fixes resueltos, todos con `commits` y ninguno 
 > Anotada el 2026-12-01 (SC-2026-019): «devuelta» es el contrario de «verificada»: la entrada vuelve a `pendiente`
 > cuando se edita su contenido, como una verificada, y la nota de la devolución queda en el historial. Un veredicto
 > no cuenta como edición: `actualizado_por` sigue siendo quien editó por última vez.
+
+> Anotada el 2026-12-03 (SC-2026-020): lo declarado ahora se comprueba. El servidor no consulta GitLab: le pregunta
+> al constructor de grafos que él mismo ejecuta, que guarda aparte, por repositorio, la historia de commits sin
+> archivos (`git fetch --filter=tree:0`; su espejo tiene un solo commit y no sirve para esto) y la actualiza antes de
+> responder. El resultado (comprobada, no encontrada o sin acceso) es un dato derivado, en
+> `<configDir>/evidencia.json`: no se escribe en la nota ni cambia la verificación. Un cambio resuelto cuyos commits
+> no están en su rama no se verifica (409 `EVIDENCE_NOT_FOUND`): se devuelve a su autor.
