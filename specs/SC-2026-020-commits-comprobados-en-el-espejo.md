@@ -149,3 +149,8 @@ precisiones de la firma:
   7. El criterio 3 se prueba en `test/evidence-check.test.ts`, que tiene el espejo, y no en `test/entries.test.ts`.
   8. La sugerencia `devolver` tiene su pista en el MCP, para el autor: corregir rama o commits con `update_entry`.
   9. En Salud, el número está en `/status` (`resueltos_fuera_de_rama`), no en el informe de `kb validar`.
+- Verificación mecánica (2026-12-03):
+  - Mutaciones 14/14 (`herramientas/mutaciones-sc020.json`). Tres se repitieron con el archivo de pruebas entero,
+    porque la prueba de «al pasar un día» usa las entradas que crean las anteriores: sola, su base falla.
+  - Batería sobre `5238d9e`: 644/644 en 68 minutos, con tipos y lint en 0.
+  - Se cumplen los criterios 1, 2, 3, 5, 6 y 7. El 4 es manual, en el servidor real con este código en marcha.
