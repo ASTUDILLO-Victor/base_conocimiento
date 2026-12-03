@@ -171,3 +171,15 @@ con dos precisiones de la firma, en orden 033 → 034:
      conexión `kb` sin la cabecera de esta versión del kit se registra otra vez.
   9. En «Mi cuenta», el segundo factor sigue siendo de revisor y administrador; con contraseña temporal no se
      pide el kit (esa sesión no lo alcanza).
+- Verificación mecánica (2026-12-03):
+  - Mutaciones 31/31 (`herramientas/mutaciones-sc033.json`): la puerta, el zip, el aviso, la actividad, los filtros
+    de Usuarios, el instalador y las rutas del panel.
+  - Batería sobre `25a8558`: se cortó en el lint, por el formato de tres pruebas (amend `95f5faa`).
+  - Batería sobre `95f5faa`: 609/630 en 115 minutos, con la máquina saturada. Las 21 fallas fueron de Windows al
+    crear procesos de git: 17 `spawn UNKNOWN`, y git que falló sin mensaje («El vault no admite escrituras: »).
+    Ninguna es una aserción. Los cuatro archivos donde cayeron (`projects`, `proposals`, `restaurar` y
+    `service`), repetidos solos, dan 41/41.
+  - Se cumplen los criterios 1, 2, 3, 6 y 7. Faltan el 4 y el 5 (con SC-2026-017 en la red y `publicUrl`) y el 8
+    (revisión de seguridad de la puerta).
+  - Hallazgo aparte, de antes: cuando git falla sin escribir en stderr, `check()` de `src/vault/git.ts` deja el
+    detalle vacío, porque toma el stderr vacío en lugar del mensaje del error.
