@@ -26,7 +26,8 @@ import { BuilderServer } from '../src/builder/server.ts';
 import { acquireLock } from '../src/builder/state.ts';
 import type { BuilderJob } from '../src/graph/builder-state.ts';
 import { createHttpApp } from '../src/http/app.ts';
-import { ADMIN, createFixture, type Fixture } from './helpers.ts';
+import type { KnowledgeService } from '../src/service/knowledge-service.ts';
+import { ADMIN, createFixture, type Fixture, openService } from './helpers.ts';
 
 /**
  * The graph builder (SC-2026-004) against a test server, with local git repositories standing for GitLab (git's
@@ -43,6 +44,7 @@ const SECRET_VALUE = '10.9.9.9';
 const TOKEN_VALUE = 'tok-secreto-del-gitlab-123';
 
 let fx: Fixture;
+let service: KnowledgeService;
 let server: Server;
 let dir: string;
 let remotes: string;
@@ -93,7 +95,7 @@ async function graphifyCalls(): Promise<string[]> {
 }
 
 async function graphs() {
-  return (await fx.service.listGraphs(ADMIN, { project: 'MV3' })).grafos;
+  return (await service.listGraphs(ADMIN, { project: 'MV3' })).grafos;
 }
 
 async function state() {
@@ -149,6 +151,9 @@ before(async () => {
   await fx.service.configureProjectGraphs(ADMIN, 'MV3', {
     repos: { [GATEWAY]: { activo: true, perfil: 'gateway' }, [ARCHIVO]: { activo: true, perfil: 'node-ts-vendor' } },
   });
+  // The server and the builder share one clock: a request the panel dates by the real clock would come after every job of
+  // the simulated week, and none would attend it (this failed from 2026-12-02 on, the day that week reaches).
+  service = await openService(fx, { now: () => clock });
   const users = new UserStore(fx.config.configDir);
   await users.load();
   const token = await users.create({
@@ -160,7 +165,7 @@ before(async () => {
     service: true,
     validDays: 30,
   });
-  server = createHttpApp(fx.service, users, { ...fx.config, port: 8787 }).listen(0, '127.0.0.1');
+  server = createHttpApp(service, users, { ...fx.config, port: 8787 }).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', () => resolve()));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   builder = new GraphBuilder({
@@ -314,7 +319,7 @@ test('otra versión de graphify, o pasados los días y la hora fijada, construye
   assert.deepEqual((await graphifyCalls()).slice(-2).sort(), ['extract archivo', 'extract gateway']);
 
   // «Rebuild now»: within the same minute, without waiting for the poll.
-  await fx.service.requestRebuild(ADMIN, { project: 'MV3', repositorio: 'archivo' });
+  await service.requestRebuild(ADMIN, { project: 'MV3', repositorio: 'archivo' });
   clock = new Date(clock.getTime() + 60_000);
   const asked = (await builder.tick())!;
   assert.deepEqual(
@@ -426,12 +431,12 @@ test('una dirección que no es https://<servidor>/<ruta> no llega a git; el cons
 
 test('un contrato a mano guardado en el panel llega a la capa en el minuto siguiente del constructor, sin esperar ningún trabajo, también en un proyecto a pedido (SC-2026-014)', async () => {
   // On request: no repository is looked at by its clock, so no job would end to build the contracts.
-  await fx.service.saveGraphWizard(ADMIN, 'MV3', { paso: 4, revision: { modo: 'a_pedido' } });
+  await service.saveGraphWizard(ADMIN, 'MV3', { paso: 4, revision: { modo: 'a_pedido' } });
   clock = new Date(clock.getTime() + 60 * 60_000);
   assert.equal(await builder.tick(), undefined, 'a pedido, ningún repositorio se mira');
   const before = (await graphs()).find((graph) => graph.repo === '_contratos')!;
 
-  await fx.service.saveGraphWizard(ADMIN, 'MV3', {
+  await service.saveGraphWizard(ADMIN, 'MV3', {
     paso: 5,
     contratos: { manuales: [{ desde: { repo: 'gateway', nodo: 'server_js' }, hacia: { repo: 'archivo', nodo: 'src_routes_index_ts' }, relacion: 'QUEUE' }] },
   });
