@@ -16,6 +16,7 @@ modulos:
   - kb-mcp/src/service/kit.ts              # nuevo: arma el zip del kit con la dirección del servidor
   - kb-mcp/src/http/admin/router.ts
   - kb-mcp/src/http/middleware.ts          # anota la versión del kit de cada pedido MCP
+  - kb-mcp/src/http/auth.ts                # contribuidor y lector entran solo a su cuenta (precisión A)
   - kb-mcp/kit/instalar.ps1                # registra el MCP con la cabecera de versión
   - kb-mcp/web/routes.js                   # «Mi cuenta» para los cuatro roles (precisión A)
   - kb-mcp/web/pages/AccountPage.js        # «Instalar en mi PC»
@@ -23,9 +24,9 @@ modulos:
 cumplimiento:
   datos_personales: true        # última actividad por persona
   datos_pago: false
-  toca_auth: false
+  toca_auth: true               # desde la decisión del 2026-12-03: contribuidor y lector entran al panel, solo a su cuenta
   toca_multitenencia: false
-requiere_aprobacion_humana: false
+requiere_aprobacion_humana: true  # revisión de seguridad antes de cerrar (checklist del INDICE, punto 4)
 ---
 
 # SC-2026-033 — El kit se descarga desde el panel y se ve quién lo tiene instalado y lo usa
@@ -76,6 +77,8 @@ comprobada es la del administrador. En la última semana escribió en la base un
 - pedidos MCP: cabecera opcional `X-KB-Kit: <semver>` (se ignora si no es una versión)
 - respuestas MCP: + aviso_kit?: string     # como mucho una vez por día y usuario
 - auditoría: `descargar_kit`
+- panel, contribuidor y lector (precisión A): entran con la misma sesión que los demás y alcanzan solo
+  GET /me, PUT /me/contrasena, GET /me/kit y DELETE /session; cualquier otra ruta, 403 FORBIDDEN
 ```
 
 ## Criterios de aceptación
@@ -90,6 +93,10 @@ comprobada es la del administrador. En la última semana escribió en la base un
    `/kb:cerrar`; la entrada aparece en la base con su usuario.
 5. `[manual]` el kit queda instalado y con actividad en al menos tres PC que no sean la del administrador.
 6. `[mecanico]` `npm run check` sale 0.
+7. `[mecanico]` (precisión A) `node --test test/session.test.ts test/panel.test.ts` sale 0: un lector y un
+   contribuidor entran al panel, ven su cuenta, cambian su contraseña y descargan el kit; cualquier otra ruta del
+   panel les responde 403.
+8. `[manual]` (precisión A) revisión de seguridad de la puerta nueva antes de dar la spec por verificada.
 
 ## Alcance
 - Armado y descarga del kit, cabecera de versión, datos por usuario, aviso de versión, columnas y filtros en
@@ -109,6 +116,11 @@ con dos precisiones de la firma, en orden 033 → 034:
 - **A.** De SC-2026-026, esta spec toma solo lo que necesita: «Mi cuenta» se abre para los cuatro roles y el botón
   aparece en toda sesión, no solo en la que entró con contraseña. Quien entró sin contraseña ve en su cuenta solo
   «Instalar en mi PC». El resto de 026 queda para cuando se firme.
+  - Decisión del 2026-12-03 («Puerta solo a su cuenta»): hoy el servidor deja entrar al panel solo a revisores y
+    administradores (`src/http/auth.ts:189-194`, ADR-018); un contribuidor o un lector inicia sesión, pero cada
+    pedido le responde 403. Se les abre una puerta limitada, con el mismo mecanismo que la contraseña temporal
+    (`src/http/auth.ts:208-219`): solo las rutas de su cuenta, y cualquier otra, 403 desde el servidor. Por eso la
+    spec pasa a `toca_auth: true`, pide aprobación humana y suma los criterios 7 y 8.
 - **B.** El código y los criterios mecánicos se hacen ya. Los criterios 4 y 5 esperan a SC-2026-017 en la red y a
   `publicUrl` en el servidor real: sin eso, ningún compañero llega a su cuenta ni a la descarga.
 
