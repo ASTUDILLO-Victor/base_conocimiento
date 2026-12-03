@@ -17,6 +17,7 @@ import * as graphPanel from './graph-panel.ts';
 import * as graphQueries from './graph-queries.ts';
 import * as graphs from './graphs.ts';
 import * as health from './health.ts';
+import * as kit from './kit.ts';
 import * as projects from './projects.ts';
 import * as proposals from './proposals.ts';
 import * as schemaMap from './schema-map.ts';
@@ -228,6 +229,33 @@ export class KnowledgeService {
   /** The notice, in the weeks before that day, for whoever still enters with a personal token. */
   personalTokenNotice(actor: Actor) {
     return personalTokens.personalTokenNotice(this.ctx, actor);
+  }
+
+  // ---------------------------------------------------------------- the kit of Claude Code (SC-2026-033)
+
+  /** The kit's version, its file and the server it connects to, for «Mi cuenta». */
+  kitInfo(actor: Actor) {
+    return kit.kitInfo(this.ctx, actor);
+  }
+
+  /** The kit as a ZIP built now, with the server's address and no secret. */
+  downloadKit(actor: Actor) {
+    return kit.downloadKit(this.ctx, actor);
+  }
+
+  /** Each active account with its kit, its last MCP activity and the knowledge it wrote in 30 days (administrator). */
+  kitUsage(actor: Actor) {
+    return kit.kitUsage(this.ctx, actor);
+  }
+
+  /** The kit's version an MCP request said in `X-KB-Kit`. */
+  noteKitVersion(user: string, header: string | undefined) {
+    return kit.noteKitVersion(this.ctx, user, header);
+  }
+
+  /** A tool was used: the last activity moves, and an older kit gets its notice once a day. */
+  kitUse(actor: Actor) {
+    return kit.kitUse(this.ctx, actor);
   }
 
   /** A ticket of one use for `/kb:doc` to upload a document without a token on the machine (ADR-023). */

@@ -143,6 +143,20 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     '/me',
     route((_req, actor) => service.getUser(actor, actor.user)),
   );
+  // The kit of Claude Code, from «Mi cuenta» for every role (SC-2026-033).
+  router.get(
+    '/me/kit/info',
+    route((_req, actor) => service.kitInfo(actor)),
+  );
+  router.get('/me/kit', async (_req, res) => {
+    const kit = await service.downloadKit(res.locals['actor'] as Actor);
+    res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${kit.archivo}"` });
+    res.send(kit.bytes);
+  });
+  router.get(
+    '/kit',
+    route((_req, actor) => service.kitUsage(actor)),
+  );
   router.get(
     '/config',
     route(async () => ({

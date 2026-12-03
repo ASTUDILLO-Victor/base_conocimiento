@@ -217,8 +217,53 @@ test('cinco fallos frenan el nombre con 429 y Retry-After; el administrador da c
   const { contrasena } = await service.setTemporaryPassword(ADMIN, 'luis', 'prueba');
   const reader = await signIn('luis', contrasena);
   assert.equal(reader.status, 201, 'un lector puede tener contraseña');
-  const notPanel = await call('GET', '/api/admin/me', { token: reader.body.data.token });
-  assert.deepEqual([notPanel.status, notPanel.body.error.message], [403, 'El panel es para revisores y administradores']);
+  // With a temporary password, only its change (ADR-023): the kit waits for it too (SC-2026-033).
+  const waiting = await call('GET', '/api/admin/me/kit', { token: reader.body.data.token });
+  assert.deepEqual([waiting.status, waiting.body.error.code], [403, 'PASSWORD_CHANGE_REQUIRED']);
+});
+
+test('un lector y un contribuidor entran al panel solo a su cuenta: la ven, cambian su contraseña y descargan el kit; cualquier otra ruta les responde 403 (SC-2026-033)', async () => {
+  await fx.users.create({ user: 'carla', name: 'Carla Contribuidora', email: 'carla@test.local', role: 'contribuidor', projects: ['ERP'], validDays: 30 });
+  for (const [index, user] of ['luis', 'carla'].entries()) {
+    // A password never holds the user's name (the server's policy).
+    const first = `la frase número ${index} para el panel`;
+    const token = await fullSession(user, first);
+    const me = await call('GET', '/api/admin/me', { token });
+    assert.deepEqual([me.status, me.body.data.user], [200, user], 'su cuenta');
+    const info = await call('GET', '/api/admin/me/kit/info', { token });
+    // Without the OAuth of the database in this service, Claude Code enters with the token.
+    assert.deepEqual([info.status, info.body.data.servidor, info.body.data.modo], [200, PUBLIC_URL, 'token']);
+    const kit = await call('GET', '/api/admin/me/kit', { token });
+    assert.equal(kit.status, 200);
+    assert.equal(kit.headers.get('content-type'), 'application/zip');
+    assert.equal(kit.headers.get('content-disposition'), `attachment; filename="${info.body.data.archivo}"`);
+
+    const refused: Array<[string, string]> = [
+      ['GET', '/api/admin/config'],
+      ['GET', '/api/admin/entries'],
+      ['GET', '/api/admin/proposals'],
+      ['GET', '/api/admin/verification/queue'],
+      ['GET', '/api/admin/grafos'],
+      ['GET', '/api/admin/kit'],
+      ['GET', '/api/admin/status'],
+      ['GET', `/api/admin/users/${user}/cuenta`],
+      ['POST', '/api/admin/me/segundo-factor'],
+      ['POST', '/api/admin/me/confirmar'],
+    ];
+    for (const [method, route] of refused) {
+      const answer = await call(method, route, { token, ...(method === 'POST' ? { json: {} } : {}) });
+      assert.deepEqual(
+        [answer.status, answer.body.error?.code, answer.body.error?.message],
+        [403, 'FORBIDDEN', 'El panel es para revisores y administradores: con su rol, solo su cuenta'],
+        `${method} ${route}`,
+      );
+    }
+
+    const changed = await call('PUT', '/api/admin/me/contrasena', { token, json: { actual: first, nueva: `otra frase, la ${index}, más larga todavía` } });
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    const out = await call('DELETE', '/api/admin/session', { token: changed.body.data.token });
+    assert.ok(out.status < 300, `cierra su sesión: ${out.status}`);
+  }
 });
 
 test('el administrador quita el segundo factor de un revisor que perdió el teléfono: se le cierran las sesiones y al entrar configura uno nuevo', async () => {

@@ -33,6 +33,7 @@ const STATUS: Record<KbErrorCode, number> = {
   SECOND_FACTOR_ON_SERVER: 403,
   INCOMPLETE_SAMPLE: 400,
   OWN_ENTRY: 403,
+  NO_PUBLIC_URL: 409,
 };
 
 export function statusOf(code: KbErrorCode): number {

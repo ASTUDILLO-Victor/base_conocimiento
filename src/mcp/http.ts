@@ -38,6 +38,21 @@ export function createMcpRoute(
     watchRejectedTokens(service, 'mcp'),
     requireToken(verifier, discovery),
     rateLimit(config.limits.requestsPerMinute, (req) => req.auth?.clientId ?? req.ip ?? 'anonimo'),
+    // The kit says its version on every request (SC-2026-033); noting it never stops the request.
+    (req, _res, next) => {
+      const user = (req.auth?.extra?.['user'] as { user?: string } | undefined)?.user;
+      if (!user) {
+        next();
+        return;
+      }
+      service.noteKitVersion(user, req.get('x-kb-kit')).then(
+        () => next(),
+        (error: unknown) => {
+          console.error('[kb-mcp] versión del kit:', error);
+          next();
+        },
+      );
+    },
     (req, res, next) => {
       mcp(req, res, req.body).catch(next);
     },

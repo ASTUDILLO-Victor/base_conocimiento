@@ -39,7 +39,9 @@ export type KbErrorCode =
   /** A group of the catalog is accepted only after the reviewer opened its whole sample (SC-2026-018). */
   | 'INCOMPLETE_SAMPLE'
   /** Whoever wrote or last edited an entry does not verify it (SC-2026-019): it may return it, or mark it unverifiable. */
-  | 'OWN_ENTRY';
+  | 'OWN_ENTRY'
+  /** The kit is handed out with the address the team reaches the server at (SC-2026-033): without `publicUrl`, there is none to give. */
+  | 'NO_PUBLIC_URL';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

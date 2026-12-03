@@ -2,7 +2,7 @@
 id: SC-2026-033-kit-y-alta-del-desarrollador
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -135,3 +135,39 @@ con dos precisiones de la firma, en orden 033 → 034:
 - Revisión crítica del 2026-11-27 (frente de planes, pedido P7 y hallazgo 3; inventario consola ↔ panel, filas 42 y
   58; frente de curación, «adopción de dos personas»).
 - ADR-021 (kit de Claude Code), SC-2026-008 (kit 0.9.0), `mejoras-pendientes.md` §4.
+- Implementación (2026-12-03, en `kb-mcp-e7`, rama `etapa-7`):
+  - `src/kit/zip.ts`: el ZIP (deflate, nombres UTF-8) sin dependencias. `src/kit/kit.ts`: la carpeta `kit/`
+    del código del servidor, su versión (la del plugin), `kitFiles`, `compareVersions` y `kitVersionOf`.
+    `src/kit/activity.ts`: `actividad-kit.json` en la carpeta de configuración.
+  - `src/service/kit.ts`: `kitInfo`, `downloadKit` (409 `NO_PUBLIC_URL`, auditoría `descargar_kit`),
+    `noteKitVersion`, `kitUse` (`aviso_kit`), `kitUsage` (administrador) y `peopleWithoutKit`
+    (`personas_sin_kit` en `/status`).
+  - MCP: la versión del kit en `src/mcp/http.ts`; la actividad y `aviso_kit` en `execute`
+    (`src/mcp/envelope.ts`), en `kb` y en `kb-grafos`; anotarlas nunca hace fallar una herramienta.
+  - Panel: la puerta en `src/http/auth.ts` (`OWN_ACCOUNT_ROUTES`); las rutas en `src/http/admin/router.ts`;
+    `web/core/kit.js`, el organismo `KitInstall`, «Mi cuenta» para los cuatro roles (`routes.js`, `homeFor`,
+    `app.js`), las columnas y los filtros de Usuarios (`UserTable`, `UsersPage`) y el aviso en Inicio.
+  - Instalador: lee `servidor.json` y registra `kb` con `--header $kitHeader`.
+  - Documentación: guía 2 con su PDF, `docs/04`, `contratos-mcp.md` y `seguridad.md` (E2).
+  - Pruebas: `test/kit.test.ts` (criterio 1, con un lector de ZIP que comprueba cada CRC),
+    `test/http.test.ts` (criterio 2), `test/web.test.ts` (criterio 3) y `test/session.test.ts` y
+    `test/panel.test.ts` (criterio 7). El zip se comprobó también con «Expand-Archive» de Windows: 15
+    archivos, el instalador con su BOM.
+- Precisiones:
+  1. Se suma `GET /me/kit/info` (versión, archivo, servidor y modo), dentro de la puerta de la cuenta: con
+     eso «Mi cuenta» muestra la versión, los pasos según el modo y si falta la dirección, antes de descargar.
+  2. `entradas_30d` cuenta el conocimiento (las clases de SC-2026-018), no el catálogo: una carga de
+     cientos de opciones no dice que alguien use la base.
+  3. La última actividad la mueve usar una herramienta de `kb` o de `kb-grafos`, no que Claude Code se
+     conecte al abrirse: «sin actividad» es no usar la base. La versión del kit se anota en cualquier pedido.
+  4. El archivo se escribe al cambiar la versión, al dar el aviso y, por el uso, como mucho cada 10 minutos
+     por persona; en memoria está siempre al día.
+  5. Una cuenta de servicio es un script: no deja actividad, no recibe el aviso y no cuenta en Inicio.
+  6. «Sin actividad» (Inicio y el filtro) es sin kit o sin uso en 14 días.
+  7. La línea de `hosts` la arma el navegador: si el panel se abrió por una dirección IP y el kit conecta
+     por nombre, esa IP es la del servidor.
+  8. En el instalador manda `-Url`, después `servidor.json`, después la `KB_URL` guardada. El modo de
+     `servidor.json` vale solo en una instalación nueva: una conexión ya hecha conserva su forma. Una
+     conexión `kb` sin la cabecera de esta versión del kit se registra otra vez.
+  9. En «Mi cuenta», el segundo factor sigue siendo de revisor y administrador; con contraseña temporal no se
+     pide el kit (esa sesión no lo alcanza).

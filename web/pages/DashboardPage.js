@@ -107,6 +107,7 @@ export function DashboardPage() {
   const user = session?.user;
   const tokens = report?.tokens_por_vencer ?? [];
   const files = report?.archivos_sin_commit ?? [];
+  const withoutKit = report?.personas_sin_kit ?? 0;
   // Busy only with the health report: the state reloads on its own every minute, without a click.
   const actions = html`<${Button} variant="secondary" busy=${health.loading} onClick=${refresh}>Actualizar<//>`;
   return html`<${PageTemplate} title="Inicio" actions=${actions}>
@@ -116,7 +117,7 @@ export function DashboardPage() {
     ${report ? html`<${VaultOverview} report=${report} />` : status.loading ? html`<${Spinner} label="Cargando el estado del vault" />` : null}
     <${DashboardGraphs} graphs=${graphs} builder=${builder} now=${Date.now()} />
     ${
-      tokens.length || files.length
+      tokens.length || files.length || withoutKit
         ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-pendiente">
             <${Heading} level=${2} id="inicio-pendiente">Trabajo pendiente<//>
             ${
@@ -131,6 +132,15 @@ export function DashboardPage() {
                 ? html`<${Heading} level=${3}>Archivos sin confirmar<//>
                     <p class="kb-muted">Editados en el servidor (Obsidian) y todavía sin commit: se confirman solos tras el período de calma, o ya con «Sincronizar».</p>
                     <${UncommittedFiles} files=${files} />`
+                : null
+            }
+            ${
+              withoutKit
+                ? html`<${Heading} level=${3}>Kit de Claude Code<//>
+                    <p>
+                      ${plural(withoutKit, 'persona', 'personas')} con cuenta activa sin el kit o sin usar la base en 14 días.
+                      <${Link} to="/usuarios">Ver en Usuarios<//>
+                    </p>`
                 : null
             }
           </section>`

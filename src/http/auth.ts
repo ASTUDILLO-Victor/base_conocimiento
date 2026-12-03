@@ -182,14 +182,25 @@ export function watchRejectedTokens(service: KnowledgeService, channel: TokenCha
 }
 
 /**
- * After the token check, the panel admits reviewers and administrators (ADR-018); their actor goes in
- * `res.locals.actor`. This only opens the door: what is the administrator's (users, health, audit
- * trail, documents, restoring) is refused by the service, never by the router alone.
+ * What a contributor or a reader reaches of the panel (SC-2026-033): their own account, to change their
+ * password and download the kit. The panel is for reviewers and administrators (ADR-018).
+ */
+const OWN_ACCOUNT_ROUTES: ReadonlySet<string> = new Set(['GET /me', 'PUT /me/contrasena', 'GET /me/kit', 'GET /me/kit/info', 'DELETE /session']);
+
+/**
+ * After the token check, the panel admits reviewers and administrators (ADR-018), and a contributor or a
+ * reader only to their own account (SC-2026-033); the actor goes in `res.locals.actor`. This only opens the
+ * door: what is the administrator's (users, health, audit trail, documents, restoring) is refused by the
+ * service, never by the router alone.
  */
 export const requirePanelAccess: RequestHandler = (req, res, next) => {
   const actor = actorFromAuth(req.auth, 'panel');
-  if (!actor || !hasRole(actor.role, 'revisor')) {
+  if (!actor) {
     res.status(403).json({ ok: false, error: { code: 'FORBIDDEN', message: 'El panel es para revisores y administradores' } });
+    return;
+  }
+  if (!hasRole(actor.role, 'revisor') && !OWN_ACCOUNT_ROUTES.has(`${req.method} ${req.path}`)) {
+    res.status(403).json({ ok: false, error: { code: 'FORBIDDEN', message: 'El panel es para revisores y administradores: con su rol, solo su cuenta' } });
     return;
   }
   const limited = LIMITED_SCOPES[String(req.auth?.extra?.['scope'] ?? '')];

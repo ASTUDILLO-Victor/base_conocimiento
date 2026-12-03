@@ -64,7 +64,7 @@ test('con el panel apagado (el valor por defecto) no hay /api/admin y el MCP sig
   assert.equal((await get(`${base}/mcp`)).status, 401);
 });
 
-test('con su propio listener, el panel responde solo ahí: token de administrador o de revisor, 401 sin token y 403 a otro rol', async () => {
+test('con su propio listener, el panel responde solo ahí: token de administrador o de revisor, 401 sin token, y a otro rol solo su cuenta', async () => {
   const config = panelConfig({});
   assert.equal(panelHasOwnListener(config), true);
   const app = createHttpApp(fx.service, users, config);
@@ -78,11 +78,16 @@ test('con su propio listener, el panel responde solo ahí: token de administrado
   assert.equal('tokenSha256' in data, false, 'el hash del token nunca sale');
   assert.equal(me.body['served_commit'], await fx.git.head());
   assert.equal((await get(`${panel}/api/admin/me`)).status, 401);
+  // A reader or a contributor reaches only their account (SC-2026-033), and without the server's address there is no kit to build.
   const reader = await get(`${panel}/api/admin/me`, tokens['reader']);
+  assert.deepEqual([reader.status, (reader.body['data'] as { role: string }).role], [200, 'lector'], 'un lector ve su cuenta');
+  const kit = await get(`${panel}/api/admin/me/kit`, tokens['reader']);
+  assert.deepEqual([kit.status, (kit.body['error'] as { code: string }).code], [409, 'NO_PUBLIC_URL']);
+  const elsewhere = await get(`${panel}/api/admin/proposals`, tokens['reader']);
   assert.deepEqual(
-    [reader.status, reader.body['error']],
-    [403, { code: 'FORBIDDEN', message: 'El panel es para revisores y administradores' }],
-    'un lector o un contribuidor no entran',
+    [elsewhere.status, elsewhere.body['error']],
+    [403, { code: 'FORBIDDEN', message: 'El panel es para revisores y administradores: con su rol, solo su cuenta' }],
+    'lo demás del panel, no',
   );
 
   // A reviewer enters (ADR-018); the administrator's routes are refused by the service, not by the door.

@@ -246,16 +246,20 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
   );
   const { GraphsPage } = await webModule<{ GraphsPage: unknown }>('pages/GraphsPage.js');
   assert.equal(resolveRoute('/grafos', 'revisor')?.page, GraphsPage, 'los grafos, para leerlos (SC-2026-006)');
-  assert.deepEqual(navFor('contribuidor'), [], 'quien no entra al panel no tiene menú');
-  assert.deepEqual([homeFor('admin'), homeFor('revisor')], ['/', '/propuestas']);
+  assert.deepEqual(navFor('contribuidor'), [], 'quien entra solo a su cuenta no tiene menú');
+  assert.deepEqual(
+    [homeFor('admin'), homeFor('revisor'), homeFor('contribuidor'), homeFor('lector')],
+    ['/', '/propuestas', '/cuenta', '/cuenta'],
+    'un contribuidor o un lector empiezan en su cuenta, lo único que alcanzan (SC-2026-033)',
+  );
   assert.equal(resolveRoute('/propuestas/PRP-ERP-20261106-0001', 'revisor')?.page, ProposalDetailPage);
   for (const path of ['/', '/usuarios', '/usuarios/ana.perez', '/documentos/DOC-ERP-1', '/proyectos/ERP', '/auditoria', '/salud']) {
     assert.equal(resolveRoute(path, 'revisor'), undefined, `${path} es del administrador`);
     assert.notEqual(resolveRoute(path, 'admin'), undefined);
   }
   assert.ok(
-    ROUTES.every((route) => route.role === 'admin' || route.role === 'revisor'),
-    'ninguna página del panel es para un lector o un contribuidor',
+    ROUTES.every((route) => route.role === 'admin' || route.role === 'revisor' || route.pattern === '/cuenta'),
+    'de las páginas del panel, un lector o un contribuidor alcanzan solo su cuenta (SC-2026-033)',
   );
 });
 
@@ -2643,7 +2647,8 @@ test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseñ
     delete replies['GET /api/admin/session'];
     assert.equal(await session.signInMode(), 'token', 'un servidor que no responde: el token, como siempre');
     assert.equal(resolveRoute('/cuenta', 'revisor')?.page, AccountPage);
-    assert.equal(resolveRoute('/cuenta', 'lector'), undefined);
+    assert.equal(resolveRoute('/cuenta', 'lector')?.page, AccountPage, 'cada uno descarga su kit desde su cuenta (SC-2026-033)');
+    assert.equal(resolveRoute('/entradas', 'lector'), undefined, 'y nada más');
     assert.ok(!navFor('admin').some((item) => item.path === '/cuenta'), 'Mi cuenta se abre desde el pie del menú, no desde la navegación');
   } finally {
     globalThis.fetch = saved.fetch;
@@ -3512,4 +3517,97 @@ test('el asistente de grafos (SC-2026-014): no deja pasar del paso 1 sin un repo
   assert.ok(!bar.includes('5. Contratos') && bar.includes('6. Probar') && bar.includes('4. Revisar y construir'), bar);
 
   await callApi('PUT', '/graphs/config/proyectos/ERP', { repos: {} });
+});
+
+/** The text a node shows, its children's in order. */
+function shownText(node: unknown): string {
+  if (Array.isArray(node)) return node.map(shownText).join('');
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  return node && typeof node === 'object' && 'props' in node ? shownText((node as VNode).props.children) : '';
+}
+
+test('«Instalar en mi PC» y Usuarios: el kit con sus pasos y la línea de hosts cuando falta el DNS, y quién lo tiene, lo usa o lo tiene viejo (SC-2026-033)', async () => {
+  type KitInfo = { version: string; archivo: string; servidor: string | null; modo: 'oauth' | 'token' };
+  type KitUser = {
+    usuario: string;
+    kit?: string;
+    ultima_actividad?: string;
+    entradas_30d: number;
+    servicio?: boolean;
+    desactualizado: boolean;
+    sin_actividad: boolean;
+  };
+  const kit = await webModule<{
+    hostsLineFor(server: string | null, openedAt: string): string | undefined;
+    kitSteps(modo: string): string[];
+    withKitUsage<U extends { user: string }>(users: U[], usage: { usuarios: KitUser[] } | null): Array<U & { kitUsage?: KitUser }>;
+    filterByKit<U extends { kitUsage?: KitUser }>(users: U[], filters: { idle: boolean; outdated: boolean }): U[];
+    kitLabel(row: KitUser | undefined, current: string): string;
+  }>('core/kit.js');
+  assert.equal(
+    kit.hostsLineFor('https://kb-murano.viamatica.com:8787', '10.10.80.5'),
+    '10.10.80.5 kb-murano.viamatica.com',
+    'abierto por la dirección: falta el nombre',
+  );
+  assert.equal(kit.hostsLineFor('https://kb-murano.viamatica.com:8787', 'kb-murano.viamatica.com'), undefined, 'por el nombre, ya resuelve');
+  assert.equal(kit.hostsLineFor('https://10.10.80.5:8787', '10.10.80.5'), undefined, 'un servidor sin nombre no necesita hosts');
+  assert.equal(kit.hostsLineFor(null, '10.10.80.5'), undefined);
+  assert.match(kit.kitSteps('oauth')[2] ?? '', /\/mcp.*usuario y su contraseña/);
+  assert.match(kit.kitSteps('token')[2] ?? '', /token/);
+
+  const { KitInstall } = await webModule<{ KitInstall(props: Record<string, unknown>): VNode }>('components/organisms/KitInstall.js');
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  const info: KitInfo = { version: '0.10.0', archivo: 'kb-kit-0.10.0.zip', servidor: 'https://kb-murano.viamatica.com:8787', modo: 'oauth' };
+  let downloads = 0;
+  const ready = KitInstall({ info, hostsLine: '10.10.80.5 kb-murano.viamatica.com', onDownload: () => downloads++ });
+  const button = nodesOf(ready).find((node) => node.type === Button);
+  assert.ok(button);
+  assert.deepEqual([shownText(button), button.props['disabled']], ['Descargar kb-kit-0.10.0.zip', false]);
+  (button.props['onClick'] as () => void)();
+  assert.equal(downloads, 1);
+  assert.equal(nodesOf(ready).filter((node) => node.type === 'li').length, 3, 'los tres pasos');
+  assert.equal(shownText(nodesOf(ready).find((node) => node.type === 'code')), '10.10.80.5 kb-murano.viamatica.com');
+  const waiting = KitInstall({ info: { ...info, servidor: null }, onDownload: () => downloads++ });
+  assert.equal(nodesOf(waiting).find((node) => node.type === Button)?.props['disabled'], true, 'sin la dirección del servidor no hay qué descargar');
+  assert.match(shownText(waiting), /falta la dirección del servidor/);
+  assert.equal(nodesOf(waiting).filter((node) => node.type === 'li').length, 0);
+
+  // Usuarios: each person with their kit, their last activity and what they wrote; the filters leave who does not use it.
+  const usage = {
+    usuarios: [
+      { usuario: 'ana', kit: '0.10.0', ultima_actividad: '2026-12-02T15:00:00.000Z', entradas_30d: 4, desactualizado: false, sin_actividad: false },
+      { usuario: 'beto', kit: '0.9.0', ultima_actividad: '2026-11-01T15:00:00.000Z', entradas_30d: 0, desactualizado: true, sin_actividad: true },
+      { usuario: 'carla', entradas_30d: 1, desactualizado: false, sin_actividad: true },
+      { usuario: 'robot', entradas_30d: 0, servicio: true, desactualizado: false, sin_actividad: false },
+    ],
+  };
+  const rows = kit.withKitUsage([{ user: 'ana' }, { user: 'beto' }, { user: 'carla' }, { user: 'robot' }, { user: 'dora' }], usage);
+  assert.deepEqual(
+    kit.filterByKit(rows, { idle: true, outdated: false }).map((row) => row.user),
+    ['beto', 'carla'],
+  );
+  assert.deepEqual(
+    kit.filterByKit(rows, { idle: false, outdated: true }).map((row) => row.user),
+    ['beto'],
+  );
+  assert.equal(kit.filterByKit(rows, { idle: false, outdated: false }).length, 5);
+  assert.deepEqual(
+    rows.map((row) => kit.kitLabel(row.kitUsage, '0.10.0')),
+    ['0.10.0', '0.9.0 (hay 0.10.0)', 'sin kit', '—', '—'],
+  );
+
+  const { UserTable } = await webModule<{ UserTable(props: Record<string, unknown>): VNode }>('components/organisms/UserTable.js');
+  type Column = { key: string; label: string; render(row: unknown): unknown };
+  const plain = UserTable({ users: [] }).props['columns'] as Column[];
+  assert.ok(!plain.some((column) => column.key === 'kit'), 'sin los datos del kit, la tabla de siempre');
+  const columns = UserTable({ users: [], kitVersion: '0.10.0' }).props['columns'] as Column[];
+  assert.deepEqual(
+    columns.map((column) => column.label),
+    ['Usuario', 'Nombre', 'Rol', 'Proyectos', 'Vence', 'Kit', 'Última actividad', 'Entradas (30 días)', 'Estado'],
+  );
+  const cell = (key: string, row: unknown) => shownText(columns.find((column) => column.key === key)?.render(row));
+  const beto = rows[1];
+  assert.deepEqual([cell('kit', beto), cell('entradas', beto)], ['0.9.0 (hay 0.10.0)', '0']);
+  assert.match(cell('actividad', beto), /2026/);
+  assert.equal(cell('actividad', rows[2]), '—', 'sin actividad registrada');
 });

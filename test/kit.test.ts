@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { access, readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { crc32, inflateRawSync } from 'node:zlib';
 import { parse } from 'yaml';
 import { statusOf } from '../src/http/errors.ts';
+import { KIT_VERSION } from '../src/kit/kit.ts';
 import { SECTIONS } from '../src/knowledge/templates.ts';
 import { RULES } from '../src/mcp/texts.ts';
 import { SUGGESTIONS, type KbErrorCode } from '../src/service/errors.ts';
+import { ADMIN, createFixture, openService } from './helpers.ts';
 
 /** The Claude Code kit (`kit/`): a marketplace with the `kb` plugin, whose skills speak the server's vocabulary. */
 
@@ -227,10 +231,20 @@ test('el instalador del kit: PowerShell con BOM, nombres de los manifiestos, tok
   const plugin = await manifest(new URL('.claude-plugin/plugin.json', PLUGIN));
   assert.ok(script.includes(`$marketplace = '${market.name}'`) && script.includes(`$plugin = '${plugin.name}@${market.name}'`));
   assert.match(script, /--header 'Authorization: Bearer \$\{KB_TOKEN\}'/, 'comillas simples: Claude Code guarda el nombre de la variable, no el token');
-  // OAuth (ADR-023): the installer asks the server, adds the MCP without a header and tells the hook.
+  // OAuth (ADR-023): the installer asks the server, adds the MCP without a token and tells the hook.
   assert.match(script, /\[ValidateSet\('auto', 'oauth', 'token'\)\]\[string\]\$Modo = 'auto'/);
   assert.ok(script.includes('"$Url/.well-known/oauth-protected-resource/mcp"'), 'pregunta al servidor si ofrece OAuth');
-  assert.match(script, /^\s*& claude mcp add --transport http --scope user kb "\$Url\/mcp"\r?$/m, 'con OAuth, sin cabecera');
+  // Every request says the kit's version (SC-2026-033), read from the plugin the kit installs.
+  assert.ok(script.includes("Join-Path $kit 'plugins\\kb\\.claude-plugin\\plugin.json'") && script.includes('$kitHeader = "X-KB-Kit: $kitVersion"'));
+  assert.match(script, /^\s*& claude mcp add --transport http --scope user kb "\$Url\/mcp" --header \$kitHeader\r?$/m, 'con OAuth, solo la versión del kit');
+  assert.match(
+    script,
+    /^\s*& claude mcp add --transport http --scope user kb "\$Url\/mcp" --header 'Authorization: Bearer \$\{KB_TOKEN\}' --header \$kitHeader\r?$/m,
+    'con token, el token y la versión',
+  );
+  assert.ok(script.includes('-notmatch [regex]::Escape($kitHeader)'), 'una conexión de otra versión del kit se registra de nuevo');
+  // The kit downloaded from «Mi cuenta» brings the server's address and the way to enter.
+  assert.ok(script.includes("Join-Path $kit 'servidor.json'") && script.includes("$fromServer.modo -in @('oauth', 'token')"));
   assert.ok(script.includes("SetEnvironmentVariable('KB_AUTH', $Modo, 'User')"), 'el recordatorio sabe la forma');
   assert.ok(script.includes("-match 'Authorization:'"), 'reconoce una instalación con token por su cabecera');
 
@@ -306,4 +320,60 @@ test('/kb:contexto arma el Context Pack: sus diez secciones en orden (Grafo desd
     assert.ok(text.includes(`**${mark}**`), mark);
   assert.ok(text.includes('`git remote get-url origin`') && text.includes('`get_project`'), 'el proyecto sale de la URL del repositorio');
   assert.ok(text.includes('`modulos_del_repositorio`'), 'en un proyecto de varios repositorios, el módulo sale del repositorio (ADR-022)');
+});
+
+/** The files of a ZIP archive, read from its central directory as «Extraer todo» does, each checked against its CRC. */
+function unzip(archive: Buffer): Map<string, Buffer> {
+  const end = archive.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  assert.ok(end >= 0, 'tiene el final del directorio central');
+  const count = archive.readUInt16LE(end + 10);
+  let at = archive.readUInt32LE(end + 16);
+  const files = new Map<string, Buffer>();
+  for (let index = 0; index < count; index++) {
+    assert.equal(archive.readUInt32LE(at), 0x02014b50, 'una entrada del directorio central');
+    const method = archive.readUInt16LE(at + 10);
+    const checksum = archive.readUInt32LE(at + 16);
+    const packed = archive.readUInt32LE(at + 20);
+    const size = archive.readUInt32LE(at + 24);
+    const nameLength = archive.readUInt16LE(at + 28);
+    const local = archive.readUInt32LE(at + 42);
+    const name = archive.toString('utf8', at + 46, at + 46 + nameLength);
+    assert.equal(archive.readUInt32LE(local), 0x04034b50, `${name}: su encabezado local`);
+    const start = local + 30 + archive.readUInt16LE(local + 26) + archive.readUInt16LE(local + 28);
+    const stored = archive.subarray(start, start + packed);
+    const data = method === 8 ? inflateRawSync(stored) : stored;
+    assert.equal(data.length, size, name);
+    assert.equal(crc32(data), checksum, name);
+    files.set(name, data);
+    at += 46 + nameLength + archive.readUInt16LE(at + 30) + archive.readUInt16LE(at + 32);
+  }
+  return files;
+}
+
+test('el kit se descarga armado por el servidor con su carpeta kit/ y la dirección del servidor, sin nada con forma de token; sin publicUrl, 409 (SC-2026-033)', async () => {
+  const fx = await createFixture();
+  try {
+    await assert.rejects(fx.service.downloadKit(ADMIN), (error: { code?: KbErrorCode }) => error.code === 'NO_PUBLIC_URL');
+    assert.equal(statusOf('NO_PUBLIC_URL'), 409);
+
+    const service = await openService(fx, { config: { ...fx.config, publicUrl: 'https://kb.test:8787' } });
+    const { archivo, bytes } = await service.downloadKit(ADMIN);
+    assert.equal(archivo, `kb-kit-${KIT_VERSION}.zip`);
+    const files = unzip(bytes);
+    const folder = fileURLToPath(KIT);
+    const own = (await readdir(folder, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => `kb-kit/${path.relative(folder, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')}`);
+    assert.deepEqual([...files.keys()].sort(), [...own, 'kb-kit/servidor.json'].sort(), 'toda la carpeta kit/ del servidor y servidor.json');
+    for (const name of own)
+      assert.deepEqual(files.get(name), await readFile(path.join(folder, name.slice('kb-kit/'.length))), `${name}, tal cual (el .ps1 con su BOM)`);
+    assert.ok(files.has('kb-kit/instalar.cmd') && files.has('kb-kit/plugins/kb/.claude-plugin/plugin.json'));
+    assert.deepEqual(JSON.parse(files.get('kb-kit/servidor.json')!.toString('utf8')), { url: 'https://kb.test:8787', modo: 'token', version: KIT_VERSION });
+
+    const text = [...files.values()].map((file) => file.toString('latin1')).join('\n');
+    for (const shape of [/\bkb[apu]?_[A-Za-z0-9_-]{40,}/, /glpat-[A-Za-z0-9_-]{20}/])
+      assert.doesNotMatch(text, shape, 'ningún token: cada persona pone el suyo');
+  } finally {
+    await fx.cleanup();
+  }
 });

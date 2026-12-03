@@ -19,6 +19,16 @@ $marketplace = 'viamatica-kb'
 $plugin = 'kb@viamatica-kb'
 $tokenFormat = '^kb_[A-Za-z0-9_-]{43}$'
 $script:problems = 0
+# El kit que se descarga de «Mi cuenta» trae servidor.json con la dirección del servidor y la forma de entrar.
+$fromServer = $null
+$serverFile = Join-Path $kit 'servidor.json'
+if (Test-Path $serverFile) {
+  try { $fromServer = Get-Content -Raw -Encoding UTF8 $serverFile | ConvertFrom-Json } catch { $fromServer = $null }
+}
+$serverUrl = if ($fromServer -and $fromServer.url) { [string]$fromServer.url } else { '' }
+# Cada pedido a la base dice la versión del kit: así el administrador ve quién lo tiene al día.
+$kitVersion = (Get-Content -Raw -Encoding UTF8 (Join-Path $kit 'plugins\kb\.claude-plugin\plugin.json') | ConvertFrom-Json).version
+$kitHeader = "X-KB-Kit: $kitVersion"
 
 function Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 function Done($text) { Write-Host "   OK      $text" -ForegroundColor Green }
@@ -47,7 +57,13 @@ Done 'claude está instalado'
 
 Step 'Variable de usuario KB_URL'
 $savedUrl = [Environment]::GetEnvironmentVariable('KB_URL', 'User')
-if ($savedUrl -and -not $PSBoundParameters.ContainsKey('Url')) {
+# La dirección que se pasa con -Url manda; después, la que trae el kit; después, la que ya estaba guardada.
+$given = $PSBoundParameters.ContainsKey('Url')
+if (-not $given -and $serverUrl) {
+  $Url = ServerBase $serverUrl
+  [Environment]::SetEnvironmentVariable('KB_URL', $Url, 'User')
+  Done "KB_URL = $Url (la del servidor que entregó el kit)"
+} elseif (-not $given -and $savedUrl) {
   $Url = ServerBase $savedUrl
   Done "KB_URL ya estaba: $savedUrl"
 } else {
@@ -68,6 +84,7 @@ try {
 } catch { $offered = $false }
 if ($Modo -eq 'auto') {
   if ($current) { $Modo = $current; Done "Se conserva la forma ya configurada: $current (para pasar a OAuth: -Modo oauth)" }
+  elseif ($fromServer -and $fromServer.modo -in @('oauth', 'token')) { $Modo = [string]$fromServer.modo; Done "La forma que indica el servidor del kit: $Modo" }
   elseif ($offered) { $Modo = 'oauth'; Done 'El servidor ofrece OAuth: Claude Code entra con su usuario y su contraseña en el navegador, sin token' }
   else { $Modo = 'token'; Done 'El servidor no ofrece OAuth (o no responde ahora): se usa el token' }
 } else {
@@ -114,15 +131,20 @@ if ($current -and $current -ne $Modo) {
   & claude mcp remove kb --scope user *> $null
   if ($LASTEXITCODE -eq 0) { Done "Se quitó la conexión anterior ($current)"; $current = '' }
   else { Fail "No se pudo quitar la conexión kb anterior ($current): quítela con claude mcp remove kb y vuelva a ejecutar el instalador." }
+} elseif ($current -and $existing -notmatch [regex]::Escape($kitHeader)) {
+  # Otra versión del kit, o una conexión de antes de que el kit dijera su versión: se registra de nuevo.
+  & claude mcp remove kb --scope user *> $null
+  if ($LASTEXITCODE -eq 0) { Done "Se quitó la conexión anterior para registrar el kit $kitVersion"; $current = '' }
+  else { Fail 'No se pudo quitar la conexión kb anterior: quítela con claude mcp remove kb y vuelva a ejecutar el instalador.' }
 }
 if ($current) {
-  Done 'El servidor kb ya estaba configurado'
+  Done "El servidor kb ya estaba configurado (kit $kitVersion)"
 } elseif ($Modo -eq 'oauth') {
-  & claude mcp add --transport http --scope user kb "$Url/mcp"
-  if ($LASTEXITCODE -eq 0) { Done "kb agregado sin token: $Url/mcp" } else { Fail 'claude mcp add no pudo agregar el servidor kb' }
+  & claude mcp add --transport http --scope user kb "$Url/mcp" --header $kitHeader
+  if ($LASTEXITCODE -eq 0) { Done "kb agregado sin token: $Url/mcp (kit $kitVersion)" } else { Fail 'claude mcp add no pudo agregar el servidor kb' }
 } else {
-  & claude mcp add --transport http --scope user kb "$Url/mcp" --header 'Authorization: Bearer ${KB_TOKEN}'
-  if ($LASTEXITCODE -eq 0) { Done "kb agregado: $Url/mcp" } else { Fail 'claude mcp add no pudo agregar el servidor kb' }
+  & claude mcp add --transport http --scope user kb "$Url/mcp" --header 'Authorization: Bearer ${KB_TOKEN}' --header $kitHeader
+  if ($LASTEXITCODE -eq 0) { Done "kb agregado: $Url/mcp (kit $kitVersion)" } else { Fail 'claude mcp add no pudo agregar el servidor kb' }
 }
 
 Step 'Grafos de código (servidor MCP kb-grafos, opcional)'

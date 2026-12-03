@@ -61,7 +61,8 @@ export const ROUTES = [
   { pattern: '/auditoria', label: 'Auditoría', group: 'Sistema', icon: 'auditoria', page: AuditPage, role: 'admin' },
   { pattern: '/salud', label: 'Salud', group: 'Sistema', icon: 'salud', page: HealthPage, role: 'admin' },
   { pattern: '/grafos', label: 'Grafos', group: 'Sistema', icon: 'grafos', page: GraphsPage, role: 'revisor' },
-  { pattern: '/cuenta', crumb: 'Mi cuenta', page: AccountPage, role: 'revisor' },
+  // Every role: a contributor or a reader reaches only their account, to download the kit (SC-2026-033).
+  { pattern: '/cuenta', crumb: 'Mi cuenta', page: AccountPage, role: 'lector' },
 ];
 
 /**
@@ -121,11 +122,13 @@ export function breadcrumbsFor(path, role) {
 }
 
 /**
- * Where a session starts: the administrator at Inicio, a reviewer at the proposals.
+ * Where a session starts: the administrator at Inicio, a reviewer at the proposals, a contributor or a
+ * reader at their account, the only page they reach (SC-2026-033).
  * @param {string} role
  */
 export function homeFor(role) {
-  return hasRole(role, 'admin') ? '/' : '/propuestas';
+  if (hasRole(role, 'admin')) return '/';
+  return hasRole(role, 'revisor') ? '/propuestas' : '/cuenta';
 }
 
 /**

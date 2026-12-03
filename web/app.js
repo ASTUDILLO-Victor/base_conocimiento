@@ -11,7 +11,7 @@ import { roleLabel } from './core/format.js';
 import { html, render, useEffect, useRef, useState } from './core/html.js';
 import { hasRole } from './core/roles.js';
 import { mayLeave, navigate, useRoute } from './core/router.js';
-import { expireSession, isPasswordSession, tokenNotice } from './core/session.js';
+import { expireSession, tokenNotice } from './core/session.js';
 import { navCounts, searchPath } from './core/shell.js';
 import { appStore } from './core/state.js';
 import { useApi } from './hooks/useApi.js';
@@ -25,7 +25,7 @@ import { breadcrumbsFor, homeFor, navGroups, resolveRoute, returnFor } from './r
 /** How often the side navigation asks again what waits in Propuestas and Verificación, as Inicio does. */
 const COUNTS_REFRESH_MS = 60_000;
 
-/** An answer about the token itself: it is invalid, expired or revoked, or it is not a reviewer's nor an administrator's. @param {unknown} error */
+/** An answer about the token itself: it is invalid, expired or revoked, or the panel refuses it. @param {unknown} error */
 function rejectsToken(error) {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
@@ -161,7 +161,7 @@ function App() {
       notice=${expiryNotice(session.user)}
       onSearch=${(/** @type {string} */ text) => navigate(searchPath(text))}
       onSignOut=${leave}
-      onAccount=${isPasswordSession(session) ? () => navigate('/cuenta') : undefined}
+      onAccount=${() => navigate('/cuenta')}
     >
       <${Page} key=${path} params=${found?.params ?? {}} />
     <//>

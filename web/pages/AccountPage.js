@@ -4,10 +4,14 @@ import { Input } from '../components/atoms/Input.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
 import { BackupCodesReveal } from '../components/organisms/BackupCodesReveal.js';
+import { KitInstall } from '../components/organisms/KitInstall.js';
 import { SecondFactorSetup } from '../components/organisms/SecondFactorSetup.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
+import { saveFile } from '../core/documents.js';
 import { backupCodesLeft } from '../core/format.js';
+import { hostsLineFor } from '../core/kit.js';
+import { hasRole } from '../core/roles.js';
 import { navigate } from '../core/router.js';
 import { isPasswordSession } from '../core/session.js';
 import { html, useState } from '../core/html.js';
@@ -21,7 +25,8 @@ import { homeFor } from '../routes.js';
  * «Mi cuenta» (ADR-023): the owner changes its password, giving the current one, and sets up its second
  * factor. A session opened with a temporary password lands here and goes nowhere else until it is
  * changed; one whose role needs a second factor not set up yet, until it is. The policy is the server's;
- * the panel only checks that the new password was typed twice the same.
+ * the panel only checks that the new password was typed twice the same. Every role downloads the kit of
+ * Claude Code here (SC-2026-033): a contributor or a reader reaches only this page of the panel.
  */
 export function AccountPage() {
   const session = useSession();
@@ -32,8 +37,24 @@ export function AccountPage() {
   const [setup, setSetup] = useState(/** @type {import('../components/organisms/SecondFactorSetup.js').SecondFactorKey | null} */ (null));
   const [codes, setCodes] = useState(/** @type {string[] | null} */ (null));
   const enrolling = Boolean(session?.mustEnroll);
+  const limited = Boolean(session?.mustChange) || enrolling;
+  // The second factor is the reviewer's and the administrator's: the server keeps the others to their own account.
+  const reviewer = hasRole(session?.user.role ?? 'lector', 'revisor');
   /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').AccountStatus>} */
-  const account = useApi(isPasswordSession(session) && !session?.mustChange && !enrolling ? `/users/${session?.user.user}/cuenta` : null);
+  const account = useApi(isPasswordSession(session) && !limited && reviewer ? `/users/${session?.user.user}/cuenta` : null);
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/kit.js').KitInfo>} */
+  const kitInfo = useApi(session && !limited ? '/me/kit/info' : null);
+  const download = useSubmit(async () => {
+    const file = await api.download('/me/kit');
+    saveFile(file.blob, kitInfo.data?.archivo ?? 'kb-kit.zip');
+  });
+  const kit = html`<${KitInstall}
+    info=${kitInfo.data ?? null}
+    hostsLine=${hostsLineFor(kitInfo.data?.servidor ?? null, location.hostname)}
+    busy=${download.busy}
+    failure=${download.failure?.error ?? kitInfo.error ?? null}
+    onDownload=${() => download.submit()}
+  />`;
   const start = useSubmit(async () => {
     setSetup(await api.post('/me/segundo-factor'));
   });
@@ -52,6 +73,7 @@ export function AccountPage() {
   if (!isPasswordSession(session)) {
     return html`<${PageTemplate} title="Mi cuenta">
       <p class="kb-muted">Este servidor entra al panel con el token de cada persona: las contraseñas se usan cuando las cuentas viven en la base de datos.</p>
+      ${kit}
     <//>`;
   }
 
@@ -136,5 +158,6 @@ export function AccountPage() {
       </div>
     </form>
     ${secondFactor}
+    ${session?.mustChange ? null : kit}
   <//>`;
 }

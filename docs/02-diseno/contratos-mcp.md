@@ -42,6 +42,13 @@ que le quedan al token con que se hizo la llamada. Cuando son 14 o menos, trae t
 («Su token vence en N día(s): pida al administrador que lo renueve»): el agente se lo dice a la
 persona antes de que un 401 la deje afuera. Un token dura de 1 a 365 días (180 por omisión).
 
+El kit de Claude Code registra el MCP con la cabecera `X-KB-Kit: <versión>` (SC-2026-033); el servidor
+guarda, por usuario, esa versión y cuándo usó por última vez una herramienta de `kb` o de `kb-grafos`
+(contadores, nunca lo que se pidió; lo que no tiene forma de versión se ignora). Cuando la versión es
+anterior a la del kit del servidor, la primera respuesta del día a esa persona trae `aviso_kit` («Hay
+una versión nueva del kit (…): descárguela en Mi cuenta, en el panel»); una por día y usuario. Una
+cuenta de servicio no deja actividad ni recibe el aviso.
+
 Códigos:
 
 | Código | Cuándo |

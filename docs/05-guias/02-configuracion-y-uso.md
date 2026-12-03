@@ -181,7 +181,7 @@ Lo hace cada desarrollador una sola vez; toma unos 15 minutos. El orden importa.
 - Node.js 20 o superior (lo usa `/kb:doc`): nodejs.org, versión LTS.
 - Estar en la red de la oficina o en la VPN, y tener clonado el repositorio del proyecto en el que trabaja (por ejemplo `muranov2_erp`). El repositorio `kb-mcp` no hace falta: el kit llega como zip.
 - Su **token**, entregado por el administrador en persona (empieza con `kb_`, 46 caracteres). No se comparte ni se pega en chats, archivos, repositorios, `.mcp.json` ni `CLAUDE.md`.
-- El archivo `kb-kit.zip` que le pasa el administrador (sección 3.3).
+- El kit, que cada uno descarga del panel: **Mi cuenta → Instalar en mi PC** baja `kb-kit-<versión>.zip` con la dirección del servidor ya puesta. Cualquier rol entra a su cuenta (un contribuidor o un lector, solo a ella). Mientras el panel no esté en la red, se lo pasa el administrador (sección 3.3).
 
 ### Hacer que la PC encuentre el servidor
 
@@ -201,14 +201,14 @@ Usar siempre el nombre, nunca la IP: el certificado HTTPS está hecho para el no
 
 El kit configura la conexión y agrega a Claude Code los comandos `/kb:contexto`, `/kb:cerrar`, `/kb:doc`, `/kb:qa` y `/kb:lider`, el agente `kb:orquestador` y un recordatorio al abrir cada sesión. Se puede repetir sin romper nada.
 
-1. **Extraer** `kb-kit.zip` en `C:\`: clic derecho → «Extraer todo…» → destino `C:\` → Extraer. Queda `C:\kb-kit`. **No borrar esa carpeta**: Claude Code lee el kit desde ahí.
-2. **Instalar**: doble clic en `C:\kb-kit\instalar.cmd`. El instalador comprueba Node y Claude Code; guarda `KB_URL` (`https://kb-murano.viamatica.com:8787`) y `KB_TOKEN` como variables de usuario (pide el token una vez, sin mostrarlo, y comprueba su forma); dice si el servidor responde; agrega el MCP `kb` si falta (con el texto `${KB_TOKEN}` en la cabecera, nunca el token); agrega la carpeta como marketplace e instala o actualiza el plugin. Termina con **Listo.** en verde.
+1. **Extraer** el zip en `C:\`: clic derecho → «Extraer todo…» → destino `C:\` → Extraer. Queda `C:\kb-kit`. **No borrar esa carpeta**: Claude Code lee el kit desde ahí.
+2. **Instalar**: doble clic en `C:\kb-kit\instalar.cmd`. El instalador comprueba Node y Claude Code; guarda `KB_URL` como variable de usuario (la que trae `servidor.json` del zip descargado del panel, o `https://kb-murano.viamatica.com:8787`) y, si se entra con token, `KB_TOKEN` (lo pide una vez, sin mostrarlo, y comprueba su forma); dice si el servidor responde; agrega el MCP `kb` con la cabecera `X-KB-Kit` (la versión del kit, para que el administrador vea en Usuarios quién lo tiene al día) y, con token, el texto `${KB_TOKEN}`, nunca el token; agrega la carpeta como marketplace e instala o actualiza el plugin. Termina con **Listo.** en verde.
 3. **Cerrar todo**: todas las ventanas de Claude Code, VS Code (entero), PowerShell y cmd, y volver a abrirlas. Un programa abierto antes no ve las variables nuevas y la kb responde 401 aunque el token sea correcto.
 4. **Comprobar**: en una PowerShell nueva, `claude mcp list` debe mostrar `kb: https://kb-murano.viamatica.com:8787/mcp (HTTP) - Connected`. En Claude Code, al escribir `/kb:` aparecen los cinco comandos, y `/mcp` muestra `kb` conectado.
 
-Una versión nueva del kit es un zip nuevo extraído en el mismo lugar (reemplazando los archivos) e `instalar.cmd` otra vez. Si antes existía un `kb` apuntando a otra dirección (por ejemplo `http://127.0.0.1:8787/mcp`), el instalador no lo cambia: `claude mcp remove kb --scope user` y volver a ejecutar `instalar.cmd`.
+Cuando el servidor tiene un kit más nuevo que el instalado, la primera respuesta de la kb de cada día lo dice (`aviso_kit`). Una versión nueva del kit es el zip descargado otra vez de Mi cuenta, extraído en el mismo lugar (reemplazando los archivos), e `instalar.cmd` otra vez: el instalador vuelve a registrar `kb` con la versión nueva. Si antes existía un `kb` apuntando a otra dirección (por ejemplo `http://127.0.0.1:8787/mcp`), el instalador no lo cambia: `claude mcp remove kb --scope user` y volver a ejecutar `instalar.cmd`.
 
-**Cómo arma el administrador el zip** (en PowerShell, dentro de la carpeta `kb-mcp`; queda `kb-kit.zip` en su Escritorio):
+**De dónde sale el zip.** Mi cuenta lo arma en el momento con la carpeta `kit` del código del servidor y la dirección de `publicUrl` (`kb.config.json`); sin `publicUrl`, la descarga avisa que falta. Mientras el panel no esté en la red, el administrador lo arma a mano (en PowerShell, dentro de la carpeta `kb-mcp`; queda `kb-kit.zip` en su Escritorio, sin `servidor.json`, y el instalador usa la dirección de siempre):
 
 ```powershell
 $d = "$env:TEMP\kb-kit"
@@ -455,17 +455,18 @@ Una **propuesta** es un pedido de cambio que no se aplica solo: queda en espera 
 
 ## El panel para revisores y administradores
 
-El panel hace lo mismo que la CLI o el MCP, con las mismas reglas y la misma auditoría (canal `panel`). Un revisor ve solo Entradas, Propuestas y Verificación; el administrador ve todo. Se abre **en el servidor** (sección 2.1).
+El panel hace lo mismo que la CLI o el MCP, con las mismas reglas y la misma auditoría (canal `panel`). Un revisor ve solo Entradas, Propuestas y Verificación; un contribuidor o un lector, solo Mi cuenta (para descargar el kit); el administrador ve todo. Se abre **en el servidor** (sección 2.1).
 
 | Pantalla | Rol | Qué muestra y qué permite |
 |---|---|---|
-| Inicio | admin | Los avisos del servidor, seis indicadores (Entradas, Propuestas pendientes, Pendientes de verificación, Ediciones sin confirmar, Notas que no cargaron, Commit servido), «Trabajo pendiente» (tokens que vencen en 14 días o menos, archivos sin confirmar) y un resumen de la salud. «Sincronizar» confirma ya las ediciones de Obsidian; «Recargar» vuelve a leer todo el vault. |
+| Inicio | admin | Los avisos del servidor, seis indicadores (Entradas, Propuestas pendientes, Pendientes de verificación, Ediciones sin confirmar, Notas que no cargaron, Commit servido), «Trabajo pendiente» (tokens que vencen en 14 días o menos, archivos sin confirmar, personas sin el kit o sin usar la base en 14 días) y un resumen de la salud. «Sincronizar» confirma ya las ediciones de Obsidian; «Recargar» vuelve a leer todo el vault. |
 | Proyectos | admin | Indicadores, pestañas «Todos», «Con pendientes» y «Al día», filtro, «Nuevo proyecto». En cada proyecto: Ficha («Editar la ficha»), Módulos («Nuevo módulo»), Documentos («Registrar documento») e Historial. |
 | Documentos | admin | La lista por proyecto y módulo, «Registrar documento» (arrastrar o elegir, progreso, cancelar), y en cada documento «Descargar» y «Nueva versión». Incluye los que suben los compañeros con `/kb:doc`. |
 | Entradas | revisor | Buscar o filtrar por proyecto, tipo y verificación; «Nueva entrada» (fix, funcionalidad, decisión, conocimiento, arquitectura, opción u opción nueva, con su estado). En cada entrada: Contenido, Ficha, Enlaces e Historial; «Editar campos», «Editar secciones», «Proponer un cambio» y «Validar». En el historial, «Ver cambios» y, solo el administrador, «Volver a esta versión». |
 | Propuestas | revisor | Pendientes, aprobadas, rechazadas o todas. En cada una: la entrada afectada, el motivo, las diferencias, un comentario y «Aprobar» o «Rechazar». En una propia: «Requiere otro revisor». |
 | Verificación | revisor | La cola de lo que espera verificación, con «Verificada» y «No verificable» en cada fila. |
-| Usuarios | admin | La lista y «Nuevo usuario» (el token se muestra una vez); en cada usuario, «Editar», «Renovar token» y «Revocar». |
+| Usuarios | admin | La lista, con la versión del kit de cada persona, su última actividad por MCP y el conocimiento que escribió en 30 días, y los filtros «Sin actividad en 14 días» y «Kit desactualizado»; «Nuevo usuario» (el token se muestra una vez); en cada usuario, «Editar», «Renovar token» y «Revocar». |
+| Mi cuenta | todos | Cambiar la contraseña, el segundo factor (revisor y admin) e «Instalar en mi PC», que descarga el kit. Un contribuidor o un lector entran al panel solo a esta página. |
 | Auditoría | admin | Si la cadena está íntegra, y los registros de cada mes con filtros por usuario, operación, canal y resultado. «Referencia» busca el número de una solicitud (el que muestra un error) en todos los meses; «Exportar» baja en JSONL lo filtrado o el mes entero. |
 | Salud | admin | El mismo informe que `kb validar`: problemas, avisos y trabajo pendiente, con «Revisar de nuevo». |
 
@@ -501,7 +502,7 @@ Cuando algo falla, el panel muestra un título, el detalle y una «Referencia»:
 
 **Revisar la salud una vez por semana**: Salud sin problemas; Auditoría con «Cadena de auditoría: Íntegra»; Inicio sin tokens por vencer; la carpeta de respaldo con la copia del día.
 
-**Dar el kit a un compañero (o una versión nueva)**: armar `kb-kit.zip` (sección 3.3), pasárselo con su token si es la primera vez, y que siga la sección 3.3.
+**Dar el kit a un compañero (o una versión nueva)**: que lo descargue de Mi cuenta → «Instalar en mi PC» y siga la sección 3.3 (con su token, si entra con token, la primera vez). Mientras el panel no esté en la red, armar `kb-kit.zip` a mano (sección 3.3) y pasárselo. En Usuarios se ve quién no lo tiene, quién lo tiene viejo y quién no usa la base hace 14 días.
 
 **Renovar el certificado o reiniciar el servidor**: Guía 1, secciones 7 y 9.
 

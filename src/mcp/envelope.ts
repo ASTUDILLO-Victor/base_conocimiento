@@ -29,13 +29,23 @@ function withHint(data: unknown): unknown {
   return hint ? { ...data, pista: hint } : data;
 }
 
+/** The use of a tool, for the kit's follow-up (SC-2026-033): noting it never fails the tool. */
+async function kitUse(service: KnowledgeService, actor: Actor): Promise<{ aviso_kit?: string }> {
+  try {
+    return await service.kitUse(actor);
+  } catch (error) {
+    console.error('[kb-mcp] actividad del kit:', error);
+    return {};
+  }
+}
+
 /**
  * Every answer, with or without an error, says the caller's role (the skills of the kit adapt to it) and how
- * many days their token has left (and warns near the end).
+ * many days their token has left (and warns near the end), and, once a day, that there is a newer kit.
  */
 export async function execute(service: KnowledgeService, actor: Actor, task: () => Promise<unknown>): Promise<ToolResult> {
   // Before the cut of the personal tokens, its notice replaces that of the token's own expiry (ADR-023).
-  const caller = { rol: actor.role, ...tokenNotice(actor.expires, service.now()), ...service.personalTokenNotice(actor) };
+  const caller = { rol: actor.role, ...tokenNotice(actor.expires, service.now()), ...service.personalTokenNotice(actor), ...(await kitUse(service, actor)) };
   try {
     const data = withHint(await task());
     return toResult({ ok: true, served_commit: service.servedCommit(), ...caller, data });

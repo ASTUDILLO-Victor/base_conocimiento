@@ -12,6 +12,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listen } from '../src/http/app.ts';
+import { KIT_VERSION } from '../src/kit/kit.ts';
 import { RULES } from '../src/mcp/texts.ts';
 import { ADMIN, actor, createFixture, type Fixture, openService } from './helpers.ts';
 
@@ -256,6 +257,86 @@ test('cada respuesta dice el rol y cuántos días le quedan al token, y avisa cu
   assert.equal(failed['ok'], false);
   assert.ok(typeof failed['expira_en_dias'] === 'number' && failed['aviso_token'], 'también en una respuesta de error');
   assert.equal(failed['rol'], 'lector', 'el rol también va en una respuesta de error');
+});
+
+test('el kit dice su versión en cada pedido: queda en el usuario con su última actividad, y un kit anterior al del servidor recibe aviso_kit una sola vez en el día (SC-2026-033)', async () => {
+  let clock = new Date(2026, 11, 3, 10, 0);
+  const service = await openService(fx, { now: () => clock });
+  const extra = await serve(fx.config, service);
+  const as = async (token: string, kit?: string) => {
+    const client = new Client({ name: 'kb-test', version: '1.0.0' });
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}`, ...(kit === undefined ? {} : { 'X-KB-Kit': kit }) };
+    await client.connect(new StreamableHTTPClientTransport(extra.url, { requestInit: { headers } }));
+    clients.push(client);
+    return async () => payload(await client.callTool({ name: 'get_entry', arguments: { id: 'PRY-ERP' } })) as Record<string, unknown>;
+  };
+  try {
+    const old = await as(
+      await users.create({ user: 'kit.viejo', name: 'Kit Viejo', email: 'kv@test.local', role: 'contribuidor', projects: ['ERP'], validDays: 30 }),
+      '0.9.0',
+    );
+    const first = await old();
+    assert.equal(first['ok'], true);
+    assert.equal(first['aviso_kit'], `Hay una versión nueva del kit (${KIT_VERSION}; usted tiene la 0.9.0): descárguela en Mi cuenta, en el panel`);
+    assert.equal('aviso_kit' in (await old()), false, 'una sola vez en el día');
+    clock = new Date(2026, 11, 3, 18, 30);
+    assert.equal('aviso_kit' in (await old()), false, 'ni más tarde el mismo día');
+
+    const current = await as(
+      await users.create({ user: 'kit.nuevo', name: 'Kit Nuevo', email: 'kn@test.local', role: 'lector', projects: ['*'], validDays: 30 }),
+      KIT_VERSION,
+    );
+    assert.equal('aviso_kit' in (await current()), false, 'con el kit del servidor, nada que avisar');
+    const strange = await as(
+      await users.create({ user: 'kit.raro', name: 'Kit Raro', email: 'kr@test.local', role: 'lector', projects: ['*'], validDays: 30 }),
+      'cualquier cosa',
+    );
+    assert.equal('aviso_kit' in (await strange()), false, 'lo que no es una versión no se toma');
+
+    // What the person wrote in 30 days (precision 2: the knowledge).
+    await service.create(actor('kit.viejo', 'contribuidor', ['ERP']), {
+      project: 'ERP',
+      tipo: 'conocimiento',
+      titulo: 'La caja se cierra por turno',
+      repositorio: ERP_REPO,
+    });
+
+    const usage = (await service.kitUsage(ADMIN)) as { version: string; usuarios: Array<Record<string, unknown>> };
+    const row = (user: string) => usage.usuarios.find((one) => one['usuario'] === user);
+    assert.equal(usage.version, KIT_VERSION);
+    assert.deepEqual(row('kit.viejo'), {
+      usuario: 'kit.viejo',
+      kit: '0.9.0',
+      ultima_actividad: clock.toISOString(),
+      entradas_30d: 1,
+      desactualizado: true,
+      sin_actividad: false,
+    });
+    // Inicio counts the people with no kit or no use in 14 days, as Usuarios marks them.
+    assert.equal((await service.vaultStatus(ADMIN)).personas_sin_kit, usage.usuarios.filter((one) => one['sin_actividad']).length);
+    // What is noted survives a restart: another service over the same configuration reads it.
+    const again = await openService(fx, { now: () => clock });
+    const restarted = (await again.kitUsage(ADMIN)) as { usuarios: Array<Record<string, unknown>> };
+    assert.deepEqual(
+      [
+        restarted.usuarios.find((one) => one['usuario'] === 'kit.viejo')?.['kit'],
+        Boolean(restarted.usuarios.find((one) => one['usuario'] === 'kit.viejo')?.['ultima_actividad']),
+      ],
+      ['0.9.0', true],
+    );
+    assert.deepEqual([row('kit.nuevo')?.['kit'], row('kit.nuevo')?.['desactualizado']], [KIT_VERSION, false]);
+    assert.deepEqual([row('kit.raro')?.['kit'], row('kit.raro')?.['sin_actividad']], [undefined, true], 'sin kit: cuenta como sin actividad');
+
+    // The next day, the notice again; and fifteen days without using the base, the person counts as idle.
+    clock = new Date(2026, 11, 4, 9, 0);
+    assert.match(String((await old())['aviso_kit']), /^Hay una versión nueva del kit/);
+    clock = new Date(2026, 11, 20, 9, 0);
+    const later = (await service.kitUsage(ADMIN)) as { usuarios: Array<Record<string, unknown>> };
+    assert.equal(later.usuarios.find((one) => one['usuario'] === 'kit.viejo')?.['sin_actividad'], true);
+    await assert.rejects(service.kitUsage(actor('kit.viejo', 'contribuidor')), { code: 'FORBIDDEN' }, 'quién usa la base lo ve solo el administrador');
+  } finally {
+    await extra.close();
+  }
 });
 
 test('un cuerpo que no es JSON recibe un 400 JSON-RPC, nunca un error interno', async () => {

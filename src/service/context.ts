@@ -22,6 +22,7 @@ import type { CodeVersion } from '../backup/codigo.ts';
 import { BUILDER_STATE_FILE, BuilderStateFile } from '../graph/builder-state.ts';
 import { GRAPH_CONFIG_FILE, GraphConfigFile } from '../graph/config.ts';
 import { GRAPHS_DIR, GraphStore } from '../graph/store.ts';
+import { KIT_ACTIVITY_FILE, KitActivity } from '../kit/activity.ts';
 
 export interface ServiceDeps {
   config: KbConfig;
@@ -118,6 +119,8 @@ export interface ServiceContext {
    * (ms). In memory: a restarted server asks for the code again.
    */
   readonly confirmations: Map<string, number>;
+  /** Who has which kit and when they last used the base by MCP (SC-2026-033). */
+  readonly kitActivity: KitActivity;
   readonly state: ServiceState;
 }
 
@@ -134,6 +137,7 @@ export function createContext(deps: ServiceDeps): ServiceContext {
     graphConfig: new GraphConfigFile(path.join(graphs.root, GRAPH_CONFIG_FILE)),
     builderState: new BuilderStateFile(path.join(graphs.root, BUILDER_STATE_FILE)),
     confirmations: new Map(),
+    kitActivity: new KitActivity(path.join(deps.config.configDir, KIT_ACTIVITY_FILE)),
     state: { head: '', problems: [] },
   };
 }

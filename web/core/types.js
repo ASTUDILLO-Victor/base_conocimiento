@@ -47,6 +47,7 @@
  *   cambios_sin_commit: number,
  *   archivos_sin_commit: string[],
  *   tokens_por_vencer: Array<{ user: string, name: string, expires: string }>,
+ *   personas_sin_kit?: number,
  *   vault_dir: string,
  *   iniciado?: string,
  *   codigo?: CodeVersion,
