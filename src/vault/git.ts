@@ -118,7 +118,9 @@ export class LocalGit {
       if ((await this.git(['rev-parse', '--is-inside-work-tree'])).trim() !== 'true')
         return { kind: 'no-repo', code: 'git', detail: 'no es un repositorio git' };
     } catch (error) {
-      const stderr = String((error as { stderr?: unknown }).stderr ?? (error as Error).message).trim();
+      // git explains itself on stderr; a git that could not start (Windows out of resources, a path that is not a
+      // folder) leaves it empty, and then the error's message is all there is to tell.
+      const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim() || (error instanceof Error ? error.message : String(error)).trim();
       if (/not a git repository/i.test(stderr)) return { kind: 'no-repo', code: 'git', detail: stderr.split('\n')[0]! };
       // git names the command that marks the folder as safe; the administrator needs it verbatim.
       if (/dubious ownership/i.test(stderr)) return { kind: 'blocked', code: 'propiedad', detail: stderr.replace(/\s+/g, ' ') };

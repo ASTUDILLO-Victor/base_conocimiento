@@ -83,6 +83,13 @@ test('check() distingue una carpeta sin git de un repositorio que no admite comm
     const ownership = await foreign.check();
     assert.deepEqual([ownership?.kind, ownership?.code], ['blocked', 'propiedad']);
     assert.match(ownership?.detail ?? '', /safe\.directory/, 'con el comando que git sugiere');
+
+    // A git that cannot even start (here, the vault's path is a file) says nothing on stderr: the detail is the error's.
+    const file = path.join(root, 'no-es-carpeta');
+    await writeFile(file, 'x');
+    const unstarted = await new LocalGit(file).check();
+    assert.deepEqual([unstarted?.kind, unstarted?.code], ['blocked', 'git']);
+    assert.notEqual(unstarted?.detail.trim(), '', 'nunca un «El vault no admite escrituras:» sin el porqué');
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
