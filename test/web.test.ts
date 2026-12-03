@@ -1949,8 +1949,7 @@ test('la cola de conocimiento trae solo el conocimiento pendiente, con autor y d
   assert.deepEqual(verification.CATALOG_TYPES, [...server.CATALOG_TYPES]);
   assert.deepEqual([...verification.VERIFIABLE_TYPES].sort(), [...server.VERIFIABLE_TYPES].sort(), 'la cola trae lo mismo que cuenta Inicio');
   const none = verification.NO_KNOWLEDGE_FILTERS;
-  await createFix();
-  await createFix();
+  const mine = [await createFix(), await createFix()];
   // Only fixes: a restricted note another test left in the queue cannot be verified from the panel (every edit on it is sensitive).
   const queue = await callApi('GET', verification.knowledgeQueuePath({ ...none, proyecto: 'ERP', tipo: 'fix' }, 0));
   assert.equal(queue.status, 200, JSON.stringify(queue.body));
@@ -1962,7 +1961,10 @@ test('la cola de conocimiento trae solo el conocimiento pendiente, con autor y d
   assert.ok(data.results.every((row) => row.tipo === 'fix' && typeof row.autor === 'string' && typeof row.dias_en_espera === 'number'));
   assert.deepEqual(Object.keys(data.por_clase).sort(), ['catalogo', 'conocimiento']);
 
-  const [first, second] = data.results;
+  // The two this test made: the queue also holds fixes other tests edited from the panel, and whoever edited one last does not
+  // verify it (SC-2026-019); same-day entries go by ID, whose suffix is random, so "the first ones" are anyone's.
+  const [first, second] = data.results.filter((row) => mine.includes(row.id));
+  assert.ok(first && second, `las dos de esta prueba están en la primera página: ${JSON.stringify(data.results.map((row) => row.id))}`);
   const verified = await callApi(
     'PATCH',
     `/entries/${first!.id}`,
