@@ -158,3 +158,12 @@ recomendaciones de abajo y una precisión de la firma:
      se borra. Las lecturas por entrada y los reportes se conservan.
   7. `report_entry` lo tiene cualquier rol, también el lector: es la opinión de quien consume, sin poder editar.
      Un lector ve 8 herramientas; un contribuidor o un revisor, 12; el administrador, 14.
+- Verificación mecánica (2026-12-03):
+  - Mutaciones 25/25 (`herramientas/mutaciones-sc034.json`): el conteo, la retención, los reportes, la cola, los
+    indicadores y el panel.
+  - Batería sobre `9cd0718`: 638/639 en 45 minutos. La que falló es otra prueba del menú, en `test/web.test.ts`,
+    que no listaba «Indicadores». Se corrigió en `34972b9` y pasa sola.
+  - Se cumplen los criterios 1 a 4 y el 6. El 5 es manual: el informe del mes, cuatro semanas después del
+    despliegue.
+  - La retención y el respaldo de `uso/`: la retención tiene su prueba en `test/usage.test.ts`; que `uso/` entre en
+    el respaldo no tiene prueba propia y queda para el simulacro mensual.
