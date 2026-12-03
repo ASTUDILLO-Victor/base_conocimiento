@@ -201,7 +201,7 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
   assert.equal(resolveRoute('/no-existe', 'admin'), undefined);
   assert.deepEqual(
     ROUTES.filter((route) => route.label).map((route) => route.label),
-    ['Inicio', 'Proyectos', 'Documentos', 'Entradas', 'Propuestas', 'Verificación', 'Usuarios', 'Auditoría', 'Salud', 'Grafos'],
+    ['Inicio', 'Proyectos', 'Documentos', 'Entradas', 'Propuestas', 'Verificación', 'Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores'],
   );
   const { DocumentRegisterPage } = await webModule<{ DocumentRegisterPage: unknown }>('pages/DocumentRegisterPage.js');
   assert.equal(resolveRoute('/documentos/nuevo?proyecto=ERP', 'admin')?.page, DocumentRegisterPage, '/documentos/nuevo es el alta y no un documento');
