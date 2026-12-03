@@ -2,7 +2,7 @@
 id: SC-2026-034-senal-de-uso-e-indicadores
 tipo: cambio
 clase: contrato
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -124,3 +124,37 @@ recomendaciones de abajo y una precisión de la firma:
 - Evidencia externa citada en la revisión: retiro de la wiki interna de Google (≈90 % de los documentos sin visitas
   ni cambios en meses, *Software Engineering at Google*, cap. 10); Xiong et al. 2025 sobre memorias de agentes que
   propagan sus errores si no se validan.
+- Implementación (2026-12-03, en `kb-mcp-e7`, rama `etapa-7`, después de SC-2026-033):
+  - `src/usage/usage.ts`: `UsageStore`, con los contadores en memoria, escritos cada 5 minutos y al detenerse el
+    servidor (`idle`); `uso/AAAA-MM.jsonl`, `uso/lecturas.json` y `uso/reportes.json`.
+  - El conteo va en `trackOperation` (`src/service/tracking.ts`), el único paso de toda lectura.
+  - `src/service/usage.ts`: `reportEntry`, `entryUsage` y `openReportsByEntry`. `src/service/indicators.ts`:
+    `indicators` y `monthReport`.
+  - Cola: `pendingOf` y `pendingCounts` (ahora asíncrona) suman lo reportado; el veredicto cierra los reportes
+    (`updateEntry`).
+  - MCP `report_entry`; rutas `/indicators` y `/indicators/report`; `get_entry` con `lecturas`, `ultima_lectura` y
+    `reportes` para un revisor.
+  - Panel: Sistema → Indicadores (`IndicatorsPage`, `IndicatorsToday`, `IndicatorsWeeks`, `web/core/indicators.js`),
+    «Informe del mes» (`MonthReportPage`), la marca «Reportada» en la cola y «Uso» en la entrada (`EntryUsage`).
+  - Kit: `/kb:cerrar`, paso 9. Respaldo y restauración: `uso/` y, de SC-2026-033, `actividad-kit.json`.
+  - Documentación: `contratos-mcp.md`, `docs/02-diseno/README.md` (14 herramientas), `docs/04`, `seguridad.md` y la
+    guía 2 con su PDF.
+  - Pruebas: `test/usage.test.ts` (criterio 1 y la retención), `test/mcp-tools.test.ts` (criterio 2),
+    `test/indicators.test.ts` (criterio 3) y `test/web.test.ts`; `test/http.test.ts` cuenta 8 herramientas para un
+    lector y 14 para el administrador.
+- Precisiones:
+  1. Lo que es un estado (las colas y su espera, la confianza, lo leído, la cobertura, quién tiene el kit al día) va
+     en `actual`, el día de hoy: una semana pasada no se puede rehacer sin guardar su historia. Por semana va lo
+     que tiene fecha: quién escribió y leyó, los veredictos, el uso y los reportes.
+  2. «Leyeron» cuenta a quien buscó, leyó o consultó un grafo esa semana. Los contadores son de todos los proyectos:
+     el uso no guarda de qué proyecto era lo buscado. El filtro por proyecto vale para lo demás.
+  3. Los veredictos salen de la auditoría (`veredicto`, desde SC-2026-019); los de antes no cuentan. «Apurado» se
+     marca cuando la mediana de segundos entre veredictos de algún revisor baja de 30.
+  4. Un reporte `incorrecta` o `desactualizada` queda abierto hasta el próximo veredicto sobre esa entrada, que lo
+     marca `atendido`. Con eso la entrada sale de la cola; su veredicto anterior nunca cambia por el reporte.
+  5. No se cuentan las cuentas de servicio ni la CLI: la CLI corre en otro proceso y escribiría los mismos
+     archivos que el servidor.
+  6. Se conserva el detalle por persona de 12 meses (recomendación 2): al escribir, el archivo de un mes más viejo
+     se borra. Las lecturas por entrada y los reportes se conservan.
+  7. `report_entry` lo tiene cualquier rol, también el lector: es la opinión de quien consume, sin poder editar.
+     Un lector ve 8 herramientas; un contribuidor o un revisor, 12; el administrador, 14.

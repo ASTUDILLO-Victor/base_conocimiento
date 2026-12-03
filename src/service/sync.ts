@@ -100,6 +100,8 @@ export async function idle(ctx: ServiceContext): Promise<void> {
   await ctx.inflight.idle();
   await ctx.mutex.run(async () => undefined);
   await ctx.deps.audit.flush();
+  // The usage counted since the last write (SC-2026-034), before the server stops.
+  await ctx.usage.flush(now(ctx));
 }
 
 /** Keeps the state in step with what git says; the trail records when the vault gets blocked and when it is free again. */

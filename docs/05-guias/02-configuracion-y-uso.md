@@ -466,6 +466,7 @@ El panel hace lo mismo que la CLI o el MCP, con las mismas reglas y la misma aud
 | Propuestas | revisor | Pendientes, aprobadas, rechazadas o todas. En cada una: la entrada afectada, el motivo, las diferencias, un comentario y «Aprobar» o «Rechazar». En una propia: «Requiere otro revisor». |
 | Verificación | revisor | La cola de lo que espera verificación, con «Verificada» y «No verificable» en cada fila. |
 | Usuarios | admin | La lista, con la versión del kit de cada persona, su última actividad por MCP y el conocimiento que escribió en 30 días, y los filtros «Sin actividad en 14 días» y «Kit desactualizado»; «Nuevo usuario» (el token se muestra una vez); en cada usuario, «Editar», «Renovar token» y «Revocar». |
+| Indicadores | revisor | Si la base se usa y si lo que entrega sirve: hoy (colas y su espera, conocimiento verificado, lo leído y lo nunca leído, módulos con conocimiento, quién tiene el kit al día) y por semana (quién escribió y quién leyó, veredictos y su ritmo, en rojo si se verifica más rápido de lo que se lee, búsquedas, lecturas, consultas a grafos y reportes). El administrador ve además a cada revisor y arma el «Informe del mes» para imprimir o guardar en PDF. |
 | Mi cuenta | todos | Cambiar la contraseña, el segundo factor (revisor y admin) e «Instalar en mi PC», que descarga el kit. Un contribuidor o un lector entran al panel solo a esta página. |
 | Auditoría | admin | Si la cadena está íntegra, y los registros de cada mes con filtros por usuario, operación, canal y resultado. «Referencia» busca el número de una solicitud (el que muestra un error) en todos los meses; «Exportar» baja en JSONL lo filtrado o el mes entero. |
 | Salud | admin | El mismo informe que `kb validar`: problemas, avisos y trabajo pendiente, con «Revisar de nuevo». |
@@ -477,6 +478,7 @@ Cuando algo falla, el panel muestra un título, el detalle y una «Referencia»:
 1. Panel → **Verificación**. Abrir cada entrada y leerla; en un fix, mirar la evidencia (los commits).
 2. Pulsar **Verificada** si es correcta, o **No verificable** si no se puede confirmar (por ejemplo, depende de un caso que ya no existe). Si tiene errores, corregirla antes con «Editar campos» o «Editar secciones».
 3. El servidor anota quién verificó y cuándo. Una entrada restringida no se verifica desde el panel: queda para Obsidian.
+4. Una fila marcada **Reportada** es una entrada que alguien usó y señaló como incorrecta o desactualizada (`/kb:cerrar` lo pregunta al terminar una tarea): pasar el mouse sobre la marca muestra quién y qué dijo, y la página de la entrada, en «Uso», cuántas veces se leyó y todos sus reportes. Con el veredicto, el reporte queda atendido y la entrada sale de la cola.
 
 ### Revisar las propuestas (revisor o admin)
 

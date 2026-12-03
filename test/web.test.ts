@@ -242,7 +242,7 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
   );
   assert.deepEqual(
     navFor('revisor').map((item) => item.path),
-    ['/entradas', '/propuestas', '/verificacion', '/grafos'],
+    ['/entradas', '/propuestas', '/verificacion', '/grafos', '/indicadores'],
   );
   const { GraphsPage } = await webModule<{ GraphsPage: unknown }>('pages/GraphsPage.js');
   assert.equal(resolveRoute('/grafos', 'revisor')?.page, GraphsPage, 'los grafos, para leerlos (SC-2026-006)');
@@ -275,12 +275,12 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
     [undefined, ['Inicio']],
     ['Gestión', ['Proyectos', 'Documentos', 'Entradas']],
     ['Revisión', ['Propuestas', 'Verificación']],
-    ['Sistema', ['Usuarios', 'Auditoría', 'Salud', 'Grafos']],
+    ['Sistema', ['Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores']],
   ]);
   assert.deepEqual(shape('revisor'), [
     ['Gestión', ['Entradas']],
     ['Revisión', ['Propuestas', 'Verificación']],
-    ['Sistema', ['Grafos']],
+    ['Sistema', ['Grafos', 'Indicadores']],
   ]);
   assert.deepEqual(navGroups('contribuidor'), []);
 
@@ -3610,4 +3610,75 @@ test('«Instalar en mi PC» y Usuarios: el kit con sus pasos y la línea de host
   assert.deepEqual([cell('kit', beto), cell('entradas', beto)], ['0.9.0 (hay 0.10.0)', '0']);
   assert.match(cell('actividad', beto), /2026/);
   assert.equal(cell('actividad', rows[2]), '—', 'sin actividad registrada');
+});
+
+test('Indicadores: los pedidos con sus filtros, lo que falta dice qué spec lo trae, el ritmo apurado en rojo, lo reportado en la cola y el uso en la entrada (SC-2026-034)', async () => {
+  const indicators = await webModule<{
+    indicatorsPath(filters: Record<string, string>): string;
+    previousMonth(today: Date): string;
+    measureLabel(value: unknown, unit?: string): string;
+    shareLabel(part: number, total: number): string;
+    reportsLabel(reports: Record<string, number>): string;
+  }>('core/indicators.js');
+  assert.equal(indicators.indicatorsPath({}), '/indicators');
+  assert.equal(
+    indicators.indicatorsPath({ desde: '2026-11-01', hasta: '2026-11-30', proyecto: ' erp ' }),
+    '/indicators?desde=2026-11-01&hasta=2026-11-30&project=ERP',
+  );
+  assert.deepEqual([indicators.previousMonth(new Date(2026, 0, 15)), indicators.previousMonth(new Date(2026, 11, 3))], ['2025-12', '2026-11']);
+  assert.equal(indicators.measureLabel({ sin_dato: true, spec: 'SC-2026-020' }), 'Sin dato (llega con SC-2026-020)');
+  assert.deepEqual([indicators.measureLabel(null), indicators.measureLabel(151.54, 's'), indicators.measureLabel(3, 'días')], ['—', '151.5 s', '3 días']);
+  assert.equal(indicators.shareLabel(21, 24), '21 de 24 (88 %)');
+  assert.equal(indicators.reportsLabel({ util: 1, incorrecta: 2 }), '1 útil, 2 incorrectas, 0 desactualizadas');
+
+  const { IndicatorsWeeks } = await webModule<{ IndicatorsWeeks(props: Record<string, unknown>): unknown }>('components/organisms/IndicatorsWeeks.js');
+  const { Badge } = await webModule<{ Badge: unknown }>('components/atoms/Badge.js');
+  type Column = { key: string; render(row: unknown): unknown };
+  const week = (apurado: boolean, por_revisor?: Record<string, unknown>) => ({
+    semana: '2026-11-23',
+    adopcion: { escribieron: 2, leyeron: 3, entradas_conocimiento: 24 },
+    curacion: { veredictos: 22, devueltas: 1, segundos_entre_veredictos: apurado ? 3 : 300, apurado, ...(por_revisor ? { por_revisor } : {}) },
+    uso: { busquedas: 5, lecturas: 9, consultas_grafos: 2, reportes: { util: 1 } },
+  });
+  const tables = nodesOf(IndicatorsWeeks({ weeks: [week(true, { quique: { veredictos: 20, segundos_entre_veredictos: 3 } })] })).filter(
+    (node) => (node.props['caption'] as string | undefined) !== undefined,
+  );
+  assert.deepEqual(
+    tables.map((table) => table.props['caption']),
+    ['Por semana', 'Veredictos por revisor'],
+    'el administrador ve también a cada revisor',
+  );
+  const pace = (tables[0]!.props['columns'] as Column[]).find((column) => column.key === 'ritmo')!;
+  const rushed = pace.render(week(true)) as VNode;
+  assert.deepEqual([rushed.type, rushed.props['tone'], shownText(rushed)], [Badge, 'danger', '3 s: apurado']);
+  assert.equal(pace.render(week(false)), '300 s');
+  assert.equal(
+    nodesOf(IndicatorsWeeks({ weeks: [week(false)] })).filter((node) => node.props['caption'] === 'Veredictos por revisor').length,
+    0,
+    'un revisor ve los totales, sin nombres',
+  );
+
+  const { reportedMark } = await webModule<{ reportedMark(reports: unknown): VNode | null }>('components/organisms/VerificationQueueTable.js');
+  assert.equal(reportedMark(undefined), null);
+  const mark = reportedMark([{ resultado: 'incorrecta', nota: 'El banco devuelve 51.', por: 'lee', en: '2026-12-03T10:00:00.000Z' }])!;
+  assert.deepEqual([mark.type, mark.props['tone'], shownText(mark)], [Badge, 'warn', 'Reportada']);
+
+  const { EntryUsage } = await webModule<{ EntryUsage(props: Record<string, unknown>): VNode | null }>('components/organisms/EntryUsage.js');
+  assert.equal(EntryUsage({}), null, 'a quien no revisa, nada');
+  assert.match(shownText(EntryUsage({ reads: 0 })), /Nadie la leyó todavía/);
+  const used = EntryUsage({
+    reads: 3,
+    lastRead: '2026-12-03T11:00:00.000Z',
+    reports: [
+      {
+        resultado: 'incorrecta',
+        nota: 'El banco devuelve 51.',
+        por: 'lee',
+        en: '2026-12-03T10:00:00.000Z',
+        atendido: { por: 'rita', en: '2026-12-03T12:00:00.000Z' },
+      },
+    ],
+  })!;
+  assert.match(shownText(used), /Leída 3 veces/);
+  assert.match(shownText(used), /Incorrecta.*lee.*El banco devuelve 51\..*atendido por rita/);
 });

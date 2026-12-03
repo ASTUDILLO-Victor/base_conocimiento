@@ -34,6 +34,7 @@ const STATUS: Record<KbErrorCode, number> = {
   INCOMPLETE_SAMPLE: 400,
   OWN_ENTRY: 403,
   NO_PUBLIC_URL: 409,
+  TOO_MANY_REPORTS: 429,
 };
 
 export function statusOf(code: KbErrorCode): number {

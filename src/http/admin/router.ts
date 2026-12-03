@@ -30,6 +30,8 @@ import {
   graphProjectBody,
   graphRemoveQuery,
   historyQuery,
+  indicatorsQuery,
+  monthReportQuery,
   moduleBody,
   newUserBody,
   passwordAndCodeBody,
@@ -497,6 +499,15 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/verification/queue',
     route((req, actor) => service.verificationQueue(actor, verificationQueueQuery.parse(req.query))),
+  );
+  // Whether the base is used and whether what it gives serves (SC-2026-034).
+  router.get(
+    '/indicators',
+    route((req, actor) => service.indicators(actor, indicatorsQuery.parse(req.query))),
+  );
+  router.get(
+    '/indicators/report',
+    route((req, actor) => service.monthReport(actor, monthReportQuery.parse(req.query).mes)),
   );
   router.get(
     '/verification/groups',

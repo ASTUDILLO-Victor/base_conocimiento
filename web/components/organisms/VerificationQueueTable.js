@@ -2,17 +2,34 @@
 import { typeLabel } from '../../core/entries.js';
 import { formatDay, plural } from '../../core/format.js';
 import { html } from '../../core/html.js';
+import { Badge } from '../atoms/Badge.js';
 import { RowTitle } from '../molecules/RowTitle.js';
 import { DataTable } from './DataTable.js';
 
 /**
- * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, dias_en_espera: number, version: string }} QueueRow
+ * @typedef {{ resultado: string, nota?: string, por: string, en: string }} QueueReport
+ * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, dias_en_espera: number, version: string, reportada?: QueueReport[] }} QueueRow
  * @typedef {import('./DataTable.js').Column<QueueRow>} QueueColumn
  */
 
+/**
+ * What its consumers reported of an entry that is in the queue for that (SC-2026-034): the mark and, on
+ * hovering it, who said what.
+ * @param {QueueReport[] | undefined} reports
+ */
+export function reportedMark(reports) {
+  if (!reports?.length) return null;
+  const said = reports.map((report) => `${report.por} (${report.resultado}): ${report.nota ?? ''}`).join('\n');
+  return html`<${Badge} tone="warn" dot=${true}><span title=${said}>Reportada</span><//>`;
+}
+
 /** @type {QueueColumn[]} */
 const COLUMNS = [
-  { key: 'entrada', label: 'Entrada', render: (row) => html`<${RowTitle} to=${`/entradas/${row.id}`} title=${row.titulo} id=${row.id} />` },
+  {
+    key: 'entrada',
+    label: 'Entrada',
+    render: (row) => html`<${RowTitle} to=${`/entradas/${row.id}`} title=${row.titulo} id=${row.id} /> ${reportedMark(row.reportada)}`,
+  },
   { key: 'tipo', label: 'Tipo', nowrap: true, render: (row) => typeLabel(row.tipo) },
   { key: 'proyecto', label: 'Proyecto', nowrap: true, render: (row) => row.proyecto ?? '—' },
   { key: 'modulo', label: 'Módulo', nowrap: true, render: (row) => row.modulo ?? '—' },

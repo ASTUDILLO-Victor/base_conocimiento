@@ -5,6 +5,8 @@ import { hasRole, type Actor } from '../access/roles.ts';
 import { SECTIONS } from '../knowledge/templates.ts';
 import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../knowledge/types.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
+import { REPORT_NOTE } from '../service/usage.ts';
+import { REPORT_RESULTS } from '../usage/usage.ts';
 import { execute, READ } from './envelope.ts';
 import {
   commitSha,
@@ -151,6 +153,27 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       annotations: READ,
     },
     async (input) => execute(service, actor, () => service.validate(actor, input)),
+  );
+
+  // Whoever consumes an entry says whether it served, without being able to edit it (SC-2026-034).
+  server.registerTool(
+    'report_entry',
+    {
+      title: 'Reportar una entrada usada',
+      description: [
+        'Dice de una entrada que se usó en la tarea si sirvió (util), si estaba mal (incorrecta) o si ya no vale (desactualizada).',
+        'En incorrecta y desactualizada, la nota es obligatoria (20 a 1000 caracteres): qué estaba mal o qué cambió.',
+        'Una entrada incorrecta o desactualizada vuelve a la cola de verificación marcada como reportada, sin perder su veredicto, hasta que un revisor la vea.',
+        'Úsela al cerrar una tarea con las entradas que trajo el contexto; nunca para opinar de una que no se usó.',
+      ].join(' '),
+      inputSchema: z.object({
+        id: entryId,
+        resultado: z.enum(REPORT_RESULTS),
+        nota: z.string().min(REPORT_NOTE.min).max(REPORT_NOTE.max).optional(),
+      }),
+      annotations: ADDITIVE,
+    },
+    async (input) => execute(service, actor, () => service.reportEntry(actor, input)),
   );
 
   if (hasRole(actor.role, 'contribuidor')) {

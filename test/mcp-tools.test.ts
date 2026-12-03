@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { UserStore } from '../src/access/users.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
+import { statusOf } from '../src/http/errors.ts';
 import { ADMIN, actor, createFixture, type Fixture } from './helpers.ts';
 
 /** What search_knowledge, list_entries and get_related tell an agent of how far to lean on each entry (SC-2026-021). */
@@ -172,4 +173,44 @@ test('el panel recibe lo mismo: confianza, motivo y aviso, y solo_verificadas=tr
     assert.deepEqual(confidences(answer.data['results'] ?? answer.data['entries'] ?? answer.data['nodes']), [[ids['verified'], 'verificada']], url);
   }
   assert.equal((await adminGet('/entries?solo_verificadas=quizas')).status, 400);
+});
+
+test('report_entry: incorrecta sin nota responde 400; con nota, la entrada vuelve a la cola de conocimiento marcada como reportada y conserva su veredicto, hasta que un revisor la ve (SC-2026-034)', async () => {
+  const send = async (args: Record<string, unknown>) =>
+    ((await reader.callTool({ name: 'report_entry', arguments: args })) as { structuredContent: Envelope }).structuredContent;
+  const missing = await send({ id: ids['verified'], resultado: 'incorrecta' });
+  assert.deepEqual([missing.ok, missing.error?.code], [false, 'INVALID_ARGUMENT']);
+  assert.equal(statusOf('INVALID_ARGUMENT'), 400);
+  assert.deepEqual(await call('report_entry', { id: ids['pending'], resultado: 'util' }), { id: ids['pending'], resultado: 'util', en_cola: false });
+
+  const note = 'El banco ahora devuelve el código 51 y la caja no lo reconoce.';
+  assert.deepEqual(await call('report_entry', { id: ids['verified'], resultado: 'incorrecta', nota: note }), {
+    id: ids['verified'],
+    resultado: 'incorrecta',
+    en_cola: true,
+  });
+  type QueueRow = { id: string; reportada?: Array<{ resultado: string; nota?: string; por: string }> };
+  const queued = async () => (await adminGet('/verification/queue?clase=conocimiento')).data['results'] as QueueRow[];
+  const reported = (await queued()).find((row) => row.id === ids['verified']);
+  assert.deepEqual(
+    reported?.reportada?.map((report) => [report.resultado, report.nota, report.por]),
+    [['incorrecta', note, 'lee']],
+  );
+  const entry = await adminGet(`/entries/${ids['verified']}`);
+  assert.equal((entry.data['frontmatter'] as Record<string, unknown>)['verificacion'], 'verificado', 'conserva su veredicto');
+  assert.equal((entry.data['reportes'] as unknown[]).length, 1, 'el revisor ve lo reportado en la entrada');
+  assert.equal(typeof entry.data['lecturas'], 'number');
+
+  // The next verdict attends the report: the entry leaves the queue.
+  await fx.service.update(actor('verificador', 'revisor'), {
+    id: ids['verified']!,
+    expected_version: String(entry.data['version']),
+    operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Revisado con el código 51 del banco: la entrada sigue valiendo.' }],
+  });
+  assert.equal(
+    (await queued()).some((row) => row.id === ids['verified']),
+    false,
+  );
+  const attended = (await adminGet(`/entries/${ids['verified']}`)).data['reportes'] as Array<{ atendido?: { por: string } }>;
+  assert.equal(attended[0]?.atendido?.por, 'verificador');
 });

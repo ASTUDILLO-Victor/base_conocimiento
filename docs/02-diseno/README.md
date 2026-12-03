@@ -21,7 +21,7 @@ fecha: 2026-10-28
 | [`arquitectura-despliegue.md`](arquitectura-despliegue.md) | escenario, componentes, servidor, concurrencia, clientes, respaldo |
 | [`estructura-vault.md`](estructura-vault.md) | árbol, IDs, nombres de archivo, frontmatter, plantillas, Bases, reglas del validador |
 | [`policy/frontmatter.schema.json`](../../policy/frontmatter.schema.json) | JSON Schema 2020-12 (lo usa el código de `kb-mcp`) |
-| [`contratos-mcp.md`](contratos-mcp.md) | las 13 herramientas de `kb` por rol y las 5 de `kb-grafos`, errores, límites, algoritmo de escritura |
+| [`contratos-mcp.md`](contratos-mcp.md) | las 14 herramientas de `kb` por rol y las 5 de `kb-grafos`, errores, límites, algoritmo de escritura |
 | [`seguridad.md`](seguridad.md) | modelo de confianza, roles, amenazas, secretos, auditoría |
 | [`ciclo-del-conocimiento.md`](ciclo-del-conocimiento.md) | para la dirección: cómo entra una entrada, cómo se verifica, qué es una propuesta (diez líneas y un diagrama) |
 | [`mapeo-engram.md`](mapeo-engram.md) | mapeo, normalización de proyectos, procedimiento y retiro |
@@ -99,8 +99,8 @@ fecha: 2026-10-28
 - Respaldo y restauración: `kb respaldo` (bundle, configuración y auditoría cifrados, con manifiesto) y
   `kb restaurar` (verifica cada archivo y compara la copia con el manifiesto); `restore_version`
   recupera una entrada eliminada; tarea programada diaria y simulacro mensual (guía, Parte 8).
-- `kb-mcp` v0.1.0: 13 herramientas del MCP `kb` por rol (un lector ve 7; contribuidor y revisor, 11;
-  el administrador, 13; revisar y verificar son del panel, ADR-018) y 5 de lectura en el MCP `kb-grafos`
+- `kb-mcp` v0.1.0: 14 herramientas del MCP `kb` por rol (un lector ve 8; contribuidor y revisor, 12;
+  el administrador, 14; revisar y verificar son del panel, ADR-018; `report_entry`, SC-2026-034) y 5 de lectura en el MCP `kb-grafos`
   (ADR-025); HTTP con token, límites por dirección IP y por usuario
   y `Host`/`Origin` verificados; stdio de desarrollo; auditoría encadenada con el mismo `request_id`
   que el commit; sondeo de ediciones manuales con período de calma.

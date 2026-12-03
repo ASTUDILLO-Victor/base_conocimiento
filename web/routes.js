@@ -12,6 +12,8 @@ import { EntryCreatePage } from './pages/EntryCreatePage.js';
 import { EntryDetailPage } from './pages/EntryDetailPage.js';
 import { GraphsPage } from './pages/GraphsPage.js';
 import { HealthPage } from './pages/HealthPage.js';
+import { IndicatorsPage } from './pages/IndicatorsPage.js';
+import { MonthReportPage } from './pages/MonthReportPage.js';
 import { ModuleCreatePage } from './pages/ModuleCreatePage.js';
 import { ProjectCreatePage } from './pages/ProjectCreatePage.js';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.js';
@@ -61,6 +63,9 @@ export const ROUTES = [
   { pattern: '/auditoria', label: 'Auditoría', group: 'Sistema', icon: 'auditoria', page: AuditPage, role: 'admin' },
   { pattern: '/salud', label: 'Salud', group: 'Sistema', icon: 'salud', page: HealthPage, role: 'admin' },
   { pattern: '/grafos', label: 'Grafos', group: 'Sistema', icon: 'grafos', page: GraphsPage, role: 'revisor' },
+  // Whether the base is used and whether what it gives serves (SC-2026-034); the month's report, the administrator's.
+  { pattern: '/indicadores', label: 'Indicadores', group: 'Sistema', icon: 'indicadores', page: IndicatorsPage, role: 'revisor' },
+  { pattern: '/indicadores/informe', crumb: 'Informe del mes', page: MonthReportPage, role: 'admin' },
   // Every role: a contributor or a reader reaches only their account, to download the kit (SC-2026-033).
   { pattern: '/cuenta', crumb: 'Mi cuenta', page: AccountPage, role: 'lector' },
 ];

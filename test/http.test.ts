@@ -140,7 +140,7 @@ test('un revisor por MCP no revisa ni verifica (eso lo hace una persona); un adm
   assert.match(verify.error?.pista ?? '', /panel de administración/);
 
   const admin = await connect(await users.create({ user: 'jefa', name: 'Jefa', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 }));
-  assert.equal((await admin.listTools()).tools.length, 13, 'sin review_proposal; con request_upload; las del grafo están en kb-grafos');
+  assert.equal((await admin.listTools()).tools.length, 14, 'sin review_proposal; con request_upload y report_entry; las del grafo están en kb-grafos');
   const restoreSchema = (await admin.listTools()).tools.find((tool) => tool.name === 'restore_version')?.inputSchema as { required?: string[] };
   assert.deepEqual(restoreSchema.required?.sort(), ['id', 'motivo'], 'commit y expected_version son opcionales: una entrada eliminada no tiene versión actual');
   const report = payload(await admin.callTool({ name: 'audit_vault', arguments: {} }));
@@ -409,7 +409,7 @@ test('con "tls", el servidor atiende por HTTPS con el certificado configurado', 
   }
 });
 
-test('un lector solo ve las herramientas de lectura', async () => {
+test('un lector solo ve las herramientas de lectura y report_entry, que opina sin editar (SC-2026-034)', async () => {
   const client = await connect(tokens['lector']!);
   const names = (await client.listTools()).tools.map((tool) => tool.name);
   assert.ok(names.includes('search_knowledge'));
@@ -419,7 +419,8 @@ test('un lector solo ve las herramientas de lectura', async () => {
     [],
     'el grafo de código está en su propio servidor, kb-grafos',
   );
-  assert.equal(names.length, 7);
+  assert.equal(names.length, 8);
+  assert.ok(names.includes('report_entry'), 'quien consume dice si le sirvió, sin poder editar');
   assert.ok(!names.includes('create_entry'));
   assert.ok(!names.includes('review_proposal'));
 });

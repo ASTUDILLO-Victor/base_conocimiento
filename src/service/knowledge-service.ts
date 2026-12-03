@@ -17,7 +17,9 @@ import * as graphPanel from './graph-panel.ts';
 import * as graphQueries from './graph-queries.ts';
 import * as graphs from './graphs.ts';
 import * as health from './health.ts';
+import * as indicators from './indicators.ts';
 import * as kit from './kit.ts';
+import * as usage from './usage.ts';
 import * as projects from './projects.ts';
 import * as proposals from './proposals.ts';
 import * as schemaMap from './schema-map.ts';
@@ -256,6 +258,23 @@ export class KnowledgeService {
   /** A tool was used: the last activity moves, and an older kit gets its notice once a day. */
   kitUse(actor: Actor) {
     return kit.kitUse(this.ctx, actor);
+  }
+
+  // ---------------------------------------------------------------- usage and indicators (SC-2026-034)
+
+  /** What someone who used an entry says of it: useful, wrong or old. */
+  reportEntry(actor: Actor, input: usage.ReportInput) {
+    return usage.reportEntry(this.ctx, actor, input);
+  }
+
+  /** Whether the base is used and whether what it gives serves, per week and as of today. */
+  indicators(actor: Actor, query: indicators.IndicatorsQuery) {
+    return indicators.indicators(this.ctx, actor, query);
+  }
+
+  /** The month's report for the management (administrator). */
+  monthReport(actor: Actor, month: string) {
+    return indicators.monthReport(this.ctx, actor, month);
   }
 
   /** A ticket of one use for `/kb:doc` to upload a document without a token on the machine (ADR-023). */

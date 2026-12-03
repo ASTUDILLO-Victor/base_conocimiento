@@ -1,7 +1,34 @@
 import type { Actor } from '../access/roles.ts';
+import { isoDate } from '../knowledge/ids.ts';
+import type { Use } from '../usage/usage.ts';
 import { now, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { withRequest } from './request-context.ts';
+
+/** The reads that count as using the base (SC-2026-034): searching, reading an entry and asking the graphs. */
+const USE_OF: Readonly<Record<string, Use>> = {
+  search_knowledge: 'busquedas',
+  get_entry: 'lecturas',
+  graph_query: 'consultas_grafos',
+  graph_explain: 'consultas_grafos',
+  graph_path: 'consultas_grafos',
+  graph_summary: 'consultas_grafos',
+};
+
+/**
+ * Counts a use of a person: never of a service account (a script), nor of the CLI, which runs apart from the
+ * server and would write the same files. Counting never fails the operation.
+ */
+async function countUse(ctx: ServiceContext, actor: Actor, tool: string, ids: readonly string[] | undefined): Promise<void> {
+  const use = USE_OF[tool];
+  if (!use || actor.service || actor.client === 'cli') return;
+  try {
+    const at = now(ctx);
+    await ctx.usage.note(actor.user, use, at, isoDate(at), use === 'lecturas' ? ids?.[0] : undefined);
+  } catch (error) {
+    console.error('[kb] uso de la base:', error);
+  }
+}
 
 /** What a use case hands back: the response plus what the audit trail needs to know about it. */
 export interface Tracked<T> {
@@ -41,6 +68,7 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
     ctx.inflight.enter();
     try {
       const result = await task();
+      if (kind === 'read') await countUse(ctx, actor, tool, result.ids);
       if (kind !== 'read' || result.restricted) {
         await ctx.deps.audit.record(
           {

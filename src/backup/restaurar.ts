@@ -4,6 +4,8 @@ import path from 'node:path';
 import { AuditLog } from '../access/audit.ts';
 import { KEY_FILE } from '../access/crypto-box.ts';
 import { GRAPHS_DIR } from '../graph/store.ts';
+import { KIT_ACTIVITY_FILE } from '../kit/activity.ts';
+import { USAGE_DIR } from '../usage/usage.ts';
 import { LocalGit } from '../vault/git.ts';
 import { VaultRepository } from '../vault/repository.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
@@ -155,6 +157,12 @@ async function restoreConfig(clear: string | undefined, manifest: BackupManifest
   }
   await mkdir(path.join(config, 'auditoria'));
   for (const ruta of files.filter((file) => file.startsWith('auditoria/'))) await copyFile(path.join(clear!, ruta), path.join(config, ruta));
+  // The usage of the base and who has which kit (SC-2026-033, SC-2026-034).
+  for (const ruta of files.filter((file) => file.startsWith(`config/${USAGE_DIR}/`) || file === `config/${KIT_ACTIVITY_FILE}`)) {
+    const target = path.join(config, ruta.slice('config/'.length));
+    await mkdir(path.dirname(target), { recursive: true });
+    await copyFile(path.join(clear!, ruta), target);
+  }
   return setAside;
 }
 

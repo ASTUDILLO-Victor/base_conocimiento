@@ -79,7 +79,12 @@ Se registra una sola vez por tarea: si en esta sesión ya lo registró un orques
    Escriba hechos concretos: rutas, funciones, tablas, cómo se reprodujo y cómo se probó. Nunca
    incluya contraseñas, tokens, cadenas de conexión ni datos de clientes o pacientes.
 8. **Resultado.** Informe el ID y el estado, y que queda con verificación pendiente hasta que una
-   persona lo revise en el panel. Si el sobre trajo `aviso_token`, repítalo.
+   persona lo revise en el panel. Si el sobre trajo `aviso_token` o `aviso_kit`, repítalo.
+9. **Lo que se usó.** Si en esta tarea `/kb:contexto` trajo entradas de la base, muestre las que se
+   usaron (sus ID) y pregunte de cada una si sirvió. Con la respuesta, use `report_entry` con el
+   `resultado`: `util`; `incorrecta` o `desactualizada` siempre con una `nota` de 20 caracteres o más
+   que diga qué estaba mal o qué cambió. Una incorrecta o desactualizada vuelve a la cola de un revisor;
+   no la corrija usted con `update_entry` por ese solo motivo. Si la persona no quiere opinar, no reporte.
 
 ## Si el servidor rechaza el registro
 

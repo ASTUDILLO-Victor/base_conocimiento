@@ -44,6 +44,7 @@ import { useFocusLater } from '../hooks/useFocusLater.js';
 import { useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
+import { EntryUsage } from '../components/organisms/EntryUsage.js';
 import { VerdictBox } from '../components/organisms/VerdictBox.js';
 import { awaitsVerdict, verdictBody } from '../core/verification.js';
 
@@ -389,6 +390,7 @@ export function EntryDetailPage({ params }) {
           />`
           : null
       }
+      <${EntryUsage} reads=${data.lecturas} lastRead=${data.ultima_lectura} reports=${data.reportes} />
       <${Tabs} id="entrada" label="Partes de la entrada" tabs=${TABS} current=${tab} onChange=${setTab}>${panel}<//>`;
   }
 

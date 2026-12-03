@@ -7,7 +7,9 @@ import { exportUsers } from '../access/open-users.ts';
 import type { KbConfig } from '../config.ts';
 import { GRAPH_CONFIG_FILE } from '../graph/config.ts';
 import { GRAPHS_DIR } from '../graph/store.ts';
+import { KIT_ACTIVITY_FILE } from '../kit/activity.ts';
 import { ID_PREFIX } from '../knowledge/types.ts';
+import { USAGE_DIR } from '../usage/usage.ts';
 import { LocalGit } from '../vault/git.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
 import { BackupCipher, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE } from './cifrado.ts';
@@ -37,6 +39,8 @@ const FOLDER_PREFIX = 'kb-respaldo-';
 /** `kb-respaldo-AAAAMMDD-HHMM`, with `-2`, `-3`… when the same minute already has one. */
 const FOLDER_NAME = /^kb-respaldo-\d{8}-\d{4}(?:-\d+)?$/;
 const AUDIT_FILE = /^\d{4}-\d{2}\.jsonl$/;
+/** The usage of the base: one file per month and the reads and reports (SC-2026-034). */
+const USAGE_FILE = /^(\d{4}-\d{2}\.jsonl|lecturas\.json|reportes\.json)$/;
 
 export interface BackupFile {
   /** Posix path inside the backup folder; when the backup is encrypted the file on disk is `<ruta>.enc`. */
@@ -205,6 +209,16 @@ export async function createBackup({
       if (!(await exists(source))) continue;
       await mkdir(path.dirname(path.join(staging, 'config', name)), { recursive: true });
       await copyFile(source, path.join(staging, 'config', name));
+      copied.push(`config/${name}`);
+    }
+    // How the base is used (SC-2026-034) and who has which kit (SC-2026-033): counters, written by the server.
+    const usage = (await readdir(path.join(config.configDir, USAGE_DIR)).catch(() => [] as string[])).filter((name) => USAGE_FILE.test(name)).sort();
+    for (const name of [
+      ...usage.map((file) => `${USAGE_DIR}/${file}`),
+      ...((await exists(path.join(config.configDir, KIT_ACTIVITY_FILE))) ? [KIT_ACTIVITY_FILE] : []),
+    ]) {
+      await mkdir(path.dirname(path.join(staging, 'config', name)), { recursive: true });
+      await copyFile(path.join(config.configDir, name), path.join(staging, 'config', name));
       copied.push(`config/${name}`);
     }
     // A usuarios.json still there was never migrated: those are the users, and it travels as it is.

@@ -16,9 +16,11 @@ import {
   type ServiceContext,
   type VaultWrite,
 } from './context.ts';
+import type { EntryReport } from '../usage/usage.ts';
 import { KbError } from './errors.ts';
 import { paginate } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
+import { openReportsByEntry } from './usage.ts';
 
 /**
  * The verification queue by class (SC-2026-018). **Knowledge** waits for a reviewer who opens each entry, the oldest
@@ -72,33 +74,43 @@ function assertTypesOfClass(kind: VerificationClass, types: readonly EntryType[]
   }
 }
 
-/** What waits for a verdict in a class, current only, within what the actor may read. */
+type QueueFilter = { project?: string | undefined; modulo?: string | undefined; tipo?: readonly EntryType[] | undefined; estado?: string[] | undefined };
+
+/**
+ * What waits for a verdict in a class, current only, within what the actor may read. In the knowledge, also
+ * what a consumer reported as wrong or old and no verdict attended yet (SC-2026-034), whatever its verdict.
+ */
 function pendingOf(
   ctx: ServiceContext,
-  actor: Actor,
+  actor: Actor | Pick<Actor, 'projects'>,
   kind: VerificationClass,
-  filter: { project?: string | undefined; modulo?: string | undefined; tipo?: readonly EntryType[] | undefined; estado?: string[] | undefined },
+  filter: QueueFilter,
+  reported: ReadonlyMap<string, unknown>,
 ): Entry[] {
-  return ctx.deps.index.list({
-    projects: actor.projects,
-    ...(filter.project ? { project: filter.project } : {}),
-    types: filter.tipo?.length ? [...filter.tipo] : [...typesOfClass(kind)],
-    ...(filter.modulo ? { moduleId: filter.modulo } : {}),
-    ...(filter.estado?.length ? { states: filter.estado } : {}),
-    verification: 'pendiente',
-    activeOnly: true,
-  });
+  const listed = (verification?: 'pendiente') =>
+    ctx.deps.index.list({
+      projects: actor.projects,
+      ...(filter.project ? { project: filter.project } : {}),
+      types: filter.tipo?.length ? [...filter.tipo] : [...typesOfClass(kind)],
+      ...(filter.modulo ? { moduleId: filter.modulo } : {}),
+      ...(filter.estado?.length ? { states: filter.estado } : {}),
+      ...(verification ? { verification } : {}),
+      activeOnly: true,
+    });
+  const pending = listed('pendiente');
+  if (kind !== 'conocimiento' || reported.size === 0) return pending;
+  const waiting = new Set(pending.map((entry) => entry.id));
+  return [...pending, ...listed().filter((entry) => reported.has(entry.id) && !waiting.has(entry.id))];
 }
 
-/** How many pending entries of each class the actor sees: what Inicio and the menu count. */
-export function pendingCounts(ctx: ServiceContext, actor: Pick<Actor, 'projects'>): { conocimiento: number; catalogo: number } {
-  const count = (kind: VerificationClass) =>
-    ctx.deps.index.list({ projects: actor.projects, types: [...typesOfClass(kind)], verification: 'pendiente', activeOnly: true }).length;
-  return { conocimiento: count('conocimiento'), catalogo: count('catalogo') };
+/** How many entries of each class wait for the actor (reported knowledge included): what Inicio and the menu count. */
+export async function pendingCounts(ctx: ServiceContext, actor: Pick<Actor, 'projects'>): Promise<{ conocimiento: number; catalogo: number }> {
+  const reported = await openReportsByEntry(ctx);
+  return { conocimiento: pendingOf(ctx, actor, 'conocimiento', {}, reported).length, catalogo: pendingOf(ctx, actor, 'catalogo', {}, reported).length };
 }
 
-/** A row of the queue. */
-function queueRow(entry: Entry, at: Date) {
+/** A row of the queue; a reported one carries what its consumers said, marked «reportada» in the panel. */
+function queueRow(entry: Entry, at: Date, reports: readonly EntryReport[] = []) {
   return {
     id: entry.id,
     titulo: entry.title,
@@ -110,6 +122,7 @@ function queueRow(entry: Entry, at: Date) {
     creado: createdDay(entry),
     dias_en_espera: waitingDays(entry, at),
     version: entry.version,
+    ...(reports.length ? { reportada: reports.map(({ resultado, nota, por, en }) => ({ resultado, ...(nota ? { nota } : {}), por, en })) } : {}),
   };
 }
 
@@ -120,13 +133,21 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
     assertTypesOfClass(input.clase, input.tipo);
     const at = now(ctx);
     const project = input.project ? projectOrThrow(ctx, actor, input.project).projectCode : undefined;
-    const entries = pendingOf(ctx, actor, input.clase, { project, modulo: input.modulo, tipo: input.tipo, estado: input.estado })
+    const reported = await openReportsByEntry(ctx);
+    const entries = pendingOf(ctx, actor, input.clase, { project, modulo: input.modulo, tipo: input.tipo, estado: input.estado }, reported)
       .filter((entry) => input.autor === undefined || authorOf(entry) === input.autor)
       .filter((entry) => input.espera_min === undefined || waitingDays(entry, at) > input.espera_min)
       .sort((a, b) => createdDay(a).localeCompare(createdDay(b)) || a.id.localeCompare(b.id));
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
     // How many wait in each class, for the tabs of the panel: what the reviewer sees, whatever the filters.
-    return { value: { total: entries.length, results: page.map((entry) => queueRow(entry, at)), next_cursor, por_clase: pendingCounts(ctx, actor) } };
+    return {
+      value: {
+        total: entries.length,
+        results: page.map((entry) => queueRow(entry, at, reported.get(entry.id))),
+        next_cursor,
+        por_clase: await pendingCounts(ctx, actor),
+      },
+    };
   });
 }
 
@@ -164,7 +185,7 @@ function sampleOf(members: Entry[], print: string): Entry[] {
 
 function catalogGroups(ctx: ServiceContext, actor: Actor, project: string | undefined): CatalogGroup[] {
   const byKey = new Map<string, Entry[]>();
-  for (const entry of pendingOf(ctx, actor, 'catalogo', { project })) {
+  for (const entry of pendingOf(ctx, actor, 'catalogo', { project }, new Map())) {
     const key = [entry.projectCode ?? '', entry.moduleId ?? '', authorOf(entry), createdDay(entry)].join('|');
     byKey.set(key, [...(byKey.get(key) ?? []), entry]);
   }
@@ -196,7 +217,7 @@ export function verificationGroups(ctx: ServiceContext, actor: Actor, input: { p
     requireRole(actor, 'revisor');
     const project = input.project ? projectOrThrow(ctx, actor, input.project).projectCode : undefined;
     const grupos = catalogGroups(ctx, actor, project).map(({ members: _members, ...group }) => group);
-    return { value: { grupos, por_clase: pendingCounts(ctx, actor) } };
+    return { value: { grupos, por_clase: await pendingCounts(ctx, actor) } };
   });
 }
 

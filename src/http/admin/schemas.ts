@@ -151,6 +151,11 @@ export const verificationQueueQuery = z.object({
 
 export const verificationGroupsQuery = z.object({ project: projectCode.optional() });
 
+// ---------------------------------------------------------------- indicators (SC-2026-034)
+
+export const indicatorsQuery = z.object({ desde: isoDay.optional(), hasta: isoDay.optional(), project: projectCode.optional() });
+export const monthReportQuery = z.object({ mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'un mes AAAA-MM') });
+
 export const acceptGroupBody = z.strictObject({ grupo: z.string().min(3).max(400), vistas: z.array(entryId).max(50) });
 
 export const searchQuery = z.object({

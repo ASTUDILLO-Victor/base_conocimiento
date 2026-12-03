@@ -41,7 +41,9 @@ export type KbErrorCode =
   /** Whoever wrote or last edited an entry does not verify it (SC-2026-019): it may return it, or mark it unverifiable. */
   | 'OWN_ENTRY'
   /** The kit is handed out with the address the team reaches the server at (SC-2026-033): without `publicUrl`, there is none to give. */
-  | 'NO_PUBLIC_URL';
+  | 'NO_PUBLIC_URL'
+  /** More reports of entries than a person makes in an hour (SC-2026-034): wait a while. */
+  | 'TOO_MANY_REPORTS';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

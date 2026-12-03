@@ -25,6 +25,7 @@ import { moduleViews } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
 import type { EntryFilter } from '../vault/search-index.ts';
+import { entryUsage } from './usage.ts';
 import {
   assertNotSensitive,
   assertPathFits,
@@ -303,17 +304,19 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
       body = section;
     }
     const truncated = body.length > MAX_RESPONSE_CHARS;
+    const read = {
+      id: entry.id,
+      ruta: entry.path,
+      version: entry.version,
+      frontmatter: entry.frontmatter,
+      [input.section ? 'section' : 'body']: truncated ? body.slice(0, MAX_RESPONSE_CHARS) : body,
+      sections: listSections(entry.body).map((section) => section.title),
+      links: { out: ctx.deps.index.outgoing(entry.id), in: ctx.deps.index.incoming(entry.id) },
+      truncated,
+    };
     return {
-      value: {
-        id: entry.id,
-        ruta: entry.path,
-        version: entry.version,
-        frontmatter: entry.frontmatter,
-        [input.section ? 'section' : 'body']: truncated ? body.slice(0, MAX_RESPONSE_CHARS) : body,
-        sections: listSections(entry.body).map((section) => section.title),
-        links: { out: ctx.deps.index.outgoing(entry.id), in: ctx.deps.index.incoming(entry.id) },
-        truncated,
-      },
+      // How much it is read and what its consumers reported, for a reviewer (SC-2026-034).
+      value: Object.assign(read, hasRole(actor.role, 'revisor') ? await entryUsage(ctx, entry.id) : {}),
       restricted: isRestricted(entry),
       ids: [entry.id],
     };
@@ -885,6 +888,8 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
         const updated = serializeNote(next.frontmatter, next.body);
         const files = [{ path: entry.path, raw: updated, before: raw }];
         const commit = await writeAndCommit(ctx, actor, files, `kb(verificar): ${entry.id} ${entry.title} (${verdict.veredicto})`, 'verificar');
+        // The verdict attends what consumers reported of the entry (SC-2026-034): it leaves the queue.
+        await ctx.usage.closeReports(entry.id, actor.user, now(ctx).toISOString());
         return { version: contentVersion(updated), commit, sin_cambios: false };
       }
       const setFields = new Set(input.operaciones.flatMap((operation) => (operation.op === 'set_field' ? [operation.campo] : [])));

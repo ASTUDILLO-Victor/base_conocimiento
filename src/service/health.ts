@@ -223,7 +223,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
     // A blocked vault may not even answer `git status`; the report says so in `problemas` instead of failing.
     const pending = ctx.state.vaultProblem ? [] : await ctx.deps.git.changedPaths().catch(() => []);
     const queues = changeQueues(entries, now(ctx));
-    const waiting = pendingCounts(ctx, actor);
+    const waiting = await pendingCounts(ctx, actor);
     const report: VaultReport = {
       ...status(ctx),
       pendientes_de_verificacion: waiting.conocimiento + waiting.catalogo,
