@@ -1,0 +1,125 @@
+---
+id: SC-2026-033-kit-y-alta-del-desarrollador
+tipo: cambio
+clase: funcion
+estado: lista
+nivel: medio
+autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
+creada: 2026-11-27
+actualizada: 2026-12-03
+programa: Etapa 7 — curación y todo desde el panel (revisión crítica del 2026-11-27)
+paso: E19
+horas: 12
+depende_de: [SC-2026-017]    # solo los criterios 4 y 5 (el panel en la red y `publicUrl`); de SC-2026-026 toma solo «Mi cuenta» para los cuatro roles (precisión A)
+repos: [kb-mcp]
+modulos:
+  - kb-mcp/src/service/kit.ts              # nuevo: arma el zip del kit con la dirección del servidor
+  - kb-mcp/src/http/admin/router.ts
+  - kb-mcp/src/http/middleware.ts          # anota la versión del kit de cada pedido MCP
+  - kb-mcp/kit/instalar.ps1                # registra el MCP con la cabecera de versión
+  - kb-mcp/web/routes.js                   # «Mi cuenta» para los cuatro roles (precisión A)
+  - kb-mcp/web/pages/AccountPage.js        # «Instalar en mi PC»
+  - kb-mcp/web/pages/UsersPage.js          # columnas kit y última actividad
+cumplimiento:
+  datos_personales: true        # última actividad por persona
+  datos_pago: false
+  toca_auth: false
+  toca_multitenencia: false
+requiere_aprobacion_humana: false
+---
+
+# SC-2026-033 — El kit se descarga desde el panel y se ve quién lo tiene instalado y lo usa
+
+## Problema
+La base solo crece si cada desarrollador tiene el kit instalado, y hoy eso no se puede saber ni facilitar: el zip se
+arma a mano, el último armado es el 0.8.0 y no se repartió, el 0.9.0 no tiene zip, y la única instalación
+comprobada es la del administrador. En la última semana escribió en la base un solo compañero.
+
+## Evidencia (verificada el 2026-11-27; citas revisadas el 2026-12-03 sobre `f178d06`)
+- `kit/plugins/kb/.claude-plugin/plugin.json`: el kit del repositorio era el 0.9.0; el 2026-12-03 es el 0.9.1 en
+  `main` y el 0.10.0 en `etapa-7` (SC-2026-019 y SC-2026-021). No existe ruta ni pantalla que lo entregue.
+- `kit/instalar.ps1:55,77,86-92,121-125,164-168`: el instalador fija `KB_URL`, el modo de autenticación y el token,
+  registra el MCP con `claude mcp add` e instala el plugin.
+- `docs/05-guias/02-configuracion-y-uso.md:186-273`: armar `kb-kit.zip`, entregarlo, `hosts`, `settings.json` y el
+  bloque de `CLAUDE.md`, todo a mano por cada alta.
+- `mejoras-pendientes.md` §4: «Repartir `kb-kit-0.8.0.zip`», «Probar `/kb:cerrar` en una tarea real», «Instalar el
+  kit en una segunda PC», pendientes desde el 11/11.
+- Historial del vault: commits por semana 1.535 → 47 → 16; conocimiento de tareas: 24 fichas de una persona, 11 de
+  otra, 2 y 1 de las demás; en la última semana, un solo compañero.
+- El servidor no guarda qué versión del kit usa cada persona ni cuándo fue su última actividad por MCP.
+- (2026-12-03) `web/routes.js:64`: «Mi cuenta» (`/cuenta`) pide el rol revisor, y `web/app.js:164` muestra el botón
+  solo a quien entró con contraseña: un contribuidor o un lector no tiene dónde descargar el kit.
+- (2026-12-03) el `kb.config.json` del servidor real no tiene `publicUrl`: hasta que se fije con SC-2026-017, la
+  descarga responde 409.
+
+## Comportamiento esperado
+- **Mi cuenta → «Instalar en mi PC»** (los cuatro roles): descarga `kb-kit-<versión>.zip`, que el servidor arma en
+  el momento con la carpeta `kit/` de su propio código y con la dirección del servidor (`publicUrl`) y el modo de
+  autenticación ya puestos. La página muestra los tres pasos (extraer, ejecutar `instalar.cmd`, reiniciar Claude
+  Code) y, si no hay DNS, la línea de `hosts` que hace falta.
+- El zip no lleva ningún secreto: el token o el ingreso por navegador los pone cada persona al instalar.
+- El instalador registra el MCP con la cabecera `X-KB-Kit: <versión>`. El servidor guarda, por usuario, la versión
+  del kit y la fecha del último pedido por MCP (lectura o escritura).
+- **Usuarios** muestra por persona: versión del kit (o «sin kit»), última actividad por MCP, entradas creadas en los
+  últimos 30 días. Un filtro «sin actividad en 14 días» y otro «kit desactualizado».
+- Cuando la versión del kit de una persona es anterior a la del servidor, la primera respuesta MCP de cada día
+  lleva `aviso_kit`: «Hay una versión nueva del kit (0.10.0): descárguela en Mi cuenta».
+- Inicio muestra cuántas personas con cuenta activa no tienen kit o no lo usan hace 14 días.
+
+## Contrato
+```yaml
+- GET /api/admin/me/kit                    # los cuatro roles; devuelve el zip
+  cabeceras: Content-Disposition: attachment; filename="kb-kit-<versión>.zip"
+  errores: [409 NO_PUBLIC_URL]
+- GET /api/admin/kit                       # administrador
+  respuesta: { version, usuarios: [{ usuario, kit?, ultima_actividad?, entradas_30d }] }
+- pedidos MCP: cabecera opcional `X-KB-Kit: <semver>` (se ignora si no es una versión)
+- respuestas MCP: + aviso_kit?: string     # como mucho una vez por día y usuario
+- auditoría: `descargar_kit`
+```
+
+## Criterios de aceptación
+1. `[mecanico]` `node --test test/kit.test.ts` sale 0: el zip contiene `instalar.cmd`, el plugin y la dirección del
+   servidor, y ningún texto con forma de token (`kb_`, `kbp_`, `kba_`, `glpat-`); sin `publicUrl` responde 409.
+2. `[mecanico]` `node --test test/http.test.ts` sale 0: un pedido con `X-KB-Kit: 0.9.0` deja esa versión y la
+   fecha en el usuario; con una versión anterior a la del servidor la respuesta trae `aviso_kit` una sola vez en el
+   día.
+3. `[mecanico]` `node --test test/web.test.ts` sale 0: Usuarios muestra kit y última actividad y filtra «sin
+   actividad en 14 días».
+4. `[manual]` un compañero descarga el kit desde su cuenta, lo instala en su PC y cierra una tarea real con
+   `/kb:cerrar`; la entrada aparece en la base con su usuario.
+5. `[manual]` el kit queda instalado y con actividad en al menos tres PC que no sean la del administrador.
+6. `[mecanico]` `npm run check` sale 0.
+
+## Alcance
+- Armado y descarga del kit, cabecera de versión, datos por usuario, aviso de versión, columnas y filtros en
+  Usuarios, aviso en Inicio, guía 2, README del kit.
+- «Mi cuenta» abierta a los cuatro roles (precisión A).
+
+## Fuera de alcance
+- Instalar el kit a distancia: Claude Code se configura en la PC de cada persona.
+- El mv3-kit del programa hipocampo (SC-2026-008b).
+- Obligar a usar el kit.
+- El resto de SC-2026-026 (cuentas de servicio, clientes OAuth, quitar el propio segundo factor): sigue en borrador.
+
+## Para revisar
+Firmada el 2026-12-03 («si, firmo 033 y 034 con esas precisiones»): se implementa con las recomendaciones de abajo y
+con dos precisiones de la firma, en orden 033 → 034:
+
+- **A.** De SC-2026-026, esta spec toma solo lo que necesita: «Mi cuenta» se abre para los cuatro roles y el botón
+  aparece en toda sesión, no solo en la que entró con contraseña. Quien entró sin contraseña ve en su cuenta solo
+  «Instalar en mi PC». El resto de 026 queda para cuando se firme.
+- **B.** El código y los criterios mecánicos se hacen ya. Los criterios 4 y 5 esperan a SC-2026-017 en la red y a
+  `publicUrl` en el servidor real: sin eso, ningún compañero llega a su cuenta ni a la descarga.
+
+1. **El uso diario del desarrollador es una terminal** (`/kb:contexto`, `/kb:cerrar`, `/kb:doc` en Claude Code).
+   «Nada por línea de comandos» solo puede valer para quien administra y revisa. **Recomendación**: decirlo así.
+2. Mostrar la última actividad por persona es un dato de seguimiento. **Recomendación**: visible solo para
+   administradores, y avisar al equipo que se registra.
+3. Los criterios 4 y 5 no son de código: son los que dicen si la base se usa. **Recomendación**: no dar la spec por
+   verificada sin ellos.
+
+## Trazas
+- Revisión crítica del 2026-11-27 (frente de planes, pedido P7 y hallazgo 3; inventario consola ↔ panel, filas 42 y
+  58; frente de curación, «adopción de dos personas»).
+- ADR-021 (kit de Claude Code), SC-2026-008 (kit 0.9.0), `mejoras-pendientes.md` §4.
