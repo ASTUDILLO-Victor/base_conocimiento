@@ -25,6 +25,7 @@ import * as projects from './projects.ts';
 import * as proposals from './proposals.ts';
 import * as schemaMap from './schema-map.ts';
 import * as securityNotices from './security-notices.ts';
+import * as serverAdmin from './server-admin.ts';
 import * as verificationQueue from './verification-queue.ts';
 import { noteRejectedToken } from './rejected-tokens.ts';
 import * as sync from './sync.ts';
@@ -245,6 +246,28 @@ export class KnowledgeService {
 
   listProposals(actor: Actor, input: proposals.ProposalQuery) {
     return proposals.listProposals(this.ctx, actor, input);
+  }
+
+  // ---------------------------------------------------------------- the server and its supervisor (SC-2026-023)
+
+  /** What a start leaves in the audit: a configuration the supervisor brought back. */
+  noteStart() {
+    return serverAdmin.noteStart(this.ctx);
+  }
+
+  /** Sistema → Servidor: how the server runs, its restarts and the supervisor's last lines (the administrator). */
+  serverStatus(actor: Actor) {
+    return serverAdmin.serverStatus(this.ctx, actor);
+  }
+
+  /** «Reiniciar» (the administrator, with a confirmed session). */
+  restartServer(actor: Actor) {
+    return serverAdmin.restartServer(this.ctx, actor);
+  }
+
+  /** Replaces a secret the server starts with (the administrator, with a confirmed session); never read back. */
+  replaceSecret(actor: Actor, name: string, value: string) {
+    return serverAdmin.replaceSecret(this.ctx, actor, name, value);
   }
 
   /** A proposal and, while it waits, whether it still applies to its entry (SC-2026-022). */

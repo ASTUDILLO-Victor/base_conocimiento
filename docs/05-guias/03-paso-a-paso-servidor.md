@@ -284,19 +284,28 @@ En el navegador del servidor (Edge o Chrome) abra `http://127.0.0.1:8788/admin/`
 
 Vuelva a la primera ventana y presione **Ctrl + C**: `[kb] apagado`. La prueba a mano terminó.
 
-### Dejarlo como tarea programada
+### Dejarlo con su supervisor
 
-Hasta este punto el servidor corre solo mientras alguien tiene la ventana abierta. Para que arranque solo al encender el equipo, sin sesión abierta, se registra como tarea programada «KB servidor» que ejecuta la cuenta de servicio. Los comandos son largos y están listos para copiar en la **Guía 1, sección 7**; hacen falta la cuenta de servicio y su contraseña, y ahí mismo está el comando que restringe la clave privada (pendiente del paso 4.6).
+Hasta este punto el servidor corre solo mientras alguien tiene la ventana abierta. Para que arranque solo al encender el equipo, sin sesión abierta, y vuelva a arrancar si se cae, se instala una vez con `scripts\instalar-servidor.ps1` (SC-2026-023): crea la cuenta local `kb-servicio`, que no puede iniciar sesión, guarda sellados la contraseña de la base de cuentas y la clave del respaldo, y registra la tarea «KB supervisor». En PowerShell **como administrador**, desde `C:\kb\kb-mcp`, primero solo comprobar y después instalar:
 
-**Qué tiene que verse** al terminar: en el Programador de tareas, «KB servidor» con estado «En ejecución», y `curl.exe https://kb-murano.viamatica.com:8787/healthz` respondiendo `"ok":true` sin ninguna ventana abierta.
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass `
+  -File scripts\instalar-servidor.ps1 -Comprobar -Config C:\kb\config
+powershell -NoProfile -ExecutionPolicy Bypass `
+  -File scripts\instalar-servidor.ps1 -Config C:\kb\config
+```
 
-Para después, los tres comandos que más se usan:
+El detalle está en la **Guía 1, «Dejarlo como servicio: el supervisor»**.
 
-| Para | Comando (PowerShell como administrador) |
+**Qué tiene que verse** al terminar: en el Programador de tareas, «KB supervisor» con estado «En ejecución»; `curl.exe https://kb-murano.viamatica.com:8787/healthz` respondiendo `"ok":true` sin ninguna ventana abierta; y en el panel, Sistema → Servidor diciendo «Supervisor: Sí».
+
+Después:
+
+| Para | Cómo |
 |---|---|
-| Detener el servidor | `Stop-ScheduledTask -TaskName 'KB servidor'` |
-| Arrancarlo | `Start-ScheduledTask -TaskName 'KB servidor'` |
-| Reiniciarlo (tras cambiar `kb.config.json`, el certificado o el código) | `Stop-ScheduledTask -TaskName 'KB servidor'; Start-Sleep 5; Start-ScheduledTask -TaskName 'KB servidor'` |
+| Reiniciar (tras cambiar `kb.config.json`, el certificado o el código) | Panel → Sistema → Servidor → **Reiniciar** |
+| Detener el servidor | `Stop-ScheduledTask -TaskName 'KB supervisor'` (PowerShell como administrador) |
+| Arrancarlo | `Start-ScheduledTask -TaskName 'KB supervisor'` |
 
 ### Respaldo diario y las PC de los compañeros
 

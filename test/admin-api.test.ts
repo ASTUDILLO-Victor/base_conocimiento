@@ -611,3 +611,17 @@ test('el asistente de grafos por el panel (SC-2026-014): lo que muestra y guarda
   assert.equal((await call('GET', '/api/admin/graphs/wizard/ERP', { token: tokens['revisora'] })).status, 403);
   assert.equal((await call('GET', '/api/admin/graphs/nodes?project=ERP&repo=muranov2_erp')).status, 400, 'sin texto que buscar');
 });
+
+test('Sistema → Servidor lanzado a mano: el estado dice que no tiene supervisor, y reiniciar o reemplazar un secreto responden 409 NOT_SUPERVISED (SC-2026-023)', async () => {
+  const view = await call('GET', '/api/admin/server');
+  assert.deepEqual(
+    [view.status, view.body.data.supervisado, view.body.data.reinicios, view.body.data.registro, typeof view.body.data.pid, typeof view.body.data.memoria_mb],
+    [200, false, [], [], 'number', 'number'],
+  );
+  const restart = await call('POST', '/api/admin/server/restart');
+  assert.deepEqual([restart.status, restart.body.error.code], [409, 'NOT_SUPERVISED']);
+  const secret = await call('PUT', '/api/admin/server/secrets/db', { json: { valor: 'una-clave-cualquiera' } });
+  assert.deepEqual([secret.status, secret.body.error.code], [409, 'NOT_SUPERVISED']);
+  assert.equal((await call('PUT', '/api/admin/server/secrets/otro', { json: { valor: 'x' } })).status, 404, 'solo db y respaldo');
+  assert.equal((await call('GET', '/api/admin/server', { token: tokens['revisora'] })).status, 403, 'del administrador');
+});

@@ -2,7 +2,7 @@
 import { html } from '../../core/html.js';
 
 /**
- * @typedef {'inicio' | 'proyectos' | 'documentos' | 'entradas' | 'propuestas' | 'verificacion' | 'usuarios' | 'auditoria' | 'salud' | 'grafos' | 'buscar' | 'indicadores'} IconName
+ * @typedef {'inicio' | 'proyectos' | 'documentos' | 'entradas' | 'propuestas' | 'verificacion' | 'usuarios' | 'auditoria' | 'salud' | 'grafos' | 'buscar' | 'indicadores' | 'servidor'} IconName
  */
 
 /** The strokes of each icon, drawn for the panel on a 24×24 grid; new nodes for each use, never shared. */
@@ -23,6 +23,8 @@ const SHAPES = {
     html`<circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="8" r="2.5" /><circle cx="10" cy="18" r="2.5" /><path d="M8.5 6.4l7 1.2M7 8.3l2 7.3M16.4 10l-4.6 6" />`,
   buscar: () => html`<circle cx="11" cy="11" r="7" /><path d="M20 20l-3.8-3.8" />`,
   indicadores: () => html`<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />`,
+  servidor: () =>
+    html`<rect x="4" y="4" width="16" height="7" rx="1.5" /><rect x="4" y="13" width="16" height="7" rx="1.5" /><path d="M8 7.5h.01M8 16.5h.01M12 7.5h4M12 16.5h4" />`,
 };
 
 /**

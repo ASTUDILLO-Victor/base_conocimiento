@@ -47,6 +47,7 @@ import {
   resetBody,
   searchQuery,
   secondFactorCodeBody,
+  secretBody,
   sectionQuery,
   signInBody,
   userPatchBody,
@@ -181,6 +182,19 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/health',
     route((_req, actor) => service.auditVault(actor)),
+  );
+  // The server and its supervisor (SC-2026-023): restarting and replacing a secret are of high risk.
+  router.get(
+    '/server',
+    route((_req, actor) => service.serverStatus(actor)),
+  );
+  router.post(
+    '/server/restart',
+    route((_req, actor) => service.restartServer(actor), 202),
+  );
+  router.put(
+    '/server/secrets/:nombre',
+    route((req, actor) => service.replaceSecret(actor, String(req.params['nombre'] ?? ''), secretBody.parse(req.body).valor)),
   );
   router.post(
     '/vault/sync',

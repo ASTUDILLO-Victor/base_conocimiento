@@ -20,6 +20,7 @@ import { ProjectDetailPage } from './pages/ProjectDetailPage.js';
 import { ProjectsPage } from './pages/ProjectsPage.js';
 import { ProposalDetailPage } from './pages/ProposalDetailPage.js';
 import { ProposalsPage } from './pages/ProposalsPage.js';
+import { ServerPage } from './pages/ServerPage.js';
 import { UserCreatePage } from './pages/UserCreatePage.js';
 import { UserDetailPage } from './pages/UserDetailPage.js';
 import { UsersPage } from './pages/UsersPage.js';
@@ -66,6 +67,8 @@ export const ROUTES = [
   // Whether the base is used and whether what it gives serves (SC-2026-034); the month's report, the administrator's.
   { pattern: '/indicadores', label: 'Indicadores', group: 'Sistema', icon: 'indicadores', page: IndicatorsPage, role: 'revisor' },
   { pattern: '/indicadores/informe', crumb: 'Informe del mes', page: MonthReportPage, role: 'admin' },
+  // How the server runs, «Reiniciar» and the secrets it starts with (SC-2026-023): the administrator's.
+  { pattern: '/servidor', label: 'Servidor', group: 'Sistema', icon: 'servidor', page: ServerPage, role: 'admin' },
   // Every role: a contributor or a reader reaches only their account, to download the kit (SC-2026-033).
   { pattern: '/cuenta', crumb: 'Mi cuenta', page: AccountPage, role: 'lector' },
 ];

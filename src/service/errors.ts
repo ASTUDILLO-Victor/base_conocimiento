@@ -45,7 +45,9 @@ export type KbErrorCode =
   /** More reports of entries than a person makes in an hour (SC-2026-034): wait a while. */
   | 'TOO_MANY_REPORTS'
   /** The commits a resolved change declares are not on its branch (SC-2026-020): it is not verified, it is returned. */
-  | 'EVIDENCE_NOT_FOUND';
+  | 'EVIDENCE_NOT_FOUND'
+  /** The server was started by hand, not by its supervisor (SC-2026-023): nothing restarts it or keeps its secrets. */
+  | 'NOT_SUPERVISED';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

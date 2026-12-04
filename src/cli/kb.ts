@@ -33,6 +33,10 @@ import { initVault } from '../service/vault-init.ts';
 import { LocalGit } from '../vault/git.ts';
 import { VaultRepository } from '../vault/repository.ts';
 import { KnowledgeIndex } from '../vault/search-index.ts';
+import { connectSupervisor, secretEnv } from '../supervisor/link.ts';
+import type { SupervisorLink } from '../supervisor/protocol.ts';
+import { DpapiSecretStore, SECRETS_FILE } from '../supervisor/secrets.ts';
+import { ServerSupervisor } from '../supervisor/supervisor.ts';
 
 const HELP = `kb — base de conocimiento (vault Obsidian + servidor MCP)
 
@@ -97,6 +101,9 @@ Uso:
                                                      que nunca fue usuario registrado
   kb validar                                         audita el vault (código 1 si hay problemas)
   kb serve                                           servidor MCP por HTTP(S)
+  kb supervisor                                      arranca kb serve, lo vuelve a arrancar si se cae y
+                                                     guarda sus secretos; lo lanza la tarea «KB supervisor»
+                                                     (scripts\\instalar-servidor.ps1), no es de uso diario
   kb stdio --usuario <usuario>                       servidor MCP por stdio (desarrollo)
   kb auditoria verificar                             verifica la cadena de auditoría
   kb version                                         de qué commit corre este servidor y si su carpeta
@@ -132,11 +139,15 @@ function list(value: string | undefined): string[] {
  * `sync: false` for a one-shot command: the edits made in Obsidian are the server's to commit, once
  * they settle; a command only reports that they are there.
  */
-async function openService(config: KbConfig, users?: UserStore, options: { sync?: boolean; code?: CodeVersion } = {}): Promise<KnowledgeService> {
+async function openService(
+  config: KbConfig,
+  users?: UserStore,
+  options: { sync?: boolean; code?: CodeVersion; supervisor?: SupervisorLink } = {},
+): Promise<KnowledgeService> {
   const audit = new AuditLog(config.configDir);
   await audit.load();
   const store = users ?? (await openUsers(config));
-  const { code, ...start } = options;
+  const { code, supervisor, ...start } = options;
   const service = new KnowledgeService({
     config,
     repo: new VaultRepository(config.vaultDir),
@@ -147,6 +158,7 @@ async function openService(config: KbConfig, users?: UserStore, options: { sync?
     accounts: accountsOf(store),
     oauth: oauthOf(store),
     ...(code ? { code } : {}),
+    ...(supervisor ? { supervisor } : {}),
   });
   const { entries, problems, vaultProblem, temporariesRemoved } = await service.start(start);
   console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);
@@ -167,8 +179,8 @@ async function openService(config: KbConfig, users?: UserStore, options: { sync?
 const openedStores: UserStore[] = [];
 
 /** The users in `usuarios.json`, or in the database of `auth.database` (ADR-023). */
-async function openUsers(config: KbConfig): Promise<UserStore> {
-  const users = await openUserStore(config);
+async function openUsers(config: KbConfig, env: NodeJS.ProcessEnv = process.env): Promise<UserStore> {
+  const users = await openUserStore(config, env);
   openedStores.push(users);
   return users;
 }
@@ -241,6 +253,27 @@ async function main(): Promise<number> {
 
   if (!command || values.help) {
     console.log(HELP);
+    return 0;
+  }
+
+  if (command === 'supervisor') {
+    // What the task «KB supervisor» starts with the machine (SC-2026-023). Before reading the configuration: a
+    // `kb.config.json` that does not load is what it has to bring back, not a reason to end.
+    const supervisor = new ServerSupervisor({ configDir, secrets: new DpapiSecretStore(path.join(configDir, SECRETS_FILE)) });
+    await supervisor.start();
+    console.error(
+      `[kb] supervisor: servidor en el proceso ${supervisor.pid ?? '(esperando otro intento)'}; registro en ${path.join(configDir, 'servidor.log')}`,
+    );
+    await new Promise<void>((resolve) => {
+      onShutdownSignal(
+        async (signal) => {
+          console.error(`[kb] supervisor: deteniendo el servidor (${signal})…`);
+          await supervisor.stop();
+          resolve();
+        },
+        { exit: (code) => process.exit(code), graceMs: 30_000 },
+      );
+    });
     return 0;
   }
 
@@ -697,12 +730,16 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     // Before opening the vault: a server that will not start must not commit pending edits either.
     const exposure = panelExposureIssue(config);
     if (exposure) throw new Error(exposure);
+    // Started by its supervisor (SC-2026-023): the secrets come through the channel, only to this process's memory.
+    const supervised = await connectSupervisor();
+    const env = supervised ? { ...process.env, ...secretEnv(supervised.secrets) } : process.env;
     // A server started with its machine, or by a service manager, may come up before the network to the
     // accounts database: it waits for it a while instead of ending at once.
-    const users = await retryWhileUnavailable(() => openUsers(config));
+    const users = await retryWhileUnavailable(() => openUsers(config, env));
     // What code this is, as its folder stands now: the panel and `kb version` say the same for as long as it runs.
     const code = await codeVersion();
-    const service = await openService(config, users, { code });
+    const service = await openService(config, users, { code, ...(supervised ? { supervisor: supervised.link } : {}) });
+    await service.noteStart();
     console.error(
       code.problema === undefined
         ? `[kb] código: kb-mcp ${code.kb_mcp}, commit ${code.commit?.slice(0, 8)} (${code.rama ? `rama ${code.rama}` : 'sin rama'}) en ${code.carpeta}`
@@ -747,18 +784,34 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     if (until) console.error(`[kb] Los tokens personales de las personas sirven hasta el ${until}; los de las cuentas de servicio siguen.`);
     const certificate = certificateWarning(readCertificate(config));
     if (certificate) console.error(`[kb] AVISO: ${certificate}`);
-    console.error('[kb] Ctrl+C apaga el servidor en orden: termina la escritura en curso y cierra las conexiones.');
-    // The process ends with the first signal: the operation in flight finishes, then the listeners go.
+    console.error(
+      supervised
+        ? '[kb] Lo supervisa «kb supervisor»: se reinicia desde Sistema → Servidor del panel, y vuelve a arrancar solo si se cae.'
+        : '[kb] Ctrl+C apaga el servidor en orden: termina la escritura en curso y cierra las conexiones.',
+    );
+    // The process ends with the first signal, or when its supervisor says so: the operation in flight finishes, then the listeners go.
     await new Promise<void>((resolve) => {
-      onShutdownSignal(
-        async (signal) => {
-          console.error(`[kb] apagando (${signal})…`);
-          await running.stop();
-          console.error('[kb] apagado');
-          resolve();
-        },
-        { exit: (code) => process.exit(code) },
-      );
+      let stopping = false;
+      const stop = async (why: string) => {
+        if (stopping) return;
+        stopping = true;
+        console.error(`[kb] apagando (${why})…`);
+        await running.stop();
+        console.error('[kb] apagado');
+        supervised?.close();
+        resolve();
+      };
+      onShutdownSignal((signal) => stop(signal), { exit: (code) => process.exit(code) });
+      supervised?.onStop(() => {
+        const deadline = setTimeout(() => process.exit(1), 15_000);
+        deadline.unref();
+        stop('lo pidió el supervisor').then(
+          () => clearTimeout(deadline),
+          () => process.exit(1),
+        );
+      });
+      // Listening, with the builder started: the supervisor counts this configuration as one that starts.
+      supervised?.ready();
     });
     return 0;
   }

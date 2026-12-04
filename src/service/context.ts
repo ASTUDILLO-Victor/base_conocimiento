@@ -15,6 +15,7 @@ import { toEntry, type LoadProblem } from '../vault/repository.ts';
 import { KbError, type Suggestion } from './errors.ts';
 import { PasswordHasher } from '../access/passwords.ts';
 import type { AccountPort, AuditPort, GitPort, IndexPort, OAuthPort, UserPort, VaultPort } from './ports.ts';
+import type { SupervisorLink } from '../supervisor/protocol.ts';
 import { RejectedTokens } from './rejected-tokens.ts';
 import { currentRequestId } from './request-context.ts';
 import { UploadTickets } from './upload-tickets.ts';
@@ -53,6 +54,11 @@ export interface ServiceDeps {
    * this same process, with the builder's own code over local repositories.
    */
   askBuilder?: (question: QuestionBody, timeoutMs: number) => Promise<unknown>;
+  /**
+   * The supervisor that started this server (SC-2026-023): what restarts it and keeps its secrets. Absent when the
+   * server was started by hand.
+   */
+  supervisor?: SupervisorLink;
 }
 
 /** Serializes the vault writes: one at a time, in arrival order, failures included. */

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
@@ -10,6 +12,7 @@ import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { sendDatabaseFailure } from '../src/http/errors.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
+import type { SupervisorLink } from '../src/supervisor/protocol.ts';
 import { ADMIN, actor, createFixture, type Fixture, openService } from './helpers.ts';
 import { MemoryAccounts } from './memory-accounts.ts';
 
@@ -483,4 +486,61 @@ test('por HTTP, Inicio pide las sesiones del panel del último día con su direc
   const rita = await fullSession('rita');
   const refused = await call('GET', '/api/admin/sessions/recent', { token: rita });
   assert.deepEqual([refused.status, refused.body.error.code], [403, 'FORBIDDEN']);
+});
+
+test('reiniciar el servidor y reemplazar un secreto piden la sesión confirmada; sin supervisor, 409; el valor no vuelve en ninguna respuesta ni en la auditoría (SC-2026-023)', async () => {
+  const admin = await fullSession('jefa', 'una frase propia y larga para el servidor');
+  const unconfirmed = await call('POST', '/api/admin/server/restart', { token: admin });
+  assert.deepEqual([unconfirmed.status, unconfirmed.body.error.code], [403, 'CONFIRMATION_REQUIRED']);
+  await confirm(admin, 'jefa');
+  const byHand = await call('POST', '/api/admin/server/restart', { token: admin });
+  assert.deepEqual([byHand.status, byHand.body.error.code], [409, 'NOT_SUPERVISED'], 'confirmada, pero lanzado a mano');
+
+  // The same server, now with its supervisor.
+  const asked = { restarts: [] as string[], secrets: [] as Array<[string, string]> };
+  const link: SupervisorLink = {
+    status: async () => ({
+      desde: '2026-12-04T10:00:00.000Z',
+      reinicios: [{ en: '2026-12-04T11:00:00.000Z', causa: 'caida', detalle: 'terminó con el código 1' }],
+      registro: ['2026-12-04T11:00:01.000Z supervisor: servidor listo (proceso 1234)'],
+    }),
+    saveSecret: async (name, value) => {
+      asked.secrets.push([name, value]);
+    },
+    restart: (detail) => asked.restarts.push(detail),
+  };
+  const supervised = await openService(fx, {
+    accounts,
+    passwords: new PasswordHasher(4, FAST),
+    config: { ...fx.config, publicUrl: PUBLIC_URL },
+    supervisor: link,
+  });
+  const config: KbConfig = { ...fx.config, publicUrl: PUBLIC_URL, port: 8787, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
+  const base = await open(listenPanel(createHttpApp(supervised, fx.users, config), config));
+  const view = await call('GET', '/api/admin/server', { base, token: admin });
+  assert.deepEqual(
+    [view.status, view.body.data.supervisado, view.body.data.supervisor_desde, view.body.data.reinicios[0].causa, view.body.data.registro.length],
+    [200, true, '2026-12-04T10:00:00.000Z', 'caida', 1],
+  );
+  const value = 'clave-secreta-nueva-4x9w';
+  const refused = await call('PUT', '/api/admin/server/secrets/db', { base, token: admin, json: { valor: value } });
+  assert.equal(refused.status, 403, 'la confirmación es de cada servidor');
+  const codigo = backupCodes.get('jefa')?.pop();
+  assert.equal((await call('POST', '/api/admin/me/confirmar', { base, token: admin, json: { codigo } })).status, 200);
+  const saved = await call('PUT', '/api/admin/server/secrets/db', { base, token: admin, json: { valor: value } });
+  assert.deepEqual([saved.status, saved.body.data], [200, { secreto: 'db', guardado: true, reiniciando: true }]);
+  assert.deepEqual(asked.secrets, [['db', value]]);
+  const restart = await call('POST', '/api/admin/server/restart', { base, token: admin });
+  assert.deepEqual([restart.status, restart.body.data], [202, { reiniciando: true }]);
+  const deadline = Date.now() + 10_000;
+  while (asked.restarts.length < 2 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(asked.restarts, ['secreto «db» reemplazado por jefa', 'pedido por jefa desde el panel'], 'la respuesta sale antes del reinicio');
+
+  for (const answer of [view, saved, restart, await call('GET', '/api/admin/server', { base, token: admin })]) {
+    assert.ok(!JSON.stringify(answer.body).includes(value), 'ninguna respuesta trae el secreto');
+  }
+  const dir = path.join(fx.config.configDir, 'auditoria');
+  const audit = (await Promise.all((await readdir(dir)).map((file) => readFile(path.join(dir, file), 'utf8')))).join('');
+  assert.ok(audit.includes('"tool":"reemplazar_secreto"') && audit.includes('"tool":"reiniciar_servidor"'), 'la auditoría lo anota');
+  assert.ok(!audit.includes(value), 'por su nombre, nunca su valor');
 });

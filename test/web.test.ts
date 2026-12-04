@@ -201,7 +201,7 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
   assert.equal(resolveRoute('/no-existe', 'admin'), undefined);
   assert.deepEqual(
     ROUTES.filter((route) => route.label).map((route) => route.label),
-    ['Inicio', 'Proyectos', 'Documentos', 'Entradas', 'Propuestas', 'Verificación', 'Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores'],
+    ['Inicio', 'Proyectos', 'Documentos', 'Entradas', 'Propuestas', 'Verificación', 'Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores', 'Servidor'],
   );
   const { DocumentRegisterPage } = await webModule<{ DocumentRegisterPage: unknown }>('pages/DocumentRegisterPage.js');
   assert.equal(resolveRoute('/documentos/nuevo?proyecto=ERP', 'admin')?.page, DocumentRegisterPage, '/documentos/nuevo es el alta y no un documento');
@@ -275,7 +275,7 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
     [undefined, ['Inicio']],
     ['Gestión', ['Proyectos', 'Documentos', 'Entradas']],
     ['Revisión', ['Propuestas', 'Verificación']],
-    ['Sistema', ['Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores']],
+    ['Sistema', ['Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores', 'Servidor']],
   ]);
   assert.deepEqual(shape('revisor'), [
     ['Gestión', ['Entradas']],
@@ -3863,4 +3863,78 @@ test('la evidencia en el panel: la marca de cada estado, lo que falta, el porqu�
   const { evidenceLabel } = await webModule<{ evidenceLabel(value: unknown): string }>('core/indicators.js');
   assert.equal(evidenceLabel({ comprobados: 3, resueltos: 4 }), '3 de 4 (75 %)');
   assert.equal(evidenceLabel({ sin_dato: true, spec: 'SC-2026-020' }), 'Sin dato (llega con SC-2026-020)');
+});
+
+test('Sistema → Servidor: las causas de un reinicio, los secretos que no se muestran y la espera hasta que el servidor vuelve (SC-2026-023)', async () => {
+  type View = { pid: number; memoria_mb: number; supervisado: boolean; reinicios: Array<{ en: string; causa: string; detalle?: string }>; registro: string[] };
+  const server = await webModule<{
+    restartLabel(cause: string): string;
+    secretProblem(value: string): string | undefined;
+    SECRET_FIELDS: Array<{ name: string; label: string; hint: string }>;
+    waitForServer(probe: () => Promise<unknown>, options: Record<string, unknown>): Promise<boolean>;
+  }>('core/server.js');
+  assert.deepEqual(['pedido', 'caida', 'configuracion_revertida'].map(server.restartLabel), ['Pedido', 'Caída', 'Configuración revertida']);
+  assert.deepEqual(
+    server.SECRET_FIELDS.map((field) => field.name),
+    ['db', 'respaldo'],
+  );
+  assert.ok(server.secretProblem('   ') && server.secretProblem('x'.repeat(501)) && !server.secretProblem('una clave'));
+
+  // The server goes down and comes back: the page waits for an answer after a failure, not the last one of the old server.
+  let clock = 0;
+  const advance = async (ms: number) => {
+    clock += ms;
+  };
+  const answers = [true, false, false, true];
+  const back = await server.waitForServer(
+    async () => {
+      if (!answers.shift()) throw new Error('no responde');
+    },
+    { intervalMs: 1000, settleMs: 60_000, timeoutMs: 180_000, sleep: advance, now: () => clock },
+  );
+  assert.deepEqual([back, clock], [true, 4000], 'vuelve en la respuesta que sigue a la caída');
+  clock = 0;
+  assert.equal(
+    await server.waitForServer(
+      async () => {
+        throw new Error('no responde');
+      },
+      { intervalMs: 30_000, timeoutMs: 180_000, sleep: advance, now: () => clock },
+    ),
+    false,
+    'a los tres minutos deja de esperar',
+  );
+
+  const { ServerStatus } = await webModule<{ ServerStatus(props: { view: View }): VNode }>('components/organisms/ServerStatus.js');
+  const { KeyValueList } = await webModule<{ KeyValueList: unknown }>('components/molecules/KeyValueList.js');
+  const byHandView: View = { pid: 10, memoria_mb: 200, supervisado: false, reinicios: [], registro: [] };
+  const facts = nodesOf(ServerStatus({ view: byHandView })).find((node) => node.type === KeyValueList)?.props['items'] as Array<{
+    label: string;
+    value: unknown;
+  }>;
+  assert.equal(facts.find((item) => item.label === 'Supervisor')?.value, 'No: este servidor se lanzó a mano');
+  assert.equal(facts.find((item) => item.label === 'Memoria')?.value, '200 MB');
+  const byHand = shownText(ServerStatus({ view: byHandView }));
+  assert.match(byHand, /Sin supervisor no se anotan/);
+  const supervised = shownText(
+    ServerStatus({
+      view: {
+        pid: 10,
+        memoria_mb: 200,
+        supervisado: true,
+        reinicios: [{ en: '2026-12-04T15:00:00.000Z', causa: 'configuracion_revertida', detalle: 'kb.config.json no dejó arrancar el servidor' }],
+        registro: ['2026-12-04T15:00:01.000Z supervisor: servidor listo (proceso 10)'],
+      },
+    }),
+  );
+  assert.match(supervised, /Configuración revertida/);
+  assert.match(supervised, /servidor listo \(proceso 10\)/);
+
+  const { SecretForm } = await webModule<{ SecretForm(props: Record<string, unknown>): VNode }>('components/organisms/SecretForm.js');
+  const { Input } = await webModule<{ Input: unknown }>('components/atoms/Input.js');
+  const form = (disabled: boolean) =>
+    nodesOf(SecretForm({ field: server.SECRET_FIELDS[0], value: '', busy: false, disabled, onInput: () => undefined, onSubmit: () => undefined }));
+  const input = form(false).find((node) => node.type === Input);
+  assert.deepEqual([input?.props['type'], input?.props['value'], input?.props['disabled']], ['password', '', false], 'vacío: el valor actual nunca se muestra');
+  assert.equal(form(true).find((node) => node.type === Input)?.props['disabled'], true, 'sin supervisor no hay quién lo guarde');
 });

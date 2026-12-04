@@ -2,7 +2,7 @@
 id: SC-2026-023-servidor-como-servicio-con-supervisor
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -51,15 +51,15 @@ algo fuera de él que lo arranque y lo vigile.
   `src/cli/kb.ts:704` lo escribe al arrancar: la página Servidor lo reutiliza.
 - Servidor real: `netstat` muestra los dos puertos en un mismo proceso; el servidor se apaga cuando se cierra la
   sesión o su ventana (la memoria del proyecto anota caídas el 23/11, el 26/11 y el 04/12). Corre desde la carpeta de
-  desarrollo, con el vault y la configuración dentro del perfil del administrador (`Desktopase_conocimiento`).
+  desarrollo, con el vault y la configuración dentro del perfil del administrador (`Desktop\base_conocimiento`).
 
 ## Comportamiento esperado
 - **Instalación, una vez, por consola**: `scripts/instalar-servidor.ps1` (como administrador de Windows) registra la
   tarea «KB supervisor» **al iniciar el sistema**, sin sesión abierta, con una cuenta local propia sin derecho a
   iniciar sesión interactiva, y guarda los secretos de arranque (`KB_DB_PASSWORD`, `KB_RESPALDO_CLAVE`) protegidos
   con DPAPI para esa cuenta. Es la única operación que queda en consola, y la spec lo dice así. El código, el vault
-  y la configuración deben estar en carpetas fuera de cualquier perfil de usuario (por ejemplo `C:kb`): el
-  instalador lo comprueba, se niega si alguna está dentro de `C:Users`, y da a la cuenta del supervisor permiso
+  y la configuración deben estar en carpetas fuera de cualquier perfil de usuario (por ejemplo `C:\kb\`): el
+  instalador lo comprueba, se niega si alguna está dentro de `C:\Users\`, y da a la cuenta del supervisor permiso
   solo sobre esas carpetas.
 - **Supervisor** (`kb supervisor`): arranca `kb serve` como proceso hijo con un canal propio, le pasa los secretos
   solo por ese canal, lo vuelve a arrancar si cae (esperas de 1, 2, 4… hasta 30 minutos) y escribe
@@ -115,7 +115,7 @@ algo fuera de él que lo arranque y lo vigile.
 
 ## Para revisar
 Firmada el 2026-12-04 («si»): se implementa con las recomendaciones de abajo y con la precisión de que el código, el
-vault y la configuración vivan fuera de los perfiles de usuario (`C:kb`), que coincide con el paso manual
+vault y la configuración vivan fuera de los perfiles de usuario (`C:\kb\`), que coincide con el paso manual
 pendiente de SC-2026-037 (el servidor real en un clon propio). Toca la autenticación: lleva revisión de seguridad
 antes de cerrarse. Queda en la rama `etapa-7` y pasa a `main` con el resto, cuando SC-2026-017 esté en la red.
 
@@ -128,3 +128,43 @@ antes de cerrarse. Queda en la rama `etapa-7` y pasa a `main` con el resto, cuan
 ## Trazas
 - Revisión crítica del 2026-11-27 (inventario consola ↔ panel, sección B; frente de planes, hallazgos 4 y 5).
 - SC-2026-007, SC-2026-010 (supervisor del constructor, cuyo diseño se reutiliza), ADR-013, guía 1.
+- Implementación (2026-12-04, en `kb-mcp-e7`, rama `etapa-7`):
+  - `src/supervisor/`: `protocol.ts` (el canal: `arranque` con los secretos y la causa, `detener`, `listo`,
+    `reiniciar`, `estado`, `secreto`; `SupervisorLink`), `supervisor.ts` (`ServerSupervisor`: hijo con `fork`, espera
+    del «listo», vuelta atrás, esperas crecientes, registro rotado y `servidor-reinicios.json` de 7 días), `secrets.ts`
+    (`DpapiSecretStore`, DPAPI por PowerShell con el dato por la entrada estándar) y `link.ts` (`connectSupervisor`,
+    el lado del servidor).
+  - CLI: `kb supervisor`; `kb serve` toma los secretos del canal (solo en su memoria) y avisa «listo» con los puertos
+    abiertos y el constructor arrancado.
+  - Servicio y API: `src/service/server-admin.ts` (`serverStatus`, `restartServer`, `replaceSecret`, `noteStart`), las
+    rutas `GET /server`, `POST /server/restart` y `PUT /server/secrets/:nombre`, el código `NOT_SUPERVISED` (409).
+  - Panel: `ServerPage` (Sistema → Servidor), `ServerStatus`, `SecretForm` y `web/core/server.js`; ícono `servidor`.
+  - `scripts/instalar-servidor.ps1` (con `-Comprobar` y `-Desinstalar`).
+  - Documentación: guías 1 y 3 con sus PDF (la tarea armada a mano y la alternativa con NSSM se reemplazan por el
+    instalador), `docs/04`, `arquitectura-despliegue.md`, `seguridad.md` y `docs/06-relevo.md`.
+  - Pruebas: `test/supervisor.test.ts` (criterios 1 y 2, con un servidor falso que usa el canal de verdad,
+    `test/fixtures/servidor-falso.ts`), `test/admin-api.test.ts` y `test/session.test.ts` (criterio 3), `test/web.test.ts`.
+- Precisiones:
+  1. El supervisor sabe que el servidor arrancó por el canal (`listo`, con los puertos abiertos), no pidiendo
+     `/healthz` por la red: no depende del certificado, del nombre ni de las redes permitidas.
+  2. La vuelta atrás vale también para los secretos: si con un secreto reemplazado el servidor no arranca, vuelve el
+     anterior (con la contraseña de la base equivocada no habría panel para corregirla). Una configuración o un
+     secreto quedan «a prueba» hasta el primer `listo`; solo a prueba corre el plazo de 90 s.
+  3. La configuración que arrancó queda en `kb.config.json.bueno`; la rechazada, en `kb.config.json.rechazado`. El
+     supervisor no lee la configuración para arrancar: una que no carga es justamente la que tiene que devolver.
+  4. El instalador sella los secretos **como la cuenta** (`CurrentUser`), corriendo PowerShell con sus credenciales y
+     los datos por la entrada estándar, antes de negarle el inicio de sesión; si no puede (al repetir la instalación,
+     con la cuenta ya sin inicio de sesión), los sella para la máquina con el archivo solo para la cuenta y los
+     administradores, y el supervisor los vuelve a sellar para su cuenta la primera vez que los lee.
+  5. La configuración y el vault quedan solo para la cuenta, los administradores y quien instala (con el control de
+     cuentas, un administrador no elevado no entraría, y Obsidian corre sin elevar); el código, de solo lectura; git
+     los declara seguros con `safe.directory` del sistema.
+  6. El criterio 3 se prueba en dos archivos: el 409 `NOT_SUPERVISED` en `test/admin-api.test.ts`, y el 403
+     `CONFIRMATION_REQUIRED` en `test/session.test.ts`, que tiene cuentas con segundo factor (sin cuentas en la base
+     no hay segundo factor, y `requireConfirmation` no aplica).
+  7. Reiniciar y reemplazar un secreto responden antes de reiniciar: el pedido al supervisor sale medio segundo después.
+  8. Los reinicios se anotan en `servidor-reinicios.json` (los de 7 días); la auditoría anota `reiniciar_servidor`,
+     `reemplazar_secreto` (el nombre) y, al arrancar después de una vuelta atrás, `configuracion_revertida` (usuario
+     `supervisor`), que escribe el servidor: el supervisor no toca la cadena de la auditoría.
+  9. En esta PC, `-Comprobar` encontró que git está instalado solo para el usuario: hay que instalarlo para todos antes
+     de la mudanza a `C:\kb\`.

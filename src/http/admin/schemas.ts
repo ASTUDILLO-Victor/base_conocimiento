@@ -186,6 +186,9 @@ export const historyQuery = z.object({
 /** The commits of a whole project (its folder): no diff, that one is per entry. */
 export const projectHistoryQuery = historyQuery.omit({ from: true, to: true });
 
+/** A secret the server starts with (SC-2026-023): only written, never read back. */
+export const secretBody = z.object({ valor: z.string().min(1).max(500) });
+
 export const proposalsQuery = z.object({
   estado: z.enum(['pendiente', 'aprobada', 'rechazada']).optional(),
   project: projectCode.optional(),

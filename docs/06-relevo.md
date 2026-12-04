@@ -34,6 +34,14 @@ esta tabla y de la sección 3.
 
 ## 3. Reiniciarlo
 
+**Con su supervisor instalado** (SC-2026-023, `scripts\instalar-servidor.ps1`; guía 1, «Dejarlo como servicio: el
+supervisor»): panel → Sistema → Servidor → **Reiniciar**, con el código del segundo factor. Si no responde ni el panel,
+en PowerShell como administrador: `Stop-ScheduledTask -TaskName 'KB supervisor'` y `Start-ScheduledTask -TaskName 'KB
+supervisor'`; lo que pasó queda en `servidor.log`, en la carpeta de configuración. La contraseña de la base no hace
+falta: la guarda el supervisor, sellada para su cuenta.
+
+**Mientras corra a mano, en una ventana** (como hasta ahora):
+
 1. En la ventana «kb serve», Ctrl+C. Esperar a que diga `apagado`.
 2. En una PowerShell nueva, con la sesión de Windows de `vastudillo` (la contraseña de la base sale de su
    variable de usuario):

@@ -94,7 +94,7 @@ No hace falta ninguna base de datos ni Python: todo se guarda en archivos y en e
 
 ### Cuentas
 
-- **Cuenta de servicio**: una cuenta de Windows sin privilegios (por ejemplo `GRUPOVIAMATICA\svc-kb`) que ejecuta el servidor. Necesita control total sobre `C:\kb\BaseConocimiento` y `C:\kb\config`, lectura sobre `C:\kb\kb-mcp` y el derecho «Iniciar sesión como proceso por lotes» (el Programador de tareas lo concede al registrar la tarea).
+- **Cuenta de servicio**: la crea el instalador del supervisor (`kb-servicio`, una cuenta local sin privilegios que no puede iniciar sesión), con permiso sobre `C:\kb\BaseConocimiento` y `C:\kb\config`, lectura sobre `C:\kb\kb-mcp` y el derecho «Iniciar sesión como proceso por lotes». No hay que pedirle una a TI.
 - **Cuenta del administrador de la base**: la cuenta con la que Victor entra por escritorio remoto para usar el panel, Obsidian y la CLI. La CLI `kb` ejecuta cada comando que escribe como un administrador activo de la base, y toma el nombre de la opción `--usuario`, de la variable `KB_USER` o de la cuenta de Windows (`vastudillo`), en ese orden. Si la cuenta de Windows del servidor no se llama `vastudillo`, cada comando lleva `--usuario vastudillo` al final.
 
 > A completar por TI: cuenta de servicio: `__________`. Cuenta de Windows del administrador en el servidor: `__________`.
@@ -144,13 +144,13 @@ El código de `kb-mcp` está en GitLab, en el proyecto privado `kb-mcp` del grup
 
 > Nota: si el servidor no llega a GitLab, el código se lleva como zip del último commit (sin `node_modules`). En la PC actual: `git -C C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp archive --format=zip -o C:\Users\vastudillo\Desktop\kb-mcp.zip HEAD`. En el servidor: `Expand-Archive -Path C:\kb\kb-mcp.zip -DestinationPath C:\kb\kb-mcp -Force`, y después los pasos 3 y 4. Para actualizar se repite con un zip nuevo.
 
-**Actualizar el código más adelante** (una versión nueva en GitLab): en el servidor, en PowerShell, detener la tarea «KB servidor» (sección 7), traer la versión nueva, reinstalar las dependencias (solo cambia algo si cambió `package-lock.json`) y volver a arrancar la tarea:
+**Actualizar el código más adelante** (una versión nueva en GitLab): en el servidor, en PowerShell, detener la tarea «KB supervisor» (sección «Dejarlo como servicio: el supervisor»), traer la versión nueva, reinstalar las dependencias (solo cambia algo si cambió `package-lock.json`) y volver a arrancar la tarea:
 
 ```powershell
-Stop-ScheduledTask -TaskName 'KB servidor'
+Stop-ScheduledTask -TaskName 'KB supervisor'
 git -C C:\kb\kb-mcp pull
 cd C:\kb\kb-mcp; npm ci
-Start-ScheduledTask -TaskName 'KB servidor'
+Start-ScheduledTask -TaskName 'KB supervisor'
 ```
 
 `git pull` solo cambia `C:\kb\kb-mcp`: el vault y la configuración no se tocan. Si la versión nueva trae cambios en `kit\`, el administrador arma el `kb-kit.zip` nuevo para los compañeros (Guía 2, sección 3.3).
@@ -358,69 +358,66 @@ Antes de dejarlo como servicio, conviene levantarlo una vez a mano para ver los 
 
 > Nota: `usuarios.json` se vuelve a leer en cada autenticación, así que los usuarios creados con la CLI o el panel funcionan sin reiniciar. Un cambio en `kb.config.json` o en el certificado sí necesita reinicio.
 
-## Dejarlo como servicio de Windows
+## Dejarlo como servicio: el supervisor
 
-El código no trae un instalador de servicio: se usa el **Programador de tareas** de Windows, que arranca el servidor al iniciar el sistema con la cuenta de servicio, sin sesión abierta, y lo reinicia si se cae. Si TI prefiere un servicio real con NSSM, al final de la sección está la alternativa.
+El servidor no queda en una ventana: lo arranca la tarea «KB supervisor» **al iniciar el sistema**, sin sesión abierta,
+con una cuenta local propia (`kb-servicio`) que no puede iniciar sesión, y su supervisor (`kb supervisor`) lo vuelve a
+arrancar si se cae (después de 1, 2, 4… minutos, hasta 30). Después de instalarlo, se reinicia y se le cambian los
+secretos desde el panel (Sistema → Servidor, SC-2026-023). Instalarlo es lo único que queda en consola, una vez.
 
-### Permisos de la cuenta de servicio y de git
+Antes de instalar:
 
-En PowerShell como administrador (reemplazar `GRUPOVIAMATICA\svc-kb` por la cuenta elegida):
+- El código, el vault y la configuración van **fuera de los perfiles de usuario** (`C:\kb\kb-mcp`, `C:\kb\BaseConocimiento`,
+  `C:\kb\config`): la cuenta del supervisor no entra a `C:\Users\…`, y el instalador se niega si alguno está ahí. Lo
+  mismo el certificado (`C:\kb\config\tls`) y los espejos del constructor (`C:\kb-grafos\espejos`).
+- Node 24 y git **para todos los usuarios** (`winget install --id Git.Git -e --scope machine`): uno instalado solo para
+  el administrador vive en su perfil y la cuenta no lo ve.
+- El servidor que corre en una ventana, cerrado (Ctrl+C): la tarea usa los mismos puertos.
 
-```powershell
-$cuenta = 'GRUPOVIAMATICA\svc-kb'
-icacls C:\kb\BaseConocimiento /grant "$($cuenta):(OI)(CI)M" /T
-icacls C:\kb\config /grant "$($cuenta):(OI)(CI)M" /T
-icacls C:\kb\logs /grant "$($cuenta):(OI)(CI)M"
-icacls C:\kb\kb-mcp /grant "$($cuenta):(OI)(CI)RX" /T
-icacls C:\kb\config\tls /inheritance:r `
-  /grant:r "*S-1-5-32-544:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "$($cuenta):(OI)(CI)R" /T
-git config --system --add safe.directory C:/kb/BaseConocimiento
-```
-
-La línea de `tls` va después de la de `config` y con `/T`, para que los `.pem` queden solo con lectura para la cuenta de servicio. La última línea evita el error `dubious ownership` de git: el vault lo creó la cuenta del administrador y lo usa la cuenta de servicio; sin esa línea las escrituras fallan con `vault_bloqueado`. Se aplica a todas las cuentas del servidor.
-
-### Registrar la tarea «KB servidor»
-
-En PowerShell como administrador. Pide la contraseña de la cuenta de servicio sin mostrarla y registra la tarea para que corra al iniciar el sistema, sin límite de tiempo, con hasta 5 reinicios cada minuto si el proceso termina con error. La salida del servidor va a `C:\kb\logs\servidor.log`.
+Primero, solo comprobar (no cambia nada). En PowerShell **como administrador**, desde `C:\kb\kb-mcp`:
 
 ```powershell
-$cuenta = 'GRUPOVIAMATICA\svc-kb'
-$clave = Read-Host "Contraseña de $cuenta" -AsSecureString
-$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($clave)
-$claveTexto = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-$comando = '/c node src\cli\kb.ts serve --config C:\kb\config'
-$accion = New-ScheduledTaskAction -Execute 'cmd.exe' -WorkingDirectory 'C:\kb\kb-mcp' `
-  -Argument "$comando >> C:\kb\logs\servidor.log 2>&1"
-$disparador = New-ScheduledTaskTrigger -AtStartup
-$ajustes = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) `
-  -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable `
-  -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-  -DontStopOnIdleEnd
-Register-ScheduledTask -TaskName 'KB servidor' -Action $accion -Trigger $disparador `
-  -Settings $ajustes -User $cuenta -Password $claveTexto -RunLevel Limited
-Start-ScheduledTask -TaskName 'KB servidor'
+powershell -NoProfile -ExecutionPolicy Bypass `
+  -File scripts\instalar-servidor.ps1 -Comprobar -Config C:\kb\config
 ```
 
-Comprobar:
+Con todo en `OK`, instalar:
 
 ```powershell
-Get-ScheduledTask -TaskName 'KB servidor' | Get-ScheduledTaskInfo |
-  Select-Object LastRunTime, LastTaskResult
-Get-Content C:\kb\logs\servidor.log -Tail 5
-curl.exe https://kb-murano.viamatica.com:8787/healthz
+powershell -NoProfile -ExecutionPolicy Bypass `
+  -File scripts\instalar-servidor.ps1 -Config C:\kb\config
 ```
 
-El log debe terminar con las líneas de «MCP escuchando» y «Panel de administración», y `/healthz` responde `"ok":true`.
+El instalador:
 
-| Para | Comando (PowerShell como administrador) |
+1. Crea la cuenta local `kb-servicio` (o le renueva la contraseña al azar, que nadie ve), oculta en la pantalla de
+   inicio, con el derecho «Iniciar sesión como proceso por lotes».
+2. Deja la configuración y el vault solo para esa cuenta, los administradores y quien instala (que los sigue abriendo
+   con Obsidian); el código, de solo lectura; y declara el vault y el código seguros para git (`safe.directory`).
+3. Pide sin mostrarlas la contraseña de MySQL de las cuentas (si `kb.config.json` tiene `auth.database`) y la clave del
+   respaldo, y las guarda en `C:\kb\config\secretos-servidor.json` selladas con DPAPI **por la propia cuenta**: solo
+   ella las abre, un administrador tampoco. El servidor ya no necesita la variable `KB_DB_PASSWORD`; la tarea del
+   respaldo (sección siguiente) sigue con su `KB_RESPALDO_CLAVE` hasta que el respaldo pase al panel (SC-2026-025).
+4. Le niega a la cuenta el inicio de sesión, en la consola y por escritorio remoto.
+5. Quita la tarea vieja «KB servidor al iniciar sesion», registra «KB supervisor» y la arranca; espera a que el
+   servidor escuche (hasta 3 minutos).
+
+El registro del supervisor y del servidor queda en `C:\kb\config\servidor.log` (rota a los 10 MB); sus últimas 200
+líneas y los reinicios de la semana se ven en el panel, en Sistema → Servidor.
+
+| Para | Cómo |
 |---|---|
-| Detener el servidor | `Stop-ScheduledTask -TaskName 'KB servidor'` (termina el proceso; las escrituras son atómicas, así que no se corrompe nada; a lo sumo queda una línea de auditoría cortada, que el servidor tolera como aviso) |
-| Arrancarlo | `Start-ScheduledTask -TaskName 'KB servidor'` |
-| Reiniciarlo (tras cambiar `kb.config.json`, el certificado o el código) | `Stop-ScheduledTask -TaskName 'KB servidor'; Start-Sleep 5; Start-ScheduledTask -TaskName 'KB servidor'` |
-| Ver si corre | `Get-Process node -ErrorAction SilentlyContinue` y `curl.exe https://kb-murano.viamatica.com:8787/healthz` |
-| Quitar la tarea | `Unregister-ScheduledTask -TaskName 'KB servidor' -Confirm:$false` |
+| Reiniciar (tras cambiar `kb.config.json`, el certificado o el código) | Panel → Sistema → Servidor → **Reiniciar** (pide el código del segundo factor). Si una configuración nueva no deja arrancar el servidor en 90 segundos, el supervisor vuelve a la anterior y deja la rechazada en `kb.config.json.rechazado` |
+| Cambiar la contraseña de la base o la clave del respaldo | Panel → Sistema → Servidor → «Secretos de arranque»: se reemplazan, nunca se leen. Si con la contraseña nueva el servidor no arranca, vuelve la anterior |
+| Detener el servidor | `Stop-ScheduledTask -TaskName 'KB supervisor'` (PowerShell como administrador): el supervisor lo apaga en orden |
+| Arrancarlo | `Start-ScheduledTask -TaskName 'KB supervisor'` |
+| Ver si corre | `curl.exe https://kb-murano.viamatica.com:8787/healthz` y `Get-Content C:\kb\config\servidor.log -Tail 20` |
+| Quitar la tarea | `scripts\instalar-servidor.ps1 -Desinstalar` (la cuenta, las carpetas y los secretos quedan) |
 
-> Nota: si `Register-ScheduledTask` responde que la cuenta no tiene permiso, falta el derecho «Iniciar sesión como proceso por lotes» para la cuenta de servicio: Directiva de seguridad local → Directivas locales → Asignación de derechos de usuario. Si al detener la tarea quedara un `node` corriendo, `Get-Process node | Stop-Process`.
+> Nota: lo que no se hace desde el panel, y no se va a poder: instalar el servidor (este paso), **actualizar su código**
+> (con el servidor detenido: `Stop-ScheduledTask`, `git pull`, `npm ci`, `Start-ScheduledTask`; subir código por la
+> web sería ejecutarlo a distancia) y recuperarlo cuando ni el supervisor arranca (mirar `servidor.log` y la tarea en el
+> Programador de tareas).
 
 ### Firewall de Windows
 
@@ -455,23 +452,6 @@ New-NetFirewallRule -DisplayName 'KB panel 8788' -Direction Inbound `
 El panel queda en `https://kb-murano.viamatica.com:8788/admin/`, con el certificado del MCP. Antes,
 cada revisor y cada administrador activa su segundo factor desde el propio servidor: sin él, desde
 otra PC no entra, y `kb serve` dice al arrancar quién falta.
-
-### Alternativa: servicio con NSSM
-
-Si TI ya usa NSSM (nssm.cc), el servidor se registra como servicio de Windows con apagado ordenado. En PowerShell como administrador, con `nssm.exe` en el `PATH`:
-
-```powershell
-nssm install KB-MCP "C:\Program Files\nodejs\node.exe" `
-  "src\cli\kb.ts serve --config C:\kb\config"
-nssm set KB-MCP AppDirectory C:\kb\kb-mcp
-nssm set KB-MCP ObjectName GRUPOVIAMATICA\svc-kb <contraseña>
-nssm set KB-MCP AppStdout C:\kb\logs\servidor.log
-nssm set KB-MCP AppStderr C:\kb\logs\servidor.log
-nssm set KB-MCP AppExit Default Restart
-nssm start KB-MCP
-```
-
-Con NSSM no se registra la tarea «KB servidor»: son dos formas de lo mismo.
 
 ## Respaldo diario y simulacro mensual
 
@@ -544,7 +524,7 @@ Marcar cada punto antes de dar por instalado el servidor:
 
 - [ ] `node --version` muestra 24 o superior y `npm ci` terminó sin errores en `C:\kb\kb-mcp`.
 - [ ] `C:\kb\config\kb.config.json` es el de la sección 5 y `C:\kb\config\tls\` tiene los dos `.pem` con permisos restringidos.
-- [ ] La tarea «KB servidor» está registrada, corre con la cuenta de servicio y `C:\kb\logs\servidor.log` muestra «MCP escuchando» y «Panel de administración».
+- [ ] La tarea «KB supervisor» está registrada y corre con `kb-servicio`; `C:\kb\config\servidor.log` muestra «MCP escuchando» y «Panel de administración», y el panel, en Sistema → Servidor, dice «Supervisor: Sí».
 - [ ] `curl.exe https://kb-murano.viamatica.com:8787/healthz` responde `"ok":true` desde el servidor y desde una PC de la red (con DNS o con la línea del `hosts`).
 - [ ] `node scripts\prueba-humo.ts ERP` muestra 12 herramientas y el proyecto.
 - [ ] Reiniciar el servidor y comprobar que el servicio vuelve solo (`/healthz` responde al minuto).
@@ -580,7 +560,8 @@ El kit de Claude Code (`C:\kb-kit`) y la variable `KB_URL` ya apuntan a `https:/
 | `/healthz` responde 403 o `Invalid Host` | Se usó una IP o un nombre que no está en `allowedHosts` | Usar `https://kb-murano.viamatica.com:8787` o agregar el nombre a `allowedHosts` y reiniciar |
 | Error de certificado en el cliente | Se usó la IP en vez del nombre, o el certificado venció | Usar siempre el nombre; renovar el certificado (sección 9) |
 | `prueba-humo.ts` responde `Defina KB_TOKEN` o conecta a `127.0.0.1` por HTTP | Faltan `KB_TOKEN` o `KB_URL` en esa ventana | Definir las dos variables como en la sección 6 |
-| La tarea «KB servidor» termina enseguida (`LastTaskResult` distinto de 0) | `node` no está en el `PATH` de la cuenta de servicio, o faltan permisos sobre las carpetas | Leer `C:\kb\logs\servidor.log`; comprobar `node --version` en una sesión de esa cuenta; repetir los `icacls` de la sección 7 |
+| La tarea «KB supervisor» termina enseguida (`LastTaskResult` distinto de 0) | Node o git solo en un perfil, o una carpeta dentro de `C:\Users\` | `scripts\instalar-servidor.ps1 -Comprobar -Config C:\kb\config` dice qué falta; leer `C:\kb\config\servidor.log` |
+| El panel muestra en Sistema → Servidor «Configuración revertida» | Un `kb.config.json` cambiado no dejó arrancar el servidor en 90 s (o un secreto nuevo): el supervisor volvió al anterior | El detalle dice por qué; la configuración rechazada quedó en `C:\kb\config\kb.config.json.rechazado` para corregirla |
 | `/healthz` trae `certificado_por_vencer` o `tokens_por_vencer` | Vencimientos a menos de 30 o 14 días | Renovar el certificado (sección 9) o el token del usuario (Guía 2) |
 | `/healthz` trae `tokens_rechazados` | Alguien conecta con un token vencido o revocado | En el panel, Auditoría → filtrar por la operación `autenticar`: cada línea trae la dirección de origen |
 | `kb restaurar`: `El respaldo está cifrado: defina la variable KB_RESPALDO_CLAVE` | La ventana no tiene la clave | Definirla en esa ventana (`$env:KB_RESPALDO_CLAVE = Read-Host …`) |

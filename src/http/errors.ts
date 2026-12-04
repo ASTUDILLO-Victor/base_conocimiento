@@ -36,6 +36,7 @@ const STATUS: Record<KbErrorCode, number> = {
   NO_PUBLIC_URL: 409,
   TOO_MANY_REPORTS: 429,
   EVIDENCE_NOT_FOUND: 409,
+  NOT_SUPERVISED: 409,
 };
 
 export function statusOf(code: KbErrorCode): number {

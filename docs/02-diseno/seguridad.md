@@ -113,6 +113,13 @@ registrado).
   `constructor-grafos` y la credencial viven solo como variables de entorno de la cuenta local
   `kb-constructor` (`scripts\instalar-constructor.ps1` los pide sin mostrarlos). Nunca en el vault, los
   registros ni el estado (amenazas G4 y G7).
+- **Secretos de arranque del servidor** (SC-2026-023): la contraseña de la base de cuentas y la clave del respaldo
+  las guarda el supervisor en `secretos-servidor.json`, selladas con DPAPI por la cuenta local `kb-servicio` (solo
+  ella las abre en esa máquina, un administrador tampoco; el instalador las sella como ella, o para la máquina si no
+  puede, y el supervisor las vuelve a sellar para su cuenta al arrancar). Llegan al servidor por el canal del proceso,
+  nunca por su entorno (que heredaría el constructor); el registro las tapa con `***`; el panel las reemplaza (alto
+  riesgo, con el segundo factor) y nunca las lee; la auditoría nombra el secreto, no su valor. Un secreto nuevo con el
+  que el servidor no arranca vuelve al anterior.
 - **Hallazgo previo, fuera de alcance**: hay secretos en texto plano en `.mcp.json` de varios repos,
   `~/.claude.json` y `npm_token.txt`. Recomendación: moverlos y rotarlos.
 
@@ -140,7 +147,12 @@ registrado).
 ## 7. Endurecimiento
 
 - **Servidor**: acceso solo para administradores; `kb-mcp` como servicio con una cuenta sin
-  privilegios, acotada a la carpeta del vault y su configuración; HTTPS; puerto abierto solo a la red interna/VPN.
+  privilegios, acotada a la carpeta del vault y su configuración; HTTPS; puerto abierto solo a la red interna/VPN. Con
+  SC-2026-023, la tarea «KB supervisor» arranca con la máquina con la cuenta local `kb-servicio`, sin derecho a
+  iniciar sesión (ni en la consola ni por escritorio remoto); la configuración y el vault quedan solo para ella, los
+  administradores y quien instaló; el código, de solo lectura; y todo fuera de los perfiles de usuario (`C:\kb\`).
+  Lo que no se hace desde la web, a propósito: instalarlo, actualizar su código (sería ejecutar código a distancia) y
+  recuperarlo cuando ni el supervisor arranca.
 - **Obsidian en el servidor**: sin plugins de la comunidad.
 - **Panel de administración**: apagado mientras no se use; encendido, solo en loopback y abierto desde
   el navegador del servidor. En el puerto público, solo con TLS y una aprobación aparte (ADR-015).
