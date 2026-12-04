@@ -32,11 +32,19 @@ export function createDocumentsRouter(service: KnowledgeService, verifier: OAuth
   const router = Router();
   router.use(
     // Before authentication, per address: bounds token guessing. After it, per user: fair use.
-    rateLimit(config.limits.requestsPerMinutePerIp, (req) => req.ip ?? 'desconocido', apiLimited),
+    rateLimit(
+      () => config.limits.requestsPerMinutePerIp,
+      (req) => req.ip ?? 'desconocido',
+      apiLimited,
+    ),
     uploadsOnly,
     watchRejectedTokens(service, 'api'),
     requireToken(createDocumentsVerifier(service, verifier)),
-    rateLimit(config.limits.requestsPerMinute, (req) => req.auth?.clientId ?? req.ip ?? 'anonimo', apiLimited),
+    rateLimit(
+      () => config.limits.requestsPerMinute,
+      (req) => req.auth?.clientId ?? req.ip ?? 'anonimo',
+      apiLimited,
+    ),
     requireApiActor,
     requestContext('api'),
   );

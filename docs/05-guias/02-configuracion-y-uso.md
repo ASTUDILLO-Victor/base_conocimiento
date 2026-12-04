@@ -60,7 +60,7 @@ La CLI actúa a nombre del usuario de Windows que la ejecuta (`vastudillo`), que
 
 ### Encender el panel y entrar
 
-1. En `kb.config.json` debe estar `"admin": { "enabled": true }` (ya está en la configuración actual y en la de la Guía 1). Un cambio en ese archivo se aplica al reiniciar el servidor.
+1. En `kb.config.json` debe estar `"admin": { "enabled": true }` (ya está en la configuración actual y en la de la Guía 1). Esa clave es de la instalación: se cambia a mano en el archivo y se aplica al reiniciar el servidor. Las demás, con el panel encendido, se ven y se cambian en Sistema → Servidor → Configuración (Guía 1, sección 5).
 2. Al arrancar, el servidor muestra `[kb] Panel de administración en http://127.0.0.1:8788/admin/`.
 3. Copiar el propio token sin mostrarlo, en una ventana de PowerShell: `Set-Clipboard -Value $env:KB_TOKEN` (en cmd: `echo %KB_TOKEN%| clip`, sin espacio antes de la barra).
 4. Abrir Edge o Chrome **en el servidor** (por escritorio remoto) en `http://127.0.0.1:8788/admin/`, pegar el token en «Token de administrador o de revisor» y pulsar **Ingresar**. El administrador entra a Inicio; un revisor, a Propuestas.
@@ -208,7 +208,7 @@ El kit configura la conexión y agrega a Claude Code los comandos `/kb:contexto`
 
 Cuando el servidor tiene un kit más nuevo que el instalado, la primera respuesta de la kb de cada día lo dice (`aviso_kit`). Una versión nueva del kit es el zip descargado otra vez de Mi cuenta, extraído en el mismo lugar (reemplazando los archivos), e `instalar.cmd` otra vez: el instalador vuelve a registrar `kb` con la versión nueva. Si antes existía un `kb` apuntando a otra dirección (por ejemplo `http://127.0.0.1:8787/mcp`), el instalador no lo cambia: `claude mcp remove kb --scope user` y volver a ejecutar `instalar.cmd`.
 
-**De dónde sale el zip.** Mi cuenta lo arma en el momento con la carpeta `kit` del código del servidor y la dirección de `publicUrl` (`kb.config.json`); sin `publicUrl`, la descarga avisa que falta. Mientras el panel no esté en la red, el administrador lo arma a mano (en PowerShell, dentro de la carpeta `kb-mcp`; queda `kb-kit.zip` en su Escritorio, sin `servidor.json`, y el instalador usa la dirección de siempre):
+**De dónde sale el zip.** Mi cuenta lo arma en el momento con la carpeta `kit` del código del servidor y la dirección de `publicUrl` (`kb.config.json`); sin `publicUrl`, la descarga avisa que falta. El administrador la fija en Sistema → Servidor → Configuración (`publicUrl`, como `https://kb-murano.viamatica.com:8787`) y la aplica con «Reiniciar». Mientras el panel no esté en la red, el administrador lo arma a mano (en PowerShell, dentro de la carpeta `kb-mcp`; queda `kb-kit.zip` en su Escritorio, sin `servidor.json`, y el instalador usa la dirección de siempre):
 
 ```powershell
 $d = "$env:TEMP\kb-kit"
@@ -509,7 +509,7 @@ Cuando algo falla, el panel muestra un título, el detalle y una «Referencia»:
 
 **Dar el kit a un compañero (o una versión nueva)**: que lo descargue de Mi cuenta → «Instalar en mi PC» y siga la sección 3.3 (con su token, si entra con token, la primera vez). Mientras el panel no esté en la red, armar `kb-kit.zip` a mano (sección 3.3) y pasárselo. En Usuarios se ve quién no lo tiene, quién lo tiene viejo y quién no usa la base hace 14 días.
 
-**Renovar el certificado o reiniciar el servidor**: Guía 1, secciones 7 y 9.
+**Cambiar la configuración, renovar el certificado o reiniciar el servidor**: en el panel, Sistema → Servidor (pestañas «Estado» y «Configuración»; cada cambio pide el código del segundo factor). Detalle en la Guía 1, secciones 5, 7 y 9.
 
 ## QA y líder: /kb:qa y /kb:lider
 

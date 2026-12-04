@@ -96,10 +96,18 @@ async function receiveGraph(req: Request, maxBytes: number): Promise<{ dir: stri
 export function createGraphsRouter(service: KnowledgeService, verifier: OAuthTokenVerifier, config: KbConfig): Router {
   const router = Router();
   router.use(
-    rateLimit(config.limits.requestsPerMinutePerIp, (req) => req.ip ?? 'desconocido', apiLimited),
+    rateLimit(
+      () => config.limits.requestsPerMinutePerIp,
+      (req) => req.ip ?? 'desconocido',
+      apiLimited,
+    ),
     watchRejectedTokens(service, 'api'),
     requireToken(verifier),
-    rateLimit(config.limits.requestsPerMinute, (req) => req.auth?.clientId ?? req.ip ?? 'anonimo', apiLimited),
+    rateLimit(
+      () => config.limits.requestsPerMinute,
+      (req) => req.auth?.clientId ?? req.ip ?? 'anonimo',
+      apiLimited,
+    ),
     requireApiActor,
     requestContext('api'),
   );

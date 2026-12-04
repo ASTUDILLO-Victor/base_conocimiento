@@ -26,6 +26,7 @@ import * as proposals from './proposals.ts';
 import * as schemaMap from './schema-map.ts';
 import * as securityNotices from './security-notices.ts';
 import * as serverAdmin from './server-admin.ts';
+import * as serverConfig from './server-config.ts';
 import * as verificationQueue from './verification-queue.ts';
 import { noteRejectedToken } from './rejected-tokens.ts';
 import * as sync from './sync.ts';
@@ -268,6 +269,21 @@ export class KnowledgeService {
   /** Replaces a secret the server starts with (the administrator, with a confirmed session); never read back. */
   replaceSecret(actor: Actor, name: string, value: string) {
     return serverAdmin.replaceSecret(this.ctx, actor, name, value);
+  }
+
+  /** Sistema → Servidor → Configuración: every key of `kb.config.json`, what waits for a restart and the certificate (SC-2026-024). */
+  serverConfig(actor: Actor) {
+    return serverConfig.serverConfig(this.ctx, actor);
+  }
+
+  /** Changes keys of `kb.config.json` (the administrator of every project, with a confirmed session). */
+  changeServerConfig(actor: Actor, changes: Record<string, unknown>, origin: serverConfig.Origin) {
+    return serverConfig.changeServerConfig(this.ctx, actor, changes, origin);
+  }
+
+  /** «Cambiar el certificado»: a new TLS certificate for the installed key, taken on restarting. */
+  replaceCertificate(actor: Actor, pem: string) {
+    return serverConfig.replaceCertificate(this.ctx, actor, pem);
   }
 
   /** A proposal and, while it waits, whether it still applies to its entry (SC-2026-022). */

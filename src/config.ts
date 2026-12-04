@@ -177,6 +177,161 @@ const fileSchema = z.strictObject({
     .optional(),
 });
 
+/** The name of the configuration file, in the configuration folder. */
+export const CONFIG_FILE_NAME = 'kb.config.json';
+
+/**
+ * When a change to a key of `kb.config.json` takes effect (SC-2026-024): `caliente`, on saving it, because every
+ * place that uses it reads it when it uses it; `reinicio`, when the server starts again; `instalacion`, never from the
+ * panel: changing it amounts to taking the server over or to locking everyone out.
+ */
+export type ConfigApplication = 'caliente' | 'reinicio' | 'instalacion';
+
+/** What a key holds, so the panel offers the right field even while it has no value: `mixto`, a text, a number or a yes or no. */
+export type ConfigKind = 'texto' | 'numero' | 'decimal' | 'lista' | 'booleano' | 'fecha' | 'mixto';
+
+export interface ConfigKey {
+  /** Its path in the file, dotted: `limits.requestsPerMinute`. */
+  key: string;
+  applies: ConfigApplication;
+  kind: ConfigKind;
+  /** One line for the panel: what it is for. */
+  help: string;
+}
+
+/**
+ * Every key of `kb.config.json`, in the order of the schema, with when it takes effect and what it is for. A key is
+ * `caliente` only while everything that uses it reads it on use (`test/server-config.test.ts` proves it): one that is
+ * read once, on starting (a listener, a parser with its limit, the sync loop), is `reinicio`.
+ */
+export const CONFIG_KEYS: readonly ConfigKey[] = [
+  { key: 'vaultDir', applies: 'instalacion', kind: 'texto', help: 'Carpeta del vault de Obsidian que sirve el servidor.' },
+  {
+    key: 'host',
+    applies: 'reinicio',
+    kind: 'texto',
+    help: 'Dirección en la que escucha el MCP: 127.0.0.1, solo esta máquina; 0.0.0.0, todas sus direcciones.',
+  },
+  { key: 'port', applies: 'reinicio', kind: 'numero', help: 'Puerto del MCP y de los grafos de código.' },
+  {
+    key: 'allowedHosts',
+    applies: 'reinicio',
+    kind: 'lista',
+    help: 'Nombres con que se llega al servidor (la cabecera Host): un pedido con otro nombre se rechaza.',
+  },
+  { key: 'allowedOrigins', applies: 'reinicio', kind: 'lista', help: 'Orígenes que acepta de un navegador; sin ella, los mismos nombres aceptados.' },
+  {
+    key: 'trustProxy',
+    applies: 'instalacion',
+    kind: 'mixto',
+    help: 'Si hay un proxy delante: el servidor toma la dirección del cliente que el proxy informa.',
+  },
+  { key: 'tls.certFile', applies: 'reinicio', kind: 'texto', help: 'Certificado TLS en PEM, con su cadena. Se cambia con «Cambiar el certificado».' },
+  { key: 'tls.keyFile', applies: 'instalacion', kind: 'texto', help: 'Clave privada del certificado TLS: no sale de la máquina del servidor.' },
+  { key: 'manualAuthor.name', applies: 'caliente', kind: 'texto', help: 'Autor de los commits de las ediciones hechas en Obsidian.' },
+  { key: 'manualAuthor.email', applies: 'caliente', kind: 'texto', help: 'Correo del autor de esos commits.' },
+  { key: 'limits.maxBodyBytes', applies: 'caliente', kind: 'numero', help: 'Tamaño máximo del texto de una entrada, en bytes.' },
+  { key: 'limits.maxOperations', applies: 'caliente', kind: 'numero', help: 'Operaciones como máximo en una actualización o en una propuesta.' },
+  { key: 'limits.requestsPerMinute', applies: 'caliente', kind: 'numero', help: 'Pedidos por minuto de cada usuario autenticado.' },
+  { key: 'limits.requestsPerMinutePerIp', applies: 'caliente', kind: 'numero', help: 'Pedidos por minuto de cada dirección, contados antes de autenticarse.' },
+  { key: 'limits.maxRequestBytes', applies: 'reinicio', kind: 'numero', help: 'Tamaño máximo de un pedido HTTP al MCP y a la API, en bytes.' },
+  { key: 'limits.maxDiffBytes', applies: 'caliente', kind: 'numero', help: 'Tamaño máximo de la diferencia entre dos versiones que se muestra, en bytes.' },
+  { key: 'limits.maxDocumentBytes', applies: 'reinicio', kind: 'numero', help: 'Tamaño máximo de un documento adjunto, en bytes.' },
+  { key: 'watchIntervalSeconds', applies: 'reinicio', kind: 'numero', help: 'Cada cuántos segundos el servidor busca ediciones hechas en Obsidian.' },
+  { key: 'quietSeconds', applies: 'reinicio', kind: 'numero', help: 'Segundos que una edición hecha en Obsidian debe quedar quieta antes de confirmarse.' },
+  { key: 'admin.enabled', applies: 'instalacion', kind: 'booleano', help: 'Si el servidor sirve este panel.' },
+  { key: 'admin.host', applies: 'reinicio', kind: 'texto', help: 'Dirección en la que escucha el panel: 127.0.0.1, solo esta máquina.' },
+  { key: 'admin.port', applies: 'reinicio', kind: 'numero', help: 'Puerto del panel.' },
+  {
+    key: 'admin.allowedNetworks',
+    applies: 'reinicio',
+    kind: 'lista',
+    help: 'Redes desde las que se abre el panel, en notación CIDR; sin ella, solo esta máquina.',
+  },
+  { key: 'auth.database.host', applies: 'instalacion', kind: 'texto', help: 'Servidor MySQL de las cuentas: decide quién es administrador.' },
+  { key: 'auth.database.port', applies: 'instalacion', kind: 'numero', help: 'Puerto de ese servidor MySQL.' },
+  { key: 'auth.database.database', applies: 'instalacion', kind: 'texto', help: 'Base de datos de las cuentas.' },
+  { key: 'auth.database.user', applies: 'instalacion', kind: 'texto', help: 'Usuario de MySQL de las cuentas; su contraseña es un secreto de arranque.' },
+  { key: 'auth.database.tls', applies: 'instalacion', kind: 'booleano', help: 'Si la conexión a MySQL va cifrada.' },
+  { key: 'auth.passwordMinLength', applies: 'caliente', kind: 'numero', help: 'Largo mínimo de una contraseña nueva, de 12 a 64 caracteres.' },
+  {
+    key: 'auth.personalTokensUntil',
+    applies: 'caliente',
+    kind: 'fecha',
+    help: 'Desde esa fecha (AAAA-MM-DD) los tokens personales dejan de servir y cada persona entra con OAuth; los de las cuentas de servicio siguen.',
+  },
+  {
+    key: 'publicUrl',
+    applies: 'reinicio',
+    kind: 'texto',
+    help: 'Dirección con que el equipo entra al servidor, como https://kb.empresa:8787: de ella salen los enlaces para restablecer la contraseña, el kit y OAuth.',
+  },
+  { key: 'graphs.maxGraphBytes', applies: 'caliente', kind: 'numero', help: 'Tamaño máximo de un grafo de código recibido, en bytes.' },
+  { key: 'graphs.prepareMemoryMb', applies: 'caliente', kind: 'numero', help: 'Memoria del proceso que revisa y compacta un grafo recibido, en MB.' },
+  { key: 'graphs.maxLoaded', applies: 'reinicio', kind: 'numero', help: 'Grafos de código que quedan cargados en memoria a la vez.' },
+  { key: 'graphs.unloadAfterMinutes', applies: 'reinicio', kind: 'numero', help: 'Minutos sin uso tras los que un grafo sale de la memoria.' },
+  {
+    key: 'graphs.shrinkTolerance',
+    applies: 'caliente',
+    kind: 'decimal',
+    help: 'Cuánto puede achicarse un grafo nuevo (de 0 a 1) sin forzarlo antes de rechazarse.',
+  },
+  {
+    key: 'graphs.staleAfterDays',
+    applies: 'caliente',
+    kind: 'numero',
+    help: 'Días sin recibir un grafo tras los que Inicio avisa que su constructor pudo detenerse.',
+  },
+];
+
+/** The keys an environment variable decides over the file: `KB_VAULT` and `KB_PORT`. */
+export const ENVIRONMENT_KEYS: Readonly<Record<string, string>> = { vaultDir: 'KB_VAULT', port: 'KB_PORT' };
+
+/** The value at a dotted path of an object; undefined when any step is missing. */
+export function valueAt(source: unknown, key: string): unknown {
+  let current: unknown = source;
+  for (const step of key.split('.')) {
+    if (current === null || typeof current !== 'object') return undefined;
+    current = (current as Record<string, unknown>)[step];
+  }
+  return current;
+}
+
+/**
+ * A copy of `source` with the value at a dotted path set, or taken away when `value` is undefined; an object left
+ * empty by taking a value away goes too, so the file never keeps `"limits": {}`.
+ */
+export function withValueAt(source: Record<string, unknown>, key: string, value: unknown): Record<string, unknown> {
+  const [step, ...rest] = key.split('.') as [string, ...string[]];
+  const copy = { ...source };
+  if (!rest.length) {
+    if (value === undefined) delete copy[step];
+    else copy[step] = value;
+    return copy;
+  }
+  const inner = copy[step];
+  const child = withValueAt(
+    inner !== null && typeof inner === 'object' && !Array.isArray(inner) ? (inner as Record<string, unknown>) : {},
+    rest.join('.'),
+    value,
+  );
+  if (Object.keys(child).length) copy[step] = child;
+  else delete copy[step];
+  return copy;
+}
+
+/** The panel on these names listens only on this machine. */
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+
+/**
+ * Why the panel cannot be served with this configuration, if it cannot: outside loopback it needs TLS. A rule between
+ * keys: `kb serve` refuses to start with it, and the panel refuses to save it (SC-2026-024).
+ */
+export function panelExposureIssue(config: KbConfig): string | undefined {
+  if (!config.admin.enabled || LOOPBACK_HOSTS.has(config.admin.host) || config.tls) return undefined;
+  return `El panel de administración escucharía en ${config.admin.host}, fuera de loopback, sin "tls": configure "tls" o use "admin.host": "127.0.0.1"`;
+}
+
 /** Keys under which someone might write a password: it goes in an environment variable, never in the file. */
 const PASSWORD_KEYS = new Set(['password', 'contrasena', 'contraseña', 'clave', 'pass', 'pwd']);
 
@@ -190,39 +345,59 @@ const EXPECTED: Record<string, string> = {
   object: 'un objeto',
 };
 
-/** One issue as the administrator reads it: the key, then what it should have been. */
-function describeIssue(issue: z.core.$ZodIssue): string {
+/** A problem of the file, as the administrator reads it: the key, and what it should have been. */
+export interface ConfigProblem {
+  clave: string;
+  mensaje: string;
+}
+
+/** One issue of the schema as problems: an unknown key each, the others one. */
+function problemsOf(issue: z.core.$ZodIssue): ConfigProblem[] {
   const where = issue.path.map(String).join('.');
+  const at = (mensaje: string): ConfigProblem[] => [{ clave: where, mensaje }];
   switch (issue.code) {
     case 'unrecognized_keys':
-      return issue.keys
-        .map(
-          (key) =>
-            `${where ? `${where}.` : ''}${key}: ${PASSWORD_KEYS.has(key.toLowerCase()) ? 'la contraseña va en la variable KB_DB_PASSWORD, nunca en este archivo' : 'clave desconocida'}`,
-        )
-        .join('; ');
+      return issue.keys.map((key) => ({
+        clave: `${where ? `${where}.` : ''}${key}`,
+        mensaje: PASSWORD_KEYS.has(key.toLowerCase()) ? 'la contraseña va en la variable KB_DB_PASSWORD, nunca en este archivo' : 'clave desconocida',
+      }));
     case 'invalid_type':
-      return `${where}: debe ser ${EXPECTED[issue.expected] ?? issue.expected}`;
+      return at(`debe ser ${EXPECTED[issue.expected] ?? issue.expected}`);
     case 'too_small':
-      if (issue.origin === 'array') return `${where}: debe tener al menos ${String(issue.minimum)} elemento(s)`;
-      return issue.origin === 'string'
-        ? `${where}: no puede estar vacío`
-        : `${where}: debe ser un entero mayor que ${Number(issue.minimum) - (issue.inclusive ? 1 : 0)}`;
+      if (issue.origin === 'array') return at(`debe tener al menos ${String(issue.minimum)} elemento(s)`);
+      return at(issue.origin === 'string' ? 'no puede estar vacío' : `debe ser un entero mayor que ${Number(issue.minimum) - (issue.inclusive ? 1 : 0)}`);
     case 'too_big':
-      if (issue.origin === 'array') return `${where}: debe tener como mucho ${String(issue.maximum)} elementos`;
-      return `${where}: debe ser un entero hasta ${String(issue.maximum)}`;
+      return at(issue.origin === 'array' ? `debe tener como mucho ${String(issue.maximum)} elementos` : `debe ser un entero hasta ${String(issue.maximum)}`);
     case 'invalid_union':
-      return `${where}: debe ser verdadero o falso, un texto o un número`;
+      return at('debe ser verdadero o falso, un texto o un número');
     default:
-      return `${where || '(raíz)'}: ${issue.message}`;
+      return [{ clave: where || '(raíz)', mensaje: issue.message }];
   }
+}
+
+const PERSONAL_TOKENS_RULE = 'corta los tokens personales: exige "auth.database" y "publicUrl", para que el equipo entre con OAuth';
+
+/**
+ * What is wrong with what `kb.config.json` would say, key by key: the schema and the rules between keys. Empty when
+ * nothing is; the panel checks a change with it before writing the file (SC-2026-024).
+ */
+export function configProblems(fileConfig: unknown): ConfigProblem[] {
+  const parsed = fileSchema.safeParse(fileConfig);
+  if (!parsed.success) return parsed.error.issues.flatMap(problemsOf);
+  const { auth, publicUrl: address } = parsed.data;
+  return auth?.personalTokensUntil && !(auth.database && address) ? [{ clave: 'auth.personalTokensUntil', mensaje: PERSONAL_TOKENS_RULE }] : [];
 }
 
 /** The settings of the file, checked; every problem goes in one error, so one read of it is enough. */
 function parseFileConfig(fileConfig: unknown, file: string): FileConfig {
   const parsed = fileSchema.safeParse(fileConfig);
   if (parsed.success) return parsed.data;
-  throw new Error(`${file}: ${parsed.error.issues.map(describeIssue).join('; ')}`);
+  throw new Error(
+    `${file}: ${parsed.error.issues
+      .flatMap(problemsOf)
+      .map(({ clave, mensaje }) => `${clave}: ${mensaje}`)
+      .join('; ')}`,
+  );
 }
 
 /** `KB_PORT` when set: a port, or an error that names the variable. */
@@ -244,7 +419,7 @@ export async function loadConfig(configDir = defaultConfigDir()): Promise<KbConf
 
 /** What `kb.config.json` says, as written and unchecked; empty while the file does not exist. */
 export async function readConfigFile(configDir: string): Promise<Record<string, unknown>> {
-  const file = path.join(configDir, 'kb.config.json');
+  const file = path.join(configDir, CONFIG_FILE_NAME);
   let raw: string;
   try {
     raw = await readFile(file, 'utf8');
@@ -266,7 +441,7 @@ export async function readConfigFile(configDir: string): Promise<Record<string, 
  */
 export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig {
   const resolvedConfigDir = path.resolve(configDir);
-  const file = path.join(resolvedConfigDir, 'kb.config.json');
+  const file = path.join(resolvedConfigDir, CONFIG_FILE_NAME);
   const settings = parseFileConfig(fileConfig, file);
   const envVault = process.env['KB_VAULT'];
   const vaultDir =
@@ -274,9 +449,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
   if (!vaultDir) throw new Error(`Falta "vaultDir" en ${file} (o la variable KB_VAULT)`);
   const { tls, auth, publicUrl: address, ...rest } = settings;
   if (auth?.personalTokensUntil && !(auth.database && address)) {
-    throw new Error(
-      `"auth.personalTokensUntil" en ${file} corta los tokens personales: exige "auth.database" y "publicUrl", para que el equipo entre con OAuth`,
-    );
+    throw new Error(`"auth.personalTokensUntil" en ${file} ${PERSONAL_TOKENS_RULE}`);
   }
   return {
     ...DEFAULTS,

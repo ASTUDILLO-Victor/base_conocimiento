@@ -3938,3 +3938,106 @@ test('Sistema → Servidor: las causas de un reinicio, los secretos que no se mu
   assert.deepEqual([input?.props['type'], input?.props['value'], input?.props['disabled']], ['password', '', false], 'vacío: el valor actual nunca se muestra');
   assert.equal(form(true).find((node) => node.type === Input)?.props['disabled'], true, 'sin supervisor no hay quién lo guarde');
 });
+
+test('Sistema → Servidor → Configuración: las claves en tres grupos, lo pendiente de reinicio, cada campo convertido en su valor y el certificado (SC-2026-024)', async () => {
+  type Key = { clave: string; valor: unknown; origen: string; aplica: string; tipo: string; ayuda: string; en_uso?: unknown };
+  const server = await webModule<{
+    CONFIG_GROUPS: ReadonlyArray<{ applies: string; title: string }>;
+    configValueText(value: unknown): string;
+    configDraft(key: Key): string;
+    configValueOf(kind: string, text: string): { value?: unknown; error?: string };
+    editable(key: Key): boolean;
+    originLabel(origin: string): string;
+    daysUntil(iso: string, now?: number): number;
+    certificateProblem(text: string): string | undefined;
+  }>('core/server.js');
+  assert.deepEqual(
+    server.CONFIG_GROUPS.map((group) => group.applies),
+    ['caliente', 'reinicio', 'instalacion'],
+  );
+  assert.deepEqual(
+    [server.configValueText(null), server.configValueText(['a', 'b']), server.configValueText([]), server.configValueText(true), server.configValueText(120)],
+    ['—', 'a, b', '—', 'Sí', '120'],
+  );
+  const key = (over: Partial<Key>): Key => ({
+    clave: 'limits.requestsPerMinute',
+    valor: 120,
+    origen: 'omision',
+    aplica: 'caliente',
+    tipo: 'numero',
+    ayuda: 'x',
+    ...over,
+  });
+  assert.equal(server.configDraft(key({ valor: ['10.0.0.0/8', '127.0.0.0/8'], tipo: 'lista' })), '10.0.0.0/8\n127.0.0.0/8', 'una lista, una por línea');
+  assert.equal(server.configDraft(key({ valor: null })), '');
+  assert.deepEqual(server.configValueOf('numero', ' 60 '), { value: 60 });
+  assert.match(server.configValueOf('numero', '1.000').error ?? '', /entero/);
+  assert.match(server.configValueOf('numero', '  ').error ?? '', /Volver al valor por omisión/, 'vacío no es un valor');
+  assert.deepEqual(server.configValueOf('decimal', '0,5'), { value: 0.5 });
+  assert.deepEqual(server.configValueOf('lista', '10.0.0.0/8\n 127.0.0.0/8 ,\n'), { value: ['10.0.0.0/8', '127.0.0.0/8'] });
+  assert.deepEqual(server.configValueOf('fecha', '2027-03-01'), { value: '2027-03-01' });
+  assert.ok(server.configValueOf('fecha', '01/03/2027').error);
+  assert.deepEqual(server.configValueOf('texto', ' https://kb.empresa:8787 '), { value: 'https://kb.empresa:8787' });
+  assert.deepEqual(
+    [key({}), key({ aplica: 'reinicio' }), key({ aplica: 'instalacion' }), key({ clave: 'port', origen: 'entorno', aplica: 'reinicio' })].map(server.editable),
+    [true, true, false, false],
+    'ni las de la instalación ni las que fija una variable de entorno',
+  );
+  assert.equal(server.originLabel('omision'), 'Por omisión');
+  assert.equal(server.daysUntil('2027-01-28T00:00:00.000Z', Date.parse('2026-12-04T00:00:00.000Z')), 55);
+  assert.match(server.certificateProblem('-----BEGIN PRIVATE KEY-----\nabc') ?? '', /clave privada/);
+  assert.match(server.certificateProblem('un texto cualquiera') ?? '', /PEM/);
+  assert.equal(server.certificateProblem('-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----\n'), undefined);
+
+  const { ConfigKeys } = await webModule<{ ConfigKeys(props: Record<string, unknown>): VNode }>('components/organisms/ConfigKeys.js');
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  const view = {
+    claves: [
+      key({ origen: 'archivo', valor: 60 }),
+      key({ clave: 'auth.personalTokensUntil', valor: null, tipo: 'fecha' }),
+      key({ clave: 'admin.allowedNetworks', aplica: 'reinicio', tipo: 'lista', valor: ['10.0.0.0/8'], origen: 'archivo', en_uso: null }),
+      key({ clave: 'vaultDir', aplica: 'instalacion', tipo: 'texto', valor: 'C:\\kb\\vault', origen: 'archivo' }),
+    ],
+    pendiente_de_reinicio: ['admin.allowedNetworks'],
+    sin_contrasena: 3,
+  };
+  const props = (editing: string | null) => ({
+    view,
+    editing,
+    draft: '',
+    busy: false,
+    onEdit: () => undefined,
+    onDraft: () => undefined,
+    onSave: () => undefined,
+    onDefault: () => undefined,
+    onCancel: () => undefined,
+  });
+  const table = ConfigKeys(props(null));
+  const text = shownText(table);
+  for (const title of ['Se aplican al guardar', 'Se aplican al reiniciar', 'Solo en la instalación']) assert.match(text, new RegExp(title));
+  assert.match(text, /Pendiente de reinicio/);
+  assert.match(text, /en uso: —/, 'el servidor corre sin redes: solo esta máquina');
+  const changeButtons = nodesOf(table).filter((node) => node.type === Button && shownText(node.props.children) === 'Cambiar');
+  assert.equal(changeButtons.length, 3, 'la de la instalación no se cambia');
+  // While the cut of the personal tokens is being changed, the form says who loses the access.
+  const editingCut = nodesOf(ConfigKeys(props('auth.personalTokensUntil'))).find(
+    (node) => (node.props['item'] as Key | undefined)?.clave === 'auth.personalTokensUntil' && typeof node.type === 'function',
+  );
+  assert.ok(editingCut);
+  const form = (editingCut.type as (props: Record<string, unknown>) => VNode)(editingCut.props);
+  assert.match(shownText(form), /3 persona\(s\) activa\(s\) no tienen contraseña/);
+  assert.ok(!nodesOf(form).some((node) => shownText(node.props.children) === 'Volver al valor por omisión'), 'sin valor en el archivo, no hay a qué volver');
+
+  const { CertificateBox } = await webModule<{ CertificateBox(props: Record<string, unknown>): VNode }>('components/organisms/CertificateBox.js');
+  const now = Date.parse('2026-12-04T12:00:00.000Z');
+  const box = (current?: { vence: string; sujeto: string }, next?: { vence: string; sujeto: string }) =>
+    CertificateBox({ current, next, file: null, busy: false, now, onFile: () => undefined, onSubmit: () => undefined });
+  assert.match(shownText(box()), /no usa TLS/);
+  const { KeyValueList } = await webModule<{ KeyValueList: unknown }>('components/molecules/KeyValueList.js');
+  const withNext = box({ vence: '2027-01-28T12:00:00.000Z', sujeto: 'CN=kb-murano.viamatica.com' }, { vence: '2027-04-28T12:00:00.000Z', sujeto: 'CN=kb' });
+  const facts = nodesOf(withNext).find((node) => node.type === KeyValueList)?.props['items'] as Array<{ label: string; value: string }>;
+  assert.match(facts.find((item) => item.label === 'Vence')?.value ?? '', /en 55 día\(s\)/);
+  assert.match(facts.find((item) => item.label === 'Al reiniciar')?.value ?? '', /Toma el certificado nuevo/);
+  const submit = nodesOf(box({ vence: '2027-01-28T12:00:00.000Z', sujeto: 'CN=kb' })).find((node) => node.type === Button);
+  assert.equal(submit?.props['disabled'], true, 'sin archivo elegido no hay qué enviar');
+});

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createMcpExpressApp, getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/express';
 import type { Express } from 'express';
 import type { UserStore } from '../access/users.ts';
-import type { KbConfig } from '../config.ts';
+import { type KbConfig, panelExposureIssue } from '../config.ts';
 import { buildGraphsMcpServer } from '../mcp/graph-tools.ts';
 import { createMcpRoute } from '../mcp/http.ts';
 import { buildMcpServer } from '../mcp/tools.ts';
@@ -33,11 +33,8 @@ const MCP_SERVERS = [
 /** The panel's pages, at the root of the repository: the same path from `src/http/` and from `dist/http/`. */
 const WEB_DIR = fileURLToPath(new URL('../../web/', import.meta.url));
 
-/** Why the panel cannot be served with this configuration, if it cannot: outside loopback it needs TLS. */
-export function panelExposureIssue(config: KbConfig): string | undefined {
-  if (!config.admin.enabled || LOOPBACK.has(config.admin.host) || config.tls) return undefined;
-  return `El panel de administración escucharía en ${config.admin.host}, fuera de loopback, sin "tls": configure "tls" o use "admin.host": "127.0.0.1"`;
-}
+/** Why the panel cannot be served with this configuration, if it cannot (the rule lives next to the schema): outside loopback it needs TLS. */
+export { panelExposureIssue };
 
 /** True when the panel answers on a listener of its own, apart from the MCP endpoint's. */
 export function panelHasOwnListener(config: KbConfig): boolean {

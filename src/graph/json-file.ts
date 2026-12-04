@@ -18,7 +18,7 @@ function heldBy(error: unknown): string | undefined {
 }
 
 /** Runs `operation` again while the file is held by someone else; when it never lets go, says which file. */
-async function whenFree<R>(file: string, verb: 'leer' | 'escribir', operation: () => Promise<R>): Promise<R> {
+export async function whenFree<R>(file: string, verb: 'leer' | 'escribir', operation: () => Promise<R>): Promise<R> {
   for (const wait of WAITS_MS) {
     try {
       return await operation();

@@ -1,11 +1,27 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { certificateWarning, secondFactorWarning } from '../src/http/warnings.ts';
+import { certificateNotice, checkCertificate } from '../src/service/certificate.ts';
+import type { KbError } from '../src/service/errors.ts';
 import { daysUntil, tokenNotice } from '../src/service/health.ts';
 import { RejectedTokens } from '../src/service/rejected-tokens.ts';
 
 const DAY = 86_400_000;
 const now = new Date('2026-11-04T12:00:00.000Z');
+
+/** openssl makes the throwaway certificate; Git for Windows ships it. */
+function hasOpenssl(): boolean {
+  try {
+    execFileSync('openssl', ['version'], { stdio: 'ignore', windowsHide: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 test('el certificado avisa desde 30 días antes de vencer, con la fecha y los días, y distinto cuando ya venció', () => {
   const at = (days: number) => ({ subject: 'CN=kb', expiresAt: new Date(now.getTime() + days * DAY) });
@@ -19,6 +35,50 @@ test('el certificado avisa desde 30 días antes de vencer, con la fecha y los d�
   assert.match(certificateWarning(at(0.5), now) ?? '', /\(0 día\(s\)\)/);
   assert.equal(certificateWarning(at(-1), now), 'el certificado TLS venció el 2026-11-03: los clientes lo rechazan; instale el nuevo y reinicie el servidor');
   assert.equal(daysUntil(new Date('2027-01-28T00:00:00.000Z'), now), 84);
+});
+
+test('Inicio avisa del certificado desde 30 días antes y lo muestra como problema desde 7 y una vez vencido (SC-2026-024)', () => {
+  const at = (days: number) => ({ subject: 'CN=kb', expiresAt: new Date(now.getTime() + days * DAY) });
+  assert.equal(certificateNotice(undefined, now), undefined, 'sin TLS no hay certificado');
+  assert.equal(certificateNotice(at(30), now), undefined);
+  assert.deepEqual(certificateNotice(at(29.5), now), {
+    nivel: 'aviso',
+    texto: 'el certificado TLS vence el 2026-12-04 (29 día(s)): pida el nuevo a TI y cámbielo en Sistema → Servidor → Configuración y reinicie',
+  });
+  assert.equal(certificateNotice(at(7.5), now)?.nivel, 'aviso', 'con 7 días todavía es un aviso');
+  assert.equal(certificateNotice(at(6.5), now)?.nivel, 'problema');
+  assert.deepEqual(certificateNotice(at(-1), now), {
+    nivel: 'problema',
+    texto: 'el certificado TLS venció el 2026-11-03: los clientes lo rechazan; cámbielo en Sistema → Servidor → Configuración y reinicie',
+  });
+});
+
+test('un certificado nuevo se rechaza vencido o antes de su vigencia, aunque corresponda a la clave (SC-2026-024)', {
+  skip: hasOpenssl() ? false : 'sin openssl para generar un certificado de prueba',
+}, async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'kb-certificado-'));
+  try {
+    const key = path.join(dir, 'clave.pem');
+    const cert = path.join(dir, 'certificado.pem');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2', '-subj', '/CN=kb'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    const pem = await readFile(cert, 'utf8');
+    const keyPem = await readFile(key);
+    const info = checkCertificate(pem, keyPem, new Date());
+    assert.equal(info.subject, 'CN=kb');
+    assert.throws(
+      () => checkCertificate(pem, keyPem, new Date(Date.now() + 3 * DAY)),
+      (error: KbError) => error.code === 'INVALID_ARGUMENT' && /ya venció/.test(error.message),
+    );
+    assert.throws(
+      () => checkCertificate(pem, keyPem, new Date(Date.now() - 3 * DAY)),
+      (error: KbError) => error.code === 'INVALID_ARGUMENT' && /todavía no vale/.test(error.message),
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('el aviso del token dice los días que quedan y, desde 14, pide renovarlo; sin vencimiento no dice nada', () => {

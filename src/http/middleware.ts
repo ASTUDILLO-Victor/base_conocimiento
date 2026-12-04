@@ -15,9 +15,15 @@ export function rpcError(code: number, message: string) {
 
 /**
  * Fixed one-minute window per key. Expired windows are swept once a minute, so the map does not keep
- * every client that ever connected.
+ * every client that ever connected. A limit given as a function is read on every request: the panel
+ * changes it while the server runs (SC-2026-024).
  */
-export function rateLimit(perMinute: number, keyOf: (req: Request) => string, limited: () => unknown = () => rpcError(-32000, LIMITED)): RequestHandler {
+export function rateLimit(
+  limit: number | (() => number),
+  keyOf: (req: Request) => string,
+  limited: () => unknown = () => rpcError(-32000, LIMITED),
+): RequestHandler {
+  const perMinuteNow = typeof limit === 'function' ? limit : () => limit;
   const windows = new Map<string, { start: number; count: number }>();
   let sweepAt = 0;
   return (req, res, next) => {
@@ -34,7 +40,7 @@ export function rateLimit(perMinute: number, keyOf: (req: Request) => string, li
       return;
     }
     window.count++;
-    if (window.count > perMinute) {
+    if (window.count > perMinuteNow()) {
       res
         .status(429)
         .set('Retry-After', String(Math.ceil((window.start + WINDOW_MS - now) / 1000)))

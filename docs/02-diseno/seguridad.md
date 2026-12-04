@@ -120,6 +120,15 @@ registrado).
   nunca por su entorno (que heredaría el constructor); el registro las tapa con `***`; el panel las reemplaza (alto
   riesgo, con el segundo factor) y nunca las lee; la auditoría nombra el secreto, no su valor. Un secreto nuevo con el
   que el servidor no arranca vuelve al anterior.
+- **Configuración y certificado desde el panel** (SC-2026-024): `kb.config.json` no guarda secretos (la contraseña de
+  la base va como secreto de arranque), así que el panel muestra todas sus claves. Cambiarlas es de alto riesgo (segundo
+  factor) y de un administrador de todos los proyectos, nunca de un agente; la auditoría guarda cada clave con su valor
+  de antes y de después. Las claves que equivalen a tomar el servidor o a dejar a todos afuera (`vaultDir`,
+  `auth.database.*`, `trustProxy`, `admin.enabled`, `tls.keyFile`) son de la instalación: el panel las muestra y no las
+  cambia. Un cambio de `admin.host` o `admin.allowedNetworks` que dejaría afuera a la sesión que lo guarda se rechaza
+  (409). El archivo se valida entero antes de escribirse y la versión anterior queda al lado. El certificado TLS se
+  cambia mandando solo el certificado: la clave privada no sale de la máquina y el certificado nuevo tiene que
+  corresponderle; va a un archivo nuevo, así un certificado con el que el servidor no arranca vuelve al anterior.
 - **Hallazgo previo, fuera de alcance**: hay secretos en texto plano en `.mcp.json` de varios repos,
   `~/.claude.json` y `npm_token.txt`. Recomendación: moverlos y rotarlos.
 

@@ -4,32 +4,53 @@ import { Heading } from '../components/atoms/Heading.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ConfirmDialog } from '../components/molecules/ConfirmDialog.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
+import { Tabs } from '../components/molecules/Tabs.js';
+import { CertificateBox } from '../components/organisms/CertificateBox.js';
+import { ConfigKeys } from '../components/organisms/ConfigKeys.js';
 import { SecretForm } from '../components/organisms/SecretForm.js';
 import { ServerStatus } from '../components/organisms/ServerStatus.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
+import { formatDate } from '../core/format.js';
 import { html, useState } from '../core/html.js';
-import { SECRET_FIELDS, secretProblem, waitForServer } from '../core/server.js';
+import { certificateProblem, configDraft, configValueOf, SECRET_FIELDS, secretProblem, waitForServer } from '../core/server.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
+import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
 
 /** @typedef {import('../core/server.js').ServerView} ServerView */
+/** @typedef {import('../core/server.js').ServerConfigView} ServerConfigView */
+
+const TABS = [
+  { key: 'estado', label: 'Estado' },
+  { key: 'configuracion', label: 'Configuración' },
+];
 
 /**
  * Sistema → Servidor (SC-2026-023), the administrator's: how the server runs and what its supervisor did, «Reiniciar»
  * and the secrets it starts with. Restarting and replacing a secret ask for the session confirmed with the second
  * factor (the panel asks for the code by itself); while the server restarts, the page says so and comes back when the
- * server answers again. A server started by hand says so, with both actions off.
+ * server answers again. A server started by hand says so, with both actions off. The tab «Configuración»
+ * (SC-2026-024) shows every key of `kb.config.json` and changes them, one at a time, and the TLS certificate; what
+ * waits for a restart says so, next to «Reiniciar».
  */
 export function ServerPage() {
+  const [tab, setTab] = useState('estado');
   /** @type {import('../hooks/useApi.js').ApiState<ServerView>} */
   const server = useApi('/server');
+  /** @type {import('../hooks/useApi.js').ApiState<ServerConfigView>} */
+  const config = useApi(tab === 'configuracion' ? '/server/config' : null);
   const view = server.data;
   const [asking, setAsking] = useState(/** @type {'reiniciar' | string | null} */ (null));
   const [restarting, setRestarting] = useState(false);
   const [values, setValues] = useState(/** @type {Record<string, string>} */ ({}));
   const [problems, setProblems] = useState(/** @type {Record<string, string | undefined>} */ ({}));
+  const [editing, setEditing] = useState(/** @type {string | null} */ (null));
+  const [draft, setDraft] = useState('');
+  const [draftError, setDraftError] = useState(/** @type {string | undefined} */ (undefined));
+  const [certificate, setCertificate] = useState(/** @type {File | null} */ (null));
+  const [certificateError, setCertificateError] = useState(/** @type {string | undefined} */ (undefined));
 
   /** After the answer the server goes down and comes back: the page waits, and reads it again. */
   const comeBack = async () => {
@@ -46,6 +67,7 @@ export function ServerPage() {
           },
     );
     server.reload();
+    config.reload();
   };
   const restart = useAction(async () => {
     await api.post('/server/restart');
@@ -55,6 +77,27 @@ export function ServerPage() {
     await api.put(`/server/secrets/${name}`, { valor: values[name] ?? '' });
     setValues((current) => ({ ...current, [name]: '' }));
     void comeBack();
+  });
+
+  const saveKey = useSubmit(async (/** @type {string} */ key, /** @type {unknown} */ value) => {
+    /** @type {{ aplicadas: string[], pendiente_de_reinicio: string[] }} */
+    const result = await api.put('/server/config', { cambios: { [key]: value } });
+    setEditing(null);
+    showToast(
+      result.aplicadas.length
+        ? { kind: 'ok', title: 'Configuración guardada', detail: `${key}: el servidor ya la usa.` }
+        : { kind: 'ok', title: 'Configuración guardada', detail: `${key}: se aplica al reiniciar el servidor.` },
+    );
+    config.reload();
+    return result;
+  });
+  const changeCertificate = useSubmit(async (/** @type {string} */ text) => {
+    /** @type {{ vence: string }} */
+    const result = await api.put('/server/config/certificate', { certificado: text });
+    setCertificate(null);
+    showToast({ kind: 'ok', title: 'Certificado guardado', detail: `Vence el ${formatDate(result.vence)}; el servidor lo toma al reiniciar.` });
+    config.reload();
+    return result;
   });
 
   const confirm = async () => {
@@ -69,27 +112,53 @@ export function ServerPage() {
     setProblems((current) => ({ ...current, [name]: problem }));
     if (!problem) setAsking(name);
   };
+  /** @param {string} key */
+  const edit = (key) => {
+    const item = config.data?.claves.find((one) => one.clave === key);
+    if (!item) return;
+    setEditing(key);
+    setDraft(configDraft(item));
+    setDraftError(undefined);
+    saveKey.clear();
+  };
+  const save = () => {
+    const item = config.data?.claves.find((one) => one.clave === editing);
+    if (!item) return;
+    const parsed = configValueOf(item.tipo, draft);
+    setDraftError(parsed.error);
+    if (parsed.error === undefined) void saveKey.submit(item.clave, parsed.value);
+  };
+  const toDefault = () => {
+    setDraftError(undefined);
+    if (editing) void saveKey.submit(editing, null);
+  };
+  const sendCertificate = async () => {
+    if (!certificate) return;
+    const text = await certificate.text();
+    const problem = certificateProblem(text);
+    setCertificateError(problem);
+    if (!problem) await changeCertificate.submit(text);
+  };
+  const keyError = draftError ?? (saveKey.failure && editing ? (saveKey.failure.fields[editing] ?? saveKey.failure.error.detail) : undefined);
+  const certificateFailure = changeCertificate.failure;
+  const shownCertificateError =
+    certificateError ?? (certificateFailure ? (certificateFailure.fields['certificado'] ?? certificateFailure.error.detail) : undefined);
 
   const off = !view?.supervisado;
   const field = SECRET_FIELDS.find((one) => one.name === asking);
-  let content = server.loading && !view ? html`<${Spinner} label="Cargando el servidor" />` : null;
+  let state = server.loading && !view ? html`<${Spinner} label="Cargando el servidor" />` : null;
   if (view) {
-    content = html`${
-      restarting
-        ? html`<div class="kb-banner kb-banner--warn" role="status"><p class="kb-banner__title">El servidor está reiniciando</p><p class="kb-banner__detail">La página vuelve sola cuando responda.</p></div>`
+    state = html`${
+      off
+        ? html`<div class="kb-banner kb-banner--warn" role="note">
+            <p class="kb-banner__title">Este servidor se lanzó a mano</p>
+            <p class="kb-banner__detail">
+              Sin su supervisor no se reinicia ni guarda secretos desde aquí: se apaga y se lanza en la consola de la máquina. Para que arranque con la
+              máquina y se reinicie desde el panel, instálelo una vez con scripts\\instalar-servidor.ps1 (guía 1).
+            </p>
+          </div>`
         : null
     }
-      ${
-        off
-          ? html`<div class="kb-banner kb-banner--warn" role="note">
-              <p class="kb-banner__title">Este servidor se lanzó a mano</p>
-              <p class="kb-banner__detail">
-                Sin su supervisor no se reinicia ni guarda secretos desde aquí: se apaga y se lanza en la consola de la máquina. Para que arranque con la
-                máquina y se reinicie desde el panel, instálelo una vez con scripts\\instalar-servidor.ps1 (guía 1).
-              </p>
-            </div>`
-          : null
-      }
       ${view.aviso ? html`<p class="kb-banner kb-banner--warn" role="note">${view.aviso}</p>` : null}
       <${ServerStatus} view=${view} />
       <section class="kb-stack kb-stack--tight" aria-labelledby="servidor-secretos">
@@ -113,22 +182,83 @@ export function ServerPage() {
       </section>`;
   }
 
+  const settings = config.data;
+  const pending = settings?.pendiente_de_reinicio ?? [];
+  let configuration = config.loading && !settings ? html`<${Spinner} label="Cargando la configuración" />` : null;
+  if (settings) {
+    configuration = html`${
+      pending.length
+        ? html`<div class="kb-banner kb-banner--warn" role="status">
+            <p class="kb-banner__title">${pending.length === 1 ? 'Un cambio espera un reinicio' : `${pending.length} cambios esperan un reinicio`}</p>
+            <p class="kb-banner__detail">
+              ${pending.join(', ')}. «Reiniciar» los aplica; si el servidor no arranca con ellos, su supervisor vuelve a la configuración anterior.
+            </p>
+          </div>`
+        : null
+    }
+      <${CertificateBox}
+        current=${settings.certificado}
+        next=${settings.certificado_nuevo}
+        file=${certificate}
+        error=${shownCertificateError}
+        busy=${changeCertificate.busy}
+        now=${Date.now()}
+        onFile=${(/** @type {File | null} */ file) => {
+          setCertificate(file);
+          setCertificateError(undefined);
+          changeCertificate.clear();
+        }}
+        onSubmit=${() => void sendCertificate()}
+      />
+      <${ConfigKeys}
+        view=${settings}
+        editing=${editing}
+        draft=${draft}
+        error=${keyError}
+        busy=${saveKey.busy}
+        onEdit=${edit}
+        onDraft=${(/** @type {string} */ text) => {
+          setDraft(text);
+          setDraftError(undefined);
+        }}
+        onSave=${save}
+        onDefault=${toDefault}
+        onCancel=${() => setEditing(null)}
+      />`;
+  }
+
   const actions = html`<${Button} variant="secondary" busy=${restart.busy} disabled=${off || restarting} onClick=${() => setAsking('reiniciar')}>Reiniciar<//>
-    <${Button} variant="secondary" disabled=${restarting} onClick=${server.reload}>Actualizar<//>`;
+    <${Button}
+      variant="secondary"
+      disabled=${restarting}
+      onClick=${() => {
+        server.reload();
+        config.reload();
+      }}
+      >Actualizar<//
+    >`;
+  const failure = tab === 'estado' ? server.error : config.error;
   return html`<${PageTemplate}
     title="Servidor"
-    description="Cómo corre el servidor, sus reinicios y los secretos con que arranca. Su supervisor lo arranca con la máquina y lo vuelve a arrancar si se cae."
+    description="Cómo corre el servidor, sus reinicios, los secretos con que arranca y su configuración. Su supervisor lo arranca con la máquina y lo vuelve a arrancar si se cae."
     actions=${view ? actions : null}
   >
-    ${server.error && !restarting ? html`<${ErrorBanner} ...${server.error} onRetry=${server.reload} />` : null}
-    ${content}
+    ${
+      restarting
+        ? html`<div class="kb-banner kb-banner--warn" role="status"><p class="kb-banner__title">El servidor está reiniciando</p><p class="kb-banner__detail">La página vuelve sola cuando responda.</p></div>`
+        : null
+    }
+    ${failure && !restarting ? html`<${ErrorBanner} ...${failure} onRetry=${tab === 'estado' ? server.reload : config.reload} />` : null}
+    <${Tabs} id="servidor" label="Partes del servidor" tabs=${TABS} current=${tab} onChange=${setTab}>
+      ${tab === 'estado' ? state : configuration}
+    <//>
     <${ConfirmDialog}
       id="servidor-confirmar"
       open=${asking !== null}
       title=${asking === 'reiniciar' ? '¿Reiniciar el servidor?' : `¿Reemplazar «${field?.label ?? ''}»?`}
       description=${
         asking === 'reiniciar'
-          ? 'El servidor se detiene en orden (termina la escritura en curso) y arranca otra vez, con el constructor de grafos. Durante ese minuto nadie entra.'
+          ? 'El servidor se detiene en orden (termina la escritura en curso) y arranca otra vez, con el constructor de grafos y la configuración guardada. Durante ese minuto nadie entra.'
           : 'El supervisor guarda el valor nuevo y reinicia el servidor con él. Si es la contraseña de la base y está mal, el servidor no podrá abrir las cuentas.'
       }
       confirmLabel=${asking === 'reiniciar' ? 'Reiniciar' : 'Reemplazar y reiniciar'}

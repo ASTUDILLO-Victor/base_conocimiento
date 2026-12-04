@@ -189,6 +189,17 @@ export const projectHistoryQuery = historyQuery.omit({ from: true, to: true });
 /** A secret the server starts with (SC-2026-023): only written, never read back. */
 export const secretBody = z.object({ valor: z.string().min(1).max(500) });
 
+/** Keys of `kb.config.json` and their new values (SC-2026-024); `null` takes one back to its value by default. The service checks each. */
+export const configChangeBody = z.strictObject({ cambios: z.record(z.string().min(1).max(100), z.unknown()) });
+
+/** A new TLS certificate, as the text of its PEM file (SC-2026-024); the service checks it against the installed key. */
+export const certificateBody = z.strictObject({
+  certificado: z
+    .string()
+    .min(1)
+    .max(64 * 1024),
+});
+
 export const proposalsQuery = z.object({
   estado: z.enum(['pendiente', 'aprobada', 'rechazada']).optional(),
   project: projectCode.optional(),

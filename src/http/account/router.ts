@@ -47,7 +47,8 @@ function fieldOf(req: Request, name: string): string {
 export function createAccountRouter(service: KnowledgeService, config: KbConfig): Router {
   const router = Router();
   const address = (req: Request) => req.ip ?? 'desconocido';
-  const minLength = config.auth.passwordMinLength ?? PASSWORD_MIN_LENGTH;
+  // Read on every page: the panel changes it while the server runs (SC-2026-024).
+  const minLength = () => config.auth.passwordMinLength ?? PASSWORD_MIN_LENGTH;
   const limited = rateLimit(PAGE_REQUESTS_PER_MINUTE, address);
 
   router.get(RESET_PATH, limited, pageHeaders(), (req, res) => {
@@ -56,14 +57,14 @@ export function createAccountRouter(service: KnowledgeService, config: KbConfig)
       send(res, 400, TITLE, problem('Falta el código del enlace: abra el enlace completo que le dio el administrador.'));
       return;
     }
-    send(res, 200, TITLE, form(code, minLength));
+    send(res, 200, TITLE, form(code, minLength()));
   });
 
   router.post(RESET_PATH, limited, pageHeaders(), express.urlencoded({ extended: false, limit: FORM_LIMIT }), async (req, res) => {
     const code = fieldOf(req, 'codigo');
     const password = fieldOf(req, 'nueva');
     if (password !== fieldOf(req, 'repetida')) {
-      send(res, 400, TITLE, form(code, minLength, 'Las dos contraseñas no coinciden: escríbalas de nuevo.'));
+      send(res, 400, TITLE, form(code, minLength(), 'Las dos contraseñas no coinciden: escríbalas de nuevo.'));
       return;
     }
     try {
@@ -77,7 +78,7 @@ export function createAccountRouter(service: KnowledgeService, config: KbConfig)
       );
     } catch (error) {
       if (error instanceof KbError && error.code === 'INVALID_ARGUMENT') {
-        send(res, 400, TITLE, form(code, minLength, error.message));
+        send(res, 400, TITLE, form(code, minLength(), error.message));
       } else if (error instanceof KbError && error.code === 'INVALID_CREDENTIALS') {
         send(res, 400, TITLE, problem(error.message));
       } else if (error instanceof KbError && error.code === 'ACCOUNT_LOCKED') {

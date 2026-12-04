@@ -34,10 +34,16 @@ export function createMcpRoute(
   );
   return [
     // Before authentication, per address: bounds token guessing. After it, per user: fair use.
-    rateLimit(config.limits.requestsPerMinutePerIp, (req) => req.ip ?? 'desconocido'),
+    rateLimit(
+      () => config.limits.requestsPerMinutePerIp,
+      (req) => req.ip ?? 'desconocido',
+    ),
     watchRejectedTokens(service, 'mcp'),
     requireToken(verifier, discovery),
-    rateLimit(config.limits.requestsPerMinute, (req) => req.auth?.clientId ?? req.ip ?? 'anonimo'),
+    rateLimit(
+      () => config.limits.requestsPerMinute,
+      (req) => req.auth?.clientId ?? req.ip ?? 'anonimo',
+    ),
     // The kit says its version on every request (SC-2026-033); noting it never stops the request.
     (req, _res, next) => {
       const user = (req.auth?.extra?.['user'] as { user?: string } | undefined)?.user;

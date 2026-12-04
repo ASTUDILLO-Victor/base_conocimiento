@@ -1,3 +1,4 @@
+import type { ConfigChange } from '../access/audit.ts';
 import type { Actor } from '../access/roles.ts';
 import { isoDate } from '../knowledge/ids.ts';
 import type { Use } from '../usage/usage.ts';
@@ -42,6 +43,8 @@ export interface Tracked<T> {
   confirmed?: boolean;
   /** The verdict a reviewer gave (SC-2026-019): the audit line names it, without its note. */
   verdict?: string;
+  /** The keys of the server's configuration a change set (SC-2026-024), with their values before and after. */
+  changes?: ConfigChange[];
 }
 
 /**
@@ -81,6 +84,7 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
             ...(result.counts ? { counts: result.counts } : {}),
             ...(result.confirmed ? { confirmada: true as const } : {}),
             ...(result.verdict ? { veredicto: result.verdict } : {}),
+            ...(result.changes ? { cambios: result.changes } : {}),
           },
           // The service's clock, as the sign-in attempts: a test with a fixed clock finds every line in its month.
           now(ctx),

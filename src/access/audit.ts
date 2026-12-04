@@ -24,6 +24,15 @@ export interface AuditEvent {
   confirmada?: true;
   /** The verdict a reviewer gave (SC-2026-019); its note is in the vault, not here. */
   veredicto?: string;
+  /** What a change of the server's configuration changed (SC-2026-024): each key, with its value before and after. */
+  cambios?: ConfigChange[];
+}
+
+/** A key of `kb.config.json` changed from the panel; `null` is the value by default (none in the file). */
+export interface ConfigChange {
+  clave: string;
+  antes: unknown;
+  despues: unknown;
 }
 
 export interface AuditFilter {

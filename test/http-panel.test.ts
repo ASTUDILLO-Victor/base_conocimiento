@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { Server } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
@@ -10,7 +10,7 @@ import { after, before, test } from 'node:test';
 import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listenPanel, panelExposureIssue } from '../src/http/app.ts';
 import { cidrParts, isLoopback, networkCheck } from '../src/access/networks.ts';
-import { createFixture, type Fixture } from './helpers.ts';
+import { createFixture, type Fixture, openService } from './helpers.ts';
 
 /**
  * The panel on the internal network (SC-2026-017): by HTTPS, only from the networks of `admin.allowedNetworks`, and
@@ -145,6 +145,97 @@ test('con el panel en 0.0.0.0, TLS y allowedNetworks 10.0.0.0/8: desde 10.1.2.3 
 
   const stranger = await get(port, '/api/admin/session', { 'x-forwarded-for': '10.1.2.3', host: `otro.example:${port}` });
   assert.equal(stranger.status, 403, 'un Host que no está en la lista');
+});
+
+/** Runs openssl quietly, as the certificates of these tests are made. */
+function runOpenssl(args: string[]): void {
+  execFileSync('openssl', args, { stdio: 'ignore', windowsHide: true });
+}
+
+test('«Cambiar el certificado»: uno de otra clave o con la clave privada se rechaza; uno válido va a un archivo nuevo y espera el reinicio; Inicio avisa (SC-2026-024)', {
+  skip: openssl() ? false : 'sin openssl para generar un certificado de prueba',
+}, async () => {
+  const otherKey = path.join(dir, 'otra-clave.pem');
+  const otherCert = path.join(dir, 'otro-certificado.pem');
+  runOpenssl(['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', otherKey, '-out', otherCert, '-days', '1', '-subj', '/CN=otro']);
+  const renewed = path.join(dir, 'renovado.pem');
+  runOpenssl(['req', '-x509', '-key', tls.keyFile, '-out', renewed, '-days', '90', '-subj', '/CN=localhost']);
+
+  // The server runs with the certificate of one day and the panel on this machine; the file says the same.
+  const running: KbConfig = {
+    ...fx.config,
+    port: 8787,
+    tls,
+    admin: { enabled: true, host: '127.0.0.1', port: 0 },
+    limits: { ...fx.config.limits },
+    graphs: { ...fx.config.graphs },
+    manualAuthor: { ...fx.config.manualAuthor },
+  };
+  const configFile = path.join(fx.config.configDir, 'kb.config.json');
+  await writeFile(configFile, `${JSON.stringify({ vaultDir: fx.config.vaultDir, tls, admin: { enabled: true }, port: 8787 }, null, 2)}\n`, 'utf8');
+  const service = await openService(fx, { config: running });
+  const server = listenPanel(createHttpApp(service, fx.users, running), running);
+  assert.ok(server);
+  servers.push(server);
+  if (!server.listening) await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/admin`;
+  const token = await fx.users.create({
+    user: 'certificados',
+    name: 'Admin de Certificados',
+    email: 'cert@test.local',
+    role: 'admin',
+    projects: ['*'],
+    validDays: 30,
+  });
+  const send = async (method: string, route: string, json?: unknown) => {
+    const response = await fetch(`${base}${route}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...(json === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: json === undefined ? undefined : JSON.stringify(json),
+    });
+    // biome-ignore lint/suspicious/noExplicitAny: each call reads a different answer.
+    return { status: response.status, body: (await response.json()) as any };
+  };
+  const before = await readFile(configFile);
+
+  const foreign = await send('PUT', '/server/config/certificate', { certificado: await readFile(otherCert, 'utf8') });
+  assert.deepEqual([foreign.status, foreign.body.error.code, foreign.body.error.details.problemas[0].campo], [400, 'INVALID_ARGUMENT', 'certificado']);
+  assert.match(foreign.body.error.message, /no corresponde a la clave privada instalada/);
+  const withKey = await send('PUT', '/server/config/certificate', { certificado: `${await readFile(renewed, 'utf8')}${await readFile(tls.keyFile, 'utf8')}` });
+  assert.deepEqual([withKey.status, withKey.body.error.code], [400, 'INVALID_ARGUMENT']);
+  assert.match(withKey.body.error.message, /clave privada/);
+  const notPem = await send('PUT', '/server/config/certificate', { certificado: 'no es un certificado' });
+  assert.equal(notPem.status, 400);
+  assert.deepEqual(await readFile(configFile), before, 'nada rechazado toca el archivo');
+
+  const pending = await send('PUT', '/server/config/certificate', { certificado: await readFile(renewed, 'utf8') });
+  assert.equal(pending.status, 200, JSON.stringify(pending.body));
+  const saved = pending.body.data as { archivo: string; vence: string; sujeto: string; pendiente_de_reinicio: string[] };
+  assert.equal(path.dirname(saved.archivo), dir, 'al lado del actual');
+  assert.match(path.basename(saved.archivo), /^certificado-vence-\d{4}-\d{2}-\d{2}-\d{8}T\d{6}\.pem$/);
+  assert.ok(saved.pendiente_de_reinicio.includes('tls.certFile'), JSON.stringify(saved));
+  assert.ok(Date.parse(saved.vence) - Date.now() > 80 * 86_400_000, 'el nuevo vence en 90 días');
+  assert.equal(JSON.parse(await readFile(configFile, 'utf8')).tls.certFile, saved.archivo);
+  assert.equal(JSON.parse(await readFile(configFile, 'utf8')).tls.keyFile, tls.keyFile, 'la clave privada sigue siendo la misma');
+  assert.deepEqual(await readFile(tls.certFile), ca, 'el certificado actual no se toca: si el nuevo no arranca, vuelve el anterior');
+  assert.equal(await readFile(saved.archivo, 'utf8'), await readFile(renewed, 'utf8'));
+  assert.equal(running.tls?.certFile, tls.certFile, 'el servidor sigue con el actual hasta reiniciar');
+
+  const view = await send('GET', '/server/config');
+  assert.equal(view.status, 200);
+  assert.ok(Date.parse(view.body.data.certificado.vence) - Date.now() < 2 * 86_400_000, 'el que corre: un día');
+  assert.equal(view.body.data.certificado_nuevo.vence, saved.vence, 'y el que toma al reiniciar');
+  const audit = await fx.audit.read((await fx.audit.months()).at(-1)!, { tool: 'cambiar_certificado' });
+  assert.deepEqual(
+    audit.records[0]?.cambios?.map(({ clave }) => clave),
+    ['tls.certFile', 'certificado.vence'],
+  );
+  // The certificate that runs expires within a week: Inicio shows it as a problem, with its date.
+  const status = await send('GET', '/status');
+  assert.ok(
+    status.body.data.problemas.some((text: string) => /^el certificado TLS vence el \d{4}-\d{2}-\d{2} \(\d día\(s\)\): pida el nuevo a TI/.test(text)),
+    JSON.stringify(status.body.data.problemas),
+  );
 });
 
 test('sin trustProxy la dirección es la de la conexión: una cabecera X-Forwarded-For no abre el panel (SC-2026-017)', {

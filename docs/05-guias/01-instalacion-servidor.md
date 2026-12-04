@@ -265,7 +265,9 @@ Reglas del archivo:
 - El servidor lo revisa de forma **estricta**: una clave mal escrita (`alowedHosts`) o un valor del tipo equivocado impide el arranque, con un mensaje que nombra la clave. Nada se ignora en silencio.
 - Las rutas relativas (`vaultDir`, `tls`) se toman desde `C:\kb\config`, no desde donde se abrió la ventana.
 - Con `tls`, el puerto 8787 habla solo HTTPS, y el servidor acepta pedidos solo con un nombre de `allowedHosts` (una IP que no esté en la lista recibe 403).
-- Cambios en el archivo se aplican al reiniciar el servidor.
+- El archivo se escribe a mano solo al instalar. Con el servidor en marcha, cada clave se ve y se cambia en el panel: **Sistema → Servidor → Configuración** (SC-2026-024). Unas se aplican al guardar y las demás al reiniciar; el panel lo dice en cada una y avisa cuáles esperan un reinicio. Antes de escribir, revisa el archivo entero con estas mismas reglas, y deja la versión anterior en `kb.config.json.anterior`.
+- Las claves de la instalación (`vaultDir`, `auth.database`, `trustProxy`, `admin.enabled` y `tls.keyFile`) el panel las muestra y no las cambia: se cambian aquí, a mano, y se aplican al reiniciar.
+- Un cambio hecho a mano en el archivo se aplica al reiniciar el servidor.
 
 Todas las claves, con su valor por omisión:
 
@@ -356,7 +358,7 @@ Antes de dejarlo como servicio, conviene levantarlo una vez a mano para ver los 
 
 7. Apagar con `Ctrl + C` en la ventana del servidor: muestra `[kb] apagando (SIGINT)…` y `[kb] apagado`.
 
-> Nota: `usuarios.json` se vuelve a leer en cada autenticación, así que los usuarios creados con la CLI o el panel funcionan sin reiniciar. Un cambio en `kb.config.json` o en el certificado sí necesita reinicio.
+> Nota: `usuarios.json` se vuelve a leer en cada autenticación, así que los usuarios creados con la CLI o el panel funcionan sin reiniciar. Un cambio hecho a mano en `kb.config.json` y un certificado nuevo sí necesitan reinicio; desde el panel, unas claves se aplican al guardar (sección 5).
 
 ## Dejarlo como servicio: el supervisor
 
@@ -430,7 +432,9 @@ New-NetFirewallRule -DisplayName 'KB MCP 8787' -Direction Inbound -Protocol TCP 
 ```
 
 El puerto 8788 no se abre mientras el panel sea solo local. Para que los revisores lo abran desde su
-PC (SC-2026-017, opcional, recién con SC-2026-015 y SC-2026-016 verificadas), en `kb.config.json`:
+PC (SC-2026-017, opcional, recién con SC-2026-015 y SC-2026-016 verificadas), en `kb.config.json` (o, desde el
+panel en esta máquina, en Sistema → Servidor → Configuración: `admin.host` y `admin.allowedNetworks`, que se aplican
+al reiniciar; el panel no guarda una red que deje afuera a la sesión que la cambia):
 
 ```json
 "admin": {
@@ -514,8 +518,9 @@ Debe terminar con `Restauración completa` y `validar` sin problemas. Para la pr
 
 - Los archivos van en `C:\kb\config\tls\` con los nombres que indica `kb.config.json` (`fullchain1.pem`: certificado más cadena; `privkey1.pem`: clave privada). La clave privada se lee solo con la cuenta de servicio, SYSTEM y los administradores (sección 7).
 - El certificado está atado al nombre `kb-murano.viamatica.com`, no a la máquina: el mismo que hoy usa la PC del administrador sirve en el servidor.
-- El servidor **lee el certificado solo al arrancar**. Desde 30 días antes del vencimiento avisa en la consola (`[kb] AVISO`) y en `/healthz` (`certificado_por_vencer`).
-- **Renovar**: cuando TI entregue los archivos nuevos, reemplazar los dos `.pem` con los mismos nombres y reiniciar el servidor (sección 7). Las copias del certificado que lleguen por correo o chat se borran después de instalarlas.
+- El servidor **lee el certificado solo al arrancar**. Desde 30 días antes del vencimiento avisa en la consola (`[kb] AVISO`), en `/healthz` (`certificado_por_vencer`) y en Inicio del panel; desde 7 días antes, Inicio lo muestra como problema.
+- **Renovar desde el panel** (SC-2026-024), cuando TI entregue el certificado nuevo **para la misma clave privada**: Sistema → Servidor → Configuración → **Cambiar el certificado**, elegir solo el archivo del certificado con su cadena (el `fullchain`, nunca la clave privada) y después **Reiniciar**. El panel comprueba que corresponde a la clave instalada y que no venció, lo guarda en un archivo nuevo al lado del actual (`certificado-vence-AAAA-MM-DD-….pem`) y cambia `tls.certFile`; el actual no se toca, así que si el servidor no arranca con el nuevo, el supervisor vuelve al anterior. Las copias del certificado que lleguen por correo o chat se borran después de instalarlas.
+- **Renovar a mano**, si TI entrega también una clave privada nueva: reemplazar los dos `.pem` con los mismos nombres y reiniciar el servidor (sección 7).
 - Si la clave privada se copió a un lugar inseguro, se pide a TI un certificado nuevo: la clave se considera comprometida.
 
 ## Verificación final

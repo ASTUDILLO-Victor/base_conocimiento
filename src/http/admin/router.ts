@@ -48,6 +48,8 @@ import {
   searchQuery,
   secondFactorCodeBody,
   secretBody,
+  certificateBody,
+  configChangeBody,
   sectionQuery,
   signInBody,
   userPatchBody,
@@ -66,7 +68,10 @@ import {
 export function createAdminRouter(service: KnowledgeService, verifier: OAuthTokenVerifier, config: KbConfig, ownListener: boolean): Router {
   const router = Router();
   const address = (req: Request) => req.ip ?? 'desconocido';
-  router.use(panelGate(ownListener, config.admin.allowedNetworks), rateLimit(config.limits.requestsPerMinutePerIp, address, apiLimited));
+  router.use(
+    panelGate(ownListener, config.admin.allowedNetworks),
+    rateLimit(() => config.limits.requestsPerMinutePerIp, address, apiLimited),
+  );
 
   // ---------------------------------------------------------------- signing in (ADR-023): before the token, since it is how one is got
   router.get('/session', (_req, res) => {
@@ -195,6 +200,19 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.put(
     '/server/secrets/:nombre',
     route((req, actor) => service.replaceSecret(actor, String(req.params['nombre'] ?? ''), secretBody.parse(req.body).valor)),
+  );
+  // Its configuration (SC-2026-024): every key, and changing them and the certificate, of high risk too.
+  router.get(
+    '/server/config',
+    route((_req, actor) => service.serverConfig(actor)),
+  );
+  router.put(
+    '/server/config',
+    route((req, actor) => service.changeServerConfig(actor, configChangeBody.parse(req.body).cambios, { address: req.ip, local: req.socket.localAddress })),
+  );
+  router.put(
+    '/server/config/certificate',
+    route((req, actor) => service.replaceCertificate(actor, certificateBody.parse(req.body).certificado)),
   );
   router.post(
     '/vault/sync',
