@@ -623,5 +623,14 @@ test('Sistema → Servidor lanzado a mano: el estado dice que no tiene superviso
   const secret = await call('PUT', '/api/admin/server/secrets/db', { json: { valor: 'una-clave-cualquiera' } });
   assert.deepEqual([secret.status, secret.body.error.code], [409, 'NOT_SUPERVISED']);
   assert.equal((await call('PUT', '/api/admin/server/secrets/otro', { json: { valor: 'x' } })).status, 404, 'solo db y respaldo');
-  assert.equal((await call('GET', '/api/admin/server', { token: tokens['revisora'] })).status, 403, 'del administrador');
+  // A reviewer of its own: the test runs alone too, without the ones before it.
+  const reviewer = await users.create({
+    user: 'revisor.servidor',
+    name: 'Revisor del Servidor',
+    email: 'revisor.servidor@test.local',
+    role: 'revisor',
+    projects: ['*'],
+    validDays: 30,
+  });
+  assert.equal((await call('GET', '/api/admin/server', { token: reviewer })).status, 403, 'del administrador');
 });

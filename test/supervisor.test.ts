@@ -214,7 +214,7 @@ test('lo que el instalador selló para la máquina, el supervisor lo vuelve a se
   assert.deepEqual(stored, { version: 1, alcance: 'usuario', valores: { db: 'usuario:esab-al-ed-evalc' } });
   await store.write('respaldo', 'clave-del-respaldo');
   assert.deepEqual(await store.read(), { db: 'clave-de-la-base', respaldo: 'clave-del-respaldo' }, 'reemplazar uno deja el otro');
-  await writeFile(path.join(folder, 'otro.json'), '{"version":2}', 'utf8');
+  await writeFile(path.join(folder, 'otro.json'), '{"version":2,"alcance":"usuario","valores":{}}', 'utf8');
   await assert.rejects(new DpapiSecretStore(path.join(folder, 'otro.json'), fakeProtector).read(), /no son los secretos del servidor/);
 });
 
