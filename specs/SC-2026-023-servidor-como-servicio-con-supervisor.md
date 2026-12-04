@@ -168,3 +168,13 @@ antes de cerrarse. Queda en la rama `etapa-7` y pasa a `main` con el resto, cuan
      `supervisor`), que escribe el servidor: el supervisor no toca la cadena de la auditoría.
   9. En esta PC, `-Comprobar` encontró que git está instalado solo para el usuario: hay que instalarlo para todos antes
      de la mudanza a `C:\kb\`.
+- Verificación mecánica (2026-12-04):
+  - Mutaciones 30/30 (`herramientas/mutaciones-sc023.json`). En la primera pasada, una sobrevivió (un archivo de
+    secretos de otra versión que además era inválido por otras razones) y dos no contaron porque la prueba de la API
+    usaba un token que crea otra prueba anterior; con las pruebas reforzadas (`1e03725`), las tres se detectan
+    (`mutaciones-sc023-tres.json`, 3/3).
+  - Batería sobre `e294a5c`: 661/661 en 56 minutos, con tipos y lint en 0.
+  - Se cumplen los criterios 1, 2, 3 y 6. El 4 (reiniciar Windows sin iniciar sesión y `/healthz` desde otra PC en
+    menos de 3 minutos) y el 5 («Reiniciar» desde el panel) son manuales, con el servidor ya en `C:\kb\` e instalado
+    con el instalador; antes, git para todos los usuarios. Toca la autenticación: la revisión de seguridad va antes de
+    cerrarla.
