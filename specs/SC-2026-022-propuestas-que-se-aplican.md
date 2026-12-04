@@ -173,3 +173,11 @@ a `main` con SC-2026-019 (cuando SC-2026-017 esté en la red).
   10. Una propuesta «reemplazar el contenido» demasiado larga para mostrarla manda a leerla «en el vault», no «en
       Obsidian». Y `docs/04` dejaba la verificación de una nota restringida para Obsidian: desde SC-2026-019 el
       veredicto no es un cambio sensible, y el texto se corrigió.
+- Verificación mecánica (2026-12-04):
+  - Mutaciones 37/37 (`herramientas/mutaciones-sc022.json`). En la primera pasada sobrevivieron dos, por pruebas
+    flojas: la `diferencia` sin los campos de la última edición (la editaba la misma persona que la creó) y el
+    filtro `entrada` de la lista (había una sola propuesta pendiente). Con las pruebas reforzadas (`4072ef5`), las
+    dos se detectan (`mutaciones-sc022-dos.json`, 2/2).
+  - Batería sobre `e1707a7`: 648/648 en 73 minutos, con tipos y lint en 0.
+  - Se cumplen los criterios 1, 2, 3, 4 y 6. El 5 es manual, en el servidor real, cuando esta spec pase a `main`
+    con SC-2026-019 (después de SC-2026-017 en la red).
