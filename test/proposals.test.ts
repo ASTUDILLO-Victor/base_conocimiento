@@ -681,7 +681,8 @@ test('si la entrada cambió después de la propuesta, aprobarla da VERSION_CONFL
     contenido_propuesto: '# Numeración de comprobantes electrónicos\n\n## Descripción\n\nSecuencial único para toda la empresa.',
     motivo: 'Se unificó la numeración.',
   });
-  await fx.service.update(dev, {
+  // Someone else edits it: who edited it last changes too, and the difference still names only what it claims.
+  await fx.service.update(actor('dev3', 'contribuidor'), {
     id: note.id,
     expected_version: note.version,
     operaciones: [{ op: 'append_section', seccion: 'Descripción', contenido: 'También por punto de emisión.' }],
@@ -732,6 +733,9 @@ test('verificar una entrada después de proponer un cambio no invalida la propue
   });
   assert.notEqual(verified.version, note.version, 'la versión cambió con el veredicto');
   assert.equal((await fx.service.getProposal(reviewer, { id: proposal.id })).vigencia?.al_dia, true);
+  // Another pending proposal, on another entry, stays out of the list of this one.
+  const elsewhere = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Redondeo del IVA por documento' });
+  await fx.service.propose(dev, { id: elsewhere.id, tipo_cambio: 'archivar', motivo: 'Otra propuesta pendiente.' });
   const onEntry = await fx.service.listProposals(reviewer, { estado: 'pendiente', entrada: note.id, limit: 10 });
   assert.deepEqual(
     onEntry.propuestas.map((one) => [one.id, one.verificacion_entrada]),
