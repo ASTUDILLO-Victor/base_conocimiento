@@ -80,6 +80,7 @@ const FIELD_LABELS = {
   afecta: 'Afecta a',
   relacionados: 'Relacionados',
   reemplaza: 'Reemplaza a',
+  reemplazada_por: 'Reemplazada por',
   tablas: 'Tablas de la base de datos',
   codigo: 'Código',
   codigo_modulo: 'Código del módulo',
@@ -141,6 +142,8 @@ const LOCKED = new Set([
   'aliases',
   'titulo',
   'titulo_generado',
+  // A retirement writes it and a reactivation takes it off (SC-2026-022).
+  'reemplazada_por',
 ]);
 
 /**

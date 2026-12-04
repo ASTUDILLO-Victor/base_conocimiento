@@ -59,7 +59,7 @@ export type { GraphQuery, RemoveGraphInput, UploadGraphInput } from './graphs.ts
 export type { ProjectInput } from './projects.ts';
 export type { ImportSchemaInput } from './schema-map.ts';
 export type { VaultReport } from './health.ts';
-export type { ChangeKind, NewEntryInput, ProposalQuery, ProposalState, ProposeInput, ReviewInput } from './proposals.ts';
+export type { ChangeKind, NewEntryInput, ProposalQuery, ProposalState, ProposeInput, RefreshInput, ReviewInput } from './proposals.ts';
 
 /**
  * Entry point to the use cases of the knowledge base. Each method delegates to the module that
@@ -245,6 +245,16 @@ export class KnowledgeService {
 
   listProposals(actor: Actor, input: proposals.ProposalQuery) {
     return proposals.listProposals(this.ctx, actor, input);
+  }
+
+  /** A proposal and, while it waits, whether it still applies to its entry (SC-2026-022). */
+  getProposal(actor: Actor, input: { id: string }) {
+    return proposals.getProposal(this.ctx, actor, input);
+  }
+
+  /** «Actualizar la propuesta»: a reviewer or its author makes it again over the current version of its entry (SC-2026-022). */
+  refreshProposal(actor: Actor, input: proposals.RefreshInput) {
+    return proposals.refreshProposal(this.ctx, actor, input);
   }
 
   // ---------------------------------------------------------------- projects and documents

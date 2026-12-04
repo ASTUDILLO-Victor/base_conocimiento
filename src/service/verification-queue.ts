@@ -21,6 +21,7 @@ import { KbError } from './errors.ts';
 import { paginate } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 import { evidenceOf } from './evidence-check.ts';
+import { pendingProposalsByEntry } from './proposals.ts';
 import { openReportsByEntry } from './usage.ts';
 
 /**
@@ -140,13 +141,20 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
       .filter((entry) => input.espera_min === undefined || waitingDays(entry, at) > input.espera_min)
       .sort((a, b) => createdDay(a).localeCompare(createdDay(b)) || a.id.localeCompare(b.id));
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
+    // An entry with a pending proposal is reviewed knowing it (SC-2026-022): the row names the proposal.
+    const proposals = pendingProposalsByEntry(ctx, actor);
     // How many wait in each class, for the tabs of the panel: what the reviewer sees, whatever the filters.
     return {
       value: {
         total: entries.length,
         results: page.map((entry) => {
           const evidencia = evidenceOf(ctx, entry);
-          return { ...queueRow(entry, at, reported.get(entry.id)), ...(evidencia ? { evidencia } : {}) };
+          const proposal = proposals.get(entry.id)?.[0];
+          return {
+            ...queueRow(entry, at, reported.get(entry.id)),
+            ...(evidencia ? { evidencia } : {}),
+            ...(proposal ? { propuesta_pendiente: proposal } : {}),
+          };
         }),
         next_cursor,
         por_clase: await pendingCounts(ctx, actor),

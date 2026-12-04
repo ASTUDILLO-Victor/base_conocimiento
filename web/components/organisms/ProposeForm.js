@@ -1,37 +1,56 @@
 // @ts-check
 import { html, useState } from '../../core/html.js';
-import { changeLabel, MAX_REASON_PROPOSAL, MAX_TITLE, validateProposal } from '../../core/proposals.js';
+import { changeLabel, COMPLIANCE_FLAGS, MAX_REASON_PROPOSAL, MAX_TITLE, operationRows, validateProposal } from '../../core/proposals.js';
 import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { useLeaveGuard } from '../../hooks/useLeaveGuard.js';
 import { Button } from '../atoms/Button.js';
+import { Checkbox } from '../atoms/Checkbox.js';
 import { EntryRef } from '../atoms/EntryRef.js';
 import { Input } from '../atoms/Input.js';
 import { Select } from '../atoms/Select.js';
 import { Textarea } from '../atoms/Textarea.js';
 import { ErrorBanner } from '../molecules/ErrorBanner.js';
 import { Field } from '../molecules/Field.js';
+import { FieldChanges } from '../molecules/FieldChanges.js';
 import { fieldValue } from './EntryFacts.js';
 import { LEAVE } from './FieldsForm.js';
+import { ReplacementPicker } from './ReplacementPicker.js';
 
 /**
  * @typedef {import('../../core/proposals.js').ProposalValues} ProposalValues
  * @typedef {import('../../core/proposals.js').ProposalTarget} ProposalTarget
  * @typedef {import('../../core/types.js').ModuleSummary} ModuleSummary
+ * @typedef {import('../../core/types.js').SearchHit} SearchHit
  * @typedef {keyof ProposalValues} ProposalField
+ * @typedef {{ query: string, results: SearchHit[] | undefined, busy: boolean, onQuery: (query: string) => void, onSearch: () => void }} ReplacementSearch
+ *   The search for the entry that replaces a retired one, which the page runs.
  */
 
 /** The order in which the form looks for the first field with a problem. */
-const FIELDS = /** @type {ProposalField[]} */ (['tipo', 'nuevo_titulo', 'destino_modulo', 'contenido_propuesto', 'motivo']);
+const FIELDS = /** @type {ProposalField[]} */ ([
+  'tipo',
+  'nuevo_titulo',
+  'destino_modulo',
+  'contenido_propuesto',
+  'operaciones',
+  'reemplazada_por',
+  'restringida',
+  'motivo',
+]);
 
 /** @param {ProposalField} name */
 const controlId = (name) => `propuesta-${name.replaceAll('_', '-')}`;
 
+/** No search yet: what the form shows when the page passes none. @type {ReplacementSearch} */
+const NO_SEARCH = { query: '', results: undefined, busy: false, onQuery: () => {}, onSearch: () => {} };
+
 /**
- * A proposal of a change on one entry, for another reviewer or administrator to approve: renaming it,
- * moving it to another module of its project, archiving it, deleting it, replacing its body or another
- * change described in words. The entry does not change until someone else approves it. What is typed
- * survives the end of the session under `draftKey`.
+ * A proposal of a change on one entry, for another reviewer or administrator to approve: renaming it, moving it to
+ * another module of its project, retiring it (with the entry that replaces it, if there is one), reactivating it,
+ * archiving it, restricting it, deleting it, replacing its body or changing its fields. Approving it applies it
+ * (SC-2026-022); the entry does not change before. What is typed survives the end of the session under `draftKey`.
+ * «Cambiar campos» is offered only with the changes typed in the fields form.
  * @param {{
  *   kinds: string[],
  *   initial: ProposalValues,
@@ -39,6 +58,7 @@ const controlId = (name) => `propuesta-${name.replaceAll('_', '-')}`;
  *   state: unknown,
  *   incoming: string[],
  *   modules: ModuleSummary[] | undefined,
+ *   replacement?: ReplacementSearch,
  *   draftKey: string,
  *   busy: boolean,
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
@@ -47,13 +67,29 @@ const controlId = (name) => `propuesta-${name.replaceAll('_', '-')}`;
  *   onCancel: () => void,
  * }} props
  */
-export function ProposeForm({ kinds, initial, target, state, incoming, modules, draftKey, busy, error, serverFields = {}, onSubmit, onCancel }) {
-  const [values, setValues] = useDraft(`${draftKey}:valores`, initial);
+export function ProposeForm({
+  kinds,
+  initial,
+  target,
+  state,
+  incoming,
+  modules,
+  replacement = NO_SEARCH,
+  draftKey,
+  busy,
+  error,
+  serverFields = {},
+  onSubmit,
+  onCancel,
+}) {
+  const [draft, setValues] = useDraft(`${draftKey}:valores`, initial);
+  // A draft kept by an earlier version of the panel lacks the fields added since: they start as `initial` has them.
+  const values = { ...initial, ...draft };
   const [problems, setProblems] = useState(/** @type {Partial<Record<ProposalField, string>>} */ ({}));
   const focusLater = useFocusLater();
   useLeaveGuard(JSON.stringify(values) !== JSON.stringify(initial), LEAVE);
 
-  /** A body replacement starts from the current body. @param {ProposalField} name @param {string} value */
+  /** A body replacement starts from the current body. @param {ProposalField} name @param {unknown} value */
   const change = (name, value) => {
     setValues((current) => ({
       ...current,
@@ -141,19 +177,82 @@ export function ProposeForm({ kinds, initial, target, state, incoming, modules, 
         describedBy=${describedBy('contenido_propuesto', true)}
       />
     <//>`;
-  } else if (values.tipo === 'otro') {
-    details = html`<p class="kb-muted">Al aprobarla no cambia ninguna nota: el motivo dice qué hacer, y quien la aprueba hace el cambio en Obsidian.</p>`;
+  } else if (values.tipo === 'cambiar_campos') {
+    details = html`<div class="kb-stack kb-stack--tight" id=${controlId('operaciones')} tabindex="-1">
+      ${
+        values.operaciones.length
+          ? html`<${FieldChanges} rows=${operationRows(values.operaciones, target.frontmatter)} caption="Cambios de campos propuestos" />`
+          : null
+      }
+      ${problem('operaciones') ? html`<p class="kb-field__error" id=${`${controlId('operaciones')}-error`}>${problem('operaciones')}</p>` : null}
+      <p class="kb-muted">Al aprobarla se aplican estos cambios sobre la versión de la entrada de ese momento.</p>
+    </div>`;
+  } else if (values.tipo === 'retirar') {
+    details = html`<p class="kb-banner kb-banner--warn">
+        Al aprobarla, la entrada pasa a obsoleta: sale de las búsquedas y de las listas, y quien la pida por su ID lee cuál la reemplaza. Sigue en el
+        vault y en el historial, y una propuesta de reactivar la devuelve.
+      </p>
+      <${Field}
+        id=${controlId('reemplazada_por')}
+        label="Entrada que la reemplaza (opcional)"
+        hint="Al aprobarla, esa entrada la nombra en «Reemplaza a»."
+        error=${problem('reemplazada_por')}
+      >
+        <${ReplacementPicker}
+          id=${controlId('reemplazada_por')}
+          query=${replacement.query}
+          results=${replacement.results}
+          selected=${values.reemplazada_por}
+          exclude=${target.id}
+          busy=${replacement.busy}
+          invalid=${Boolean(problem('reemplazada_por'))}
+          describedBy=${describedBy('reemplazada_por', true)}
+          onQuery=${replacement.onQuery}
+          onSearch=${replacement.onSearch}
+          onPick=${(/** @type {string} */ id) => change('reemplazada_por', id)}
+        />
+      <//>`;
+  } else if (values.tipo === 'reactivar') {
+    details = html`<p class="kb-banner kb-banner--warn">
+      Estado actual: ${fieldValue('estado', state)}. Al aprobarla vuelve a vigente: aparece otra vez en las búsquedas y las listas, y la entrada que la
+      reemplazaba deja de nombrarla.
+    </p>`;
+  } else if (values.tipo === 'marcar_restringida') {
+    details = html`<fieldset class="kb-fieldset" aria-describedby=${describedBy('restringida')}>
+      <legend>Confidencialidad y cumplimiento</legend>
+      <${Checkbox}
+        id=${controlId('restringida')}
+        checked=${values.restringida}
+        onChange=${(/** @type {boolean} */ checked) => change('restringida', checked)}
+        label="Restringida: sus lecturas quedan en la auditoría y cada cambio necesita una propuesta"
+      />
+      <div class="kb-checks">
+        ${COMPLIANCE_FLAGS.map(
+          (flag) => html`<${Checkbox}
+            key=${flag.name}
+            id=${`propuesta-cumplimiento-${flag.name}`}
+            checked=${values.cumplimiento.includes(flag.name)}
+            onChange=${(/** @type {boolean} */ checked) =>
+              change('cumplimiento', checked ? [...values.cumplimiento, flag.name] : values.cumplimiento.filter((name) => name !== flag.name))}
+            label=${flag.label}
+          />`,
+        )}
+      </div>
+      ${problem('restringida') ? html`<p class="kb-field__error" id=${`${controlId('restringida')}-error`}>${problem('restringida')}</p>` : null}
+    </fieldset>`;
   }
+  // «Cambiar campos» needs the changes typed in the fields form: without them it is not offered.
+  const offered = kinds.filter((kind) => kind !== 'cambiar_campos' || values.operaciones.length > 0 || values.tipo === 'cambiar_campos');
 
   return html`<form class=${values.tipo === 'reemplazar_cuerpo' ? 'kb-card kb-form kb-form--wide' : 'kb-card kb-form'} onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
-    <p class="kb-muted">La entrada no cambia hasta que otro revisor o administrador apruebe la propuesta.</p>
+    <p class="kb-muted">La entrada no cambia hasta que otro revisor o administrador apruebe la propuesta; al aprobarla, el cambio se aplica solo.</p>
     <${Field} id=${controlId('tipo')} label="Tipo de cambio" error=${problem('tipo')}>
       <${Select}
         id=${controlId('tipo')}
         value=${values.tipo}
         onChange=${(/** @type {string} */ value) => change('tipo', value)}
-        options=${[...(values.tipo ? [] : [{ value: '', label: 'Elija el cambio' }]), ...kinds.map((kind) => ({ value: kind, label: changeLabel(kind) }))]}
+        options=${[...(values.tipo ? [] : [{ value: '', label: 'Elija el cambio' }]), ...offered.map((kind) => ({ value: kind, label: changeLabel(kind) }))]}
         invalid=${Boolean(problem('tipo'))}
         describedBy=${describedBy('tipo')}
       />

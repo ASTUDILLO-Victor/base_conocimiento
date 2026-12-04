@@ -50,8 +50,12 @@ export const HINTS: Partial<Record<Suggestion, string>> = {
   acortar: 'Resuma el contenido o repártalo en varias secciones o entradas, y repita create_entry o update_entry.',
   cambiar_titulo: 'Repita create_entry con un título más corto o distinto.',
   reintentar: 'Repita la misma llamada (create_entry, update_entry…); si vuelve a fallar, avise al administrador.',
-  rechazar_y_proponer:
-    'Pida al revisor que rechace esta propuesta desde el panel de administración y haga una propuesta nueva con propose_change sobre la versión actual de la entrada.',
+  actualizar_propuesta:
+    'El contenido de la entrada cambió desde la propuesta: pida al revisor que la actualice desde el panel de administración («Actualizar la propuesta»), que la rehace sobre la versión actual, y la revise otra vez. Para un cambio distinto, lea la entrada con get_entry y use propose_change.',
+  proponer_retirar:
+    'Use propose_change con tipo_cambio=retirar y, si otra entrada la reemplaza, su ID en reemplazada_por: al aprobarse, la retirada sale de las búsquedas y get_entry dice cuál la reemplaza.',
+  proponer_reactivar: 'Use propose_change con tipo_cambio=reactivar: al aprobarse, la entrada vuelve a vigente.',
+  editar_directamente: 'El cambio no es sensible: aplíquelo con update_entry, que lo publica al instante.',
   revisar_como_persona: 'Un agente no verifica ni aprueba: pida a la persona que lo haga en el panel de administración; para lo demás siga con update_entry.',
   proponer_mover: 'Use propose_change con tipo_cambio=mover y el módulo de destino en destino_modulo.',
   usar_relacion: 'Use la operación add_relation de update_entry, con el campo y el ID de destino en destino_id.',

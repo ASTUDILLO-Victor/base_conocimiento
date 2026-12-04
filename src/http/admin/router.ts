@@ -557,11 +557,15 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   );
   router.get(
     '/proposals/:id',
-    route((req, actor) => service.get(actor, { id: id(req) })),
+    route((req, actor) => service.getProposal(actor, { id: id(req) })),
   );
   router.post(
     '/proposals/:id/review',
     route((req, actor) => service.review(actor, { id: id(req), ...reviewInput.omit({ id: true }).parse(req.body) })),
+  );
+  router.post(
+    '/proposals/:id/refresh',
+    route((req, actor) => service.refreshProposal(actor, { id: id(req) })),
   );
 
   router.use(apiNotFound);

@@ -1,10 +1,10 @@
 // @ts-check
-import { applySections, ENTRY_ID, linkedId, MAX_SECTION } from './entries.js';
+import { applySections, ENTRY_ID, fieldLabel, linkedId, MAX_SECTION } from './entries.js';
 import { hasRole } from './roles.js';
 
 /**
- * What the panel needs to review a proposal: what each kind of change does, whose it is, whether its
- * entry changed since, the content it proposes, and how that content differs from the current one.
+ * What the panel needs to review a proposal: what each kind of change does, whose it is, whether it still
+ * applies to its entry, the content it proposes, and how that content differs from the current one.
  * The rules repeat the server's (src/service/proposals.ts): the server has the last word.
  */
 
@@ -15,8 +15,23 @@ const CHANGE_LABELS = {
   reemplazar_cuerpo: 'Reemplazar el contenido',
   renombrar: 'Renombrar',
   mover: 'Mover a otro módulo',
-  otro: 'Otro cambio',
+  cambiar_campos: 'Cambiar campos',
+  retirar: 'Retirar la entrada',
+  reactivar: 'Reactivar la entrada',
+  marcar_restringida: 'Restringir o quitar la restricción',
+  // Proposals of before (SC-2026-022): they are read, no longer made.
+  otro: 'Otro cambio (de antes)',
 };
+
+/** The compliance flags a `marcar_restringida` proposal puts or takes off, with how the panel names them. */
+export const COMPLIANCE_FLAGS = [
+  { name: 'datos_personales', label: 'Datos personales' },
+  { name: 'datos_pago', label: 'Datos de pago' },
+  { name: 'toca_autenticacion', label: 'Toca la autenticación' },
+  { name: 'toca_multitenencia', label: 'Toca la multitenencia' },
+];
+/** States out of the current reading: an entry in one is reactivated, not retired or archived. */
+const INACTIVE = ['obsoleto', 'archivado'];
 
 /** @param {unknown} kind */
 export function changeLabel(kind) {
@@ -84,15 +99,59 @@ export function isOwnProposal(frontmatter, user) {
 }
 
 /**
- * Whether the entry changed since the proposal was made, so approving it would fail: the reviewer would
- * be approving a change on a version nobody saw. «Otro cambio» changes nothing on approval, and the
- * server does not check it; «Crear una entrada» has no entry yet.
- * @param {Record<string, unknown>} frontmatter
- * @param {string | undefined} currentVersion
+ * The field operations a `cambiar_campos` proposal applies, as its body keeps them; undefined when the block is missing or
+ * holds something else (the server refuses to apply it then).
+ * @param {string} body The body of the proposal.
+ * @returns {EntryOperation[] | undefined}
  */
-export function entryChangedSince(frontmatter, currentVersion) {
-  if (frontmatter['tipo_cambio'] === 'otro' || frontmatter['tipo_cambio'] === 'crear') return false;
-  return typeof frontmatter['version_base'] === 'string' && currentVersion !== undefined && frontmatter['version_base'] !== currentVersion;
+export function proposedOperations(body) {
+  const block = PROPOSED_ENTRY.exec(body);
+  if (!block) return undefined;
+  try {
+    const parsed = JSON.parse(block[1] ?? '');
+    const valid = Array.isArray(parsed) && parsed.length > 0 && parsed.every((operation) => operation?.op === 'set_field' || operation?.op === 'add_relation');
+    return valid ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * @typedef {{ campos: string[], cuerpo: boolean }} Difference What changed in the entry since the proposal.
+ * @typedef {{ al_dia: boolean, version_actual: string, diferencia?: Difference | null }} Standing
+ *   Whether a pending proposal still applies to its entry, as the server answers it with the proposal.
+ */
+
+/**
+ * What changed in the entry since the proposal, in words: its content, its fields, or that the history no longer has the
+ * version the proposal saw.
+ * @param {Difference | null | undefined} difference
+ */
+export function differenceText(difference) {
+  if (!difference) return 'La versión que vio la propuesta ya no está en el historial de la entrada.';
+  const parts = [
+    ...(difference.cuerpo ? ['el contenido'] : []),
+    ...(difference.campos.length ? [`${difference.campos.length === 1 ? 'el campo' : 'los campos'} ${difference.campos.map(fieldLabel).join(', ')}`] : []),
+  ];
+  return parts.length ? `Cambió ${parts.join(' y ')}.` : 'Cambió el archivo de la entrada.';
+}
+
+/**
+ * Whether the proposal no longer applies to its entry as it is: its content changed since (a change of its verification
+ * alone does not count). Approving it would fail; updating it makes it again over the current version.
+ * @param {{ vigencia?: Standing }} proposal
+ */
+export function isOutdated(proposal) {
+  return proposal.vigencia?.al_dia === false;
+}
+
+/**
+ * Whether `user`, with `role`, may update the proposal over the current version: a reviewer, or whoever made it.
+ * @param {Record<string, unknown>} frontmatter
+ * @param {{ user: string, role: string }} user
+ */
+export function mayRefresh(frontmatter, user) {
+  return hasRole(user.role, 'revisor') || isOwnProposal(frontmatter, user.user);
 }
 
 /** What is wrong with the comment of a review, if anything. @param {string} text */
@@ -146,21 +205,47 @@ export function lineDiff(before, after) {
 
 /**
  * @typedef {import('./entries.js').EntryOperation} EntryOperation
- * @typedef {{ tipo: string, nuevo_titulo: string, destino_modulo: string, contenido_propuesto: string, motivo: string }} ProposalValues
- *   What the form to propose a change holds.
- * @typedef {{ id: string, version: string, title: string, module?: string, body: string }} ProposalTarget The entry the proposal is about.
+ * @typedef {{
+ *   tipo: string,
+ *   nuevo_titulo: string,
+ *   destino_modulo: string,
+ *   contenido_propuesto: string,
+ *   operaciones: EntryOperation[],
+ *   reemplazada_por: string,
+ *   restringida: boolean,
+ *   cumplimiento: string[],
+ *   motivo: string,
+ * }} ProposalValues What the form to propose a change holds.
+ * @typedef {{ id: string, version: string, title: string, module?: string, body: string, frontmatter: Record<string, unknown> }} ProposalTarget
+ *   The entry the proposal is about.
  */
 
-/** What a person proposes from an entry, in the order the form offers it; `crear` starts from a new entry. */
-export const PROPOSABLE_KINDS = ['renombrar', 'mover', 'archivar', 'eliminar', 'reemplazar_cuerpo', 'otro'];
+/**
+ * What a person proposes from an entry, in the order the form offers it; `crear` starts from a new entry, and
+ * `cambiar_campos` from the fields form, with the changes typed there.
+ */
+export const PROPOSABLE_KINDS = [
+  'renombrar',
+  'mover',
+  'retirar',
+  'reactivar',
+  'archivar',
+  'marcar_restringida',
+  'eliminar',
+  'reemplazar_cuerpo',
+  'cambiar_campos',
+];
 /** Only the administrator proposes changes on these notes (`NOT_PROPOSABLE` in src/service/proposals.ts). */
 const ADMIN_ONLY = ['proyecto', 'indice', 'usuario', 'propuesta'];
+/** Only the administrator edits the fields of these (`NOT_AGENT_EDITABLE` in src/service/entries.ts). */
+const ADMIN_EDITS = ['indice', 'usuario', 'propuesta', 'documento'];
 
 /**
  * The kinds of change a person with `role` may propose on an entry, as the server takes them: none on
- * the notes only the administrator manages, no «archivar» on what is already archived, no «mover» for
- * a module (it is not moved to another module) and no «reemplazar_cuerpo»
- * while the body arrived cut, since the proposal would start from part of it.
+ * the notes only the administrator manages; «retirar» and «archivar» on what is current, «reactivar» on
+ * what is not; no «mover» for a module (it is not moved to another module), no «reemplazar_cuerpo»
+ * while the body arrived cut, since the proposal would start from part of it, and «cambiar_campos» only
+ * where the person may edit fields.
  * @param {Record<string, unknown>} frontmatter
  * @param {string} role
  * @param {boolean} [truncated]
@@ -169,18 +254,32 @@ const ADMIN_ONLY = ['proyecto', 'indice', 'usuario', 'propuesta'];
 export function allowedKinds(frontmatter, role, truncated = false) {
   const type = String(frontmatter['tipo'] ?? '');
   if (ADMIN_ONLY.includes(type) && !hasRole(role, 'admin')) return [];
+  const inactive = INACTIVE.includes(String(frontmatter['estado'] ?? ''));
   return PROPOSABLE_KINDS.filter((kind) => {
-    if (kind === 'archivar') return frontmatter['estado'] !== 'archivado';
+    if (kind === 'archivar' || kind === 'retirar') return !inactive;
+    if (kind === 'reactivar') return inactive;
     if (kind === 'mover') return type !== 'modulo' && !ADMIN_ONLY.includes(type);
     if (kind === 'reemplazar_cuerpo') return !truncated;
+    if (kind === 'cambiar_campos') return !ADMIN_EDITS.includes(type) || hasRole(role, 'admin');
     return true;
   });
 }
 
 /**
+ * Whether every edit of the entry's fields needs a proposal, as the server judges it: it is restricted or carries a
+ * compliance flag. That is where «Proponer un cambio de campos» is offered.
+ * @param {Record<string, unknown>} frontmatter
+ */
+export function isSensitiveNote(frontmatter) {
+  const confidentiality = frontmatter['confidencialidad'];
+  return (confidentiality !== undefined && confidentiality !== 'interna') || COMPLIANCE_FLAGS.some((flag) => frontmatter[flag.name] === true);
+}
+
+/**
  * The proposal that takes the place of a change the server refused as sensitive, from what it
- * suggested (`sugerencia`): renaming, moving and archiving have their own; any other sensitive change
- * replaces the body if it touched the sections, and otherwise is described for the reviewer.
+ * suggested (`sugerencia`): renaming, moving, archiving, retiring and reactivating have their own; any
+ * other sensitive change replaces the body if it touched the sections, and otherwise proposes the same
+ * changes of fields, which approving it applies.
  * @param {string | undefined} suggestion
  * @param {EntryOperation[]} operations
  * @returns {string | undefined}
@@ -189,31 +288,59 @@ export function kindFor(suggestion, operations) {
   if (suggestion === 'proponer_renombrar') return 'renombrar';
   if (suggestion === 'proponer_mover') return 'mover';
   if (suggestion === 'proponer_archivar') return 'archivar';
-  if (suggestion === 'proponer') return operations.some((operation) => operation.op === 'replace_section') ? 'reemplazar_cuerpo' : 'otro';
+  if (suggestion === 'proponer_retirar') return 'retirar';
+  if (suggestion === 'proponer_reactivar') return 'reactivar';
+  if (suggestion === 'proponer') {
+    return operations.some((operation) => operation.op === 'replace_section') ? 'reemplazar_cuerpo' : 'cambiar_campos';
+  }
   return undefined;
 }
 
 /** @type {ProposalValues} */
-export const NO_PROPOSAL = { tipo: '', nuevo_titulo: '', destino_modulo: '', contenido_propuesto: '', motivo: '' };
+export const NO_PROPOSAL = {
+  tipo: '',
+  nuevo_titulo: '',
+  destino_modulo: '',
+  contenido_propuesto: '',
+  operaciones: [],
+  reemplazada_por: '',
+  restringida: false,
+  cumplimiento: [],
+  motivo: '',
+};
 
-/** A value of a field, as the reviewer reads it in the reason. @param {unknown} value */
-function shown(value) {
-  if (value === null || value === '') return '(sin valor)';
-  return Array.isArray(value) ? value.join(', ') : String(value);
+/**
+ * What the form starts with to propose `kind` on `target`: a restriction starts from the entry's current one, so the
+ * person changes only what they mean to.
+ * @param {string} kind
+ * @param {Record<string, unknown>} frontmatter The entry's fields.
+ * @returns {ProposalValues}
+ */
+export function proposalStart(kind, frontmatter) {
+  return { ...NO_PROPOSAL, tipo: kind, ...restrictionOf(frontmatter) };
+}
+
+/** The entry's restriction and compliance flags, as the form of «marcar_restringida» holds them. @param {Record<string, unknown>} frontmatter */
+export function restrictionOf(frontmatter) {
+  return {
+    restringida: frontmatter['confidencialidad'] === 'restringida',
+    cumplimiento: COMPLIANCE_FLAGS.filter((flag) => frontmatter[flag.name] === true).map((flag) => flag.name),
+  };
 }
 
 /**
  * What the form starts with when a change could not be saved because it needs a proposal: the kind and
  * what was being changed, so nothing is typed twice. A body replacement carries the body as the server
- * would have left it; «otro» lists the changes in the reason, since approving it changes no note.
+ * would have left it; a change of fields carries its operations, which approving it applies.
  * @param {string} kind
  * @param {{ operaciones: EntryOperation[], motivo: string }} change
  * @param {string} body The entry's body.
+ * @param {Record<string, unknown>} [frontmatter] The entry's fields.
  * @returns {ProposalValues}
  */
-export function proposalFromChange(kind, change, body) {
+export function proposalFromChange(kind, change, body, frontmatter = {}) {
   /** @type {ProposalValues} */
-  const values = { ...NO_PROPOSAL, tipo: kind, motivo: change.motivo };
+  const values = { ...proposalStart(kind, frontmatter), motivo: change.motivo };
   for (const operation of change.operaciones) {
     if (operation.op !== 'set_field') continue;
     if (operation.campo === 'titulo' && typeof operation.valor === 'string') values.nuevo_titulo = operation.valor;
@@ -223,15 +350,35 @@ export function proposalFromChange(kind, change, body) {
     }
   }
   if (kind === 'reemplazar_cuerpo') values.contenido_propuesto = applySections(body, change.operaciones);
-  if (kind === 'otro') {
-    const asked = change.operaciones.map((operation) => {
-      if (operation.op === 'set_field') return `${operation.campo}: ${shown(operation.valor)}`;
-      if (operation.op === 'add_relation') return `${operation.campo}: agregar ${operation.destino_id}`;
-      return `sección «${operation.seccion}»: reemplazar su contenido`;
-    });
-    values.motivo = [asked.length ? `Cambios pedidos: ${asked.join('; ')}.` : '', change.motivo].filter(Boolean).join(' ').slice(0, MAX_REASON_PROPOSAL);
-  }
+  if (kind === 'cambiar_campos') values.operaciones = change.operaciones.filter((operation) => operation.op === 'set_field' || operation.op === 'add_relation');
   return values;
+}
+
+/** A value of a field, as the reviewer reads it. @param {unknown} value */
+export function shownValue(value) {
+  if (value === null || value === undefined || value === '') return '(sin valor)';
+  return Array.isArray(value) ? value.map((item) => linkedId(item) ?? String(item)).join(', ') : (linkedId(value) ?? String(value));
+}
+
+/**
+ * The changes of fields a proposal applies, each with the field's current value beside the new one: what the reviewer and
+ * the person who proposes them read.
+ * @param {EntryOperation[]} operations
+ * @param {Record<string, unknown> | undefined} current The entry's fields now, when the entry is in view.
+ * @returns {Array<{ field: string, before?: string, after: string }>}
+ */
+export function operationRows(operations, current) {
+  return operations.flatMap((operation) => {
+    if (operation.op === 'set_field') {
+      return [{ field: fieldLabel(operation.campo), ...(current ? { before: shownValue(current[operation.campo]) } : {}), after: shownValue(operation.valor) }];
+    }
+    if (operation.op === 'add_relation') {
+      return [
+        { field: fieldLabel(operation.campo), ...(current ? { before: shownValue(current[operation.campo]) } : {}), after: `agregar ${operation.destino_id}` },
+      ];
+    }
+    return [];
+  });
 }
 
 /**
@@ -264,12 +411,24 @@ export function validateProposal(values, target) {
     else if (values.contenido_propuesto.length > MAX_SECTION) problems.contenido_propuesto = `Supera ${MAX_SECTION.toLocaleString('es')} caracteres.`;
     else if (content === target.body.trim()) problems.contenido_propuesto = 'Es el contenido actual: cámbielo antes de proponerlo.';
   }
+  if (values.tipo === 'cambiar_campos' && values.operaciones.length === 0) {
+    problems.operaciones = 'No hay cambios de campos: hágalos con «Proponer un cambio de campos», en la entrada.';
+  }
+  if (values.tipo === 'retirar' && values.reemplazada_por) {
+    if (!ENTRY_ID.test(values.reemplazada_por)) problems.reemplazada_por = 'Elija la entrada que la reemplaza, o deje el campo vacío.';
+    else if (values.reemplazada_por === target.id) problems.reemplazada_por = 'Una entrada no se reemplaza a sí misma.';
+  }
+  if (values.tipo === 'marcar_restringida') {
+    const current = restrictionOf(target.frontmatter);
+    const same = current.restringida === values.restringida && [...current.cumplimiento].sort().join() === [...values.cumplimiento].sort().join();
+    if (same) problems.restringida = 'La entrada ya está así: cambie la restricción o las banderas antes de proponerlo.';
+  }
   return problems;
 }
 
 /**
  * The body of `POST /proposals` for a change on `target`, with only what its kind takes, against the
- * version that was read: approving it fails if the entry changed in between.
+ * version that was read: approving it applies it over the current version, unless its content changed.
  * @param {ProposalValues} values
  * @param {ProposalTarget} target
  */
@@ -282,5 +441,8 @@ export function proposalBody(values, target) {
     ...(values.tipo === 'renombrar' ? { nuevo_titulo: values.nuevo_titulo.trim() } : {}),
     ...(values.tipo === 'mover' ? { destino_modulo: values.destino_modulo } : {}),
     ...(values.tipo === 'reemplazar_cuerpo' ? { contenido_propuesto: values.contenido_propuesto } : {}),
+    ...(values.tipo === 'cambiar_campos' ? { operaciones: values.operaciones } : {}),
+    ...(values.tipo === 'retirar' && values.reemplazada_por ? { reemplazada_por: values.reemplazada_por } : {}),
+    ...(values.tipo === 'marcar_restringida' ? { restringida: values.restringida, cumplimiento: values.cumplimiento } : {}),
   };
 }

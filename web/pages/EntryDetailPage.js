@@ -14,6 +14,7 @@ import { EntryFacts } from '../components/organisms/EntryFacts.js';
 import { EntryLinks } from '../components/organisms/EntryLinks.js';
 import { FieldsForm, MAX_REASON } from '../components/organisms/FieldsForm.js';
 import { HistoryList } from '../components/organisms/HistoryList.js';
+import { PendingProposals } from '../components/organisms/PendingProposals.js';
 import { ProposeForm } from '../components/organisms/ProposeForm.js';
 import { SectionForm } from '../components/organisms/SectionForm.js';
 import { ValidationReport } from '../components/organisms/ValidationReport.js';
@@ -34,7 +35,7 @@ import { ApiError } from '../core/errors.js';
 import { formatDateTime, shortSha } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { PROJECT_CODE } from '../core/projects.js';
-import { allowedKinds, kindFor, NO_PROPOSAL, proposalBody, proposalFromChange } from '../core/proposals.js';
+import { allowedKinds, isSensitiveNote, kindFor, proposalBody, proposalFromChange, proposalStart } from '../core/proposals.js';
 import { hasRole } from '../core/roles.js';
 import { currentPath, navigateFrom, setLeaveGuard } from '../core/router.js';
 import { useAction } from '../hooks/useAction.js';
@@ -62,6 +63,8 @@ import { awaitsVerdict, verdictBody } from '../core/verification.js';
  * @typedef {import('../core/types.js').ProjectOverview} ProjectOverview
  * @typedef {import('../core/types.js').ProposalCreated} ProposalCreated
  * @typedef {import('../core/proposals.js').ProposalValues} ProposalValues
+ * @typedef {import('../core/types.js').SearchResults} SearchResults
+ * @typedef {import('../core/types.js').ProposalList} ProposalList
  * @typedef {'view' | 'fields' | 'sections' | 'propose'} Mode
  */
 
@@ -118,15 +121,18 @@ function targetOf(entry) {
     title: String(entry.frontmatter['titulo'] ?? ''),
     module: linkedId(entry.frontmatter['modulo']),
     body: entry.body,
+    frontmatter: entry.frontmatter,
   };
 }
 
 /**
  * One entry of the vault: its content, its fields, its links and its history. A reviewer or an
  * administrator can change its fields and its sections, propose what needs another reviewer (renaming,
- * moving, archiving, deleting, replacing the body), check it against the rules and see what each commit
- * changed; only the administrator brings back an earlier version (the server refuses the rest). A change
- * the server refuses as sensitive becomes a proposal with what was typed.
+ * moving, retiring with the entry that replaces it, reactivating, archiving, restricting, deleting,
+ * replacing the body or, on a restricted note, changing its fields), check it against the rules and see
+ * what each commit changed; only the administrator brings back an earlier version (the server refuses the
+ * rest). A change the server refuses as sensitive becomes a proposal with what was typed. The page says
+ * when the entry has a proposal waiting, and which one replaces it once retired (SC-2026-022).
  * @param {{ params: Record<string, string> }} props
  */
 export function EntryDetailPage({ params }) {
@@ -150,9 +156,16 @@ export function EntryDetailPage({ params }) {
   const [reasonError, setReasonError] = useState('');
   // The last change sent: if the server asks for a proposal, the proposal starts from it.
   const [lastChange, setLastChange] = useState(/** @type {EntryChange | null} */ (null));
-  const [proposalStart, setProposalStart] = useState(/** @type {ProposalValues} */ (NO_PROPOSAL));
+  const [proposalInitial, setProposalInitial] = useState(/** @type {ProposalValues} */ (proposalStart('', {})));
+  // «Proponer un cambio de campos» (SC-2026-022): the fields form, whose changes become a proposal instead of being saved.
+  const [fieldsAsProposal, setFieldsAsProposal] = useDraft(`entrada:${id}:campos-propuesta`, false);
+  // The search for the entry that replaces a retired one.
+  const [replacementQuery, setReplacementQuery] = useState('');
+  const [replacementResults, setReplacementResults] = useState(/** @type {SearchResults['results'] | undefined} */ (undefined));
   const focusLater = useFocusLater();
   const data = entry.data;
+  /** @type {import('../hooks/useApi.js').ApiState<ProposalList>} */
+  const pending = useApi(known ? `/proposals?${new URLSearchParams({ estado: 'pendiente', entrada: id, limit: '5' })}` : null);
   const projectCode = data ? projectCodeOf(data.frontmatter) : undefined;
   /** @type {import('../hooks/useApi.js').ApiState<ModuleSummary[]>} */
   const modules = useApi(mode === 'propose' && projectCode && PROJECT_CODE.test(projectCode) ? `/projects/${projectCode}/modules` : null);
@@ -205,7 +218,8 @@ export function EntryDetailPage({ params }) {
   const openProposal = (start) => {
     save.clear();
     propose.clear();
-    setProposalStart(start);
+    setFieldsAsProposal(false);
+    setProposalInitial(start);
     changeMode('propose');
   };
   const cancelProposal = () => {
@@ -213,6 +227,24 @@ export function EntryDetailPage({ params }) {
     entry.reload();
     backToView();
   };
+  /** The fields form, to save the changes or to propose them. @param {boolean} asProposal */
+  const editFields = (asProposal) => {
+    setFieldsAsProposal(asProposal);
+    changeMode('fields');
+  };
+  /** What the fields form typed, as a proposal of changing them (SC-2026-022). @param {EntryChange} change */
+  const proposeFields = (change) => {
+    if (!data) return;
+    if (!change.operaciones.length) {
+      showToast({ kind: 'ok', title: 'No había cambios que proponer' });
+      return;
+    }
+    openProposal(proposalFromChange('cambiar_campos', change, data.body, data.frontmatter));
+  };
+  const findReplacement = useAction(async () => {
+    const result = /** @type {SearchResults} */ (await api.get(`/entries/search?${new URLSearchParams({ q: replacementQuery.trim(), limit: '8' })}`));
+    setReplacementResults(result.results);
+  });
   const propose = useSubmit(async (/** @type {ProposalValues} */ values) => {
     if (!data) return;
     const from = currentPath();
@@ -316,28 +348,36 @@ export function EntryDetailPage({ params }) {
   const target = data ? targetOf(data) : undefined;
   // A change the server refused as sensitive: «Proponer este cambio» opens the proposal with it.
   const suggested = save.failure && lastChange ? kindFor(save.failure.suggestion, lastChange.operaciones) : undefined;
-  const proposable = suggested && kinds.includes(suggested) ? suggested : suggested && kinds.includes('otro') ? 'otro' : undefined;
+  const proposable = suggested && kinds.includes(suggested) ? suggested : undefined;
   const saveError = save.failure
     ? {
         ...save.failure.error,
         ...(proposable && data && lastChange
-          ? { action: { label: 'Proponer este cambio', onClick: () => openProposal(proposalFromChange(proposable, lastChange, data.body)) } }
+          ? { action: { label: 'Proponer este cambio', onClick: () => openProposal(proposalFromChange(proposable, lastChange, data.body, data.frontmatter)) } }
           : {}),
       }
     : null;
+  // Where every edit of its fields needs a proposal, the page offers to propose them (SC-2026-022).
+  const proposesFields = Boolean(data && kinds.includes('cambiar_campos') && isSensitiveNote(data.frontmatter));
+  const pendingIds = (pending.data?.propuestas ?? []).map((proposal) => proposal.id);
 
   let content = entry.loading && !data ? html`<${Spinner} label="Cargando la entrada" />` : null;
   // The version names the drafts: one typed over another version would undo what changed since.
   const draftKey = data ? `entrada:${id}@${data.version}` : '';
   if (data && shown === 'fields') {
-    content = html`<${FieldsForm}
-      fields=${editableFields(type, data.frontmatter)}
-      draftKey=${`${draftKey}#campos`}
-      busy=${save.busy}
-      error=${saveError}
-      onSubmit=${save.submit}
-      onCancel=${cancel}
-    />`;
+    content = html`${
+      fieldsAsProposal
+        ? html`<p class="kb-muted">Los cambios no se guardan aquí: al continuar, forman una propuesta que aprueba otro revisor o administrador.</p>`
+        : null
+    }
+      <${FieldsForm}
+        fields=${editableFields(type, data.frontmatter)}
+        draftKey=${`${draftKey}#campos${fieldsAsProposal ? '-propuesta' : ''}`}
+        busy=${save.busy}
+        error=${fieldsAsProposal ? null : saveError}
+        onSubmit=${fieldsAsProposal ? proposeFields : save.submit}
+        onCancel=${cancel}
+      />`;
   } else if (data && shown === 'sections') {
     content = sections.length
       ? html`<${SectionForm}
@@ -353,11 +393,18 @@ export function EntryDetailPage({ params }) {
     content = kinds.length
       ? html`<${ProposeForm}
           kinds=${kinds}
-          initial=${proposalStart}
+          initial=${proposalInitial}
           target=${target}
           state=${data.frontmatter['estado']}
           incoming=${data.links.in}
           modules=${modules.data ?? undefined}
+          replacement=${{
+            query: replacementQuery,
+            results: replacementResults,
+            busy: findReplacement.busy,
+            onQuery: setReplacementQuery,
+            onSearch: findReplacement.run,
+          }}
           draftKey=${`${draftKey}#propuesta`}
           busy=${propose.busy}
           error=${propose.failure?.error ?? null}
@@ -384,6 +431,14 @@ export function EntryDetailPage({ params }) {
         ${diff ? html`<div id="entrada-diff" tabindex="-1"><${DiffView} title=${diff.title} diff=${diff.diff.diff} truncated=${diff.diff.truncated} /></div>` : null}`;
     }
     content = html`<p class="kb-muted"><code>${data.id}</code> · ${typeLabel(type)}${because ? ` · No se edita aquí: ${because}.` : ''}</p>
+      ${
+        data.aviso
+          ? html`<p class="kb-banner kb-banner--warn" role="note">
+              ${data.aviso}${data.reemplazada_por ? html` <${Link} to=${`/entradas/${data.reemplazada_por}`}>Abrir ${data.reemplazada_por}<//>` : null}
+            </p>`
+          : null
+      }
+      <${PendingProposals} ids=${pendingIds} />
       ${validation ? html`<${ValidationReport} result=${validation} />` : null}
       ${
         awaitsVerdict(data.frontmatter, session?.user.role ?? '')
@@ -410,13 +465,22 @@ export function EntryDetailPage({ params }) {
   const actions =
     data && shown === 'view'
       ? html`${elsewhere ? html`<${Link} to=${elsewhere.to} variant="secondary">${elsewhere.label}<//>` : null}
-          ${editable ? html`<${Button} variant="secondary" onClick=${() => changeMode('fields')}>Editar campos<//>` : null}
+          ${editable ? html`<${Button} variant="secondary" onClick=${() => editFields(false)}>Editar campos<//>` : null}
           ${editable && sections.length ? html`<${Button} variant="secondary" onClick=${() => changeMode('sections')}>Editar secciones<//>` : null}
-          ${kinds.length ? html`<${Button} variant="secondary" onClick=${() => openProposal(NO_PROPOSAL)}>Proponer un cambio<//>` : null}
+          ${proposesFields ? html`<${Button} variant="secondary" onClick=${() => editFields(true)}>Proponer un cambio de campos<//>` : null}
+          ${
+            kinds.includes('retirar')
+              ? html`<${Button} variant="secondary" onClick=${() => openProposal(proposalStart('retirar', data.frontmatter))}>Retirar esta entrada<//>`
+              : null
+          }
+          ${kinds.length ? html`<${Button} variant="secondary" onClick=${() => openProposal(proposalStart('', data.frontmatter))}>Proponer un cambio<//>` : null}
           <${Button} variant="secondary" busy=${validate.busy} onClick=${validate.run}>Validar<//>`
       : null;
 
-  const heading = shown === 'view' ? title : shown === 'propose' ? `Proponer un cambio en ${title}` : `Editar ${title}`;
+  let heading = `Editar ${title}`;
+  if (shown === 'view') heading = title;
+  else if (shown === 'propose') heading = `Proponer un cambio en ${title}`;
+  else if (shown === 'fields' && fieldsAsProposal) heading = `Proponer un cambio de campos en ${title}`;
   return html`<${PageTemplate} title=${heading} actions=${actions}>
     ${entry.error ? html`<${ErrorBanner} ...${entry.error} onRetry=${entry.reload} />` : null}
     ${content}

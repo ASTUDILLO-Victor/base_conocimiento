@@ -189,6 +189,7 @@ export const projectHistoryQuery = historyQuery.omit({ from: true, to: true });
 export const proposalsQuery = z.object({
   estado: z.enum(['pendiente', 'aprobada', 'rechazada']).optional(),
   project: projectCode.optional(),
+  entrada: entryId.optional(),
   limit: limit(200, 50),
   cursor,
 });

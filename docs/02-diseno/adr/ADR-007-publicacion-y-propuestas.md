@@ -36,6 +36,23 @@ base se estanca; si nada se revisa, se degrada.
   entradas que la enlazan y sugieren archivar; al aprobar, la resolución deja constancia de los
   enlaces rotos. Y `mover` mueve de carpeta una opción o un documento, con su adjunto, sin cambiar
   nombre ni ID.
+- **Toda propuesta se aplica al aprobarla** (SC-2026-022, 2026-12-04). El tipo «otro», que no
+  cambiaba ninguna nota y dejaba el cambio a mano en Obsidian a quien la aprobaba, ya no se crea
+  (las que existen se leen y, al aprobarlas, solo registran la decisión). Lo reemplazan cuatro tipos:
+  `cambiar_campos` (las operaciones `set_field` y `add_relation` de `update_entry`, para una entrada
+  sensible: lo que no es sensible responde `editar_directamente`), `retirar` (`estado: obsoleto` y,
+  si otra la reemplaza, `reemplazada_por` en la retirada y `reemplaza` en la nueva, en un commit),
+  `reactivar` (vuelve a `vigente` y deshace los dos enlaces) y `marcar_restringida` (pone o quita la
+  restricción y las banderas de cumplimiento). Cambiar `estado` a `obsoleto` o sacarlo de
+  `obsoleto`/`archivado` por `set_field` responde `proponer_retirar` o `proponer_reactivar`. Al
+  aprobar, el cambio se aplica sobre la **versión actual**: si desde la propuesta solo cambió la
+  verificación (o quién editó por última vez), se aplica igual (la propuesta guarda `huella_base`, el
+  contenido sin esos campos); si cambió el contenido, responde `VERSION_CONFLICT` con la
+  `diferencia` y la sugerencia `actualizar_propuesta`, y un revisor o el autor la **actualiza** sobre
+  la versión actual (`POST /proposals/:id/refresh`) en lugar de rechazarla. Lo aplicado pasa por las
+  reglas de una edición: vuelve a la cola solo si toca el cuerpo o lo que la entrada afirma.
+  **Nadie decide su propia propuesta**, sin excepción, y retirar pide siempre propuesta: es lo que
+  saca conocimiento de la vista de los agentes.
 - Nunca vía MCP: `_Sistema/`, `.obsidian/`, la configuración del servidor ni la gestión de usuarios.
 - **Roles** (definidos en la configuración del servidor): lector, contribuidor, revisor y admin.
   Las herramientas se registran **por sesión según el rol**: un lector no ve las de escritura.

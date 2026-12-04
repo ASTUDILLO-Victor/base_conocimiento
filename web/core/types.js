@@ -126,6 +126,9 @@
  *   ultima_lectura?: string,
  *   reportes?: EntryReport[],
  *   evidencia?: { estado: string, faltan?: string[], motivo?: string, comprobada_en?: string },
+ *   aviso?: string,
+ *   reemplazada_por?: string,
+ *   vigencia?: import('./proposals.js').Standing,
  * }} EntryDetail For a reviewer, also how much it is read and what its consumers reported (SC-2026-034); a change with
  * commits, what the server found of them (SC-2026-020).
  * @typedef {{ resultado: 'util' | 'incorrecta' | 'desactualizada', nota?: string, por: string, en: string, atendido?: { por: string, en: string } }} EntryReport
@@ -166,7 +169,8 @@
  *   titulo_propuesto?: string,
  *   solicitante?: string,
  *   revisado_por?: string,
- * }} ProposalSummary
+ *   verificacion_entrada?: string,
+ * }} ProposalSummary A proposal in a list, with how far its entry is verified (SC-2026-022).
  * @typedef {{ total: number, propuestas: ProposalSummary[], next_cursor?: string }} ProposalList
  * @typedef {{ id: string, ruta: string, estado: string, commit: string, enlaces_entrantes?: string[], aviso?: string, sugerencia?: string }} ProposalCreated
  *   A proposal just made; deleting a linked entry also brings the entries that link to it and a notice.

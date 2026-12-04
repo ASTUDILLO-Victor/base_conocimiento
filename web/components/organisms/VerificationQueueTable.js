@@ -3,13 +3,14 @@ import { typeLabel } from '../../core/entries.js';
 import { formatDay, plural } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { Badge } from '../atoms/Badge.js';
+import { Link } from '../atoms/Link.js';
 import { RowTitle } from '../molecules/RowTitle.js';
 import { evidenceBadge } from './EvidenceBox.js';
 import { DataTable } from './DataTable.js';
 
 /**
  * @typedef {{ resultado: string, nota?: string, por: string, en: string }} QueueReport
- * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, dias_en_espera: number, version: string, reportada?: QueueReport[], evidencia?: import('./EvidenceBox.js').Evidence }} QueueRow
+ * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, dias_en_espera: number, version: string, reportada?: QueueReport[], evidencia?: import('./EvidenceBox.js').Evidence, propuesta_pendiente?: string }} QueueRow
  * @typedef {import('./DataTable.js').Column<QueueRow>} QueueColumn
  */
 
@@ -24,13 +25,24 @@ export function reportedMark(reports) {
   return html`<${Badge} tone="warn" dot=${true}><span title=${said}>Reportada</span><//>`;
 }
 
+/**
+ * The mark of an entry with a proposal waiting (SC-2026-022), with the link to it: whoever verifies it knows a change on
+ * it is pending.
+ * @param {string | undefined} proposal
+ */
+export function pendingProposalMark(proposal) {
+  if (!proposal) return null;
+  return html`<${Badge} tone="info" dot=${true}><${Link} to=${`/propuestas/${proposal}`}>Propuesta pendiente<//><//>`;
+}
+
 /** @type {QueueColumn[]} */
 const COLUMNS = [
   {
     key: 'entrada',
     label: 'Entrada',
     render: (row) =>
-      html`<${RowTitle} to=${`/entradas/${row.id}`} title=${row.titulo} id=${row.id} /> ${reportedMark(row.reportada)} ${evidenceBadge(row.evidencia)}`,
+      html`<${RowTitle} to=${`/entradas/${row.id}`} title=${row.titulo} id=${row.id} /> ${reportedMark(row.reportada)} ${evidenceBadge(row.evidencia)}
+        ${pendingProposalMark(row.propuesta_pendiente)}`,
   },
   { key: 'tipo', label: 'Tipo', nowrap: true, render: (row) => typeLabel(row.tipo) },
   { key: 'proyecto', label: 'Proyecto', nowrap: true, render: (row) => row.proyecto ?? '—' },

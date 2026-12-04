@@ -34,6 +34,7 @@
     "actualizado_por": { "$ref": "#/$defs/autor" },
     "relacionados": { "$ref": "#/$defs/wikilinks" },
     "reemplaza": { "$ref": "#/$defs/wikilinks" },
+    "reemplazada_por": { "description": "En una entrada retirada (obsoleto): la que la reemplaza, que la nombra en `reemplaza` (SC-2026-022).", "$ref": "#/$defs/wikilink" },
     "afecta": { "$ref": "#/$defs/wikilinks" },
     "tablas": { "$ref": "#/$defs/wikilinks" },
     "fuentes": {
@@ -194,8 +195,25 @@
           "id": { "$ref": "#/$defs/idRegistro", "pattern": "^PRP-" },
           "estado_propuesta": { "enum": ["pendiente", "aprobada", "rechazada"] },
           "entrada": { "type": "string" },
-          "tipo_cambio": { "enum": ["crear", "eliminar", "archivar", "reemplazar_cuerpo", "renombrar", "mover", "otro"] },
+          "tipo_cambio": {
+            "enum": [
+              "crear", "eliminar", "archivar", "reemplazar_cuerpo", "renombrar", "mover",
+              "cambiar_campos", "retirar", "reactivar", "marcar_restringida", "otro"
+            ]
+          },
           "version_base": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "huella_base": {
+            "description": "La huella de la entrada cuando se hizo la propuesta, sin los campos de verificación ni los de la última edición: si al aprobarla solo cambiaron esos, se aplica igual (SC-2026-022).",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "reemplazo": { "description": "En una propuesta de retirar: el ID de la entrada que reemplaza a la retirada.", "type": "string" },
+          "confidencialidad_propuesta": { "enum": ["interna", "restringida"] },
+          "cumplimiento_propuesto": {
+            "type": "array",
+            "items": { "enum": ["datos_personales", "datos_pago", "toca_autenticacion", "toca_multitenencia"] },
+            "uniqueItems": true
+          },
           "tipo_entrada": { "type": "string" },
           "origen_propuesto": { "enum": ["humano", "ia"] },
           "titulo_propuesto": { "type": "string" },

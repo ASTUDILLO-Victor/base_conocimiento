@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
+import type { KbError } from '../src/service/errors.ts';
 import { actor, ADMIN, createFixture, type Fixture } from './helpers.ts';
 
 const run = promisify(execFile);
@@ -329,7 +332,7 @@ test('archivar es una propuesta: cambiar estado hacia o desde archivado u obsole
   });
   await assert.rejects(fx.service.update(dev, { id: note.id, expected_version: note.version, operaciones: [{ ...archive, valor: 'obsoleto' }] }), {
     code: 'SENSITIVE_CHANGE',
-    suggestion: 'proponer',
+    suggestion: 'proponer_retirar',
   });
   const draft = await fx.service.update(dev, { id: note.id, expected_version: note.version, operaciones: [{ ...archive, valor: 'borrador' }] });
   assert.equal(draft.sin_cambios, false, 'los demás estados siguen libres');
@@ -349,6 +352,7 @@ test('archivar es una propuesta: cambiar estado hacia o desde archivado u obsole
 
   await assert.rejects(fx.service.update(dev, { id: note.id, expected_version: after.version, operaciones: [{ ...archive, valor: 'vigente' }] }), {
     code: 'SENSITIVE_CHANGE',
+    suggestion: 'proponer_reactivar',
   });
   await assert.rejects(fx.service.propose(dev, { id: note.id, tipo_cambio: 'archivar', expected_version: after.version, motivo: 'Otra vez.' }), {
     code: 'INVALID_ARGUMENT',
@@ -360,13 +364,169 @@ test('archivar es una propuesta: cambiar estado hacia o desde archivado u obsole
   assert.ok(restored.commit);
 });
 
-test('una propuesta "otro" sin entrada se resuelve sin tocar ninguna nota', async () => {
-  const proposal = await fx.service.propose(dev, { project: 'ERP', tipo_cambio: 'otro', motivo: 'Unificar el nombre de los módulos contables.' });
-  const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Se hará en la próxima revisión del índice.' });
+test('«otro» ya no se propone; una propuesta «otro» de antes se lee y, al aprobarla, no toca ninguna nota', async () => {
+  await assert.rejects(fx.service.propose(dev, { project: 'ERP', tipo_cambio: 'otro', motivo: 'Unificar el nombre de los módulos contables.' }), {
+    code: 'INVALID_ARGUMENT',
+    message: /ya no se crean/,
+  });
+  // One made before SC-2026-022: a proposal of another kind turned into «otro» by hand, as the old ones are.
+  const note = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Nombres de los módulos contables' });
+  const made = await fx.service.propose(dev, {
+    id: note.id,
+    tipo_cambio: 'archivar',
+    expected_version: note.version,
+    motivo: 'Unificar el nombre de los módulos contables.',
+  });
+  const file = path.join(fx.config.vaultDir, ...made.ruta.split('/'));
+  const old = (await readFile(file, 'utf8')).replace('tipo_cambio: archivar', 'tipo_cambio: otro').replace(/^(entrada|version_base|huella_base): .*\n/gm, '');
+  await writeFile(file, old);
+  await fx.service.syncManualChanges();
+  const read = await fx.service.get(dev, { id: made.id });
+  assert.equal(read.frontmatter['tipo_cambio'], 'otro', 'se sigue leyendo');
+
+  const result = await fx.service.review(reviewer, { id: made.id, decision: 'aprobar', comentario: 'Se hará en la próxima revisión del índice.' });
   assert.equal(result.estado, 'aprobada');
   assert.equal(result.entrada, undefined);
-  assert.deepEqual(await filesOf(result.commit), [proposal.ruta]);
-  assert.equal(await lastOperation(proposal.id), 'aprobar-otro');
+  assert.deepEqual(await filesOf(result.commit), [made.ruta]);
+  assert.equal(await lastOperation(made.id), 'aprobar-otro');
+  assert.equal((await fx.service.get(dev, { id: note.id })).frontmatter['estado'], 'vigente', 'la entrada no cambió');
+});
+
+test('restringir y cambiar campos se proponen y se aplican al aprobarlos, cada uno en un commit; lo que no es sensible no se propone', async () => {
+  const note = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Usuarios del ambiente de calidad' });
+  const related = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Ambientes de prueba de cobranzas' });
+  const tags = { op: 'set_field' as const, campo: 'tags', valor: ['calidad'] };
+  await assert.rejects(
+    fx.service.propose(dev, { id: note.id, tipo_cambio: 'cambiar_campos', operaciones: [tags], motivo: 'Etiquetar la nota.' }),
+    { code: 'INVALID_ARGUMENT', suggestion: 'editar_directamente' },
+    'una nota interna se edita sin propuesta',
+  );
+
+  const restrict = await fx.service.propose(dev, {
+    id: note.id,
+    tipo_cambio: 'marcar_restringida',
+    restringida: true,
+    cumplimiento: ['datos_personales'],
+    motivo: 'Lista personas con su cédula.',
+  });
+  const restricted = await fx.service.review(reviewer, { id: restrict.id, decision: 'aprobar', comentario: 'Correcto.' });
+  let after = await fx.service.get(dev, { id: note.id });
+  assert.deepEqual([after.frontmatter['confidencialidad'], after.frontmatter['datos_personales']], ['restringida', true]);
+  assert.equal(after.frontmatter['verificacion'], 'pendiente', 'restringirla no cambia lo que afirma');
+  assert.equal(await lastOperation(note.id), 'aprobar-marcar_restringida');
+  assert.deepEqual(await filesOf(restricted.commit), [note.ruta, restrict.ruta].sort());
+  await assert.rejects(
+    fx.service.propose(dev, { id: note.id, tipo_cambio: 'marcar_restringida', restringida: true, cumplimiento: ['datos_personales'], motivo: 'Otra vez.' }),
+    { code: 'INVALID_ARGUMENT', message: /no cambia nada/ },
+  );
+
+  // Restricted, every edit of its fields needs a proposal now, and the proposal applies them.
+  await assert.rejects(fx.service.update(dev, { id: note.id, expected_version: after.version, operaciones: [tags] }), { code: 'SENSITIVE_CHANGE' });
+  await assert.rejects(
+    fx.service.propose(dev, {
+      id: note.id,
+      tipo_cambio: 'cambiar_campos',
+      operaciones: [{ op: 'set_field', campo: 'estado', valor: 'obsoleto' }],
+      motivo: 'Retirarla.',
+    }),
+    { code: 'SENSITIVE_CHANGE', suggestion: 'proponer_retirar' },
+    'retirar tiene su propia propuesta',
+  );
+  const fields = await fx.service.propose(dev, {
+    id: note.id,
+    tipo_cambio: 'cambiar_campos',
+    operaciones: [tags, { op: 'add_relation', campo: 'relacionados', destino_id: related.id }],
+    motivo: 'Etiquetarla y enlazar los ambientes.',
+  });
+  const proposalBody = (await fx.service.get(reviewer, { id: fields.id })).body;
+  assert.match(String(proposalBody), /- tags: calidad/, 'quien revisa lee los cambios');
+  assert.ok(!(await fx.service.get(dev, { id: related.id })).links.in.includes(fields.id), 'la propuesta nombra la entrada en código, sin enlazarla');
+  const applied = await fx.service.review(reviewer, { id: fields.id, decision: 'aprobar', comentario: 'De acuerdo.' });
+  after = await fx.service.get(dev, { id: note.id });
+  assert.deepEqual(after.frontmatter['tags'], ['calidad']);
+  assert.equal((after.frontmatter['relacionados'] as string[]).length, 1);
+  assert.match(String((after.frontmatter['relacionados'] as string[])[0]), new RegExp(related.id));
+  assert.equal(after.frontmatter['actualizado_por'], '[[USR-rev1]]');
+  assert.equal(await lastOperation(note.id), 'aprobar-cambiar_campos');
+  assert.deepEqual(await filesOf(applied.commit), [note.ruta, fields.ruta].sort());
+
+  const lift = await fx.service.propose(dev, {
+    id: note.id,
+    tipo_cambio: 'marcar_restringida',
+    restringida: false,
+    cumplimiento: [],
+    motivo: 'Se quitaron las cédulas.',
+  });
+  await fx.service.review(reviewer, { id: lift.id, decision: 'aprobar', comentario: 'Verificado.' });
+  after = await fx.service.get(dev, { id: note.id });
+  assert.deepEqual([after.frontmatter['confidencialidad'], after.frontmatter['datos_personales']], ['interna', undefined]);
+});
+
+test('retirar con su reemplazo deja las dos notas enlazadas: la búsqueda no la devuelve y leerla dice cuál la reemplaza; reactivarla lo deshace', async () => {
+  const old = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Retenciones en la fuente del 2025',
+    secciones: { Descripción: 'Tabla zafiro de porcentajes vigente hasta diciembre.' },
+  });
+  const replacement = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Retenciones en la fuente del 2026',
+    secciones: { Descripción: 'Tabla de porcentajes desde enero.' },
+  });
+  await assert.rejects(fx.service.propose(dev, { id: old.id, tipo_cambio: 'retirar', reemplazada_por: old.id, motivo: 'Mal.' }), {
+    code: 'INVALID_ARGUMENT',
+    message: /a sí misma/,
+  });
+  assert.equal((await fx.service.search(dev, { query: 'zafiro', limit: 5 })).results[0]?.id, old.id);
+
+  const retire = await fx.service.propose(dev, {
+    id: old.id,
+    tipo_cambio: 'retirar',
+    reemplazada_por: replacement.id,
+    motivo: 'Cambió la tabla de porcentajes.',
+  });
+  const retired = await fx.service.review(reviewer, { id: retire.id, decision: 'aprobar', comentario: 'Correcto.' });
+  assert.deepEqual(await filesOf(retired.commit), [old.ruta, replacement.ruta, retire.ruta].sort(), 'las dos notas y la propuesta, en un commit');
+  assert.equal(await lastOperation(old.id), 'aprobar-retirar');
+
+  const read = await fx.service.get(dev, { id: old.id });
+  assert.equal(read.frontmatter['estado'], 'obsoleto');
+  assert.match(String(read.frontmatter['reemplazada_por']), new RegExp(replacement.id));
+  assert.equal(read.reemplazada_por, replacement.id);
+  assert.match(String(read.aviso), new RegExp(`la reemplaza ${replacement.id}`));
+  const newer = await fx.service.get(dev, { id: replacement.id });
+  assert.match(String((newer.frontmatter['reemplaza'] as string[])[0]), new RegExp(old.id));
+  assert.equal(newer.frontmatter['actualizado_por'], '[[USR-dev1]]', 'quien aprobó sigue libre de verificar el reemplazo');
+  assert.ok(!(await fx.service.search(dev, { query: 'zafiro', limit: 5 })).results.some((hit) => hit.id === old.id), 'la búsqueda no la devuelve');
+
+  await assert.rejects(fx.service.propose(dev, { id: old.id, tipo_cambio: 'retirar', motivo: 'Otra vez.' }), {
+    code: 'INVALID_ARGUMENT',
+    message: /fuera de la lectura/,
+  });
+  const other = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Retenciones del impuesto a la renta' });
+  await assert.rejects(fx.service.propose(dev, { id: other.id, tipo_cambio: 'retirar', reemplazada_por: old.id, motivo: 'La reemplaza la vieja.' }), {
+    code: 'INVALID_ARGUMENT',
+    message: /también está fuera/,
+  });
+  await assert.rejects(
+    fx.service.update(dev, { id: replacement.id, expected_version: newer.version, operaciones: [{ op: 'set_field', campo: 'reemplazada_por', valor: null }] }),
+    {
+      code: 'INVALID_ARGUMENT',
+    },
+  );
+
+  const reactivate = await fx.service.propose(dev, { id: old.id, tipo_cambio: 'reactivar', motivo: 'La tabla nueva se postergó.' });
+  const back = await fx.service.review(reviewer, { id: reactivate.id, decision: 'aprobar', comentario: 'Correcto.' });
+  assert.deepEqual(await filesOf(back.commit), [old.ruta, replacement.ruta, reactivate.ruta].sort());
+  const current = await fx.service.get(dev, { id: old.id });
+  assert.deepEqual([current.frontmatter['estado'], current.frontmatter['reemplazada_por'], current.aviso], ['vigente', undefined, undefined]);
+  assert.equal((await fx.service.get(dev, { id: replacement.id })).frontmatter['reemplaza'], undefined, 'el reemplazo deja de nombrarla');
+  await assert.rejects(fx.service.propose(dev, { id: old.id, tipo_cambio: 'reactivar', motivo: 'Otra vez.' }), {
+    code: 'INVALID_ARGUMENT',
+    message: /no está retirada/,
+  });
 });
 
 test('crear contenido sensible no se publica: se propone, y al aprobarla otra persona la entrada nace a nombre de quien la pidió', async () => {
@@ -528,20 +688,69 @@ test('si la entrada cambió después de la propuesta, aprobarla da VERSION_CONFL
   });
   const head = await fx.git.head();
 
-  await assert.rejects(fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Correcto.' }), { code: 'VERSION_CONFLICT' });
+  const conflict = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Correcto.' }).catch((error: unknown) => error);
+  assert.deepEqual(
+    [(conflict as KbError).code, (conflict as KbError).suggestion, ((conflict as KbError).details as { diferencia: unknown }).diferencia],
+    ['VERSION_CONFLICT', 'actualizar_propuesta', { campos: [], cuerpo: true }],
+    'dice qué cambió y que se actualice',
+  );
   assert.equal(await fx.git.head(), head);
   assert.deepEqual(await fx.git.changedPaths(), []);
-  assert.equal((await fx.service.get(dev, { id: proposal.id })).frontmatter['estado_propuesta'], 'pendiente');
+  const shown = await fx.service.getProposal(reviewer, { id: proposal.id });
+  assert.equal(shown.frontmatter['estado_propuesta'], 'pendiente');
+  assert.deepEqual([shown.vigencia?.al_dia, shown.vigencia?.diferencia], [false, { campos: [], cuerpo: true }], 'el panel lo sabe antes de aprobar');
 
-  // The reviewer can still close it, so the author makes a new one over the current version.
-  const rejected = await fx.service.review(reviewer, { id: proposal.id, decision: 'rechazar', comentario: 'La nota cambió; hacer una propuesta nueva.' });
-  assert.equal(rejected.estado, 'rechazada');
+  // Instead of rejecting it, its author or a reviewer updates it over the current version; someone else may not.
+  await assert.rejects(fx.service.refreshProposal(actor('dev2', 'contribuidor'), { id: proposal.id }), { code: 'FORBIDDEN' });
+  const refreshed = await fx.service.refreshProposal(dev, { id: proposal.id });
+  assert.ok(refreshed.commit);
+  assert.equal(await lastOperation(proposal.id), 'actualizar-propuesta');
+  assert.equal((await fx.service.refreshProposal(reviewer, { id: proposal.id })).sin_cambios, true, 'ya estaba al día');
+  assert.equal((await fx.service.getProposal(reviewer, { id: proposal.id })).vigencia?.al_dia, true);
+  const approved = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Correcto, sobre la versión actual.' });
+  assert.equal(approved.estado, 'aprobada');
+  assert.match(String((await fx.service.get(dev, { id: note.id })).body), /Secuencial único para toda la empresa/);
+});
+
+test('verificar una entrada después de proponer un cambio no invalida la propuesta: se aprueba sin conflicto', async () => {
+  const note = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Redondeo del IVA por línea' });
+  const proposal = await fx.service.propose(dev, {
+    id: note.id,
+    tipo_cambio: 'renombrar',
+    nuevo_titulo: 'Redondeo del IVA por línea de factura',
+    expected_version: note.version,
+    motivo: 'Precisar dónde se redondea.',
+  });
+  // Whoever verifies it knows a change on it is pending, and the list of proposals says how far each entry is verified.
+  const row = (await fx.service.verificationQueue(reviewer, { clase: 'conocimiento', limit: 200 })).results.find((one) => one.id === note.id);
+  assert.equal(row?.propuesta_pendiente, proposal.id, 'la cola nombra la propuesta pendiente');
+  const verifier = actor('rev2', 'revisor');
+  const verified = await fx.service.update(verifier, {
+    id: note.id,
+    expected_version: note.version,
+    operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Comprobado con una factura de tres líneas.' }],
+  });
+  assert.notEqual(verified.version, note.version, 'la versión cambió con el veredicto');
+  assert.equal((await fx.service.getProposal(reviewer, { id: proposal.id })).vigencia?.al_dia, true);
+  const onEntry = await fx.service.listProposals(reviewer, { estado: 'pendiente', entrada: note.id, limit: 10 });
+  assert.deepEqual(
+    onEntry.propuestas.map((one) => [one.id, one.verificacion_entrada]),
+    [[proposal.id, 'verificado']],
+    'solo las de esa entrada, con su verificación',
+  );
+
+  const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Correcto.' });
+  assert.equal(result.estado, 'aprobada');
+  const after = await fx.service.get(dev, { id: note.id });
+  assert.equal(after.frontmatter['titulo'], 'Redondeo del IVA por línea de factura');
+  assert.equal(after.frontmatter['verificacion'], 'pendiente', 'un título nuevo vuelve a la cola, como siempre');
 });
 
 test('una propuesta de una persona queda con origen humano; la de un agente, ia', async () => {
   const agent = actor('dev1', 'contribuidor', 'all', true);
-  const byPerson = await fx.service.propose(dev, { project: 'ERP', tipo_cambio: 'otro', motivo: 'Unificar los nombres desde el panel.' });
-  const byAgent = await fx.service.propose(agent, { project: 'ERP', tipo_cambio: 'otro', motivo: 'Unificar los nombres desde Claude Code.' });
+  const note = await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Nombres de las vistas de cobranza' });
+  const byPerson = await fx.service.propose(dev, { id: note.id, tipo_cambio: 'archivar', motivo: 'Archivar desde el panel.' });
+  const byAgent = await fx.service.propose(agent, { id: note.id, tipo_cambio: 'archivar', motivo: 'Archivar desde Claude Code.' });
   assert.equal((await fx.service.get(dev, { id: byPerson.id })).frontmatter['origen'], 'humano');
   assert.equal((await fx.service.get(dev, { id: byAgent.id })).frontmatter['origen'], 'ia');
 });

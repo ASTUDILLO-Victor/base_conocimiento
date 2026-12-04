@@ -1,7 +1,8 @@
 import * as z from 'zod/v4';
+import { COMPLIANCE_FLAGS } from '../knowledge/sensitivity.ts';
 import {
   AGENT_CREATABLE_TYPES,
-  CHANGE_KINDS,
+  PROPOSABLE_CHANGE_KINDS,
   CHANGE_STATES,
   DECISION_STATES,
   ENTRY_TYPES,
@@ -101,16 +102,20 @@ export const createEntryToolInput = createEntryInput.extend({ repositorio: repos
 const newEntryInput = createEntryInput.omit({ project: true }).extend({ repositorio: repositoryField.optional() }).superRefine(stateCheck);
 const newEntryToolInput = createEntryInput.omit({ project: true }).extend({ repositorio: repositoryField }).superRefine(stateCheck);
 
+/** The operations of update_entry on the fields of an entry: what a `cambiar_campos` proposal carries (SC-2026-022). */
+const setField = z.object({ op: z.literal('set_field'), campo: z.string().min(1).max(60), valor: fieldValue });
+const addRelation = z.object({ op: z.literal('add_relation'), campo: z.enum(['afecta', 'relacionados', 'reemplaza', 'tablas']), destino_id: entryId });
+
 export const updateEntryInput = z.object({
   id: entryId,
   expected_version: version,
   operaciones: z
     .array(
       z.discriminatedUnion('op', [
-        z.object({ op: z.literal('set_field'), campo: z.string().min(1).max(60), valor: fieldValue }),
+        setField,
         z.object({ op: z.literal('replace_section'), seccion: z.string().min(1).max(120), contenido: sectionContent }),
         z.object({ op: z.literal('append_section'), seccion: z.string().min(1).max(120), contenido: sectionContent }),
-        z.object({ op: z.literal('add_relation'), campo: z.enum(['afecta', 'relacionados', 'reemplaza', 'tablas']), destino_id: entryId }),
+        addRelation,
         // A reviewer's verdict with its note (SC-2026-019): a person's, never an agent's.
         z.object({ op: z.literal('set_verdict'), veredicto: z.enum(VERDICTS), nota: z.string().trim().min(VERDICT_NOTE.min).max(VERDICT_NOTE.max) }),
       ]),
@@ -120,26 +125,56 @@ export const updateEntryInput = z.object({
   motivo: z.string().max(500).optional(),
 });
 
-/** A proposal; `crear` names the project and brings the entry, and has no `id` because the entry does not exist yet. */
+/** What each kind of proposal needs besides the entry and the reason (SC-2026-022); `crear` is checked apart. */
+const PROPOSAL_NEEDS: Partial<Record<(typeof PROPOSABLE_CHANGE_KINDS)[number], { field: string; message: string }>> = {
+  reemplazar_cuerpo: { field: 'contenido_propuesto', message: 'Indique contenido_propuesto: la nota entera como quedaría' },
+  renombrar: { field: 'nuevo_titulo', message: 'Indique nuevo_titulo' },
+  mover: { field: 'destino_modulo', message: 'Indique destino_modulo: el módulo de destino' },
+  cambiar_campos: { field: 'operaciones', message: 'Indique operaciones: los cambios de campos, como en update_entry' },
+  marcar_restringida: { field: 'restringida', message: 'Indique restringida: true para restringirla, false para quitarle la restricción' },
+};
+
+/**
+ * A proposal; `crear` names the project and brings the entry, and has no `id` because the entry does not exist yet. Every
+ * other kind names its entry, and approving it applies it (SC-2026-022).
+ */
 function proposeSchema<T extends z.ZodType>(entry: T) {
   return z
     .object({
       id: entryId.optional(),
       project: projectCode.optional(),
       tipo_cambio: z
-        .enum(CHANGE_KINDS)
+        .enum(PROPOSABLE_CHANGE_KINDS)
         .describe(
-          'crear (una entrada con contenido sensible: confidencialidad restringida o una bandera de cumplimiento), eliminar, reemplazar_cuerpo, renombrar, mover u otro',
+          'crear (una entrada con contenido sensible: confidencialidad restringida o una bandera de cumplimiento), eliminar, archivar, reemplazar_cuerpo, renombrar, mover, cambiar_campos (cambios de campos de una entrada sensible, en operaciones), retirar (la entrada pasa a obsoleto; reemplazada_por, si otra la reemplaza), reactivar (vuelve a vigente una retirada o archivada) o marcar_restringida (restringida y, si cambian, las banderas en cumplimiento)',
         ),
       expected_version: version.optional(),
       contenido_propuesto: sectionContent.optional(),
       nuevo_titulo: z.string().min(5).max(120).optional(),
       destino_modulo: entryId.optional(),
       nueva_entrada: entry.optional().describe('Para crear: la entrada, con los mismos datos de create_entry sin project'),
+      operaciones: z
+        .array(z.discriminatedUnion('op', [setField, addRelation]))
+        .min(1)
+        .max(50)
+        .optional()
+        .describe('Para cambiar_campos: las operaciones set_field y add_relation de update_entry'),
+      reemplazada_por: entryId.optional().describe('Para retirar: la entrada que reemplaza a la retirada, si la hay'),
+      restringida: z.boolean().optional().describe('Para marcar_restringida: true la restringe; false le quita la restricción'),
+      cumplimiento: z
+        .array(z.enum(COMPLIANCE_FLAGS))
+        .max(COMPLIANCE_FLAGS.length)
+        .optional()
+        .describe('Para marcar_restringida: las banderas de cumplimiento que quedan puestas (las demás se quitan); sin él, no cambian'),
       motivo: z.string().min(5).max(2000),
     })
     .superRefine((input, ctx) => {
-      if (input.tipo_cambio !== 'crear') return;
+      if (input.tipo_cambio !== 'crear') {
+        if (input.id === undefined) ctx.addIssue({ code: 'custom', path: ['id'], message: 'Indique id: la entrada que la propuesta cambia' });
+        const needed = PROPOSAL_NEEDS[input.tipo_cambio];
+        if (needed && input[needed.field as keyof typeof input] === undefined) ctx.addIssue({ code: 'custom', path: [needed.field], message: needed.message });
+        return;
+      }
       if (input.id !== undefined) ctx.addIssue({ code: 'custom', path: ['id'], message: 'Una propuesta de crear no lleva id: la entrada todavía no existe' });
       if (input.project === undefined) ctx.addIssue({ code: 'custom', path: ['project'], message: 'Indique project: el proyecto donde se crea la entrada' });
       if (input.nueva_entrada === undefined) {

@@ -12,6 +12,7 @@ import {
   CHANGE_STATES,
   CHANGE_TYPES,
   DECISION_STATES,
+  INACTIVE_STATES,
   STATE_FIELD,
   VERDICT_NOTE,
   VERIFIABLE_TYPES,
@@ -113,6 +114,8 @@ const MANAGED_FIELDS = new Set([
   'verificacion_grupo',
   'nota_verificacion',
   'aliases',
+  // A retirement writes it, with `reemplaza` in the other entry, and a reactivation takes it off (SC-2026-022).
+  'reemplazada_por',
 ]);
 const RELATION_FIELDS = new Set(['afecta', 'relacionados', 'reemplaza', 'modulo', 'tablas']);
 /** The types that name the tables of the database they touch (ADR-024). */
@@ -301,6 +304,18 @@ export function listEntries(ctx: ServiceContext, actor: Actor, input: ListInput)
   });
 }
 
+/**
+ * What a read of a retired or archived entry says first (SC-2026-022): that it is out of the current reading and, when
+ * another one replaces it, which.
+ */
+function retiredNotice(ctx: ServiceContext, entry: Entry): { aviso?: string; reemplazada_por?: string } {
+  const state = String(entry.frontmatter['estado']);
+  if (!INACTIVE_STATES.has(state)) return {};
+  const replacement = ctx.deps.index.resolveLink(linkTarget(entry.frontmatter['reemplazada_por']) ?? '');
+  if (replacement) return { aviso: `Entrada retirada (${state}): la reemplaza ${replacement}; lea esa`, reemplazada_por: replacement };
+  return { aviso: `Entrada ${state === 'archivado' ? 'archivada' : 'retirada (obsoleto)'}: ya no forma parte de la lectura actual` };
+}
+
 export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
   return trackOperation(ctx, actor, 'get_entry', 'read', async () => {
     const entry = entryOrThrow(ctx, actor, input.id);
@@ -324,7 +339,12 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
     return {
       // What the server found of the commits it declares (SC-2026-020; absent when it declares none), and how much it is
       // read and what its consumers reported, for a reviewer (SC-2026-034).
-      value: Object.assign(read, { evidencia: evidenceOf(ctx, entry) }, hasRole(actor.role, 'revisor') ? await entryUsage(ctx, entry.id) : {}),
+      value: Object.assign(
+        read,
+        retiredNotice(ctx, entry),
+        { evidencia: evidenceOf(ctx, entry) },
+        hasRole(actor.role, 'revisor') ? await entryUsage(ctx, entry.id) : {},
+      ),
       restricted: isRestricted(entry),
       ids: [entry.id],
     };
@@ -775,7 +795,15 @@ function applyVerdict(ctx: ServiceContext, actor: Actor, frontmatter: Frontmatte
   frontmatter['nota_verificacion'] = note;
 }
 
-function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, operations: UpdateOperation[]): ParsedNote {
+/** Whether the actor may edit an entry of this type: the administrator, or anyone outside the types the administrator manages. */
+export function assertEditable(actor: Actor, entry: Entry): void {
+  if (NOT_AGENT_EDITABLE.has(entry.type) && !hasRole(actor.role, 'admin')) {
+    throw new KbError('FORBIDDEN', `Las entradas de tipo ${entry.type} las administra el administrador`);
+  }
+}
+
+/** What field and section operations make of a note; the rules that look at the result as a whole come after (`settleUpdate`). */
+export function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, operations: UpdateOperation[]): ParsedNote {
   const frontmatter: Frontmatter = structuredClone(note.frontmatter);
   let body = note.body;
   for (const operation of operations) {
@@ -790,13 +818,22 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
           throw new KbError('SENSITIVE_CHANGE', 'Cambiar el título es un cambio sensible: necesita una propuesta de renombre', undefined, 'proponer_renombrar');
         if (campo === 'modulo')
           throw new KbError('SENSITIVE_CHANGE', 'Cambiar el módulo es un cambio sensible: necesita una propuesta de mover', undefined, 'proponer_mover');
-        // Any other move to or from a retired state is caught by the sensitivity check, with the general suggestion.
+        // A move to or from a retired state has a proposal of its own (SC-2026-022).
         if (campo === 'estado' && valor === 'archivado')
           throw new KbError(
             'SENSITIVE_CHANGE',
             'Archivar una entrada es un cambio sensible: necesita una propuesta de archivar',
             undefined,
             'proponer_archivar',
+          );
+        if (campo === 'estado' && valor === 'obsoleto')
+          throw new KbError('SENSITIVE_CHANGE', 'Retirar una entrada es un cambio sensible: necesita una propuesta de retirar', undefined, 'proponer_retirar');
+        if (campo === 'estado' && INACTIVE_STATES.has(String(frontmatter['estado'])) && !INACTIVE_STATES.has(String(valor)))
+          throw new KbError(
+            'SENSITIVE_CHANGE',
+            'Sacar una entrada de obsoleto o archivado es un cambio sensible: necesita una propuesta de reactivar',
+            undefined,
+            'proponer_reactivar',
           );
         // The repository must be one of the project's, as when creating, and is kept without credentials.
         if (campo === 'repositorio' && valor !== null) {
@@ -865,6 +902,34 @@ function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedNote, op
   return { frontmatter, body };
 }
 
+/**
+ * The rules of an edit that look at the note as it is left: back to the queue if it claims something new (ADR-020), who
+ * edited it, the schema, what a change of state asks for and, if the state or the evidence was touched, the evidence it
+ * shows. `setFields` are the fields the edit set; `motivo`, why. An approved proposal goes through the same (SC-2026-022).
+ */
+export function settleUpdate(
+  ctx: ServiceContext,
+  actor: Actor,
+  path: string,
+  previous: ParsedNote,
+  next: ParsedNote,
+  setFields: ReadonlySet<string>,
+  motivo: string | undefined,
+): void {
+  if (needsReverification(previous, next)) resetVerification(next.frontmatter);
+  touch(ctx, actor, next.frontmatter);
+  assertValid(ctx, path, next);
+  // The state is valid by now: what it asks for comes after the schema, as when creating.
+  settleStateChange(ctx, previous.frontmatter, next.frontmatter, setFields, motivo);
+  // A change resolved before the rule keeps being completed by sections; once its state or evidence is touched, it shows its evidence.
+  if ([...setFields].some((field) => EVIDENCE_TOUCH.has(field))) assertBacked(next.frontmatter);
+}
+
+/** The fields an edit sets with set_field. */
+export function fieldsSetBy(operations: readonly UpdateOperation[]): Set<string> {
+  return new Set(operations.flatMap((operation) => (operation.op === 'set_field' ? [operation.campo] : [])));
+}
+
 export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInput) {
   // A verdict goes alone (SC-2026-019): it is not an edit of the content, and its audit line names it.
   const verdict = input.operaciones.find((operation) => operation.op === 'set_verdict');
@@ -874,9 +939,7 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
     if (input.operaciones.length > ctx.deps.config.limits.maxOperations) throw new KbError('TOO_LARGE', 'Demasiadas operaciones en una sola actualización');
     if (verdict && input.operaciones.length > 1) throw new KbError('INVALID_ARGUMENT', 'El veredicto va solo, sin otros cambios en la misma actualización');
     const entry = entryOrThrow(ctx, actor, input.id);
-    if (!verdict && NOT_AGENT_EDITABLE.has(entry.type) && !hasRole(actor.role, 'admin')) {
-      throw new KbError('FORBIDDEN', `Las entradas de tipo ${entry.type} las administra el administrador`);
-    }
+    if (!verdict) assertEditable(actor, entry);
     if (entry.type === 'proyecto') requireRole(actor, 'revisor');
     // Commits that are not on their branch are not verified (SC-2026-020).
     if (verdict?.veredicto === 'verificado') assertEvidenceFound(ctx, entry);
@@ -902,15 +965,7 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
         await ctx.usage.closeReports(entry.id, actor.user, now(ctx).toISOString());
         return { version: contentVersion(updated), commit, sin_cambios: false };
       }
-      const setFields = new Set(input.operaciones.flatMap((operation) => (operation.op === 'set_field' ? [operation.campo] : [])));
-      // The entry now claims something the reviewer did not check (ADR-020).
-      if (needsReverification(previous, next)) resetVerification(next.frontmatter);
-      touch(ctx, actor, next.frontmatter);
-      assertValid(ctx, entry.path, next);
-      // The state is valid by now: what it asks for comes after the schema, as when creating.
-      settleStateChange(ctx, previous.frontmatter, next.frontmatter, setFields, input.motivo);
-      // A change resolved before the rule keeps being completed by sections; once its state or evidence is touched, it shows its evidence.
-      if ([...setFields].some((field) => EVIDENCE_TOUCH.has(field))) assertBacked(next.frontmatter);
+      settleUpdate(ctx, actor, entry.path, previous, next, fieldsSetBy(input.operaciones), input.motivo);
       assertNotSensitive(previous, next);
       const updated = serializeNote(next.frontmatter, next.body);
       const files = [{ path: entry.path, raw: updated, before: raw }];

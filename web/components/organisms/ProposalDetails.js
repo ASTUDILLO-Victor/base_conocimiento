@@ -1,9 +1,19 @@
 // @ts-check
 import { bodySections, fieldLabel, typeLabel } from '../../core/entries.js';
 import { html } from '../../core/html.js';
-import { changeLabel, lineDiff, proposedContent, proposedEntry } from '../../core/proposals.js';
+import {
+  changeLabel,
+  COMPLIANCE_FLAGS,
+  lineDiff,
+  operationRows,
+  proposedContent,
+  proposedEntry,
+  proposedOperations,
+  restrictionOf,
+} from '../../core/proposals.js';
 import { EntryRef } from '../atoms/EntryRef.js';
 import { Heading } from '../atoms/Heading.js';
+import { FieldChanges } from '../molecules/FieldChanges.js';
 import { KeyValueList } from '../molecules/KeyValueList.js';
 import { ProposalState } from '../molecules/ProposalState.js';
 import { DiffView } from './DiffView.js';
@@ -69,7 +79,7 @@ function ProposedChange({ proposal, target }) {
     // applies the whole file. Showing it would misstate what approving does.
     if (proposal.truncated) {
       return html`<p class="kb-banner kb-banner--warn">
-        La propuesta es demasiado larga para mostrarla entera aquí. Lea el contenido propuesto en Obsidian, en <code class="kb-path">${proposal.ruta}</code>,
+        La propuesta es demasiado larga para mostrarla entera aquí. Lea el contenido propuesto en el vault, en <code class="kb-path">${proposal.ruta}</code>,
         antes de decidir.
       </p>`;
     }
@@ -128,8 +138,57 @@ function ProposedChange({ proposal, target }) {
         versión» la recupera.
       </p>`;
   }
+  if (kind === 'cambiar_campos') {
+    const operations = proposedOperations(proposal.body);
+    if (!operations) {
+      return html`<p class="kb-banner kb-banner--warn">La propuesta no trae los cambios de campos: el servidor no podrá aplicarla.</p>`;
+    }
+    return html`<${FieldChanges} rows=${operationRows(operations, target?.frontmatter)} caption="Cambios de campos propuestos" />
+      <p class="kb-muted">Al aprobarla se aplican sobre la versión de la entrada de ese momento, con las mismas reglas que al editarla.</p>`;
+  }
+  if (kind === 'retirar' || kind === 'reactivar') {
+    const retire = kind === 'retirar';
+    const replacement = frontmatter['reemplazo'];
+    return html`<div class="kb-card">
+        <${KeyValueList}
+          items=${[
+            ...(target ? [{ label: 'Estado actual', value: fieldValue('estado', target.frontmatter['estado']) }] : []),
+            { label: 'Estado nuevo', value: retire ? 'obsoleto' : 'vigente' },
+            ...(retire
+              ? [{ label: 'La reemplaza', value: typeof replacement === 'string' ? html`<${EntryRef} id=${replacement} />` : 'Ninguna entrada' }]
+              : []),
+          ]}
+        />
+      </div>
+      <p class="kb-muted">
+        ${
+          retire
+            ? 'Al aprobarla, la entrada sale de las búsquedas y de las listas; quien la pida por su ID lee cuál la reemplaza, y esa la nombra en «Reemplaza a».'
+            : 'Al aprobarla, la entrada vuelve a las búsquedas y a las listas, y la que la reemplazaba deja de nombrarla.'
+        }
+      </p>`;
+  }
+  if (kind === 'marcar_restringida') {
+    const flags = frontmatter['cumplimiento_propuesto'];
+    const flagLabels = (/** @type {unknown} */ names) =>
+      Array.isArray(names) && names.length
+        ? COMPLIANCE_FLAGS.filter((flag) => names.includes(flag.name))
+            .map((flag) => flag.label)
+            .join(', ')
+        : 'Ninguna';
+    return html`<div class="kb-card">
+      <${KeyValueList}
+        items=${[
+          ...(target ? [{ label: 'Confidencialidad actual', value: fieldValue('confidencialidad', target.frontmatter['confidencialidad']) }] : []),
+          { label: 'Confidencialidad nueva', value: fieldValue('confidencialidad', frontmatter['confidencialidad_propuesta']) },
+          ...(target && Array.isArray(flags) ? [{ label: 'Banderas actuales', value: flagLabels(restrictionOf(target.frontmatter).cumplimiento) }] : []),
+          ...(Array.isArray(flags) ? [{ label: 'Banderas nuevas', value: flagLabels(flags) }] : []),
+        ]}
+      />
+    </div>`;
+  }
   return html`<pre class="kb-body">${sectionText(proposal, 'Cambio propuesto') || '—'}</pre>
-    <p class="kb-muted">Este cambio no se aplica solo: aprobar la propuesta deja constancia de la decisión.</p>`;
+    <p class="kb-muted">Una propuesta de este tipo, de antes, no se aplica sola: aprobarla deja constancia de la decisión.</p>`;
 }
 
 /**

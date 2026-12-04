@@ -329,7 +329,7 @@ El servidor expone 12 herramientas por MCP, según el rol: un lector ve 7, un co
 | `validate_entry` | lector | Revisa si una nota o un borrador cumple las reglas, sin guardar nada. |
 | `create_entry` | contribuidor | Crea una entrada (módulo, opción, opción nueva, fix, funcionalidad, decisión, conocimiento, arquitectura). Exige el repositorio, el estado en fix, funcionalidad y decisión, y `afecta` en fix y funcionalidad. Si hay algo muy parecido, avisa en vez de duplicar. Si el contenido es restringido, pide proponerlo. |
 | `update_entry` | contribuidor | Completa o corrige con `expected_version`: cambia un campo, reemplaza o agrega a una sección, relaciona con otra entrada. Si otro la cambió mientras tanto, avisa (`VERSION_CONFLICT`) y no pisa nada. |
-| `propose_change` | contribuidor | Propone un cambio sensible: crear contenido restringido, eliminar, archivar, renombrar, mover, reemplazar el cuerpo u otro, con motivo. Lo aprueba una persona en el panel. |
+| `propose_change` | contribuidor | Propone un cambio sensible: crear contenido restringido, eliminar, archivar, retirar (con la entrada que la reemplaza), reactivar, renombrar, mover, reemplazar el cuerpo, cambiar campos de una nota restringida o restringirla, con motivo. Lo aprueba una persona en el panel, y aprobarlo lo aplica. |
 | `audit_vault` | admin | Informe de salud: enlaces rotos, duplicados, metadatos inválidos, documentos alterados. |
 | `restore_version` | admin | Vuelve una entrada a una versión anterior con un commit nuevo; también trae de vuelta una eliminada. |
 
@@ -428,19 +428,21 @@ Cada nota empieza con unos datos (el frontmatter). Los que importan para trabaja
 
 ## Propuestas: los cambios sensibles
 
-Una **propuesta** es un pedido de cambio que no se aplica solo: queda en espera hasta que otra persona, con rol revisor o admin, lo aprueba desde el panel. Todo lo demás (crear una entrada no restringida, completar un campo o una sección, agregar contenido, relacionar entradas) se publica al instante.
+Una **propuesta** es un pedido de cambio que espera: queda pendiente hasta que otra persona, con rol revisor o admin, lo aprueba desde el panel, y **al aprobarlo el servidor lo aplica** (nada queda para hacer a mano). Todo lo demás (crear una entrada no restringida, completar un campo o una sección, agregar contenido, relacionar entradas) se publica al instante.
 
 | Cambio | Ejemplo | Qué pasa al aprobarlo |
 |---|---|---|
 | Crear una entrada con contenido restringido | Documentar dónde se piden las credenciales de prueba | El revisor la crea a nombre de quien la propuso; nace con verificación pendiente. |
 | Eliminar | Borrar la opción de prueba de anticipos | El servidor la borra (si es un documento, también su archivo). Sigue en el historial. La propuesta dice qué entradas la enlazan y quedarían con enlaces rotos: si las hay, conviene archivar. |
-| Archivar (o marcar obsoleta) | Retirar una guía que ya no se usa | Queda `archivado`: sale de las búsquedas y las listas, sigue en el vault; «Volver a esta versión» la recupera. |
+| Archivar | Guardar una guía que ya no se usa | Queda `archivado`: sale de las búsquedas y las listas, sigue en el vault. |
+| Retirar | Sacar un fix equivocado, que reemplaza otro | Queda `obsoleto`: sale de las búsquedas y las listas; quien la pide por su ID lee cuál la reemplaza, y esa la nombra en «Reemplaza a». |
+| Reactivar | Volver a usar una entrada retirada o archivada | Vuelve a `vigente`, y la que la reemplazaba deja de nombrarla. |
 | Renombrar | Cambiar el título de un módulo | Cambia el título; el ID y el archivo no cambian. |
 | Mover | Pasar una opción a otro módulo | Una opción o un documento pasan a la carpeta del otro módulo del mismo proyecto, con el mismo ID. |
 | Reemplazar el cuerpo | Reescribir una ficha completa | Se aplica el contenido propuesto. |
 | Quitar más del 20 % del contenido (y al menos 200 caracteres) | Recortar una guía larga | Se aplica el contenido propuesto. |
-| Editar una nota `restringida` o con una marca de cumplimiento (datos personales, de pago, autenticación, multitenencia) | — | Se aplica el cambio. |
-| Otro | Cualquier pedido que no encaja arriba | Nada se aplica solo: queda como constancia y el cambio se hace a mano. |
+| Cambiar campos de una nota `restringida` o con una marca de cumplimiento (datos personales, de pago, autenticación, multitenencia) | Corregir la severidad de un fix restringido | Se aplican los cambios de campos, con las mismas reglas que al editarla. |
+| Restringir o quitar la restricción | Marcar que una nota tiene datos personales | Cambian la confidencialidad y las marcas de cumplimiento. |
 
 **El ciclo de una propuesta**
 
@@ -449,9 +451,9 @@ Una **propuesta** es un pedido de cambio que no se aplica solo: queda en espera 
 3. Aparece en el panel (Propuestas, y el contador de Inicio).
 4. Un revisor o admin **distinto de quien la pidió** la abre con su propio token: ve la entrada afectada, el motivo y la diferencia entre el contenido actual y el propuesto (o la entrada que nacería, o quién la enlaza).
 5. Escribe un comentario (obligatorio), pulsa **Aprobar** o **Rechazar** y confirma.
-6. Si aprueba, el servidor aplica el cambio con un commit que registra quién aprobó. Si la entrada cambió desde que se propuso, falla por conflicto y hay que proponer de nuevo. Si rechaza, la entrada sigue igual. Las dos decisiones quedan en el historial y en la auditoría.
+6. Si aprueba, el servidor aplica el cambio sobre la versión de la entrada de ese momento, con un commit que registra quién aprobó. Si desde la propuesta solo cambió la verificación, se aplica igual; si cambió el contenido, el panel dice qué cambió y el revisor (o quien la hizo) pulsa **Actualizar la propuesta**, revisa otra vez y aprueba: no hace falta rechazarla y pedir otra. Si rechaza, la entrada sigue igual. Las dos decisiones quedan en el historial y en la auditoría.
 
-> Importante: nadie aprueba sus propias propuestas, tampoco el administrador: en el panel, una propuesta propia muestra «Requiere otro revisor». Si no hay otro revisor disponible, el cambio se hace a mano en Obsidian y queda en el historial como edición manual. Nunca se puede tocar, ni con propuesta, `_Sistema\`, `.obsidian\` ni la configuración del servidor.
+> Importante: nadie aprueba sus propias propuestas, tampoco el administrador: en el panel, una propuesta propia muestra «Requiere otro revisor». Si no hay otro revisor disponible, la propuesta espera: no hay excepción. Nunca se puede tocar, ni con propuesta, `_Sistema\`, `.obsidian\` ni la configuración del servidor.
 
 ## El panel para revisores y administradores
 
@@ -484,7 +486,7 @@ Cuando algo falla, el panel muestra un título, el detalle y una «Referencia»:
 ### Revisar las propuestas (revisor o admin)
 
 1. Panel → **Propuestas** → Pendientes. Abrir cada una.
-2. Leer el motivo y lo que cambiaría; al eliminar, las entradas que quedarían con enlaces rotos (si las hay, conviene pedir archivar).
+2. Leer el motivo y lo que cambiaría; al eliminar, las entradas que quedarían con enlaces rotos (si las hay, conviene pedir archivar o retirar). Si avisa que el contenido de la entrada cambió, pulsar **Actualizar la propuesta** y revisar el cambio otra vez.
 3. Escribir un comentario, pulsar **Aprobar** o **Rechazar** y confirmar.
 
 ### Tareas frecuentes del administrador
@@ -501,7 +503,7 @@ Cuando algo falla, el panel muestra un título, el detalle y una «Referencia»:
 
 **Registrar a mano un fix, una decisión o un hallazgo**: Entradas → «Nueva entrada» → proyecto, tipo, título; en un fix, lo que afecta (`MOD-…`) y el estado real → «Crear la entrada». Si responde «El cambio necesita una propuesta» (una entrada restringida), «Proponer la creación» con un motivo.
 
-**Renombrar, mover, archivar o eliminar una entrada**: Entradas → la entrada → «Proponer un cambio» → elegir el cambio, completar y el motivo → «Enviar la propuesta». La aprueba otro revisor.
+**Renombrar, mover, retirar, archivar o eliminar una entrada**: Entradas → la entrada → «Proponer un cambio» (o «Retirar esta entrada», que pide la que la reemplaza, si la hay) → elegir el cambio, completar y el motivo → «Enviar la propuesta». La aprueba otro revisor y al aprobarla se aplica.
 
 **Revisar la salud una vez por semana**: Salud sin problemas; Auditoría con «Cadena de auditoría: Íntegra»; Inicio sin tokens por vencer; la carpeta de respaldo con la copia del día.
 

@@ -1,12 +1,12 @@
+import { isDeepStrictEqual } from 'node:util';
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
 import { projectCodeFromId, recordId } from '../knowledge/ids.ts';
-import { linkTarget, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
+import { getSection, linkTarget, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { scanSecrets } from '../knowledge/secrets.ts';
-import { classifyChange } from '../knowledge/sensitivity.ts';
+import { classifyChange, COMPLIANCE_FLAGS } from '../knowledge/sensitivity.ts';
 import { buildBody } from '../knowledge/templates.ts';
-import { AGENT_CREATABLE_TYPES, type ChangeKind, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
-import { needsReverification, resetVerification } from '../knowledge/verification.ts';
+import { AGENT_CREATABLE_TYPES, INACTIVE_STATES, type ChangeKind, type Entry, type EntryType, type Frontmatter } from '../knowledge/types.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
 import {
@@ -30,7 +30,18 @@ import {
   type ServiceContext,
   type VaultWrite,
 } from './context.ts';
-import { assertPathFree, composeEntry, originOf, type CreateInput } from './entries.ts';
+import {
+  applyOperations,
+  assertEditable,
+  assertPathFree,
+  composeEntry,
+  fieldsSetBy,
+  getEntry,
+  originOf,
+  settleUpdate,
+  type CreateInput,
+  type UpdateOperation,
+} from './entries.ts';
 import { KbError } from './errors.ts';
 import { byId, paginate, proposalSummary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
@@ -39,6 +50,9 @@ export type { ChangeKind } from '../knowledge/types.ts';
 
 /** The entry a `crear` proposal asks for: what a creation takes, minus the project, which the proposal names. */
 export type NewEntryInput = Omit<CreateInput, 'project'>;
+
+/** The field operations of update_entry that a `cambiar_campos` proposal carries (SC-2026-022). */
+export type FieldOperation = Extract<UpdateOperation, { op: 'set_field' | 'add_relation' }>;
 
 export interface ProposeInput {
   id?: string;
@@ -49,6 +63,14 @@ export interface ProposeInput {
   nuevo_titulo?: string;
   destino_modulo?: string;
   nueva_entrada?: NewEntryInput;
+  /** `cambiar_campos`: the field operations, as update_entry takes them. */
+  operaciones?: FieldOperation[];
+  /** `retirar`: the entry that replaces the retired one, if there is one. */
+  reemplazada_por?: string;
+  /** `marcar_restringida`: whether the entry is left restricted. */
+  restringida?: boolean;
+  /** `marcar_restringida`: the compliance flags left on (the others go); without it, they do not change. */
+  cumplimiento?: string[];
   motivo: string;
 }
 
@@ -62,8 +84,74 @@ export interface ReviewInput {
 const NOT_PROPOSABLE: ReadonlySet<EntryType> = new Set(['proyecto', 'indice', 'usuario', 'propuesta']);
 /** The proposed body travels in a four-backtick fence, so it may hold ``` blocks of its own. */
 const PROPOSED_BLOCK = /````markdown\n([\s\S]*?)\n````/;
-/** The entry a `crear` proposal asks for travels as JSON in a four-backtick fence; `web/core/proposals.js` reads the same block. */
-const PROPOSED_ENTRY = /````json\n([\s\S]*?)\n````/;
+/**
+ * The entry a `crear` proposal asks for, or the operations of a `cambiar_campos` one, travel as JSON in a four-backtick
+ * fence; `web/core/proposals.js` reads the same block. A link inside a fence is code, not a link of the proposal.
+ */
+const PROPOSED_JSON = /````json\n([\s\S]*?)\n````/;
+/**
+ * What a person reviewed of an entry is all but these: its verdict and who edited it last. A proposal still applies when
+ * only they changed since it was made: verifying an entry does not undo the proposals on it (SC-2026-022).
+ */
+const UNREVIEWED_FIELDS = ['verificacion', 'verificado_por', 'fecha_verificacion', 'verificacion_grupo', 'nota_verificacion', 'actualizado', 'actualizado_por'];
+
+/** The content of a note a proposal was made against: its file without `UNREVIEWED_FIELDS`. */
+function fingerprint(note: ParsedNote): string {
+  const frontmatter = { ...note.frontmatter };
+  for (const field of UNREVIEWED_FIELDS) delete frontmatter[field];
+  return contentVersion(serializeNote(frontmatter, note.body));
+}
+
+/** What a change of fields, a body or a state differs in, between the version a proposal saw and the current one. */
+export interface Difference {
+  campos: string[];
+  cuerpo: boolean;
+}
+
+/** The note a stored entry is now, as its file says. */
+async function storedNote(ctx: ServiceContext, entry: Entry): Promise<{ raw: string; note: ParsedNote }> {
+  const raw = await ctx.deps.repo.read(entry.path);
+  if (raw === undefined) throw new KbError('NOT_FOUND', `La entrada ${entry.id} ya no existe`);
+  return { raw, note: parseStoredNote(entry.id, raw) };
+}
+
+/** What the entry claims that changed from `before` to `after`: the fields (bookkeeping aside) and whether the body did. */
+function differenceOf(before: ParsedNote, after: ParsedNote): Difference {
+  const names = new Set([...Object.keys(before.frontmatter), ...Object.keys(after.frontmatter)]);
+  const campos = [...names].filter((name) => !UNREVIEWED_FIELDS.includes(name) && !isDeepStrictEqual(before.frontmatter[name], after.frontmatter[name])).sort();
+  return { campos, cuerpo: before.body.trim() !== after.body.trim() };
+}
+
+/**
+ * What changed in an entry since the version a proposal saw, looking for that version in the history of its file; null
+ * when the history no longer has it (an edit that was never committed, or a file that changed folder).
+ */
+async function differenceSince(ctx: ServiceContext, entry: Entry, baseVersion: string, current: ParsedNote): Promise<Difference | null> {
+  for (const commit of await ctx.deps.git.log({ path: entry.path, limit: 50 })) {
+    const old = await ctx.deps.git.show(commit.sha, entry.path).catch(() => undefined);
+    if (old !== undefined && contentVersion(old) === baseVersion) return differenceOf(parseStoredNote(entry.id, old), current);
+  }
+  return null;
+}
+
+/** Whether a proposal still applies to its entry as it is: the same version, or one where only `UNREVIEWED_FIELDS` changed. */
+function stillApplies(proposal: ParsedNote, raw: string, note: ParsedNote): boolean {
+  if (contentVersion(raw) === proposal.frontmatter['version_base']) return true;
+  const base = proposal.frontmatter['huella_base'];
+  return typeof base === 'string' && fingerprint(note) === base;
+}
+
+/** Refuses to apply a proposal over content nobody reviewed: 409 with what changed, for a reviewer or its author to update it. */
+async function assertStillApplies(ctx: ServiceContext, proposal: ParsedNote, entry: Entry, raw: string, note: ParsedNote): Promise<void> {
+  if (stillApplies(proposal, raw, note)) return;
+  const diferencia = await differenceSince(ctx, entry, String(proposal.frontmatter['version_base']), note);
+  throw new KbError(
+    'VERSION_CONFLICT',
+    'El contenido de la entrada cambió desde que se hizo la propuesta',
+    { version_actual: contentVersion(raw), diferencia },
+    'actualizar_propuesta',
+  );
+}
 
 /** What a `crear` proposal keeps of the entry it asks for. */
 interface Draft {
@@ -107,6 +195,97 @@ function moveDestination(ctx: ServiceContext, actor: Actor, entry: Entry, destin
   return { module, path };
 }
 
+/** The entry that replaces a retired one: another one, visible, current, and none of the notes the administrator manages. */
+function replacementOf(ctx: ServiceContext, actor: Actor, retired: Entry, id: string): Entry {
+  if (id === retired.id) throw new KbError('INVALID_ARGUMENT', 'Una entrada no se reemplaza a sí misma');
+  const replacement = entryOrThrow(ctx, actor, id);
+  if (NOT_PROPOSABLE.has(replacement.type)) throw new KbError('INVALID_ARGUMENT', `${id} es de tipo ${replacement.type}: no reemplaza a otra entrada`);
+  if (INACTIVE_STATES.has(String(replacement.frontmatter['estado']))) {
+    throw new KbError('INVALID_ARGUMENT', `${id} también está fuera de la lectura actual: a una entrada la reemplaza una vigente`);
+  }
+  return replacement;
+}
+
+/** The frontmatter with the restriction and, if given, the compliance flags a `marcar_restringida` proposal asks for. */
+function withRestriction(frontmatter: Frontmatter, restricted: boolean, flags: readonly string[] | undefined): Frontmatter {
+  const next = structuredClone(frontmatter);
+  next['confidencialidad'] = restricted ? 'restringida' : 'interna';
+  if (flags) {
+    for (const flag of COMPLIANCE_FLAGS) {
+      if (flags.includes(flag)) next[flag] = true;
+      else delete next[flag];
+    }
+  }
+  return next;
+}
+
+/**
+ * A `cambiar_campos` change on the note as it is now, with the rules of update_entry (schema, state, evidence). Only what
+ * needs a reviewer is proposed: a change update_entry would publish at once is refused.
+ */
+function fieldChange(ctx: ServiceContext, actor: Actor, entry: Entry, note: ParsedNote, input: ProposeInput): ParsedNote {
+  const operations = input.operaciones ?? [];
+  if (operations.length === 0) throw new KbError('INVALID_ARGUMENT', 'Faltan las operaciones: los cambios de campos de la entrada');
+  if (operations.some((operation) => operation.op !== 'set_field' && operation.op !== 'add_relation')) {
+    throw new KbError('INVALID_ARGUMENT', 'Una propuesta de cambiar campos lleva solo set_field y add_relation: el contenido se propone con reemplazar_cuerpo');
+  }
+  if (operations.length > ctx.deps.config.limits.maxOperations) throw new KbError('TOO_LARGE', 'Demasiadas operaciones en una sola propuesta');
+  assertEditable(actor, entry);
+  const next = applyOperations(ctx, actor, note, operations);
+  if (serializeNote(next.frontmatter, next.body) === serializeNote(note.frontmatter, note.body)) {
+    throw new KbError('INVALID_ARGUMENT', 'Las operaciones no cambian la entrada');
+  }
+  settleUpdate(ctx, actor, entry.path, note, next, fieldsSetBy(operations), input.motivo);
+  if (!classifyChange(note, next).sensitive)
+    throw new KbError('INVALID_ARGUMENT', 'El cambio no es sensible: no necesita propuesta', undefined, 'editar_directamente');
+  return next;
+}
+
+/**
+ * What a change asks of its entry as it is now, checked when it is proposed and again when it is updated over a newer
+ * version: what each kind needs, and that it changes something. What is refused here is not refused at the approval.
+ */
+function checkChange(ctx: ServiceContext, actor: Actor, entry: Entry, note: ParsedNote, input: ProposeInput): void {
+  const state = String(note.frontmatter['estado']);
+  switch (input.tipo_cambio) {
+    case 'reemplazar_cuerpo':
+      if (!input.contenido_propuesto) throw new KbError('INVALID_ARGUMENT', 'Falta contenido_propuesto');
+      return;
+    case 'renombrar':
+      if (!input.nuevo_titulo) throw new KbError('INVALID_ARGUMENT', 'Falta nuevo_titulo');
+      return;
+    case 'archivar':
+      if (state === 'archivado') throw new KbError('INVALID_ARGUMENT', 'La entrada ya está archivada');
+      return;
+    case 'mover':
+      if (!input.destino_modulo) throw new KbError('INVALID_ARGUMENT', 'Falta destino_modulo');
+      moveDestination(ctx, actor, entry, input.destino_modulo);
+      return;
+    case 'cambiar_campos':
+      fieldChange(ctx, actor, entry, note, input);
+      return;
+    case 'retirar':
+      if (INACTIVE_STATES.has(state)) throw new KbError('INVALID_ARGUMENT', `La entrada ya está fuera de la lectura actual (estado ${state})`);
+      if (input.reemplazada_por !== undefined) replacementOf(ctx, actor, entry, input.reemplazada_por);
+      return;
+    case 'reactivar':
+      if (!INACTIVE_STATES.has(state)) throw new KbError('INVALID_ARGUMENT', 'La entrada no está retirada ni archivada: ya es parte de la lectura actual');
+      return;
+    case 'marcar_restringida': {
+      if (input.restringida === undefined)
+        throw new KbError('INVALID_ARGUMENT', 'Falta restringida: true para restringirla, false para quitarle la restricción');
+      const unknown = (input.cumplimiento ?? []).filter((flag) => !(COMPLIANCE_FLAGS as readonly string[]).includes(flag));
+      if (unknown.length) throw new KbError('INVALID_ARGUMENT', `Banderas de cumplimiento desconocidas: ${unknown.join(', ')}`);
+      if (isDeepStrictEqual(withRestriction(note.frontmatter, input.restringida, input.cumplimiento), note.frontmatter)) {
+        throw new KbError('INVALID_ARGUMENT', 'La entrada ya tiene esa confidencialidad y esas banderas: la propuesta no cambia nada');
+      }
+      return;
+    }
+    default:
+      return;
+  }
+}
+
 /** The entries that link to `id` and the actor can see: what a deletion would leave with a broken link. */
 function visibleIncoming(ctx: ServiceContext, actor: Actor, id: string): string[] {
   return ctx.deps.index.incoming(id).filter((source) => {
@@ -120,33 +299,68 @@ function codes(ids: string[]): string {
   return ids.map((id) => `\`${id}\``).join(', ');
 }
 
-/** Records a change that needs a reviewer (ADR-007): it is written as a PRP note, nothing else changes yet. */
+/** A value of a field, as the reviewer reads it in the proposal. */
+function shown(value: unknown): string {
+  if (value === null || value === '') return '(sin valor)';
+  return Array.isArray(value) ? value.join(', ') : String(value);
+}
+
+/** What a proposal of one of the kinds that change fields or the state says it changes, for whoever reads the note. */
+function describedChange(input: ProposeInput): string[] {
+  switch (input.tipo_cambio) {
+    case 'cambiar_campos': {
+      const lines = (input.operaciones ?? []).map((operation) =>
+        operation.op === 'set_field' ? `- ${operation.campo}: ${shown(operation.valor)}` : `- ${operation.campo}: agregar \`${operation.destino_id}\``,
+      );
+      return [`Cambios de campos:\n${lines.join('\n')}`, `\`\`\`\`json\n${JSON.stringify(input.operaciones, null, 2)}\n\`\`\`\``];
+    }
+    case 'retirar':
+      return ['Estado nuevo: obsoleto', input.reemplazada_por ? `Reemplazada por: \`${input.reemplazada_por}\`` : 'Ninguna entrada la reemplaza'];
+    case 'reactivar':
+      return ['Estado nuevo: vigente'];
+    case 'marcar_restringida':
+      return [
+        `Confidencialidad nueva: ${input.restringida ? 'restringida' : 'interna'}`,
+        ...(input.cumplimiento ? [`Banderas de cumplimiento: ${input.cumplimiento.length ? input.cumplimiento.join(', ') : '(ninguna)'}`] : []),
+      ];
+    default:
+      return [];
+  }
+}
+
+/**
+ * Records a change that needs a reviewer (ADR-007): it is written as a PRP note, nothing else changes yet. It keeps the
+ * version of the entry it was made against and its content without the verdict, so approving it applies it over the
+ * current version when only the verification changed (SC-2026-022).
+ */
 export function propose(ctx: ServiceContext, actor: Actor, input: ProposeInput) {
   return trackOperation(ctx, actor, 'propose_change', 'write', async () => {
     requireRole(actor, 'contribuidor');
+    if (input.tipo_cambio === 'otro') {
+      throw new KbError(
+        'INVALID_ARGUMENT',
+        'Las propuestas «otro» ya no se crean: elija el cambio (cambiar_campos, retirar, reactivar, marcar_restringida u otro de los tipos), que se aplica al aprobarla',
+      );
+    }
     const creation = input.tipo_cambio === 'crear';
     if (creation && input.id) throw new KbError('INVALID_ARGUMENT', 'Una propuesta de crear no lleva id: la entrada todavía no existe');
     const entry = input.id ? entryOrThrow(ctx, actor, input.id) : undefined;
-    if (!entry && !creation && input.tipo_cambio !== 'otro') throw new KbError('INVALID_ARGUMENT', 'Este tipo de cambio requiere el id de la entrada');
+    if (!entry && !creation) throw new KbError('INVALID_ARGUMENT', 'Este tipo de cambio requiere el id de la entrada');
     if (entry && NOT_PROPOSABLE.has(entry.type) && !hasRole(actor.role, 'admin')) {
       throw new KbError('FORBIDDEN', `Las entradas de tipo ${entry.type} las administra el administrador`);
     }
     const code = entry?.projectCode ?? input.project?.toUpperCase();
     if (!code) throw new KbError('INVALID_ARGUMENT', 'Indique el proyecto');
     projectOrThrow(ctx, actor, code);
-    if (entry && input.expected_version) assertVersion(entry.version, input.expected_version);
-    if (input.tipo_cambio === 'reemplazar_cuerpo' && !input.contenido_propuesto) throw new KbError('INVALID_ARGUMENT', 'Falta contenido_propuesto');
-    if (input.tipo_cambio === 'renombrar' && !input.nuevo_titulo) throw new KbError('INVALID_ARGUMENT', 'Falta nuevo_titulo');
-    if (input.tipo_cambio === 'archivar' && entry?.frontmatter['estado'] === 'archivado') throw new KbError('INVALID_ARGUMENT', 'La entrada ya está archivada');
-    if (input.tipo_cambio === 'mover' && entry) {
-      if (!input.destino_modulo) throw new KbError('INVALID_ARGUMENT', 'Falta destino_modulo');
-      moveDestination(ctx, actor, entry, input.destino_modulo);
-    }
+    const stored = entry ? await storedNote(ctx, entry) : undefined;
+    const version = stored ? contentVersion(stored.raw) : undefined;
+    if (version && input.expected_version) assertVersion(version, input.expected_version);
+    if (entry && stored) checkChange(ctx, actor, entry, stored.note, input);
     const draft = creation ? draftOf(ctx, actor, code, input) : undefined;
     // What a deletion leaves behind is known now: the reviewer sees it, and the writer may prefer to archive.
     const incoming = input.tipo_cambio === 'eliminar' && entry ? visibleIncoming(ctx, actor, entry.id) : undefined;
     assertSize(ctx, input.contenido_propuesto, 'El contenido propuesto');
-    if (scanSecrets(`${input.contenido_propuesto ?? ''}\n${input.motivo}`).length) {
+    if (scanSecrets(`${input.contenido_propuesto ?? ''}\n${input.motivo}\n${JSON.stringify(input.operaciones ?? [])}`).length) {
       throw new KbError('SECRET_DETECTED', 'La propuesta parece incluir secretos');
     }
 
@@ -158,15 +372,20 @@ export function propose(ctx: ServiceContext, actor: Actor, input: ProposeInput) 
     if (incoming?.length) proposed.push(`Enlaces entrantes que quedan rotos: ${codes(incoming)}`);
     if (input.contenido_propuesto) proposed.push(`\`\`\`\`markdown\n${input.contenido_propuesto.trim()}\n\`\`\`\``);
     if (draft) proposed.push(`Tipo: ${draft.tipo}\nTítulo: ${draft.title}`, `\`\`\`\`json\n${JSON.stringify(draft.entry, null, 2)}\n\`\`\`\``);
+    proposed.push(...describedChange(input));
+    const restriction = input.tipo_cambio === 'marcar_restringida';
     const frontmatter: Frontmatter = {
       // A person's proposal is theirs (from the panel); an agent's is `ia`, as for any entry (ADR-005).
       ...baseFrontmatter(ctx, actor, 'propuesta', id, title, code, originOf(actor, {})),
       estado_propuesta: 'pendiente',
       tipo_cambio: input.tipo_cambio,
       solicitante: userLink(actor),
-      ...(entry ? { entrada: entry.id, version_base: input.expected_version ?? entry.version } : {}),
+      ...(entry && stored && version ? { entrada: entry.id, version_base: version, huella_base: fingerprint(stored.note) } : {}),
       ...(input.nuevo_titulo ? { nuevo_titulo: input.nuevo_titulo } : {}),
       ...(input.destino_modulo ? { destino_modulo: input.destino_modulo } : {}),
+      ...(input.tipo_cambio === 'retirar' && input.reemplazada_por ? { reemplazo: input.reemplazada_por } : {}),
+      ...(restriction ? { confidencialidad_propuesta: input.restringida ? 'restringida' : 'interna' } : {}),
+      ...(restriction && input.cumplimiento ? { cumplimiento_propuesto: [...new Set(input.cumplimiento)] } : {}),
       ...(draft ? { tipo_entrada: draft.tipo, origen_propuesto: draft.origin, titulo_propuesto: draft.title } : {}),
     };
     const note: ParsedNote = {
@@ -200,20 +419,82 @@ interface Approval {
   enlaces_rotos?: string[];
 }
 
+/** The operations of a `cambiar_campos` proposal, as its body keeps them; a block edited by hand into something else is refused. */
+function proposedOperations(proposal: ParsedNote): FieldOperation[] {
+  const block = PROPOSED_JSON.exec(proposal.body);
+  let parsed: unknown;
+  try {
+    parsed = block ? JSON.parse(block[1]!) : undefined;
+  } catch {
+    parsed = undefined;
+  }
+  const valid =
+    Array.isArray(parsed) &&
+    parsed.length > 0 &&
+    parsed.every((operation) => operation && typeof operation === 'object' && (operation.op === 'set_field' || operation.op === 'add_relation'));
+  if (!valid) throw new KbError('INVALID_ARGUMENT', 'La propuesta no contiene las operaciones de campos');
+  return parsed as FieldOperation[];
+}
+
+/** The text of a field of a proposal, if it is text. */
+function textField(frontmatter: Frontmatter, field: string): string | undefined {
+  const value = frontmatter[field];
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** What a pending proposal asks, read back from its note: what `checkChange` looks at again when it is updated. */
+function requestOf(proposal: ParsedNote): ProposeInput {
+  const { frontmatter } = proposal;
+  const kind = frontmatter['tipo_cambio'] as ChangeKind;
+  const restriction = frontmatter['confidencialidad_propuesta'];
+  const flags = frontmatter['cumplimiento_propuesto'];
+  return {
+    tipo_cambio: kind,
+    motivo: getSection(proposal.body, 'Motivo')?.trim() ?? '',
+    nuevo_titulo: textField(frontmatter, 'nuevo_titulo'),
+    destino_modulo: textField(frontmatter, 'destino_modulo'),
+    contenido_propuesto: PROPOSED_BLOCK.exec(proposal.body)?.[1],
+    reemplazada_por: textField(frontmatter, 'reemplazo'),
+    ...(kind === 'cambiar_campos' ? { operaciones: proposedOperations(proposal) } : {}),
+    ...(restriction === 'restringida' || restriction === 'interna' ? { restringida: restriction === 'restringida' } : {}),
+    ...(Array.isArray(flags) ? { cumplimiento: flags.map(String) } : {}),
+  };
+}
+
+/** The reason of a proposal, as its note keeps it: what an approved change of state goes with, as in update_entry. */
+function reasonOf(proposal: ParsedNote): string | undefined {
+  return getSection(proposal.body, 'Motivo')?.trim() || undefined;
+}
+
 /**
- * What approving a proposal writes on the entry it targets. The entry must still be at the version the
- * proposal was made against; otherwise the reviewer would approve something nobody saw.
+ * What adding or taking off the link to `retiredId` in `reemplaza` writes on the entry `replacementId`. Only the relation
+ * changes: who edited the entry stays as it was, since a link to what it replaces is not content its author wrote, and the
+ * reviewer who approved the retirement is still free to verify it (SC-2026-019). Nothing, if the link already is as asked.
+ */
+async function replacementLink(ctx: ServiceContext, actor: Actor, replacementId: string, retiredId: string, add: boolean): Promise<VaultWrite | undefined> {
+  const replacement = entryOrThrow(ctx, actor, replacementId);
+  const { raw, note } = await storedNote(ctx, replacement);
+  const current = Array.isArray(note.frontmatter['reemplaza']) ? (note.frontmatter['reemplaza'] as string[]) : [];
+  const linked = (value: string) => ctx.deps.index.resolveLink(linkTarget(value) ?? '') === retiredId;
+  const already = current.some(linked);
+  if (add === already) return undefined;
+  const links = add ? [...current, linkTo(ctx, actor, retiredId)] : current.filter((value) => !linked(value));
+  const next: ParsedNote = { frontmatter: structuredClone(note.frontmatter), body: note.body };
+  if (links.length) next.frontmatter['reemplaza'] = links;
+  else delete next.frontmatter['reemplaza'];
+  assertValid(ctx, replacement.path, next);
+  return { path: replacement.path, raw: serializeNote(next.frontmatter, next.body), before: raw };
+}
+
+/**
+ * What approving a proposal writes on the entry it targets, over its current version: the same one the proposal saw, or
+ * one where only its verification changed. The change goes through the rules of an edit (`settleUpdate`): an entry that
+ * claims something new goes back to the queue; one that was only moved, retired or restricted does not (ADR-020).
  */
 async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: ParsedNote, targetId: string, kind: ChangeKind): Promise<Approval> {
   const target = entryOrThrow(ctx, actor, targetId);
-  const targetRaw = await ctx.deps.repo.read(target.path);
-  if (targetRaw === undefined) throw new KbError('NOT_FOUND', `La entrada ${targetId} ya no existe`);
-  assertVersion(
-    contentVersion(targetRaw),
-    String(proposal.frontmatter['version_base']),
-    'La entrada cambió desde que se hizo la propuesta',
-    'rechazar_y_proponer',
-  );
+  const { raw: targetRaw, note: current } = await storedNote(ctx, target);
+  await assertStillApplies(ctx, proposal, target, targetRaw, current);
 
   if (kind === 'eliminar') {
     const removals: VaultWrite[] = [{ path: target.path, before: targetRaw }];
@@ -227,9 +508,10 @@ async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: Pars
     return { writes: removals, enlaces_rotos: visibleIncoming(ctx, actor, target.id) };
   }
 
-  const current = parseStoredNote(target.id, targetRaw);
-  const next: ParsedNote = { frontmatter: structuredClone(current.frontmatter), body: current.body };
+  let next: ParsedNote = { frontmatter: structuredClone(current.frontmatter), body: current.body };
   let path = target.path;
+  let setFields: ReadonlySet<string> = new Set();
+  const extra: VaultWrite[] = [];
   if (kind === 'reemplazar_cuerpo') {
     const block = PROPOSED_BLOCK.exec(proposal.body);
     if (!block) throw new KbError('INVALID_ARGUMENT', 'La propuesta no contiene el bloque de contenido');
@@ -246,13 +528,41 @@ async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: Pars
     const destination = moveDestination(ctx, actor, target, String(proposal.frontmatter['destino_modulo']));
     next.frontmatter['modulo'] = linkTo(ctx, actor, destination.module.id, ['modulo']);
     path = destination.path;
+  } else if (kind === 'cambiar_campos') {
+    const operations = proposedOperations(proposal);
+    assertEditable(actor, target);
+    next = applyOperations(ctx, actor, current, operations);
+    setFields = fieldsSetBy(operations);
+  } else if (kind === 'retirar') {
+    // Obsolete: out of the searches and the lists; a read of it by ID says which one replaces it, and that one says what it replaces.
+    next.frontmatter['estado'] = 'obsoleto';
+    const replacementId = textField(proposal.frontmatter, 'reemplazo');
+    if (replacementId) {
+      const replacement = replacementOf(ctx, actor, target, replacementId);
+      next.frontmatter['reemplazada_por'] = linkTo(ctx, actor, replacement.id);
+      const link = await replacementLink(ctx, actor, replacement.id, target.id, true);
+      if (link) extra.push(link);
+    }
+  } else if (kind === 'reactivar') {
+    // Back to the current reading: what replaced it no longer does, and stops saying so.
+    next.frontmatter['estado'] = 'vigente';
+    const replacementId = ctx.deps.index.resolveLink(linkTarget(current.frontmatter['reemplazada_por']) ?? '');
+    delete next.frontmatter['reemplazada_por'];
+    if (replacementId && ctx.deps.index.get(replacementId)) {
+      const link = await replacementLink(ctx, actor, replacementId, target.id, false);
+      if (link) extra.push(link);
+    }
+  } else if (kind === 'marcar_restringida') {
+    const flags = proposal.frontmatter['cumplimiento_propuesto'];
+    next.frontmatter = withRestriction(
+      next.frontmatter,
+      proposal.frontmatter['confidencialidad_propuesta'] === 'restringida',
+      Array.isArray(flags) ? flags.map(String) : undefined,
+    );
   }
-  // A new body or title is content the entry's reviewer did not check; archiving or moving it is not (ADR-020).
-  if (needsReverification(current, next)) resetVerification(next.frontmatter);
-  touch(ctx, actor, next.frontmatter);
-  assertValid(ctx, path, next);
+  settleUpdate(ctx, actor, path, current, next, setFields, reasonOf(proposal));
   const raw = serializeNote(next.frontmatter, next.body);
-  if (path === target.path) return { writes: [{ path, raw, before: targetRaw }] };
+  if (path === target.path) return { writes: [{ path, raw, before: targetRaw }, ...extra] };
 
   // The note changes folder: the old file goes, the new one comes, in one commit; a document's attachment travels with it.
   await assertPathFree(ctx, path);
@@ -276,7 +586,7 @@ async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: Pars
 
 /** The entry a `crear` proposal asks for, as its body keeps it; a block edited by hand into something else is refused. */
 function proposedEntry(proposal: ParsedNote): NewEntryInput {
-  const block = PROPOSED_ENTRY.exec(proposal.body);
+  const block = PROPOSED_JSON.exec(proposal.body);
   let parsed: unknown;
   try {
     parsed = block ? JSON.parse(block[1]!) : undefined;
@@ -306,17 +616,29 @@ async function approvedCreation(ctx: ServiceContext, actor: Actor, proposal: Par
   return { id: composed.id, writes: [{ path: composed.path, raw: serializeNote(composed.note.frontmatter, composed.note.body) }] };
 }
 
-/** Approves or rejects a pending proposal; approving applies it in the same commit. Never by its own author, never by an agent. */
+/** A pending proposal the actor can see, as the index has it. */
+function pendingProposal(ctx: ServiceContext, actor: Actor, id: string): Entry {
+  const proposal = entryOrThrow(ctx, actor, id);
+  if (proposal.type !== 'propuesta') throw new KbError('INVALID_ARGUMENT', `${id} no es una propuesta`);
+  if (proposal.frontmatter['estado_propuesta'] !== 'pendiente') throw new KbError('INVALID_ARGUMENT', 'La propuesta ya fue resuelta');
+  return proposal;
+}
+
+/** Whether the proposal is the actor's. */
+function isOwn(proposal: Pick<Entry, 'frontmatter'>, actor: Actor): boolean {
+  return linkTarget(proposal.frontmatter['solicitante']) === `USR-${actor.user}`;
+}
+
+/**
+ * Approves or rejects a pending proposal; approving applies it in the same commit. Never by its own author, never by an
+ * agent. A proposal `otro` of before changes no note: approving it records the decision.
+ */
 export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
   return trackOperation(ctx, actor, 'review_proposal', 'write', async () => {
     requireRole(actor, 'revisor');
     requirePerson(actor);
-    const proposal = entryOrThrow(ctx, actor, input.id);
-    if (proposal.type !== 'propuesta') throw new KbError('INVALID_ARGUMENT', `${input.id} no es una propuesta`);
-    if (proposal.frontmatter['estado_propuesta'] !== 'pendiente') throw new KbError('INVALID_ARGUMENT', 'La propuesta ya fue resuelta');
-    if (linkTarget(proposal.frontmatter['solicitante']) === `USR-${actor.user}`) {
-      throw new KbError('FORBIDDEN', 'Una propuesta no la puede revisar quien la hizo');
-    }
+    const proposal = pendingProposal(ctx, actor, input.id);
+    if (isOwn(proposal, actor)) throw new KbError('FORBIDDEN', 'Una propuesta no la puede revisar quien la hizo');
     const approve = input.decision === 'aprobar';
     const result = await ctx.mutex.run(async () => {
       const proposalRaw = await ctx.deps.repo.read(proposal.path);
@@ -372,16 +694,103 @@ export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
   });
 }
 
+export interface RefreshInput {
+  id: string;
+}
+
+/**
+ * Makes a pending proposal again over the current version of its entry (SC-2026-022): its checks run again on what the entry
+ * is now, and it keeps that version, so the reviewer decides on the comparison with the current content instead of
+ * rejecting it. A reviewer or its author, from the panel.
+ */
+export function refreshProposal(ctx: ServiceContext, actor: Actor, input: RefreshInput) {
+  return trackOperation(ctx, actor, 'actualizar_propuesta', 'write', async () => {
+    requireRole(actor, 'contribuidor');
+    requirePerson(actor);
+    const proposal = pendingProposal(ctx, actor, input.id);
+    if (!isOwn(proposal, actor)) requireRole(actor, 'revisor');
+    const targetId = proposal.frontmatter['entrada'];
+    const kind = proposal.frontmatter['tipo_cambio'];
+    if (typeof targetId !== 'string' || kind === 'crear' || kind === 'otro') {
+      throw new KbError('INVALID_ARGUMENT', 'Esta propuesta no cambia una entrada que exista: no hay versión que actualizar');
+    }
+    const result = await ctx.mutex.run(async () => {
+      const proposalRaw = await ctx.deps.repo.read(proposal.path);
+      if (proposalRaw === undefined) throw new KbError('NOT_FOUND', `La propuesta ${proposal.id} ya no existe`);
+      const proposalNote = parseStoredNote(proposal.id, proposalRaw);
+      const target = entryOrThrow(ctx, actor, targetId);
+      const { raw, note } = await storedNote(ctx, target);
+      const version = contentVersion(raw);
+      if (version === proposalNote.frontmatter['version_base']) return { version_base: version, commit: undefined, sin_cambios: true };
+      checkChange(ctx, actor, target, note, requestOf(proposalNote));
+      proposalNote.frontmatter['version_base'] = version;
+      proposalNote.frontmatter['huella_base'] = fingerprint(note);
+      touch(ctx, actor, proposalNote.frontmatter);
+      const files = [{ path: proposal.path, raw: serializeNote(proposalNote.frontmatter, proposalNote.body), before: proposalRaw }];
+      const commit = await writeAndCommit(ctx, actor, files, `kb(proponer): ${proposal.id} sobre la versión actual de ${target.id}`, 'actualizar-propuesta');
+      return { version_base: version, commit, sin_cambios: false };
+    });
+    return { value: { id: proposal.id, entrada: targetId, ...result }, ids: [proposal.id, targetId], commit: result.commit };
+  });
+}
+
+/** Whether a pending proposal still applies to its entry, and, if not, what changed since (SC-2026-022). */
+export interface Standing {
+  al_dia: boolean;
+  version_actual: string;
+  diferencia?: Difference | null;
+}
+
+/** A proposal as get_entry reads it, with `vigencia` while it waits. */
+export interface ProposalRead {
+  frontmatter: Frontmatter;
+  vigencia?: Standing;
+  [field: string]: unknown;
+}
+
+/** A proposal as the panel shows it: the note and, while it waits, whether approving it would apply over the current entry. */
+export async function getProposal(ctx: ServiceContext, actor: Actor, input: { id: string }): Promise<ProposalRead> {
+  const read: ProposalRead = await getEntry(ctx, actor, { id: input.id });
+  const proposal = ctx.deps.index.get(input.id);
+  const targetId = proposal?.frontmatter['entrada'];
+  const kind = proposal?.frontmatter['tipo_cambio'];
+  const waits = proposal?.type === 'propuesta' && proposal.frontmatter['estado_propuesta'] === 'pendiente';
+  if (!proposal || !waits || typeof targetId !== 'string' || kind === 'crear' || kind === 'otro') return read;
+  const target = ctx.deps.index.get(targetId);
+  if (!target || (target.projectCode !== undefined && !canAccessProject(actor, target.projectCode))) return read;
+  const stored = await storedNote(ctx, target).catch(() => undefined);
+  if (!stored) return read;
+  const proposalNote = { frontmatter: proposal.frontmatter, body: proposal.body };
+  const version = contentVersion(stored.raw);
+  const vigencia: Standing = stillApplies(proposalNote, stored.raw, stored.note)
+    ? { al_dia: true, version_actual: version }
+    : { al_dia: false, version_actual: version, diferencia: await differenceSince(ctx, target, String(proposal.frontmatter['version_base']), stored.note) };
+  return { ...read, vigencia };
+}
+
 export type ProposalState = 'pendiente' | 'aprobada' | 'rechazada';
 
 export interface ProposalQuery {
   estado?: ProposalState;
   project?: string;
+  /** Only the proposals on this entry. */
+  entrada?: string;
   limit: number;
   cursor?: string;
 }
 
-/** The proposals the actor can see, by ID (project, then date), optionally only those in one state. */
+/** The pending proposals the actor can see, by the entry each one changes: what the queue and the entry page warn about. */
+export function pendingProposalsByEntry(ctx: ServiceContext, actor: Pick<Actor, 'projects'>): Map<string, string[]> {
+  const byEntry = new Map<string, string[]>();
+  for (const proposal of ctx.deps.index.list({ projects: actor.projects, types: ['propuesta'] }).sort(byId)) {
+    const entry = proposal.frontmatter['entrada'];
+    if (proposal.frontmatter['estado_propuesta'] !== 'pendiente' || typeof entry !== 'string') continue;
+    byEntry.set(entry, [...(byEntry.get(entry) ?? []), proposal.id]);
+  }
+  return byEntry;
+}
+
+/** The proposals the actor can see, by ID (project, then date), optionally only those in one state or on one entry, with how far their entry is verified. */
 export function listProposals(ctx: ServiceContext, actor: Actor, input: ProposalQuery) {
   return trackOperation(ctx, actor, 'listar_propuestas', 'read', async () => {
     const project = input.project?.toUpperCase();
@@ -389,8 +798,13 @@ export function listProposals(ctx: ServiceContext, actor: Actor, input: Proposal
     const proposals = ctx.deps.index
       .list({ projects: actor.projects, project, types: ['propuesta'] })
       .filter((entry) => !input.estado || entry.frontmatter['estado_propuesta'] === input.estado)
+      .filter((entry) => !input.entrada || entry.frontmatter['entrada'] === input.entrada)
       .sort(byId);
     const { page, next_cursor } = paginate(proposals, input.cursor, input.limit);
-    return { value: { total: proposals.length, propuestas: page.map(proposalSummary), next_cursor } };
+    const verificationOf = (entry: Entry) => {
+      const target = ctx.deps.index.get(String(entry.frontmatter['entrada'] ?? ''));
+      return target ? { verificacion_entrada: target.frontmatter['verificacion'] } : {};
+    };
+    return { value: { total: proposals.length, propuestas: page.map((entry) => ({ ...proposalSummary(entry), ...verificationOf(entry) })), next_cursor } };
   });
 }

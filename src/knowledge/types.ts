@@ -101,8 +101,29 @@ export function typesOfClass(kind: VerificationClass): readonly EntryType[] {
 export const CHANGE_STATES = ['reportado', 'en-analisis', 'resuelto', 'descartado'] as const;
 export const DECISION_STATES = ['propuesta', 'aceptada', 'reemplazada', 'rechazada'] as const;
 
-/** What a proposal asks for; `policy/frontmatter.schema.json` lists the same values. */
-export const CHANGE_KINDS = ['crear', 'eliminar', 'archivar', 'reemplazar_cuerpo', 'renombrar', 'mover', 'otro'] as const;
+/**
+ * What a new proposal asks for; approving it applies it (SC-2026-022). `cambiar_campos` runs the field operations of
+ * update_entry, `retirar` makes the entry obsolete (and names the one that replaces it), `reactivar` brings a retired or
+ * archived entry back, and `marcar_restringida` puts or takes off the restriction and the compliance flags.
+ */
+export const PROPOSABLE_CHANGE_KINDS = [
+  'crear',
+  'eliminar',
+  'archivar',
+  'reemplazar_cuerpo',
+  'renombrar',
+  'mover',
+  'cambiar_campos',
+  'retirar',
+  'reactivar',
+  'marcar_restringida',
+] as const;
+/**
+ * What a proposal asks for, the ones of before included: `otro` is no longer proposed (it changed no note, and whoever
+ * approved it made the change by hand), and the ones that exist are still read. `policy/frontmatter.schema.json` lists the
+ * same values.
+ */
+export const CHANGE_KINDS = [...PROPOSABLE_CHANGE_KINDS, 'otro'] as const;
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
 
 /** States that take an entry out of the current reading: entering or leaving one is a retirement, as sensitive as a deletion. */

@@ -42,8 +42,23 @@ before(async () => {
   ] as const) {
     ids[key] = (await fx.service.registerDocument(ADMIN, { project: 'ERP', ...(modulo ? { modulo } : {}), fileName, bytes: pdf(fileName) })).id;
   }
-  ids['pending'] = (await fx.service.propose(dev, { project: 'ERP', tipo_cambio: 'otro', motivo: 'Unificar los nombres de los módulos de cobranza' })).id;
-  ids['approved'] = (await fx.service.propose(dev, { project: 'ERP', tipo_cambio: 'otro', motivo: 'Agregar el glosario de cobranza' })).id;
+  ids['glossary'] = (await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo: 'Glosario de cobranza' })).id;
+  ids['pending'] = (
+    await fx.service.propose(dev, {
+      id: ids['glossary'],
+      tipo_cambio: 'renombrar',
+      nuevo_titulo: 'Glosario de los módulos de cobranza',
+      motivo: 'Unificar los nombres de los módulos de cobranza',
+    })
+  ).id;
+  ids['approved'] = (
+    await fx.service.propose(dev, {
+      id: ids['glossary'],
+      tipo_cambio: 'renombrar',
+      nuevo_titulo: 'Glosario de cobranza y cartera',
+      motivo: 'Agregar el glosario de cobranza',
+    })
+  ).id;
   await fx.service.review(reviewer, { id: ids['approved']!, decision: 'aprobar', comentario: 'De acuerdo.' });
 });
 
@@ -90,7 +105,7 @@ test('las propuestas se listan por estado', async () => {
   const pending = await fx.service.listProposals(reviewer, { estado: 'pendiente', limit: 10 });
   assert.deepEqual(
     pending.propuestas.map((proposal) => [proposal.id, proposal.estado_propuesta, proposal.tipo_cambio]),
-    [[ids['pending'], 'pendiente', 'otro']],
+    [[ids['pending'], 'pendiente', 'renombrar']],
   );
   assert.equal(pending.propuestas[0]!.solicitante, '[[USR-dev1]]');
   const approved = await fx.service.listProposals(reviewer, { estado: 'aprobada', limit: 10 });

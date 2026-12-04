@@ -2,7 +2,7 @@
 id: SC-2026-022-propuestas-que-se-aplican
 tipo: cambio
 clase: contrato
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -121,3 +121,55 @@ a `main` con SC-2026-019 (cuando SC-2026-017 esté en la red).
 - Revisión crítica del 2026-11-27 (frentes del panel: «los cambios sensibles terminan en Obsidian», «las dos colas
   se sabotean»; frente de curación, hallazgo 5).
 - ADR-007 (publicación y propuestas), ADR-018, pedido del usuario del 19/11 (`mejoras-pendientes.md` §7).
+- Implementación (2026-12-04, en `kb-mcp-e7`, rama `etapa-7`):
+  - Tipos: `PROPOSABLE_CHANGE_KINDS` y `CHANGE_KINDS` (con `otro`, solo para leer) en `src/knowledge/types.ts`, y el
+    esquema del vault (`policy/frontmatter.schema.json`: los tipos, `huella_base`, `reemplazo`,
+    `confidencialidad_propuesta`, `cumplimiento_propuesto` y `reemplazada_por`).
+  - Servicio (`src/service/proposals.ts`): `checkChange` (lo que pide cada tipo, al proponer y al actualizar),
+    `fieldChange`, `replacementOf`, `withRestriction`, `replacementLink`; `approvedChanges` aplica los tipos nuevos
+    y pasa por `settleUpdate`; `assertStillApplies` con `huella_base` y `differenceSince` (busca en el historial la
+    versión que vio la propuesta); `refreshProposal`, `getProposal` (`vigencia`) y `pendingProposalsByEntry`;
+    `listProposals` con `entrada` y `verificacion_entrada`. En `src/service/entries.ts`: `applyOperations`,
+    `settleUpdate`, `fieldsSetBy` y `assertEditable` exportados (la edición y la aprobación siguen las mismas
+    reglas), `reemplazada_por` entre los campos que mantiene el servidor, las sugerencias `proponer_retirar` y
+    `proponer_reactivar`, y `aviso`/`reemplazada_por` en `get_entry`. La fila de la cola trae
+    `propuesta_pendiente`.
+  - MCP y API: `propose_change` con `operaciones`, `reemplazada_por`, `restringida` y `cumplimiento`;
+    `POST /api/admin/proposals/:id/refresh`; `GET /proposals?entrada=`; las sugerencias `actualizar_propuesta` y
+    `editar_directamente` (y `rechazar_y_proponer` quitada).
+  - Panel: `ProposeForm` con los cuatro tipos y sin «otro», `ReplacementPicker`, `FieldChanges`, `OutdatedProposal`,
+    `PendingProposals`; «Retirar esta entrada» y «Proponer un cambio de campos» en la entrada; «Propuesta pendiente»
+    en la cola; «Verificación de la entrada» en Propuestas.
+  - Documentación: ADR-007 anotada, `contratos-mcp.md`, `estructura-vault.md`, `ciclo-del-conocimiento.md`,
+    `docs/04` (también la prueba de humo, que proponía «otro») y la guía 2 con su PDF.
+  - Pruebas: `test/proposals.test.ts` (criterios 1, 2 y 3), `test/web.test.ts` (criterio 4 y el panel),
+    `test/admin-api.test.ts` y `test/administration.test.ts` (dejan de crear propuestas «otro»).
+- Precisiones:
+  1. Una propuesta sin entrada ya no existe: «otro» era el único tipo que la admitía (una idea sobre el proyecto).
+     Las propuestas «otro» que hay se leen y, al aprobarlas, solo registran la decisión.
+  2. «Solo cambiaron campos de verificación» se decide con `huella_base`: el hash de la nota sin `verificacion`,
+     `verificado_por`, `fecha_verificacion`, `verificacion_grupo`, `nota_verificacion`, `actualizado` ni
+     `actualizado_por`. Una propuesta de antes, sin huella, solo se aplica si la versión es la misma.
+  3. La `diferencia` del 409 son los campos y si cambió el cuerpo, contra la versión que vio la propuesta, que se
+     busca en los últimos 50 commits de la nota; si no está (una edición sin commit, una nota movida), es `null`.
+  4. «Actualizar la propuesta» vuelve a comprobar todo lo del tipo sobre la versión actual (por ejemplo, que el
+     reemplazo siga vigente) y guarda esa versión y su huella; si la propuesta ya estaba al día, no escribe nada
+     (`sin_cambios`). La puede pedir un revisor o quien la hizo, siempre en persona.
+  5. `cambiar_campos` lleva solo `set_field` y `add_relation`, y pasa por las mismas reglas que `update_entry`
+     (esquema, motivo al cambiar de estado, evidencia), al proponer y al aprobar. Si el resultado no es sensible, se
+     rechaza con `editar_directamente`, como `crear` con `crear_directamente`: por eso «Proponer un cambio de
+     campos» se ofrece solo en notas restringidas o con una bandera. El estado hacia o desde `obsoleto` o
+     `archivado` no va por `cambiar_campos`: tiene su propio tipo.
+  6. El reemplazo de una entrada retirada es cualquier entrada vigente que la persona pueda ver, también de otro
+     proyecto, salvo proyectos, índices, usuarios y propuestas. Al aprobar, la entrada que reemplaza suma el enlace
+     en `reemplaza` **sin cambiar su `actualizado_por`**: el enlace no es contenido de su autor, y quien aprobó sigue
+     pudiendo verificarla (SC-2026-019). Lo mismo al quitarlo cuando se reactiva.
+  7. `reactivar` deshace los dos enlaces: quita `reemplazada_por` de la reactivada y su enlace de `reemplaza` en la
+     otra.
+  8. `marcar_restringida` toma `cumplimiento` como la lista completa de banderas que quedan puestas; sin
+     `cumplimiento`, las banderas no cambian. Las banderas se aceptan en cualquier tipo, como hoy por `campos`.
+  9. La página de la propuesta ya no compara versiones por su cuenta: el servidor responde `vigencia` con la
+     propuesta (`GET /proposals/:id`), y una aprobación que choca vuelve a pedirla.
+  10. Una propuesta «reemplazar el contenido» demasiado larga para mostrarla manda a leerla «en el vault», no «en
+      Obsidian». Y `docs/04` dejaba la verificación de una nota restringida para Obsidian: desde SC-2026-019 el
+      veredicto no es un cambio sensible, y el texto se corrigió.

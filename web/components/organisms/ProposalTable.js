@@ -6,6 +6,7 @@ import { changeLabel } from '../../core/proposals.js';
 import { EntryRef } from '../atoms/EntryRef.js';
 import { ProposalState } from '../molecules/ProposalState.js';
 import { RowTitle } from '../molecules/RowTitle.js';
+import { VerificationBadge } from '../molecules/VerificationBadge.js';
 import { DataTable } from './DataTable.js';
 
 /** @typedef {import('../../core/types.js').ProposalSummary} ProposalSummary */
@@ -23,6 +24,13 @@ const COLUMNS = [
       if (row.entrada) return html`<${EntryRef} id=${row.entrada} />`;
       return row.titulo_propuesto ? html`<span class="kb-muted">${row.titulo_propuesto}</span>` : '—';
     },
+  },
+  // Whether its entry is verified (SC-2026-022): a proposal on a verified entry changes what a reviewer checked.
+  {
+    key: 'verificacion',
+    label: 'Verificación de la entrada',
+    nowrap: true,
+    render: (row) => (row.verificacion_entrada ? html`<${VerificationBadge} value=${row.verificacion_entrada} />` : '—'),
   },
   {
     key: 'solicitante',

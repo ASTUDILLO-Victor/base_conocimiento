@@ -71,8 +71,14 @@ export const SUGGESTIONS = [
   'archivar_en_vez_de_eliminar',
   /** The entry changed since it was read: read it again and reapply the change. */
   'releer',
-  /** The entry changed since the proposal was made: reject it and propose again over the current version. */
-  'rechazar_y_proponer',
+  /** The content of the entry changed since the proposal was made: a reviewer or its author updates it over the current version. */
+  'actualizar_propuesta',
+  /** Making an entry obsolete needs a reviewer: propose to retire it, naming the one that replaces it if there is one. */
+  'proponer_retirar',
+  /** Bringing back a retired or archived entry needs a reviewer: propose to reactivate it. */
+  'proponer_reactivar',
+  /** The change is not sensitive: it needs no proposal, update_entry applies it at once. */
+  'editar_directamente',
   /** That attachment is already registered: upload it as a new version of its document. */
   'nueva_version_documento',
   /** The current version is not a number: state the new one. */

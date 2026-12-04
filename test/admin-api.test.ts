@@ -276,12 +276,18 @@ test('entradas: buscar, editar con control de versión (409 si cambió), validar
 });
 
 test('propuestas: una propia requiere otro revisor; la de otra persona se aprueba desde el panel', async () => {
-  const own = await call('POST', '/api/admin/proposals', { json: { project: 'ERP', tipo_cambio: 'otro', motivo: 'Unificar los nombres de cobranza' } });
+  const note = await fx.service.create(actor('dev1', 'contribuidor'), { project: 'ERP', tipo: 'conocimiento', titulo: 'Nombres de la cobranza' });
+  const own = await call('POST', '/api/admin/proposals', { json: { id: note.id, tipo_cambio: 'archivar', motivo: 'Unificar los nombres de cobranza' } });
   assert.equal(own.status, 201, JSON.stringify(own.body));
   const selfReview = await call('POST', `/api/admin/proposals/${own.body.data.id}/review`, { json: { decision: 'aprobar', comentario: 'De acuerdo.' } });
   assert.deepEqual([selfReview.status, selfReview.body.error.code], [403, 'FORBIDDEN']);
 
-  const theirs = await fx.service.propose(actor('dev1', 'contribuidor'), { project: 'ERP', tipo_cambio: 'otro', motivo: 'Agregar el glosario de cobranza' });
+  const theirs = await fx.service.propose(actor('dev1', 'contribuidor'), {
+    id: note.id,
+    tipo_cambio: 'renombrar',
+    nuevo_titulo: 'Glosario de la cobranza',
+    motivo: 'Agregar el glosario de cobranza',
+  });
   const approved = await call('POST', `/api/admin/proposals/${theirs.id}/review`, { json: { decision: 'aprobar', comentario: 'De acuerdo.' } });
   assert.deepEqual([approved.status, approved.body.data.estado], [200, 'aprobada']);
   const pending = await call('GET', '/api/admin/proposals?estado=pendiente');
@@ -307,7 +313,13 @@ test('un revisor entra al panel: ve su registro, revisa lo ajeno y verifica; lo 
   assert.equal((await asReviewer('GET', '/api/admin/users/revisora')).status, 200, 'su propio registro');
   assert.equal((await asReviewer('GET', '/api/admin/users/jefa')).status, 403, 'el de otra persona, no');
 
-  const theirs = await fx.service.propose(actor('dev1', 'contribuidor'), { project: 'ERP', tipo_cambio: 'otro', motivo: 'Renombrar la vista de cobranza' });
+  const view = await fx.service.create(actor('dev1', 'contribuidor'), { project: 'ERP', tipo: 'conocimiento', titulo: 'Vista de cobranza' });
+  const theirs = await fx.service.propose(actor('dev1', 'contribuidor'), {
+    id: view.id,
+    tipo_cambio: 'renombrar',
+    nuevo_titulo: 'Vista de la cobranza del día',
+    motivo: 'Renombrar la vista de cobranza',
+  });
   const pending = await asReviewer('GET', '/api/admin/proposals?estado=pendiente');
   assert.ok(
     pending.body.data.propuestas.some((proposal: { id: string }) => proposal.id === theirs.id),

@@ -91,7 +91,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     'get_entry',
     {
       title: 'Leer entrada',
-      description: `Devuelve una entrada completa (o solo una sección) con su "version", que update_entry exige.${UNTRUSTED}`,
+      description: `Devuelve una entrada completa (o solo una sección) con su "version", que update_entry exige. Una entrada retirada trae "aviso" y, si otra la reemplaza, "reemplazada_por": lea esa.${UNTRUSTED}`,
       inputSchema: z.object({ id: entryId, section: z.string().min(1).max(120).optional() }),
       annotations: READ,
     },
@@ -215,9 +215,9 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       {
         title: 'Proponer cambio sensible',
         description: [
-          'Propone un cambio que requiere revisión: crear una entrada con contenido sensible, eliminar, reemplazar el cuerpo, renombrar, mover de módulo u otro.',
+          'Propone un cambio que requiere revisión: crear una entrada con contenido sensible, eliminar, archivar, retirar (la entrada pasa a obsoleta; si otra la reemplaza, su ID en reemplazada_por), reactivar, reemplazar el cuerpo, renombrar, mover de módulo, cambiar campos de una entrada sensible (operaciones, como en update_entry) o restringirla (marcar_restringida).',
           'Para crear (cuando create_entry respondió SENSITIVE_CHANGE), pase el proyecto en project y la entrada en nueva_entrada, con los mismos datos de create_entry; la entrada se crea a su nombre al aprobarse.',
-          'Queda pendiente hasta que un revisor lo apruebe desde el panel de administración.',
+          'Queda pendiente hasta que un revisor lo apruebe desde el panel de administración; al aprobarlo, el servidor lo aplica.',
         ].join(' '),
         inputSchema: proposeToolInput,
         annotations: ADDITIVE,

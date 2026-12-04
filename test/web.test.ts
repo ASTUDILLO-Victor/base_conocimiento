@@ -826,9 +826,20 @@ test('los valores de cada campo con lista cerrada son los del esquema, y el pane
   const { FIELD_OPTIONS } = await webModule<EntriesModule>('core/entries.js');
   const schema = JSON.parse(await readFile(fileURLToPath(new URL('../policy/frontmatter.schema.json', import.meta.url)), 'utf8')) as Record<string, unknown>;
   const enums = schemaEnums(schema);
-  // These the server sets or another page or command manages: the type, the origin, a proposal's state, kind and proposed
-  // origin, a user's role, and whether a table of the database is a table or a view (kb bd importar).
-  const managed = new Set(['tipo', 'origen', 'estado_propuesta', 'tipo_cambio', 'origen_propuesto', 'rol', 'clase']);
+  // These the server sets or another page or command manages: the type, the origin, a proposal's state, kind, proposed
+  // origin and proposed restriction (SC-2026-022), a user's role, and whether a table of the database is a table or a view
+  // (kb bd importar).
+  const managed = new Set([
+    'tipo',
+    'origen',
+    'estado_propuesta',
+    'tipo_cambio',
+    'origen_propuesto',
+    'confidencialidad_propuesta',
+    'cumplimiento_propuesto',
+    'rol',
+    'clase',
+  ]);
   assert.deepEqual(Object.keys(FIELD_OPTIONS).sort(), [...enums.keys()].filter((name) => !managed.has(name)).sort());
   for (const [name, values] of Object.entries(FIELD_OPTIONS)) assert.deepEqual(values, enums.get(name), name);
 });
@@ -1744,7 +1755,9 @@ interface ProposalsModule {
   proposedContent(body: string): string | undefined;
   proposedEntry(body: string): Record<string, unknown> | undefined;
   isOwnProposal(frontmatter: Record<string, unknown>, user: string): boolean;
-  entryChangedSince(frontmatter: Record<string, unknown>, version: string | undefined): boolean;
+  isOutdated(proposal: { vigencia?: { al_dia: boolean } }): boolean;
+  differenceText(difference: { campos: string[]; cuerpo: boolean } | null | undefined): string;
+  mayRefresh(frontmatter: Record<string, unknown>, user: { user: string; role: string }): boolean;
   commentProblem(text: string): string | undefined;
   lineDiff(before: string, after: string): string;
 }
@@ -1790,26 +1803,26 @@ test('el panel muestra lo mismo que aplica el servidor al aprobar, y quién no p
   assert.equal(proposals.isOwnProposal(proposal.frontmatter, 'otra.admin'), false);
   const own = await callApi('POST', `/proposals/${proposalId}/review`, { decision: 'aprobar', comentario: 'Mía.' });
   assert.equal(own.status, 403, 'el servidor tampoco deja revisar la propia');
-  assert.equal(proposals.entryChangedSince(proposal.frontmatter, entry.version), false);
+  assert.equal(proposals.isOutdated(proposal as { vigencia?: { al_dia: boolean } }), false, 'recién hecha, sigue al día');
 
   const shown = proposals.proposedContent(proposal.body);
   const approved = await callAs(other, 'POST', `/proposals/${proposalId}/review`, { decision: 'aprobar', comentario: 'De acuerdo.' });
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
   const after = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
   assert.equal(after.body, shown, 'lo que el panel muestra como propuesto es lo que queda');
-  assert.equal(proposals.entryChangedSince(proposal.frontmatter, after.version), true, 'después de aplicarla, la entrada ya no es la de la propuesta');
+  const resolved = (await callApi('GET', `/proposals/${proposalId}`)).body.data as { vigencia?: unknown };
+  assert.equal(resolved.vigencia, undefined, 'resuelta, ya no se compara con la entrada');
 
   assert.equal(proposals.commentProblem('ok'), proposals.commentProblem(''), 'menos de 3 caracteres, como reviewInput');
   assert.equal(proposals.commentProblem('Bien'), undefined);
   assert.ok(proposals.commentProblem('x'.repeat(2001)));
 });
 
-test('una propuesta «otro» no avisa que la entrada cambió (el servidor no lo revisa), y una lista que se achica vuelve a una página con filas', async () => {
-  const { entryChangedSince } = await webModule<ProposalsModule>('core/proposals.js');
-  assert.equal(entryChangedSince({ tipo_cambio: 'renombrar', version_base: 'a'.repeat(64) }, 'b'.repeat(64)), true);
-  assert.equal(entryChangedSince({ tipo_cambio: 'otro', version_base: 'a'.repeat(64) }, 'b'.repeat(64)), false, 'aprobarla no toca la entrada');
-
-  // An «otro» proposal on an entry that changed since is still approved by the server.
+test('una propuesta cuya entrada cambió de contenido avisa qué cambió y se actualiza desde el panel en lugar de rechazarla (SC-2026-022), y una lista que se achica vuelve a una página con filas', async () => {
+  const proposals = await webModule<ProposalsModule>('core/proposals.js');
+  const { OutdatedProposal } = await webModule<{ OutdatedProposal(props: Record<string, unknown>): VNode }>('components/organisms/OutdatedProposal.js');
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  const isButton = (label: string) => (node: VNode) => node.type === Button && JSON.stringify(node.props.children).includes(label);
   const store = new UserStore(fx.config.configDir);
   await store.load();
   const other = await store.create({
@@ -1822,10 +1835,38 @@ test('una propuesta «otro» no avisa que la entrada cambió (el servidor no lo 
   });
   const id = await createFix();
   const entry = (await callApi('GET', `/entries/${id}`)).body.data as EntryData;
-  const made = await callApi('POST', '/proposals', { id, tipo_cambio: 'otro', expected_version: entry.version, motivo: 'Revisar la nomenclatura.' });
+  const made = await callApi('POST', '/proposals', {
+    id,
+    tipo_cambio: 'renombrar',
+    nuevo_titulo: `Cobro duplicado al reintentar ${Date.now()}`,
+    expected_version: entry.version,
+    motivo: 'Precisar el título.',
+  });
   assert.equal(made.status, 201, JSON.stringify(made.body));
+  const proposalId = (made.body.data as { id: string }).id;
   await callApi('PATCH', `/entries/${id}`, { expected_version: entry.version, operaciones: [{ op: 'set_field', campo: 'severidad', valor: 'baja' }] });
-  const review = await callAs(other, 'POST', `/proposals/${(made.body.data as { id: string }).id}/review`, { decision: 'aprobar', comentario: 'Anotado.' });
+
+  type Shown = { frontmatter: Record<string, unknown>; vigencia?: { al_dia: boolean; diferencia?: { campos: string[]; cuerpo: boolean } | null } };
+  const outdated = (await callApi('GET', `/proposals/${proposalId}`)).body.data as Shown;
+  assert.equal(proposals.isOutdated(outdated), true);
+  assert.deepEqual(outdated.vigencia?.diferencia, { campos: ['severidad'], cuerpo: false });
+  assert.equal(proposals.differenceText(outdated.vigencia?.diferencia), 'Cambió el campo Severidad.');
+  assert.equal(proposals.differenceText(null), 'La versión que vio la propuesta ya no está en el historial de la entrada.');
+  assert.equal(proposals.mayRefresh(outdated.frontmatter, { user: 'jefa', role: 'contribuidor' }), true, 'quien la hizo');
+  assert.equal(proposals.mayRefresh(outdated.frontmatter, { user: 'otra', role: 'contribuidor' }), false);
+  assert.equal(proposals.mayRefresh(outdated.frontmatter, { user: 'otra', role: 'revisor' }), true, 'un revisor');
+  const notice = (canRefresh: boolean) =>
+    nodesOf(OutdatedProposal({ difference: outdated.vigencia?.diferencia, canRefresh, busy: false, onRefresh: () => undefined }));
+  assert.ok(notice(true).some(isButton('Actualizar la propuesta')));
+  assert.ok(!notice(false).some(isButton('Actualizar la propuesta')), 'sin permiso, dice a quién pedírselo');
+  assert.match(shownText(notice(false)), /pida a un revisor o a quien la hizo/);
+
+  const refused = await callAs(other, 'POST', `/proposals/${proposalId}/review`, { decision: 'aprobar', comentario: 'Anotado.' });
+  assert.equal(refused.status, 409, 'aprobarla ahora fallaría');
+  const refreshed = await callApi('POST', `/proposals/${proposalId}/refresh`);
+  assert.equal(refreshed.status, 200, JSON.stringify(refreshed.body));
+  assert.equal(proposals.isOutdated((await callApi('GET', `/proposals/${proposalId}`)).body.data as Shown), false);
+  const review = await callAs(other, 'POST', `/proposals/${proposalId}/review`, { decision: 'aprobar', comentario: 'Anotado.' });
   assert.equal(review.status, 200, JSON.stringify(review.body));
 
   const { offsetWithin } = await webModule<{ offsetWithin(offset: number, limit: number, total: number): number }>('components/molecules/Pagination.js');
@@ -1837,9 +1878,8 @@ test('una propuesta «otro» no avisa que la entrada cambió (el servidor no lo 
 });
 
 test('una propuesta de crear muestra la entrada tal como la guardó el servidor, y al aprobarla enlaza la entrada creada', async () => {
-  const { changeLabel, proposedEntry, entryChangedSince } = await webModule<ProposalsModule>('core/proposals.js');
+  const { changeLabel, proposedEntry } = await webModule<ProposalsModule>('core/proposals.js');
   assert.equal(changeLabel('crear'), 'Crear una entrada');
-  assert.equal(entryChangedSince({ tipo_cambio: 'crear', version_base: 'a'.repeat(64) }, 'b'.repeat(64)), false, 'todavía no hay entrada que cambie');
   assert.equal(proposedEntry('# Sin bloque\n\n## Cambio propuesto\n\ncrear'), undefined);
   assert.equal(proposedEntry('````json\n{no es json}\n````'), undefined);
   assert.equal(proposedEntry('````json\n{"tipo": "fix"}\n````'), undefined, 'sin título no es una entrada');
@@ -2133,15 +2173,27 @@ test('la fila de conocimiento no ofrece veredicto, el veredicto está en la entr
   }
 });
 
-type ProposalValues = { tipo: string; nuevo_titulo: string; destino_modulo: string; contenido_propuesto: string; motivo: string };
-type ProposalTarget = { id: string; version: string; title: string; module?: string; body: string };
+type ProposalValues = {
+  tipo: string;
+  nuevo_titulo: string;
+  destino_modulo: string;
+  contenido_propuesto: string;
+  operaciones: Operation[];
+  reemplazada_por: string;
+  restringida: boolean;
+  cumplimiento: string[];
+  motivo: string;
+};
+type ProposalTarget = { id: string; version: string; title: string; module?: string; body: string; frontmatter: Record<string, unknown> };
 type Operation = Record<string, unknown> & { op: string };
 interface ProposeModule {
   NO_PROPOSAL: ProposalValues;
   PROPOSABLE_KINDS: string[];
   allowedKinds(frontmatter: Record<string, unknown>, role: string, truncated?: boolean): string[];
   kindFor(suggestion: string | undefined, operations: Operation[]): string | undefined;
-  proposalFromChange(kind: string, change: { operaciones: Operation[]; motivo: string }, body: string): ProposalValues;
+  proposalFromChange(kind: string, change: { operaciones: Operation[]; motivo: string }, body: string, frontmatter?: Record<string, unknown>): ProposalValues;
+  isSensitiveNote(frontmatter: Record<string, unknown>): boolean;
+  proposalStart(kind: string, frontmatter: Record<string, unknown>): ProposalValues;
   validateProposal(values: ProposalValues, target: ProposalTarget): Record<string, string>;
   proposalBody(values: ProposalValues, target: ProposalTarget): Record<string, unknown>;
 }
@@ -2207,22 +2259,30 @@ test('qué se puede proponer sobre una entrada, y qué propuesta arma el panel c
 
   const all = proposals.PROPOSABLE_KINDS;
   assert.deepEqual(proposals.allowedKinds({ tipo: 'usuario' }, 'revisor'), [], 'lo que administra el administrador');
+  const without = (...kinds: string[]) => all.filter((kind) => !kinds.includes(kind));
+  assert.ok(!all.includes('otro'), '«otro» ya no se propone (SC-2026-022)');
+  assert.deepEqual(proposals.allowedKinds({ tipo: 'proyecto' }, 'admin'), without('mover', 'reactivar'));
+  assert.deepEqual(proposals.allowedKinds({ tipo: 'fix', estado: 'archivado' }, 'revisor'), without('archivar', 'retirar'), 'lo retirado se reactiva');
+  assert.deepEqual(proposals.allowedKinds({ tipo: 'fix', estado: 'obsoleto' }, 'revisor'), without('archivar', 'retirar'));
+  assert.deepEqual(proposals.allowedKinds({ tipo: 'modulo' }, 'revisor'), without('mover', 'reactivar'));
+  assert.deepEqual(proposals.allowedKinds({ tipo: 'fix' }, 'revisor', true), without('reemplazar_cuerpo', 'reactivar'), 'con el cuerpo cortado');
   assert.deepEqual(
-    proposals.allowedKinds({ tipo: 'proyecto' }, 'admin'),
-    all.filter((kind) => kind !== 'mover'),
+    proposals.allowedKinds({ tipo: 'documento' }, 'revisor'),
+    without('reactivar', 'cambiar_campos'),
+    'los campos de un documento los edita el administrador',
   );
   assert.deepEqual(
-    proposals.allowedKinds({ tipo: 'fix', estado: 'archivado' }, 'revisor'),
-    all.filter((kind) => kind !== 'archivar'),
+    [{ confidencialidad: 'restringida' }, { datos_pago: true }, { confidencialidad: 'interna' }, {}].map(proposals.isSensitiveNote),
+    [true, true, false, false],
+    'donde todo cambio de campos se propone',
   );
   assert.deepEqual(
-    proposals.allowedKinds({ tipo: 'modulo' }, 'revisor'),
-    all.filter((kind) => kind !== 'mover'),
-  );
-  assert.deepEqual(
-    proposals.allowedKinds({ tipo: 'fix' }, 'revisor', true),
-    all.filter((kind) => kind !== 'reemplazar_cuerpo'),
-    'con el cuerpo cortado',
+    [
+      proposals.proposalStart('marcar_restringida', { confidencialidad: 'restringida', datos_pago: true }).restringida,
+      proposals.proposalStart('marcar_restringida', { confidencialidad: 'restringida', datos_pago: true }).cumplimiento,
+    ],
+    [true, ['datos_pago']],
+    'restringir empieza por lo que la entrada tiene',
   );
 
   // The suggestion reaches the panel: archiving by its field is refused, and the proposal is «archivar».
@@ -2252,13 +2312,12 @@ test('qué se puede proponer sobre una entrada, y qué propuesta arma el panel c
     proposals.proposalFromChange('reemplazar_cuerpo', sectionChange, entry.body).contenido_propuesto,
     replaceSection(entry.body, 'Pruebas', 'Probado.'),
   );
-  const fieldChange = { operaciones: [{ op: 'set_field', campo: 'confidencialidad', valor: 'interna' }], motivo: 'Ya no tiene datos del cliente.' };
-  assert.equal(proposals.kindFor('proponer', fieldChange.operaciones), 'otro');
-  assert.equal(
-    proposals.proposalFromChange('otro', fieldChange, entry.body).motivo,
-    'Cambios pedidos: confidencialidad: interna. Ya no tiene datos del cliente.',
-    'el motivo de «otro» dice qué cambiar: aprobarla no cambia la nota',
-  );
+  const fieldChange = { operaciones: [{ op: 'set_field', campo: 'severidad', valor: 'alta' }], motivo: 'Afecta a todos los cobros.' };
+  assert.equal(proposals.kindFor('proponer', fieldChange.operaciones), 'cambiar_campos');
+  const fields = proposals.proposalFromChange('cambiar_campos', fieldChange, entry.body);
+  assert.deepEqual([fields.operaciones, fields.motivo], [fieldChange.operaciones, 'Afecta a todos los cobros.'], 'lleva los cambios, que aprobarla aplica');
+  assert.equal(proposals.kindFor('proponer_retirar', []), 'retirar');
+  assert.equal(proposals.kindFor('proponer_reactivar', []), 'reactivar');
   assert.equal(
     proposals.proposalFromChange('mover', { operaciones: [{ op: 'set_field', campo: 'modulo', valor: '[[MOD-ERP-BAN]]' }], motivo: '' }, '').destino_modulo,
     'MOD-ERP-BAN',
@@ -2291,6 +2350,7 @@ test('lo que envía el panel para proponer cada cambio lo acepta la API, una per
         title: String(data.frontmatter['titulo']),
         module: entries.linkedId(data.frontmatter['modulo']),
         body: data.body,
+        frontmatter: data.frontmatter,
       },
     };
   };
@@ -2311,9 +2371,25 @@ test('lo que envía el panel para proponer cada cambio lo acepta la API, una per
   const stored = (await callApi('GET', `/proposals/${renamed.id}`)).body.data as EntryData;
   assert.deepEqual([stored.frontmatter['nuevo_titulo'], stored.frontmatter['origen']], ['Cobro duplicado al reintentar el pago', 'humano']);
   await propose({ ...proposals.NO_PROPOSAL, tipo: 'archivar', motivo: 'Lo reemplaza un fix más completo.' });
-  await propose({ ...proposals.NO_PROPOSAL, tipo: 'otro', motivo: 'Cambios pedidos: confidencialidad: restringida.' });
+  // Retiring it with the entry that replaces it, and restricting it (SC-2026-022).
+  const newer = await createFix();
+  assert.ok(proposals.validateProposal({ ...proposals.NO_PROPOSAL, tipo: 'retirar', reemplazada_por: id, motivo: 'A sí misma.' }, target)['reemplazada_por']);
+  const retiring = await propose({ ...proposals.NO_PROPOSAL, tipo: 'retirar', reemplazada_por: newer, motivo: 'Lo reemplaza un fix más completo.' });
+  assert.equal(((await callApi('GET', `/proposals/${retiring.id}`)).body.data as EntryData).frontmatter['reemplazo'], newer);
+  assert.ok(
+    proposals.validateProposal(
+      { ...proposals.NO_PROPOSAL, tipo: 'marcar_restringida', restringida: false, cumplimiento: [], motivo: 'Igual que ahora.' },
+      target,
+    )['restringida'],
+    'la propuesta tiene que cambiar algo',
+  );
+  await propose({ ...proposals.NO_PROPOSAL, tipo: 'marcar_restringida', restringida: true, cumplimiento: ['datos_pago'], motivo: 'Tiene números de tarjeta.' });
+  assert.ok(
+    proposals.validateProposal({ ...proposals.NO_PROPOSAL, tipo: 'cambiar_campos', motivo: 'Sin cambios.' }, target)['operaciones'],
+    'sin cambios de campos no hay propuesta',
+  );
 
-  const short = { ...proposals.NO_PROPOSAL, tipo: 'otro', motivo: 'Algo' };
+  const short = { ...proposals.NO_PROPOSAL, tipo: 'archivar', motivo: 'Algo' };
   assert.ok(proposals.validateProposal(short, target)['motivo'], 'el panel lo marca antes de enviarlo');
   const refused = await callApi('POST', '/proposals', proposals.proposalBody(short, target));
   assert.equal(refused.status, 400);
@@ -2364,6 +2440,73 @@ test('lo que envía el panel para proponer cada cambio lo acepta la API, una per
   const approved = await callAs(other, 'POST', `/proposals/${replaced.id}/review`, { decision: 'aprobar', comentario: 'De acuerdo.' });
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
   assert.equal((await read(id)).data.body, values.contenido_propuesto);
+});
+
+test('los formularios de propuesta y la página de la propuesta no mandan a Obsidian; los avisos de propuesta pendiente y el buscador del reemplazo (SC-2026-022)', async () => {
+  for (const file of [
+    'components/organisms/ProposeForm.js',
+    'components/organisms/ProposalDetails.js',
+    'components/organisms/OutdatedProposal.js',
+    'components/organisms/ReplacementPicker.js',
+    'components/molecules/FieldChanges.js',
+    'pages/ProposalDetailPage.js',
+    'core/proposals.js',
+  ]) {
+    assert.ok(!(await source(file)).includes('Obsidian'), file);
+  }
+
+  const { PendingProposals } = await webModule<{ PendingProposals(props: { ids: string[] }): VNode | null }>('components/organisms/PendingProposals.js');
+  assert.equal(PendingProposals({ ids: [] }), null, 'sin propuestas, nada');
+  const one = PendingProposals({ ids: ['PRP-ERP-20261204-AAAA'] });
+  assert.match(shownText(one), /una propuesta pendiente/);
+  assert.ok(
+    nodesOf(one).some((node) => node.props['to'] === '/propuestas/PRP-ERP-20261204-AAAA'),
+    'con su enlace',
+  );
+
+  const { pendingProposalMark } = await webModule<{ pendingProposalMark(id: string | undefined): VNode | null }>(
+    'components/organisms/VerificationQueueTable.js',
+  );
+  assert.equal(pendingProposalMark(undefined), null);
+  assert.ok(nodesOf(pendingProposalMark('PRP-ERP-20261204-BBBB')).some((node) => node.props['to'] === '/propuestas/PRP-ERP-20261204-BBBB'));
+
+  const { ReplacementPicker } = await webModule<{ ReplacementPicker(props: Record<string, unknown>): VNode }>('components/organisms/ReplacementPicker.js');
+  const hit = (id: string, estado = 'vigente') => ({ id, titulo: `Entrada ${id}`, tipo: 'fix', estado, version: 'v', score: 1, fragmento: '' });
+  const picker = (selected: string) =>
+    shownText(
+      ReplacementPicker({
+        id: 'reemplazo',
+        query: 'cobro',
+        results: [hit('FIX-ERP-1'), hit('FIX-ERP-2'), hit('FIX-ERP-3', 'obsoleto')],
+        selected,
+        exclude: 'FIX-ERP-1',
+        busy: false,
+        onQuery: () => undefined,
+        onSearch: () => undefined,
+        onPick: () => undefined,
+      }),
+    );
+  const offered = picker('');
+  assert.ok(offered.includes('FIX-ERP-2') && !offered.includes('FIX-ERP-1 ·') && !offered.includes('FIX-ERP-3'), 'ni la que se retira ni una retirada');
+  assert.match(offered, /Ninguna entrada la reemplaza todavía/);
+
+  const proposals = await webModule<{ operationRows(operations: Operation[], current?: Record<string, unknown>): Array<Record<string, string>> }>(
+    'core/proposals.js',
+  );
+  assert.deepEqual(
+    proposals.operationRows(
+      [
+        { op: 'set_field', campo: 'severidad', valor: 'alta' },
+        { op: 'add_relation', campo: 'relacionados', destino_id: 'FIX-ERP-2' },
+      ],
+      { severidad: 'baja', relacionados: ['[[FIX-ERP-9 Otro|Otro]]'] },
+    ),
+    [
+      { field: 'Severidad', before: 'baja', after: 'alta' },
+      { field: 'Relacionados', before: 'FIX-ERP-9', after: 'agregar FIX-ERP-2' },
+    ],
+    'cada cambio con el valor de ahora al lado',
+  );
 });
 
 type NewEntryValues = {

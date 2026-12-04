@@ -37,8 +37,12 @@ ADR-007, ADR-017, ADR-018, ADR-019 y ADR-020.
    «pendiente» y reaparece en la cola (ADR-020). Reabrir o descartar un cambio pide un motivo, que
    queda en el historial.
 6. Las propuestas son otra cosa y son pocas: solo para cambios sensibles (borrar, archivar,
-   reescribir, renombrar, mover, o contenido restringido o de cumplimiento). Un revisor distinto del
-   autor las aprueba o rechaza en el panel.
+   retirar o reactivar, reescribir, renombrar, mover, o contenido restringido o de cumplimiento). Un
+   revisor distinto del autor las aprueba o rechaza en el panel, y **aprobarla aplica el cambio** sobre
+   la versión de ese momento (SC-2026-022): nada queda para hacer a mano en Obsidian. Verificar la
+   entrada mientras tanto no invalida la propuesta; si cambió su contenido, quien revisa o su autor la
+   actualiza en lugar de rechazarla. Lo equivocado se **retira** (queda obsoleto, sale de lo que leen los
+   agentes y, si otra entrada lo reemplaza, quien lo pide por su ID lee cuál), con una propuesta.
 7. El panel avisa de «resueltos sin evidencia», «resueltos sin verificar hace más de 14 días» y
    «cambios estancados» (reportados o en análisis sin actualizar en más de 90 días; ADR-020). Nada
    se archiva solo: una persona decide.

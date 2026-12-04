@@ -4,14 +4,16 @@ import { Spinner } from '../components/atoms/Spinner.js';
 import { ConfirmDialog } from '../components/molecules/ConfirmDialog.js';
 import { EmptyState } from '../components/molecules/EmptyState.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
+import { OutdatedProposal } from '../components/organisms/OutdatedProposal.js';
 import { ProposalDetails } from '../components/organisms/ProposalDetails.js';
 import { ReviewForm } from '../components/organisms/ReviewForm.js';
 import { PAGE_TITLE, PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
 import { ENTRY_ID } from '../core/entries.js';
+import { ApiError } from '../core/errors.js';
 import { shortSha } from '../core/format.js';
 import { html, useEffect, useState } from '../core/html.js';
-import { changeLabel, entryChangedSince, isOwnProposal } from '../core/proposals.js';
+import { changeLabel, isOutdated, isOwnProposal, mayRefresh } from '../core/proposals.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useSession } from '../hooks/useSession.js';
@@ -22,13 +24,14 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {import('../components/organisms/ReviewForm.js').Decision} Decision
  */
 
-const STALE =
-  'La entrada cambió desde que se hizo la propuesta: aprobarla fallaría, porque se aprobaría un cambio sobre una versión que nadie revisó. Rechácela y pida una nueva.';
+const OUTDATED = 'El contenido de la entrada cambió desde la propuesta: actualícela antes de aprobarla.';
 
 /**
  * One proposal: what it asks and why, the change it would make on its entry, and the decision. Nobody
  * reviews their own proposals, the administrator neither (ADR-007, ADR-015): on one of theirs the panel
- * says it needs another reviewer instead of offering the decision.
+ * says it needs another reviewer instead of offering the decision. Approving it applies it over the
+ * current version of the entry; when the content of the entry changed since, the page says what changed
+ * and offers to update the proposal instead of rejecting it (SC-2026-022).
  * @param {{ params: Record<string, string> }} props
  */
 export function ProposalDetailPage({ params }) {
@@ -44,11 +47,29 @@ export function ProposalDetailPage({ params }) {
   const [pending, setPending] = useState(/** @type {{ decision: Decision, comment: string } | null} */ (null));
 
   const review = useAction(async (/** @type {Decision} */ decision, /** @type {string} */ comment) => {
-    const result = /** @type {{ estado: string, commit: string }} */ (await api.post(`/proposals/${id}/review`, { decision, comentario: comment }));
+    let result;
+    try {
+      result = /** @type {{ estado: string, commit: string }} */ (await api.post(`/proposals/${id}/review`, { decision, comentario: comment }));
+    } catch (error) {
+      // The entry changed its content meanwhile: the page shows what changed and offers to update the proposal.
+      if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') proposal.reload();
+      throw error;
+    }
     showToast({ kind: 'ok', title: decision === 'aprobar' ? 'Propuesta aprobada' : 'Propuesta rechazada', detail: `Commit ${shortSha(result.commit)}` });
     proposal.reload();
     target.reload();
     return true;
+  });
+  // «Actualizar la propuesta»: made again over the current version of its entry (SC-2026-022).
+  const refreshProposal = useAction(async () => {
+    const result = /** @type {{ commit?: string, sin_cambios: boolean }} */ (await api.post(`/proposals/${id}/refresh`));
+    showToast(
+      result.sin_cambios
+        ? { kind: 'ok', title: 'La propuesta ya estaba al día' }
+        : { kind: 'ok', title: 'Propuesta actualizada', detail: `Revise el cambio sobre la versión actual. Commit ${shortSha(result.commit)}` },
+    );
+    proposal.reload();
+    target.reload();
   });
   const [decided, setDecided] = useState(false);
   // The dialog closes also when the review fails, so its notice is not left behind the dialog.
@@ -78,7 +99,15 @@ export function ProposalDetailPage({ params }) {
   } else if (data) {
     const open = data.frontmatter['estado_propuesta'] === 'pendiente';
     const own = session ? isOwnProposal(data.frontmatter, session.user.user) : false;
-    const stale = entryChangedSince(data.frontmatter, target.data?.version);
+    const stale = open && isOutdated(data);
+    const outdated = stale
+      ? html`<${OutdatedProposal}
+          difference=${data.vigencia?.diferencia}
+          canRefresh=${session ? mayRefresh(data.frontmatter, session.user) : false}
+          busy=${refreshProposal.busy}
+          onRefresh=${refreshProposal.run}
+        />`
+      : null;
     let decision = null;
     if (open && own) {
       decision = html`<div class="kb-banner kb-banner--warn" role="note">
@@ -92,7 +121,7 @@ export function ProposalDetailPage({ params }) {
       decision = html`<${ReviewForm}
         draftKey=${`propuesta:${id}`}
         busy=${review.busy}
-        warning=${stale ? STALE : undefined}
+        warning=${stale ? OUTDATED : undefined}
         onDecide=${(/** @type {Decision} */ choice, /** @type {string} */ comment) => setPending({ decision: choice, comment })}
       />`;
     }
@@ -100,7 +129,7 @@ export function ProposalDetailPage({ params }) {
     const targetError = target.error && open ? html`<${ErrorBanner} ...${target.error} onRetry=${target.reload} />` : null;
     const targetGone = target.error && !open ? html`<p class="kb-muted">La entrada ya no está en el vault.</p>` : null;
     content = html`<p class="kb-muted"><code>${data.id}</code></p>
-      ${targetError}${targetGone}
+      ${targetError}${targetGone}${outdated}
       <${ProposalDetails} proposal=${data} target=${target.data} />
       ${decision}`;
   }
@@ -110,6 +139,8 @@ export function ProposalDetailPage({ params }) {
   let effect = 'La propuesta queda rechazada con su comentario; la entrada no cambia.';
   if (approving && kind === 'crear') {
     effect = `Se crea la entrada «${String(data?.frontmatter['titulo_propuesto'] ?? '')}» a nombre de quien la propuso, en el mismo commit, con su comentario.`;
+  } else if (approving && kind === 'otro') {
+    effect = 'La propuesta queda aprobada con su comentario; una propuesta de este tipo, de antes, no cambia ninguna nota.';
   } else if (approving) {
     effect = `Se aplica el cambio («${changeLabel(kind)}») sobre ${entryId || 'la entrada'} en el mismo commit, con su comentario.`;
   }
