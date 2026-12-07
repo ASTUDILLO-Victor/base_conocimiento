@@ -15,6 +15,7 @@ import {
   createBackup,
   DECRYPTOR_FILE,
   MANIFEST_FILE,
+  manifestText,
   NO_PASSPHRASE,
 } from '../src/backup/respaldo.ts';
 import { RestoreError, restoreBackup } from '../src/backup/restaurar.ts';
@@ -701,6 +702,21 @@ test('«probar» restaura en una carpeta temporal, informa las notas y la borra 
     assert.ok((tested?.commits ?? 0) >= 2);
     assert.deepEqual(await testFolders(tmpdir), [], 'la carpeta de la prueba se borró');
 
+    // A manifest that says another number, signed again with the right passphrase: the copy does not match it.
+    const manifestFile = path.join(made.carpeta, MANIFEST_FILE);
+    const original = await readFile(manifestFile, 'utf8');
+    const signed = JSON.parse(original) as BackupManifest;
+    const lying: BackupManifest = { ...signed, commits: signed.commits + 1 };
+    const salt = Buffer.from(signed.firma!.sal, 'base64');
+    lying.firma = { sal: signed.firma!.sal, hmac: await new BackupCipher(KEY).sign(manifestText(lying), salt) };
+    await writeFile(manifestFile, JSON.stringify(lying, null, 2), 'utf8');
+    await service.testBackup(ADMIN, made.id);
+    await service.backupsIdle();
+    const mismatch = (await service.backupStatus(ADMIN)).respaldos[0]?.prueba;
+    assert.equal(mismatch?.resultado, 'fallo', JSON.stringify(mismatch));
+    assert.deepEqual(mismatch?.problemas, [`commits: el respaldo dice ${signed.commits + 1} y la copia tiene ${signed.commits}`]);
+    await writeFile(manifestFile, original, 'utf8');
+
     // The same backup with its vault damaged: the test fails, says why, and still leaves nothing behind.
     const sealed = path.join(made.carpeta, `${BUNDLE_FILE}${ENCRYPTED_SUFFIX}`);
     const bytes = await readFile(sealed);
@@ -714,7 +730,7 @@ test('«probar» restaura en una carpeta temporal, informa las notas y la borra 
     assert.deepEqual(await testFolders(tmpdir), [], 'también al fallar');
     const months = await fx.audit.months();
     const { records } = await fx.audit.read(months.at(-1)!, { tool: 'probar_respaldo' });
-    assert.deepEqual(records.map((record) => record.result).sort(), ['error', 'ok']);
+    assert.deepEqual(records.map((record) => record.result).sort(), ['error', 'error', 'ok']);
     await assert.rejects(service.testBackup(ADMIN, 'kb-respaldo-que-no-existe'), (error: KbError) => error.code === 'NOT_FOUND');
   } finally {
     await fx.cleanup();
@@ -768,6 +784,7 @@ test('Inicio avisa del respaldo: sin programar, atrasado más de 26 horas, sin u
     config.backup = { ...config.backup, time: '13:00' };
     const failed = await keyless.tickBackups();
     assert.equal(failed?.resultado, 'fallo');
+    await assert.rejects(keyless.testBackup(ADMIN, failed.id), (error: KbError) => error.code === 'NOT_FOUND', 'un respaldo que falló no se prueba');
     assert.match(keyless.status().problemas.join('\n'), /el último respaldo falló \(2027-01-13\): El respaldo va siempre cifrado/);
     assert.ok(!keyless.status().avisos.some((text) => /no está programado/.test(text)), 'con hora, ya está programado');
   } finally {

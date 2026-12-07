@@ -663,18 +663,22 @@ test('el respaldo programado corre a su hora con un reloj de prueba y conserva l
 
   // From the panel: one at a time.
   const base = await open(listenPanel(createHttpApp(service, users, config), config));
+  clock = new Date(2026, 11, 10, 13, 5);
   const started = await call('POST', '/api/admin/backups', { base });
   assert.equal(started.status, 202, JSON.stringify(started.body));
   const again = await call('POST', '/api/admin/backups', { base });
   assert.deepEqual([again.status, again.body.error.code], [409, 'BACKUP_RUNNING']);
+  // The day's scheduled one, while another runs: it waits, without marking the day.
+  assert.equal(await service.tickBackups(), undefined, 'mientras corre otro, espera');
   await service.backupsIdle();
+  assert.equal((await service.tickBackups())?.origen, 'programado', 'y corre en el minuto siguiente');
   const view = await call('GET', '/api/admin/backups', { base });
   assert.equal(view.status, 200);
   assert.deepEqual(view.body.data.programacion, { hora: '13:00', conservar: 2 });
   assert.equal(view.body.data.clave_cargada, true);
   assert.deepEqual(
     view.body.data.respaldos.map((one: { origen: string }) => one.origen),
-    ['pedido', 'programado', 'programado', 'programado'],
+    ['programado', 'pedido', 'programado', 'programado', 'programado'],
     'el más nuevo primero',
   );
   assert.ok(!JSON.stringify(view.body).includes('clave de la programación'), 'la clave no sale por ninguna ruta');
@@ -700,12 +704,19 @@ test('el respaldo programado corre a su hora con un reloj de prueba y conserva l
   }
 
   // Without the passphrase: neither from the panel nor scheduled.
-  const keyless = await openService(fx, { config: { ...config, backup: { dir, time: '00:00', keep: 2 } }, users, now: () => clock, backups: { tmpdir } });
+  const elsewhere = path.join(fx.root, 'respaldos-sin-clave');
+  const keyless = await openService(fx, {
+    config: { ...config, backup: { dir: elsewhere, time: '00:00', keep: 2 } },
+    users,
+    now: () => clock,
+    backups: { tmpdir },
+  });
   const refused = await call('POST', '/api/admin/backups', { base: await open(listenPanel(createHttpApp(keyless, users, config), config)) });
   assert.deepEqual([refused.status, refused.body.error.code], [409, 'NO_BACKUP_KEY']);
-  // The next day: the same history says the 9th already had its scheduled backup.
-  clock = new Date(2026, 11, 10, 0, 5);
+  // The next day: the same history says the 10th already had its scheduled backup.
+  clock = new Date(2026, 11, 11, 0, 5);
   const failed = await keyless.tickBackups();
   assert.deepEqual([failed?.resultado, failed?.motivo?.startsWith('El respaldo va siempre cifrado')], ['fallo', true]);
+  await assert.rejects(readdir(elsewhere), { code: 'ENOENT' }, 'sin clave, ni la carpeta de destino');
   assert.match(keyless.status().problemas.join('\n'), /no hay clave de respaldo/);
 });
