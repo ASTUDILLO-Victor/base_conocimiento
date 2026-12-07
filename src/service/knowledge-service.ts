@@ -2,6 +2,7 @@ import type { Actor } from '../access/roles.ts';
 import type { NewUser, UserPatch } from '../access/users.ts';
 import type { BuilderStatus } from '../graph/builder-state.ts';
 import * as accounts from './accounts.ts';
+import * as backups from './backups.ts';
 import * as oauth from './oauth.ts';
 import * as auditTrail from './audit-trail.ts';
 import { createContext, now, type ServiceContext, type ServiceDeps } from './context.ts';
@@ -80,8 +81,12 @@ export class KnowledgeService {
 
   // ---------------------------------------------------------------- vault lifecycle and health
 
-  start(options: sync.StartOptions = {}) {
-    return sync.start(this.ctx, options);
+  /** Loads the vault and the history of the backups (SC-2026-025); a history that cannot be read starts empty and says why. */
+  async start(options: sync.StartOptions = {}) {
+    const started = await sync.start(this.ctx, options);
+    const problem = await this.ctx.backups.history.load();
+    if (problem) console.error(`[kb] registro de los respaldos: ${problem}`);
+    return started;
   }
 
   /** Resolves once nothing is in flight and the audit trail is written: what a server waits for before it stops. */
@@ -284,6 +289,38 @@ export class KnowledgeService {
   /** «Cambiar el certificado»: a new TLS certificate for the installed key, taken on restarting. */
   replaceCertificate(actor: Actor, pem: string) {
     return serverConfig.replaceCertificate(this.ctx, actor, pem);
+  }
+
+  // ---------------------------------------------------------------- the backup (SC-2026-025)
+
+  /** Sistema → Servidor → Respaldo: the schedule, the folder, whether the passphrase is loaded and the last backups. */
+  backupStatus(actor: Actor) {
+    return backups.backupStatus(this.ctx, actor);
+  }
+
+  /** «Respaldar ahora» (the administrator, with a confirmed session); runs in the background. */
+  startBackup(actor: Actor) {
+    return backups.startBackup(this.ctx, actor);
+  }
+
+  /** «Probar la restauración» of a backup, in a temporary folder; runs in the background. */
+  testBackup(actor: Actor, id: string) {
+    return backups.testBackup(this.ctx, actor, id);
+  }
+
+  /** «Programar»: `backup.time` and `backup.keep`, as a change of the configuration (`programar_respaldo`). */
+  setBackupSchedule(actor: Actor, input: { hora: string | null; conservar: number }, origin: serverConfig.Origin) {
+    return backups.setBackupSchedule(this.ctx, actor, input, origin);
+  }
+
+  /** The scheduled backup, checked every minute by the server; the run, if one started. */
+  tickBackups() {
+    return backups.tickBackups(this.ctx);
+  }
+
+  /** Resolves once no backup or test of a restore runs. */
+  backupsIdle() {
+    return backups.backupsIdle(this.ctx);
   }
 
   /** A proposal and, while it waits, whether it still applies to its entry (SC-2026-022). */

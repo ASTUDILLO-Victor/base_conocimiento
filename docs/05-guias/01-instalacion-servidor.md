@@ -221,7 +221,7 @@ El comando `kb respaldo` arma una carpeta con todo lo necesario (vault con histo
 
    Muestra una tabla esperado/encontrado (commit, commits, entradas por tipo, registros de auditoría) y termina con **`Restauración completa`**. `Restauración con DIFERENCIAS` significa que la copia no coincide con su manifiesto: no usarla, repetir el paso 1.
 
-4. Revisar `C:\kb\config\kb.config.json`: `vaultDir` ya apunta al vault nuevo, pero el resto quedó como en la PC actual, con las rutas de `tls` apuntando al Escritorio de Victor. Dejarlo como el archivo de la sección 5.
+4. Revisar `C:\kb\config\kb.config.json`: `vaultDir` ya apunta al vault nuevo y las claves de la instalación de la PC actual (`tls`, `admin.enabled`, `auth.database`, `trustProxy`) quedaron afuera, porque eran de aquella máquina: la salida de `kb restaurar` las nombra (con `--con-instalacion` vendrían tal cual, con las rutas de `tls` del Escritorio de Victor). Dejarlo como el archivo de la sección 5. Un respaldo hecho antes de SC-2026-025 no tiene la firma del manifiesto: se restaura agregando `--sin-firma`.
 
 5. Copiar los `.pem` a `C:\kb\config\tls\` y proteger la clave privada (PowerShell como administrador; `*S-1-5-32-544` es el grupo Administradores):
 
@@ -293,6 +293,9 @@ Todas las claves, con su valor por omisión:
 | `admin.enabled` | `false` | Enciende el panel de administración. |
 | `admin.host` / `admin.port` | `127.0.0.1` / `8788` | Dónde escucha el panel. Fuera de loopback exige `tls` (SC-2026-017). |
 | `admin.allowedNetworks` | solo esta máquina | Redes desde las que se acepta el panel, en notación CIDR (`10.10.80.0/24`). Desde otra, 403. |
+| `backup.dir` | `respaldos` al lado de la configuración (`C:\kb\respaldos`) | Carpeta de los respaldos (SC-2026-025), de la instalación: fuera de `C:\Users\`, donde la cuenta del servidor no escribe; la carpeta compartida de TI. |
+| `backup.time` | sin definir | Hora del respaldo diario (`HH:MM`); sin ella el servidor no respalda solo. Se cambia en Sistema → Servidor → Respaldo. |
+| `backup.keep` | `30` | Cuántos respaldos se conservan (1 a 365); los más viejos se borran. |
 
 Variables de entorno que lee el servidor y la CLI:
 
@@ -301,7 +304,7 @@ Variables de entorno que lee el servidor y la CLI:
 | `KB_CONFIG_DIR` | servidor y CLI | Carpeta de configuración cuando no se pasa `--config` (omisión: `%USERPROFILE%\.kb-mcp`). Esta guía pasa siempre `--config C:\kb\config`. |
 | `KB_VAULT`, `KB_PORT` | servidor y CLI | Reemplazan `vaultDir` y `port`. No hacen falta. |
 | `KB_USER` | CLI | Qué administrador ejecuta el comando, si la cuenta de Windows no es la suya. |
-| `KB_RESPALDO_CLAVE` | `kb respaldo` y `kb restaurar` | Frase que cifra los respaldos (AES-256-GCM). Sin ella, el respaldo sale en claro con el aviso «respaldo sin cifrar». |
+| `KB_RESPALDO_CLAVE` | `kb respaldo` y `kb restaurar` (y el servidor lanzado a mano) | Frase que cifra los respaldos (AES-256-GCM) y firma su manifiesto. Sin ella no hay respaldo (SC-2026-025). Con el supervisor, el servidor la toma del secreto «Clave del respaldo», no de la variable. |
 | `KB_URL`, `KB_TOKEN` | `scripts\prueba-humo.ts` y las PC de los desarrolladores | Dirección del servidor y token personal. El servidor no las usa. |
 
 ## Levantar el servidor a mano y comprobarlo
@@ -398,8 +401,8 @@ El instalador:
    con Obsidian); el código, de solo lectura; y declara el vault y el código seguros para git (`safe.directory`).
 3. Pide sin mostrarlas la contraseña de MySQL de las cuentas (si `kb.config.json` tiene `auth.database`) y la clave del
    respaldo, y las guarda en `C:\kb\config\secretos-servidor.json` selladas con DPAPI **por la propia cuenta**: solo
-   ella las abre, un administrador tampoco. El servidor ya no necesita la variable `KB_DB_PASSWORD`; la tarea del
-   respaldo (sección siguiente) sigue con su `KB_RESPALDO_CLAVE` hasta que el respaldo pase al panel (SC-2026-025).
+   ella las abre, un administrador tampoco. El servidor ya no necesita las variables `KB_DB_PASSWORD` ni
+   `KB_RESPALDO_CLAVE`: con esa clave hace él mismo el respaldo diario (sección siguiente, SC-2026-025).
 4. Le niega a la cuenta el inicio de sesión, en la consola y por escritorio remoto.
 5. Quita la tarea vieja «KB servidor al iniciar sesion», registra «KB supervisor» y la arranca; espera a que el
    servidor escuche (hasta 3 minutos).
@@ -457,58 +460,43 @@ El panel queda en `https://kb-murano.viamatica.com:8788/admin/`, con el certific
 cada revisor y cada administrador activa su segundo factor desde el propio servidor: sin él, desde
 otra PC no entra, y `kb serve` dice al arrancar quién falta.
 
-## Respaldo diario y simulacro mensual
+## Respaldo diario y prueba mensual de la restauración
 
-El servidor es un punto único: **el respaldo fuera del servidor es obligatorio**. `kb respaldo` copia el vault con todo su historial, la configuración (`kb.config.json`, `usuarios.json`) y la auditoría, cifrados, a una carpeta con fecha; `--conservar 30` deja solo los 30 más nuevos. La carpeta `tls\` no viaja.
+El servidor es un punto único: **el respaldo fuera del servidor es obligatorio**. Desde SC-2026-025 lo hace el propio servidor, todos los días, **siempre cifrado**: el vault con todo su historial, el código del servidor, la configuración (`kb.config.json`, los usuarios, `clave.key`) y la auditoría, a una carpeta con fecha, con el manifiesto firmado. La carpeta `tls\` no viaja. Se maneja en **Sistema → Servidor → Respaldo**.
 
-> A completar por TI: destino del respaldo (unidad de red o carpeta replicada fuera del servidor): `__________`. Esta guía usa `\\servidor-respaldos\kb`.
+> A completar por TI: carpeta compartida para los respaldos, fuera del servidor y con permiso de escritura para la cuenta `kb-servicio`: `__________`. Esta guía usa `\\servidor-respaldos\kb`.
 
-### La clave de cifrado (una sola vez)
+### La carpeta y la clave (una sola vez)
 
-Elegir una frase de 20 caracteres o más y guardarla en el gestor de contraseñas del equipo: **sin ella el respaldo no se abre**. En la migración se reutiliza la clave que ya existe en la PC actual. La tarea corre con la cuenta de servicio, así que la variable se guarda a nivel de máquina (PowerShell como administrador; `Read-Host` la pide aparte para que no quede en el historial):
+1. **La carpeta** es `backup.dir` de `kb.config.json`, una clave de la instalación: se escribe a mano en el archivo (`"backup": { "dir": "\\\\servidor-respaldos\\kb" }`) y se aplica al reiniciar. Sin ella, los respaldos van a `C:\kb\respaldos`. Nunca dentro de `C:\Users\`: la cuenta del servidor no escribe en los perfiles, y la pestaña Respaldo lo avisa.
+2. **La clave**: una frase de 20 caracteres o más, guardada en el gestor de contraseñas del equipo: **sin ella el respaldo no se abre**. En la migración se reutiliza la clave que ya existe en la PC actual. Se carga en el panel, en Sistema → Servidor → **Secretos de arranque → Clave del respaldo** (o la pide `instalar-servidor.ps1`): el supervisor la guarda sellada y el servidor la tiene solo en su memoria. Sin clave no hay respaldo, e Inicio lo muestra como problema.
 
-```powershell
-$frase = Read-Host 'Clave del respaldo'
-[Environment]::SetEnvironmentVariable('KB_RESPALDO_CLAVE', $frase, 'Machine')
-```
+### La programación (todos los días a las 13:00)
 
-Una variable de máquina la leen todas las cuentas que inician sesión después de guardarla. El Programador de tareas puede conservar el entorno viejo hasta reiniciar: si la tarea responde `respaldo sin cifrar`, reiniciar el servidor (o el servicio «Programador de tareas») y volver a probar.
+En la pestaña **Respaldo**: «Hora del respaldo diario» 13:00, «Respaldos a conservar» 30 y **Programar** (pide el código del segundo factor). El servidor respalda a esa hora; si estaba apagado, al arrancar ese mismo día. Después, **Respaldar ahora** para el primero: la fila aparece con su resultado, tamaño y duración, y en la carpeta queda `kb-respaldo-AAAAMMDD-HHMM\` con `vault.bundle.enc`, `codigo.bundle.enc`, `config\*.enc`, `auditoria\*.enc`, `descifrar.mjs` y `manifiesto.json` (en claro y firmado; no tiene secretos). Inicio avisa si el último respaldo falló, si el último correcto tiene más de 26 horas o si falta la clave.
 
-### La tarea «KB respaldo» (todos los días a las 13:00)
+La tarea de Windows «KB respaldo» de las versiones anteriores ya no hace falta. Si existe, quitarla cuando la pestaña muestre un respaldo correcto (PowerShell como administrador): `Unregister-ScheduledTask -TaskName 'KB respaldo' -Confirm:$false`.
 
-PowerShell como administrador, con la misma cuenta de servicio de la sección 7:
+A mano, por consola, sigue el comando (en una ventana con `KB_RESPALDO_CLAVE`; sin ella termina sin escribir nada):
 
 ```powershell
-$cuenta = 'GRUPOVIAMATICA\svc-kb'
-$clave = Read-Host "Contraseña de $cuenta" -AsSecureString
-$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($clave)
-$claveTexto = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-$destino = '\\servidor-respaldos\kb'
-$comando = "/c node src\cli\kb.ts respaldo $destino --conservar 30 --config C:\kb\config"
-$accion = New-ScheduledTaskAction -Execute 'cmd.exe' -WorkingDirectory 'C:\kb\kb-mcp' `
-  -Argument "$comando >> C:\kb\logs\respaldo.log 2>&1"
-$disparador = New-ScheduledTaskTrigger -Daily -At 13:00
-$ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable `
-  -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-Register-ScheduledTask -TaskName 'KB respaldo' -Action $accion -Trigger $disparador `
-  -Settings $ajustes -User $cuenta -Password $claveTexto
-Start-ScheduledTask -TaskName 'KB respaldo'
-Get-ScheduledTaskInfo -TaskName 'KB respaldo' |
-  Select-Object LastRunTime, LastTaskResult
+cd C:\kb\kb-mcp
+node src\cli\kb.ts respaldo \\servidor-respaldos\kb --conservar 30 --config C:\kb\config
 ```
 
-`LastTaskResult` igual a 0 es correcto, y en el destino aparece `kb-respaldo-AAAAMMDD-HHMM\` con `vault.bundle.enc`, `config\*.enc`, `auditoria\*.enc` y `manifiesto.json` (en claro; no tiene secretos). El log dice `… cifrado`; si dice `respaldo sin cifrar`, la cuenta de servicio no ve `KB_RESPALDO_CLAVE`: volver a guardarla como variable de máquina y reiniciar la tarea.
+### Prueba mensual de la restauración
 
-### Simulacro mensual (diez minutos)
+En la pestaña Respaldo, **Probar la restauración** en el respaldo más nuevo, una vez por mes: lo restaura en una carpeta temporal, compara el vault y la cadena de auditoría con su manifiesto, valida el vault y borra la carpeta. El resultado (notas, commits y problemas) queda en la fila; Inicio avisa si pasaron 35 días sin una prueba correcta.
 
-Restaura el respaldo más nuevo en carpetas aparte, lo valida y levanta un servidor de prueba sobre la copia, en otro puerto. Nada toca el vault en uso. En una ventana de PowerShell de la cuenta del administrador (con `KB_RESPALDO_CLAVE` visible):
+Para levantar además un servidor de prueba sobre la copia, en otro puerto, el simulacro por consola (nada toca el vault en uso; en una ventana de PowerShell de la cuenta del administrador con `KB_RESPALDO_CLAVE` visible). `--con-instalacion` conserva las claves de la instalación (TLS, el panel, la base de cuentas), porque la copia corre en esta misma máquina:
 
 ```powershell
 cd C:\kb\kb-mcp
 $respaldo = Get-ChildItem \\servidor-respaldos\kb -Directory -Filter 'kb-respaldo-*' |
   Sort-Object Name | Select-Object -Last 1
 node src\cli\kb.ts restaurar $respaldo.FullName `
-  --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config
+  --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config `
+  --con-instalacion
 node src\cli\kb.ts validar --config C:\Temp\kb-simulacro\config --usuario vastudillo
 ```
 
@@ -535,7 +523,7 @@ Marcar cada punto antes de dar por instalado el servidor:
 - [ ] Reiniciar el servidor y comprobar que el servicio vuelve solo (`/healthz` responde al minuto).
 - [ ] El panel abre en `http://127.0.0.1:8788/admin/` por escritorio remoto y el administrador entra con su token.
 - [ ] `node src\cli\kb.ts validar --config C:\kb\config --usuario vastudillo` sale con 0 y `auditoria verificar` dice «Cadena íntegra».
-- [ ] La tarea «KB respaldo» dejó una carpeta cifrada en el destino y `LastTaskResult` es 0.
+- [ ] Sistema → Servidor → Respaldo muestra la programación, un respaldo correcto («Respaldar ahora») y una prueba de restauración correcta, y la tarea de Windows «KB respaldo» ya no existe.
 - [ ] Desde una PC de la red, `claude mcp list` muestra `kb: https://kb-murano.viamatica.com:8787/mcp (HTTP) - Connected` con la marca verde de conectado.
 - [ ] Regla de firewall «KB MCP 8787» activa; TI confirmó el DNS, la IP fija y el puerto en la red.
 
@@ -571,6 +559,9 @@ El kit de Claude Code (`C:\kb-kit`) y la variable `KB_URL` ya apuntan a `https:/
 | `/healthz` trae `tokens_rechazados` | Alguien conecta con un token vencido o revocado | En el panel, Auditoría → filtrar por la operación `autenticar`: cada línea trae la dirección de origen |
 | `kb restaurar`: `El respaldo está cifrado: defina la variable KB_RESPALDO_CLAVE` | La ventana no tiene la clave | Definirla en esa ventana (`$env:KB_RESPALDO_CLAVE = Read-Host …`) |
 | `kb restaurar`: `la clave no corresponde o el archivo fue alterado` | Clave distinta de la usada al respaldar, o un `.enc` dañado | Comprobar la clave en el gestor de contraseñas; probar el respaldo anterior |
+| `kb restaurar`: `La firma de manifiesto.json no es válida` | La clave no es la de ese respaldo, o el manifiesto fue cambiado | Comprobar la clave; si es la correcta, no usar esa copia y probar el respaldo anterior |
+| `kb restaurar`: `anterior a la firma del manifiesto (versión 1)` | Respaldo hecho antes de SC-2026-025, sin firma | Comprobar de dónde salió y repetir con `--sin-firma` |
+| Inicio: `no hay clave de respaldo` o `el último respaldo falló` | Falta el secreto «Clave del respaldo», o la cuenta del servidor no escribe en `backup.dir` | Cargar la clave en Sistema → Servidor → Secretos de arranque; el motivo exacto está en la pestaña Respaldo |
 | `kb restaurar`: `La carpeta … no está vacía` | Las carpetas de destino ya tienen contenido | Restaurar en carpetas nuevas y mover después |
 | `Filename too long` al abrir el vault con otro git | Rutas de más de 260 caracteres | `git config --system core.longpaths true` (el servidor ya lo usa en cada llamada) |
 

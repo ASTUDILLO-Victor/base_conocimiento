@@ -1,4 +1,14 @@
-import { type CipherGCM, createCipheriv, createDecipheriv, type DecipherGCM, randomBytes, scrypt as scryptCallback, type ScryptOptions } from 'node:crypto';
+import {
+  type CipherGCM,
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  type DecipherGCM,
+  randomBytes,
+  scrypt as scryptCallback,
+  type ScryptOptions,
+  timingSafeEqual,
+} from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { Transform, type TransformCallback } from 'node:stream';
@@ -23,7 +33,7 @@ const SCRYPT: ScryptOptions = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024
 
 export class CipherError extends Error {}
 
-/** The passphrase to encrypt with, or undefined when the variable is absent or empty: the backup then stays in clear. */
+/** The passphrase to encrypt with, or undefined when the variable is absent or empty: then there is no backup (SC-2026-025). */
 export function passphraseFromEnvironment(env: NodeJS.ProcessEnv = process.env): string | undefined {
   return env[PASSPHRASE_VARIABLE] || undefined;
 }
@@ -182,4 +192,31 @@ export class BackupCipher {
   async decrypt(source: string, target: string): Promise<void> {
     await through(source, new Decrypting((salt) => this.keyFor(salt)), target);
   }
+
+  /**
+   * The signature of a manifest (SC-2026-025): HMAC-SHA256 of its text under a key of its own, derived from the
+   * passphrase with `salt` and kept apart from the one that encrypts. Without the passphrase nobody can change the
+   * manifest, its list of files or their hashes, and sign it again.
+   */
+  async sign(content: string, salt: Buffer): Promise<string> {
+    const signing = createHmac('sha256', await this.keyFor(salt))
+      .update(SIGNING_PURPOSE)
+      .digest();
+    return createHmac('sha256', signing).update(content, 'utf8').digest('hex');
+  }
+
+  /** Whether `signature` is the one of `content` under this passphrase; compared in constant time. */
+  async verify(content: string, salt: Buffer, signature: string): Promise<boolean> {
+    const expected = Buffer.from(await this.sign(content, salt), 'hex');
+    const given = Buffer.from(signature, 'hex');
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  }
+}
+
+/** What the signing key is for: the same passphrase and salt never give the key that encrypts. */
+const SIGNING_PURPOSE = 'kb-respaldo: firma del manifiesto';
+
+/** A fresh salt for the signature of a manifest. */
+export function signatureSalt(): Buffer {
+  return randomBytes(SALT_BYTES);
 }

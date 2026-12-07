@@ -27,6 +27,7 @@ import { KIT_ACTIVITY_FILE, KitActivity } from '../kit/activity.ts';
 import { UsageStore } from '../usage/usage.ts';
 import { EVIDENCE_FILE, EvidenceCache } from '../knowledge/evidence-cache.ts';
 import type { QuestionBody } from '../builder/ipc.ts';
+import { BACKUP_HISTORY_FILE, BackupHistory, type BackupRuntime } from '../backup/historial.ts';
 
 export interface ServiceDeps {
   config: KbConfig;
@@ -59,6 +60,12 @@ export interface ServiceDeps {
    * server was started by hand.
    */
   supervisor?: SupervisorLink;
+  /**
+   * The backup the server makes itself (SC-2026-025): its passphrase, only in memory (from the supervisor, or from
+   * KB_RESPALDO_CLAVE when started by hand); the environment where the password of the accounts' database is read for
+   * their export; the folder of the server's code, which travels too; where the copy is assembled before encrypting.
+   */
+  backups?: { passphrase?: string; env?: NodeJS.ProcessEnv; codeDir?: string; tmpdir?: string };
 }
 
 /** Serializes the vault writes: one at a time, in arrival order, failures included. */
@@ -139,6 +146,8 @@ export interface ServiceContext {
   readonly usage: UsageStore;
   /** What the server found of the commits each entry declares (SC-2026-020). */
   readonly evidence: EvidenceCache;
+  /** The backups the server made and what runs now (SC-2026-025). */
+  readonly backups: BackupRuntime;
   readonly state: ServiceState;
 }
 
@@ -158,6 +167,7 @@ export function createContext(deps: ServiceDeps): ServiceContext {
     kitActivity: new KitActivity(path.join(deps.config.configDir, KIT_ACTIVITY_FILE)),
     usage: new UsageStore(deps.config.configDir),
     evidence: new EvidenceCache(path.join(deps.config.configDir, EVIDENCE_FILE)),
+    backups: { history: new BackupHistory(path.join(deps.config.configDir, BACKUP_HISTORY_FILE)) },
     state: { head: '', problems: [] },
   };
 }

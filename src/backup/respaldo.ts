@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,7 +13,7 @@ import { ID_PREFIX } from '../knowledge/types.ts';
 import { USAGE_DIR } from '../usage/usage.ts';
 import { LocalGit } from '../vault/git.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
-import { BackupCipher, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE } from './cifrado.ts';
+import { BackupCipher, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE, signatureSalt } from './cifrado.ts';
 import { codeVersion, gitFailure, packageVersion } from './codigo.ts';
 
 export const BUNDLE_FILE = 'vault.bundle';
@@ -25,6 +26,10 @@ export const CODE_BUNDLE_FILE = 'codigo.bundle';
 export const DECRYPTOR_FILE = 'descifrar.mjs';
 const DECRYPTOR_SOURCE = new URL('../../scripts/descifrar-respaldo.mjs', import.meta.url);
 export const MANIFEST_FILE = 'manifiesto.json';
+/** The manifest is signed from version 2 on (SC-2026-025); a version 1 one restores only when asked for expressly. */
+export const MANIFEST_VERSION = 2;
+/** Why there is no backup without a passphrase: it would leave the vault and `clave.key` in clear. */
+export const NO_PASSPHRASE = `El respaldo va siempre cifrado: sin la clave del respaldo (${PASSPHRASE_VARIABLE}, o el secreto «respaldo» del supervisor) no se respalda`;
 /** What the graph builder graphs (SC-2026-002); the graphs themselves do not travel: the builder makes them again. */
 export const GRAPH_CONFIG_IN_CONFIG = `${GRAPHS_DIR}/${GRAPH_CONFIG_FILE}`;
 /**
@@ -52,10 +57,13 @@ export interface BackupFile {
 
 /** What a backup folder holds, as `manifiesto.json` records it; `kb restaurar` compares the restored copy against it. */
 export interface BackupManifest {
-  version: 1;
+  /** 2 since SC-2026-025: always encrypted and signed. A 1 was made before, maybe in clear, and is not signed. */
+  version: 1 | 2;
+  /** Which backup this is: a random name of its own (version 2). */
+  id?: string;
   kb_mcp: string;
   creado: string;
-  /** Every file in `archivos` is stored as `<ruta>.enc`, AES-256-GCM under the passphrase of the environment. */
+  /** Every file in `archivos` is stored as `<ruta>.enc`, AES-256-GCM under the passphrase; always, from version 2. */
   cifrado: boolean;
   origen: { vaultDir: string; configDir: string; equipo: string };
   commit: string;
@@ -73,6 +81,11 @@ export interface BackupManifest {
    */
   codigo?: { commit: string; rama: string; commits: number; sin_confirmar: number };
   archivos: BackupFile[];
+  /**
+   * HMAC-SHA256 of the manifest's own text without this field, under a key derived from the passphrase with `sal`
+   * (base64): changing a hash, a count or the list of files breaks it (version 2).
+   */
+  firma?: { sal: string; hmac: string };
 }
 
 export interface BackupOptions {
@@ -81,13 +94,12 @@ export interface BackupOptions {
   destination: string;
   /** Backups to keep in `destination`, newest first; nothing is removed when absent. */
   keep?: number;
-  /** Encrypts every file of the backup; absent, the backup is written in clear. */
+  /** Encrypts every file of the backup; without it there is no backup (`NO_PASSPHRASE`), and nothing is written. */
   passphrase?: string;
   /**
    * The folder of the server's code, a git repository: every commit of every branch travels as
-   * `codigo.bundle`, and only encrypted. Absent, the backup carries no code. Without a passphrase, or with
-   * a folder that cannot be bundled, the code stays out; the backup is made all the same, and its manifest
-   * says so in `problemas`.
+   * `codigo.bundle`, encrypted as everything else. Absent, the backup carries no code. With a folder that cannot
+   * be bundled, the code stays out; the backup is made all the same, and its manifest says so in `problemas`.
    */
   codeDir?: string;
   /** Where the clear copy is assembled before encryption; the system's temporary folder by default. */
@@ -107,6 +119,12 @@ export interface BackupResult {
 }
 
 export class BackupError extends Error {}
+
+/** The text a manifest is signed over: itself without its signature, as JSON in the order it was written. */
+export function manifestText(manifest: BackupManifest): string {
+  const { firma: _signature, ...unsigned } = manifest;
+  return JSON.stringify(unsigned);
+}
 
 function stamp(now: Date): string {
   const two = (value: number) => String(value).padStart(2, '0');
@@ -163,9 +181,10 @@ async function prune(destination: string, current: string, keep: number): Promis
  * live in the database (ADR-023) travel as the `usuarios.json` they came from; a database that does not
  * answer leaves them out, the backup is made all the same, and its manifest says so in `problemas`.
  *
- * With a passphrase, nothing reaches the destination in clear (a synced folder keeps every file it
- * ever sees): the copy is assembled in a temporary folder and only its encrypted form is written there.
- * The one file in clear next to it is the tool that decrypts (`descifrar.mjs`), which holds no secret.
+ * Always encrypted (SC-2026-025): without a passphrase nothing is written. Nothing reaches the destination in
+ * clear (a synced folder keeps every file it ever sees): the copy is assembled in a temporary folder and only its
+ * encrypted form is written there. The files in clear next to it are the manifest, signed with the passphrase so
+ * that nobody can change it unnoticed, and the tool that decrypts (`descifrar.mjs`), which holds no secret.
  *
  * With `codeDir`, the server's own code travels too, as a second bundle (SC-2026-037).
  */
@@ -179,6 +198,7 @@ export async function createBackup({
   env = process.env,
   now = new Date(),
 }: BackupOptions): Promise<BackupResult> {
+  if (!passphrase) throw new BackupError(NO_PASSPHRASE);
   const target = path.resolve(destination);
   for (const [what, folder] of [
     ['el vault', config.vaultDir],
@@ -193,12 +213,10 @@ export async function createBackup({
 
   await mkdir(target, { recursive: true });
   const folder = await newFolder(target, now);
-  let staging = folder;
+  let staging: string | undefined;
   try {
-    if (passphrase !== undefined) {
-      await mkdir(tmpdir, { recursive: true });
-      staging = await mkdtemp(path.join(tmpdir, 'kb-respaldo-'));
-    }
+    await mkdir(tmpdir, { recursive: true });
+    staging = await mkdtemp(path.join(tmpdir, 'kb-respaldo-'));
     await git.bundle(path.join(staging, BUNDLE_FILE));
     const [commit, rama, commits, tree, pending] = await Promise.all([git.head(), git.branch(), git.commitCount(), git.listTree(), git.changedPaths()]);
 
@@ -242,10 +260,7 @@ export async function createBackup({
 
     let codigo: BackupManifest['codigo'];
     let codeProblem: string | undefined;
-    if (codeDir !== undefined && passphrase === undefined) {
-      // The code leaves the server encrypted or not at all: in clear it would sit in a folder that may be synced.
-      codeProblem = `el código del servidor no se respaldó: un respaldo sin cifrar no lo lleva (defina la variable ${PASSPHRASE_VARIABLE})`;
-    } else if (codeDir !== undefined) {
+    if (codeDir !== undefined) {
       const code = await codeVersion(codeDir);
       try {
         if (code.problema !== undefined) throw new Error(code.problema);
@@ -263,15 +278,13 @@ export async function createBackup({
       archivos.push({ ruta, bytes: (await stat(file)).size, sha256: await sha256Of(file) });
     }
 
-    if (passphrase !== undefined) {
-      const cipher = new BackupCipher(passphrase);
-      for (const { ruta } of archivos) {
-        const sealed = path.join(folder, `${ruta}${ENCRYPTED_SUFFIX}`);
-        await mkdir(path.dirname(sealed), { recursive: true });
-        await cipher.encrypt(path.join(staging, ruta), sealed);
-      }
-      await copyFile(DECRYPTOR_SOURCE, path.join(folder, DECRYPTOR_FILE));
+    const cipher = new BackupCipher(passphrase);
+    for (const { ruta } of archivos) {
+      const sealed = path.join(folder, `${ruta}${ENCRYPTED_SUFFIX}`);
+      await mkdir(path.dirname(sealed), { recursive: true });
+      await cipher.encrypt(path.join(staging, ruta), sealed);
     }
+    await copyFile(DECRYPTOR_SOURCE, path.join(folder, DECRYPTOR_FILE));
 
     const problemas = [
       ...(problem ? [`el vault no admite escrituras: ${problem.detail}`] : []),
@@ -279,11 +292,12 @@ export async function createBackup({
       ...(usersProblem ? [usersProblem] : []),
       ...(codeProblem ? [codeProblem] : []),
     ];
-    const manifest: BackupManifest = {
-      version: 1,
+    const unsigned: BackupManifest = {
+      version: MANIFEST_VERSION,
+      id: randomBytes(8).toString('hex'),
       kb_mcp: await packageVersion(),
       creado: now.toISOString(),
-      cifrado: passphrase !== undefined,
+      cifrado: true,
       origen: { vaultDir: config.vaultDir, configDir: config.configDir, equipo: os.hostname() },
       commit,
       rama,
@@ -301,6 +315,11 @@ export async function createBackup({
       ...(codigo ? { codigo } : {}),
       archivos,
     };
+    const salt = signatureSalt();
+    const manifest: BackupManifest = {
+      ...unsigned,
+      firma: { sal: salt.toString('base64'), hmac: await cipher.sign(manifestText(unsigned), salt) },
+    };
     await writeFile(path.join(folder, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
     const removed = keep === undefined ? [] : await prune(target, folder, keep);
     return { folder, manifest, bytes: archivos.reduce((total, file) => total + file.bytes, 0), removed };
@@ -309,6 +328,6 @@ export async function createBackup({
     await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
     throw error;
   } finally {
-    if (staging !== folder) await rm(staging, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+    if (staging !== undefined) await rm(staging, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
   }
 }

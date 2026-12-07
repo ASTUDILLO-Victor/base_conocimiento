@@ -4041,3 +4041,95 @@ test('Sistema → Servidor → Configuración: las claves en tres grupos, lo pen
   const submit = nodesOf(box({ vence: '2027-01-28T12:00:00.000Z', sujeto: 'CN=kb' })).find((node) => node.type === Button);
   assert.equal(submit?.props['disabled'], true, 'sin archivo elegido no hay qué enviar');
 });
+
+test('Sistema → Servidor → Respaldo: la programación, los respaldos con su prueba, y sin clave nada corre (SC-2026-025)', async () => {
+  type BackupRow = {
+    id: string;
+    en: string;
+    origen: string;
+    por: string;
+    resultado: 'ok' | 'fallo';
+    motivo?: string;
+    duracion_s: number;
+    tamano?: number;
+    prueba?: unknown;
+  };
+  const backups = await webModule<{
+    scheduleText(schedule: { hora: string | null; conservar: number }): string;
+    scheduleProblems(hour: string, kept: string): { hora?: string; conservar?: string };
+    scheduleBody(hour: string, kept: string): unknown;
+    backupResultText(record: BackupRow): string;
+    testText(test: unknown): string;
+    canTest(view: unknown, record: BackupRow): boolean;
+  }>('core/backups.js');
+  assert.equal(backups.scheduleText({ hora: '13:00', conservar: 30 }), 'Todos los días a las 13:00; conserva los 30 más nuevos');
+  assert.match(backups.scheduleText({ hora: null, conservar: 30 }), /^Sin programar/);
+  assert.deepEqual(backups.scheduleProblems('', '30'), {}, 'sin hora es válido: no respalda solo');
+  assert.deepEqual(Object.keys(backups.scheduleProblems('25:00', '0')).sort(), ['conservar', 'hora']);
+  assert.deepEqual(backups.scheduleBody(' ', '7'), { hora: null, conservar: 7 });
+  const good: BackupRow = {
+    id: 'kb-respaldo-20261207-1300',
+    en: '2026-12-07T18:00:00.000Z',
+    origen: 'programado',
+    por: 'servidor',
+    resultado: 'ok',
+    duracion_s: 12.5,
+    tamano: 2_097_152,
+  };
+  const failed: BackupRow = {
+    id: 'fallo-20261208T180000',
+    en: '2026-12-08T18:00:00.000Z',
+    origen: 'programado',
+    por: 'servidor',
+    resultado: 'fallo',
+    motivo: 'sin clave',
+    duracion_s: 0,
+  };
+  assert.equal(backups.backupResultText(failed), 'Falló: sin clave');
+  assert.equal(backups.testText(undefined), 'Sin probar');
+  assert.match(
+    backups.testText({
+      en: '2026-12-07T19:00:00.000Z',
+      resultado: 'ok',
+      notas: 2040,
+      commits: 980,
+      problemas: [],
+      hallazgos: ['3 enlace(s) roto(s)'],
+      por: 'jefa',
+    }),
+    /2040 notas, 980 commits; el vault trae 3 enlace\(s\) roto\(s\)/,
+  );
+  const view = { programacion: { hora: '13:00', conservar: 30 }, destino: 'C:\\kb\\respaldos', clave_cargada: true, respaldos: [failed, good] };
+  assert.deepEqual(
+    [backups.canTest(view, good), backups.canTest(view, failed), backups.canTest({ ...view, clave_cargada: false }, good)],
+    [true, false, false],
+  );
+  assert.equal(backups.canTest({ ...view, en_curso: { tipo: 'respaldo', desde: '2026-12-08T18:00:00.000Z' } }, good), false, 'uno a la vez');
+
+  const { BackupBox } = await webModule<{ BackupBox(props: Record<string, unknown>): VNode }>('components/organisms/BackupBox.js');
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  const props = (over: Record<string, unknown> = {}) => ({
+    view,
+    hour: '13:00',
+    kept: '30',
+    errors: {},
+    busy: { start: false, schedule: false, test: false },
+    onHour: () => undefined,
+    onKept: () => undefined,
+    onSchedule: () => undefined,
+    onStart: () => undefined,
+    onTest: () => undefined,
+    ...over,
+  });
+  const buttons = (node: VNode) => nodesOf(node).filter((one) => one.type === Button);
+  const start = (node: VNode) => buttons(node).find((one) => shownText(one.props.children) === 'Respaldar ahora');
+  assert.equal(start(BackupBox(props()))?.props['disabled'], false);
+  assert.equal(buttons(BackupBox(props())).filter((one) => shownText(one.props.children) === 'Probar la restauración').length, 1, 'solo el correcto se prueba');
+  const keyless = BackupBox(props({ view: { ...view, clave_cargada: false } }));
+  assert.equal(start(keyless)?.props['disabled'], true, 'sin clave no se respalda');
+  assert.match(shownText(keyless), /Falta la clave del respaldo/);
+  assert.match(
+    shownText(BackupBox(props({ view: { ...view, en_curso: { tipo: 'prueba', desde: '2026-12-08T18:00:00.000Z', id: good.id } } }))),
+    /Probando la restauración/,
+  );
+});

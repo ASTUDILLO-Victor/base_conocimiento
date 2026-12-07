@@ -61,6 +61,12 @@ export interface KbConfig {
    * its builder has not sent for more than `staleAfterDays` is a warning: the builder may have stopped.
    */
   graphs: { maxGraphBytes: number; prepareMemoryMb: number; maxLoaded: number; unloadAfterMinutes: number; shrinkTolerance: number; staleAfterDays: number };
+  /**
+   * The backup the server makes itself (SC-2026-025): into `dir` (the folder `respaldos` next to the configuration
+   * folder by default; outside the users' profiles, where the server's account does not write), every day at `time`
+   * (`HH:MM`, the server's clock; none, not scheduled), keeping the newest `keep`.
+   */
+  backup: { dir: string; time?: string; keep: number };
 }
 
 /** The MySQL database the accounts live in (`docs/sql/kb_usuarios-v1.sql`); its password is only in `KB_DB_PASSWORD`. */
@@ -74,8 +80,12 @@ export interface DatabaseConfig {
 }
 
 const DATABASE_DEFAULTS = { port: 3306, database: 'kb_usuarios', tls: false };
+/** Backups kept when the configuration does not say: a month of daily ones. */
+const BACKUPS_KEPT = 30;
+/** The backups' folder by default, next to the configuration folder (`C:\kb\respaldos` for `C:\kb\config`). */
+const BACKUP_DIR = path.join('..', 'respaldos');
 
-const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir'> = {
+const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   host: '127.0.0.1',
   port: 8787,
   allowedHosts: ['localhost', '127.0.0.1'],
@@ -111,6 +121,9 @@ function isPublicUrl(value: string): boolean {
 const publicUrl = z
   .string()
   .refine(isPublicUrl, 'debe ser la dirección con que el equipo entra al servidor, como https://kb.empresa:8787: https (http solo en localhost) y sin ruta');
+
+/** An hour of the day, `HH:MM`. */
+const clockTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'una hora HH:MM, como 13:00');
 
 /** A network the panel answers (SC-2026-017), in CIDR notation. */
 const network = z.string().refine((value) => cidrParts(value) !== undefined, 'una red en notación CIDR, como 10.10.80.0/24 o ::1/128');
@@ -173,6 +186,13 @@ const fileSchema = z.strictObject({
       unloadAfterMinutes: positiveInt.optional(),
       shrinkTolerance: z.number().min(0).max(1).optional(),
       staleAfterDays: positiveInt.optional(),
+    })
+    .optional(),
+  backup: z
+    .strictObject({
+      dir: text.optional(),
+      time: clockTime.optional(),
+      keep: z.number().int().min(1).max(365).optional(),
     })
     .optional(),
 });
@@ -282,6 +302,14 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
     kind: 'numero',
     help: 'Días sin recibir un grafo tras los que Inicio avisa que su constructor pudo detenerse.',
   },
+  {
+    key: 'backup.dir',
+    applies: 'instalacion',
+    kind: 'texto',
+    help: 'Carpeta de los respaldos, fuera de los perfiles de usuario: la cuenta del servidor no escribe en ellos.',
+  },
+  { key: 'backup.time', applies: 'caliente', kind: 'texto', help: 'Hora del respaldo diario (HH:MM); sin ella, el servidor no respalda solo.' },
+  { key: 'backup.keep', applies: 'caliente', kind: 'numero', help: 'Cuántos respaldos se conservan, de 1 a 365; los más viejos se borran.' },
 ];
 
 /** The keys an environment variable decides over the file: `KB_VAULT` and `KB_PORT`. */
@@ -458,6 +486,11 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     manualAuthor: { ...DEFAULTS.manualAuthor, ...settings.manualAuthor },
     admin: { ...DEFAULTS.admin, ...settings.admin },
     graphs: { ...DEFAULTS.graphs, ...settings.graphs },
+    backup: {
+      dir: path.resolve(resolvedConfigDir, settings.backup?.dir ?? BACKUP_DIR),
+      ...(settings.backup?.time ? { time: settings.backup.time } : {}),
+      keep: settings.backup?.keep ?? BACKUPS_KEPT,
+    },
     auth: {
       ...(auth?.database ? { database: { ...DATABASE_DEFAULTS, ...auth.database } } : {}),
       ...(auth?.passwordMinLength ? { passwordMinLength: auth.passwordMinLength } : {}),

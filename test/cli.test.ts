@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -337,56 +337,51 @@ test('version dice de qué commit corre el código y si su carpeta tiene cambios
   );
 });
 
-test('respaldo copia el vault, el código del servidor, la configuración y la auditoría a una carpeta con fecha; --conservar borra los más viejos', async () => {
+test('respaldo copia el vault, el código del servidor, la configuración y la auditoría a una carpeta con fecha, siempre cifrado; --conservar borra los más viejos', async () => {
   const destination = path.join(root, 'respaldos');
-  // Without the passphrase the backup is in clear, and the code never travels in clear (SC-2026-037): it says so.
-  const made = await kb(['respaldo', destination]);
+  const KEY = { KB_RESPALDO_CLAVE: 'una clave larga de prueba' };
+  // Without the passphrase there is no backup (SC-2026-025): nothing is written, not even the folder.
+  const none = await kb(['respaldo', destination]);
+  assert.equal(none.code, 2);
+  assert.match(none.stderr, /El respaldo va siempre cifrado: sin la clave del respaldo .* no se respalda\. Defina la variable KB_RESPALDO_CLAVE/);
+  await assert.rejects(readdir(destination), { code: 'ENOENT' });
+
+  // With it, every file is `.enc`, the manifest stays readable and signed, and the code travels with the tool that
+  // decrypts next to it. With --fuentes the code is the one of another folder (the one it is developed in); its files
+  // not committed do not travel, and it warns.
+  const codeDir = path.join(root, 'codigo');
+  const codeHead = await codeRepository(codeDir);
+  await writeFile(path.join(codeDir, 'nuevo.txt'), 'sin commit\n');
+  const made = await kb(['respaldo', destination, '--fuentes', codeDir], KEY);
   assert.equal(made.code, 0, made.stderr);
   assert.match(
     made.stdout,
-    /^Respaldo en .*kb-respaldo-\d{8}-\d{4}: \d+ commits \([0-9a-f]{8}\), \d+ entradas, auditoría \d+ registros \(cabeza [0-9a-f]{8}\), sin el código, \d+,\d MB$/m,
+    /^Respaldo en .*kb-respaldo-\d{8}-\d{4}: \d+ commits \([0-9a-f]{8}\), \d+ entradas, auditoría \d+ registros \(cabeza [0-9a-f]{8}\), código 2 commits \([0-9a-f]{8}\), \d+,\d MB, cifrado$/m,
   );
+  assert.ok(made.stdout.includes(`, código 2 commits (${codeHead.slice(0, 8)}), `), made.stdout);
+  assert.doesNotMatch(made.stderr, /sin cifrar|no se respaldó/);
+  assert.match(made.stderr, /AVISO: 1 archivo\(s\) del código sin confirmar: el respaldo lleva solo sus commits/);
   const folder = /^Respaldo en (.+?): \d+ commits/m.exec(made.stdout)![1]!;
   const manifest = JSON.parse(await readFile(path.join(folder, 'manifiesto.json'), 'utf8')) as Record<string, unknown>;
-  assert.equal(manifest['codigo'], undefined);
-  assert.match(made.stderr, /PROBLEMA: el código del servidor no se respaldó: un respaldo sin cifrar no lo lleva \(defina la variable KB_RESPALDO_CLAVE\)/);
-  assert.deepEqual((await readdir(folder)).sort(), ['auditoria', 'config', 'manifiesto.json', 'vault.bundle']);
-  assert.deepEqual((await readdir(path.join(folder, 'config'))).sort(), ['kb.config.json', 'usuarios.json']);
+  assert.deepEqual([manifest['version'], manifest['cifrado'], typeof manifest['firma']], [2, true, 'object']);
+  assert.deepEqual((await readdir(folder)).sort(), ['auditoria', 'codigo.bundle.enc', 'config', 'descifrar.mjs', 'manifiesto.json', 'vault.bundle.enc']);
+  assert.deepEqual((await readdir(path.join(folder, 'config'))).sort(), ['kb.config.json.enc', 'usuarios.json.enc']);
   assert.equal(manifest['commit'], await git('rev-parse', 'HEAD'));
   assert.equal(manifest['pendientes_sin_confirmar'], 1, 'la edición manual de PRY-ERP.md de la prueba anterior sigue sin commit');
   assert.match(made.stderr, /1 archivo\(s\) editados a mano sin confirmar/);
   assert.equal((manifest['auditoria'] as { registros: number }).registros, (await auditLines()).length, 'respaldar no audita');
-  assert.ok(!(await readFile(path.join(folder, 'config', 'usuarios.json'), 'utf8')).includes('"token"'), 'viajan los hashes, nunca tokens');
 
-  const inside = await kb(['respaldo', path.join(vaultDir, 'respaldos')]);
+  const inside = await kb(['respaldo', path.join(vaultDir, 'respaldos')], KEY);
   assert.equal(inside.code, 1);
   assert.match(inside.stderr, /no puede estar dentro de el vault/);
-  const bad = await kb(['respaldo', destination, '--conservar', 'muchos']);
+  const bad = await kb(['respaldo', destination, '--conservar', 'muchos'], KEY);
   assert.equal(bad.code, 1);
   assert.match(bad.stderr, /entero mayor que cero/);
 
-  const kept = await kb(['respaldo', destination, '--conservar', '1']);
+  const kept = await kb(['respaldo', destination, '--conservar', '1', '--fuentes', codeDir], KEY);
   assert.equal(kept.code, 0, kept.stderr);
   assert.match(kept.stderr, /respaldos anteriores eliminados: kb-respaldo-\d{8}-\d{4}/);
   assert.equal((await readdir(destination)).length, 1, 'queda solo el más nuevo');
-
-  // Without the variable the backup is in clear and says so; with it, every file is `.enc`, the manifest stays
-  // readable, and the code travels with the tool that decrypts next to it. With --fuentes the code is the one of
-  // another folder (the one it is developed in); its files not committed do not travel, and it warns.
-  assert.match(made.stderr, /AVISO: respaldo sin cifrar; defina la variable KB_RESPALDO_CLAVE/);
-  const codeDir = path.join(root, 'codigo');
-  const codeHead = await codeRepository(codeDir);
-  await writeFile(path.join(codeDir, 'nuevo.txt'), 'sin commit\n');
-  const sealed = await kb(['respaldo', destination, '--fuentes', codeDir], { KB_RESPALDO_CLAVE: 'una clave larga de prueba' });
-  assert.equal(sealed.code, 0, sealed.stderr);
-  assert.match(sealed.stdout, /\d+,\d MB, cifrado$/m);
-  assert.ok(sealed.stdout.includes(`, código 2 commits (${codeHead.slice(0, 8)}), `), sealed.stdout);
-  assert.doesNotMatch(sealed.stderr, /sin cifrar|no se respaldó/);
-  assert.match(sealed.stderr, /AVISO: 1 archivo\(s\) del código sin confirmar: el respaldo lleva solo sus commits/);
-  const sealedFolder = /^Respaldo en (.+?): \d+ commits/m.exec(sealed.stdout)![1]!;
-  assert.deepEqual((await readdir(sealedFolder)).sort(), ['auditoria', 'codigo.bundle.enc', 'config', 'descifrar.mjs', 'manifiesto.json', 'vault.bundle.enc']);
-  assert.deepEqual((await readdir(path.join(sealedFolder, 'config'))).sort(), ['kb.config.json.enc', 'usuarios.json.enc']);
-  assert.equal((JSON.parse(await readFile(path.join(sealedFolder, 'manifiesto.json'), 'utf8')) as { cifrado: boolean }).cifrado, true);
 
   // Without --fuentes, the code that travels is the one this CLI runs from: what `kb version` says.
   const ownCode = await kb(['respaldo', path.join(root, 'respaldos-del-codigo-propio')], { KB_RESPALDO_CLAVE: 'una clave larga de prueba' });
@@ -398,25 +393,16 @@ test('respaldo copia el vault, el código del servidor, la configuración y la a
   if (own === undefined) assert.match(ownCode.stderr, /PROBLEMA: el código del servidor no se respaldó \(/);
 });
 
-test('restaurar reconstruye el vault y la configuración en carpetas nuevas, compara con el manifiesto y no necesita la configuración del servidor', async () => {
+test('restaurar reconstruye el vault y la configuración en carpetas nuevas, comprueba la firma, compara con el manifiesto y no necesita la configuración del servidor', async () => {
   const destination = path.join(root, 'respaldos');
-  const withFile = async (file: string): Promise<string> => {
-    for (const name of await readdir(destination)) {
-      if (
-        await stat(path.join(destination, name, file)).then(
-          () => true,
-          () => false,
-        )
-      )
-        return path.join(destination, name);
-    }
-    return assert.fail(`no hay un respaldo con ${file}`);
-  };
-  const clear = await withFile('vault.bundle');
-  const sealed = await withFile('vault.bundle.enc');
+  const KEY = { KB_RESPALDO_CLAVE: 'una clave larga de prueba' };
+  const [only] = await readdir(destination);
+  assert.ok(only, 'el respaldo de la prueba anterior');
+  const sealed = path.join(destination, only);
   const copy = path.join(root, 'restaurado');
 
-  const restored = await kb(['restaurar', clear, '--vault', path.join(copy, 'vault'), '--config', path.join(copy, 'config')], {
+  const restored = await kb(['restaurar', sealed, '--vault', path.join(copy, 'vault'), '--config', path.join(copy, 'config')], {
+    ...KEY,
     KB_CONFIG_DIR: path.join(root, 'no-existe'),
   });
   assert.equal(restored.code, 0, restored.stderr);
@@ -428,14 +414,14 @@ test('restaurar reconstruye el vault y la configuración en carpetas nuevas, com
   assert.equal(validated.code, 0, validated.stderr);
   assert.deepEqual(JSON.parse(validated.stdout).enlaces_rotos, [], 'la edición manual con el enlace roto no viajó: el respaldo lleva solo lo confirmado');
 
-  const occupied = await kb(['restaurar', clear, '--vault', path.join(copy, 'vault')]);
+  const occupied = await kb(['restaurar', sealed, '--vault', path.join(copy, 'vault')], KEY);
   assert.equal(occupied.code, 1);
   assert.match(occupied.stderr, /no está vacía/);
 
   const locked = await kb(['restaurar', sealed, '--vault', path.join(root, 'r2')]);
   assert.equal(locked.code, 1);
   assert.match(locked.stderr, /está cifrado: defina la variable KB_RESPALDO_CLAVE/);
-  const opened = await kb(['restaurar', sealed, '--vault', path.join(root, 'r2')], { KB_RESPALDO_CLAVE: 'una clave larga de prueba' });
+  const opened = await kb(['restaurar', sealed, '--vault', path.join(root, 'r2')], KEY);
   assert.equal(opened.code, 0, opened.stderr);
   assert.match(opened.stdout, /^Restauración completa: /m);
 
@@ -454,12 +440,24 @@ test('restaurar reconstruye el vault y la configuración en carpetas nuevas, com
   );
   assert.deepEqual((await inCode('branch', '--format=%(refname:short)')).split('\n').sort(), ['etapa', 'main']);
 
+  // A manifest that lies: its signature gives it away (SC-2026-025).
   const lying = path.join(root, 'otro-commit');
-  await cp(clear, lying, { recursive: true });
+  await cp(sealed, lying, { recursive: true });
   const manifestFile = path.join(lying, 'manifiesto.json');
-  await writeFile(manifestFile, (await readFile(manifestFile, 'utf8')).replace(/"commits": \d+/, '"commits": 999'));
-  const differs = await kb(['restaurar', lying, '--vault', path.join(root, 'r3')]);
+  const lie = (await readFile(manifestFile, 'utf8')).replace(/"commits": \d+/, '"commits": 999');
+  await writeFile(manifestFile, lie);
+  const refused = await kb(['restaurar', lying, '--vault', path.join(root, 'r3')], KEY);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /La firma de manifiesto\.json no es válida/);
+  // The same lie in a manifest of before the signature: only with --sin-firma, and the comparison tells it.
+  const { firma: _signature, ...unsigned } = JSON.parse(lie) as Record<string, unknown>;
+  await writeFile(manifestFile, JSON.stringify({ ...unsigned, version: 1 }, null, 2));
+  const old = await kb(['restaurar', lying, '--vault', path.join(root, 'r3')], KEY);
+  assert.equal(old.code, 1);
+  assert.match(old.stderr, /anterior a la firma del manifiesto \(versión 1\).*--sin-firma/);
+  const differs = await kb(['restaurar', lying, '--vault', path.join(root, 'r3'), '--sin-firma'], KEY);
   assert.equal(differs.code, 1);
+  assert.match(differs.stderr, /AVISO: respaldo sin firma/);
   assert.match(differs.stdout, /^Restauración con DIFERENCIAS en commits: /m);
   assert.match(differs.stdout, /999/);
 });

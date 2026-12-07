@@ -33,6 +33,8 @@ export interface StartServerOptions {
 /** How often the server reads the graphs' manifests again (ADR-025). */
 const GRAPH_REFRESH_MS = 60_000;
 const EVIDENCE_RECHECK_MS = 60 * 60_000;
+/** How often the server looks whether the daily backup is due (SC-2026-025). */
+const BACKUP_TICK_MS = 60_000;
 
 /** A failure to bind is one line the administrator can act on, not a stack trace. */
 function listening(server: Server, what: string): Promise<void> {
@@ -79,6 +81,12 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
     EVIDENCE_RECHECK_MS,
   );
   evidenceWatch.unref();
+  // The daily backup, at its hour (SC-2026-025): a failure is recorded and shown in Inicio, never thrown here.
+  const backupWatch = setInterval(
+    () => void service.tickBackups().catch((error: unknown) => console.error('[kb] respaldo programado:', error)),
+    BACKUP_TICK_MS,
+  );
+  backupWatch.unref();
 
   const bound: KbConfig = {
     ...config,
@@ -93,6 +101,7 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
     async stop() {
       clearInterval(graphWatch);
       clearInterval(evidenceWatch);
+      clearInterval(backupWatch);
       // First the builder, with git and graphify: nothing of it outlives the server.
       await service.stopManagedBuilder();
       await scheduler.stop();

@@ -9,7 +9,7 @@ import { after, before, test } from 'node:test';
 import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
-import { actor, createFixture, type Fixture } from './helpers.ts';
+import { actor, createFixture, type Fixture, openService } from './helpers.ts';
 
 /** The administration API (ADR-015) over its own listener, with a real vault, users and audit trail. */
 
@@ -633,4 +633,79 @@ test('Sistema → Servidor lanzado a mano: el estado dice que no tiene superviso
     validDays: 30,
   });
   assert.equal((await call('GET', '/api/admin/server', { token: reviewer })).status, 403, 'del administrador');
+});
+
+test('el respaldo programado corre a su hora con un reloj de prueba y conserva los últimos N; dos a la vez, 409 BACKUP_RUNNING; sin clave, 409 NO_BACKUP_KEY (SC-2026-025, criterio 3)', async () => {
+  let clock = new Date(2026, 11, 7, 12, 59);
+  const dir = path.join(fx.root, 'respaldos-programados');
+  // A configuration of its own: the schedule changes it in place.
+  const config = configWith({
+    backup: { dir, time: '13:00', keep: 2 },
+    limits: { ...fx.config.limits },
+    manualAuthor: { ...fx.config.manualAuthor },
+    graphs: { ...fx.config.graphs },
+    auth: {},
+  });
+  const tmpdir = path.join(fx.root, 'temporales-programados');
+  const service = await openService(fx, { config, users, now: () => clock, backups: { passphrase: 'clave de la programación', tmpdir } });
+  assert.equal(await service.tickBackups(), undefined, 'antes de la hora, nada');
+  clock = new Date(2026, 11, 7, 13, 0);
+  const first = await service.tickBackups();
+  assert.deepEqual([first?.resultado, first?.origen, first?.por], ['ok', 'programado', 'servidor'], JSON.stringify(first));
+  clock = new Date(2026, 11, 7, 18, 30);
+  assert.equal(await service.tickBackups(), undefined, 'una vez por día');
+  for (const day of [8, 9]) {
+    clock = new Date(2026, 11, day, 13, 5);
+    assert.equal((await service.tickBackups())?.resultado, 'ok', `día ${day}`);
+  }
+  assert.deepEqual((await readdir(dir)).sort(), ['kb-respaldo-20261208-1305', 'kb-respaldo-20261209-1305'], 'conserva los 2 más nuevos');
+  assert.deepEqual(await readdir(tmpdir), [], 'nada en claro quedó atrás');
+
+  // From the panel: one at a time.
+  const base = await open(listenPanel(createHttpApp(service, users, config), config));
+  const started = await call('POST', '/api/admin/backups', { base });
+  assert.equal(started.status, 202, JSON.stringify(started.body));
+  const again = await call('POST', '/api/admin/backups', { base });
+  assert.deepEqual([again.status, again.body.error.code], [409, 'BACKUP_RUNNING']);
+  await service.backupsIdle();
+  const view = await call('GET', '/api/admin/backups', { base });
+  assert.equal(view.status, 200);
+  assert.deepEqual(view.body.data.programacion, { hora: '13:00', conservar: 2 });
+  assert.equal(view.body.data.clave_cargada, true);
+  assert.deepEqual(
+    view.body.data.respaldos.map((one: { origen: string }) => one.origen),
+    ['pedido', 'programado', 'programado', 'programado'],
+    'el más nuevo primero',
+  );
+  assert.ok(!JSON.stringify(view.body).includes('clave de la programación'), 'la clave no sale por ninguna ruta');
+
+  // The schedule, as a change of the configuration: checked, written and applied at once.
+  const file = path.join(fx.config.configDir, 'kb.config.json');
+  await writeFile(file, `${JSON.stringify({ vaultDir: fx.config.vaultDir, backup: { dir, time: '13:00', keep: 2 } })}\n`, 'utf8');
+  try {
+    const wrong = await call('PUT', '/api/admin/backups/schedule', { base, json: { hora: '25:00', conservar: 2 } });
+    assert.deepEqual([wrong.status, wrong.body.error.details.problemas[0].campo], [400, 'backup.time']);
+    const changed = await call('PUT', '/api/admin/backups/schedule', { base, json: { hora: '02:30', conservar: 5 } });
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    assert.deepEqual(changed.body.data.aplicadas.sort(), ['backup.keep', 'backup.time']);
+    assert.deepEqual(config.backup, { dir, time: '02:30', keep: 5 });
+    const off = await call('PUT', '/api/admin/backups/schedule', { base, json: { hora: null, conservar: 5 } });
+    assert.equal(off.status, 200);
+    assert.equal(config.backup.time, undefined, 'sin hora, el servidor no respalda solo');
+    const months = await fx.audit.months();
+    const { records } = await fx.audit.read(months.at(-1)!, { tool: 'programar_respaldo' });
+    assert.ok(records.some((record) => record.cambios?.some((change) => change.clave === 'backup.time' && change.despues === '02:30')));
+  } finally {
+    await rm(file, { force: true });
+  }
+
+  // Without the passphrase: neither from the panel nor scheduled.
+  const keyless = await openService(fx, { config: { ...config, backup: { dir, time: '00:00', keep: 2 } }, users, now: () => clock, backups: { tmpdir } });
+  const refused = await call('POST', '/api/admin/backups', { base: await open(listenPanel(createHttpApp(keyless, users, config), config)) });
+  assert.deepEqual([refused.status, refused.body.error.code], [409, 'NO_BACKUP_KEY']);
+  // The next day: the same history says the 9th already had its scheduled backup.
+  clock = new Date(2026, 11, 10, 0, 5);
+  const failed = await keyless.tickBackups();
+  assert.deepEqual([failed?.resultado, failed?.motivo?.startsWith('El respaldo va siempre cifrado')], ['fallo', true]);
+  assert.match(keyless.status().problemas.join('\n'), /no hay clave de respaldo/);
 });

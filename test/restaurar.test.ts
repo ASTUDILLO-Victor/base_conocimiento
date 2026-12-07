@@ -9,6 +9,7 @@ import { SecretBox } from '../src/access/crypto-box.ts';
 import { exportUsers, migrateUsers, openUserStore } from '../src/access/open-users.ts';
 import { UserStore } from '../src/access/users.ts';
 import { exists } from '../src/backup/archivos.ts';
+import { BackupCipher, ENCRYPTED_SUFFIX } from '../src/backup/cifrado.ts';
 import { BUNDLE_FILE, type BackupManifest, createBackup, MANIFEST_FILE } from '../src/backup/respaldo.ts';
 import { RestoreError, restoreBackup } from '../src/backup/restaurar.ts';
 import { type DatabaseConfig, type KbConfig, loadConfig } from '../src/config.ts';
@@ -21,6 +22,9 @@ import { holdTestDatabase, resetTestDatabase, TEST_MYSQL, testDatabase, WITHOUT_
 
 const run = promisify(execFile);
 const PASSPHRASE = 'clave de la restauración';
+/** Where the backups of these tests are assembled and decrypted. */
+const tmp = (fx: Fixture) => path.join(fx.root, 'temporales');
+
 /** An accounts database nobody answers at: what the backup does when the database is down. */
 const UNREACHABLE: DatabaseConfig = { host: '127.0.0.1', port: 1, database: 'kb_usuarios', user: 'kb_app', tls: false };
 
@@ -80,10 +84,15 @@ async function entriesServed(config: KbConfig): Promise<number> {
 test('restaurar reproduce el vault commit a commit, deja la configuración apuntando a la copia y el servidor arranca sobre ella con las mismas entradas', async () => {
   const fx = await fixtureWithContent();
   try {
-    const { folder, manifest } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos') });
+    const { folder, manifest } = await createBackup({
+      config: fx.config,
+      destination: path.join(fx.root, 'respaldos'),
+      passphrase: PASSPHRASE,
+      tmpdir: tmp(fx),
+    });
     const vault = path.join(fx.root, 'copia', 'vault');
     const config = path.join(fx.root, 'copia', 'config');
-    const result = await restoreBackup({ source: folder, vaultDir: vault, configDir: config });
+    const result = await restoreBackup({ source: folder, vaultDir: vault, configDir: config, passphrase: PASSPHRASE, tmpdir: tmp(fx) });
     assert.equal(result.ok, true, JSON.stringify(result.comparaciones.filter((comparison) => !comparison.coincide)));
     assert.deepEqual(
       result.comparaciones.map((comparison) => comparison.campo),
@@ -171,18 +180,21 @@ test('un respaldo cifrado se restaura con la clave; sin ella, o con otra, no que
   }
 });
 
-test('un byte cambiado en el bundle se detecta por el sha256 antes de clonar; un manifiesto que dice otra cosa termina con DIFERENCIAS y la copia queda para examinarla', async () => {
+test('un byte cambiado en el bundle cifrado se detecta antes de clonar; un manifiesto sin firma que dice otra cosa, restaurado con --sin-firma, termina con DIFERENCIAS y la copia queda para examinarla', async () => {
   const fx = await fixtureWithContent();
   try {
-    const { folder } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos') });
+    const { folder } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos'), passphrase: PASSPHRASE, tmpdir: tmp(fx) });
     const damaged = path.join(fx.root, 'danado');
     await cp(folder, damaged, { recursive: true });
-    const bundle = path.join(damaged, BUNDLE_FILE);
+    const bundle = path.join(damaged, `${BUNDLE_FILE}${ENCRYPTED_SUFFIX}`);
     const bytes = Buffer.from(await readFile(bundle));
     bytes[Math.floor(bytes.length / 2)]! ^= 0xff;
     await writeFile(bundle, bytes);
     const vault = path.join(fx.root, 'copia', 'vault');
-    await assert.rejects(restoreBackup({ source: damaged, vaultDir: vault }), /vault\.bundle: el contenido no coincide con el manifiesto/);
+    await assert.rejects(
+      restoreBackup({ source: damaged, vaultDir: vault, passphrase: PASSPHRASE, tmpdir: tmp(fx) }),
+      /vault\.bundle\.enc: la clave no corresponde o el archivo fue alterado/,
+    );
     assert.equal(await exists(vault), false, 'no se clonó nada');
 
     const lying = path.join(fx.root, 'otro-commit');
@@ -194,7 +206,14 @@ test('un byte cambiado en el bundle se detecta por el sha256 antes de clonar; un
     manifest.auditoria.registros = 999;
     manifest.auditoria.cabeza = 'e'.repeat(64);
     await writeFile(path.join(lying, MANIFEST_FILE), JSON.stringify(manifest, null, 2));
-    const result = await restoreBackup({ source: lying, vaultDir: vault, configDir: path.join(fx.root, 'copia', 'config') });
+    const target = { vaultDir: vault, configDir: path.join(fx.root, 'copia', 'config'), passphrase: PASSPHRASE, tmpdir: tmp(fx) };
+    // Signed (SC-2026-025), the lie never gets past the signature.
+    await assert.rejects(restoreBackup({ source: lying, ...target }), /La firma de manifiesto\.json no es válida/);
+    assert.equal(await exists(vault), false);
+    // The same lie in a manifest without signature, as the ones before SC-2026-025, restored because it was asked for.
+    const { firma: _signature, ...unsigned } = manifest;
+    await writeFile(path.join(lying, MANIFEST_FILE), JSON.stringify({ ...unsigned, version: 1 }, null, 2));
+    const result = await restoreBackup({ source: lying, ...target, acceptUnsigned: true });
     assert.equal(result.ok, false);
     assert.deepEqual(
       result.comparaciones.filter((comparison) => !comparison.coincide).map((comparison) => [comparison.campo, comparison.esperado, comparison.encontrado]),
@@ -214,23 +233,24 @@ test('un byte cambiado en el bundle se detecta por el sha256 antes de clonar; un
 test('se niega sobre una carpeta con contenido, dentro del respaldo, con la configuración dentro del vault, o sin manifiesto; y no deja carpetas a medias', async () => {
   const fx = await fixtureWithContent();
   try {
-    const { folder } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos') });
+    const { folder } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos'), passphrase: PASSPHRASE, tmpdir: tmp(fx) });
+    const key = { passphrase: PASSPHRASE, tmpdir: tmp(fx) };
     const occupied = path.join(fx.root, 'ocupada');
     await mkdir(occupied);
     await writeFile(path.join(occupied, 'notas.txt'), 'no es un vault\n');
-    await assert.rejects(restoreBackup({ source: folder, vaultDir: occupied }), /no está vacía/);
+    await assert.rejects(restoreBackup({ source: folder, vaultDir: occupied, ...key }), /no está vacía/);
     assert.deepEqual(await readdir(occupied), ['notas.txt']);
-    await assert.rejects(restoreBackup({ source: folder, vaultDir: fx.config.vaultDir }), /no está vacía/, 'el vault en uso nunca se pisa');
+    await assert.rejects(restoreBackup({ source: folder, vaultDir: fx.config.vaultDir, ...key }), /no está vacía/, 'el vault en uso nunca se pisa');
     assert.equal(await fx.git.head(), (await fx.git.head()).trim());
 
     const vault = path.join(fx.root, 'copia', 'vault');
-    await assert.rejects(restoreBackup({ source: folder, vaultDir: path.join(folder, 'vault') }), /dentro del respaldo/);
-    await assert.rejects(restoreBackup({ source: folder, vaultDir: vault, configDir: path.join(vault, 'config') }), /ninguna dentro de la otra/);
-    await assert.rejects(restoreBackup({ source: folder, vaultDir: vault, configDir: occupied }), /no está vacía/);
+    await assert.rejects(restoreBackup({ source: folder, vaultDir: path.join(folder, 'vault'), ...key }), /dentro del respaldo/);
+    await assert.rejects(restoreBackup({ source: folder, vaultDir: vault, configDir: path.join(vault, 'config'), ...key }), /ninguna dentro de la otra/);
+    await assert.rejects(restoreBackup({ source: folder, vaultDir: vault, configDir: occupied, ...key }), /no está vacía/);
     assert.equal(await exists(vault), false, 'si la configuración falla, tampoco queda la carpeta del vault');
     const empty = path.join(fx.root, 'vacia');
     await mkdir(empty);
-    await assert.rejects(restoreBackup({ source: folder, vaultDir: empty, configDir: occupied }), /no está vacía/);
+    await assert.rejects(restoreBackup({ source: folder, vaultDir: empty, configDir: occupied, ...key }), /no está vacía/);
     assert.deepEqual([await exists(empty), await readdir(empty)], [true, []], 'una carpeta vacía que ya existía sigue ahí, vacía');
 
     await assert.rejects(restoreBackup({ source: fx.root, vaultDir: vault }), /falta manifiesto\.json/);
@@ -249,9 +269,9 @@ test('se niega sobre una carpeta con contenido, dentro del respaldo, con la conf
 test('un archivo .bundle suelto se restaura sin comparaciones, con una configuración mínima si se pide', async () => {
   const fx = await fixtureWithContent();
   try {
-    const { folder } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos') });
+    const { folder } = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos'), passphrase: PASSPHRASE, tmpdir: tmp(fx) });
     const loose = path.join(fx.root, 'suelto.bundle');
-    await cp(path.join(folder, BUNDLE_FILE), loose);
+    await new BackupCipher(PASSPHRASE).decrypt(path.join(folder, `${BUNDLE_FILE}${ENCRYPTED_SUFFIX}`), loose);
     const vault = path.join(fx.root, 'copia', 'vault');
     const config = path.join(fx.root, 'copia', 'config');
     const result = await restoreBackup({ source: loose, vaultDir: vault, configDir: config });
@@ -274,13 +294,13 @@ test('con las cuentas en una base que no responde, el respaldo se hace igual, si
     const config = await accountsIn(fx, UNREACHABLE);
     const destination = path.join(fx.root, 'respaldos');
     const env = { KB_DB_PASSWORD: 'x' };
-    const pending = await createBackup({ config, destination, env });
+    const pending = await createBackup({ config, destination, env, passphrase: PASSPHRASE, tmpdir: tmp(fx) });
     assert.deepEqual(pending.manifest.problemas, [], 'con un usuarios.json sin migrar no se consulta la base');
     assert.ok(pending.manifest.archivos.some((file) => file.ruta === 'config/usuarios.json'));
 
     const users = path.join(fx.config.configDir, 'usuarios.json');
     await rename(users, `${users}.migrado-20261113`);
-    const { manifest } = await createBackup({ config, destination, env });
+    const { manifest } = await createBackup({ config, destination, env, passphrase: PASSPHRASE, tmpdir: tmp(fx) });
     assert.equal(manifest.problemas.length, 1);
     assert.match(manifest.problemas[0]!, /^los usuarios de la base no se respaldaron: kb_usuarios en 127\.0\.0\.1:1: no responde \(ECONNREFUSED\)$/);
     assert.deepEqual(
@@ -289,7 +309,7 @@ test('con las cuentas en una base que no responde, el respaldo se hace igual, si
       'el vault y la configuración se respaldaron igual',
     );
 
-    const { manifest: withoutPassword } = await createBackup({ config, destination, env: {} });
+    const { manifest: withoutPassword } = await createBackup({ config, destination, env: {}, passphrase: PASSPHRASE, tmpdir: tmp(fx) });
     assert.match(withoutPassword.problemas.join('\n'), /los usuarios de la base no se respaldaron: .*falta la variable KB_DB_PASSWORD/);
   } finally {
     await fx.cleanup();
@@ -300,9 +320,22 @@ test('si la configuración restaurada guarda las cuentas en la base, la copia de
   const fx = await fixtureWithContent();
   try {
     const config = await accountsIn(fx, UNREACHABLE);
-    const { folder } = await createBackup({ config, destination: path.join(fx.root, 'respaldos'), env: { KB_DB_PASSWORD: 'x' } });
+    const { folder } = await createBackup({
+      config,
+      destination: path.join(fx.root, 'respaldos'),
+      env: { KB_DB_PASSWORD: 'x' },
+      passphrase: PASSPHRASE,
+      tmpdir: tmp(fx),
+    });
     const restored = path.join(fx.root, 'copia', 'config');
-    const result = await restoreBackup({ source: folder, vaultDir: path.join(fx.root, 'copia', 'vault'), configDir: restored });
+    const result = await restoreBackup({
+      source: folder,
+      vaultDir: path.join(fx.root, 'copia', 'vault'),
+      configDir: restored,
+      passphrase: PASSPHRASE,
+      tmpdir: tmp(fx),
+      keepInstallation: true,
+    });
     assert.equal(result.ok, true);
     assert.equal(result.usersSetAside, path.join(restored, 'usuarios.json.respaldo'));
     assert.equal(await readFile(result.usersSetAside!, 'utf8'), await readFile(path.join(fx.config.configDir, 'usuarios.json'), 'utf8'));
@@ -337,7 +370,14 @@ test('con las cuentas en la base, el respaldo cifrado las lleva y, si la base se
     assert.deepEqual(await readdir(tmpdir), [], 'la exportación en claro no queda en la carpeta temporal');
 
     const restored = path.join(fx.root, 'copia', 'config');
-    const result = await restoreBackup({ source: folder, vaultDir: path.join(fx.root, 'copia', 'vault'), configDir: restored, passphrase: PASSPHRASE, tmpdir });
+    const result = await restoreBackup({
+      source: folder,
+      vaultDir: path.join(fx.root, 'copia', 'vault'),
+      configDir: restored,
+      passphrase: PASSPHRASE,
+      tmpdir,
+      keepInstallation: true,
+    });
     assert.equal(result.ok, true);
     assert.deepEqual(JSON.parse(await readFile(result.usersSetAside!, 'utf8')), stored);
 

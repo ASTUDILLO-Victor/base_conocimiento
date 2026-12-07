@@ -50,6 +50,7 @@ export async function createFixture() {
     admin: { enabled: false, host: '127.0.0.1', port: 0 },
     auth: {},
     graphs: { maxGraphBytes: 1024 * 1024, prepareMemoryMb: 512, maxLoaded: 2, unloadAfterMinutes: 30, shrinkTolerance: 0.2, staleAfterDays: 7 },
+    backup: { dir: path.join(root, 'respaldos'), keep: 30 },
   };
   await initVault({ repo: new VaultRepository(config.vaultDir), git: new LocalGit(config.vaultDir) }, config.manualAuthor);
   const audit = new AuditLog(config.configDir);

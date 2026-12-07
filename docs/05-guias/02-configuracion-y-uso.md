@@ -169,7 +169,7 @@ node src\cli\kb.ts doc actualizar DOC-ERP-20261028-H6DY `
 
 ### Respaldo
 
-El servidor respalda solo, todos los días a las 13:00, cifrado, a la carpeta de respaldos (tarea «KB respaldo»; hoy `OneDrive\Respaldos-KB` en la PC del administrador, en el servidor la que defina TI). El administrador revisa una vez por semana que exista la carpeta del día, y hace el simulacro mensual (Guía 1, sección 8). A mano: `node src\cli\kb.ts respaldo <carpeta de destino> --conservar 30 CFG` en una ventana que vea `KB_RESPALDO_CLAVE`.
+El servidor respalda solo, todos los días a la hora programada, siempre cifrado, a la carpeta de respaldos (SC-2026-025): todo se ve y se maneja en **Sistema → Servidor → Respaldo**, que muestra cada respaldo con su resultado, tamaño y duración, «Respaldar ahora», la programación y «Probar la restauración». Inicio avisa si falta la clave, si el último falló, si el último correcto tiene más de 26 horas o si pasaron 35 días sin probar uno. El administrador mira la pestaña una vez por semana y prueba la restauración del más nuevo una vez por mes (Guía 1, sección 8). No hay forma de bajar un respaldo por la web: se recoge de su carpeta. A mano: `node src\cli\kb.ts respaldo <carpeta de destino> --conservar 30 CFG` en una ventana que vea `KB_RESPALDO_CLAVE`; sin ella no escribe nada.
 
 ## Parte A · Configurar la PC de un desarrollador
 
@@ -505,7 +505,7 @@ Cuando algo falla, el panel muestra un título, el detalle y una «Referencia»:
 
 **Renombrar, mover, retirar, archivar o eliminar una entrada**: Entradas → la entrada → «Proponer un cambio» (o «Retirar esta entrada», que pide la que la reemplaza, si la hay) → elegir el cambio, completar y el motivo → «Enviar la propuesta». La aprueba otro revisor y al aprobarla se aplica.
 
-**Revisar la salud una vez por semana**: Salud sin problemas; Auditoría con «Cadena de auditoría: Íntegra»; Inicio sin tokens por vencer; la carpeta de respaldo con la copia del día.
+**Revisar la salud una vez por semana**: Salud sin problemas; Auditoría con «Cadena de auditoría: Íntegra»; Inicio sin tokens por vencer; Sistema → Servidor → Respaldo con el respaldo del día correcto.
 
 **Dar el kit a un compañero (o una versión nueva)**: que lo descargue de Mi cuenta → «Instalar en mi PC» y siga la sección 3.3 (con su token, si entra con token, la primera vez). Mientras el panel no esté en la red, armar `kb-kit.zip` a mano (sección 3.3) y pasárselo. En Usuarios se ve quién no lo tiene, quién lo tiene viejo y quién no usa la base hace 14 días.
 
@@ -532,7 +532,7 @@ Flujo de QA: `/kb:qa` → probar → en el panel, Verificación → «Verificada
 - **Lo sensible va por propuesta** y lo aprueba otra persona. Nada se archiva ni se borra solo.
 - **Documentos por módulo**, sin contraseñas ni datos de clientes adentro.
 - **El panel solo en el servidor**; el puerto 8787 abierto solo a la red interna; Obsidian sin plugins de la comunidad.
-- **Cada semana**: Salud, Auditoría y el respaldo del día. **Cada mes**: el simulacro de restauración (Guía 1).
+- **Cada semana**: Salud, Auditoría y la pestaña Respaldo (Sistema → Servidor). **Cada mes**: «Probar la restauración» en el respaldo más nuevo (Guía 1).
 
 ## Problemas comunes
 

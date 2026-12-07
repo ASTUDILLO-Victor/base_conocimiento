@@ -29,6 +29,8 @@ const MESSAGES = {
   TOO_MANY_REPORTS: 'Demasiados reportes en una hora',
   EVIDENCE_NOT_FOUND: 'Sus commits no están en la rama: devuélvala a su autor',
   LOCKS_OUT_SESSION: 'Con ese cambio usted quedaría afuera del panel',
+  NO_BACKUP_KEY: 'Falta la clave del respaldo',
+  BACKUP_RUNNING: 'Ya hay un respaldo o una prueba en curso',
   BUSY: 'El servidor está ocupado; intente de nuevo en unos segundos',
   DATABASE_UNAVAILABLE: 'La base de cuentas no está disponible',
   NOT_CONFIGURED: 'Este servidor no usa contraseñas',

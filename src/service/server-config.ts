@@ -266,7 +266,12 @@ function applyNow(running: KbConfig, next: KbConfig, keys: readonly string[]): s
  * would leave the session out (409).
  */
 export function changeServerConfig(ctx: ServiceContext, actor: Actor, changes: Record<string, unknown>, origin: Origin) {
-  return trackOperation(ctx, actor, 'cambiar_configuracion', 'write', async () => {
+  return applyConfigChanges(ctx, actor, changes, origin, 'cambiar_configuracion');
+}
+
+/** The same change under another name in the audit, such as the schedule of the backup (SC-2026-025, `programar_respaldo`). */
+export function applyConfigChanges(ctx: ServiceContext, actor: Actor, changes: Record<string, unknown>, origin: Origin, tool: string) {
+  return trackOperation(ctx, actor, tool, 'write', async () => {
     requireWholeServer(actor);
     const requested = Object.keys(changes);
     if (!requested.length) throw invalid('Indique al menos una clave que cambiar', [{ clave: 'cambios', mensaje: 'sin claves' }]);

@@ -6,6 +6,7 @@ import { documentFilePath } from '../knowledge/documents.ts';
 import { EVIDENCED_TYPES, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
 import { type Entry, INACTIVE_STATES, VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import type { LoadProblem } from '../vault/repository.ts';
+import { backupNotices } from './backups.ts';
 import { certificateNotice, runningCertificate } from './certificate.ts';
 import { issuesFor, now, requireRole, type ServiceContext } from './context.ts';
 import { evidenceOf } from './evidence-check.ts';
@@ -180,6 +181,8 @@ export function status(ctx: ServiceContext): VaultStatus {
   const graphs = staleGraphsWarning(ctx);
   // The certificate (SC-2026-024): a warning from 30 days before it expires, a problem from 7.
   const certificate = certificateNotice(runningCertificate(deps.config), now(ctx));
+  // The backups (SC-2026-025): no passphrase or a failed one, a problem; late, unscheduled or untested, a warning.
+  const backup = backupNotices(ctx);
   return {
     served_commit: state.head,
     entradas: deps.index.size(),
@@ -191,6 +194,7 @@ export function status(ctx: ServiceContext): VaultStatus {
       ...deps.audit.problems(),
       ...deps.users.problems(),
       ...(certificate?.nivel === 'problema' ? [certificate.texto] : []),
+      ...backup.problemas,
     ],
     avisos: [
       ...deps.audit.warnings(),
@@ -199,6 +203,7 @@ export function status(ctx: ServiceContext): VaultStatus {
       ...(rejected ? [`${rejected} token(s) rechazados en la última hora (la auditoría dice desde dónde)`] : []),
       ...(graphs ? [graphs] : []),
       ...(certificate?.nivel === 'aviso' ? [certificate.texto] : []),
+      ...backup.avisos,
     ],
   };
 }

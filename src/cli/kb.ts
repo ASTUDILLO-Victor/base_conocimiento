@@ -10,7 +10,7 @@ import { accountsOf, migrateUsers, oauthOf, openUserStore } from '../access/open
 import { UserStore, type NewUser } from '../access/users.ts';
 import { PASSPHRASE_VARIABLE, passphraseFromEnvironment } from '../backup/cifrado.ts';
 import { CODE_DIR, type CodeVersion, codeVersion } from '../backup/codigo.ts';
-import { createBackup } from '../backup/respaldo.ts';
+import { createBackup, NO_PASSPHRASE } from '../backup/respaldo.ts';
 import { DEFAULT_MIRRORS, GraphBuilder } from '../builder/builder.ts';
 import { graphifyProgram } from '../builder/graphify.ts';
 import { runManagedBuilder } from '../builder/managed.ts';
@@ -25,6 +25,7 @@ import { onShutdownSignal, startServer } from '../http/lifecycle.ts';
 import { certificateWarning, readCertificate, secondFactorWarning } from '../http/warnings.ts';
 import { startStdio } from '../mcp/stdio.ts';
 import { KbError } from '../service/errors.ts';
+import type { ServiceDeps } from '../service/context.ts';
 import { KnowledgeService } from '../service/knowledge-service.ts';
 import { GRAPHS_MCP_PATH } from '../service/oauth.ts';
 import { cliOperator, firstAdmin, identitySources, needsFirstAdmin } from './identity.ts';
@@ -113,13 +114,17 @@ Uso:
                                                      de cada uno), la configuración y la auditoría a una
                                                      carpeta con fecha; --conservar deja solo los <n>
                                                      respaldos más nuevos; --fuentes toma el código de otra
-                                                     carpeta (la de desarrollo, con todas sus ramas); el
-                                                     código viaja solo cifrado, con KB_RESPALDO_CLAVE
+                                                     carpeta (la de desarrollo, con todas sus ramas);
+                                                     siempre cifrado: sin KB_RESPALDO_CLAVE no escribe nada
   kb restaurar <respaldo> --vault <carpeta nueva> [--config <carpeta nueva>] [--fuentes <carpeta nueva>]
+               [--con-instalacion] [--sin-firma]
                                                      reconstruye el vault (y la configuración, y con
                                                      --fuentes el código) desde una carpeta kb-respaldo-…
-                                                     o un archivo .bundle, en carpetas vacías, y compara
-                                                     el resultado con el manifiesto
+                                                     o un archivo .bundle, en carpetas vacías, comprueba la
+                                                     firma del manifiesto y compara el resultado con él;
+                                                     --con-instalacion conserva las claves de la instalación
+                                                     de origen (una mudanza); --sin-firma acepta un respaldo
+                                                     anterior a la firma
 
 Identidad: proyecto, modulo, doc, bd importar, grafo, usuarios, clientes, reparar y validar se ejecutan como un administrador activo,
 tomado de --usuario <usuario>, de la variable KB_USER o de la cuenta del sistema operativo, en ese
@@ -142,12 +147,12 @@ function list(value: string | undefined): string[] {
 async function openService(
   config: KbConfig,
   users?: UserStore,
-  options: { sync?: boolean; code?: CodeVersion; supervisor?: SupervisorLink } = {},
+  options: { sync?: boolean; code?: CodeVersion; supervisor?: SupervisorLink; backups?: ServiceDeps['backups'] } = {},
 ): Promise<KnowledgeService> {
   const audit = new AuditLog(config.configDir);
   await audit.load();
   const store = users ?? (await openUsers(config));
-  const { code, supervisor, ...start } = options;
+  const { code, supervisor, backups, ...start } = options;
   const service = new KnowledgeService({
     config,
     repo: new VaultRepository(config.vaultDir),
@@ -159,6 +164,7 @@ async function openService(
     oauth: oauthOf(store),
     ...(code ? { code } : {}),
     ...(supervisor ? { supervisor } : {}),
+    ...(backups ? { backups } : {}),
   });
   const { entries, problems, vaultProblem, temporariesRemoved } = await service.start(start);
   console.error(`[kb] vault cargado: ${entries} entradas${problems.length ? `, ${problems.length} con problemas` : ''}`);
@@ -227,6 +233,8 @@ async function main(): Promise<number> {
       a: { type: 'string' },
       conservar: { type: 'string' },
       fuentes: { type: 'string' },
+      'sin-firma': { type: 'boolean' },
+      'con-instalacion': { type: 'boolean' },
       puerto: { type: 'string' },
       host: { type: 'string' },
       'usuario-bd': { type: 'string' },
@@ -342,7 +350,7 @@ async function main(): Promise<number> {
     // Before the configuration is read: a restore builds a copy somewhere else and never touches the server's own.
     if (!subcommand || !values.vault)
       throw new Error(
-        'Uso: kb restaurar <carpeta kb-respaldo-… o archivo .bundle> --vault <carpeta nueva> [--config <carpeta nueva>] [--fuentes <carpeta nueva>]',
+        'Uso: kb restaurar <carpeta kb-respaldo-… o archivo .bundle> --vault <carpeta nueva> [--config <carpeta nueva>] [--fuentes <carpeta nueva>] [--con-instalacion] [--sin-firma]',
       );
     const result = await restoreBackup({
       source: subcommand,
@@ -350,7 +358,14 @@ async function main(): Promise<number> {
       ...(values.config ? { configDir: values.config } : {}),
       ...(values.fuentes ? { codeDir: values.fuentes } : {}),
       passphrase: passphraseFromEnvironment(),
+      acceptUnsigned: values['sin-firma'] === true,
+      keepInstallation: values['con-instalacion'] === true,
     });
+    if (values['sin-firma'] && result.manifest?.version === 1) {
+      console.error(
+        '[kb] AVISO: respaldo sin firma (anterior a SC-2026-025): nada prueba que no lo hayan cambiado; se restauró porque se pidió con --sin-firma',
+      );
+    }
     if (result.comparaciones.length) {
       const short = (value: string) => (/^[0-9a-f]{40,64}$/.test(value) ? `${value.slice(0, 12)}…` : value);
       console.table(
@@ -373,6 +388,11 @@ async function main(): Promise<number> {
     if (result.configDir) {
       console.log(
         `Después: "kb validar --config ${result.configDir}" y, para probar el servidor sobre la copia en otro puerto, "kb serve --config ${result.configDir}" con la variable KB_PORT (por ejemplo 18787).`,
+      );
+    }
+    if (result.instalacionOmitida) {
+      console.log(
+        `Las claves de la instalación del servidor de origen (${result.instalacionOmitida.join(', ')}) no se copiaron: son de aquella máquina. Póngalas para esta en ${path.join(result.configDir ?? '', 'kb.config.json')}, o repita con --con-instalacion si es la misma instalación (una mudanza).`,
       );
     }
     if (result.usersSetAside) {
@@ -738,7 +758,10 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     const users = await retryWhileUnavailable(() => openUsers(config, env));
     // What code this is, as its folder stands now: the panel and `kb version` say the same for as long as it runs.
     const code = await codeVersion();
-    const service = await openService(config, users, { code, ...(supervised ? { supervisor: supervised.link } : {}) });
+    // The backup the server makes itself (SC-2026-025): its passphrase only in memory, from the supervisor or, started
+    // by hand, from KB_RESPALDO_CLAVE; the environment with the password of the accounts' database, for their export.
+    const backups = { passphrase: supervised ? supervised.secrets.respaldo : passphraseFromEnvironment(), env, codeDir: CODE_DIR };
+    const service = await openService(config, users, { code, ...(supervised ? { supervisor: supervised.link } : {}), backups });
     await service.noteStart();
     console.error(
       code.problema === undefined
@@ -840,7 +863,11 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     if (!subcommand) throw new Error('Uso: kb respaldo <carpeta> [--conservar <n>] [--fuentes <carpeta del código>]');
     const keep = values.conservar === undefined ? undefined : Number(values.conservar);
     const passphrase = passphraseFromEnvironment();
-    if (passphrase === undefined) console.error(`[kb] AVISO: respaldo sin cifrar; defina la variable ${PASSPHRASE_VARIABLE} para cifrarlo`);
+    // Always encrypted (SC-2026-025): without the passphrase nothing is written.
+    if (passphrase === undefined) {
+      console.error(`${NO_PASSPHRASE}. Defina la variable ${PASSPHRASE_VARIABLE} en esta ventana, sin mostrarla, y repita.`);
+      return 2;
+    }
     // The code this server runs travels with its vault, unless another folder (the one it is developed in) is named.
     const codeDir = values.fuentes ? path.resolve(values.fuentes) : CODE_DIR;
     const { folder, manifest, bytes, removed } = await createBackup({ config, destination: subcommand, keep, passphrase, codeDir });

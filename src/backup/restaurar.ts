@@ -10,7 +10,17 @@ import { LocalGit } from '../vault/git.ts';
 import { VaultRepository } from '../vault/repository.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
 import { BackupCipher, CipherError, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE } from './cifrado.ts';
-import { BUNDLE_FILE, type BackupManifest, CODE_BUNDLE_FILE, countEntries, GRAPH_CONFIG_IN_CONFIG, MANIFEST_FILE, USERS_IN_BACKUP } from './respaldo.ts';
+import { CONFIG_KEYS, configProblems, withValueAt } from '../config.ts';
+import {
+  BUNDLE_FILE,
+  type BackupManifest,
+  CODE_BUNDLE_FILE,
+  countEntries,
+  GRAPH_CONFIG_IN_CONFIG,
+  MANIFEST_FILE,
+  manifestText,
+  USERS_IN_BACKUP,
+} from './respaldo.ts';
 
 /** Where the users of the backup wait when the restored configuration keeps them in the database. */
 export const USERS_SET_ASIDE = 'usuarios.json.respaldo';
@@ -27,6 +37,17 @@ export interface RestoreOptions {
   passphrase?: string;
   /** Where an encrypted backup is decrypted before use; the system's temporary folder by default. */
   tmpdir?: string;
+  /**
+   * Restores a backup made before its manifest was signed (version 1, SC-2026-025), which nothing proves untouched:
+   * only when asked for expressly (`kb restaurar --sin-firma`), after checking where it came from.
+   */
+  acceptUnsigned?: boolean;
+  /**
+   * Keeps the keys of the installation the backup carries (`auth.database`, `trustProxy`, `admin.enabled`, `tls`):
+   * they belong to the machine it came from. Without it, they stay out of the restored `kb.config.json`, which names
+   * them in `instalacionOmitida`, and the new machine sets its own (`kb restaurar --con-instalacion`).
+   */
+  keepInstallation?: boolean;
 }
 
 /** One fact the manifest recorded, next to what the restored copy shows. */
@@ -53,9 +74,21 @@ export interface RestoreResult {
    * keeps them in the database: only for when the database is the one lost (`kb usuarios migrar`).
    */
   usersSetAside?: string;
+  /** The keys of the installation the backup carried and the restored configuration left out (see `keepInstallation`). */
+  instalacionOmitida?: string[];
 }
 
 export class RestoreError extends Error {}
+
+/**
+ * The keys of the installation a restored configuration leaves out unless asked for, with the ones that cannot
+ * stay without them: the cut of the personal tokens needs the accounts' database, and `tls` goes whole.
+ */
+const INSTALLATION_KEYS = [
+  ...CONFIG_KEYS.filter(({ applies, key }) => applies === 'instalacion' && key !== 'vaultDir' && !key.startsWith('tls.')).map(({ key }) => key),
+  'tls',
+  'auth.personalTokensUntil',
+];
 
 async function readManifest(folder: string): Promise<BackupManifest> {
   const file = path.join(folder, MANIFEST_FILE);
@@ -66,8 +99,13 @@ async function readManifest(folder: string): Promise<BackupManifest> {
   } catch (error) {
     throw new RestoreError(`${file}: ${(error as Error).message}`);
   }
-  if (manifest.version !== 1 || !Array.isArray(manifest.archivos) || typeof manifest.cifrado !== 'boolean' || typeof manifest.commit !== 'string') {
-    throw new RestoreError(`${file} no tiene la forma de un manifiesto de kb respaldo (versión 1)`);
+  if (
+    (manifest.version !== 1 && manifest.version !== 2) ||
+    !Array.isArray(manifest.archivos) ||
+    typeof manifest.cifrado !== 'boolean' ||
+    typeof manifest.commit !== 'string'
+  ) {
+    throw new RestoreError(`${file} no tiene la forma de un manifiesto de kb respaldo (versión 1 o 2)`);
   }
   return manifest as BackupManifest;
 }
@@ -89,6 +127,28 @@ async function claim(folder: string, what: string): Promise<Claimed> {
 async function release({ folder, existed }: Claimed): Promise<void> {
   await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
   if (existed) await mkdir(folder, { recursive: true }).catch(() => undefined);
+}
+
+/**
+ * A manifest of version 2 is signed with the passphrase: a wrong passphrase, a changed hash, count or list of files,
+ * or a file of the list taken from another backup, and nothing is decrypted. One of version 1 has no signature: it
+ * restores only when asked for expressly.
+ */
+async function checkSignature(manifest: BackupManifest, passphrase: string | undefined, acceptUnsigned: boolean, file: string): Promise<void> {
+  if (manifest.version === 1) {
+    if (acceptUnsigned) return;
+    throw new RestoreError(
+      `${file} es de un respaldo anterior a la firma del manifiesto (versión 1): nada prueba que no lo hayan cambiado; se restaura solo con --sin-firma, después de comprobar de dónde salió`,
+    );
+  }
+  if (!manifest.firma || typeof manifest.firma.sal !== 'string' || typeof manifest.firma.hmac !== 'string') {
+    throw new RestoreError(`${file} no está firmado: el respaldo fue alterado`);
+  }
+  if (passphrase === undefined) throw new RestoreError(`El respaldo está cifrado: defina la variable ${PASSPHRASE_VARIABLE} con su clave`);
+  const valid = await new BackupCipher(passphrase).verify(manifestText(manifest), Buffer.from(manifest.firma.sal, 'base64'), manifest.firma.hmac);
+  if (!valid) {
+    throw new RestoreError(`La firma de ${MANIFEST_FILE} no es válida: la clave no corresponde a este respaldo, o el manifiesto fue alterado`);
+  }
 }
 
 /** Every file of the manifest, decrypted into `staging` with the same layout. */
@@ -125,7 +185,13 @@ async function verifyFiles(clear: string, manifest: BackupManifest): Promise<voi
  * audit log. With "auth.database" the users live in the database, which outlives the server: the copy is
  * set aside, or the server would refuse to start with a usuarios.json not migrated. Returns that copy.
  */
-async function restoreConfig(clear: string | undefined, manifest: BackupManifest | undefined, config: string, vault: string): Promise<string | undefined> {
+async function restoreConfig(
+  clear: string | undefined,
+  manifest: BackupManifest | undefined,
+  config: string,
+  vault: string,
+  keepInstallation: boolean,
+): Promise<{ setAside?: string; omitted: string[] }> {
   const files = manifest?.archivos.map((file) => file.ruta) ?? [];
   let settings: Record<string, unknown> = {};
   if (clear !== undefined && files.includes('config/kb.config.json')) {
@@ -135,11 +201,25 @@ async function restoreConfig(clear: string | undefined, manifest: BackupManifest
       throw new RestoreError(`config/kb.config.json del respaldo: ${(error as Error).message}`);
     }
   }
-  // Only the vault moved: ports, names, limits and the TLS files stay as they were on the origin server.
-  await writeFile(path.join(config, 'kb.config.json'), `${JSON.stringify({ ...settings, vaultDir: vault }, null, 2)}\n`, 'utf8');
+  // The vault moved; the keys of the installation belong to the origin machine and stay out unless asked for.
+  let restored: Record<string, unknown> = { ...settings, vaultDir: vault };
+  const omitted: string[] = [];
+  if (!keepInstallation) {
+    for (const key of INSTALLATION_KEYS) {
+      const without = withValueAt(restored, key, undefined);
+      if (JSON.stringify(without) !== JSON.stringify(restored)) omitted.push(key);
+      restored = without;
+    }
+  }
+  // The same checks the server starts with: a configuration it would refuse is never written (SC-2026-025).
+  const problems = configProblems(restored);
+  if (problems.length) {
+    throw new RestoreError(`config/kb.config.json del respaldo no pasa las reglas: ${problems.map(({ clave, mensaje }) => `${clave}: ${mensaje}`).join('; ')}`);
+  }
+  await writeFile(path.join(config, 'kb.config.json'), `${JSON.stringify(restored, null, 2)}\n`, 'utf8');
   let setAside: string | undefined;
   if (clear !== undefined && files.includes(USERS_IN_BACKUP)) {
-    const auth = settings['auth'];
+    const auth = restored['auth'];
     const inDatabase = typeof auth === 'object' && auth !== null && 'database' in auth;
     const target = path.join(config, inDatabase ? USERS_SET_ASIDE : 'usuarios.json');
     await copyFile(path.join(clear, USERS_IN_BACKUP), target);
@@ -163,7 +243,7 @@ async function restoreConfig(clear: string | undefined, manifest: BackupManifest
     await mkdir(path.dirname(target), { recursive: true });
     await copyFile(path.join(clear!, ruta), target);
   }
-  return setAside;
+  return { ...(setAside ? { setAside } : {}), omitted };
 }
 
 /**
@@ -173,7 +253,16 @@ async function restoreConfig(clear: string | undefined, manifest: BackupManifest
  * type, audit records and chain head) so the drill ends with a verdict and not with a feeling. The code,
  * when asked for, is cloned with every branch and compared by its commit.
  */
-export async function restoreBackup({ source, vaultDir, configDir, codeDir, passphrase, tmpdir = os.tmpdir() }: RestoreOptions): Promise<RestoreResult> {
+export async function restoreBackup({
+  source,
+  vaultDir,
+  configDir,
+  codeDir,
+  passphrase,
+  tmpdir = os.tmpdir(),
+  acceptUnsigned = false,
+  keepInstallation = false,
+}: RestoreOptions): Promise<RestoreResult> {
   const from = path.resolve(source);
   const vault = path.resolve(vaultDir);
   const config = configDir === undefined ? undefined : path.resolve(configDir);
@@ -184,6 +273,7 @@ export async function restoreBackup({ source, vaultDir, configDir, codeDir, pass
   if (bare && !from.endsWith('.bundle')) throw new RestoreError(`${from} no es una carpeta de respaldo ni un archivo .bundle`);
   const manifest = bare ? undefined : await readManifest(from);
   if (manifest?.cifrado && passphrase === undefined) throw new RestoreError(`El respaldo está cifrado: defina la variable ${PASSPHRASE_VARIABLE} con su clave`);
+  if (manifest) await checkSignature(manifest, passphrase, acceptUnsigned, path.join(from, MANIFEST_FILE));
   if (code !== undefined && !manifest?.codigo)
     throw new RestoreError('Este respaldo no lleva el código del servidor: no hay qué restaurar en la carpeta del código');
   // The copy must not swallow its own source: a target folder never holds the backup, nor lives inside a backup folder.
@@ -234,8 +324,11 @@ export async function restoreBackup({ source, vaultDir, configDir, codeDir, pass
       }
     }
     let usersSetAside: string | undefined;
+    let omitted: string[] = [];
     if (config !== undefined) {
-      usersSetAside = await restoreConfig(clear, manifest, config, vault);
+      const restored = await restoreConfig(clear, manifest, config, vault, keepInstallation);
+      usersSetAside = restored.setAside;
+      omitted = restored.omitted;
       if (manifest) {
         const audit = new AuditLog(config);
         const verification = await audit.verify();
@@ -261,6 +354,7 @@ export async function restoreBackup({ source, vaultDir, configDir, codeDir, pass
       comparaciones,
       ok: comparaciones.every((comparison) => comparison.coincide),
       ...(usersSetAside ? { usersSetAside } : {}),
+      ...(omitted.length ? { instalacionOmitida: omitted } : {}),
     };
   } catch (error) {
     for (const folder of claimed.reverse()) await release(folder);

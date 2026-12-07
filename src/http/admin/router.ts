@@ -48,6 +48,7 @@ import {
   searchQuery,
   secondFactorCodeBody,
   secretBody,
+  backupScheduleBody,
   certificateBody,
   configChangeBody,
   sectionQuery,
@@ -213,6 +214,23 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.put(
     '/server/config/certificate',
     route((req, actor) => service.replaceCertificate(actor, certificateBody.parse(req.body).certificado)),
+  );
+  // The backup (SC-2026-025): no route hands out a backup or its passphrase.
+  router.get(
+    '/backups',
+    route((_req, actor) => service.backupStatus(actor)),
+  );
+  router.put(
+    '/backups/schedule',
+    route((req, actor) => service.setBackupSchedule(actor, backupScheduleBody.parse(req.body), { address: req.ip, local: req.socket.localAddress })),
+  );
+  router.post(
+    '/backups',
+    route((_req, actor) => service.startBackup(actor), 202),
+  );
+  router.post(
+    '/backups/:id/test',
+    route((req, actor) => service.testBackup(actor, String(req.params['id'] ?? '')), 202),
   );
   router.post(
     '/vault/sync',

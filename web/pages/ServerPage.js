@@ -18,6 +18,7 @@ import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
+import { ServerBackupTab } from './ServerBackupTab.js';
 
 /** @typedef {import('../core/server.js').ServerView} ServerView */
 /** @typedef {import('../core/server.js').ServerConfigView} ServerConfigView */
@@ -25,6 +26,7 @@ import { showToast } from '../hooks/useToast.js';
 const TABS = [
   { key: 'estado', label: 'Estado' },
   { key: 'configuracion', label: 'Configuración' },
+  { key: 'respaldo', label: 'Respaldo' },
 ];
 
 /**
@@ -33,7 +35,7 @@ const TABS = [
  * factor (the panel asks for the code by itself); while the server restarts, the page says so and comes back when the
  * server answers again. A server started by hand says so, with both actions off. The tab «Configuración»
  * (SC-2026-024) shows every key of `kb.config.json` and changes them, one at a time, and the TLS certificate; what
- * waits for a restart says so, next to «Reiniciar».
+ * waits for a restart says so, next to «Reiniciar». The tab «Respaldo» (SC-2026-025) is the backup the server makes itself.
  */
 export function ServerPage() {
   const [tab, setTab] = useState('estado');
@@ -237,10 +239,11 @@ export function ServerPage() {
       }}
       >Actualizar<//
     >`;
-  const failure = tab === 'estado' ? server.error : config.error;
+  // The tab «Respaldo» shows its own errors.
+  const failure = tab === 'estado' ? server.error : tab === 'configuracion' ? config.error : null;
   return html`<${PageTemplate}
     title="Servidor"
-    description="Cómo corre el servidor, sus reinicios, los secretos con que arranca y su configuración. Su supervisor lo arranca con la máquina y lo vuelve a arrancar si se cae."
+    description="Cómo corre el servidor, sus reinicios, los secretos con que arranca, su configuración y su respaldo. Su supervisor lo arranca con la máquina y lo vuelve a arrancar si se cae."
     actions=${view ? actions : null}
   >
     ${
@@ -250,7 +253,7 @@ export function ServerPage() {
     }
     ${failure && !restarting ? html`<${ErrorBanner} ...${failure} onRetry=${tab === 'estado' ? server.reload : config.reload} />` : null}
     <${Tabs} id="servidor" label="Partes del servidor" tabs=${TABS} current=${tab} onChange=${setTab}>
-      ${tab === 'estado' ? state : configuration}
+      ${tab === 'estado' ? state : tab === 'configuracion' ? configuration : html`<${ServerBackupTab} />`}
     <//>
     <${ConfirmDialog}
       id="servidor-confirmar"

@@ -146,6 +146,7 @@ node src\cli\kb.ts restaurar C:\kb\migracion\kb-respaldo-AAAAMMDD-HHMM `
 
 - La segunda línea pide la frase del respaldo (la misma de la PC actual) y la guarda solo para esa ventana.
 - En la tercera, reemplace `AAAAMMDD-HHMM` por la fecha y hora reales de la carpeta.
+- Si el respaldo se hizo antes de SC-2026-025, responde que su manifiesto no tiene firma (versión 1): compruebe que es la carpeta que copió usted en 4.2 y repita agregando ` --sin-firma` al final de la última línea.
 
 **Qué tiene que verse**: una tabla con dos columnas, «esperado» y «encontrado» (commit, cantidad de commits, entradas por tipo, registros de auditoría), y al final **`Restauración completa`**. Si dice `Restauración con DIFERENCIAS`, la copia se dañó en el viaje: no la use, borre `C:\kb\migracion` y repita desde 4.2.
 
@@ -153,7 +154,7 @@ node src\cli\kb.ts restaurar C:\kb\migracion\kb-respaldo-AAAAMMDD-HHMM `
 
 ### Dejar la configuración como corresponde al servidor
 
-El archivo `C:\kb\config\kb.config.json` se restauró tal cual estaba en la PC actual, con rutas que apuntan al Escritorio de Victor. Ábralo con el Bloc de notas (clic derecho → Abrir con → Bloc de notas) y deje **exactamente** este contenido:
+El archivo `C:\kb\config\kb.config.json` se restauró sin las claves de la instalación de la PC actual (`tls`, `admin.enabled`, `auth.database`, `trustProxy`: la salida de `kb restaurar` las nombra) y con lo demás como estaba. Ábralo con el Bloc de notas (clic derecho → Abrir con → Bloc de notas) y deje **exactamente** este contenido:
 
 ```json
 {
@@ -309,7 +310,7 @@ Después:
 
 ### Respaldo diario y las PC de los compañeros
 
-- **Respaldo diario**: el servidor es un punto único, así que el respaldo fuera del servidor es obligatorio. Se registra la tarea «KB respaldo» con la Guía 1, sección 8; copia todos los días el vault, la configuración y la auditoría, cifrados, a una carpeta fuera del servidor.
+- **Respaldo diario**: el servidor es un punto único, así que el respaldo fuera del servidor es obligatorio. Desde SC-2026-025 lo hace el propio servidor: en el panel, Sistema → Servidor → Respaldo, «Programar» (13:00, conservar 30), «Respaldar ahora» y «Probar la restauración» (Guía 1, sección 8). Copia todos los días el vault, el código, la configuración y la auditoría, siempre cifrados, a la carpeta `backup.dir` (fuera de `C:\Users\`; la carpeta compartida de TI). La tarea de Windows «KB respaldo» de antes ya no se registra.
 - **Los compañeros**: hasta que exista el DNS, cada PC tiene en su archivo `hosts` una línea `10.10.80.68 kb-murano.viamatica.com` que apunta a la PC actual. Hay que cambiar esa IP por la del servidor nuevo (o borrar la línea si ya hay DNS). El comando exacto está en la Guía 1, sección 11. Nadie cambia su token ni reinstala nada.
 
 > A completar por TI: carpeta de destino del respaldo (fuera del servidor): `__________`. Fecha en que el DNS `kb-murano.viamatica.com` apunta al servidor nuevo: `__________`.

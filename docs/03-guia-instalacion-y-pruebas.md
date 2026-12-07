@@ -340,10 +340,11 @@ Cuidados:
 
 ## Parte 8. Respaldo y restauración
 
-El vault vive solo en el servidor. `kb respaldo` copia a una carpeta fuera de él, cifrado, todo lo que
-hace falta para volver a levantarlo en otra máquina; `kb restaurar` reconstruye una copia y comprueba
-que coincide con lo respaldado. Una tarea programada respalda a diario y un simulacro mensual prueba
-que el respaldo sirve. Qué lleva un respaldo y cómo se cifra:
+El vault vive solo en el servidor. El respaldo copia a una carpeta fuera de él, siempre cifrado, todo lo
+que hace falta para volver a levantarlo en otra máquina; `kb restaurar` reconstruye una copia y comprueba
+la firma del manifiesto y que coincide con lo respaldado. Desde SC-2026-025 el servidor respalda solo,
+todos los días, a la hora de **Sistema → Servidor → Respaldo**, y «Probar la restauración» prueba en el
+panel que el respaldo sirve. Qué lleva un respaldo y cómo se cifra:
 [`02-diseno/arquitectura-despliegue.md`](02-diseno/arquitectura-despliegue.md) §6.
 
 ### 8.1 La clave de cifrado (una sola vez)
@@ -355,8 +356,10 @@ que el respaldo sirve. Qué lleva un respaldo y cómo se cifra:
    ```powershell
    [Environment]::SetEnvironmentVariable('KB_RESPALDO_CLAVE', (Read-Host 'Clave del respaldo'), 'User')
    ```
-   Las ventanas nuevas la ven; las abiertas, no.
-3. Sin la variable, `kb respaldo` igual hace la copia, en claro, y avisa `respaldo sin cifrar`.
+   Las ventanas nuevas la ven; las abiertas, no. Con el servidor instalado con su supervisor (SC-2026-023),
+   la clave del servidor es el secreto «Clave del respaldo» de Sistema → Servidor → Secretos de arranque.
+3. Sin la clave no hay respaldo: `kb respaldo` termina con `El respaldo va siempre cifrado` (salida 2)
+   sin escribir nada, y el servidor lo muestra en Inicio como problema.
 
 ### 8.2 Respaldar a mano
 
@@ -378,54 +381,53 @@ Queda una carpeta `kb-respaldo-AAAAMMDD-HHMM` con `vault.bundle.enc` (todos los 
 que corre el comando, o la de `--fuentes <carpeta>`), `config\kb.config.json.enc`,
 `config\usuarios.json.enc`, `auditoria\*.jsonl.enc` y `manifiesto.json`,
 que va en claro porque no tiene secretos: el commit, los conteos por tipo, el sha256 de cada archivo
-y la cabeza de la cadena de auditoría. También va en claro `descifrar.mjs`, que abre un archivo `.enc`
+y la cabeza de la cadena de auditoría, **firmado** con una clave que sale de la del respaldo (versión 2,
+SC-2026-025): nadie lo cambia sin que `kb restaurar` lo note. También va en claro `descifrar.mjs`, que abre un archivo `.enc`
 con Node y nada más: es lo que permite recuperar el código cuando se perdió la máquina
 ([`06-relevo.md`](06-relevo.md) §4). Si el código tiene archivos sin confirmar, el comando avisa: el
-bundle lleva solo commits. **El código viaja solo cifrado**: sin `KB_RESPALDO_CLAVE` el respaldo se hace
-sin él y lo dice (`PROBLEMA: el código del servidor no se respaldó`). La carpeta `tls\` no viaja: la clave privada se queda en el
+bundle lleva solo commits. La carpeta `tls\` no viaja: la clave privada se queda en el
 servidor y TI reemite el certificado. Las ediciones hechas en Obsidian sin confirmar no entran
 (aviso `editados a mano sin confirmar`): el bundle lleva solo commits. Con `--conservar 30` se borran
 los respaldos más viejos dejando 30; sin la opción no se borra nada.
 
-### 8.3 La tarea programada (todos los días a las 13:00)
+### 8.3 El respaldo diario lo hace el servidor (SC-2026-025)
 
-Una sola vez, en PowerShell sin elevar. La tarea corre con la cuenta del administrador mientras tiene
-la sesión abierta (esta PC se apaga de noche) y, si a las 13:00 estaba apagada, corre al volver a
-entrar. La salida va a `respaldo.log`, dentro de la carpeta de respaldos.
+En **Sistema → Servidor → Respaldo**: «Programar» con la hora (por ejemplo 13:00) y cuántos conservar
+(30). El servidor lo hace solo a esa hora; si estaba apagado, al arrancar ese mismo día. La carpeta es
+`backup.dir` de `kb.config.json` (de la instalación; por omisión, `respaldos` al lado de la carpeta de
+configuración), **fuera de los perfiles de usuario**: con el supervisor, la cuenta del servidor no
+escribe en `C:\Users\…`, así que `OneDrive\Respaldos-KB` deja de servir; la copia fuera de la máquina
+la hace una carpeta compartida de TI con permiso para esa cuenta. La pestaña muestra cada respaldo
+(fecha, resultado, tamaño, duración y su prueba), e Inicio avisa si falta la clave, si el último falló,
+si el último correcto tiene más de 26 horas o si pasaron 35 días sin una prueba correcta.
 
-```powershell
-$carpeta = 'C:\Users\vastudillo\OneDrive\Respaldos-KB'
-$accion = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c node src/cli/kb.ts respaldo $carpeta --conservar 30 --config C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor >> $carpeta\respaldo.log 2>&1" -WorkingDirectory 'C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp'
-$disparador = New-ScheduledTaskTrigger -Daily -At 13:00
-$ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-$cuenta = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive
-Register-ScheduledTask -TaskName 'KB respaldo' -Action $accion -Trigger $disparador -Settings $ajustes -Principal $cuenta
-```
+La tarea de Windows «KB respaldo» de antes ya no hace falta, y sin la clave en su ventana falla: cuando
+la pestaña muestre un respaldo correcto, quitarla con
+`Unregister-ScheduledTask -TaskName 'KB respaldo' -Confirm:$false`.
 
-Comprobar que corrió (`LastTaskResult` igual a 0 es correcto):
+### 8.4 Probar la restauración, y el simulacro completo por consola
 
-```powershell
-Get-ScheduledTaskInfo -TaskName 'KB respaldo' | Select-Object LastRunTime, LastTaskResult, NextRunTime
-```
-
-Probarla sin esperar a las 13:00: `Start-ScheduledTask -TaskName 'KB respaldo'`. Quitarla:
-`Unregister-ScheduledTask -TaskName 'KB respaldo' -Confirm:$false`. En el servidor real la tarea va
-con `-LogonType Password` o como servicio, porque nadie tiene la sesión abierta.
-
-### 8.4 Simulacro mensual: restaurar en una carpeta aparte y levantar el servidor sobre la copia
+**Cada mes**, en la pestaña Respaldo, «Probar la restauración» en el respaldo más nuevo: lo restaura en
+una carpeta temporal, compara el vault y la cadena de auditoría con el manifiesto, valida el vault (lo
+que encuentre, como enlaces rotos, es del vault y también sale en Salud) y borra la carpeta. El
+resultado queda en la fila del respaldo. Para levantar además un servidor sobre la copia, el simulacro
+por consola:
 
 1. Restaurar el respaldo más nuevo en carpetas nuevas. Nada se escribe sobre el vault en uso: si la
-   carpeta tiene algo, el comando se niega.
+   carpeta tiene algo, el comando se niega. `--con-instalacion` conserva las claves de la instalación
+   (TLS, el panel, la base de cuentas), porque la copia corre en esta misma máquina; sin la opción
+   quedan afuera y la salida las nombra.
    ```powershell
    cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
-   $respaldo = Get-ChildItem C:\Users\vastudillo\OneDrive\Respaldos-KB -Directory -Filter 'kb-respaldo-*' | Sort-Object Name | Select-Object -Last 1
-   node src/cli/kb.ts restaurar $respaldo.FullName --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config
+   $respaldo = Get-ChildItem C:\kb\respaldos -Directory -Filter 'kb-respaldo-*' | Sort-Object Name | Select-Object -Last 1
+   node src/cli/kb.ts restaurar $respaldo.FullName --vault C:\Temp\kb-simulacro\vault --config C:\Temp\kb-simulacro\config --con-instalacion
    ```
    Muestra una tabla esperado/encontrado (commit, commits, entradas por tipo, registros y cabeza de
    la auditoría) y termina con `Restauración completa` (salida 0). `Restauración con DIFERENCIAS`
    (salida 1) significa que el respaldo no coincide con su manifiesto: no usar esa copia, probar el
    respaldo anterior y revisar el servidor. Si responde `El respaldo está cifrado: defina la variable
-   KB_RESPALDO_CLAVE`, la ventana no tiene la clave (8.1).
+   KB_RESPALDO_CLAVE`, la ventana no tiene la clave (8.1). Un respaldo anterior a SC-2026-025 no tiene
+   firma y se restaura solo agregando `--sin-firma`, después de comprobar de dónde salió.
 2. Auditar la copia: `node src/cli/kb.ts validar --config C:\Temp\kb-simulacro\config` sale con 0.
 3. Levantar el servidor sobre la copia, en otro puerto y sin panel: en
    `C:\Temp\kb-simulacro\config\kb.config.json` cambiar `"port": 8787` por `"port": 18787` y, dentro
@@ -493,7 +495,10 @@ entrada → Historial → «Volver a esta versión».
 | `kb restaurar` responde `El respaldo está cifrado: defina la variable KB_RESPALDO_CLAVE` | La ventana no tiene la clave | Guardarla como variable del usuario (Parte 8.1) y abrir una ventana nueva |
 | `kb restaurar` responde `la clave no corresponde o el archivo fue alterado` | `KB_RESPALDO_CLAVE` es distinta de la usada al respaldar, o un archivo `.enc` cambió | Comprobar la clave en el gestor de contraseñas; probar con el respaldo anterior |
 | `kb restaurar` responde `el contenido no coincide con el manifiesto (sha256 distinto)` | Un archivo del respaldo se dañó o fue alterado después de hacerlo | No usar esa copia; probar el respaldo anterior y revisar el disco de destino |
-| La tarea `KB respaldo` no deja carpetas nuevas | La PC estaba apagada a las 13:00 y no volvió a encenderse ese día, o el comando falló | `Get-ScheduledTaskInfo -TaskName 'KB respaldo'`: `LastTaskResult` 0 es correcto; con otro valor, leer `respaldo.log` en la carpeta de respaldos y correr el comando a mano (Parte 8.2) |
+| `kb restaurar` responde `La firma de manifiesto.json no es válida` | La clave no es la de ese respaldo, o alguien cambió el manifiesto | Comprobar la clave; si es la correcta, no usar esa copia y probar el respaldo anterior |
+| `kb restaurar` responde `anterior a la firma del manifiesto (versión 1)` | El respaldo es de antes de SC-2026-025 y no tiene firma | Comprobar de dónde salió y repetir con `--sin-firma` |
+| Inicio dice `el último respaldo falló` o `no hay clave de respaldo` | Falta la clave del respaldo en el servidor, o la cuenta del servidor no escribe en la carpeta | Cargar la clave en Sistema → Servidor → Secretos de arranque; el motivo exacto está en la fila del respaldo (pestaña Respaldo) |
+| La tarea `KB respaldo` de antes falla desde SC-2026-025 | Corre sin la clave: el respaldo ya no se hace en claro | Quitarla (Parte 8.3): el servidor respalda solo |
 | Al abrir la copia restaurada con otro git sale `Filename too long` | Windows corta las rutas en 260 caracteres | En esa carpeta, `git config core.longpaths true` (`kb restaurar` ya lo deja puesto) |
 
 ---

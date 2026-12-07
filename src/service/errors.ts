@@ -49,7 +49,11 @@ export type KbErrorCode =
   /** The server was started by hand, not by its supervisor (SC-2026-023): nothing restarts it or keeps its secrets. */
   | 'NOT_SUPERVISED'
   /** A change of the panel's address or networks would leave out the session that makes it (SC-2026-024). */
-  | 'LOCKS_OUT_SESSION';
+  | 'LOCKS_OUT_SESSION'
+  /** The backup goes always encrypted (SC-2026-025): without its passphrase there is no backup. */
+  | 'NO_BACKUP_KEY'
+  /** A backup or a test of a restore is already running: one at a time. */
+  | 'BACKUP_RUNNING';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

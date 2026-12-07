@@ -192,6 +192,9 @@ export const secretBody = z.object({ valor: z.string().min(1).max(500) });
 /** Keys of `kb.config.json` and their new values (SC-2026-024); `null` takes one back to its value by default. The service checks each. */
 export const configChangeBody = z.strictObject({ cambios: z.record(z.string().min(1).max(100), z.unknown()) });
 
+/** The schedule of the backup (SC-2026-025): the hour of the daily one (`null` stops it) and how many to keep; the service checks both. */
+export const backupScheduleBody = z.strictObject({ hora: z.string().max(5).nullable(), conservar: z.number().int() });
+
 /** A new TLS certificate, as the text of its PEM file (SC-2026-024); the service checks it against the installed key. */
 export const certificateBody = z.strictObject({
   certificado: z

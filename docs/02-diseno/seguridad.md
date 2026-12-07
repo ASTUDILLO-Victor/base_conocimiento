@@ -129,6 +129,14 @@ registrado).
   (409). El archivo se valida entero antes de escribirse y la versión anterior queda al lado. El certificado TLS se
   cambia mandando solo el certificado: la clave privada no sale de la máquina y el certificado nuevo tiene que
   corresponderle; va a un archivo nuevo, así un certificado con el que el servidor no arranca vuelve al anterior.
+- **Respaldo** (SC-2026-025): siempre cifrado; sin la clave no se escribe nada, ni por el servidor ni por `kb respaldo`
+  (antes salía en claro, con `clave.key` y los usuarios adentro). La clave llega al servidor por el canal del supervisor
+  y queda solo en su memoria; ninguna ruta la devuelve ni descarga un respaldo, que se recoge de su carpeta. El
+  manifiesto va firmado (HMAC-SHA256 con una clave derivada de la del respaldo, distinta de la que cifra): restaurar
+  rechaza uno alterado o un archivo de otro respaldo, y uno anterior sin firma solo con `--sin-firma`. La carpeta va
+  fuera de los perfiles de usuario (la cuenta del servidor no escribe en ellos) y la copia fuera de la máquina la hace
+  una carpeta compartida de TI. Restaurar valida la configuración y deja afuera las claves de la instalación de origen
+  salvo `--con-instalacion`. «Probar la restauración» descifra en una carpeta temporal que se borra al terminar.
 - **Hallazgo previo, fuera de alcance**: hay secretos en texto plano en `.mcp.json` de varios repos,
   `~/.claude.json` y `npm_token.txt`. Recomendación: moverlos y rotarlos.
 
