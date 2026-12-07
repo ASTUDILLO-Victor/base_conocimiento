@@ -2,7 +2,7 @@
 id: SC-2026-025-respaldo-desde-el-panel
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -140,3 +140,48 @@ cargada (Sistema → Servidor → Secretos de arranque): desde entonces la tarea
 - Revisión crítica del 2026-11-27 (inventario consola ↔ panel, filas 22, 23 y 50; frente de seguridad, hallazgo A4).
 - ADR-001 (vault con git local), guía 1 §respaldo, SC-2026-011 (qué no viaja en el respaldo), SC-2026-037 (el código
   en el respaldo), SC-2026-023 (secretos por el canal), SC-2026-024 (claves de la configuración).
+- Implementación (2026-12-07, en `kb-mcp-e7`, rama `etapa-7`):
+  - `src/backup/`: `cifrado.ts` (`sign` y `verify` del manifiesto, HMAC-SHA256 con una clave derivada de la del respaldo
+    con su propia sal y un propósito aparte), `respaldo.ts` (sin clave no escribe nada, `NO_PASSPHRASE`; manifiesto
+    versión 2 con `id` y `firma`), `restaurar.ts` (firma antes de descifrar; versión 1 solo con `acceptUnsigned`;
+    configuración validada con `configProblems` y sin las claves de la instalación salvo `keepInstallation`),
+    `historial.ts` (`respaldos.json`: los respaldos, su prueba y el día del último programado).
+  - `src/config.ts`: `backup.dir` (instalación; por omisión `respaldos` al lado de la configuración), `backup.time` y
+    `backup.keep` (en caliente): la configuración pasa de 37 a 40 claves.
+  - `src/service/backups.ts` (estado, «Respaldar ahora», «Probar la restauración», programación, el respaldo del día y
+    los avisos de Inicio), rutas `/backups`, códigos `NO_BACKUP_KEY` y `BACKUP_RUNNING` (409), el respaldo del día
+    mirado cada minuto por el servidor, y `kb serve` le pasa la clave (del supervisor, o de `KB_RESPALDO_CLAVE`).
+  - CLI: `kb respaldo` sin clave sale con 2 sin escribir nada; `kb restaurar --sin-firma --con-instalacion`.
+  - Panel: Sistema → Servidor → pestaña «Respaldo» (`ServerBackupTab`, `BackupBox`, `web/core/backups.js`).
+  - Documentación: `docs/03` (Parte 8), `docs/04`, `seguridad.md` y las guías 1, 2 y 3 con sus PDF.
+  - Pruebas: `test/backup.test.ts` (criterios 1 y 2, avisos de Inicio, configuración restaurada), `test/admin-api.test.ts`
+    (criterio 3), `test/restaurar.test.ts`, `test/cli.test.ts`, `test/config.test.ts`, `test/web.test.ts`.
+- Precisiones:
+  1. Desde esta spec no hay respaldo sin clave, tampoco por consola: las pruebas que respaldaban en claro pasan a
+     cifrar, y un byte cambiado lo detecta el descifrado (GCM) antes que el sha256.
+  2. Un manifiesto que dice otra cosa ya no llega a la comparación: lo frena la firma. La comparación con
+     «DIFERENCIAS» queda para un manifiesto de versión 1 restaurado con `--sin-firma`.
+  3. «Un archivo de otro respaldo» se rechaza por el sha256 firmado del manifiesto: descifrado con la misma clave, su
+     contenido no es el que el manifiesto lista. No hizo falta atar cada archivo al `id` del respaldo.
+  4. Restaurar deja afuera, salvo `--con-instalacion`, `auth.database`, `trustProxy`, `admin.enabled` y `tls` entero
+     (sin la clave privada el certificado no sirve), y también `auth.personalTokensUntil`, que sin la base de cuentas
+     no deja arrancar. El simulacro en la misma máquina usa `--con-instalacion`; una mudanza, no.
+  5. La prueba separa `problemas` (lo que hace fallar la restauración: un error o un dato del manifiesto que la copia no
+     tiene) de `hallazgos` (lo que la validación encuentra en el vault, como enlaces rotos, que también sale en Salud):
+     los problemas propios del vault no hacen fallar el respaldo.
+  6. La carpeta en un perfil de usuario se avisa y hace fallar el respaldo solo con el supervisor (la cuenta del
+     servidor no escribe ahí); un servidor lanzado a mano, y las pruebas, que usan la carpeta temporal del usuario,
+     respaldan igual.
+  7. El respaldo del día se mira cada minuto y se marca antes de correr: uno que falla no se repite cada minuto; queda
+     como un registro y en Inicio. Un servidor apagado a esa hora lo hace al volver el mismo día.
+  8. Inicio no dice nada de los respaldos en un servidor que nunca respaldó, sin hora y sin supervisor (uno lanzado a
+     mano para probar); con cualquiera de las tres, avisa lo que falta.
+  9. La auditoría anota el pedido (`pedir_respaldo`, `pedir_prueba_respaldo`) y, al terminar, el resultado
+     (`respaldar`, `probar_respaldo`) con `counts` (bytes y segundos; notas y commits). Los respaldos hechos por
+     consola no entran en el historial del panel.
+  10. «Programar» usa el guardado de SC-2026-024 (`applyConfigChanges`, auditado como `programar_respaldo`); su hora
+      vacía (`null`) deja de respaldar solo.
+- Verificación (2026-12-07): criterios 1, 2, 3 y 5 en verde. Mutaciones 32/32 (`herramientas/mutaciones-sc025.json`: 28 a la
+  primera; las 4 que sobrevivieron murieron tras reforzar las pruebas en `7689357`, `mutaciones-sc025-dos.json`); batería
+  682/682 sobre `c451094` (48 min), con tipos y lint en 0. Quedan el criterio
+  4 (manual, en el servidor real) y la revisión de seguridad (toca la autenticación y datos personales).
