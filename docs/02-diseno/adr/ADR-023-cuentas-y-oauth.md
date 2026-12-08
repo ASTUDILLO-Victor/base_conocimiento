@@ -32,6 +32,16 @@ fecha_decision: 2026-11-12
 > contraseña y código; un administrador limitado gestiona solo usuarios de sus proyectos. Cae así la
 > razón de SC-2026-011 «Para revisar» 4 para no pedir la contraseña al cargar una credencial: el panel
 > solo escuchaba en esta máquina.
+>
+> Anotada el 2026-12-08 (SC-2026-026, cuentas completas desde el panel): las cuentas de servicio y los
+> clientes OAuth se dan de alta y se quitan también desde el panel (registrar y quitar un cliente piden
+> la sesión confirmada); el alta de una persona entrega por omisión en el panel un enlace de primer
+> ingreso, el mismo mecanismo que el de restablecer, y el token solo si se pide (la cuenta lo tiene
+> igual: lleva su vencimiento); los cuatro roles activan, renuevan y quitan su segundo factor, ven sus
+> sesiones y cierran las demás desde «Mi cuenta»; el último administrador activo de todos los
+> proyectos no pierde el rol, todos los proyectos ni el acceso por el panel o la API (409 `LAST_ADMIN`);
+> recuperar al único administrador que perdió contraseña y teléfono sigue siendo de consola, a
+> propósito.
 
 ## Contexto
 Hoy cada persona entra con un token `kb_` de 256 bits que emite el administrador, que se guarda como

@@ -7,6 +7,7 @@ import { WIZARD_STEPS } from '../../service/graph-wizard.ts';
 import { ENTRY_TYPES, VERIFICATION_CLASSES } from '../../knowledge/types.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { MAX_REPOSITORIES } from '../../service/projects.ts';
+import { DELIVERIES } from '../../service/users.ts';
 
 /**
  * What the administration API accepts beyond the bodies it shares with the MCP tools. Query strings
@@ -37,14 +38,27 @@ const verifiedOnly = z.stringbool().optional();
 
 // ---------------------------------------------------------------- users
 
-export const newUserBody = z.object({
-  usuario: z.string().max(40),
-  nombre: z.string().max(120),
-  email: z.string().max(200),
-  rol: z.enum(ROLES),
-  proyectos: z.array(z.string().max(8)).min(1).max(50),
-  dias: days.default(180),
-});
+export const newUserBody = z
+  .object({
+    usuario: z.string().max(40),
+    nombre: z.string().max(120),
+    email: z.string().max(200),
+    rol: z.enum(ROLES),
+    proyectos: z.array(z.string().max(8)).min(1).max(50),
+    dias: days.optional(),
+    // A script or the continuous integration, not a person (SC-2026-026): its expiry is chosen, never the default.
+    servicio: z.boolean().optional(),
+    // How the person gets in: the link of its first sign-in, its token or both; without it, the token.
+    entrega: z.enum(DELIVERIES).optional(),
+  })
+  .refine((body) => !body.servicio || body.dias !== undefined, {
+    path: ['dias'],
+    message: 'Una cuenta de servicio lleva los días de vencimiento elegidos a mano',
+  })
+  .transform((body) => ({ ...body, dias: body.dias ?? 180 }));
+
+/** Registering a client of Claude Code by hand (SC-2026-026): its name and the port its callback listens on. */
+export const oauthClientBody = z.object({ nombre: z.string().max(100), puerto: z.number().int() });
 
 export const userPatchBody = z
   .object({

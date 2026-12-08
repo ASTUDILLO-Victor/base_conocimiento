@@ -5,11 +5,13 @@ import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
 import { BackupCodesReveal } from '../components/organisms/BackupCodesReveal.js';
 import { KitInstall } from '../components/organisms/KitInstall.js';
+import { OwnSessions } from '../components/organisms/OwnSessions.js';
+import { OwnWork } from '../components/organisms/OwnWork.js';
+import { SecondFactorManage } from '../components/organisms/SecondFactorManage.js';
 import { SecondFactorSetup } from '../components/organisms/SecondFactorSetup.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
 import { saveFile } from '../core/documents.js';
-import { backupCodesLeft } from '../core/format.js';
 import { hostsLineFor } from '../core/kit.js';
 import { hasRole } from '../core/roles.js';
 import { navigate } from '../core/router.js';
@@ -26,7 +28,9 @@ import { homeFor } from '../routes.js';
  * factor. A session opened with a temporary password lands here and goes nowhere else until it is
  * changed; one whose role needs a second factor not set up yet, until it is. The policy is the server's;
  * the panel only checks that the new password was typed twice the same. Every role downloads the kit of
- * Claude Code here (SC-2026-033): a contributor or a reader reaches only this page of the panel.
+ * Claude Code here (SC-2026-033): a contributor or a reader reaches only this page of the panel. Since
+ * SC-2026-026, every role also sets up, renews or removes its second factor, sees its open sessions and closes
+ * the others; a contributor or a reader follows its proposals and what came back to it.
  */
 export function AccountPage() {
   const session = useSession();
@@ -38,10 +42,32 @@ export function AccountPage() {
   const [codes, setCodes] = useState(/** @type {string[] | null} */ (null));
   const enrolling = Boolean(session?.mustEnroll);
   const limited = Boolean(session?.mustChange) || enrolling;
-  // The second factor is the reviewer's and the administrator's: the server keeps the others to their own account.
+  const full = isPasswordSession(session) && !limited;
+  // A reviewer or an administrator has the proposals and the queue in their own pages.
   const reviewer = hasRole(session?.user.role ?? 'lector', 'revisor');
   /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').AccountStatus>} */
-  const account = useApi(isPasswordSession(session) && !limited && reviewer ? `/users/${session?.user.user}/cuenta` : null);
+  const account = useApi(full ? '/me/cuenta' : null);
+  /** @type {import('../hooks/useApi.js').ApiState<{ sesiones: import('../components/organisms/OwnSessions.js').OwnSession[] }>} */
+  const sessions = useApi(full ? '/me/sessions' : null);
+  /** @type {import('../hooks/useApi.js').ApiState<{ total: number, propuestas: import('../components/organisms/OwnWork.js').OwnProposal[] }>} */
+  const proposals = useApi(full && !reviewer ? '/me/propuestas' : null);
+  /** @type {import('../hooks/useApi.js').ApiState<{ devueltas: import('../components/organisms/OwnWork.js').ReturnedEntry[] }>} */
+  const returned = useApi(full && !reviewer ? '/me/devueltas' : null);
+  const closeOthers = useSubmit(async () => {
+    const { cerradas } = /** @type {{ cerradas: number }} */ (await api.post('/me/sessions/close-others'));
+    showToast({ kind: 'ok', title: cerradas === 1 ? 'Se cerró la otra sesión' : `Se cerraron ${cerradas} sesiones`, detail: 'Esta sigue abierta.' });
+    sessions.reload();
+  });
+  const manageFactor = useSubmit(async (/** @type {'codigos' | 'quitar'} */ action, /** @type {string} */ contrasena, /** @type {string} */ codigo) => {
+    if (action === 'codigos') {
+      const renewed = /** @type {{ codigos_respaldo: string[] }} */ (await api.post('/me/segundo-factor/codigos', { contrasena, codigo }));
+      setCodes(renewed.codigos_respaldo);
+      return;
+    }
+    await api.post('/me/segundo-factor/quitar', { contrasena, codigo });
+    showToast({ kind: 'ok', title: 'Se quitó su segundo factor', detail: 'Puede configurar uno nuevo ahora mismo, en esta página.' });
+    account.reload();
+  });
   /** @type {import('../hooks/useApi.js').ApiState<import('../core/kit.js').KitInfo>} */
   const kitInfo = useApi(session && !limited ? '/me/kit/info' : null);
   const download = useSubmit(async () => {
@@ -110,11 +136,34 @@ export function AccountPage() {
           onConfirm=${(/** @type {string} */ codigo) => confirm.submit(codigo)}
         />`
       : factor
-        ? html`<section class="kb-card kb-stack" aria-labelledby="segundo-factor-titulo">
-            <h2 id="segundo-factor-titulo" class="kb-heading kb-heading--2">Verificación en dos pasos</h2>
-            <p>Activa: el ingreso pide el código de su aplicación. ${backupCodesLeft(factor.codigos_respaldo ?? 0)} sin usar.</p>
-          </section>`
+        ? html`<${SecondFactorManage}
+            left=${factor.codigos_respaldo ?? 0}
+            required=${factor.segundo_factor_obligatorio}
+            busy=${manageFactor.busy}
+            failure=${manageFactor.failure}
+            onSubmit=${(/** @type {'codigos' | 'quitar'} */ action, /** @type {string} */ contrasena, /** @type {string} */ codigo) =>
+              manageFactor.submit(action, contrasena, codigo)}
+          />`
         : null;
+  const own = full
+    ? html`${
+        sessions.data
+          ? html`<${OwnSessions}
+              sessions=${sessions.data.sesiones}
+              tokenExpires=${session?.user.expires}
+              busy=${closeOthers.busy}
+              failure=${closeOthers.failure}
+              onCloseOthers=${() => closeOthers.submit()}
+            />`
+          : null
+      }
+      ${
+        proposals.data && returned.data
+          ? html`<${OwnWork} returned=${returned.data.devueltas} proposals=${proposals.data.propuestas} total=${proposals.data.total} />`
+          : null
+      }
+      ${[account, sessions, proposals, returned].map((state) => (state.error ? html`<${ErrorBanner} ...${state.error} onRetry=${state.reload} />` : null))}`
+    : null;
 
   if (enrolling) return html`<${PageTemplate} title="Mi cuenta">${secondFactor}<//>`;
 
@@ -158,6 +207,7 @@ export function AccountPage() {
       </div>
     </form>
     ${secondFactor}
+    ${own}
     ${session?.mustChange ? null : kit}
   <//>`;
 }

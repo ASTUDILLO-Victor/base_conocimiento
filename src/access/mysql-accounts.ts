@@ -53,6 +53,15 @@ export interface PanelSession {
   scope: SessionScope;
 }
 
+/** An open panel session of a user, as its owner sees it in «Mi cuenta» (SC-2026-026). */
+export interface OpenSession {
+  /** SHA-256 of its token in hex: what tells the session that asks from the others. */
+  session: string;
+  address: string;
+  opened: string;
+  expires: string;
+}
+
 /** A link an administrator issues for a user to set a new password. */
 export interface NewReset {
   user: string;
@@ -277,6 +286,21 @@ export class MysqlAccounts {
       [toSqlDate(since)],
     );
     return rows.map((row) => ({ user: row.user, address: row.address ?? '', opened: fromSqlDate(row.opened) }));
+  }
+
+  /**
+   * The open panel sessions of an active user, newest first (SC-2026-026): from which address, since when and until
+   * when; `session` is the hash of its token in hex, only to tell which one asks.
+   */
+  async openSessions(user: string, now = new Date()): Promise<OpenSession[]> {
+    const rows = await this.db.rows<{ session: string; address: string | null; opened: string; expires: string }>(
+      `SELECT LOWER(HEX(t.hash)) AS session, t.direccion AS address, t.emitido_en AS opened, t.expira_en AS expires
+         FROM token t JOIN usuario u ON u.id = t.usuario_id
+        WHERE u.nombre_usuario = ? AND u.activo = 1 AND t.tipo = 'panel' AND t.revocado_en IS NULL AND t.expira_en > ?
+        ORDER BY t.emitido_en DESC, t.id DESC LIMIT 50`,
+      [user, toSqlDate(now)],
+    );
+    return rows.map((row) => ({ session: row.session, address: row.address ?? '', opened: fromSqlDate(row.opened), expires: fromSqlDate(row.expires) }));
   }
 
   /** Closes one session (signing out); false when it was not open. */

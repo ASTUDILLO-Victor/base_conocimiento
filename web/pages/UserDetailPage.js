@@ -247,6 +247,7 @@ export function UserDetailPage({ params }) {
         data.active && !data.service && account.data
           ? html`<${AccountCard}
               status=${account.data}
+              self=${self}
               busy=${giveTemporary.busy || issueReset.busy || unlock.busy || removeFactor.busy}
               onTemporary=${() => setDialog('temporary')}
               onReset=${openReset}

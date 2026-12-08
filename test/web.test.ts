@@ -4133,3 +4133,135 @@ test('Sistema → Servidor → Respaldo: la programación, los respaldos con su 
     /Probando la restauración/,
   );
 });
+
+test('cuentas desde el panel (SC-2026-026): un lector llega a «Mi cuenta», la ficha propia no ofrece quitar el segundo factor, el aviso del token no sale con contraseña, y el alta, las sesiones y las aplicaciones', async () => {
+  const { homeFor, resolveRoute } = await webModule<{ homeFor(role: string): string; resolveRoute(path: string, role: string): { page: unknown } | undefined }>(
+    'routes.js',
+  );
+  const { AccountPage } = await webModule<{ AccountPage: unknown }>('pages/AccountPage.js');
+  for (const role of ['lector', 'contribuidor']) {
+    assert.equal(homeFor(role), '/cuenta', `${role}: empieza en su cuenta`);
+    assert.equal(resolveRoute(homeFor(role), role)?.page, AccountPage, `${role}: no es «Página no encontrada»`);
+  }
+
+  const { expiryNotice } = await webModule<{
+    expiryNotice(session: { token: string; user: Record<string, unknown> } | null, now: number): { text: string; action?: { to: string } } | undefined;
+  }>('core/session.js');
+  const now = Date.parse('2026-12-08T12:00:00Z');
+  const user = { user: 'jefa', name: 'Jefa', role: 'admin', expires: '2026-12-12T12:00:00Z' };
+  assert.deepEqual(expiryNotice({ token: 'kb_personal', user }, now), {
+    text: 'Su token vence en 4 día(s).',
+    action: { to: '/usuarios/jefa', label: 'Renovar el token' },
+  });
+  assert.equal(expiryNotice({ token: 'kbp_sesion', user }, now), undefined, 'una sesión con contraseña no vino con ese token');
+  assert.equal(expiryNotice(null, now), undefined);
+
+  const { AccountCard } = await webModule<{ AccountCard(props: Record<string, unknown>): VNode }>('components/organisms/AccountCard.js');
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  const { Link } = await webModule<{ Link: unknown }>('components/atoms/Link.js');
+  const status = { usuario: 'jefa', contrasena: 'propia', fallos: 0, segundo_factor: 'activo', segundo_factor_obligatorio: true, codigos_respaldo: 9 };
+  const noop = () => undefined;
+  const handlers = { onTemporary: noop, onReset: noop, onUnlock: noop, onRemoveFactor: noop };
+  const buttons = (node: VNode) =>
+    nodesOf(node)
+      .filter((child) => child.type === Button)
+      .map(shownText);
+  assert.ok(buttons(AccountCard({ status, ...handlers })).includes('Quitar segundo factor'), 'sobre otro, sí');
+  const own = AccountCard({ status, self: true, ...handlers });
+  assert.equal(buttons(own).includes('Quitar segundo factor'), false, 'sobre uno mismo, no');
+  assert.equal(nodesOf(own).find((node) => node.type === Link)?.props['to'], '/cuenta', 'lleva a «Mi cuenta»');
+
+  const users = await webModule<{
+    toNewUser(values: Record<string, unknown>): Record<string, unknown>;
+    validateUser(values: Record<string, unknown>, check: Record<string, unknown>): Record<string, string | undefined>;
+  }>('core/users.js');
+  const values = {
+    usuario: 'nora',
+    nombre: 'Nora Nueva',
+    email: 'nora@test.local',
+    rol: 'contribuidor',
+    todos: false,
+    proyectos: ['ERP'],
+    dias: '30',
+    vence: '',
+  };
+  assert.deepEqual(users.toNewUser({ ...values, entrega: 'enlace' }), {
+    usuario: 'nora',
+    nombre: 'Nora Nueva',
+    email: 'nora@test.local',
+    rol: 'contribuidor',
+    proyectos: ['ERP'],
+    dias: 30,
+    entrega: 'enlace',
+  });
+  assert.equal(users.toNewUser({ ...values, servicio: true, entrega: 'enlace' })['servicio'], true);
+  assert.equal('entrega' in users.toNewUser({ ...values, servicio: true, entrega: 'enlace' }), false, 'una de servicio recibe solo su token');
+  const check = {
+    mode: 'create',
+    roles: ['lector', 'contribuidor', 'revisor', 'admin'],
+    initial: values,
+    today: '2026-12-08',
+    latest: '2027-12-08',
+    self: false,
+  };
+  assert.match(users.validateUser({ ...values, servicio: true, rol: 'revisor' }, check)['rol'] ?? '', /como mucho a contribuidor/);
+  assert.match(users.validateUser({ ...values, servicio: true, dias: '' }, check)['dias'] ?? '', /número entero de días/, 'los días, elegidos a mano');
+  assert.deepEqual(users.validateUser({ ...values, servicio: true }, check), {});
+
+  const { NewUserReveal } = await webModule<{ NewUserReveal(props: Record<string, unknown>): VNode }>('components/organisms/NewUserReveal.js');
+  const person = { user: 'nora', name: 'Nora Nueva', role: 'contribuidor', expires: '2027-01-07T12:00:00Z', service: false };
+  const ids = (node: VNode) =>
+    nodesOf(node)
+      .map((child) => child.props['id'])
+      .filter((id) => typeof id === 'string' && /^(enlace|token)-/.test(id));
+  const link = 'https://kb.test:8787/cuenta/restablecer?codigo=abc';
+  assert.deepEqual(ids(NewUserReveal({ created: { usuario: person, enlace: link, vence: '2026-12-09T12:00:00Z' }, onDone: noop })), ['enlace-primer-ingreso']);
+  assert.deepEqual(ids(NewUserReveal({ created: { usuario: person, enlace: link, vence: '2026-12-09T12:00:00Z', token: 'kb_x' }, onDone: noop })), [
+    'enlace-primer-ingreso',
+    'token-emitido',
+  ]);
+  assert.match(shownText(NewUserReveal({ created: { usuario: { ...person, service: true }, token: 'kb_x' }, onDone: noop })), /secretos del script/);
+
+  const { OwnSessions } = await webModule<{ OwnSessions(props: Record<string, unknown>): VNode }>('components/organisms/OwnSessions.js');
+  const here = { direccion: '10.10.80.70', abierta: '2026-12-08T11:00:00Z', vence: '2026-12-08T12:30:00Z', actual: true };
+  const alone = nodesOf(OwnSessions({ sessions: [here], busy: false, failure: null, onCloseOthers: noop })).find((node) => node.type === Button);
+  assert.deepEqual([shownText(alone), alone?.props['disabled']], ['No hay otras sesiones', true]);
+  const two = OwnSessions({
+    sessions: [here, { ...here, direccion: '10.10.80.5', actual: false }],
+    tokenExpires: '2027-01-07T12:00:00Z',
+    busy: false,
+    failure: null,
+    onCloseOthers: noop,
+  });
+  assert.deepEqual(
+    [shownText(nodesOf(two).find((node) => node.type === Button)), nodesOf(two).find((node) => node.type === Button)?.props['disabled']],
+    ['Cerrar las demás (1)', false],
+  );
+  assert.match(shownText(two), /Esta sesión/);
+  assert.match(shownText(two), /Su token personal vence el/);
+
+  const { OwnWork } = await webModule<{ OwnWork(props: Record<string, unknown>): VNode }>('components/organisms/OwnWork.js');
+  const work = shownText(
+    OwnWork({
+      returned: [
+        { id: 'FIX-ERP-1', titulo: 'Cobro duplicado', proyecto: 'ERP', motivo: 'El commit no está en la rama', devuelta_por: 'rita', fecha: '2026-12-07' },
+      ],
+      proposals: [
+        {
+          id: 'PRP-ERP-20261207-ABCD',
+          titulo: 'Corregir el módulo',
+          estado_propuesta: 'rechazada',
+          fecha_revision: '2026-12-07',
+          resolucion: 'Ya estaba corregido',
+        },
+      ],
+      total: 1,
+    }),
+  );
+  assert.match(work, /Devuelta por rita.*El commit no está en la rama/);
+  assert.match(work, /Rechazada.*PRP-ERP-20261207-ABCD.*Ya estaba corregido/);
+
+  const clients = await webModule<{ clientProblems(nombre: string, puerto: string): Record<string, string> }>('core/oauth-clients.js');
+  assert.deepEqual(clients.clientProblems('Claude Code de Jorge', '8080'), {});
+  assert.deepEqual(Object.keys(clients.clientProblems(' ', '80')), ['nombre', 'puerto'], 'sin nombre ni un puerto reservado');
+});

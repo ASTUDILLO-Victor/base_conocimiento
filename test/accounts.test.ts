@@ -369,7 +369,8 @@ async function boss() {
 
 test('el administrador emite un enlace de un solo uso por 24 horas; con él el usuario elige su contraseña, se le cierran las sesiones y se desbloquea', async () => {
   const jefa = await boss();
-  await assert.rejects(service.issueReset(jefa, 'jagurto', { withSecondFactor: false }), rejectsWith('NOT_CONFIGURED', /Falta "publicUrl"/));
+  // Without the server's address there is no link to give (SC-2026-026: the code of the kit, not «no passwords»).
+  await assert.rejects(service.issueReset(jefa, 'jagurto', { withSecondFactor: false }), rejectsWith('NO_PUBLIC_URL', /Falta "publicUrl".*Sistema → Servidor/));
   const linked = await withPublicUrl();
   await assert.rejects(linked.issueReset(actor('mcardenas', 'revisor'), 'jagurto', { withSecondFactor: false }), rejectsWith('FORBIDDEN'));
   await assert.rejects(linked.issueReset(jefa, 'nadie', { withSecondFactor: false }), rejectsWith('NOT_FOUND'));
@@ -497,6 +498,7 @@ test('una cuenta de servicio: solo con la base, hasta contribuidor, sin contrase
     await assert.rejects(service.createUser(ADMIN, { ...robot, role, service: true }), rejectsWith('INVALID_ARGUMENT', /como mucho a contribuidor/));
   }
   const { usuario, token } = await service.createUser(ADMIN, { ...robot, service: true });
+  assert.ok(token);
   assert.equal(usuario.service, true);
   assert.equal(fx.users.verify(token)?.user, 'prueba-humo', 'entra con su token');
   const person = fx.users.list().find((record) => record.user === 'jagurto')!;
@@ -669,6 +671,7 @@ test('un administrador limitado a ERP gestiona solo usuarios de ERP y nunca da �
   await assert.rejects(service.setTemporaryPassword(limited, 'jefa', HERE), rejectsWith('FORBIDDEN'), 'ni le da una contraseña');
   await assert.rejects(service.renewToken(limited, 'jefa', 30), rejectsWith('FORBIDDEN'), 'ni le renueva el token');
   await assert.rejects(service.removeSecondFactor(limited, 'jefa', { address: HERE }), rejectsWith('FORBIDDEN'), 'ni le quita el segundo factor');
+  await assert.rejects(service.revokeUser(limited, 'jefa'), rejectsWith('FORBIDDEN'), 'ni lo revoca (SC-2026-026)');
   assert.equal((await service.updateUser(limited, 'jagurto', { name: 'Lector de ERP' })).name, 'Lector de ERP', 'uno de ERP, sí');
   // A user of another project is not its own either, nor may it give that project.
   await fx.service.createProject(ADMIN, { codigo: 'MV3', nombre: 'Murano V3', descripcion: 'Microservicios', tecnologias: [], repositorios: [] });
@@ -793,4 +796,132 @@ test('con el panel en la red, Inicio dice quién necesita el segundo factor y no
   );
   await assert.rejects(network.recentSessions(actor('mcardenas', 'revisor')), rejectsWith('FORBIDDEN'));
   assert.deepEqual((await fx.service.recentSessions(ADMIN)).sesiones, [], 'sin la base de cuentas no hay sesiones del panel');
+});
+
+/** The lines of this month's audit trail of one operation, as the service's clock dates them. */
+async function auditOf(tool: string): Promise<Array<Record<string, unknown>>> {
+  const text = await readFile(path.join(fx.config.configDir, 'auditoria', `${clock.toISOString().slice(0, 7)}.jsonl`), 'utf8');
+  return text
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+    .filter((line) => line['tool'] === tool);
+}
+
+test('el alta en un paso entrega el enlace de primer ingreso: sin la dirección del servidor no se crea nada; con ella, la persona elige su contraseña y entra; el token, solo si se pide (SC-2026-026)', async () => {
+  const jefa = await boss();
+  const nora: NewUser = { user: 'nora', name: 'Nora Nueva', email: 'nora@test.local', role: 'contribuidor', projects: ['ERP'], validDays: 30 };
+  await assert.rejects(service.createUser(jefa, { ...nora, delivery: 'enlace' }), rejectsWith('NO_PUBLIC_URL', /Sistema → Servidor/));
+  assert.equal(
+    fx.users.list().some((record) => record.user === 'nora'),
+    false,
+    'sin la dirección, no se crea nada',
+  );
+  await assert.rejects(fx.service.createUser(jefa, { ...nora, delivery: 'enlace' }), rejectsWith('NOT_CONFIGURED', /"auth\.database"/));
+
+  const linked = await withPublicUrl();
+  await assert.rejects(
+    linked.createUser(jefa, { ...nora, user: 'robot', service: true, delivery: 'enlace_y_token' }),
+    rejectsWith('INVALID_ARGUMENT', /solo con su token/),
+    'una cuenta de servicio no tiene contraseña',
+  );
+  const created = await linked.createUser(jefa, { ...nora, delivery: 'enlace' });
+  assert.equal(created.token, undefined, 'el token, solo si se pide');
+  assert.match(created.enlace ?? '', /^https:\/\/kb\.test:8787\/cuenta\/restablecer\?codigo=[A-Za-z0-9_-]{43}$/);
+  assert.equal(created.vence, '2026-11-14T15:00:00.000Z', 'vale un día, como el de restablecer');
+  assert.equal((await linked.accountStatus(ADMIN, 'nora')).contrasena, 'ninguna');
+  await linked.redeemReset({ code: codeOf(created.enlace ?? ''), password: 'una frase propia para entrar al panel', address: HERE });
+  assert.equal(
+    (await linked.signIn({ user: 'nora', password: 'una frase propia para entrar al panel', address: HERE })).debe_cambiar,
+    false,
+    'entra con la suya',
+  );
+
+  const both = await linked.createUser(jefa, { ...nora, user: 'ines', email: 'ines@test.local', delivery: 'enlace_y_token' });
+  assert.ok(both.token && both.enlace, 'los dos, si se piden');
+  assert.equal(fx.users.verify(both.token)?.user, 'ines');
+  const plain = await linked.createUser(jefa, { ...nora, user: 'tito', email: 'tito@test.local' });
+  assert.deepEqual([Boolean(plain.token), plain.enlace], [true, undefined], 'sin decir la entrega, el token, como siempre');
+
+  const lines = await auditOf('crear_usuario');
+  assert.deepEqual(
+    lines.slice(-3).map((line) => line['counts']),
+    [{ servicio: 0, enlace: 1, token: 0 }, { servicio: 0, enlace: 1, token: 1 }, undefined],
+    'la auditoría dice qué se entregó',
+  );
+  const trail = JSON.stringify(lines);
+  assert.equal(trail.includes(codeOf(created.enlace ?? '')) || trail.includes(both.token), false, 'nunca el enlace ni el token');
+});
+
+test('el último administrador activo de todos los proyectos no pierde el rol, todos los proyectos ni el acceso: 409 LAST_ADMIN; con otro, sí; la consola sigue siendo la salida (SC-2026-026)', async () => {
+  const jefa = await boss();
+  await assert.rejects(service.updateUser(jefa, 'jefa', { projects: ['ERP'] }), rejectsWith('LAST_ADMIN', /último administrador activo/));
+  await assert.rejects(service.updateUser(ADMIN, 'jefa', { role: 'revisor' }), rejectsWith('LAST_ADMIN'));
+  await assert.rejects(service.revokeUser(ADMIN, 'jefa'), rejectsWith('LAST_ADMIN'));
+  assert.equal((await service.updateUser(jefa, 'jefa', { name: 'La jefa' })).name, 'La jefa', 'lo demás se edita');
+  await assert.rejects(
+    service.revokeUser(actor('erp-admin', 'admin', ['ERP']), 'jefa'),
+    rejectsWith('FORBIDDEN'),
+    'uno limitado no revoca a quien tiene todos los proyectos',
+  );
+
+  await fx.service.createUser(ADMIN, { user: 'tomas', name: 'Tomás Admin', email: 'tomas@test.local', role: 'admin', projects: ['*'], validDays: 30 });
+  assert.deepEqual((await service.updateUser(jefa, 'jefa', { projects: ['ERP'] })).projects, ['ERP'], 'con otro administrador de todo, sí');
+  await assert.rejects(service.revokeUser(ADMIN, 'tomas'), rejectsWith('LAST_ADMIN'), 'ahora el último es tomas');
+  await service.revokeUser({ ...ADMIN, client: 'cli' }, 'tomas');
+  assert.equal(
+    fx.users.list().some((record) => record.user === 'tomas' && record.active),
+    false,
+    'por la consola del servidor, sí',
+  );
+});
+
+test('quitarse el propio segundo factor por la ruta de otro se rechaza sin contar un intento fallido: va por «Mi cuenta», con contraseña y código (SC-2026-026)', async () => {
+  await boss();
+  const jefa = actor('jefa', 'admin');
+  const { contrasena } = await service.setTemporaryPassword(ADMIN, 'jefa', HERE);
+  await service.changePassword(jefa, { actual: contrasena, nueva: 'una frase propia bastante larga', address: HERE });
+  const key = base32Decode((await service.startSecondFactor(jefa)).clave);
+  await service.confirmSecondFactor(jefa, { codigo: totpAt(key, clock), address: HERE });
+  const before = (await accounts.failuresOf('jefa')).length;
+  await assert.rejects(
+    service.removeSecondFactor({ ...jefa, client: 'panel' }, 'jefa', { address: HERE, ofAnother: true }),
+    rejectsWith('INVALID_ARGUMENT', /desde «Mi cuenta»/),
+  );
+  assert.equal((await accounts.failuresOf('jefa')).length, before, 'no es un intento fallido');
+  assert.equal((await service.accountStatus(jefa, 'jefa')).segundo_factor, 'activo');
+  later(30);
+  await service.removeSecondFactor({ ...jefa, client: 'panel' }, 'jefa', {
+    contrasena: 'una frase propia bastante larga',
+    codigo: totpAt(key, clock),
+    address: HERE,
+  });
+  assert.equal((await service.accountStatus(jefa, 'jefa')).segundo_factor, 'ninguno', 'desde «Mi cuenta», con contraseña y código');
+});
+
+test('«Mi cuenta» muestra las sesiones abiertas del panel y cuál es esta, sin su hash; «Cerrar las demás» deja solo esta y queda en la auditoría (SC-2026-026)', async () => {
+  const reader = actor('jagurto', 'lector');
+  const { contrasena } = await service.setTemporaryPassword(ADMIN, 'jagurto', HERE);
+  const first = await service.changePassword(reader, { actual: contrasena, nueva: 'la frase del lector larga', address: HERE });
+  later(60);
+  const second = await service.signIn({ user: 'jagurto', password: 'la frase del lector larga', address: '10.10.80.70' });
+  const session = (await service.panelSession(second.token))?.sesion;
+  assert.ok(session);
+  const here = { ...reader, client: 'panel', session };
+  const { sesiones } = await service.ownSessions(here);
+  assert.deepEqual(
+    sesiones.map((open) => [open.direccion, open.actual, open.abierta]),
+    [
+      ['10.10.80.70', true, clock.toISOString()],
+      [HERE, false, new Date(clock.getTime() - 60_000).toISOString()],
+    ],
+  );
+  assert.equal(JSON.stringify(sesiones).includes(session), false, 'nunca el hash de su token');
+  assert.deepEqual(await service.ownSessions(actor('mcardenas', 'revisor')), { sesiones: [] }, 'cada uno ve solo las suyas');
+
+  await assert.rejects(service.closeOtherSessions(reader), rejectsWith('INVALID_ARGUMENT'), 'sin una sesión con contraseña no hay «demás»');
+  assert.deepEqual(await service.closeOtherSessions(here), { cerradas: 1 });
+  assert.equal(await service.panelSession(first.token), undefined, 'la otra se cerró');
+  assert.ok(await service.panelSession(second.token), 'esta sigue');
+  assert.deepEqual((await auditOf('cerrar_sesiones')).at(-1)?.['counts'], { cerradas: 1 });
 });

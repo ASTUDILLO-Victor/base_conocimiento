@@ -11,7 +11,7 @@ import { roleLabel } from './core/format.js';
 import { html, render, useEffect, useRef, useState } from './core/html.js';
 import { hasRole } from './core/roles.js';
 import { mayLeave, navigate, useRoute } from './core/router.js';
-import { expireSession, tokenNotice } from './core/session.js';
+import { expireSession, expiryNotice } from './core/session.js';
 import { navCounts, searchPath } from './core/shell.js';
 import { appStore } from './core/state.js';
 import { useApi } from './hooks/useApi.js';
@@ -40,19 +40,6 @@ function startPage(user) {
   appStore.set({ signIn: null });
   if (!back) discardDrafts();
   return back ?? homeFor(user.role);
-}
-
-/**
- * The notice on top of every page while the token of the session is about to expire: the administrator
- * renews it from its user, a reviewer asks for it.
- * @param {import('./core/state.js').PanelUser} user
- */
-function expiryNotice(user) {
-  const text = tokenNotice(user.expires, Date.now());
-  if (!text) return undefined;
-  return hasRole(user.role, 'admin')
-    ? { text: `${text}.`, action: { to: `/usuarios/${user.user}`, label: 'Renovar el token' } }
-    : { text: `${text}: pida al administrador que lo renueve.` };
 }
 
 function App() {
@@ -158,7 +145,7 @@ function App() {
       userName=${session.user.name}
       userId=${session.user.user}
       roleName=${roleLabel(role)}
-      notice=${expiryNotice(session.user)}
+      notice=${expiryNotice(session, Date.now())}
       onSearch=${(/** @type {string} */ text) => navigate(searchPath(text))}
       onSignOut=${leave}
       onAccount=${() => navigate('/cuenta')}

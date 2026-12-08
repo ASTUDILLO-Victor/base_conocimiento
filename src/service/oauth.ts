@@ -6,6 +6,7 @@ import type { PublicUser } from '../access/users.ts';
 import { accountsOf, activeUser, attemptAudit, checkCredentials, type SignInInput } from './accounts.ts';
 import { now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
+import { requireConfirmation } from './high-risk.ts';
 import type { OAuthPort } from './ports.ts';
 import { withRequest } from './request-context.ts';
 import { trackOperation } from './tracking.ts';
@@ -377,7 +378,7 @@ export async function authorize(ctx: ServiceContext, input: AuthorizeInput): Pro
     if (!pending) return refuse(new KbError('NOT_FOUND', EXPIRED_REQUEST));
     const { usuario, stored } = await checkCredentials(ctx, accounts, { input, known, channel: 'oauth', at, refuse });
     if (stored.mustChange) {
-      await refuse(new KbError('FORBIDDEN', 'Su contraseña es temporal: pida al administrador un enlace para elegir la suya y vuelva a intentar'));
+      await refuse(new KbError('FORBIDDEN', 'Su contraseña es temporal: entre al panel con ella, elija la suya en «Mi cuenta» y vuelva a intentar'));
     }
     if (secondFactorRequired(usuario.role) && !(await accounts.secondFactor(usuario.user))?.confirmed) {
       await refuse(new KbError('FORBIDDEN', 'Su rol exige un segundo factor: configúrelo primero en el panel y vuelva a intentar'));
@@ -545,6 +546,8 @@ export function registerManualClient(ctx: ServiceContext, actor: Actor, input: {
   return trackOperation(ctx, actor, 'registrar_cliente', 'write', async () => {
     requireRole(actor, 'admin');
     const { oauth } = oauthOf(ctx);
+    // From the panel, with a confirmed session (SC-2026-026): a client gets tokens for whoever signs in through it.
+    const confirmed = requireConfirmation(ctx, actor);
     const name = input.name.trim().slice(0, 100);
     if (!name) throw new KbError('INVALID_ARGUMENT', 'Indique el nombre del cliente, por ejemplo "Claude Code de dfranco"');
     if (!Number.isInteger(input.port) || input.port < CALLBACK_PORTS.min || input.port > CALLBACK_PORTS.max) {
@@ -561,7 +564,7 @@ export function registerManualClient(ctx: ServiceContext, actor: Actor, input: {
     };
     await oauth.createClient({ id, name, origin: 'manual', metadata, redirectUris: [redirect] }, now(ctx));
     const comando = `claude mcp add --transport http --client-id ${id} --callback-port ${input.port} kb ${resourceOf(ctx)}`;
-    return { value: { client_id: id, nombre: name, vuelta: redirect, comando }, ids: [id] };
+    return { value: { client_id: id, nombre: name, vuelta: redirect, comando }, ids: [id], confirmed };
   });
 }
 
@@ -569,7 +572,9 @@ export function registerManualClient(ctx: ServiceContext, actor: Actor, input: {
 export function removeOAuthClient(ctx: ServiceContext, actor: Actor, clientId: string) {
   return trackOperation(ctx, actor, 'quitar_cliente', 'write', async () => {
     requireRole(actor, 'admin');
-    if (!(await oauthOf(ctx).oauth.removeClient(clientId, now(ctx)))) throw new KbError('NOT_FOUND', `No hay un cliente ${clientId}`);
-    return { value: { client_id: clientId, quitado: true }, ids: [clientId] };
+    const { oauth } = oauthOf(ctx);
+    const confirmed = requireConfirmation(ctx, actor);
+    if (!(await oauth.removeClient(clientId, now(ctx)))) throw new KbError('NOT_FOUND', `No hay un cliente ${clientId}`);
+    return { value: { client_id: clientId, quitado: true }, ids: [clientId], confirmed };
   });
 }

@@ -53,7 +53,9 @@ export type KbErrorCode =
   /** The backup goes always encrypted (SC-2026-025): without its passphrase there is no backup. */
   | 'NO_BACKUP_KEY'
   /** A backup or a test of a restore is already running: one at a time. */
-  | 'BACKUP_RUNNING';
+  | 'BACKUP_RUNNING'
+  /** The last active administrator of every project keeps the role and its access from the panel (SC-2026-026). */
+  | 'LAST_ADMIN';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

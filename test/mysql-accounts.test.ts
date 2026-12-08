@@ -124,6 +124,16 @@ test('una sesión del panel vale hasta que vence, se cierra o se revoca el usuar
   assert.equal((await accounts.session(sha256('kbp_enrolar'), NOW))?.scope, 'configurar_segundo_factor');
   assert.equal(await accounts.session(sha256('kbp_inventado'), NOW), undefined);
   assert.equal(await accounts.session(sha256('kbp_cuatro'), later(10)), undefined, 'vencida');
+  // The owner's open sessions in «Mi cuenta» (SC-2026-026): its own, open and not expired, the hash only in hex.
+  const hex = (token: string) => sha256(token).toString('hex');
+  const mine = await accounts.openSessions('vastudillo', NOW);
+  assert.deepEqual(mine.map((one) => one.session).sort(), ['kbp_uno', 'kbp_dos', 'kbp_tres'].map(hex).sort());
+  assert.deepEqual([mine[0]?.address, mine[0]?.opened, mine[0]?.expires], ['127.0.0.1', NOW.toISOString(), later(480).toISOString()]);
+  assert.deepEqual(
+    (await accounts.openSessions('mcardenas', later(10))).map((one) => one.session),
+    [hex('kbp_enrolar')],
+    'sin la vencida',
+  );
 
   assert.equal(await accounts.revokeSession(sha256('kbp_uno'), NOW), true);
   assert.equal(await accounts.revokeSession(sha256('kbp_uno'), NOW), false, 'ya estaba cerrada');

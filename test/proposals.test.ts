@@ -758,3 +758,46 @@ test('una propuesta de una persona queda con origen humano; la de un agente, ia'
   assert.equal((await fx.service.get(dev, { id: byPerson.id })).frontmatter['origen'], 'humano');
   assert.equal((await fx.service.get(dev, { id: byAgent.id })).frontmatter['origen'], 'ia');
 });
+
+test('«Mis propuestas» y «Devueltas a usted» (SC-2026-026): cada uno ve lo que propuso, con su resolución, y lo que le devolvieron, con su motivo; a otro no le aparece nada', async () => {
+  const author = actor('autora3', 'contribuidor');
+  const other = actor('otro3', 'contribuidor');
+  const note = await fx.service.create(author, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Retención de anticipos en divisas extranjeras',
+    secciones: { Descripción: 'Los anticipos en dólares retienen el impuesto al convertirse.' },
+  });
+  const proposal = await fx.service.propose(author, {
+    id: note.id,
+    tipo_cambio: 'renombrar',
+    expected_version: note.version,
+    nuevo_titulo: 'Retención de anticipos al convertir divisas',
+    motivo: 'El título no dice cuándo se retiene.',
+  });
+  const pending = await fx.service.ownProposals(author);
+  assert.deepEqual(
+    pending.propuestas.map((one) => [one.id, one.estado_propuesta, one.resolucion]),
+    [[proposal.id, 'pendiente', null]],
+    'pendiente, sin resolución todavía',
+  );
+  await fx.service.review(reviewer, { id: proposal.id, decision: 'rechazar', comentario: 'La descripción ya dice cuándo se retiene.' });
+  const resolved = (await fx.service.ownProposals(author)).propuestas[0];
+  assert.equal(resolved?.estado_propuesta, 'rechazada');
+  assert.match(String(resolved?.resolucion), /Rechazada.*rev1[\s\S]*La descripción ya dice cuándo/);
+  assert.equal(resolved?.fecha_revision !== null, true);
+  assert.deepEqual((await fx.service.ownProposals(other)).propuestas, [], 'a otro no le aparece');
+
+  const { version } = await fx.service.get(ADMIN, { id: note.id });
+  await fx.service.update(actor('revisora3', 'revisor'), {
+    id: note.id,
+    expected_version: version,
+    operaciones: [{ op: 'set_verdict', veredicto: 'devuelta', nota: 'Falta la tasa que se aplica al convertir.' }],
+  });
+  assert.deepEqual(
+    (await fx.service.returnedToMe(author)).devueltas.map((one) => [one.id, one.proyecto, one.motivo, one.devuelta_por]),
+    [[note.id, 'ERP', 'Falta la tasa que se aplica al convertir.', 'revisora3']],
+  );
+  assert.deepEqual((await fx.service.returnedToMe(other)).devueltas, [], 'solo las de quien pregunta');
+  assert.deepEqual((await fx.service.returnedToMe(actor('autora3', 'contribuidor', ['MV3']))).devueltas, [], 'solo de sus proyectos');
+});

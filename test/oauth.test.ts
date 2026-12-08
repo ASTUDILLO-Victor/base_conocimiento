@@ -393,7 +393,10 @@ test('la renovación rota; dos sesiones que renuevan a la vez caben en la gracia
 
 test('con contraseña temporal o sin el segundo factor que exige su rol no se autoriza; con el factor pide el código', async () => {
   const { contrasena: temporal } = await service.setTemporaryPassword(ADMIN, 'dfranco', HERE);
-  await assert.rejects(signInThrough('dfranco', { password: temporal }), rejectsWith('FORBIDDEN', /temporal: pida al administrador un enlace/));
+  await assert.rejects(
+    signInThrough('dfranco', { password: temporal }),
+    rejectsWith('FORBIDDEN', /temporal: entre al panel con ella, elija la suya en «Mi cuenta»/),
+  );
 
   await assert.rejects(signInThrough('mcardenas'), rejectsWith('FORBIDDEN', /segundo factor: configúrelo primero en el panel/));
   const reviewer = actor('mcardenas', 'revisor');

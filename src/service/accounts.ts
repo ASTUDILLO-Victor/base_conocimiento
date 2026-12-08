@@ -121,6 +121,39 @@ function resetCodeHash(code: string): Buffer {
   return createHash('sha256').update(code, 'utf8').digest();
 }
 
+/**
+ * The server's public address, where the links point (`publicUrl`, set from Sistema → Servidor since SC-2026-024):
+ * without it there is no link to hand over.
+ */
+export function linkBase(ctx: ServiceContext): string {
+  const base = ctx.deps.config.publicUrl;
+  if (!base) {
+    throw new KbError(
+      'NO_PUBLIC_URL',
+      'Falta "publicUrl" en kb.config.json: la dirección con que el equipo entra al servidor, como https://kb-murano.viamatica.com:8787, de donde sale el enlace; se fija en Sistema → Servidor',
+    );
+  }
+  return base;
+}
+
+/**
+ * A link for `user` to set its password: once and for a day, only its hash kept, and a new one cancels those not used
+ * (SC-2026-016). The same for a forgotten password and for the first sign-in of a new person (SC-2026-026).
+ */
+export async function createPasswordLink(
+  ctx: ServiceContext,
+  input: { user: string; issuedBy: string; withSecondFactor: boolean; at: Date },
+): Promise<{ enlace: string; vence: string }> {
+  const base = linkBase(ctx);
+  const code = randomBytes(32).toString('base64url');
+  const expires = new Date(input.at.getTime() + RESET_HOURS * 3_600_000);
+  await accountsOf(ctx).createReset(
+    { user: input.user, hash: resetCodeHash(code), issuedBy: input.issuedBy, withSecondFactor: input.withSecondFactor, expires },
+    input.at,
+  );
+  return { enlace: `${base}${RESET_PATH}?codigo=${code}`, vence: expires.toISOString() };
+}
+
 /** Backup codes issued for a second factor: shown once, kept only as MACs. */
 export const BACKUP_CODES = 10;
 const BACKUP_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -438,6 +471,41 @@ export function signOut(ctx: ServiceContext, actor: Actor, token: string) {
   });
 }
 
+/** An open panel session as its owner sees it: never the hash of its token. */
+export interface OwnSession {
+  direccion: string;
+  abierta: string;
+  vence: string;
+  /** The session the request came with. */
+  actual: boolean;
+}
+
+/** The owner's open panel sessions, newest first, and which one is this (SC-2026-026). Every role, for its own. */
+export function ownSessions(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'ver_sesiones', 'read', async () => {
+    const open = await accountsOf(ctx).openSessions(actor.user, now(ctx));
+    const sesiones: OwnSession[] = open.map((session) => ({
+      direccion: session.address,
+      abierta: session.opened,
+      vence: session.expires,
+      actual: session.session === actor.session,
+    }));
+    return { value: { sesiones } };
+  });
+}
+
+/**
+ * The owner closes its other panel sessions (SC-2026-026): a computer where it forgot to sign out. Claude Code's
+ * sign-in is not a panel session and stays; a new password closes that one too.
+ */
+export function closeOtherSessions(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'cerrar_sesiones', 'write', async () => {
+    if (!actor.session) throw new KbError('INVALID_ARGUMENT', 'Solo una sesión abierta con contraseña cierra las demás');
+    const cerradas = await accountsOf(ctx).revokeSessions(actor.user, now(ctx), Buffer.from(actor.session, 'hex'));
+    return { value: { cerradas }, ids: [`USR-${actor.user}`], counts: { cerradas } };
+  });
+}
+
 /**
  * The owner changes its password, giving the current one (a session left open is not enough). The new one
  * follows the policy and is none of the last few. Every session of the owner closes, and a new one opens
@@ -547,14 +615,8 @@ export function unlockUser(ctx: ServiceContext, actor: Actor, user: string, addr
 export function issueReset(ctx: ServiceContext, actor: Actor, user: string, input: { withSecondFactor: boolean }) {
   return trackOperation(ctx, actor, 'emitir_restablecimiento', 'write', async () => {
     requireRole(actor, 'admin');
-    const accounts = accountsOf(ctx);
-    const base = ctx.deps.config.publicUrl;
-    if (!base) {
-      throw new KbError(
-        'NOT_CONFIGURED',
-        'Falta "publicUrl" en kb.config.json: la dirección con que el equipo entra al servidor, como https://kb-murano.viamatica.com:8787, de donde sale el enlace',
-      );
-    }
+    accountsOf(ctx);
+    linkBase(ctx);
     const at = now(ctx);
     await ctx.deps.users.refresh();
     const usuario = activeUser(ctx, user);
@@ -562,15 +624,8 @@ export function issueReset(ctx: ServiceContext, actor: Actor, user: string, inpu
     refuseServiceAccount(usuario);
     requireManageable(actor, usuario);
     const confirmed = requireConfirmation(ctx, actor);
-    const code = randomBytes(32).toString('base64url');
-    const expires = new Date(at.getTime() + RESET_HOURS * 3_600_000);
-    await accounts.createReset({ user, hash: resetCodeHash(code), issuedBy: actor.user, withSecondFactor: input.withSecondFactor, expires }, at);
-    const issued: IssuedReset = {
-      usuario: user,
-      enlace: `${base}${RESET_PATH}?codigo=${code}`,
-      vence: expires.toISOString(),
-      reinicia_segundo_factor: input.withSecondFactor,
-    };
+    const link = await createPasswordLink(ctx, { user, issuedBy: actor.user, withSecondFactor: input.withSecondFactor, at });
+    const issued: IssuedReset = { usuario: user, ...link, reinicia_segundo_factor: input.withSecondFactor };
     return { value: issued, ids: [`USR-${user}`], confirmed };
   });
 }
@@ -731,11 +786,21 @@ export function renewBackupCodes(ctx: ServiceContext, actor: Actor, input: { con
  * Removes a second factor. Its owner gives the password and a code (of the app or a backup one). An
  * administrator removes another user's without them (a lost phone), and that user's sessions close;
  * through the CLI, whoever runs the server removes even its own: the way back for an administrator who
- * lost the phone. Whoever needs one by role sets up a new one at the next sign-in.
+ * lost the phone. Whoever needs one by role sets up a new one at the next sign-in. Its own, asked by the
+ * route of another's (`ofAnother`, without password nor code), is refused before anything is checked: it is
+ * not a failed attempt (SC-2026-026).
  */
-export function removeSecondFactor(ctx: ServiceContext, actor: Actor, user: string, input: { contrasena?: string; codigo?: string; address: string }) {
+export function removeSecondFactor(
+  ctx: ServiceContext,
+  actor: Actor,
+  user: string,
+  input: { contrasena?: string; codigo?: string; address: string; ofAnother?: boolean },
+) {
   return trackOperation(ctx, actor, 'quitar_segundo_factor', 'write', async () => {
     const owner = user === actor.user && actor.client !== 'cli';
+    if (owner && input.ofAnother) {
+      throw new KbError('INVALID_ARGUMENT', 'Su propio segundo factor se quita desde «Mi cuenta», con su contraseña y un código de la aplicación');
+    }
     if (!owner) requireRole(actor, 'admin');
     const accounts = accountsOf(ctx);
     const at = now(ctx);

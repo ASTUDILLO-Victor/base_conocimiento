@@ -15,6 +15,7 @@ import {
   type ServiceContext,
   type VaultWrite,
 } from './context.ts';
+import { createPasswordLink, linkBase } from './accounts.ts';
 import { KbError } from './errors.ts';
 import { requireConfirmation, requireWithinScope } from './high-risk.ts';
 import { addSecurityNotice } from './security-notices.ts';
@@ -200,8 +201,29 @@ export function getUser(ctx: ServiceContext, actor: Actor, user: string) {
   });
 }
 
-/** Creates the user (or reactivates a revoked one, whose note comes back as current) and returns its token once. */
-export function createUser(ctx: ServiceContext, actor: Actor, input: NewUser) {
+/**
+ * How a new person gets in (SC-2026-026): a link to choose its password (the one of SC-2026-016, once and for a day),
+ * its token, or both. A service account gets only its token. The account always has its token, which carries when it
+ * expires: with `enlace` alone nobody sees it, and «Renovar el token» gives one if it is needed later.
+ */
+export const DELIVERIES = ['enlace', 'token', 'enlace_y_token'] as const;
+export type Delivery = (typeof DELIVERIES)[number];
+export type NewAccount = NewUser & { delivery?: Delivery };
+
+/** The user, and what the administrator hands over once: the token, the link of the first sign-in, or both. */
+export interface CreatedUser {
+  usuario: PublicUser;
+  token?: string;
+  enlace?: string;
+  vence?: string;
+}
+
+/**
+ * Creates the user (or reactivates a revoked one, whose note comes back as current) and returns, once, its token
+ * (by default, as the CLI and the API always did) or the link of its first sign-in. A link needs the accounts in the
+ * database and the server's address: without them nothing is created.
+ */
+export function createUser(ctx: ServiceContext, actor: Actor, input: NewAccount) {
   return trackOperation(ctx, actor, 'crear_usuario', 'write', async () => {
     requireRole(actor, 'admin');
     // A limited administrator hears «not yours» before whether a project exists (SC-2026-016).
@@ -222,6 +244,16 @@ export function createUser(ctx: ServiceContext, actor: Actor, input: NewUser) {
       }
       checkServiceRole(data.role);
     }
+    const delivery = input.delivery ?? 'token';
+    const link = delivery !== 'token';
+    if (link) {
+      if (data.service)
+        invalidField('entrega', 'Una cuenta de servicio entra solo con su token: no tiene contraseña', 'Una cuenta de servicio recibe solo su token.');
+      if (!ctx.deps.accounts) {
+        throw new KbError('NOT_CONFIGURED', 'El enlace de primer ingreso existe solo con las cuentas en la base de datos ("auth.database"): entregue el token');
+      }
+      linkBase(ctx);
+    }
     // Who reviews or administers is created with a confirmed session (SC-2026-016).
     const confirmed = hasRole(data.role, 'revisor') && requireConfirmation(ctx, actor);
     return ctx.mutex.run(async () => {
@@ -230,11 +262,34 @@ export function createUser(ctx: ServiceContext, actor: Actor, input: NewUser) {
         throw new KbError('POSSIBLE_DUPLICATE', `El usuario ${user} ya existe y está activo`);
       }
       const commit = await commitProfile(ctx, actor, { user, name: data.name, role: data.role }, 'crear-usuario');
-      const token = await inStore(() => ctx.deps.users.create(data, now(ctx)));
+      const at = now(ctx);
+      const token = await inStore(() => ctx.deps.users.create(data, at));
+      const firstSignIn = link ? await createPasswordLink(ctx, { user, issuedBy: actor.user, withSecondFactor: false, at }) : undefined;
       if (data.role === 'admin') await addSecurityNotice(ctx, actor, `${actor.user} creó el administrador ${user}`);
-      return { value: { usuario: findUser(ctx, user, true), token }, ids: [`USR-${user}`], commit, confirmed };
+      const value: CreatedUser = { usuario: findUser(ctx, user, true), ...(delivery !== 'enlace' ? { token } : {}), ...firstSignIn };
+      // The audit line says what kind of account it is and what was handed over, never the token nor the link.
+      const counts = data.service || link ? { servicio: data.service ? 1 : 0, enlace: link ? 1 : 0, token: value.token ? 1 : 0 } : undefined;
+      return { value, ids: [`USR-${user}`], commit, confirmed, ...(counts ? { counts } : {}) };
     });
   });
+}
+
+/** Whether the user administers every project: what the server must never run out of (SC-2026-026). */
+function administersAll(record: Pick<PublicUser, 'role' | 'projects'>): boolean {
+  return record.role === 'admin' && record.projects.includes('*');
+}
+
+/**
+ * The last active administrator of every project keeps the role, every project and its access, from the panel and the
+ * API (SC-2026-026): 409 `LAST_ADMIN`. The console stays the way out, as for a lost password and phone.
+ */
+function requireAnotherAdministrator(ctx: ServiceContext, actor: Actor, current: PublicUser): void {
+  if (actor.client === 'cli' || !administersAll(current)) return;
+  if (ctx.deps.users.list().some((record) => record.active && record.user !== current.user && administersAll(record))) return;
+  throw new KbError(
+    'LAST_ADMIN',
+    `${current.user} es el último administrador activo de todos los proyectos: antes de quitarle el rol, proyectos o el acceso, cree otro`,
+  );
 }
 
 /** The most a service account may be: a token kept by a script never reviews nor administers (ADR-023). */
@@ -267,6 +322,8 @@ export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patc
       const current = findUser(ctx, user, true);
       if (current.service && changes.role !== undefined) checkServiceRole(changes.role);
       requireWithinScope(actor, current.projects);
+      if (!administersAll({ role: changes.role ?? current.role, projects: changes.projects ?? current.projects }))
+        requireAnotherAdministrator(ctx, actor, current);
       // Promoting to reviewer or administrator needs a confirmed session (SC-2026-016).
       const promoted = changes.role !== undefined && hasRole(changes.role, 'revisor') && !hasRole(current.role, changes.role);
       const confirmed = promoted && requireConfirmation(ctx, actor);
@@ -364,6 +421,9 @@ export function revokeUser(ctx: ServiceContext, actor: Actor, user: string) {
     return ctx.mutex.run(async () => {
       await ctx.deps.users.refresh();
       const current = findUser(ctx, user, true);
+      // A limited administrator revokes only users of its projects, as it edits only those (SC-2026-016; found with SC-2026-026).
+      requireWithinScope(actor, current.projects);
+      requireAnotherAdministrator(ctx, actor, current);
       const commit = await commitProfile(ctx, actor, { user, name: current.name, role: current.role, active: false }, 'revocar-usuario');
       await inStore(() => ctx.deps.users.revoke(user));
       return { value: findUser(ctx, user, false), ids: [`USR-${user}`], commit };

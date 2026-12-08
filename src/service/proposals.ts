@@ -790,6 +790,29 @@ export function pendingProposalsByEntry(ctx: ServiceContext, actor: Pick<Actor, 
   return byEntry;
 }
 
+/** How many of its own proposals «Mi cuenta» shows: the latest. */
+const OWN_PROPOSALS = 100;
+
+/**
+ * What the actor proposed, the latest changed first, with how each was resolved (SC-2026-026): «Mis propuestas» in
+ * «Mi cuenta», for every role, within its projects.
+ */
+export function ownProposals(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'ver_mis_propuestas', 'read', async () => {
+    const mine = ctx.deps.index
+      .list({ projects: actor.projects, types: ['propuesta'] })
+      .filter((proposal) => isOwn(proposal, actor))
+      .sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? '') || b.id.localeCompare(a.id));
+    const propuestas = mine.slice(0, OWN_PROPOSALS).map((proposal) => ({
+      ...proposalSummary(proposal),
+      fecha_revision: proposal.frontmatter['fecha_revision'] ?? null,
+      // A pending one has only the template's marker there.
+      resolucion: proposal.frontmatter['estado_propuesta'] === 'pendiente' ? null : getSection(proposal.body, 'Resolución')?.trim() || null,
+    }));
+    return { value: { total: mine.length, propuestas } };
+  });
+}
+
 /** The proposals the actor can see, by ID (project, then date), optionally only those in one state or on one entry, with how far their entry is verified. */
 export function listProposals(ctx: ServiceContext, actor: Actor, input: ProposalQuery) {
   return trackOperation(ctx, actor, 'listar_propuestas', 'read', async () => {

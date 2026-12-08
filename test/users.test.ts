@@ -54,6 +54,7 @@ test('crear un usuario devuelve su token una sola vez, crea su ficha con el admi
     projects: ['erp'],
     validDays: 30,
   });
+  assert.ok(token, 'sin decir la entrega, el token: lo que la consola y la API dieron siempre (SC-2026-026)');
   tokens['ana'] = token;
   assert.match(token, /^kb_[\w-]{43}$/);
   assert.equal('tokenSha256' in usuario, false);
@@ -232,6 +233,7 @@ test('revocar corta el acceso y archiva la ficha; un revocado se puede volver a 
     validDays: 30,
   });
   assert.equal(again.usuario.active, true);
+  assert.ok(again.token);
   assert.equal(fx.users.verify(again.token)?.user, 'ana');
   assert.notEqual(await fx.git.head(), head, 'la ficha vuelve a estar vigente: hay commit');
   assert.equal((await fx.service.get(ADMIN, { id: 'USR-ana' })).frontmatter['estado'], 'vigente');
@@ -374,6 +376,7 @@ test('un usuarios.json con registros ilegibles los conserva sin cargarlos, y uno
     projects: ['*'],
     validDays: 30,
   });
+  assert.ok(token);
   const original = await readFile(file, 'utf8');
   const records = JSON.parse(original) as Array<Record<string, unknown>>;
 

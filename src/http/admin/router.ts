@@ -34,6 +34,7 @@ import {
   monthReportQuery,
   moduleBody,
   newUserBody,
+  oauthClientBody,
   passwordAndCodeBody,
   acceptGroupBody,
   verificationGroupsQuery,
@@ -151,6 +152,27 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/me',
     route((_req, actor) => service.getUser(actor, actor.user)),
+  );
+  // What «Mi cuenta» shows every role of its own (SC-2026-026): the account, the sessions, the proposals and what came back.
+  router.get(
+    '/me/cuenta',
+    route((_req, actor) => service.accountStatus(actor, actor.user)),
+  );
+  router.get(
+    '/me/sessions',
+    route((_req, actor) => service.ownSessions(actor)),
+  );
+  router.post(
+    '/me/sessions/close-others',
+    route((_req, actor) => service.closeOtherSessions(actor)),
+  );
+  router.get(
+    '/me/propuestas',
+    route((_req, actor) => service.ownProposals(actor)),
+  );
+  router.get(
+    '/me/devueltas',
+    route((_req, actor) => service.returnedToMe(actor)),
   );
   // The kit of Claude Code, from «Mi cuenta» for every role (SC-2026-033).
   router.get(
@@ -277,8 +299,26 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
         role: body.rol,
         projects: body.proyectos,
         validDays: body.dias,
+        ...(body.servicio ? { service: true } : {}),
+        ...(body.entrega ? { delivery: body.entrega } : {}),
       });
     }, 201),
+  );
+  // The clients of Claude Code that ask for tokens (SC-2026-026): what `kb clientes` does, from Sistema → Usuarios.
+  router.get(
+    '/oauth/clients',
+    route((_req, actor) => service.listOAuthClients(actor)),
+  );
+  router.post(
+    '/oauth/clients',
+    route((req, actor) => {
+      const body = oauthClientBody.parse(req.body);
+      return service.registerManualOAuthClient(actor, { name: body.nombre, port: body.puerto });
+    }, 201),
+  );
+  router.delete(
+    '/oauth/clients/:id',
+    route((req, actor) => service.removeOAuthClient(actor, id(req))),
   );
   router.get(
     '/users/:user',
@@ -326,7 +366,7 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   );
   router.delete(
     '/users/:user/segundo-factor',
-    route((req, actor) => service.removeSecondFactor(actor, String(req.params['user']), { address: address(req) })),
+    route((req, actor) => service.removeSecondFactor(actor, String(req.params['user']), { address: address(req), ofAnother: true })),
   );
 
   // ---------------------------------------------------------------- projects and modules

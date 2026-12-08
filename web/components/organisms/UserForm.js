@@ -1,7 +1,7 @@
 // @ts-check
 import { formatDateTime, roleLabel } from '../../core/format.js';
 import { html, useEffect, useState } from '../../core/html.js';
-import { expiryLimits, MAX_DAYS, validateUser } from '../../core/users.js';
+import { DELIVERIES, expiryLimits, MAX_DAYS, SERVICE_ROLES, validateUser } from '../../core/users.js';
 import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { Button } from '../atoms/Button.js';
@@ -29,7 +29,9 @@ const NO_ERRORS = {};
  * `onSubmit` and shows next to each control the problems it found or the server found (`fieldErrors`).
  * To edit, `expires` is the current expiry; `self` says it is the administrator's own user, which
  * cannot lose its role nor expire earlier. With `draftKey` (a new user), what is typed survives the end
- * of the session; an edit starts again from the user as the server has it.
+ * of the session; an edit starts again from the user as the server has it. With the accounts in the database
+ * (`accounts`), a new user may be a service account, and a person is told how it gets in: the link of its first
+ * sign-in, its token or both (SC-2026-026).
  * @param {{
  *   mode: 'create' | 'edit',
  *   initial: UserValues,
@@ -38,6 +40,7 @@ const NO_ERRORS = {};
  *   projects: ProjectSummary[],
  *   expires?: string,
  *   self?: boolean,
+ *   accounts?: boolean,
  *   busy: boolean,
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
  *   fieldErrors?: Record<string, string>,
@@ -45,7 +48,21 @@ const NO_ERRORS = {};
  *   onCancel: () => void,
  * }} props
  */
-export function UserForm({ mode, initial, draftKey, roles, projects, expires, self = false, busy, error, fieldErrors = NO_ERRORS, onSubmit, onCancel }) {
+export function UserForm({
+  mode,
+  initial,
+  draftKey,
+  roles,
+  projects,
+  expires,
+  self = false,
+  accounts = false,
+  busy,
+  error,
+  fieldErrors = NO_ERRORS,
+  onSubmit,
+  onCancel,
+}) {
   const [values, setValues] = useDraft(draftKey, initial);
   const [errors, setErrors] = useState(/** @type {UserErrors} */ ({}));
   const focusLater = useFocusLater();
@@ -68,6 +85,12 @@ export function UserForm({ mode, initial, draftKey, roles, projects, expires, se
     setErrors((current) => (current[answered] ? { ...current, [answered]: undefined } : current));
   }
 
+  /** A service account chooses its expiry by hand: the days start empty (SC-2026-026). @param {boolean} checked */
+  function toggleService(checked) {
+    setValues((current) => ({ ...current, servicio: checked, dias: checked ? '' : current.dias || '180' }));
+    setErrors((current) => ({ ...current, rol: undefined, dias: undefined }));
+  }
+
   const submit = (/** @type {Event} */ event) => {
     event.preventDefault();
     if (busy) return;
@@ -84,7 +107,12 @@ export function UserForm({ mode, initial, draftKey, roles, projects, expires, se
 
   const titles = new Map(projects.map((project) => [project.codigo, project.titulo]));
   const codes = [...new Set([...titles.keys(), ...values.proyectos])].sort();
-  const roleOptions = [...(mode === 'create' ? [{ value: '', label: 'Elija un rol' }] : []), ...roles.map((role) => ({ value: role, label: roleLabel(role) }))];
+  const service = mode === 'create' && Boolean(values.servicio);
+  const offered = service ? roles.filter((role) => SERVICE_ROLES.includes(role)) : roles;
+  const roleOptions = [
+    ...(mode === 'create' ? [{ value: '', label: 'Elija un rol' }] : []),
+    ...offered.map((role) => ({ value: role, label: roleLabel(role) })),
+  ];
   const expiryHint = expired
     ? `El token venció el ${formatDateTime(expires)}. Para devolverle el acceso, renuévelo: se emite un token nuevo.`
     : `Ahora vence el ${formatDateTime(expires)}. Si cambia la fecha, deja de funcionar al terminar ese día.`;
@@ -106,6 +134,16 @@ export function UserForm({ mode, initial, draftKey, roles, projects, expires, se
               autofocus
             />
           <//>`
+        : null
+    }
+    ${
+      mode === 'create' && accounts
+        ? html`<${Checkbox}
+            id="user-servicio"
+            checked=${service}
+            onChange=${toggleService}
+            label="Es una cuenta de servicio: la usa un script o la integración continua, no una persona"
+          />`
         : null
     }
     <${Field} id="user-nombre" label="Nombre" error=${errors.nombre}>
@@ -174,8 +212,32 @@ export function UserForm({ mode, initial, draftKey, roles, projects, expires, se
       ${errors.proyectos ? html`<p id="user-proyectos-error" class="kb-field__error">${errors.proyectos}</p>` : null}
     </fieldset>
     ${
+      mode === 'create' && accounts && !service
+        ? html`<${Field}
+            id="user-entrega"
+            label="Cómo entra"
+            hint="Con el enlace elige su contraseña (sirve una vez, por 24 horas); el token personal es para un Claude Code que no entra con su usuario y contraseña."
+            error=${errors.entrega}
+          >
+            <${Select}
+              id="user-entrega"
+              value=${values.entrega ?? 'enlace'}
+              onChange=${(/** @type {import('../../core/users.js').Delivery} */ value) => change('entrega', value)}
+              options=${DELIVERIES}
+              invalid=${Boolean(errors.entrega)}
+              describedBy=${describedBy('entrega', true)}
+            />
+          <//>`
+        : null
+    }
+    ${
       mode === 'create'
-        ? html`<${Field} id="user-dias" label="Días de vigencia del token" hint="El token vence esa cantidad de días después de hoy." error=${errors.dias}>
+        ? html`<${Field}
+            id="user-dias"
+            label="Días de vigencia del token"
+            hint=${service ? 'Elíjalos a mano: un token de un script que no vence es un riesgo.' : 'El token vence esa cantidad de días después de hoy.'}
+            error=${errors.dias}
+          >
             <${Input}
               id="user-dias"
               type="number"

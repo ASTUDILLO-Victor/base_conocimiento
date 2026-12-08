@@ -5,6 +5,7 @@
  *
  * @typedef {{ user: string, name: string, email: string, role: string, projects: string[], created: string, expires: string, active: boolean, service?: boolean }} PanelUser
  * @typedef {{ usuario: PanelUser, token: string }} IssuedToken A user and its new token, which the server returns only once.
+ * @typedef {{ usuario: PanelUser, token?: string, enlace?: string, vence?: string }} CreatedUser A new user and, once, its token, the link of its first sign-in or both (SC-2026-026).
  * @typedef {{ usuario: PanelUser, contrasena: string }} IssuedPassword A user and its temporary password (ADR-023), returned only once.
  * @typedef {{ usuario: string, enlace: string, vence: string, reinicia_segundo_factor: boolean }} IssuedReset A link for a user to choose a new password (ADR-023), returned only once.
  * @typedef {{ usuario: string, contrasena: 'ninguna' | 'temporal' | 'propia', fallos: number, bloqueo?: { hasta: string | null, direccion: string }, segundo_factor: 'ninguno' | 'pendiente' | 'activo', segundo_factor_obligatorio: boolean, codigos_respaldo?: number }} AccountStatus The panel password of a user, its lock and its second factor.

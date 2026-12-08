@@ -393,10 +393,10 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
  * The entries of a project a reviewer returned to `actor`, because it wrote them or edited them last
  * (SC-2026-019), with the reason, who returned them and when.
  */
-function returnedTo(ctx: ServiceContext, actor: Actor, code: string) {
+function returnedTo(ctx: ServiceContext, actor: Actor, code?: string) {
   const me = `USR-${actor.user}`;
   return ctx.deps.index
-    .list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'devuelta', activeOnly: true })
+    .list({ ...(code ? { project: code } : { projects: actor.projects }), types: [...VERIFIABLE_TYPES], verification: 'devuelta', activeOnly: true })
     .filter((entry) => [entry.frontmatter['creado_por'], entry.frontmatter['actualizado_por']].some((link) => linkTarget(link) === me))
     .map((entry) => ({
       id: entry.id,
@@ -405,6 +405,17 @@ function returnedTo(ctx: ServiceContext, actor: Actor, code: string) {
       devuelta_por: linkTarget(entry.frontmatter['verificado_por'])?.replace(/^USR-/, '') ?? '',
       fecha: entry.frontmatter['fecha_verificacion'] ?? '',
     }));
+}
+
+/**
+ * What a reviewer returned to the actor in every project it reaches (SC-2026-026): «Devueltas a usted» in «Mi cuenta»,
+ * for every role, with the project of each.
+ */
+export function returnedToMe(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'ver_mis_devueltas', 'read', async () => {
+    const devueltas = returnedTo(ctx, actor).map((entry) => ({ ...entry, proyecto: projectCodeFromId(entry.id) ?? null }));
+    return { value: { devueltas } };
+  });
 }
 
 /**

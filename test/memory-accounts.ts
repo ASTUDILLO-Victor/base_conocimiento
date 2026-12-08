@@ -4,6 +4,7 @@ import {
   type Attempt,
   type NewReset,
   type NewSession,
+  type OpenSession,
   type PanelSession,
   PASSWORD_HISTORY,
   type SessionScope,
@@ -139,6 +140,13 @@ export class MemoryAccounts implements AccountPort {
       .filter((session) => session.opened >= since)
       .sort((a, b) => b.opened.getTime() - a.opened.getTime())
       .map((session) => ({ user: session.user, address: session.address, opened: session.opened.toISOString() }));
+  }
+
+  async openSessions(user: string, now = new Date()): Promise<OpenSession[]> {
+    return [...this.sessions.entries()]
+      .filter(([, session]) => session.user === user && !session.revoked && session.expires > now && this.isActive(user))
+      .sort(([, a], [, b]) => b.opened.getTime() - a.opened.getTime())
+      .map(([hash, session]) => ({ session: hash, address: session.address, opened: session.opened.toISOString(), expires: session.expires.toISOString() }));
   }
 
   async revokeSession(tokenHash: Buffer): Promise<boolean> {

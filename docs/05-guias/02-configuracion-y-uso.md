@@ -457,7 +457,7 @@ Una **propuesta** es un pedido de cambio que espera: queda pendiente hasta que o
 
 ## El panel para revisores y administradores
 
-El panel hace lo mismo que la CLI o el MCP, con las mismas reglas y la misma auditoría (canal `panel`). Un revisor ve solo Entradas, Propuestas y Verificación; un contribuidor o un lector, solo Mi cuenta (para descargar el kit); el administrador ve todo. Se abre **en el servidor** (sección 2.1).
+El panel hace lo mismo que la CLI o el MCP, con las mismas reglas y la misma auditoría (canal `panel`). Un revisor ve solo Entradas, Propuestas y Verificación; un contribuidor o un lector, solo Mi cuenta (su contraseña, su segundo factor, sus sesiones, lo que le devolvieron, sus propuestas y el kit); el administrador ve todo. Se abre **en el servidor** (sección 2.1).
 
 | Pantalla | Rol | Qué muestra y qué permite |
 |---|---|---|
@@ -467,9 +467,9 @@ El panel hace lo mismo que la CLI o el MCP, con las mismas reglas y la misma aud
 | Entradas | revisor | Buscar o filtrar por proyecto, tipo y verificación; «Nueva entrada» (fix, funcionalidad, decisión, conocimiento, arquitectura, opción u opción nueva, con su estado). En cada entrada: Contenido, Ficha, Enlaces e Historial; «Editar campos», «Editar secciones», «Proponer un cambio» y «Validar». En el historial, «Ver cambios» y, solo el administrador, «Volver a esta versión». |
 | Propuestas | revisor | Pendientes, aprobadas, rechazadas o todas. En cada una: la entrada afectada, el motivo, las diferencias, un comentario y «Aprobar» o «Rechazar». En una propia: «Requiere otro revisor». |
 | Verificación | revisor | La cola de lo que espera verificación, con «Verificada» y «No verificable» en cada fila. |
-| Usuarios | admin | La lista, con la versión del kit de cada persona, su última actividad por MCP y el conocimiento que escribió en 30 días, y los filtros «Sin actividad en 14 días» y «Kit desactualizado»; «Nuevo usuario» (el token se muestra una vez); en cada usuario, «Editar», «Renovar token» y «Revocar». |
+| Usuarios | admin | La lista, con la versión del kit de cada persona, su última actividad por MCP y el conocimiento que escribió en 30 días, y los filtros «Sin actividad en 14 días» y «Kit desactualizado»; «Nuevo usuario» (con las cuentas en la base entrega por omisión un enlace para que la persona elija su contraseña, y el token solo si se pide; «Es una cuenta de servicio» crea la de un script, que recibe solo su token; lo que se entrega se muestra una vez); en cada usuario, «Editar», «Renovar token» y «Revocar». Debajo, «Aplicaciones conectadas»: los Claude Code que entran con usuario y contraseña, «Registrar una a mano» y «Quitar». |
 | Indicadores | revisor | Si la base se usa y si lo que entrega sirve: hoy (colas y su espera, conocimiento verificado, lo leído y lo nunca leído, módulos con conocimiento, quién tiene el kit al día) y por semana (quién escribió y quién leyó, veredictos y su ritmo, en rojo si se verifica más rápido de lo que se lee, búsquedas, lecturas, consultas a grafos y reportes). El administrador ve además a cada revisor y arma el «Informe del mes» para imprimir o guardar en PDF. |
-| Mi cuenta | todos | Cambiar la contraseña, el segundo factor (revisor y admin) e «Instalar en mi PC», que descarga el kit. Un contribuidor o un lector entran al panel solo a esta página. |
+| Mi cuenta | todos | Cambiar la contraseña; activar el segundo factor (obligatorio para revisor y admin), pedir códigos de respaldo nuevos o quitarlo, con la contraseña y un código; las sesiones abiertas con «Cerrar las demás»; e «Instalar en mi PC», que descarga el kit. Un contribuidor o un lector ve además «Devueltas a usted» y «Mis propuestas», y entra al panel solo a esta página. |
 | Auditoría | admin | Si la cadena está íntegra, y los registros de cada mes con filtros por usuario, operación, canal y resultado. «Referencia» busca el número de una solicitud (el que muestra un error) en todos los meses; «Exportar» baja en JSONL lo filtrado o el mes entero. |
 | Salud | admin | El mismo informe que `kb validar`: problemas, avisos y trabajo pendiente, con «Revisar de nuevo». |
 
@@ -491,7 +491,11 @@ Cuando algo falla, el panel muestra un título, el detalle y una «Referencia»:
 
 ### Tareas frecuentes del administrador
 
-**Dar de alta a un compañero**: sección 2.2 (usuario y token) y sección 3 (su PC).
+**Dar de alta a un compañero**: sección 2.2 (usuario y token) y sección 3 (su PC). Con las cuentas en la base, Usuarios → «Nuevo usuario» entrega un **enlace de primer ingreso**: enviarlo por un canal privado; sirve una vez y por 24 horas, y con él la persona elige su contraseña. Necesita la dirección del servidor (Sistema → Servidor → Configuración, `publicUrl`); sin ella, el panel no crea al usuario y ofrece entregar solo el token.
+
+**Registrar a mano un Claude Code que no se registra solo**: Usuarios → Aplicaciones conectadas → «Registrar una a mano», con un nombre y el puerto de vuelta; el panel muestra el comando `claude mcp add` para darle a esa persona. «Quitar» corta al instante los tokens de ese cliente.
+
+**Cambiar de teléfono el segundo factor**: Mi cuenta → «Quitar el segundo factor» (con la contraseña y un código del teléfono viejo o uno de respaldo) y configurar uno nuevo en la misma página. Sin el teléfono ni los códigos, lo quita el administrador desde el usuario.
 
 **Registrar un proyecto nuevo**: sección 2.3.
 

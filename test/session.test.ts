@@ -230,7 +230,7 @@ test('un lector y un contribuidor entran al panel solo a su cuenta: la ven, camb
   for (const [index, user] of ['luis', 'carla'].entries()) {
     // A password never holds the user's name (the server's policy).
     const first = `la frase número ${index} para el panel`;
-    const token = await fullSession(user, first);
+    let token = await fullSession(user, first);
     const me = await call('GET', '/api/admin/me', { token });
     assert.deepEqual([me.status, me.body.data.user], [200, user], 'su cuenta');
     const info = await call('GET', '/api/admin/me/kit/info', { token });
@@ -250,8 +250,10 @@ test('un lector y un contribuidor entran al panel solo a su cuenta: la ven, camb
       ['GET', '/api/admin/kit'],
       ['GET', '/api/admin/status'],
       ['GET', `/api/admin/users/${user}/cuenta`],
-      ['POST', '/api/admin/me/segundo-factor'],
       ['POST', '/api/admin/me/confirmar'],
+      ['GET', '/api/admin/oauth/clients'],
+      ['GET', '/api/admin/sessions/recent'],
+      ['DELETE', `/api/admin/users/${user}/segundo-factor`],
     ];
     for (const [method, route] of refused) {
       const answer = await call(method, route, { token, ...(method === 'POST' ? { json: {} } : {}) });
@@ -262,11 +264,48 @@ test('un lector y un contribuidor entran al panel solo a su cuenta: la ven, camb
       );
     }
 
+    // Since SC-2026-026, from «Mi cuenta» too: its account, its second factor, its sessions and what is its own.
+    const account = await call('GET', '/api/admin/me/cuenta', { token });
+    assert.deepEqual([account.status, account.body.data.segundo_factor, account.body.data.segundo_factor_obligatorio], [200, 'ninguno', false]);
+    const elsewhere = (await signIn(user, first)).body.data.token;
+    const enrolled = await setUpSecondFactor(token);
+    token = enrolled.token;
+    assert.equal((await call('GET', '/api/admin/me', { token: elsewhere })).status, 401, 'activarlo cierra las demás sesiones');
+    const renewed = await call('POST', '/api/admin/me/segundo-factor/codigos', { token, json: { contrasena: first, codigo: enrolled.codes[0] } });
+    assert.equal(renewed.status, 200, JSON.stringify(renewed.body));
+    assert.equal(renewed.body.data.codigos_respaldo.length, 10);
+    const other = (await signIn(user, first)).status;
+    assert.equal(other, 401, 'con el segundo factor, la contraseña sola no abre sesión');
+    const sessions = await call('GET', '/api/admin/me/sessions', { token });
+    assert.deepEqual(
+      sessions.body.data.sesiones.map((session: { actual: boolean }) => session.actual),
+      [true],
+    );
+    const closed = await call('POST', '/api/admin/me/sessions/close-others', { token });
+    assert.deepEqual([closed.status, closed.body.data], [200, { cerradas: 0 }]);
+    for (const route of ['/api/admin/me/propuestas', '/api/admin/me/devueltas']) {
+      assert.equal((await call('GET', route, { token })).status, 200, route);
+    }
+    const removed = await call('POST', '/api/admin/me/segundo-factor/quitar', {
+      token,
+      json: { contrasena: first, codigo: renewed.body.data.codigos_respaldo[0] },
+    });
+    assert.deepEqual([removed.status, removed.body.data], [200, { usuario: user, quitado: true }]);
+
     const changed = await call('PUT', '/api/admin/me/contrasena', { token, json: { actual: first, nueva: `otra frase, la ${index}, más larga todavía` } });
     assert.equal(changed.status, 200, JSON.stringify(changed.body));
     const out = await call('DELETE', '/api/admin/session', { token: changed.body.data.token });
     assert.ok(out.status < 300, `cierra su sesión: ${out.status}`);
   }
+});
+
+test('el administrador no se quita su propio segundo factor por la ruta de otro: 400 que lo manda a «Mi cuenta», sin contar un intento fallido (SC-2026-026)', async () => {
+  const admin = await fullSession('jefa');
+  const failures = (await accounts.failuresOf('jefa')).length;
+  const own = await call('DELETE', '/api/admin/users/jefa/segundo-factor', { token: admin });
+  assert.deepEqual([own.status, own.body.error.code], [400, 'INVALID_ARGUMENT']);
+  assert.match(own.body.error.message, /desde «Mi cuenta»/);
+  assert.equal((await accounts.failuresOf('jefa')).length, failures, 'no es un intento fallido');
 });
 
 test('el administrador quita el segundo factor de un revisor que perdió el teléfono: se le cierran las sesiones y al entrar configura uno nuevo', async () => {

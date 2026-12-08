@@ -6,10 +6,14 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { PasswordHasher } from '../src/access/passwords.ts';
+import { base32Decode, totpAt } from '../src/access/totp.ts';
 import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { actor, createFixture, type Fixture, openService } from './helpers.ts';
+import { MemoryAccounts } from './memory-accounts.ts';
+import { MemoryOAuth } from './memory-oauth.ts';
 
 /** The administration API (ADR-015) over its own listener, with a real vault, users and audit trail. */
 
@@ -719,4 +723,80 @@ test('el respaldo programado corre a su hora con un reloj de prueba y conserva l
   assert.deepEqual([failed?.resultado, failed?.motivo?.startsWith('El respaldo va siempre cifrado')], ['fallo', true]);
   await assert.rejects(readdir(elsewhere), { code: 'ENOENT' }, 'sin clave, ni la carpeta de destino');
   assert.match(keyless.status().problemas.join('\n'), /no hay clave de respaldo/);
+});
+
+test('las cuentas desde el panel (SC-2026-026): una de servicio revisor se rechaza y la de contribuidor da su token una sola vez; registrar y quitar un cliente OAuth piden la sesión confirmada y quedan en la auditoría; sin la base, el alta con enlace no crea a nadie', async () => {
+  const noLink = await call('POST', '/api/admin/users', {
+    json: { usuario: 'sin-enlace', nombre: 'Sin enlace', email: 'sin-enlace@test.local', rol: 'lector', proyectos: ['ERP'], entrega: 'enlace' },
+  });
+  assert.deepEqual([noLink.status, noLink.body.error.code], [501, 'NOT_CONFIGURED']);
+  assert.equal((await call('GET', '/api/admin/users/sin-enlace')).status, 404, 'no se creó');
+
+  const isActive = (user: string) => users.list().some((record) => record.user === user && record.active);
+  const publicUrl = 'https://kb.test:8787';
+  const withAccounts = await openService(fx, {
+    users,
+    accounts: new MemoryAccounts(isActive),
+    oauth: new MemoryOAuth(isActive),
+    passwords: new PasswordHasher(4, { N: 2 ** 10, r: 8, p: 1, keylen: 64 }),
+    config: { ...fx.config, publicUrl },
+  });
+  const config = configWith({ publicUrl });
+  const base = await open(listenPanel(createHttpApp(withAccounts, users, config), config));
+  // jefa enters with a password and her second factor, as the panel does, and confirms her session.
+  const { contrasena } = await withAccounts.setTemporaryPassword(actor('jefa', 'admin'), 'jefa', 'prueba');
+  const first = await call('POST', '/api/admin/session', { base, token: null, json: { usuario: 'jefa', contrasena } });
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const changed = await call('PUT', '/api/admin/me/contrasena', {
+    base,
+    token: first.body.data.token,
+    json: { actual: contrasena, nueva: 'una frase propia y bastante larga' },
+  });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  const setup = await call('POST', '/api/admin/me/segundo-factor', { base, token: changed.body.data.token });
+  const enrolled = await call('POST', '/api/admin/me/segundo-factor/confirmar', {
+    base,
+    token: changed.body.data.token,
+    json: { codigo: totpAt(base32Decode(setup.body.data.clave), new Date()) },
+  });
+  assert.equal(enrolled.status, 200, JSON.stringify(enrolled.body));
+  const token = enrolled.body.data.token;
+  const codes: string[] = enrolled.body.data.codigos_respaldo;
+
+  const robot = { usuario: 'prueba-humo', nombre: 'Prueba de humo', email: 'humo@test.local', proyectos: ['ERP'], dias: 30, servicio: true };
+  const reviewer = await call('POST', '/api/admin/users', { base, token, json: { ...robot, rol: 'revisor' } });
+  assert.deepEqual([reviewer.status, reviewer.body.error.code], [400, 'INVALID_ARGUMENT']);
+  assert.match(reviewer.body.error.message, /como mucho a contribuidor/);
+  const undated = await call('POST', '/api/admin/users', { base, token, json: { ...robot, rol: 'contribuidor', dias: undefined } });
+  assert.equal(undated.status, 400, 'sin días elegidos a mano');
+  const created = await call('POST', '/api/admin/users', { base, token, json: { ...robot, rol: 'contribuidor' } });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.match(created.body.data.token, /^kb_[\w-]{43}$/);
+  assert.deepEqual([created.body.data.usuario.service, created.body.data.enlace], [true, undefined]);
+  const shown = await call('GET', '/api/admin/users/prueba-humo', { base, token });
+  assert.equal(JSON.stringify(shown.body).includes(created.body.data.token), false, 'el token, una sola vez');
+
+  const unconfirmed = await call('POST', '/api/admin/oauth/clients', { base, token, json: { nombre: 'Claude Code de Jorge', puerto: 8080 } });
+  assert.deepEqual([unconfirmed.status, unconfirmed.body.error.code], [403, 'CONFIRMATION_REQUIRED']);
+  const confirmed = await call('POST', '/api/admin/me/confirmar', { base, token, json: { codigo: codes.pop() } });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
+  const registered = await call('POST', '/api/admin/oauth/clients', { base, token, json: { nombre: 'Claude Code de Jorge', puerto: 8080 } });
+  assert.equal(registered.status, 201, JSON.stringify(registered.body));
+  const clientId: string = registered.body.data.client_id;
+  assert.match(registered.body.data.comando, new RegExp(`--client-id ${clientId} --callback-port 8080 kb ${publicUrl}/mcp$`));
+  const listed = await call('GET', '/api/admin/oauth/clients', { base, token });
+  assert.deepEqual(
+    listed.body.data.map((client: { client_id: string; origen: string }) => [client.client_id, client.origen]),
+    [[clientId, 'manual']],
+  );
+  const removed = await call('DELETE', `/api/admin/oauth/clients/${clientId}`, { base, token });
+  assert.deepEqual([removed.status, removed.body.data], [200, { client_id: clientId, quitado: true }]);
+  assert.equal((await call('DELETE', `/api/admin/oauth/clients/${clientId}`, { base, token })).status, 404);
+  const lines = await auditLines();
+  for (const tool of ['registrar_cliente', 'quitar_cliente']) {
+    const line = lines.findLast((record) => record['tool'] === tool && record['result'] === 'ok');
+    assert.deepEqual([line?.['user'], line?.['client'], line?.['confirmada']], ['jefa', 'panel', true], tool);
+  }
+  const reader = await call('GET', '/api/admin/oauth/clients', { base, token: tokens['ana'] });
+  assert.equal(reader.status, 401, 'un token personal no abre el panel con la base');
 });

@@ -1,5 +1,5 @@
 import type { Actor } from '../access/roles.ts';
-import type { NewUser, UserPatch } from '../access/users.ts';
+import type { UserPatch } from '../access/users.ts';
 import type { BuilderStatus } from '../graph/builder-state.ts';
 import * as accounts from './accounts.ts';
 import * as backups from './backups.ts';
@@ -592,7 +592,7 @@ export class KnowledgeService {
     return users.getUser(this.ctx, actor, user);
   }
 
-  createUser(actor: Actor, input: NewUser) {
+  createUser(actor: Actor, input: users.NewAccount) {
     return users.createUser(this.ctx, actor, input);
   }
 
@@ -707,8 +707,26 @@ export class KnowledgeService {
     return accounts.renewBackupCodes(this.ctx, actor, input);
   }
 
-  removeSecondFactor(actor: Actor, user: string, input: { contrasena?: string; codigo?: string; address: string }) {
+  removeSecondFactor(actor: Actor, user: string, input: { contrasena?: string; codigo?: string; address: string; ofAnother?: boolean }) {
     return accounts.removeSecondFactor(this.ctx, actor, user, input);
+  }
+
+  /** The open panel sessions of the actor, which one is this, and closing the others (SC-2026-026). */
+  ownSessions(actor: Actor) {
+    return accounts.ownSessions(this.ctx, actor);
+  }
+
+  closeOtherSessions(actor: Actor) {
+    return accounts.closeOtherSessions(this.ctx, actor);
+  }
+
+  /** What the actor proposed and how each was resolved, and what a reviewer returned to it (SC-2026-026). */
+  ownProposals(actor: Actor) {
+    return proposals.ownProposals(this.ctx, actor);
+  }
+
+  returnedToMe(actor: Actor) {
+    return entries.returnedToMe(this.ctx, actor);
   }
 
   // ---------------------------------------------------------------- OAuth for Claude Code (ADR-023)

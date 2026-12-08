@@ -183,9 +183,26 @@ export function watchRejectedTokens(service: KnowledgeService, channel: TokenCha
 
 /**
  * What a contributor or a reader reaches of the panel (SC-2026-033): their own account, to change their
- * password and download the kit. The panel is for reviewers and administrators (ADR-018).
+ * password and download the kit; and, since SC-2026-026, to set up or remove their second factor, renew its
+ * backup codes, see and close their sessions, and follow their proposals and what came back to them. The panel
+ * is for reviewers and administrators (ADR-018).
  */
-const OWN_ACCOUNT_ROUTES: ReadonlySet<string> = new Set(['GET /me', 'PUT /me/contrasena', 'GET /me/kit', 'GET /me/kit/info', 'DELETE /session']);
+const OWN_ACCOUNT_ROUTES: ReadonlySet<string> = new Set([
+  'GET /me',
+  'PUT /me/contrasena',
+  'GET /me/kit',
+  'GET /me/kit/info',
+  'DELETE /session',
+  'GET /me/cuenta',
+  'POST /me/segundo-factor',
+  'POST /me/segundo-factor/confirmar',
+  'POST /me/segundo-factor/codigos',
+  'POST /me/segundo-factor/quitar',
+  'GET /me/sessions',
+  'POST /me/sessions/close-others',
+  'GET /me/propuestas',
+  'GET /me/devueltas',
+]);
 
 /**
  * After the token check, the panel admits reviewers and administrators (ADR-018), and a contributor or a

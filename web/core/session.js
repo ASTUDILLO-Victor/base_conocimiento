@@ -1,4 +1,5 @@
 // @ts-check
+import { hasRole } from './roles.js';
 import { currentPath, navigate, setLeaveGuard } from './router.js';
 import { appStore, TOKEN_KEY } from './state.js';
 
@@ -62,4 +63,21 @@ export function tokenNotice(expires, now) {
   const days = Math.floor((Date.parse(expires) - now) / DAY_MS);
   if (days > TOKEN_NOTICE_DAYS) return undefined;
   return `Su token vence ${days <= 0 ? 'hoy' : `en ${days} día(s)`}`;
+}
+
+/**
+ * The notice on top of every page while the token of the session is about to expire: the administrator renews it
+ * from its user, a reviewer asks for it. A session opened with a password did not come with that token, and signing
+ * in with a password does not look at its expiry: it gets no notice (SC-2026-026).
+ * @param {{ token: string, user: import('./state.js').PanelUser } | null | undefined} session
+ * @param {number} now
+ * @returns {{ text: string, action?: { to: string, label: string } } | undefined}
+ */
+export function expiryNotice(session, now) {
+  if (!session || isPasswordSession(session)) return undefined;
+  const text = tokenNotice(session.user.expires, now);
+  if (!text) return undefined;
+  return hasRole(session.user.role, 'admin')
+    ? { text: `${text}.`, action: { to: `/usuarios/${session.user.user}`, label: 'Renovar el token' } }
+    : { text: `${text}: pida al administrador que lo renueve.` };
 }

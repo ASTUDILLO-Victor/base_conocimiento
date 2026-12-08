@@ -7,10 +7,11 @@ import { fromDateInput, toDateInput } from './format.js';
  * of src/http/admin/schemas.ts): the server has the last word.
  *
  * @typedef {import('./types.js').PanelUser} PanelUser
- * @typedef {{ usuario: string, nombre: string, email: string, rol: string, todos: boolean, proyectos: string[], dias: string, vence: string }} UserValues
+ * @typedef {'enlace' | 'token' | 'enlace_y_token'} Delivery How a new person gets in (SC-2026-026).
+ * @typedef {{ usuario: string, nombre: string, email: string, rol: string, todos: boolean, proyectos: string[], dias: string, vence: string, servicio?: boolean, entrega?: Delivery }} UserValues
  * @typedef {Partial<Record<keyof UserValues, string>>} UserErrors
  * @typedef {{ mode: 'create' | 'edit', roles: string[], initial: UserValues, today: string, latest: string, self: boolean }} UserCheck
- * @typedef {{ usuario: string, nombre: string, email: string, rol: string, proyectos: string[], dias: number }} NewUserBody
+ * @typedef {{ usuario: string, nombre: string, email: string, rol: string, proyectos: string[], dias: number, servicio?: boolean, entrega?: Delivery }} NewUserBody
  * @typedef {{ nombre?: string, email?: string, rol?: string, proyectos?: string[], vence?: string }} UserPatchBody
  */
 
@@ -27,6 +28,16 @@ export const MAX_DAYS = 365;
  * user's address would collide with (`#/usuarios/nuevo`): the server rejects them too.
  */
 export const RESERVED_USER_NAMES = new Set(['servidor', 'administrador', 'desconocido', 'scheduler', 'nuevo']);
+
+/** The roles a service account may have: a script never reviews nor administers (`SERVICE_MAX_ROLE` in src/service/users.ts). */
+export const SERVICE_ROLES = ['lector', 'contribuidor'];
+
+/** How a new person gets in, with the accounts in the database (SC-2026-026): the link first, the token only if asked for. */
+export const DELIVERIES = /** @type {const} */ ([
+  { value: 'enlace', label: 'Un enlace para elegir su contraseña (recomendado)' },
+  { value: 'enlace_y_token', label: 'El enlace y además un token personal' },
+  { value: 'token', label: 'Solo un token personal' },
+]);
 
 /**
  * The values of the form: empty for a new user (180 days, as the CLI does; the role and the projects
@@ -92,6 +103,9 @@ export function validateUser(values, check) {
   if (name.length < 3 || name.length > 120 || NOT_IN_NAMES.test(name)) errors.nombre = 'Escriba entre 3 y 120 caracteres, sin < ni >.';
   if (!EMAIL.test(values.email.trim())) errors.email = 'Escriba un correo válido, como jperez@empresa.com.';
   if (!check.roles.includes(values.rol)) errors.rol = 'Elija un rol.';
+  else if (check.mode === 'create' && values.servicio && !SERVICE_ROLES.includes(values.rol)) {
+    errors.rol = 'Una cuenta de servicio llega como mucho a contribuidor: un script no revisa ni administra.';
+  }
   if (!values.todos && values.proyectos.length === 0) errors.proyectos = 'Elija al menos un proyecto o marque «Todos los proyectos».';
   const problem = check.mode === 'create' ? daysProblem(values.dias) : expiryProblem(values, check);
   if (problem) errors[check.mode === 'create' ? 'dias' : 'vence'] = problem;
@@ -103,7 +117,12 @@ function chosenProjects(values) {
   return values.todos ? ['*'] : values.proyectos;
 }
 
-/** The body of `POST /users`. @param {UserValues} values @returns {NewUserBody} */
+/**
+ * The body of `POST /users`: a service account gets only its token; a person, how it was chosen to get in (without a
+ * choice, the token, as the server does).
+ * @param {UserValues} values
+ * @returns {NewUserBody}
+ */
 export function toNewUser(values) {
   return {
     usuario: values.usuario,
@@ -112,6 +131,7 @@ export function toNewUser(values) {
     rol: values.rol,
     proyectos: chosenProjects(values),
     dias: Number(values.dias),
+    ...(values.servicio ? { servicio: true } : values.entrega ? { entrega: values.entrega } : {}),
   };
 }
 
