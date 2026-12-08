@@ -2,7 +2,7 @@
 id: SC-2026-026-cuentas-completas-desde-el-panel
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -149,3 +149,38 @@ de seguridad antes de cerrarse. Queda en la rama `etapa-7`.
 - Revisión crítica del 2026-11-27 (frente del panel, hallazgos 6, 8 y 10; inventario consola ↔ panel, filas 6, 9 y
   11).
 - ADR-023 (cuentas y OAuth), `mejoras-pendientes.md` §2 (`--servicio` para `prueba-humo`).
+- Implementada el 2026-12-08 en `etapa-7`. Precisiones respecto del texto firmado:
+  1. **Sin `publicUrl` el error es `NO_PUBLIC_URL` (409)**, el código que SC-2026-033 creó para el kit, no
+     `NOT_CONFIGURED` (501): vale para el alta con enlace y también para `restablecer`, que el panel mostraba con el
+     título «Este servidor no usa contraseñas». El título de `NOT_CONFIGURED` en el panel pasa a «Falta configurarlo en
+     el servidor». `NOT_CONFIGURED` queda para «sin las cuentas en la base».
+  2. **`entrega` por omisión es `token` en la API y en la consola**, lo que daban siempre (no se rompe `kb usuarios
+     crear` ni un script); el **panel** elige `enlace` por omisión cuando las cuentas están en la base.
+  3. La cuenta **siempre tiene su token**: en la base, el token personal lleva el vencimiento de la cuenta. Con
+     `entrega: enlace` no se muestra y nadie lo conoce; «Renovar el token» da uno si después hace falta.
+  4. **`LAST_ADMIN` cubre el rol, «todos los proyectos» y la revocación, no quitarse el segundo factor.** Quitarlo con
+     contraseña y código no deja a nadie afuera (el próximo ingreso pide uno nuevo) y es la única forma de cambiar de
+     teléfono: el almacén guarda un solo factor por persona. La consola queda exenta (es la salida de emergencia).
+     Como un administrador ya no podía degradarse ni revocarse a sí mismo, la guarda actúa sobre todo cuando el último
+     se quita «todos los proyectos» o cuando actúa quien no es un usuario activo.
+  5. **Hallazgo y arreglo**: `revokeUser` no miraba el alcance del administrador limitado (SC-2026-016); uno limitado
+     a ERP podía revocar a uno de todos los proyectos. Ahora pasa por `requireWithinScope`, como editar.
+  6. «Cambiar el segundo factor» es quitarlo y configurar otro en la misma página de «Mi cuenta».
+  7. «Cerrar las demás» cierra solo las sesiones del panel; Claude Code (OAuth) sigue, y un cambio de contraseña
+     cierra todo, como antes.
+  8. Rutas nuevas: `GET /me/cuenta` (el estado de la propia cuenta para los cuatro roles; `AccountPage` lo pedía por
+     `/users/:yo/cuenta`, que es de revisores), `GET /me/sessions`, `POST /me/sessions/close-others`,
+     `GET /me/propuestas` y `GET /me/devueltas`; todas en `OWN_ACCOUNT_ROUTES` junto con las cuatro de
+     `/me/segundo-factor*`.
+  9. Auditoría: `crear_usuario` (como siempre) con `counts: { servicio, enlace, token }`, nunca el token ni el enlace;
+     `registrar_cliente` y `quitar_cliente` con `confirmada: true`; `cerrar_sesiones` con `counts: { cerradas }`; las
+     lecturas nuevas (`ver_sesiones`, `ver_mis_propuestas`, `ver_mis_devueltas`) solo si fallan.
+  10. Dónde se prueba cada criterio: las rutas `/me/*` de contribuidores y lectores, en `test/session.test.ts` (la
+      prueba de la puerta de SC-2026-033, ampliada); quitarse el segundo factor por la ruta de otro, en
+      `accounts.test.ts` y `session.test.ts`; el alta con enlace sin `publicUrl`, en `accounts.test.ts` (necesita la
+      base), y sin la base, en `admin-api.test.ts`; «Mis propuestas» y «Devueltas a usted», en `proposals.test.ts`.
+  11. Con contraseña temporal, OAuth responde que entre al panel y la cambie en «Mi cuenta» (desde SC-2026-033 puede),
+      en vez de pedir un enlace.
+- Verificación (criterios 1, 2, 3 y 5): mutaciones 38/38 (`herramientas/mutaciones-sc026.json`, sobre `1af3649`);
+  batería 690/690 sobre `482cc7f` (39 min; tipos y lint en 0). Falta el criterio 4 (manual, en el servidor real, con `publicUrl` fijada y
+  esta spec en `main`) y la revisión de seguridad (toca la autenticación y datos personales).
