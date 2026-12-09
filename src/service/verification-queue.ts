@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
 import { linkTarget, serializeNote, type ParsedNote } from '../knowledge/note.ts';
-import { typesOfClass, type Entry, type EntryType, type Frontmatter, type VerificationClass } from '../knowledge/types.ts';
+import { typesOfClass, VERIFICATION_CLASSES, type Entry, type EntryType, type Frontmatter, type VerificationClass } from '../knowledge/types.ts';
 import { contentVersion } from '../vault/repository.ts';
+import type { EntryFilter } from '../vault/search-index.ts';
 import {
   assertValid,
   now,
@@ -103,6 +104,20 @@ function pendingOf(
   if (kind !== 'conocimiento' || reported.size === 0) return pending;
   const waiting = new Set(pending.map((entry) => entry.id));
   return [...pending, ...listed().filter((entry) => reported.has(entry.id) && !waiting.has(entry.id))];
+}
+
+/**
+ * What waits for a verdict in both classes, with the filters of a list (SC-2026-027): what Entradas shows as
+ * «Pendientes», the same selection the queue counts (verifiable types, current, plus what was reported).
+ */
+export async function pendingEntries(ctx: ServiceContext, filter: EntryFilter): Promise<Entry[]> {
+  const reported = await openReportsByEntry(ctx);
+  const scope = { projects: filter.projects ?? 'all' };
+  return VERIFICATION_CLASSES.flatMap((kind) => {
+    const types = filter.types?.length ? filter.types.filter((type) => typesOfClass(kind).includes(type)) : undefined;
+    if (types && !types.length) return [];
+    return pendingOf(ctx, scope, kind, { project: filter.project, modulo: filter.moduleId, tipo: types, estado: filter.states }, reported);
+  }).filter((entry) => ctx.deps.index.matches(entry, { tags: filter.tags, updatedSince: filter.updatedSince }));
 }
 
 /** How many entries of each class wait for the actor (reported knowledge included): what Inicio and the menu count. */

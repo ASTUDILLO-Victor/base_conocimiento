@@ -168,17 +168,22 @@ test('deletedPaths() lista los commits que borraron archivos, del más nuevo al 
     await rm(path.join(root, ...attachment.split('/')));
     const secondDeletion = await git.commitPaths([note, attachment], 'kb(eliminar): DOC-ERP-20261028-H6DY', author);
 
-    assert.deepEqual(await git.deletedPaths({ limit: 10 }), [
+    const bare = (commits: Awaited<ReturnType<typeof git.deletedPaths>>) => commits.map(({ sha, parent, paths }) => ({ sha, parent, paths }));
+    assert.deepEqual(bare(await git.deletedPaths({ limit: 10 })), [
       { sha: secondDeletion, parent: firstDeletion, paths: [note, attachment] },
       { sha: firstDeletion, parent: created, paths: [other] },
     ]);
-    assert.deepEqual(await git.deletedPaths({ limit: 10, pathspecs: [':(glob)**/MOD-ERP-CXC.md', ':(glob)**/MOD-ERP-CXC *'] }), [
+    assert.deepEqual(bare(await git.deletedPaths({ limit: 10, pathspecs: [':(glob)**/MOD-ERP-CXC.md', ':(glob)**/MOD-ERP-CXC *'] })), [
       { sha: firstDeletion, parent: created, paths: [other] },
     ]);
-    assert.deepEqual(await git.deletedPaths({ limit: 10, pathspecs: [':(glob)**/DOC-ERP-20261028-H6DY.*', ':(glob)**/DOC-ERP-20261028-H6DY *'] }), [
+    assert.deepEqual(bare(await git.deletedPaths({ limit: 10, pathspecs: [':(glob)**/DOC-ERP-20261028-H6DY.*', ':(glob)**/DOC-ERP-20261028-H6DY *'] })), [
       { sha: secondDeletion, parent: firstDeletion, paths: [note, attachment] },
     ]);
-    assert.deepEqual(await git.deletedPaths({ limit: 1 }), [{ sha: secondDeletion, parent: firstDeletion, paths: [note, attachment] }]);
+    assert.deepEqual(bare(await git.deletedPaths({ limit: 1 })), [{ sha: secondDeletion, parent: firstDeletion, paths: [note, attachment] }]);
+    const [second] = await git.deletedPaths({ limit: 1, skip: 1 });
+    assert.equal(second?.sha, firstDeletion, 'la página siguiente salta los ya vistos (SC-2026-027)');
+    assert.equal(second?.subject, 'kb(eliminar): MOD-ERP-CXC');
+    assert.ok(second?.author && /^\d{4}-\d{2}-\d{2}T/.test(second.date), 'dice quién y cuándo');
 
     assert.ok((await git.showBytes(firstDeletion, attachment)).equals(bytes), 'bytes idénticos, sin pasar por utf8');
     assert.equal(await git.show(firstDeletion, note), '---\nid: DOC-ERP-20261028-H6DY\n---\n# Manual\n');

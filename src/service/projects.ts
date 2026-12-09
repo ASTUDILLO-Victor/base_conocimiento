@@ -135,3 +135,34 @@ export function listModules(ctx: ServiceContext, actor: Actor, input: { project:
     };
   });
 }
+
+/** Notes that link an option without naming it as knowledge: the generated index and the proposals about it. */
+const NOT_NAMING = new Set(['indice', 'propuesta']);
+
+/**
+ * The options of a module (SC-2026-027), the list Obsidian shows as a view: each one with its state, its verdict and how
+ * many entries name it.
+ */
+export function moduleOptions(ctx: ServiceContext, actor: Actor, project: string, moduleId: string) {
+  return trackOperation(ctx, actor, 'listar_opciones', 'read', async () => {
+    const { index } = ctx.deps;
+    const code = projectOrThrow(ctx, actor, project).projectCode!;
+    const module = index.get(moduleId);
+    if (module?.type !== 'modulo' || module.projectCode !== code) throw new KbError('NOT_FOUND', `El proyecto ${code} no tiene el módulo ${moduleId}`);
+    const options = index.list({ project: code, types: ['opcion'], moduleId: module.id }).sort(byId);
+    return {
+      value: {
+        results: options.map((option) => ({
+          id: option.id,
+          titulo: option.title,
+          estado: typeof option.frontmatter['estado'] === 'string' ? option.frontmatter['estado'] : null,
+          verificacion: typeof option.frontmatter['verificacion'] === 'string' ? option.frontmatter['verificacion'] : null,
+          nombrada_por: index.incoming(option.id).filter((source) => {
+            const type = index.get(source)?.type;
+            return type !== undefined && !NOT_NAMING.has(type);
+          }).length,
+        })),
+      },
+    };
+  });
+}

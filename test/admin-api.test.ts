@@ -800,3 +800,30 @@ test('las cuentas desde el panel (SC-2026-026): una de servicio revisor se recha
   const reader = await call('GET', '/api/admin/oauth/clients', { base, token: tokens['ana'] });
   assert.equal(reader.status, 401, 'un token personal no abre el panel con la base');
 });
+
+test('la gestión de entradas por el panel (SC-2026-027): la papelera responde antes que la ruta de una entrada, las opciones de un módulo, el historial con cursor, los filtros nuevos y 409 NOT_EMPTY', async () => {
+  const trash = await call('GET', '/api/admin/entries/deleted?project=ERP&limit=5', { token: tokens['revisora'] });
+  assert.equal(trash.status, 200, JSON.stringify(trash.body));
+  assert.ok(Array.isArray(trash.body.data.results), 'la papelera, no una entrada llamada «deleted»');
+
+  const created = await call('POST', '/api/admin/projects/ERP/modules', { json: { codigo: 'TRZ', titulo: 'Tesorería', descripcion: 'Bancos y caja.' } });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  // The module is one more commit of the project: there is a second page.
+  const first = await call('GET', '/api/admin/projects/ERP/history?limit=1');
+  assert.deepEqual([first.status, first.body.data.next_cursor], [200, '1']);
+  const second = await call('GET', `/api/admin/projects/ERP/history?limit=1&cursor=${first.body.data.next_cursor}`);
+  assert.notEqual(second.body.data.commits[0].sha, first.body.data.commits[0].sha, 'la página siguiente');
+
+  assert.equal((await call('GET', '/api/admin/entries?project=ERP&orden=titulo&tags=cobranza&actualizado_desde=2026-01-01&limit=5')).status, 200);
+  assert.equal((await call('GET', '/api/admin/entries?orden=azar')).status, 400, 'un orden que no existe');
+
+  const options = await call('GET', `/api/admin/projects/ERP/modules/${created.body.data.id}/options`, { token: tokens['revisora'] });
+  assert.deepEqual([options.status, options.body.data.results], [200, []]);
+
+  const project = await call('GET', '/api/admin/entries/PRY-ERP');
+  assert.ok(project.body.data.contiene > 0, 'la ficha dice cuánto tiene');
+  const refused = await call('POST', '/api/admin/proposals', {
+    json: { id: 'PRY-ERP', tipo_cambio: 'eliminar', expected_version: project.body.data.version, motivo: 'Probar la guardia de eliminación.' },
+  });
+  assert.deepEqual([refused.status, refused.body.error.code], [409, 'NOT_EMPTY']);
+});

@@ -6,6 +6,7 @@ import { builderConfig, contractsConfig, PROFILES, projectGraphConfig, repoGraph
 import { WIZARD_STEPS } from '../../service/graph-wizard.ts';
 import { ENTRY_TYPES, VERIFICATION_CLASSES } from '../../knowledge/types.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
+import { ENTRY_ORDERS } from '../../service/entries.ts';
 import { MAX_REPOSITORIES } from '../../service/projects.ts';
 import { DELIVERIES } from '../../service/users.ts';
 
@@ -144,10 +145,16 @@ export const entriesQuery = z.object({
   estado: commaList(z.string().max(40), 10).optional(),
   verificacion: z.enum(['pendiente', 'verificado', 'devuelta', 'no-verificable']).optional(),
   actualizado_desde: isoDay.optional(),
+  // A label and the order of the list (SC-2026-027).
+  tags: commaList(z.string().max(60), 10).optional(),
+  orden: z.enum(ENTRY_ORDERS).optional(),
   solo_verificadas: verifiedOnly,
   limit: limit(200, 50),
   cursor,
 });
+
+/** The papelera (SC-2026-027): pages of commits that removed entries. */
+export const deletedQuery = z.object({ project: projectCode.optional(), limit: limit(50, 20), cursor });
 
 // ---------------------------------------------------------------- verification queue (SC-2026-018)
 
@@ -193,6 +200,8 @@ export const historyQuery = z.object({
   since: z.string().max(30).optional(),
   autor: z.string().max(60).optional(),
   limit: limit(100, 20),
+  // Pages back to the first commit (SC-2026-027).
+  cursor,
   from: commitSha.optional(),
   to: commitSha.optional(),
 });

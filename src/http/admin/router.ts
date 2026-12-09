@@ -29,6 +29,7 @@ import {
   graphRebuildBody,
   graphProjectBody,
   graphRemoveQuery,
+  deletedQuery,
   historyQuery,
   indicatorsQuery,
   monthReportQuery,
@@ -386,6 +387,11 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     '/projects/:codigo/modules',
     route((req, actor) => service.listModules(actor, { project: String(req.params['codigo']) })),
   );
+  // The options of a module, with how many entries name each one (SC-2026-027).
+  router.get(
+    '/projects/:codigo/modules/:id/options',
+    route((req, actor) => service.moduleOptions(actor, String(req.params['codigo']), id(req))),
+  );
   router.get(
     '/projects/:codigo/history',
     route((req, actor) => service.history(actor, { project: String(req.params['codigo']), ...projectHistoryQuery.parse(req.query) })),
@@ -572,6 +578,11 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
       const { q, ...filters } = searchQuery.parse(req.query);
       return service.search(actor, { query: q, ...filters, incluir_inactivas: true });
     }),
+  );
+  // The papelera (SC-2026-027): before `/entries/:id`, which would take «deleted» for an ID.
+  router.get(
+    '/entries/deleted',
+    route((req, actor) => service.listDeleted(actor, deletedQuery.parse(req.query))),
   );
   router.post(
     '/entries',

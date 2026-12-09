@@ -37,6 +37,7 @@ import {
   composeEntry,
   fieldsSetBy,
   getEntry,
+  heldBy,
   originOf,
   settleUpdate,
   type CreateInput,
@@ -245,6 +246,14 @@ function fieldChange(ctx: ServiceContext, actor: Actor, entry: Entry, note: Pars
  * What a change asks of its entry as it is now, checked when it is proposed and again when it is updated over a newer
  * version: what each kind needs, and that it changes something. What is refused here is not refused at the approval.
  */
+/** Removing a project or a module that holds something would leave all of it orphan (SC-2026-027). */
+function assertEmptyContainer(ctx: ServiceContext, entry: Entry): void {
+  const held = heldBy(ctx, entry);
+  if (!held) return;
+  const what = entry.type === 'proyecto' ? 'El proyecto' : 'El módulo';
+  throw new KbError('NOT_EMPTY', `${what} ${entry.id} todavía tiene ${held} entrada(s): no se elimina; archívelo`, undefined, 'archivar_en_vez_de_eliminar');
+}
+
 function checkChange(ctx: ServiceContext, actor: Actor, entry: Entry, note: ParsedNote, input: ProposeInput): void {
   const state = String(note.frontmatter['estado']);
   switch (input.tipo_cambio) {
@@ -256,6 +265,9 @@ function checkChange(ctx: ServiceContext, actor: Actor, entry: Entry, note: Pars
       return;
     case 'archivar':
       if (state === 'archivado') throw new KbError('INVALID_ARGUMENT', 'La entrada ya está archivada');
+      return;
+    case 'eliminar':
+      assertEmptyContainer(ctx, entry);
       return;
     case 'mover':
       if (!input.destino_modulo) throw new KbError('INVALID_ARGUMENT', 'Falta destino_modulo');
@@ -497,6 +509,8 @@ async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: Pars
   await assertStillApplies(ctx, proposal, target, targetRaw, current);
 
   if (kind === 'eliminar') {
+    // What was added to it after the proposal still counts (SC-2026-027).
+    assertEmptyContainer(ctx, target);
     const removals: VaultWrite[] = [{ path: target.path, before: targetRaw }];
     // A document's attachment goes with its note; the history keeps both.
     if (target.type === 'documento') {

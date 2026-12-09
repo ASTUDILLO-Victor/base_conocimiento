@@ -32,6 +32,7 @@ const MESSAGES = {
   NO_BACKUP_KEY: 'Falta la clave del respaldo',
   BACKUP_RUNNING: 'Ya hay un respaldo o una prueba en curso',
   LAST_ADMIN: 'Es el último administrador de todos los proyectos',
+  NOT_EMPTY: 'Todavía tiene contenido: archívelo',
   BUSY: 'El servidor está ocupado; intente de nuevo en unos segundos',
   DATABASE_UNAVAILABLE: 'La base de cuentas no está disponible',
   NOT_CONFIGURED: 'Falta configurarlo en el servidor',

@@ -42,6 +42,16 @@ export interface CommitInfo {
   operation?: string;
 }
 
+/** A commit that removed files: the paths it removed and its first parent, the last commit where they existed. */
+export interface DeletionCommit {
+  sha: string;
+  parent: string;
+  paths: string[];
+  date: string;
+  author: string;
+  subject: string;
+}
+
 const FIELD = '\x1f';
 const RECORD = '\x1e';
 
@@ -201,9 +211,11 @@ export class LocalGit {
     return paths;
   }
 
-  async log(options: { path?: string; since?: string; limit: number; author?: string }): Promise<CommitInfo[]> {
+  /** Commits newest first; `skip` leaves out that many before the page (SC-2026-027). */
+  async log(options: { path?: string; since?: string; limit: number; skip?: number; author?: string }): Promise<CommitInfo[]> {
     const format = ['%H', '%aI', '%an', '%ae', '%s', '%(trailers:key=KB-Operation,valueonly,separator=%x2C)'].join('%x1f') + '%x1e';
     const args = ['log', `--format=${format}`, `-n`, String(options.limit)];
+    if (options.skip) args.push(`--skip=${options.skip}`);
     if (options.since) args.push(`--since=${options.since}`);
     if (options.author) args.push(`--author=${options.author}`);
     if (options.path) args.push('--', options.path);
@@ -235,10 +247,12 @@ export class LocalGit {
   /**
    * Commits that removed files, newest first, each with the paths it removed and its first parent (the
    * last commit where those files still existed). `pathspecs` narrows both the commits and the paths
-   * listed; a renamed file is not a removed one.
+   * listed; a renamed file is not a removed one. `skip` leaves out that many commits before the page, and each one
+   * says who made it, when and its subject (the papelera of SC-2026-027).
    */
-  async deletedPaths({ limit, pathspecs = [] }: { limit: number; pathspecs?: string[] }): Promise<Array<{ sha: string; parent: string; paths: string[] }>> {
-    const args = ['log', '--diff-filter=D', '--name-only', `--format=${RECORD}%H${FIELD}%P`, '-n', String(limit)];
+  async deletedPaths({ limit, skip, pathspecs = [] }: { limit: number; skip?: number; pathspecs?: string[] }): Promise<DeletionCommit[]> {
+    const args = ['log', '--diff-filter=D', '--name-only', `--format=${RECORD}%H${FIELD}%P${FIELD}%aI${FIELD}%an${FIELD}%s`, '-n', String(limit)];
+    if (skip) args.push(`--skip=${skip}`);
     if (pathspecs.length) args.push('--', ...pathspecs);
     let output: string;
     try {
@@ -252,8 +266,15 @@ export class LocalGit {
       .filter(Boolean)
       .map((record) => {
         const [header, ...lines] = record.split('\n');
-        const [sha, parents] = header!.split(FIELD);
-        return { sha: sha!.trim(), parent: parents?.trim().split(' ')[0] ?? '', paths: lines.map((line) => line.trim()).filter(Boolean) };
+        const [sha, parents, date, author, subject] = header!.split(FIELD);
+        return {
+          sha: sha!.trim(),
+          parent: parents?.trim().split(' ')[0] ?? '',
+          paths: lines.map((line) => line.trim()).filter(Boolean),
+          date: date ?? '',
+          author: author ?? '',
+          subject: subject ?? '',
+        };
       });
   }
 

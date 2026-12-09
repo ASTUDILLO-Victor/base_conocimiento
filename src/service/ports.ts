@@ -35,6 +35,7 @@ export type IndexPort = Pick<
   | 'upsert'
   | 'removePath'
   | 'get'
+  | 'matches'
   | 'all'
   | 'size'
   | 'duplicates'

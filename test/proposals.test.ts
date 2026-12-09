@@ -801,3 +801,65 @@ test('«Mis propuestas» y «Devueltas a usted» (SC-2026-026): cada uno ve lo q
   assert.deepEqual((await fx.service.returnedToMe(other)).devueltas, [], 'solo las de quien pregunta');
   assert.deepEqual((await fx.service.returnedToMe(actor('autora3', 'contribuidor', ['MV3']))).devueltas, [], 'solo de sus proyectos');
 });
+
+test('un proyecto o un módulo con contenido no se elimina: 409 NOT_EMPTY al proponerlo y al aprobarlo; vacío, sí (SC-2026-027)', async () => {
+  await fx.service.createProject(ADMIN, { codigo: 'FIDU', nombre: 'Fiduciaria', descripcion: 'Fideicomisos y encargos', tecnologias: [], repositorios: [] });
+  const full = await fx.service.create(ADMIN, {
+    project: 'FIDU',
+    tipo: 'modulo',
+    titulo: 'Fideicomisos',
+    campos: { codigo_modulo: 'FID' },
+    secciones: { Descripción: 'Alta y seguimiento de fideicomisos.' },
+  });
+  await fx.service.create(ADMIN, {
+    project: 'FIDU',
+    tipo: 'conocimiento',
+    titulo: 'Rendición de cuentas trimestral del fideicomiso',
+    modulo: full.id,
+    secciones: { Descripción: 'Se entrega al constituyente cada trimestre.' },
+  });
+  const version = async (id: string) => (await fx.service.get(ADMIN, { id })).version;
+
+  const project = await fx.service.get(ADMIN, { id: 'PRY-FIDU' });
+  assert.equal((project as { contiene?: number }).contiene, 2, 'la ficha dice cuánto tiene: el módulo y la entrada');
+  await assert.rejects(
+    fx.service.propose(ADMIN, { id: 'PRY-FIDU', tipo_cambio: 'eliminar', expected_version: project.version, motivo: 'Proyecto de prueba.' }),
+    (error: KbError) => error.code === 'NOT_EMPTY' && /todavía tiene 2 entrada/.test(error.message) && error.suggestion === 'archivar_en_vez_de_eliminar',
+  );
+  await assert.rejects(
+    fx.service.propose(ADMIN, { id: full.id, tipo_cambio: 'eliminar', expected_version: await version(full.id), motivo: 'Módulo de prueba.' }),
+    { code: 'NOT_EMPTY' },
+  );
+
+  // Empty when proposed, with an entry by the time it is approved: still refused, and nothing is removed.
+  const empty = await fx.service.create(ADMIN, {
+    project: 'FIDU',
+    tipo: 'modulo',
+    titulo: 'Encargos fiduciarios',
+    campos: { codigo_modulo: 'ENC' },
+    secciones: { Descripción: 'Encargos de inversión.' },
+  });
+  assert.equal(((await fx.service.get(ADMIN, { id: empty.id })) as { contiene?: number }).contiene, 0);
+  const removal = await fx.service.propose(ADMIN, { id: empty.id, tipo_cambio: 'eliminar', expected_version: empty.version, motivo: 'Se creó de más.' });
+  await fx.service.create(ADMIN, {
+    project: 'FIDU',
+    tipo: 'conocimiento',
+    titulo: 'Liquidación de un encargo fiduciario',
+    modulo: empty.id,
+    secciones: { Descripción: 'Se liquida al vencimiento del plazo.' },
+  });
+  await assert.rejects(fx.service.review(reviewer, { id: removal.id, decision: 'aprobar', comentario: 'De acuerdo.' }), { code: 'NOT_EMPTY' });
+  assert.ok(await fx.service.get(ADMIN, { id: empty.id }), 'sigue ahí');
+
+  // A module that holds nothing is removed as before.
+  const spare = await fx.service.create(ADMIN, {
+    project: 'FIDU',
+    tipo: 'modulo',
+    titulo: 'Garantías',
+    campos: { codigo_modulo: 'GAR' },
+    secciones: { Descripción: 'Fideicomisos de garantía.' },
+  });
+  const spareRemoval = await fx.service.propose(ADMIN, { id: spare.id, tipo_cambio: 'eliminar', expected_version: spare.version, motivo: 'Se creó de más.' });
+  await fx.service.review(reviewer, { id: spareRemoval.id, decision: 'aprobar', comentario: 'De acuerdo.' });
+  await assert.rejects(fx.service.get(ADMIN, { id: spare.id }), { code: 'NOT_FOUND' });
+});

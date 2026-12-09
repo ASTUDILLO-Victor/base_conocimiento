@@ -176,11 +176,33 @@ export interface ListInput {
   estado?: string[];
   verificacion?: string;
   actualizado_desde?: string;
+  tags?: string[];
+  orden?: EntryOrder;
   incluir_inactivas?: boolean;
   solo_verificadas?: boolean;
   limit: number;
   cursor?: string;
 }
+
+/** How a list of entries is ordered (SC-2026-027): most recently updated (as always), most recently created, or by title. */
+export const ENTRY_ORDERS = ['actualizado', 'creado', 'titulo'] as const;
+export type EntryOrder = (typeof ENTRY_ORDERS)[number];
+
+const ORDERS: Record<EntryOrder, (a: Entry, b: Entry) => number> = {
+  actualizado: (a, b) => (b.updated ?? '').localeCompare(a.updated ?? ''),
+  creado: (a, b) => String(b.frontmatter['creado'] ?? '').localeCompare(String(a.frontmatter['creado'] ?? '')),
+  titulo: (a, b) => a.title.localeCompare(b.title, 'es', { sensitivity: 'base' }),
+};
+
+function inOrder(entries: Entry[], order: EntryOrder = 'actualizado'): Entry[] {
+  return [...entries].sort((a, b) => ORDERS[order](a, b) || a.id.localeCompare(b.id));
+}
+
+/**
+ * The selection «Pendientes» lists (SC-2026-027): the facade hands in the one of the verification queue, so a list and
+ * the queue count the same; without it, the list compares the verdict field as any other.
+ */
+export type PendingSelection = (filter: EntryFilter) => Promise<Entry[]>;
 
 /**
  * The projects of a family the actor can see: the forks of one product (murano-v2 for ERP, ASM, BVG and
@@ -246,6 +268,8 @@ export interface HistoryInput {
   project?: string;
   since?: string;
   limit: number;
+  /** How many commits the pages before this one showed (SC-2026-027). */
+  cursor?: string;
   autor?: string;
   diff?: { from: string; to: string };
 }
@@ -296,9 +320,12 @@ export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: Search
   });
 }
 
-export function listEntries(ctx: ServiceContext, actor: Actor, input: ListInput) {
+export function listEntries(ctx: ServiceContext, actor: Actor, input: ListInput, pending?: PendingSelection) {
   return trackOperation(ctx, actor, 'list_entries', 'read', async () => {
-    const entries = ctx.deps.index.list({ ...readFilter(ctx, actor, input), verification: input.verificacion, updatedSince: input.actualizado_desde });
+    const filter: EntryFilter = { ...readFilter(ctx, actor, input), tags: input.tags, updatedSince: input.actualizado_desde };
+    const selected =
+      input.verificacion === 'pendiente' && pending ? await pending(filter) : ctx.deps.index.list({ ...filter, verification: input.verificacion });
+    const entries = inOrder(selected, input.orden);
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
     return { value: { total: entries.length, entries: page.map((entry) => withEvidence(ctx, entry)), next_cursor, ...unverifiedNotice(page) } };
   });
@@ -344,11 +371,25 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
         retiredNotice(ctx, entry),
         { evidencia: evidenceOf(ctx, entry) },
         hasRole(actor.role, 'revisor') ? await entryUsage(ctx, entry.id) : {},
+        // What a project or a module holds: with something inside, it is archived, not removed (SC-2026-027).
+        entry.type === 'proyecto' || entry.type === 'modulo' ? { contiene: heldBy(ctx, entry) } : {},
       ),
       restricted: isRestricted(entry),
       ids: [entry.id],
     };
   });
+}
+
+/**
+ * What a project or a module still holds (SC-2026-027): its modules, entries and documents, whatever their state. The
+ * generated index of a project goes with it.
+ */
+export function heldBy(ctx: ServiceContext, entry: Entry): number {
+  if (entry.type === 'proyecto' && entry.projectCode) {
+    return ctx.deps.index.list({ project: entry.projectCode }).filter((held) => held.id !== entry.id && held.type !== 'indice').length;
+  }
+  if (entry.type === 'modulo') return ctx.deps.index.list({ moduleId: entry.id }).filter((held) => held.id !== entry.id).length;
+  return 0;
 }
 
 export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuery) {
@@ -512,7 +553,11 @@ export function getChangeHistory(ctx: ServiceContext, actor: Actor, input: Histo
     } else if (input.project) path = `Proyectos/${projectSlugOf(projectOrThrow(ctx, actor, input.project))}/`;
     else throw new KbError('INVALID_ARGUMENT', 'Indique id o project');
     if (input.autor && !/^[\w.@ -]{2,60}$/.test(input.autor)) throw new KbError('INVALID_ARGUMENT', 'Filtro de autor inválido');
-    const commits = await ctx.deps.git.log({ path, since: input.since, limit: input.limit, author: input.autor });
+    // One more than the page says whether there is another one, back to the first commit (SC-2026-027).
+    const skip = input.cursor ? Number.parseInt(input.cursor, 10) || 0 : 0;
+    const found = await ctx.deps.git.log({ path, since: input.since, limit: input.limit + 1, skip, author: input.autor });
+    const commits = found.slice(0, input.limit);
+    const next_cursor = found.length > input.limit ? String(skip + input.limit) : undefined;
     let diff: { diff: string; truncated: boolean } | undefined;
     if (input.diff) {
       if (!input.id) throw new KbError('INVALID_ARGUMENT', 'El diff requiere el id de una entrada');
@@ -525,9 +570,85 @@ export function getChangeHistory(ctx: ServiceContext, actor: Actor, input: Histo
         ruta: path,
         ...(deletion ? { eliminada: true, eliminada_en: deletion.sha, ultima_version: deletion.parent } : {}),
         commits,
+        ...(next_cursor ? { next_cursor } : {}),
         ...(diff ? { diff } : {}),
       },
     };
+  });
+}
+
+export interface DeletedInput {
+  project?: string;
+  /** Commits that removed files, per page. */
+  limit: number;
+  cursor?: string;
+}
+
+/** An entry that is no longer in the vault, as the papelera lists it (SC-2026-027). */
+export interface DeletedEntry {
+  id: string;
+  titulo: string;
+  tipo: string;
+  proyecto?: string;
+  eliminada_por: string;
+  eliminada_en: string;
+  /** The commit that removed it. */
+  commit: string;
+  /** The approved proposal that removed it, and its reason. */
+  propuesta?: string;
+  motivo?: string;
+}
+
+/** Notes that are not entries a person restores: users have their page, proposals are resolved, indexes are generated. */
+const NOT_IN_PAPELERA = new Set(['usuario', 'propuesta', 'indice']);
+const APPROVED_PROPOSAL = /^kb\(revisar\): (PRP-\S+) aprobada/;
+
+/**
+ * The entries removed from the vault, newest first, in pages of commits: who removed each one, when, and the reason of
+ * the proposal that did it. What exists again (restored, or created with the same ID) and what the actor's projects
+ * do not include are left out; an entry removed twice appears once, by its last removal.
+ */
+export function listDeleted(ctx: ServiceContext, actor: Actor, input: DeletedInput) {
+  return trackOperation(ctx, actor, 'ver_eliminadas', 'read', async () => {
+    requireRole(actor, 'revisor');
+    const folder = input.project ? `Proyectos/${projectSlugOf(projectOrThrow(ctx, actor, input.project))}/` : '';
+    const skip = input.cursor ? Number.parseInt(input.cursor, 10) || 0 : 0;
+    const found = await ctx.deps.git.deletedPaths({ limit: input.limit + 1, skip, pathspecs: [`:(glob)${folder}**/*.md`] });
+    const results: DeletedEntry[] = [];
+    for (const commit of found.slice(0, input.limit)) {
+      if (!commit.parent) continue;
+      for (const file of commit.paths) {
+        const id = file.split('/').pop()!.replace(/\.md$/, '').split(' ')[0]!;
+        if (ctx.deps.index.get(id)) continue;
+        // Removed, restored and removed again: it is listed once, on whichever page holds its last removal.
+        if ((await deletedEntry(ctx, id))?.sha !== commit.sha) continue;
+        let note: ParsedNote;
+        try {
+          note = parseStoredNote(id, await ctx.deps.git.show(commit.parent, file));
+        } catch {
+          continue;
+        }
+        const tipo = note.frontmatter['tipo'];
+        if (note.frontmatter['id'] !== id || typeof tipo !== 'string' || NOT_IN_PAPELERA.has(tipo)) continue;
+        const proyecto = projectOf(id, note);
+        if (!canAccessProject(actor, proyecto)) continue;
+        const propuesta = APPROVED_PROPOSAL.exec(commit.subject)?.[1];
+        const motivo = propuesta ? getSection(ctx.deps.index.get(propuesta)?.body ?? '', 'Motivo')?.trim() : undefined;
+        results.push({
+          id,
+          titulo: typeof note.frontmatter['titulo'] === 'string' ? note.frontmatter['titulo'] : id,
+          tipo,
+          ...(proyecto ? { proyecto } : {}),
+          eliminada_por: commit.author,
+          eliminada_en: commit.date,
+          commit: commit.sha,
+          ...(propuesta ? { propuesta } : {}),
+          ...(motivo ? { motivo } : {}),
+        });
+      }
+    }
+    const next_cursor = found.length > input.limit ? String(skip + input.limit) : undefined;
+    return { value: { results, ...(next_cursor ? { next_cursor } : {}) } };
   });
 }
 

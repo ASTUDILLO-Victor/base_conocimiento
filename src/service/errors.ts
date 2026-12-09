@@ -55,7 +55,9 @@ export type KbErrorCode =
   /** A backup or a test of a restore is already running: one at a time. */
   | 'BACKUP_RUNNING'
   /** The last active administrator of every project keeps the role and its access from the panel (SC-2026-026). */
-  | 'LAST_ADMIN';
+  | 'LAST_ADMIN'
+  /** A project or module that still holds modules, entries or documents is archived, not removed (SC-2026-027). */
+  | 'NOT_EMPTY';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

@@ -866,6 +866,135 @@ test('un documento eliminado vuelve con su adjunto, byte por byte, desde el mism
   assert.deepEqual([report.documentos_sin_archivo, report.documentos_modificados, report.adjuntos_sin_ficha], [[], [], []]);
 });
 
+test('la papelera lista lo eliminado con quién, cuándo y el motivo de la propuesta, una vez por entrada y en páginas; lo restaurado sale de ella con su adjunto (SC-2026-027)', async () => {
+  const pdf = Buffer.from('%PDF-1.4\n%papelera\n%%EOF\n', 'latin1');
+  const doc = await fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'tarifario-viejo.pdf', bytes: pdf, titulo: 'Tarifario de cobranza viejo' });
+  const removal = await fx.service.propose(ADMIN, {
+    id: doc.id,
+    tipo_cambio: 'eliminar',
+    expected_version: await versionOf(doc.id),
+    motivo: 'Lo reemplaza el tarifario nuevo.',
+  });
+  await fx.service.review(reviewer, { id: removal.id, decision: 'aprobar', comentario: 'De acuerdo.' });
+  const deletion = (await fx.service.history(ADMIN, { id: doc.id, limit: 1 })).eliminada_en;
+
+  const trash = await fx.service.listDeleted(reviewer, { project: 'ERP', limit: 20 });
+  const row = trash.results.find((result) => result.id === doc.id);
+  assert.ok(row, 'el documento eliminado está en la papelera');
+  assert.equal(row.tipo, 'documento');
+  assert.equal(row.titulo, 'Tarifario de cobranza viejo');
+  assert.equal(row.proyecto, 'ERP');
+  assert.equal(row.commit, deletion);
+  assert.equal(row.propuesta, removal.id);
+  assert.equal(row.motivo, 'Lo reemplaza el tarifario nuevo.');
+  assert.ok(row.eliminada_por, 'quién');
+  assert.match(row.eliminada_en, /^\d{4}-\d{2}-\d{2}T/, 'cuándo');
+
+  // Removed, restored and removed again: in pages of one commit it appears once, by its last removal.
+  const twice = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Retención en la fuente de anticipos',
+    secciones: { Descripción: 'Se calcula al aplicar el anticipo.' },
+  });
+  const removeTwice = async (reason: string) => {
+    const proposal = await fx.service.propose(dev, { id: twice.id, tipo_cambio: 'eliminar', expected_version: await versionOf(twice.id), motivo: reason });
+    await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'De acuerdo.' });
+  };
+  await removeTwice('Primera baja.');
+  await fx.service.restore(ADMIN, { id: twice.id, motivo: 'Por error.' });
+  await removeTwice('Segunda baja.');
+  const seen: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await fx.service.listDeleted(reviewer, { limit: 1, ...(cursor ? { cursor } : {}) });
+    seen.push(...page.results.map((result) => `${result.titulo}: ${result.motivo}`));
+    cursor = page.next_cursor;
+  } while (cursor);
+  assert.deepEqual(
+    seen.filter((row) => row.startsWith('Retención en la fuente de anticipos')),
+    ['Retención en la fuente de anticipos: Segunda baja.'],
+    'una vez, por su última baja, aunque se eliminó dos veces',
+  );
+  assert.equal(seen.filter((row) => row.startsWith('Tarifario de cobranza viejo')).length, 1);
+
+  assert.equal((await fx.service.listDeleted(actor('rev-asm', 'revisor', ['ASM']), { limit: 50 })).results.length, 0, 'otro proyecto no la ve');
+  await assert.rejects(fx.service.listDeleted(dev, { limit: 20 }), { code: 'FORBIDDEN' }, 'la ven los revisores');
+
+  await fx.service.restore(ADMIN, { id: doc.id, motivo: 'Todavía se consulta.' });
+  const attachment = path.join(fx.config.vaultDir, ...doc.archivo.split('/'));
+  assert.ok((await readFile(attachment)).equals(pdf), 'vuelve con su adjunto');
+  assert.equal(
+    (await fx.service.listDeleted(reviewer, { project: 'ERP', limit: 20 })).results.some((result) => result.id === doc.id),
+    false,
+    'ya no está',
+  );
+});
+
+test('el historial se pagina hasta el primer commit: con páginas de 2, el quinto llega en la tercera (SC-2026-027; el panel pide 30)', async () => {
+  const note = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Bitácora de conciliaciones bancarias',
+    secciones: { Descripción: 'Versión 0.' },
+  });
+  // Four more commits of the file straight in git: the history is git's, and each commit costs seconds here.
+  const file = path.join(fx.config.vaultDir, ...note.ruta.split('/'));
+  const original = await readFile(file, 'utf8');
+  for (let n = 1; n <= 4; n++) {
+    await writeFile(file, `${original}\nRevisión ${n}.\n`, 'utf8');
+    await fx.git.commitPaths([note.ruta], `prueba: revisión ${n}`, { name: 'Prueba', email: 'prueba@test.local' });
+  }
+  const first = await fx.service.history(ADMIN, { id: note.id, limit: 2 });
+  assert.deepEqual([first.commits.length, first.next_cursor], [2, '2']);
+  const second = await fx.service.history(ADMIN, { id: note.id, limit: 2, cursor: first.next_cursor });
+  assert.deepEqual([second.commits.length, second.next_cursor], [2, '4']);
+  const third = await fx.service.history(ADMIN, { id: note.id, limit: 2, cursor: second.next_cursor });
+  assert.equal(third.commits.length, 1, 'el de la creación');
+  assert.equal(third.commits[0]?.operation, 'crear');
+  assert.equal(third.next_cursor, undefined, 'no hay más atrás');
+  assert.equal(new Set([...first.commits, ...second.commits, ...third.commits].map((commit) => commit.sha)).size, 5, 'sin repetir ninguno');
+  const project = await fx.service.history(ADMIN, { project: 'ERP', limit: 1 });
+  assert.equal(project.next_cursor, '1', 'el historial del proyecto también se pagina');
+});
+
+test('«Pendientes» de Entradas cuenta lo mismo que la cola; la lista filtra por etiqueta y se ordena por título o por creación (SC-2026-027)', async () => {
+  const pending = await fx.service.list(reviewer, { verificacion: 'pendiente', limit: 200, incluir_inactivas: true });
+  const knowledge = await fx.service.verificationQueue(reviewer, { clase: 'conocimiento', limit: 1 });
+  const catalog = await fx.service.verificationQueue(reviewer, { clase: 'catalogo', limit: 1 });
+  assert.ok(pending.total > 0);
+  assert.equal(pending.total, knowledge.total + catalog.total, 'la misma cuenta que la cola');
+  const kinds = new Set<string>(pending.entries.map((entry) => entry.tipo));
+  for (const outside of ['usuario', 'propuesta', 'indice']) assert.equal(kinds.has(outside), false, `sin ${outside}`);
+
+  const tagged = await fx.service.list(reviewer, { project: 'ERP', tags: ['cobranza'], limit: 50 });
+  assert.ok(tagged.entries.some((entry) => entry.id === ids['fix']));
+  for (const entry of tagged.entries) {
+    const tags = (await fx.service.get(ADMIN, { id: entry.id })).frontmatter['tags'];
+    assert.ok(Array.isArray(tags) && tags.includes('cobranza'), `${entry.id} lleva la etiqueta`);
+  }
+
+  const byTitle = (await fx.service.list(reviewer, { project: 'ERP', orden: 'titulo', limit: 200 })).entries.map((entry) => entry.titulo);
+  assert.deepEqual(
+    byTitle,
+    [...byTitle].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' })),
+  );
+  const byCreation = (await fx.service.list(reviewer, { project: 'ERP', orden: 'creado', limit: 200 })).entries;
+  assert.equal(byCreation.at(-1)?.id, 'PRY-ERP', 'la ficha del proyecto, creada antes que todo, va al final');
+  assert.ok(byCreation.findIndex((entry) => entry.id === ids['fix']) < byCreation.length - 1);
+});
+
+test('las opciones de un módulo, con su estado, su verificación y cuántas entradas las nombran (SC-2026-027)', async () => {
+  const { results } = await fx.service.moduleOptions(reviewer, 'ERP', ids['module']!);
+  const option = results.find((result) => result.id === ids['option']);
+  assert.ok(option);
+  assert.equal(option.titulo, 'Registro de anticipos');
+  assert.equal(option.verificacion, 'pendiente');
+  assert.ok(option.nombrada_por >= 1, 'el fix que la afecta la nombra');
+  await assert.rejects(fx.service.moduleOptions(reviewer, 'ERP', ids['option']!), { code: 'NOT_FOUND' }, 'una opción no es un módulo');
+  await assert.rejects(fx.service.moduleOptions(actor('rev-asm', 'revisor', ['ASM']), 'ERP', ids['module']!), { code: 'FORBIDDEN' });
+});
+
 test('un usuario, un índice y una propuesta nuevos nacen no-verificable: nadie los verifica; el conocimiento nace pendiente (SC-2026-018)', async () => {
   await fx.service.createUser(ADMIN, {
     user: 'nueva.persona',

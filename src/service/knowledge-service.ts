@@ -167,8 +167,14 @@ export class KnowledgeService {
     return entries.searchKnowledge(this.ctx, actor, input);
   }
 
+  /** «Pendientes» is the selection of the verification queue, so a list and the queue count the same (SC-2026-027). */
   list(actor: Actor, input: entries.ListInput) {
-    return entries.listEntries(this.ctx, actor, input);
+    return entries.listEntries(this.ctx, actor, input, (filter) => verificationQueue.pendingEntries(this.ctx, filter));
+  }
+
+  /** The papelera (SC-2026-027). */
+  listDeleted(actor: Actor, input: entries.DeletedInput) {
+    return entries.listDeleted(this.ctx, actor, input);
   }
 
   get(actor: Actor, input: entries.GetInput) {
@@ -341,6 +347,10 @@ export class KnowledgeService {
 
   listProjects(actor: Actor) {
     return projects.listProjects(this.ctx, actor);
+  }
+
+  moduleOptions(actor: Actor, project: string, moduleId: string) {
+    return projects.moduleOptions(this.ctx, actor, project, moduleId);
   }
 
   listModules(actor: Actor, input: { project: string }) {
