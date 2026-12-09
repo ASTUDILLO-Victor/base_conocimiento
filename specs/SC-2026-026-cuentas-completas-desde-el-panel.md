@@ -85,8 +85,9 @@ activar su segundo factor ni ver sus sesiones, y dar de alta a una persona son d
 - «Dar contraseña temporal» se sigue ofreciendo: la persona la cambia en «Mi cuenta». El rechazo de OAuth con
   contraseña temporal le dice eso, en vez de pedir un enlace.
 - «Su token vence» aparece solo en sesiones abiertas con token.
-- El **último administrador activo con todos los proyectos** no puede perder el rol, ser revocado ni quitarse el
-  segundo factor desde el panel (409 `LAST_ADMIN`); la consola sigue siendo la salida de emergencia.
+- El **último administrador activo con todos los proyectos** no puede perder el rol, «todos los proyectos» ni ser
+  revocado desde el panel (409 `LAST_ADMIN`); la consola sigue siendo la salida de emergencia. Sí puede quitarse el
+  segundo factor desde «Mi cuenta», con contraseña y código, para cambiar de teléfono (decisión del 2026-12-09).
 
 ## Contrato
 ```yaml
@@ -162,7 +163,9 @@ de seguridad antes de cerrarse. Queda en la rama `etapa-7`.
      contraseña y código no deja a nadie afuera (el próximo ingreso pide uno nuevo) y es la única forma de cambiar de
      teléfono: el almacén guarda un solo factor por persona. La consola queda exenta (es la salida de emergencia).
      Como un administrador ya no podía degradarse ni revocarse a sí mismo, la guarda actúa sobre todo cuando el último
-     se quita «todos los proyectos» o cuando actúa quien no es un usuario activo.
+     se quita «todos los proyectos» o cuando actúa quien no es un usuario activo. **Confirmado por el usuario el
+     2026-12-09**; lo fija la prueba «quitarse el propio segundo factor por la ruta de otro…» de `accounts.test.ts`,
+     donde la única administradora se lo quita desde «Mi cuenta».
   5. **Hallazgo y arreglo**: `revokeUser` no miraba el alcance del administrador limitado (SC-2026-016); uno limitado
      a ERP podía revocar a uno de todos los proyectos. Ahora pasa por `requireWithinScope`, como editar.
   6. «Cambiar el segundo factor» es quitarlo y configurar otro en la misma página de «Mi cuenta».
