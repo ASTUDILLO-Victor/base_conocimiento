@@ -906,11 +906,16 @@ test('la papelera lista lo eliminado con quién, cuándo y el motivo de la propu
   await removeTwice('Segunda baja.');
   const seen: string[] = [];
   let cursor: string | undefined;
+  let pages = 0;
   do {
     const page = await fx.service.listDeleted(reviewer, { limit: 1, ...(cursor ? { cursor } : {}) });
     seen.push(...page.results.map((result) => `${result.titulo}: ${result.motivo}`));
     cursor = page.next_cursor;
-  } while (cursor);
+    pages++;
+    // A row twice means a page repeated another one: no need to read further.
+  } while (cursor && pages < 100 && new Set(seen).size === seen.length);
+  assert.equal(new Set(seen).size, seen.length, 'ninguna fila se repite entre páginas');
+  assert.equal(cursor, undefined, 'las páginas terminan');
   assert.deepEqual(
     seen.filter((row) => row.startsWith('Retención en la fuente de anticipos')),
     ['Retención en la fuente de anticipos: Segunda baja.'],
