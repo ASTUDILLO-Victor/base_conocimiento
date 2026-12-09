@@ -71,7 +71,7 @@ function ProposedEntry({ proposal }) {
  * what was proposed shows.
  * @param {{ proposal: EntryDetail, target: EntryDetail | undefined }} props
  */
-function ProposedChange({ proposal, target }) {
+export function ProposedChange({ proposal, target }) {
   const { frontmatter } = proposal;
   const kind = frontmatter['tipo_cambio'];
   if (kind === 'crear') return html`<${ProposedEntry} proposal=${proposal} />`;

@@ -102,7 +102,9 @@ test('una tabla, una lista anidada, un bloque de código y un enlace interno sal
     ],
     'un enlace interno lleva a la página de su entrada, también por el nombre del archivo, que empieza con el ID',
   );
-  const [broken] = nodesOf(links).filter((node) => node.props['class'] === 'kb-markdown__broken');
+  const brokenOnes = nodesOf(links).filter((node) => node.props['class'] === 'kb-markdown__broken');
+  assert.equal(brokenOnes.length, 1, 'solo el que nombra un ID que no existe: un nombre libre no se marca');
+  const [broken] = brokenOnes;
   assert.ok(broken, 'el enlace a una entrada que no existe se marca como roto');
   assert.equal(shownText(broken), 'la otra (enlace roto)', 'con su texto y, para el lector de pantalla, que está roto');
   assert.ok(shownText(links).includes('un nombre libre'), 'un enlace que no nombra un ID queda como su texto');
@@ -147,7 +149,9 @@ test('el HTML de una nota sale como texto; un enlace solo es enlace si va a http
     'ningún elemento sale del texto de la nota',
   );
 
-  const web = await render('Ver [la guía](https://intranet.example/guia_(v2)?a=1) y https://example.org/ruta. También <https://example.net/x>.');
+  const web = await render(
+    'Ver [la guía](https://intranet.example/guia_(v2)?a=1) y https://example.org/ruta. También <https://example.net/x> (o https://example.com/p_(1)).',
+  );
   const anchors = ofType(web, 'a');
   assert.deepEqual(
     anchors.map((node) => [node.props['href'], shownText(node)]),
@@ -155,9 +159,11 @@ test('el HTML de una nota sale como texto; un enlace solo es enlace si va a http
       ['https://intranet.example/guia_(v2)?a=1', 'la guía'],
       ['https://example.org/ruta', 'https://example.org/ruta'],
       ['https://example.net/x', 'https://example.net/x'],
+      ['https://example.com/p_(1)', 'https://example.com/p_(1)'],
     ],
-    'el punto que cierra la oración no es parte de la dirección; los paréntesis de la dirección, sí',
+    'el punto que cierra la oración no es parte de la dirección, ni el paréntesis que la encierra; los paréntesis de la dirección, sí',
   );
+  assert.ok(!shownText(web).includes('<https://') && shownText(web).endsWith('p_(1)).'), 'los signos < y > de un enlace automático no se ven');
   for (const anchor of anchors) {
     assert.equal(anchor.props['target'], '_blank');
     assert.equal(anchor.props['rel'], 'noopener noreferrer');
@@ -313,4 +319,41 @@ test('el cuerpo de una nota: con formato o como está escrito, sin mandar a Obsi
   }
   const section = await readFile(path.join(WEB, 'components/organisms/SectionForm.js'), 'utf8');
   assert.match(section, /Markdown\(\{ text: drafts\[chosen\] \?\? '' \}\)/, 'la vista previa muestra lo que se está escribiendo');
+});
+
+test('la propuesta muestra el contenido propuesto completo y con formato, debajo del diff, sin mandar al vault (SC-2026-028)', async () => {
+  type Detail = {
+    id: string;
+    ruta: string;
+    version: string;
+    frontmatter: Record<string, unknown>;
+    body: string;
+    sections: string[];
+    links: { out: string[]; in: string[] };
+    truncated: boolean;
+  };
+  const { ProposedChange } = await webModule<{ ProposedChange(props: { proposal: Detail; target: Detail | undefined }): unknown }>(
+    'components/organisms/ProposalDetails.js',
+  );
+  const proposal: Detail = {
+    id: 'PRP-ERP-1',
+    ruta: '_Propuestas/PRP-ERP-1.md',
+    version: 'v1',
+    frontmatter: { tipo_cambio: 'reemplazar_cuerpo', estado_propuesta: 'pendiente', entrada: '[[CON-ERP-1]]' },
+    body: '## Motivo\n\nOrdenar el detalle.\n\n## Contenido propuesto\n\n````markdown\n## Detalle\n\n| Código | Plazo |\n|---|---|\n| CAR-1 | 90 días |\n````\n',
+    sections: ['Motivo', 'Contenido propuesto'],
+    links: { out: [], in: [] },
+    truncated: false,
+  };
+  const target: Detail = { ...proposal, id: 'CON-ERP-1', frontmatter: { titulo: 'Plazos' }, body: '## Detalle\n\nAntes.\n' };
+  const shown = ProposedChange({ proposal, target });
+  assert.ok(shownText(shown).includes('Cómo queda'), 'con su título');
+  assert.deepEqual(ofType(shown, 'td').map(shownText), ['CAR-1', '90 días'], 'el contenido propuesto, con su tabla');
+  assert.ok(
+    nodesOf(shown).some((node) => node.props['title'] === 'El contenido de la entrada, del actual al propuesto'),
+    'y el diff, arriba',
+  );
+  const cut = ProposedChange({ proposal: { ...proposal, truncated: true }, target });
+  assert.match(shownText(cut), /supera el millón de caracteres/);
+  assert.doesNotMatch(shownText(cut), /Obsidian|antes de decidir/);
 });

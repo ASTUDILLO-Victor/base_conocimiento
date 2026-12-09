@@ -62,10 +62,8 @@ function indentOf(line) {
  * @returns {string | undefined}
  */
 export function safeHref(href) {
-  const trimmed = href.trim();
-  if (!/^https?:\/\//i.test(trimmed)) return undefined;
   try {
-    const url = new URL(trimmed);
+    const url = new URL(href.trim());
     return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined;
   } catch {
     return undefined;
