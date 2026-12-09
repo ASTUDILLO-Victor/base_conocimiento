@@ -613,7 +613,8 @@ export function listDeleted(ctx: ServiceContext, actor: Actor, input: DeletedInp
     requireRole(actor, 'revisor');
     const folder = input.project ? `Proyectos/${projectSlugOf(projectOrThrow(ctx, actor, input.project))}/` : '';
     const skip = input.cursor ? Number.parseInt(input.cursor, 10) || 0 : 0;
-    const found = await ctx.deps.git.deletedPaths({ limit: input.limit + 1, skip, pathspecs: [`:(glob)${folder}**/*.md`] });
+    // The pages before this one are read and left out here (see `deletedPaths`): removals are few next to commits.
+    const found = (await ctx.deps.git.deletedPaths({ limit: skip + input.limit + 1, pathspecs: [`:(glob)${folder}**/*.md`] })).slice(skip);
     const results: DeletedEntry[] = [];
     for (const commit of found.slice(0, input.limit)) {
       if (!commit.parent) continue;

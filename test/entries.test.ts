@@ -918,7 +918,12 @@ test('la papelera lista lo eliminado con quién, cuándo y el motivo de la propu
   );
   assert.equal(seen.filter((row) => row.startsWith('Tarifario de cobranza viejo')).length, 1);
 
-  assert.equal((await fx.service.listDeleted(actor('rev-asm', 'revisor', ['ASM']), { limit: 50 })).results.length, 0, 'otro proyecto no la ve');
+  const elsewhere = await fx.service.listDeleted(actor('rev-asm', 'revisor', ['ASM']), { limit: 50 });
+  assert.equal(
+    elsewhere.results.some((result) => result.proyecto !== 'ASM'),
+    false,
+    'quien ve otro proyecto no ve lo de ERP',
+  );
   await assert.rejects(fx.service.listDeleted(dev, { limit: 20 }), { code: 'FORBIDDEN' }, 'la ven los revisores');
 
   await fx.service.restore(ADMIN, { id: doc.id, motivo: 'Todavía se consulta.' });
@@ -959,7 +964,23 @@ test('el historial se pagina hasta el primer commit: con páginas de 2, el quint
 });
 
 test('«Pendientes» de Entradas cuenta lo mismo que la cola; la lista filtra por etiqueta y se ordena por título o por creación (SC-2026-027)', async () => {
+  // Archived without a verdict: it keeps `verificacion: pendiente`, and the queue leaves it out, so the list does too.
+  const shelved = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Cierre de caja chica archivado',
+    secciones: { Descripción: 'Se dejó de usar.' },
+  });
+  const archiving = await fx.service.propose(dev, { id: shelved.id, tipo_cambio: 'archivar', expected_version: shelved.version, motivo: 'Ya no se usa.' });
+  await fx.service.review(reviewer, { id: archiving.id, decision: 'aprobar', comentario: 'De acuerdo.' });
+  const archived = await fx.service.get(ADMIN, { id: shelved.id });
+  assert.deepEqual([archived.frontmatter['estado'], archived.frontmatter['verificacion']], ['archivado', 'pendiente']);
   const pending = await fx.service.list(reviewer, { verificacion: 'pendiente', limit: 200, incluir_inactivas: true });
+  assert.equal(
+    pending.entries.some((entry) => entry.id === shelved.id),
+    false,
+    'lo archivado no espera verificación, como en la cola',
+  );
   const knowledge = await fx.service.verificationQueue(reviewer, { clase: 'conocimiento', limit: 1 });
   const catalog = await fx.service.verificationQueue(reviewer, { clase: 'catalogo', limit: 1 });
   assert.ok(pending.total > 0);
@@ -979,9 +1000,17 @@ test('«Pendientes» de Entradas cuenta lo mismo que la cola; la lista filtra po
     byTitle,
     [...byTitle].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' })),
   );
-  const byCreation = (await fx.service.list(reviewer, { project: 'ERP', orden: 'creado', limit: 200 })).entries;
+  // A day later, through a service with its own clock: the newest creation goes first, the oldest last.
+  const tomorrow = await openService(fx, { now: () => new Date(Date.now() + 86_400_000) });
+  const newest = await tomorrow.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Arqueo de caja del día siguiente',
+    secciones: { Descripción: 'Se crea un día después.' },
+  });
+  const byCreation = (await tomorrow.list(reviewer, { project: 'ERP', orden: 'creado', limit: 200 })).entries;
+  assert.equal(byCreation[0]?.id, newest.id, 'lo creado al último va primero');
   assert.equal(byCreation.at(-1)?.id, 'PRY-ERP', 'la ficha del proyecto, creada antes que todo, va al final');
-  assert.ok(byCreation.findIndex((entry) => entry.id === ids['fix']) < byCreation.length - 1);
 });
 
 test('las opciones de un módulo, con su estado, su verificación y cuántas entradas las nombran (SC-2026-027)', async () => {

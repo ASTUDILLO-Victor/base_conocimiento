@@ -180,8 +180,8 @@ test('deletedPaths() lista los commits que borraron archivos, del más nuevo al 
       { sha: secondDeletion, parent: firstDeletion, paths: [note, attachment] },
     ]);
     assert.deepEqual(bare(await git.deletedPaths({ limit: 1 })), [{ sha: secondDeletion, parent: firstDeletion, paths: [note, attachment] }]);
-    const [second] = await git.deletedPaths({ limit: 1, skip: 1 });
-    assert.equal(second?.sha, firstDeletion, 'la página siguiente salta los ya vistos (SC-2026-027)');
+    const [, second] = await git.deletedPaths({ limit: 2 });
+    assert.equal(second?.sha, firstDeletion);
     assert.equal(second?.subject, 'kb(eliminar): MOD-ERP-CXC');
     assert.ok(second?.author && /^\d{4}-\d{2}-\d{2}T/.test(second.date), 'dice quién y cuándo');
 

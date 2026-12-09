@@ -247,12 +247,12 @@ export class LocalGit {
   /**
    * Commits that removed files, newest first, each with the paths it removed and its first parent (the
    * last commit where those files still existed). `pathspecs` narrows both the commits and the paths
-   * listed; a renamed file is not a removed one. `skip` leaves out that many commits before the page, and each one
-   * says who made it, when and its subject (the papelera of SC-2026-027).
+   * listed; a renamed file is not a removed one. Each one says who made it, when and its subject (the papelera of
+   * SC-2026-027). There is no `--skip`: with `--diff-filter`, git counts it over other commits than `-n`, and the
+   * same commit would come back on the next page.
    */
-  async deletedPaths({ limit, skip, pathspecs = [] }: { limit: number; skip?: number; pathspecs?: string[] }): Promise<DeletionCommit[]> {
+  async deletedPaths({ limit, pathspecs = [] }: { limit: number; pathspecs?: string[] }): Promise<DeletionCommit[]> {
     const args = ['log', '--diff-filter=D', '--name-only', `--format=${RECORD}%H${FIELD}%P${FIELD}%aI${FIELD}%an${FIELD}%s`, '-n', String(limit)];
-    if (skip) args.push(`--skip=${skip}`);
     if (pathspecs.length) args.push('--', ...pathspecs);
     let output: string;
     try {
