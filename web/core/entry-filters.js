@@ -58,6 +58,17 @@ export const ORDERS = [
   { value: 'titulo', label: 'Por título' },
 ];
 
+/**
+ * The groups of types the list filters by as one more choice of «Tipo» (SC-2026-028): the Obsidian views of the notes
+ * name them, and the API takes a list of types. They are the server's `CHANGE_TYPES`, `KNOWLEDGE_TYPES` and
+ * `CATALOG_TYPES`.
+ */
+export const TYPE_GROUPS = [
+  { value: 'fix,funcionalidad,opcion-nueva', label: 'Cambios (fix, funcionalidad y opción nueva)' },
+  { value: 'fix,funcionalidad,decision,conocimiento,opcion-nueva,arquitectura', label: 'Conocimiento (todos sus tipos)' },
+  { value: 'proyecto,modulo,opcion,documento', label: 'Catálogo (proyecto, módulo, opción y documento)' },
+];
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const KEYS = /** @type {Array<keyof EntryFilters>} */ (Object.keys(NO_FILTERS));
 
@@ -74,7 +85,9 @@ export function entriesPath(filters, offset, types = []) {
   if (offset) query.set('cursor', String(offset));
   if (all.proyecto) query.set('project', all.proyecto);
   if (all.familia) query.set('familia', all.familia);
-  if (all.tipo) query.set('tipo', all.excluir && types.length ? types.filter((type) => type !== all.tipo).join(',') : all.tipo);
+  // A group of types is a list: leaving it out leaves out each of them.
+  const chosen = all.tipo.split(',');
+  if (all.tipo) query.set('tipo', all.excluir && types.length ? types.filter((type) => !chosen.includes(type)).join(',') : all.tipo);
   if (all.modulo) query.set('modulo', all.modulo);
   if (all.estado) query.set('estado', all.estado);
   if (all.etiqueta.trim()) query.set('tags', all.etiqueta.trim());

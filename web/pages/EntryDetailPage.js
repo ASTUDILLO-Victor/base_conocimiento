@@ -37,6 +37,7 @@ import { ApiError } from '../core/errors.js';
 import { conflictOf } from '../core/conflicts.js';
 import { formatDateTime, shortSha } from '../core/format.js';
 import { html, useState } from '../core/html.js';
+import { viewPath } from '../core/note-views.js';
 import { PROJECT_CODE } from '../core/projects.js';
 import { allowedKinds, isSensitiveNote, kindFor, proposalBody, proposalFromChange, proposalStart } from '../core/proposals.js';
 import { hasRole } from '../core/roles.js';
@@ -175,6 +176,8 @@ export function EntryDetailPage({ params }) {
   // The mode is a draft too: after a 401, signing in again goes back to the form that was open.
   const [mode, setMode] = useDraft(`entrada:${id}:modo`, /** @type {Mode} */ (EDIT_MODES[params['editar'] ?? ''] ?? 'view'));
   const [tab, setTab] = useState('contenido');
+  // «Ver el texto original» (SC-2026-028): the Markdown as it is written, instead of with its format.
+  const [rawBody, setRawBody] = useState(false);
   // In pages back to its first commit (SC-2026-027).
   const history = useHistoryPages(known && tab === 'historial' ? `${path}/history` : null, HISTORY_SIZE);
   const [diff, setDiff] = useState(/** @type {{ sha: string, title: string, diff: Diff } | null} */ (null));
@@ -501,7 +504,14 @@ export function EntryDetailPage({ params }) {
         />`
       : html`<${EmptyState} title="Sobre esta nota no se proponen cambios desde aquí."><${Button} variant="secondary" onClick=${cancelProposal}>Volver<//><//>`;
   } else if (data) {
-    let panel = html`<${EntryBody} body=${data.body} truncated=${data.truncated} />`;
+    let panel = html`<${EntryBody}
+      body=${data.body}
+      truncated=${data.truncated}
+      raw=${rawBody}
+      onRaw=${setRawBody}
+      known=${[...data.links.out, data.id]}
+      viewLink=${(/** @type {string} */ name) => viewPath(name, { id: data.id, type, project: projectCode })}
+    />`;
     if (tab === 'ficha') panel = html`<${EntryFacts} frontmatter=${data.frontmatter} path=${data.ruta} repository=${repository} />`;
     if (tab === 'enlaces') panel = html`<${EntryLinks} outgoing=${data.links.out} incoming=${data.links.in} />`;
     if (tab === 'opciones') {

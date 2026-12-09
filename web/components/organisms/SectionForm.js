@@ -10,6 +10,7 @@ import { Select } from '../atoms/Select.js';
 import { Textarea } from '../atoms/Textarea.js';
 import { ErrorBanner } from '../molecules/ErrorBanner.js';
 import { Field } from '../molecules/Field.js';
+import { Markdown } from '../molecules/Markdown.js';
 import { LEAVE, MAX_REASON } from './FieldsForm.js';
 
 /**
@@ -21,7 +22,8 @@ import { LEAVE, MAX_REASON } from './FieldsForm.js';
  * The sections of a note, to rewrite them in Markdown. Each one keeps what was typed while another is
  * chosen, and «Guardar cambios» saves every section that changed in one commit (`sectionOperations`).
  * A section's subsections are not part of its text: they stay as they are. What is typed survives the
- * end of the session under `draftKey`, which names the version of the note, as in `FieldsForm`.
+ * end of the session under `draftKey`, which names the version of the note, as in `FieldsForm`. Beside the text, its
+ * preview with format (SC-2026-028).
  * @param {{
  *   sections: BodySection[],
  *   draftKey: string,
@@ -74,6 +76,7 @@ export function SectionForm({ sections, draftKey, busy, error, onSubmit, onCance
     <${Field} id="seccion-nombre" label="Sección" hint="Se guardan todas las secciones modificadas.">
       <${Select} id="seccion-nombre" value=${chosen} onChange=${setChosen} options=${options} describedBy="seccion-nombre-hint" />
     <//>
+    <div class="kb-editor">
     <${Field}
       id="seccion-contenido"
       label=${`Contenido de «${chosen}»`}
@@ -94,6 +97,11 @@ export function SectionForm({ sections, draftKey, busy, error, onSubmit, onCance
         describedBy=${['seccion-contenido-hint', problems.contenido ? 'seccion-contenido-error' : ''].filter(Boolean).join(' ')}
       />
     <//>
+    <section class="kb-editor__preview" aria-labelledby="seccion-vista-previa">
+      <p class="kb-editor__title" id="seccion-vista-previa">Vista previa</p>
+      ${Markdown({ text: drafts[chosen] ?? '' })}
+    </section>
+    </div>
     <${Field} id="seccion-motivo" label="Motivo (opcional)" hint="Queda en el historial, con el cambio." error=${problems.motivo}>
       <${Input}
         id="seccion-motivo"

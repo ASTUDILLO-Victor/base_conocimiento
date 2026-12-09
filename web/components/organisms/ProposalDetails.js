@@ -15,6 +15,7 @@ import { EntryRef } from '../atoms/EntryRef.js';
 import { Heading } from '../atoms/Heading.js';
 import { FieldChanges } from '../molecules/FieldChanges.js';
 import { KeyValueList } from '../molecules/KeyValueList.js';
+import { Markdown } from '../molecules/Markdown.js';
 import { ProposalState } from '../molecules/ProposalState.js';
 import { DiffView } from './DiffView.js';
 import { fieldValue } from './EntryFacts.js';
@@ -34,7 +35,7 @@ function refs(ids) {
 
 /**
  * The entry a `crear` proposal would create, as the server keeps it: its type, title, relations and
- * fields, then each section as text. The server writes it again on approval, so what shows here is
+ * fields, then each section with its format (SC-2026-028). The server writes it again on approval, so what shows here is
  * what will exist, except the ID and the dates, which approving assigns.
  * @param {{ proposal: EntryDetail }} props
  */
@@ -57,7 +58,7 @@ function ProposedEntry({ proposal }) {
     ${Object.entries(entry.secciones ?? {}).map(
       ([title, text]) => html`<section class="kb-stack kb-stack--tight" key=${title}>
         <${Heading} level=${3}>${title}<//>
-        <pre class="kb-body">${text}</pre>
+        ${Markdown({ text })}
       </section>`,
     )}
     <p class="kb-muted">Al aprobarla, la entrada se crea a nombre de quien la propuso, con verificación pendiente; el ID y las fechas se asignan en ese momento.</p>`;
@@ -75,22 +76,23 @@ function ProposedChange({ proposal, target }) {
   const kind = frontmatter['tipo_cambio'];
   if (kind === 'crear') return html`<${ProposedEntry} proposal=${proposal} />`;
   if (kind === 'reemplazar_cuerpo') {
-    // The API cuts a very long note: the proposed block may be incomplete or missing, while the server
-    // applies the whole file. Showing it would misstate what approving does.
+    // The panel reads a proposal whole up to a million characters (SC-2026-028): past that, the proposed block may be
+    // incomplete or missing, while the server applies the whole file. Showing it would misstate what approving does.
     if (proposal.truncated) {
       return html`<p class="kb-banner kb-banner--warn">
-        La propuesta es demasiado larga para mostrarla entera aquí. Lea el contenido propuesto en el vault, en <code class="kb-path">${proposal.ruta}</code>,
-        antes de decidir.
+        La propuesta supera el millón de caracteres y no se muestra aquí. Su archivo en el vault es <code class="kb-path">${proposal.ruta}</code>.
       </p>`;
     }
     const content = proposedContent(proposal.body);
     if (content === undefined) {
       return html`<p class="kb-banner kb-banner--warn">La propuesta no trae el bloque con el contenido propuesto: el servidor no podrá aplicarla.</p>`;
     }
-    // A body the API cut (a very long note) would show as removed what is only missing here.
+    // How the note reads once approved, with its format (SC-2026-028), under what changes.
+    const result = html`<section class="kb-stack kb-stack--tight"><${Heading} level=${3}>Cómo queda<//>${Markdown({ text: content })}</section>`;
+    // A body the API cut (over a million characters) would show as removed what is only missing here.
     return target && !target.truncated
-      ? html`<${DiffView} title="El contenido de la entrada, del actual al propuesto" diff=${lineDiff(target.body, content)} truncated=${false} />`
-      : html`<pre class="kb-body">${content}</pre>`;
+      ? html`<${DiffView} title="El contenido de la entrada, del actual al propuesto" diff=${lineDiff(target.body, content)} truncated=${false} />${result}`
+      : result;
   }
   if (kind === 'renombrar' || kind === 'mover') {
     const rename = kind === 'renombrar';
