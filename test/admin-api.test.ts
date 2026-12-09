@@ -806,7 +806,9 @@ test('la gestión de entradas por el panel (SC-2026-027): la papelera responde a
   assert.equal(trash.status, 200, JSON.stringify(trash.body));
   assert.ok(Array.isArray(trash.body.data.results), 'la papelera, no una entrada llamada «deleted»');
 
-  const created = await call('POST', '/api/admin/projects/ERP/modules', { json: { codigo: 'GRT', titulo: 'Garantías de cartera vencida', descripcion: 'Garantías que respaldan la cartera.' } });
+  const created = await call('POST', '/api/admin/projects/ERP/modules', {
+    json: { codigo: 'GRT', titulo: 'Garantías de cartera vencida', descripcion: 'Garantías que respaldan la cartera.' },
+  });
   assert.equal(created.status, 201, JSON.stringify(created.body));
   // The module is one more commit of the project: there is a second page.
   const first = await call('GET', '/api/admin/projects/ERP/history?limit=1');
