@@ -130,13 +130,19 @@
  *   aviso?: string,
  *   reemplazada_por?: string,
  *   vigencia?: import('./proposals.js').Standing,
+ *   contiene?: number,
  * }} EntryDetail For a reviewer, also how much it is read and what its consumers reported (SC-2026-034); a change with
- * commits, what the server found of them (SC-2026-020).
+ * commits, what the server found of them (SC-2026-020); a project or a module, how many entries it holds (SC-2026-027).
  * @typedef {{ resultado: 'util' | 'incorrecta' | 'desactualizada', nota?: string, por: string, en: string, atendido?: { por: string, en: string } }} EntryReport
  * @typedef {{ id: string, ruta: string, version: string, commit?: string, sin_cambios: boolean }} EntryUpdate
  * @typedef {{ sha: string, date: string, author: string, email: string, subject: string, operation?: string }} CommitInfo
  * @typedef {{ diff: string, truncated: boolean }} Diff
- * @typedef {{ ruta: string, commits: CommitInfo[], diff?: Diff }} EntryHistory
+ * @typedef {{ ruta: string, commits: CommitInfo[], diff?: Diff, next_cursor?: string }} EntryHistory With `next_cursor`, there are older commits (SC-2026-027).
+ * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, eliminada_por: string, eliminada_en: string, commit: string, propuesta?: string, motivo?: string }} DeletedEntry
+ *   An entry of the papelera (SC-2026-027).
+ * @typedef {{ results: DeletedEntry[], next_cursor?: string }} DeletedList
+ * @typedef {{ id: string, titulo: string, estado: string | null, verificacion: string | null, nombrada_por: number }} ModuleOption
+ *   An option of a module, with how many entries name it (SC-2026-027).
  * @typedef {{ id: string, titulo: string, similitud: number }} SimilarEntry
  * @typedef {{ valid: boolean, errors: Array<{ field: string, message: string }>, similar: SimilarEntry[] }} EntryValidation
  * @typedef {EntrySummary & {

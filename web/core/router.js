@@ -39,6 +39,16 @@ export function withQuery(path, values) {
 }
 
 /**
+ * Writes `path` with `values` as its query in the address, without reloading the page nor adding a step to the history:
+ * the filters of a list, so it can be copied (SC-2026-027).
+ * @param {string} path
+ * @param {Record<string, string | undefined>} values
+ */
+export function replaceQuery(path, values) {
+  history.replaceState(null, '', `#${withQuery(path, values)}`);
+}
+
+/**
  * The values of the query of `path`, if it has one.
  * @param {string} path
  * @returns {Record<string, string>}

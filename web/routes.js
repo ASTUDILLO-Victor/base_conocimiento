@@ -8,6 +8,7 @@ import { DocumentDetailPage } from './pages/DocumentDetailPage.js';
 import { DocumentRegisterPage } from './pages/DocumentRegisterPage.js';
 import { DocumentsPage } from './pages/DocumentsPage.js';
 import { EntriesPage } from './pages/EntriesPage.js';
+import { DeletedEntriesPage } from './pages/DeletedEntriesPage.js';
 import { EntryCreatePage } from './pages/EntryCreatePage.js';
 import { EntryDetailPage } from './pages/EntryDetailPage.js';
 import { GraphsPage } from './pages/GraphsPage.js';
@@ -54,6 +55,7 @@ export const ROUTES = [
   { pattern: '/documentos/:id', crumb: ':id', page: DocumentDetailPage, role: 'admin' },
   { pattern: '/entradas', label: 'Entradas', group: 'Gestión', icon: 'entradas', page: EntriesPage, role: 'revisor' },
   { pattern: '/entradas/nueva', crumb: 'Nueva entrada', page: EntryCreatePage, role: 'revisor' },
+  { pattern: '/entradas/eliminadas', crumb: 'Eliminadas', page: DeletedEntriesPage, role: 'revisor' },
   { pattern: '/entradas/:id', crumb: ':id', page: EntryDetailPage, role: 'revisor' },
   { pattern: '/propuestas', label: 'Propuestas', group: 'Revisión', icon: 'propuestas', page: ProposalsPage, role: 'revisor' },
   { pattern: '/propuestas/:id', crumb: ':id', page: ProposalDetailPage, role: 'revisor' },

@@ -1,0 +1,118 @@
+// @ts-check
+
+/**
+ * The filters of Entradas (SC-2026-027): what the list and the search send to the API, and how they go in the address
+ * of the page, so a filtered list can be copied and opened again.
+ *
+ * @typedef {{
+ *   q: string,
+ *   proyecto: string,
+ *   familia: string,
+ *   tipo: string,
+ *   excluir: string,
+ *   modulo: string,
+ *   estado: string,
+ *   etiqueta: string,
+ *   desde: string,
+ *   orden: string,
+ *   verificacion: string,
+ * }} EntryFilters `excluir` is `'1'` when the type is left out instead of chosen; `desde`, the day since it was updated.
+ */
+
+export const PAGE_SIZE = 50;
+
+/** @type {EntryFilters} */
+export const NO_FILTERS = {
+  q: '',
+  proyecto: '',
+  familia: '',
+  tipo: '',
+  excluir: '',
+  modulo: '',
+  estado: '',
+  etiqueta: '',
+  desde: '',
+  orden: '',
+  verificacion: '',
+};
+
+/** The states the server filters by, of any type: `estado`, `estado_cambio` and `estado_decision`. */
+export const STATES = [
+  'vigente',
+  'borrador',
+  'obsoleto',
+  'archivado',
+  'reportado',
+  'en-analisis',
+  'resuelto',
+  'descartado',
+  'propuesta',
+  'aceptada',
+  'reemplazada',
+  'rechazada',
+];
+
+export const ORDERS = [
+  { value: '', label: 'Actualizadas primero' },
+  { value: 'creado', label: 'Creadas primero' },
+  { value: 'titulo', label: 'Por título' },
+];
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const KEYS = /** @type {Array<keyof EntryFilters>} */ (Object.keys(NO_FILTERS));
+
+/**
+ * The address of a page of entries: a search by relevance when there is text (the search does not filter by
+ * verification, date or order), otherwise the list. Leaving a type out sends every other one.
+ * @param {Partial<EntryFilters>} filters
+ * @param {number} offset
+ * @param {string[]} [types] Every type, to leave one out.
+ */
+export function entriesPath(filters, offset, types = []) {
+  const all = { ...NO_FILTERS, ...filters };
+  const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
+  if (offset) query.set('cursor', String(offset));
+  if (all.proyecto) query.set('project', all.proyecto);
+  if (all.familia) query.set('familia', all.familia);
+  if (all.tipo) query.set('tipo', all.excluir && types.length ? types.filter((type) => type !== all.tipo).join(',') : all.tipo);
+  if (all.modulo) query.set('modulo', all.modulo);
+  if (all.estado) query.set('estado', all.estado);
+  if (all.etiqueta.trim()) query.set('tags', all.etiqueta.trim());
+  const text = all.q.trim();
+  if (text) {
+    query.set('q', text);
+    return `/entries/search?${query}`;
+  }
+  if (all.verificacion) query.set('verificacion', all.verificacion);
+  if (DAY.test(all.desde)) query.set('actualizado_desde', all.desde);
+  if (all.orden) query.set('orden', all.orden);
+  return `/entries?${query}`;
+}
+
+/** The filters as the query of the page's address: only those with a value. @param {EntryFilters} filters */
+export function filtersQuery(filters) {
+  /** @type {Record<string, string>} */
+  const query = {};
+  for (const key of KEYS) if (filters[key]) query[key] = filters[key];
+  return query;
+}
+
+/**
+ * The filters an address brings, or undefined when it brings none (then the page opens with what it remembered).
+ * @param {Record<string, string>} params
+ * @returns {EntryFilters | undefined}
+ */
+export function filtersFromQuery(params) {
+  const found = KEYS.filter((key) => typeof params[key] === 'string' && params[key] !== '');
+  if (!found.length) return undefined;
+  return { ...NO_FILTERS, ...Object.fromEntries(found.map((key) => [key, params[key]])) };
+}
+
+/**
+ * What is wrong in the filters typed (not chosen): the day.
+ * @param {EntryFilters} filters
+ * @returns {Record<string, string>}
+ */
+export function filterProblems(filters) {
+  return filters.desde && !DAY.test(filters.desde) ? { desde: 'Escriba la fecha como AAAA-MM-DD.' } : {};
+}

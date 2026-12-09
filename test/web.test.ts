@@ -332,7 +332,22 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
   const remembered = { filters: { q: '', proyecto: '', familia: 'murano-v2', tipo: 'fix', verificacion: 'pendiente' }, offset: 50 };
   assert.deepEqual(
     openingView(remembered, ' anticipo '),
-    { filters: { q: 'anticipo', proyecto: '', familia: '', tipo: '', verificacion: '' }, offset: 0 },
+    {
+      filters: {
+        q: 'anticipo',
+        proyecto: '',
+        familia: '',
+        tipo: '',
+        excluir: '',
+        modulo: '',
+        estado: '',
+        etiqueta: '',
+        desde: '',
+        orden: '',
+        verificacion: '',
+      },
+      offset: 0,
+    },
     'una búsqueda nueva, sin los filtros de antes',
   );
   assert.equal(openingView(remembered, 'a'), remembered, 'un carácter no se busca');
@@ -887,7 +902,7 @@ test('el editor de campos ofrece lo que el servidor deja cambiar, y lo que enví
   const byName = Object.fromEntries(fields.map((field) => [field.name, field]));
   assert.equal(byName['estado_cambio']?.kind, 'choice');
   assert.equal(byName['afecta']?.kind, 'links');
-  assert.equal(byName['responsable'], undefined, 'un enlace suelto solo se muestra');
+  assert.equal(byName['responsable']?.kind, 'link', 'el responsable se elige con el buscador de personas (SC-2026-027)');
   assert.deepEqual(byName['severidad']?.options?.[0], '', 'un campo opcional que falta se ofrece vacío');
   assert.ok(!entries.isEditable('usuario') && !entries.isEditable('propuesta') && !entries.isEditable('indice'));
   assert.deepEqual(entries.editableFields('usuario', { usuario: 'ana', nombre: 'Ana' }), []);
@@ -4264,4 +4279,304 @@ test('cuentas desde el panel (SC-2026-026): un lector llega a «Mi cuenta», la 
   const clients = await webModule<{ clientProblems(nombre: string, puerto: string): Record<string, string> }>('core/oauth-clients.js');
   assert.deepEqual(clients.clientProblems('Claude Code de Jorge', '8080'), {});
   assert.deepEqual(Object.keys(clients.clientProblems(' ', '80')), ['nombre', 'puerto'], 'sin nombre ni un puerto reservado');
+});
+
+test('«Editar campos» ofrece lo que el esquema permite aunque falte: la rama principal, el repositorio del módulo entre los del proyecto, los responsables y los decisores; los enlaces se agregan con el buscador (SC-2026-027)', async () => {
+  const entries = await webModule<
+    EntriesModule & {
+      editableFields(type: string, frontmatter: Record<string, unknown>, project?: { repositorios?: string[] }): EditableField[];
+      addableLinks(fields: EditableField[]): Array<{ name: string; people: boolean; single: boolean }>;
+      wikilinkTo(id: string): string;
+    }
+  >('core/entries.js');
+  const repos = ['https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git', 'https://gitlab.viamatica.com/murano1/murano-v2/erp/erp_reportes.git'];
+  const module = Object.fromEntries(entries.editableFields('modulo', { tipo: 'modulo' }, { repositorios: repos }).map((field) => [field.name, field]));
+  assert.equal(module['repositorio']?.kind, 'choice', 'el repositorio del módulo se elige');
+  assert.deepEqual(module['repositorio']?.options, ['', ...repos], 'entre los del proyecto');
+  assert.equal(module['rama_principal']?.kind, 'text');
+  assert.equal(module['responsables']?.kind, 'links');
+  assert.equal(
+    entries.editableFields('modulo', { tipo: 'modulo' }).find((field) => field.name === 'repositorio')?.kind,
+    'text',
+    'sin los del proyecto, se escribe',
+  );
+  assert.equal(entries.editableFields('proyecto', { tipo: 'proyecto' }).find((field) => field.name === 'rama_principal')?.kind, 'text');
+  assert.equal(entries.editableFields('decision', { tipo: 'decision' }).find((field) => field.name === 'decisores')?.kind, 'links');
+
+  const fix = entries.editableFields('fix', { tipo: 'fix', responsable: 'desconocido' });
+  const responsible = fix.find((field) => field.name === 'responsable');
+  assert.equal(responsible?.kind, 'link', 'el responsable es un enlace solo');
+  const initial = { responsable: entries.fieldDraft(responsible!) };
+  assert.deepEqual(initial, { responsable: [] }, '«desconocido» se lee como nadie');
+  assert.deepEqual(entries.fieldOperations([responsible!], initial, initial), [], 'sin elegir, queda como estaba');
+  assert.deepEqual(entries.fieldOperations([responsible!], initial, { responsable: [entries.wikilinkTo('USR-jagurto')] }), [
+    { op: 'set_field', campo: 'responsable', valor: '[[USR-jagurto]]' },
+  ]);
+  const named = entries.editableFields('fix', { tipo: 'fix', responsable: '[[USR-jagurto]]' }).find((field) => field.name === 'responsable')!;
+  assert.deepEqual(
+    entries.fieldOperations([named], { responsable: ['[[USR-jagurto]]'] }, { responsable: [] }),
+    [{ op: 'set_field', campo: 'responsable', valor: null }],
+    'quitarlo lo borra',
+  );
+
+  const targets = entries.addableLinks(entries.editableFields('modulo', { tipo: 'modulo' }));
+  assert.deepEqual(
+    targets.map((target) => [target.name, target.people, target.single]),
+    [
+      ['afecta', false, false],
+      ['relacionados', false, false],
+      ['reemplaza', false, false],
+      ['tablas', false, false],
+      ['responsables', true, false],
+    ],
+  );
+  assert.ok(entries.addableLinks(fix).some((target) => target.name === 'responsable' && target.people && target.single));
+
+  // The fields form no longer asks for an ID: it searches.
+  const form = await source('components/organisms/FieldsForm.js');
+  assert.ok(form.includes('EntryPicker') && !form.includes('ID de la entrada'), 'buscar, no escribir el ID');
+  const create = await source('components/organisms/EntryForm.js');
+  assert.ok(create.includes('EntryPicker') && !create.includes('Un ID por línea'), 'al crear, también');
+
+  const { EntryPicker } = await webModule<{ EntryPicker(props: Record<string, unknown>): VNode }>('components/molecules/EntryPicker.js');
+  const hit = (id: string, estado = 'vigente') => ({ id, titulo: `Entrada ${id}`, tipo: 'usuario', estado, version: 'v', score: 1, fragmento: '' });
+  const picked: string[] = [];
+  const picker = EntryPicker({
+    id: 'enlace',
+    query: 'jag',
+    results: [hit('USR-jagurto'), hit('USR-mcardenas'), hit('USR-viejo', 'archivado')],
+    exclude: ['USR-mcardenas'],
+    busy: false,
+    onQuery: () => undefined,
+    onSearch: () => undefined,
+    onPick: (id: string) => picked.push(id),
+  });
+  const text = shownText(picker);
+  assert.ok(text.includes('USR-jagurto') && !text.includes('USR-mcardenas') && !text.includes('USR-viejo'), 'ni lo ya elegido ni lo retirado');
+  const button = nodesOf(picker).find((node) => shownText(node).includes('USR-jagurto ·') && typeof node.props['onClick'] === 'function');
+  assert.ok(button, 'cada encontrada se elige con un botón');
+  (button.props['onClick'] as () => void)();
+  assert.deepEqual(picked, ['USR-jagurto']);
+});
+
+test('Entradas filtra por módulo, estado, etiqueta y fecha, excluye un tipo, elige el orden y deja los filtros en la dirección (SC-2026-027)', async () => {
+  const filters = await webModule<{
+    entriesPath(filters: Record<string, string>, offset: number, types?: string[]): string;
+    filtersQuery(filters: Record<string, string>): Record<string, string>;
+    filtersFromQuery(params: Record<string, string>): Record<string, string> | undefined;
+    NO_FILTERS: Record<string, string>;
+  }>('core/entry-filters.js');
+  const chosen = {
+    ...filters.NO_FILTERS,
+    proyecto: 'ERP',
+    modulo: 'MOD-ERP-CXC',
+    estado: 'resuelto',
+    etiqueta: ' cobranza ',
+    desde: '2026-11-01',
+    orden: 'titulo',
+  };
+  const list = filters.entriesPath(chosen, 0);
+  assert.equal(list, '/entries?limit=50&project=ERP&modulo=MOD-ERP-CXC&estado=resuelto&tags=cobranza&actualizado_desde=2026-11-01&orden=titulo');
+  assert.equal(
+    filters.entriesPath({ ...chosen, q: 'anticipo' }, 0),
+    '/entries/search?limit=50&project=ERP&modulo=MOD-ERP-CXC&estado=resuelto&tags=cobranza&q=anticipo',
+    'la búsqueda filtra por módulo, estado y etiqueta, no por fecha ni orden',
+  );
+  assert.equal(
+    filters.entriesPath({ ...filters.NO_FILTERS, tipo: 'tabla', excluir: '1' }, 0, ['fix', 'tabla', 'modulo']),
+    '/entries?limit=50&tipo=fix%2Cmodulo',
+    'todos menos las tablas',
+  );
+  assert.equal(filters.entriesPath({ ...filters.NO_FILTERS, desde: 'ayer' }, 0), '/entries?limit=50', 'una fecha mal escrita no se envía');
+
+  const query = filters.filtersQuery({ ...chosen, etiqueta: 'cobranza' });
+  assert.deepEqual(
+    query,
+    { proyecto: 'ERP', modulo: 'MOD-ERP-CXC', estado: 'resuelto', etiqueta: 'cobranza', desde: '2026-11-01', orden: 'titulo' },
+    'solo lo que tiene valor',
+  );
+  assert.deepEqual(filters.filtersFromQuery(query), { ...filters.NO_FILTERS, ...query }, 'la dirección copiada abre la misma lista');
+  assert.equal(filters.filtersFromQuery({ id: 'x' }), undefined, 'sin filtros en la dirección, lo recordado');
+
+  const { openingView } = await webModule<{
+    openingView(
+      remembered: { filters: Record<string, string>; offset: number },
+      q: string | undefined,
+      params?: Record<string, string>,
+    ): { filters: Record<string, string>; offset: number };
+  }>('pages/EntriesPage.js');
+  const remembered = { filters: { ...filters.NO_FILTERS, tipo: 'fix' }, offset: 50 };
+  assert.deepEqual(openingView(remembered, undefined, { estado: 'resuelto', orden: 'creado' }), {
+    filters: { ...filters.NO_FILTERS, estado: 'resuelto', orden: 'creado' },
+    offset: 0,
+  });
+
+  await createFix();
+  const answered = await callApi(
+    'GET',
+    filters.entriesPath({ ...filters.NO_FILTERS, proyecto: 'ERP', estado: 'reportado', etiqueta: 'cobro', desde: '2026-01-01', orden: 'creado' }, 0),
+  );
+  assert.equal(answered.status, 200, JSON.stringify(answered.body));
+  const searched = await callApi(
+    'GET',
+    filters.entriesPath({ ...filters.NO_FILTERS, q: 'cobro', modulo: 'MOD-ERP-CXC', estado: 'reportado', etiqueta: 'cobro' }, 0),
+  );
+  assert.equal(searched.status, 200, JSON.stringify(searched.body));
+  const page = await source('pages/EntriesPage.js');
+  assert.ok(page.includes('replaceQuery') && page.includes('/entradas/eliminadas'), 'la dirección lleva los filtros y la página enlaza la papelera');
+});
+
+test('ante un conflicto de versión el panel conserva lo escrito, dice qué cambió el otro y ofrece aplicar lo suyo si no choca; el borrador sobrevive a una recarga (SC-2026-027)', async () => {
+  const conflicts = await webModule<{
+    conflictOf(
+      base: { frontmatter: Record<string, unknown>; body: string },
+      current: { frontmatter: Record<string, unknown>; body: string },
+      operations: Operation[],
+    ): { other: { fields: string[]; sections: string[] }; clashes: Array<{ part: string; label: string; mine: string; theirs: string }> };
+  }>('core/conflicts.js');
+  const base = {
+    frontmatter: { severidad: 'baja', estado_cambio: 'reportado', actualizado: '2026-12-01' },
+    body: '# Cobro\n\n## Problema\n\nSe cobra dos veces.\n\n## Solución\n\nPendiente.\n',
+  };
+  const current = {
+    frontmatter: { severidad: 'alta', estado_cambio: 'reportado', actualizado: '2026-12-09' },
+    body: '# Cobro\n\n## Problema\n\nSe cobra dos veces al confirmar.\n\n## Solución\n\nPendiente.\n',
+  };
+  const apart = conflicts.conflictOf(base, current, [
+    { op: 'set_field', campo: 'estado_cambio', valor: 'en-analisis' },
+    { op: 'replace_section', seccion: 'Solución', contenido: 'Se valida antes de cobrar.' },
+  ]);
+  assert.deepEqual(apart.other, { fields: ['severidad'], sections: ['Problema'] }, 'lo que cambió el otro, sin la fecha de actualización');
+  assert.deepEqual(apart.clashes, [], 'lo de cada uno toca partes distintas');
+  const clash = conflicts.conflictOf(base, current, [
+    { op: 'set_field', campo: 'severidad', valor: 'media' },
+    { op: 'replace_section', seccion: 'problema', contenido: 'Se cobra dos veces con tarjeta.' },
+  ]);
+  assert.deepEqual(clash.clashes, [
+    { part: 'campo:severidad', label: 'Severidad', mine: 'media', theirs: 'alta' },
+    { part: 'seccion:problema', label: 'problema', mine: 'Se cobra dos veces con tarjeta.', theirs: 'Se cobra dos veces al confirmar.' },
+  ]);
+
+  const { ConflictPanel } = await webModule<{ ConflictPanel(props: Record<string, unknown>): VNode }>('components/organisms/ConflictPanel.js');
+  const panelOf = (conflict: unknown) => ConflictPanel({ conflict, busy: false, onApply: () => undefined, onDiscard: () => undefined });
+  const calm = shownText(panelOf(apart));
+  assert.match(calm, /Lo que usted escribió sigue en el formulario/);
+  assert.match(calm, /Severidad/);
+  assert.match(calm, /Aplicar lo mío sobre la versión nueva/);
+  const hard = shownText(panelOf(clash));
+  assert.match(hard, /compare y decida/);
+  assert.ok(hard.includes('media') && hard.includes('alta'), 'las dos versiones lado a lado');
+  assert.match(hard, /Aplicar lo mío de todos modos/);
+  const page = await source('pages/EntryDetailPage.js');
+  assert.ok(!page.includes('Cancele para ver la versión actual'), 'ya no pide cancelar y rehacer');
+
+  // The draft is kept in the tab's storage, for the person signed in: a reload keeps it, and one typed over another
+  // version shows instead of being lost.
+  const memory = new Map<string, string>();
+  const storage = {
+    getItem: (name: string) => memory.get(name) ?? null,
+    setItem: (name: string, value: string) => void memory.set(name, value),
+    removeItem: (name: string) => void memory.delete(name),
+    key: (index: number) => [...memory.keys()][index] ?? null,
+    get length() {
+      return memory.size;
+    },
+  };
+  const proxy = new Proxy(storage, {
+    ownKeys: () => [...memory.keys()],
+    getOwnPropertyDescriptor: (_target, name) =>
+      memory.has(String(name)) ? { enumerable: true, configurable: true, value: memory.get(String(name)) } : undefined,
+  });
+  const saved = (globalThis as { sessionStorage?: unknown }).sessionStorage;
+  Object.assign(globalThis, { sessionStorage: proxy });
+  const { appStore } = await webModule<{ appStore: { set(update: Record<string, unknown>): void } }>('core/state.js');
+  const drafts = await webModule<{
+    keepDraft(key: string, value: unknown, initial?: unknown): void;
+    draftOr<T>(key: string, initial: T): T;
+    draftsElsewhere(prefix: string, current: string): Array<{ key: string; value: unknown }>;
+    discardDrafts(): void;
+  }>('hooks/useDraft.js');
+  const { staleText } = await webModule<{ staleText(drafts: Array<{ key: string; value: unknown }>): string }>('pages/EntryDetailPage.js');
+  try {
+    appStore.set({ session: { token: 'kbp_x', user: { user: 'ana', name: 'Ana', role: 'revisor' } } });
+    drafts.keepDraft('entrada:FIX-ERP-1@v1#campos:valores', { severidad: 'alta' }, { severidad: 'baja' });
+    drafts.keepDraft('entrada:FIX-ERP-1@v1#campos:motivo', '', '');
+    assert.deepEqual([...memory.keys()], ['kb-borrador:ana|entrada:FIX-ERP-1@v1#campos:valores'], 'solo lo que cambió, y de esta persona');
+    const stale = drafts.draftsElsewhere('entrada:FIX-ERP-1@', 'entrada:FIX-ERP-1@v2');
+    assert.deepEqual(stale, [{ key: 'entrada:FIX-ERP-1@v1#campos:valores', value: { severidad: 'alta' } }], 'escrito sobre otra versión');
+    assert.equal(staleText(stale), 'campos:valores · severidad: alta');
+    assert.deepEqual(drafts.draftsElsewhere('entrada:FIX-ERP-1@', 'entrada:FIX-ERP-1@v1'), [], 'la misma versión no es de otra');
+    appStore.set({ session: { token: 'kbp_y', user: { user: 'beto', name: 'Beto', role: 'revisor' } } });
+    assert.deepEqual(drafts.draftsElsewhere('entrada:FIX-ERP-1@', 'entrada:FIX-ERP-1@v2'), [], 'otra persona no ve el borrador de Ana');
+    drafts.discardDrafts();
+    assert.equal(memory.size, 0, '«Salir» los borra');
+  } finally {
+    appStore.set({ session: null });
+    Object.assign(globalThis, { sessionStorage: saved });
+  }
+});
+
+test('la papelera, las opciones del módulo, el historial con «Ver más» y «Eliminar» oculto con contenido (SC-2026-027)', async () => {
+  const { DeletedEntriesTable } = await webModule<{ DeletedEntriesTable(props: Record<string, unknown>): VNode }>(
+    'components/organisms/DeletedEntriesTable.js',
+  );
+  const row = {
+    id: 'CON-ERP-20261209-AB12',
+    titulo: 'Retención de anticipos',
+    tipo: 'conocimiento',
+    proyecto: 'ERP',
+    eliminada_por: 'Revisora',
+    eliminada_en: '2026-12-09T10:00:00-05:00',
+    commit: 'abc',
+    propuesta: 'PRP-ERP-20261209-CD34',
+    motivo: 'Duplicada.',
+  };
+  const restored: string[] = [];
+  type Column = { key: string; label: string; render(row: unknown): unknown };
+  const columnsOf = (table: VNode) => table.props['columns'] as Column[];
+  const cells = (table: VNode, data: unknown) => columnsOf(table).map((column) => column.render(data));
+  const withAction = DeletedEntriesTable({ rows: [row], onRestore: (entry: { id: string }) => restored.push(entry.id) });
+  const text = shownText(cells(withAction, row));
+  assert.ok(
+    ['Retención de anticipos', 'Revisora', 'Duplicada.', 'PRP-ERP-20261209-CD34'].every((part) => text.includes(part)),
+    'qué, quién y por qué',
+  );
+  assert.ok(
+    nodesOf(cells(withAction, row)).some((node) => node.props['to'] === '/propuestas/PRP-ERP-20261209-CD34'),
+    'con su propuesta',
+  );
+  const restore = nodesOf(cells(withAction, row)).find((node) => typeof node.props['onClick'] === 'function');
+  assert.ok(restore, 'con «Restaurar»');
+  (restore.props['onClick'] as () => void)();
+  assert.deepEqual(restored, [row.id]);
+  assert.ok(!columnsOf(DeletedEntriesTable({ rows: [row] })).some((column) => column.label === 'Acción'), 'el revisor no restaura');
+
+  const { ModuleOptionsTable } = await webModule<{ ModuleOptionsTable(props: Record<string, unknown>): VNode }>('components/organisms/ModuleOptionsTable.js');
+  const option = { id: 'OPC-ERP-CXC-ANT', titulo: 'Registro de anticipos', estado: 'vigente', verificacion: 'pendiente', nombrada_por: 3 };
+  const options = ModuleOptionsTable({ options: [option] });
+  assert.deepEqual(
+    columnsOf(options).map((column) => column.label),
+    ['Opción', 'Estado', 'Verificación', 'La nombran'],
+  );
+  assert.equal(shownText(cells(options, option).at(-1)), '3 entradas');
+
+  const { resolveRoute } = await webModule<{ resolveRoute(path: string, role: string): { page: unknown } | undefined }>('routes.js');
+  const { DeletedEntriesPage } = await webModule<{ DeletedEntriesPage: unknown }>('pages/DeletedEntriesPage.js');
+  assert.equal(resolveRoute('/entradas/eliminadas', 'revisor')?.page, DeletedEntriesPage, 'antes que la ruta de una entrada');
+
+  const proposals = await webModule<{ allowedKinds(frontmatter: Record<string, unknown>, role: string, truncated?: boolean, holds?: number): string[] }>(
+    'core/proposals.js',
+  );
+  const module = { tipo: 'modulo', estado: 'vigente' };
+  assert.ok(proposals.allowedKinds(module, 'admin', false, 0).includes('eliminar'), 'vacío, se elimina');
+  assert.ok(!proposals.allowedKinds(module, 'admin', false, 4).includes('eliminar'), 'con contenido, se archiva');
+  assert.ok(proposals.allowedKinds(module, 'admin', false, 4).includes('archivar'));
+
+  for (const file of ['pages/EntryDetailPage.js', 'pages/ProjectDetailPage.js']) {
+    const page = await source(file);
+    assert.ok(
+      page.includes('useHistoryPages') && page.includes('Ver más') && !page.includes('commits más recientes'),
+      `${file}: el historial sigue hasta el primero`,
+    );
+  }
 });

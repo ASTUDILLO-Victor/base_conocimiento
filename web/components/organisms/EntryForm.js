@@ -10,6 +10,7 @@ import { Checkbox } from '../atoms/Checkbox.js';
 import { Input } from '../atoms/Input.js';
 import { Select } from '../atoms/Select.js';
 import { Textarea } from '../atoms/Textarea.js';
+import { EntryPicker } from '../molecules/EntryPicker.js';
 import { ErrorBanner } from '../molecules/ErrorBanner.js';
 import { Field } from '../molecules/Field.js';
 import { SimilarEntries } from '../molecules/SimilarEntries.js';
@@ -21,10 +22,13 @@ import { LEAVE } from './FieldsForm.js';
  * @typedef {import('../../core/entries.js').FieldDraft} FieldDraft
  * @typedef {import('../../core/types.js').ProjectSummary} ProjectSummary
  * @typedef {import('../../core/types.js').ModuleSummary} ModuleSummary
+ * @typedef {import('../../hooks/useEntrySearch.js').EntrySearch} EntrySearch
  */
 
 /** @type {Record<string, string>} */
 const NO_ERRORS = {};
+/** No search: what the form uses when the page passes none. @type {EntrySearch} */
+const NO_SEARCH = { query: '', results: undefined, busy: false, onQuery: () => {}, onSearch: () => {} };
 const STATE_HINTS = {
   estado_cambio:
     'Lo que se sabe hoy: reportado (sin arreglo), en-analisis (en curso o sin probar), resuelto (con commit subido y pruebas: pide repositorio, rama y commits) o descartado. Verificada la marca una persona en la cola de verificación.',
@@ -38,8 +42,9 @@ const controlId = (name) =>
 /**
  * A new entry of a project: its type, title, module, state, what it affects, the fields of its type
  * and the text of its sections. The server names it, checks it and publishes it; if it finds entries
- * with a very similar title, they are listed, and the entry can still be created. What is typed
- * survives the end of the session under `draftKey`.
+ * with a very similar title, they are listed, and the entry can still be created. What it affects, what it relates to
+ * and the option it adds are found with a search (`EntryPicker`, SC-2026-027), not typed. What is typed survives the
+ * end of the session under `draftKey`.
  * @param {{
  *   initial: NewEntryValues,
  *   draftKey: string,
@@ -52,6 +57,7 @@ const controlId = (name) =>
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string, action?: { label: string, onClick: () => void } } | null,
  *   fieldErrors?: Record<string, string>,
  *   similar?: Array<{ id: string, titulo: string }>,
+ *   search?: EntrySearch,
  *   onProjectChange: (code: string) => void,
  *   onSubmit: (values: NewEntryValues) => void,
  *   onCancel: () => void,
@@ -69,6 +75,7 @@ export function EntryForm({
   error,
   fieldErrors = NO_ERRORS,
   similar = [],
+  search = NO_SEARCH,
   onProjectChange,
   onSubmit,
   onCancel,
@@ -76,6 +83,8 @@ export function EntryForm({
   const [values, setValues] = useDraft(`${draftKey}:valores`, initial);
   const [section, setSection] = useDraft(`${draftKey}:seccion`, '');
   const [errors, setErrors] = useState(/** @type {Record<string, string | undefined>} */ ({}));
+  // The three searches share one: the results show under the one being used.
+  const [searching, setSearching] = useState('');
   const focusLater = useFocusLater();
   useLeaveGuard(JSON.stringify(values) !== JSON.stringify(initial), LEAVE);
 
@@ -155,22 +164,49 @@ export function EntryForm({
     <//>`;
   };
 
-  /** @param {'afecta' | 'relacionados'} name @param {string} label @param {boolean} required */
-  const links = (name, label, required) => html`<${Field}
+  /**
+   * The search of one of the three: what it found shows only under it. Within the project, and an option among options.
+   * @param {'afecta' | 'relacionados' | 'opcion'} name @param {string[]} chosen @param {(id: string) => void} onPick
+   */
+  const picker = (name, chosen, onPick) => html`<${EntryPicker}
     id=${controlId(name)}
-    label=${required ? label : `${label} (opcional)`}
-    hint="Un ID por línea, como MOD-ERP-CXC."
-    error=${errors[name]}
-  >
-    <${Textarea}
-      id=${controlId(name)}
-      value=${values[name]}
-      onInput=${(/** @type {string} */ value) => change(name, value)}
-      rows=${2}
-      invalid=${Boolean(errors[name])}
-      describedBy=${describedBy(name, true)}
-    />
-  <//>`;
+    query=${searching === name ? search.query : ''}
+    results=${searching === name ? search.results : undefined}
+    exclude=${chosen}
+    busy=${searching === name && search.busy}
+    placeholder="título o ID"
+    invalid=${Boolean(errors[name])}
+    describedBy=${describedBy(name, true)}
+    onQuery=${(/** @type {string} */ text) => {
+      setSearching(name);
+      search.onQuery(text);
+    }}
+    onSearch=${() => search.onSearch({ ...(values.proyecto ? { project: values.proyecto } : {}), ...(name === 'opcion' ? { tipo: 'opcion' } : {}) })}
+    onPick=${onPick}
+  />`;
+
+  /** @param {'afecta' | 'relacionados'} name @param {string} label @param {boolean} required */
+  const links = (name, label, required) => {
+    const chosen = values[name]
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    return html`<${Field} id=${controlId(name)} label=${required ? label : `${label} (opcional)`} hint="Búsquela por su título o su ID y elíjala." error=${errors[name]}>
+      ${picker(name, chosen, (id) => change(name, [...chosen, id].join('\n')))}
+      ${
+        chosen.length
+          ? html`<ul class="kb-ref-list" aria-label=${label}>
+              ${chosen.map(
+                (id) => html`<li key=${id}>
+                  <code>${id}</code>
+                  <${Button} variant="ghost" size="sm" onClick=${() => change(name, chosen.filter((other) => other !== id).join('\n'))}>Quitar<//>
+                </li>`,
+              )}
+            </ul>`
+          : null
+      }
+    <//>`;
+  };
 
   const moduleOptions = [
     {
@@ -247,17 +283,13 @@ export function EntryForm({
     }
     ${
       needs.opcion
-        ? html`<${Field} id="entrada-opcion" label="Opción" hint="El ID de la opción que se agrega; la nota toma su módulo." error=${errors['opcion']}>
-            <${Input}
-              id="entrada-opcion"
-              value=${values.opcion}
-              onInput=${(/** @type {string} */ value) => change('opcion', value)}
-              placeholder="OPC-ERP-CXC-ANTICIPOS"
-              maxLength=${90}
-              autocomplete="off"
-              invalid=${Boolean(errors['opcion'])}
-              describedBy=${describedBy('opcion', true)}
-            />
+        ? html`<${Field} id="entrada-opcion" label="Opción" hint="La opción que se agrega: búsquela y elíjala; la nota toma su módulo." error=${errors['opcion']}>
+            ${picker('opcion', values.opcion ? [values.opcion] : [], (id) => change('opcion', id))}
+            ${
+              values.opcion
+                ? html`<p>Elegida: <code>${values.opcion}</code> <${Button} variant="ghost" size="sm" onClick=${() => change('opcion', '')}>Quitar<//></p>`
+                : null
+            }
           <//>`
         : null
     }

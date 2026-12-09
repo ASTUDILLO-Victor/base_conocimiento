@@ -1,4 +1,5 @@
 // @ts-check
+import { Button } from '../components/atoms/Button.js';
 import { Link } from '../components/atoms/Link.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { EmptyState } from '../components/molecules/EmptyState.js';
@@ -14,6 +15,7 @@ import { html, useState } from '../core/html.js';
 import { PROJECT_CODE } from '../core/projects.js';
 import { withQuery } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
+import { useHistoryPages } from '../hooks/useHistoryPages.js';
 import { ProjectContractsTab } from './ProjectContractsTab.js';
 import { ProjectGraphsTab } from './ProjectGraphsTab.js';
 
@@ -55,8 +57,8 @@ export function ProjectDetailPage({ params }) {
   const modules = useApi(known && tab === 'modulos' ? `${path}/modules` : null);
   /** @type {import('../hooks/useApi.js').ApiState<DocumentList>} */
   const documents = useApi(known && tab === 'documentos' ? `/documents?project=${code}&limit=${DOCUMENTS_SIZE}` : null);
-  /** @type {import('../hooks/useApi.js').ApiState<ProjectHistory>} */
-  const history = useApi(known && tab === 'historial' ? `${path}/history?limit=${HISTORY_SIZE}` : null);
+  // In pages back to its first commit (SC-2026-027).
+  const history = useHistoryPages(known && tab === 'historial' ? `${path}/history` : null, HISTORY_SIZE);
   // Asked with the page: they say whether «Contratos» shows.
   /** @type {import('../hooks/useApi.js').ApiState<GraphsData>} */
   const graphs = useApi(known ? '/graphs' : null);
@@ -107,7 +109,7 @@ export function ProjectDetailPage({ params }) {
         history,
         'Cargando el historial',
         (result) => html`<${HistoryList} commits=${result.commits} />
-          ${result.commits.length === HISTORY_SIZE ? html`<p class="kb-muted kb-note">Se muestran los ${HISTORY_SIZE} commits más recientes.</p>` : null}`,
+          ${history.hasMore ? html`<div class="kb-actions"><${Button} variant="secondary" busy=${history.busy} onClick=${() => history.more()}>Ver más<//></div>` : null}`,
       )}`;
   }
 

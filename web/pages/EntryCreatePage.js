@@ -17,6 +17,7 @@ import { MAX_REASON_PROPOSAL, MIN_REASON } from '../core/proposals.js';
 import { currentPath, navigate, navigateFrom, setLeaveGuard } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
 import { useDraft } from '../hooks/useDraft.js';
+import { useEntrySearch } from '../hooks/useEntrySearch.js';
 import { useFocusLater } from '../hooks/useFocusLater.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
@@ -63,6 +64,8 @@ export function explainNewEntry(error, failure) {
  * @param {{ params: Record<string, string> }} props
  */
 export function EntryCreatePage({ params }) {
+  // What it affects, what it relates to and the option it adds are found, not typed (SC-2026-027).
+  const search = useEntrySearch();
   // Only valid codes go into an address of the API, nor into the form.
   const firstProject = PROJECT_CODE.test(params['proyecto'] ?? '') ? (params['proyecto'] ?? '') : '';
   const firstModule = firstProject && ENTRY_ID.test(params['modulo'] ?? '') ? (params['modulo'] ?? '') : '';
@@ -155,6 +158,7 @@ export function EntryCreatePage({ params }) {
       error=${createError}
       fieldErrors=${create.failure?.fields}
       similar=${create.failure?.similar}
+      search=${search}
       onProjectChange=${setProject}
       onSubmit=${create.submit}
       onCancel=${() => navigate('/entradas')}

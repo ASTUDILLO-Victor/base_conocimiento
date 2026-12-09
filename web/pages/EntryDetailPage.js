@@ -12,7 +12,9 @@ import { DiffView } from '../components/organisms/DiffView.js';
 import { EntryBody } from '../components/organisms/EntryBody.js';
 import { EntryFacts } from '../components/organisms/EntryFacts.js';
 import { EntryLinks } from '../components/organisms/EntryLinks.js';
+import { ConflictPanel } from '../components/organisms/ConflictPanel.js';
 import { FieldsForm, MAX_REASON } from '../components/organisms/FieldsForm.js';
+import { ModuleOptionsTable } from '../components/organisms/ModuleOptionsTable.js';
 import { HistoryList } from '../components/organisms/HistoryList.js';
 import { PendingProposals } from '../components/organisms/PendingProposals.js';
 import { ProposeForm } from '../components/organisms/ProposeForm.js';
@@ -32,6 +34,7 @@ import {
   typeLabel,
 } from '../core/entries.js';
 import { ApiError } from '../core/errors.js';
+import { conflictOf } from '../core/conflicts.js';
 import { formatDateTime, shortSha } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { PROJECT_CODE } from '../core/projects.js';
@@ -40,7 +43,9 @@ import { hasRole } from '../core/roles.js';
 import { currentPath, navigateFrom, setLeaveGuard } from '../core/router.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
-import { useDraft } from '../hooks/useDraft.js';
+import { draftsElsewhere, forgetDrafts, useDraft } from '../hooks/useDraft.js';
+import { useEntrySearch } from '../hooks/useEntrySearch.js';
+import { useHistoryPages } from '../hooks/useHistoryPages.js';
 import { useFocusLater } from '../hooks/useFocusLater.js';
 import { useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
@@ -60,6 +65,8 @@ import { awaitsVerdict, verdictBody } from '../core/verification.js';
  * @typedef {import('../components/organisms/FieldsForm.js').EntryChange} EntryChange
  * @typedef {import('../hooks/useSubmit.js').Failure} Failure
  * @typedef {import('../core/types.js').ModuleSummary} ModuleSummary
+ * @typedef {import('../core/types.js').ModuleOption} ModuleOption
+ * @typedef {import('../core/conflicts.js').Conflict} Conflict
  * @typedef {import('../core/types.js').ProjectOverview} ProjectOverview
  * @typedef {import('../core/types.js').ProposalCreated} ProposalCreated
  * @typedef {import('../core/proposals.js').ProposalValues} ProposalValues
@@ -75,6 +82,8 @@ const TABS = [
   { key: 'enlaces', label: 'Enlaces' },
   { key: 'historial', label: 'Historial' },
 ];
+/** A module also lists its options (SC-2026-027). */
+const MODULE_TABS = [...TABS.slice(0, 3), { key: 'opciones', label: 'Opciones' }, ...TABS.slice(3)];
 /** The address `?editar=campos` or `?editar=secciones` opens the page ready to edit. */
 const EDIT_MODES = /** @type {Record<string, Mode>} */ ({ campos: 'fields', secciones: 'sections' });
 
@@ -84,13 +93,32 @@ function explain(error, failure) {
   if (error.code === 'VERSION_CONFLICT') {
     return {
       ...failure,
-      error: { ...failure.error, detail: 'Alguien la modificó mientras usted la editaba. Cancele para ver la versión actual y vuelva a hacer el cambio.' },
+      error: {
+        ...failure.error,
+        detail: 'Alguien la modificó mientras usted la editaba. Lo que escribió sigue aquí: arriba se ve qué cambió y qué puede hacer.',
+      },
     };
   }
   if (error.code === 'SENSITIVE_CHANGE') {
     return { ...failure, error: { ...failure.error, detail: 'Necesita una propuesta que apruebe otro revisor o administrador.' } };
   }
   return failure;
+}
+
+/**
+ * What was typed over another version, as text to compare: each value of a form, by its name (SC-2026-027).
+ * @param {Array<{ key: string, value: unknown }>} drafts
+ */
+export function staleText(drafts) {
+  return drafts
+    .flatMap(({ key, value }) => {
+      const where = key.split('#')[1] ?? key;
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        return Object.entries(value).map(([name, text]) => `${where} · ${name}: ${Array.isArray(text) ? text.join(', ') : String(text)}`);
+      }
+      return [`${where}: ${String(value)}`];
+    })
+    .join('\n');
 }
 
 /**
@@ -147,8 +175,8 @@ export function EntryDetailPage({ params }) {
   // The mode is a draft too: after a 401, signing in again goes back to the form that was open.
   const [mode, setMode] = useDraft(`entrada:${id}:modo`, /** @type {Mode} */ (EDIT_MODES[params['editar'] ?? ''] ?? 'view'));
   const [tab, setTab] = useState('contenido');
-  /** @type {import('../hooks/useApi.js').ApiState<EntryHistory>} */
-  const history = useApi(known && tab === 'historial' ? `${path}/history?limit=${HISTORY_SIZE}` : null);
+  // In pages back to its first commit (SC-2026-027).
+  const history = useHistoryPages(known && tab === 'historial' ? `${path}/history` : null, HISTORY_SIZE);
   const [diff, setDiff] = useState(/** @type {{ sha: string, title: string, diff: Diff } | null} */ (null));
   const [validation, setValidation] = useState(/** @type {EntryValidation | null} */ (null));
   const [restoring, setRestoring] = useState(/** @type {CommitInfo | null} */ (null));
@@ -156,25 +184,39 @@ export function EntryDetailPage({ params }) {
   const [reasonError, setReasonError] = useState('');
   // The last change sent: if the server asks for a proposal, the proposal starts from it.
   const [lastChange, setLastChange] = useState(/** @type {EntryChange | null} */ (null));
+  // A change written over a version someone else changed meanwhile (SC-2026-027), with the version on disk now.
+  const [conflict, setConflict] = useState(/** @type {(Conflict & { fresh: EntryDetail, change: EntryChange }) | null} */ (null));
+  // Drafts of another version of this entry (a reload after someone changed it): shown instead of lost (SC-2026-027).
+  const [staleShown, setStaleShown] = useState(false);
+  const [staleGone, setStaleGone] = useState(0);
   const [proposalInitial, setProposalInitial] = useState(/** @type {ProposalValues} */ (proposalStart('', {})));
   // «Proponer un cambio de campos» (SC-2026-022): the fields form, whose changes become a proposal instead of being saved.
   const [fieldsAsProposal, setFieldsAsProposal] = useDraft(`entrada:${id}:campos-propuesta`, false);
-  // The search for the entry that replaces a retired one.
-  const [replacementQuery, setReplacementQuery] = useState('');
-  const [replacementResults, setReplacementResults] = useState(/** @type {SearchResults['results'] | undefined} */ (undefined));
+  // The search for the entry that replaces a retired one, and the one for the links «Editar campos» adds (SC-2026-027).
+  const replacementSearch = useEntrySearch();
+  const linkSearch = useEntrySearch();
   const focusLater = useFocusLater();
   const data = entry.data;
   /** @type {import('../hooks/useApi.js').ApiState<ProposalList>} */
   const pending = useApi(known ? `/proposals?${new URLSearchParams({ estado: 'pendiente', entrada: id, limit: '5' })}` : null);
   const projectCode = data ? projectCodeOf(data.frontmatter) : undefined;
+  const type = typeof data?.frontmatter['tipo'] === 'string' ? data.frontmatter['tipo'] : '';
   /** @type {import('../hooks/useApi.js').ApiState<ModuleSummary[]>} */
   const modules = useApi(mode === 'propose' && projectCode && PROJECT_CODE.test(projectCode) ? `/projects/${projectCode}/modules` : null);
   // The commits of a change that does not name its repository link through the only one of its project.
   const changeCommits = data?.frontmatter['commits'];
-  const needsProject = tab === 'ficha' && Array.isArray(changeCommits) && changeCommits.length > 0 && !commitRepository(data?.frontmatter ?? {}, undefined);
+  // The repository of a module is chosen among those of its project (SC-2026-027).
+  const needsProject =
+    (tab === 'ficha' && Array.isArray(changeCommits) && changeCommits.length > 0 && !commitRepository(data?.frontmatter ?? {}, undefined)) ||
+    (mode === 'fields' && type === 'modulo');
   /** @type {import('../hooks/useApi.js').ApiState<ProjectOverview>} */
   const project = useApi(needsProject && projectCode && PROJECT_CODE.test(projectCode) ? `/projects/${projectCode}` : null);
   const repository = data ? commitRepository(data.frontmatter, project.data?.ficha.frontmatter['repositorios']) : undefined;
+  const projectRepositories = project.data?.ficha.frontmatter['repositorios'];
+  /** @type {import('../hooks/useApi.js').ApiState<{ results: ModuleOption[] }>} */
+  const options = useApi(
+    known && tab === 'opciones' && type === 'modulo' && projectCode && PROJECT_CODE.test(projectCode) ? `/projects/${projectCode}/modules/${id}/options` : null,
+  );
 
   const refresh = () => {
     entry.reload();
@@ -190,6 +232,7 @@ export function EntryDetailPage({ params }) {
   const backToView = () => changeMode('view');
   const cancel = () => {
     save.clear();
+    setConflict(null);
     // What failed may have been a conflict: the page shows again the version on disk.
     entry.reload();
     backToView();
@@ -198,10 +241,9 @@ export function EntryDetailPage({ params }) {
   const save = useSubmit(async (/** @type {EntryChange} */ change) => {
     if (!data) return;
     setLastChange(change);
+    setConflict(null);
     if (change.operaciones.length) {
-      const result = /** @type {EntryUpdate} */ (
-        await api.patch(path, { expected_version: data.version, operaciones: change.operaciones, ...(change.motivo ? { motivo: change.motivo } : {}) })
-      );
+      const result = await patchOrConflict(data, change);
       showToast(
         result.sin_cambios
           ? { kind: 'ok', title: 'No había cambios que guardar' }
@@ -213,6 +255,35 @@ export function EntryDetailPage({ params }) {
     }
     backToView();
   }, explain);
+
+  /**
+   * Writes `change` over `version`; if someone changed the entry meanwhile, the page keeps what was typed and learns
+   * what the other changed (SC-2026-027) before the failure shows.
+   * @param {EntryDetail} version @param {EntryChange} change
+   */
+  const patchOrConflict = async (version, change) => {
+    try {
+      return /** @type {EntryUpdate} */ (
+        await api.patch(path, { expected_version: version.version, operaciones: change.operaciones, ...(change.motivo ? { motivo: change.motivo } : {}) })
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'VERSION_CONFLICT' && data) {
+        const fresh = /** @type {EntryDetail} */ (await api.get(path));
+        setConflict({ ...conflictOf(data, fresh, change.operaciones), fresh, change });
+      }
+      throw error;
+    }
+  };
+  // «Aplicar lo mío»: the same change over the version on disk; another change meanwhile is one more conflict.
+  const applyMine = useAction(async () => {
+    if (!conflict) return;
+    const result = await patchOrConflict(conflict.fresh, conflict.change);
+    showToast({ kind: 'ok', title: 'Cambios guardados sobre la versión nueva', detail: `Commit ${shortSha(result.commit ?? '')}` });
+    setConflict(null);
+    save.clear();
+    refresh();
+    backToView();
+  });
 
   /** Opens the form to propose a change, empty or starting from a change that needed one. @param {ProposalValues} start */
   const openProposal = (start) => {
@@ -241,10 +312,6 @@ export function EntryDetailPage({ params }) {
     }
     openProposal(proposalFromChange('cambiar_campos', change, data.body, data.frontmatter));
   };
-  const findReplacement = useAction(async () => {
-    const result = /** @type {SearchResults} */ (await api.get(`/entries/search?${new URLSearchParams({ q: replacementQuery.trim(), limit: '8' })}`));
-    setReplacementResults(result.results);
-  });
   const propose = useSubmit(async (/** @type {ProposalValues} */ values) => {
     if (!data) return;
     const from = currentPath();
@@ -336,7 +403,6 @@ export function EntryDetailPage({ params }) {
     <//>`;
   }
 
-  const type = typeof data?.frontmatter['tipo'] === 'string' ? data.frontmatter['tipo'] : '';
   const title = data ? String(data.frontmatter['titulo'] ?? id) : id;
   const editable = Boolean(data && isEditable(type));
   const because = notEditedBecause(type);
@@ -344,7 +410,7 @@ export function EntryDetailPage({ params }) {
   const shown = data && !editable ? 'view' : mode;
   const sections = data && !data.truncated ? editableSections(data.body) : [];
   const elsewhere = data ? managedAt(data, admin) : undefined;
-  const kinds = data && editable ? allowedKinds(data.frontmatter, session?.user.role ?? '', data.truncated) : [];
+  const kinds = data && editable ? allowedKinds(data.frontmatter, session?.user.role ?? '', data.truncated, data.contiene ?? 0) : [];
   const target = data ? targetOf(data) : undefined;
   // A change the server refused as sensitive: «Proponer este cambio» opens the proposal with it.
   const suggested = save.failure && lastChange ? kindFor(save.failure.suggestion, lastChange.operaciones) : undefined;
@@ -362,17 +428,44 @@ export function EntryDetailPage({ params }) {
   const pendingIds = (pending.data?.propuestas ?? []).map((proposal) => proposal.id);
 
   let content = entry.loading && !data ? html`<${Spinner} label="Cargando la entrada" />` : null;
+  // Read again on every render: «Descartarlos» changes `staleGone` to show the page without them.
+  const stale = data ? draftsElsewhere(`entrada:${id}@`, `entrada:${id}@${data.version}`) : [];
+  const staleNotice = stale.length
+    ? html`<section class="kb-card kb-banner kb-banner--warn" role="note">
+        <p>Hay cambios sin guardar escritos sobre una versión anterior de esta entrada: la entrada cambió desde entonces. Compárelos con la actual y vuelva a hacerlos si hace falta.</p>
+        ${staleShown ? html`<pre class="kb-body">${staleText(stale)}</pre>` : null}
+        <div class="kb-actions">
+          <${Button} variant="secondary" onClick=${() => setStaleShown(!staleShown)}>${staleShown ? 'Ocultar lo que había escrito' : 'Ver lo que había escrito'}<//>
+          <${Button}
+            variant="secondary"
+            onClick=${() => {
+              forgetDrafts(stale.map((draft) => draft.key));
+              setStaleShown(false);
+              setStaleGone(staleGone + 1);
+            }}
+          >
+            Descartarlos
+          <//>
+        </div>
+      </section>`
+    : null;
+  const conflictNotice =
+    conflict && (shown === 'fields' || shown === 'sections')
+      ? html`<${ConflictPanel} conflict=${conflict} busy=${applyMine.busy} onApply=${() => applyMine.run()} onDiscard=${cancel} />`
+      : null;
   // The version names the drafts: one typed over another version would undo what changed since.
   const draftKey = data ? `entrada:${id}@${data.version}` : '';
   if (data && shown === 'fields') {
-    content = html`${
+    content = html`${conflictNotice}${
       fieldsAsProposal
         ? html`<p class="kb-muted">Los cambios no se guardan aquí: al continuar, forman una propuesta que aprueba otro revisor o administrador.</p>`
         : null
     }
       <${FieldsForm}
-        fields=${editableFields(type, data.frontmatter)}
+        fields=${editableFields(type, data.frontmatter, { repositorios: Array.isArray(projectRepositories) ? projectRepositories.map(String) : [] })}
         draftKey=${`${draftKey}#campos${fieldsAsProposal ? '-propuesta' : ''}`}
+        entryId=${data.id}
+        search=${linkSearch}
         busy=${save.busy}
         error=${fieldsAsProposal ? null : saveError}
         onSubmit=${fieldsAsProposal ? proposeFields : save.submit}
@@ -380,7 +473,7 @@ export function EntryDetailPage({ params }) {
       />`;
   } else if (data && shown === 'sections') {
     content = sections.length
-      ? html`<${SectionForm}
+      ? html`${conflictNotice}<${SectionForm}
           sections=${sections}
           draftKey=${`${draftKey}#secciones`}
           busy=${save.busy}
@@ -398,13 +491,7 @@ export function EntryDetailPage({ params }) {
           state=${data.frontmatter['estado']}
           incoming=${data.links.in}
           modules=${modules.data ?? undefined}
-          replacement=${{
-            query: replacementQuery,
-            results: replacementResults,
-            busy: findReplacement.busy,
-            onQuery: setReplacementQuery,
-            onSearch: findReplacement.run,
-          }}
+          replacement=${{ ...replacementSearch, onSearch: () => replacementSearch.onSearch() }}
           draftKey=${`${draftKey}#propuesta`}
           busy=${propose.busy}
           error=${propose.failure?.error ?? null}
@@ -417,12 +504,16 @@ export function EntryDetailPage({ params }) {
     let panel = html`<${EntryBody} body=${data.body} truncated=${data.truncated} />`;
     if (tab === 'ficha') panel = html`<${EntryFacts} frontmatter=${data.frontmatter} path=${data.ruta} repository=${repository} />`;
     if (tab === 'enlaces') panel = html`<${EntryLinks} outgoing=${data.links.out} incoming=${data.links.in} />`;
+    if (tab === 'opciones') {
+      panel = html`${options.error ? html`<${ErrorBanner} ...${options.error} onRetry=${options.reload} />` : null}
+        ${options.data ? html`<${ModuleOptionsTable} options=${options.data.results} />` : options.loading ? html`<${Spinner} label="Cargando las opciones" />` : null}`;
+    }
     if (tab === 'historial') {
       panel = html`${history.error ? html`<${ErrorBanner} ...${history.error} onRetry=${history.reload} />` : null}
         ${
           history.data
             ? html`<${HistoryList} commits=${history.data.commits} shown=${diff?.sha} onShowDiff=${showDiff.run} onRestore=${admin ? openRestore : undefined} />
-                ${history.data.commits.length === HISTORY_SIZE ? html`<p class="kb-muted kb-note">Se muestran los ${HISTORY_SIZE} commits más recientes.</p>` : null}`
+                ${history.hasMore ? html`<div class="kb-actions"><${Button} variant="secondary" busy=${history.busy} onClick=${() => history.more()}>Ver más<//></div>` : null}`
             : history.loading
               ? html`<${Spinner} label="Cargando el historial" />`
               : null
@@ -459,7 +550,7 @@ export function EntryDetailPage({ params }) {
           ? html`<${EvidenceBox} evidence=${data.evidencia} busy=${checkEvidence.busy} onCheck=${checkEvidence.run} />`
           : null
       }
-      <${Tabs} id="entrada" label="Partes de la entrada" tabs=${TABS} current=${tab} onChange=${setTab}>${panel}<//>`;
+      <${Tabs} id="entrada" label="Partes de la entrada" tabs=${type === 'modulo' ? MODULE_TABS : TABS} current=${tab} onChange=${setTab}>${panel}<//>`;
   }
 
   const actions =
@@ -483,6 +574,7 @@ export function EntryDetailPage({ params }) {
   else if (shown === 'fields' && fieldsAsProposal) heading = `Proponer un cambio de campos en ${title}`;
   return html`<${PageTemplate} title=${heading} actions=${actions}>
     ${entry.error ? html`<${ErrorBanner} ...${entry.error} onRetry=${entry.reload} />` : null}
+    ${staleNotice}
     ${content}
     <${ConfirmDialog}
       id="restaurar"

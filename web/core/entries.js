@@ -6,9 +6,10 @@
  * rules (the schema in policy/frontmatter.schema.json, src/knowledge/note.ts and the checks of
  * src/service/entries.ts): the server has the last word.
  *
- * @typedef {'choice' | 'text' | 'longtext' | 'date' | 'number' | 'boolean' | 'list' | 'links'} FieldKind How a field is edited.
+ * @typedef {'choice' | 'text' | 'longtext' | 'date' | 'number' | 'boolean' | 'list' | 'links' | 'link'} FieldKind How a field is edited;
+ *   `link` is a single link, such as the person responsible.
  * @typedef {{ name: string, label: string, kind: FieldKind, value: unknown, options?: string[] }} EditableField
- * @typedef {string | boolean | string[]} FieldDraft What a control holds: text, a check, or the links that stay.
+ * @typedef {string | boolean | string[]} FieldDraft What a control holds: text, a check, or the links that stay (one at most for `link`).
  * @typedef {string | number | boolean | string[] | null} FieldValue
  * @typedef {{ op: 'set_field', campo: string, valor: FieldValue }
  *   | { op: 'replace_section', seccion: string, contenido: string }
@@ -169,15 +170,18 @@ const EVIDENCE = ['repositorio', 'rama', 'commits', 'commits_en_rama', 'fecha_re
 
 /** Optional fields of each type, offered empty when the note does not have them yet. */
 const OPTIONAL = {
-  fix: ['severidad', 'incidencia', ...EVIDENCE],
-  funcionalidad: ['referencias', ...EVIDENCE],
-  decision: ['ambito'],
-  proyecto: ['familia'],
-  modulo: ['rutas_codigo'],
-  opcion: ['artefactos', 'dependencias', 'integraciones', 'roles'],
-  'opcion-nueva': ['roles'],
+  fix: ['severidad', 'incidencia', 'responsable', ...EVIDENCE],
+  funcionalidad: ['referencias', 'responsable', ...EVIDENCE],
+  decision: ['ambito', 'decisores'],
+  proyecto: ['familia', 'rama_principal', 'responsables'],
+  modulo: ['rutas_codigo', 'repositorio', 'rama_principal', 'responsables'],
+  opcion: ['artefactos', 'dependencias', 'integraciones', 'roles', 'responsables'],
+  'opcion-nueva': ['roles', 'responsable'],
   documento: ['fecha_documento'],
 };
+
+/** Fields that link people (users of the base), not entries: the search for them looks among the users (SC-2026-027). */
+export const PEOPLE_FIELDS = ['responsables', 'decisores', 'responsable'];
 
 /** How each known field is edited; a field that is not here is edited by the type of its value. */
 const KINDS = /** @type {Record<string, FieldKind>} */ ({
@@ -200,6 +204,8 @@ const KINDS = /** @type {Record<string, FieldKind>} */ ({
   responsables: 'links',
   decisores: 'links',
   incidencia: 'text',
+  responsable: 'link',
+  rama_principal: 'text',
   repositorio: 'text',
   rama: 'text',
   commits_en_rama: 'boolean',
@@ -209,6 +215,25 @@ const KINDS = /** @type {Record<string, FieldKind>} */ ({
 
 /** The relations an entry gains through `add_relation`. */
 export const RELATIONS = ['afecta', 'relacionados', 'reemplaza', 'tablas'];
+
+/**
+ * The links a person adds from «Editar campos» (SC-2026-027): the relations, always, and the fields of people the note
+ * has or may have. Each says whether it is filled with users and whether it holds one link only.
+ * @param {EditableField[]} fields
+ * @returns {Array<{ name: string, label: string, people: boolean, single: boolean }>}
+ */
+export function addableLinks(fields) {
+  const people = fields.filter((field) => PEOPLE_FIELDS.includes(field.name) && (field.kind === 'links' || field.kind === 'link'));
+  return [
+    ...RELATIONS.map((name) => ({ name, label: fieldLabel(name), people: false, single: false })),
+    ...people.map((field) => ({ name: field.name, label: fieldLabel(field.name), people: true, single: field.kind === 'link' })),
+  ];
+}
+
+/** The link the vault writes to an entry or a user by its ID. @param {string} id */
+export function wikilinkTo(id) {
+  return `[[${id}]]`;
+}
 
 const WIKILINK = /^\[\[([^[\]|#]+)(?:#[^[\]|]*)?(?:\|([^[\]]*))?\]\]$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -304,6 +329,8 @@ function kindOf(name, value) {
   if (name.startsWith('fecha_')) return text ? 'date' : undefined;
   const known = KINDS[name];
   if (known === 'links') return value === undefined || (Array.isArray(value) && value.every(isWikilink)) ? 'links' : undefined;
+  // `desconocido` is what a migrated note says when nobody knew: choosing a person replaces it.
+  if (known === 'link') return value === undefined || isWikilink(value) || value === 'desconocido' ? 'link' : undefined;
   if (known === 'list') return value === undefined || (Array.isArray(value) && value.every((item) => typeof item === 'string')) ? 'list' : undefined;
   if (known === 'boolean') return value === undefined || typeof value === 'boolean' ? 'boolean' : undefined;
   if (known) return text ? known : undefined;
@@ -319,17 +346,24 @@ function kindOf(name, value) {
 
 /**
  * The fields the panel edits in a note of `type`: those it has, in their order, that the server lets
- * change and another page does not own, then the optional ones of the type it does not have yet.
+ * change and another page does not own, then the optional ones of the type it does not have yet. The
+ * repository of a module is chosen among those of its project, when the page knows them (SC-2026-027).
  * @param {string} type
  * @param {Record<string, unknown>} frontmatter
+ * @param {{ repositorios?: string[] }} [project]
  * @returns {EditableField[]}
  */
-export function editableFields(type, frontmatter) {
+export function editableFields(type, frontmatter, project = {}) {
   if (!isEditable(type)) return [];
   const names = [...new Set([...Object.keys(frontmatter), ...(OPTIONAL[/** @type {keyof typeof OPTIONAL} */ (type)] ?? []), 'tags'])];
+  const repositories = type === 'modulo' ? (project.repositorios ?? []) : [];
   return names.flatMap((name) => {
     if (isLocked(type, name)) return [];
     const value = frontmatter[name];
+    if (name === 'repositorio' && repositories.length && (value === undefined || typeof value === 'string')) {
+      const current = typeof value === 'string' && !repositories.includes(value) ? [value] : [];
+      return [{ name, label: fieldLabel(name), kind: /** @type {FieldKind} */ ('choice'), value, options: ['', ...current, ...repositories] }];
+    }
     const kind = kindOf(name, value);
     if (!kind) return [];
     /** @type {EditableField} */
@@ -348,6 +382,7 @@ export function editableFields(type, frontmatter) {
 export function fieldDraft({ kind, value }) {
   if (kind === 'boolean') return value === true;
   if (kind === 'links') return Array.isArray(value) ? value.map(String) : [];
+  if (kind === 'link') return isWikilink(value) ? [String(value)] : [];
   if (kind === 'list') return Array.isArray(value) ? value.join('\n') : '';
   return value === undefined || value === null ? '' : String(value);
 }
@@ -387,6 +422,8 @@ export function fieldProblems(fields, drafts) {
 /** @param {FieldKind} kind @param {FieldDraft} draft @returns {FieldValue} */
 function draftValue(kind, draft) {
   if (typeof draft === 'boolean') return draft;
+  // A single link with none left removes the field; `desconocido` read as none, so it stays unless a person is chosen.
+  if (kind === 'link') return Array.isArray(draft) ? (draft[0] ?? null) : null;
   if (Array.isArray(draft)) return draft;
   if (kind === 'list') return lines(draft);
   const text = draft.trim();

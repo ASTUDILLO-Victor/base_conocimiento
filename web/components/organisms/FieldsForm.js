@@ -1,5 +1,5 @@
 // @ts-check
-import { ENTRY_ID, fieldDraft, fieldLabel, fieldOperations, fieldProblems, linkAlias, linkedId, RELATIONS } from '../../core/entries.js';
+import { addableLinks, fieldDraft, fieldLabel, fieldOperations, fieldProblems, linkAlias, linkedId, wikilinkTo } from '../../core/entries.js';
 import { html, useState } from '../../core/html.js';
 import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
@@ -9,6 +9,7 @@ import { Checkbox } from '../atoms/Checkbox.js';
 import { Input } from '../atoms/Input.js';
 import { Select } from '../atoms/Select.js';
 import { Textarea } from '../atoms/Textarea.js';
+import { EntryPicker } from '../molecules/EntryPicker.js';
 import { ErrorBanner } from '../molecules/ErrorBanner.js';
 import { Field } from '../molecules/Field.js';
 
@@ -17,43 +18,72 @@ import { Field } from '../molecules/Field.js';
  * @typedef {import('../../core/entries.js').FieldDraft} FieldDraft
  * @typedef {import('../../core/entries.js').EntryOperation} EntryOperation
  * @typedef {{ operaciones: EntryOperation[], motivo: string }} EntryChange
+ * @typedef {import('../../hooks/useEntrySearch.js').EntrySearch} EntrySearch
+ * @typedef {{ campo: string, destino: string }} NewRelation A relation added here, sent as `add_relation`.
  */
 
 export const MAX_REASON = 500;
 /** Asked before leaving a form with changes that were not saved. */
 export const LEAVE = 'Hay cambios sin guardar: si sale ahora, se pierden. ¿Salir de todos modos?';
-const RELATION_OPTIONS = RELATIONS.map((value) => ({ value, label: fieldLabel(value) }));
 const HINTS = {
   list: 'Uno por línea.',
-  links: 'Desmarque los enlaces que quiera quitar.',
+  links: 'Desmarque los enlaces que quiera quitar; para agregar uno, use «Agregar un enlace».',
 };
+/** No search: what the form uses when the page passes none. @type {EntrySearch} */
+const NO_SEARCH = { query: '', results: undefined, busy: false, onQuery: () => {}, onSearch: () => {} };
 
 /** @param {string} name */
 const controlId = (name) => `campo-${name}`;
 
 /**
  * The fields of a note, to change them: each with the control of its kind, an empty one removes the
- * field, and only what changed is sent (one `set_field` each). It can also add a relation by ID. The
+ * field, and only what changed is sent (one `set_field` each). «Agregar un enlace» adds relations and people found
+ * with a search (`EntryPicker`, SC-2026-027), never typing an ID. The
  * title, the ID and what the server fills are not here: they are not changed this way. What is typed
  * survives the end of the session under `draftKey`, which names the version of the note: a draft of
  * another version is not read, since it would undo what changed since.
  * @param {{
  *   fields: EditableField[],
  *   draftKey: string,
+ *   entryId?: string,
+ *   search?: EntrySearch,
  *   busy: boolean,
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string, action?: { label: string, onClick: () => void } } | null,
  *   onSubmit: (change: EntryChange) => void,
  *   onCancel: () => void,
  * }} props
  */
-export function FieldsForm({ fields, draftKey, busy, error, onSubmit, onCancel }) {
+export function FieldsForm({ fields, draftKey, entryId, search = NO_SEARCH, busy, error, onSubmit, onCancel }) {
   const [initial] = useState(() => /** @type {Record<string, FieldDraft>} */ (Object.fromEntries(fields.map((field) => [field.name, fieldDraft(field)]))));
   const [drafts, setDrafts] = useDraft(`${draftKey}:valores`, initial);
-  const [relation, setRelation] = useDraft(`${draftKey}:relacion`, { campo: RELATIONS[0] ?? 'afecta', destino: '' });
+  const targets = addableLinks(fields);
+  const [target, setTarget] = useDraft(`${draftKey}:enlace`, targets[0]?.name ?? 'afecta');
+  const [relations, setRelations] = useDraft(`${draftKey}:relaciones`, /** @type {NewRelation[]} */ ([]));
   const [motivo, setMotivo] = useDraft(`${draftKey}:motivo`, '');
   const [problems, setProblems] = useState(/** @type {Record<string, string | undefined>} */ ({}));
   const focusLater = useFocusLater();
-  useLeaveGuard(fieldOperations(fields, initial, drafts).length > 0 || relation.destino.trim() !== '', LEAVE);
+  useLeaveGuard(fieldOperations(fields, initial, drafts).length > 0 || relations.length > 0, LEAVE);
+  const chosen = targets.find((option) => option.name === target) ?? targets[0];
+  /** What the field chosen already links, so the search does not offer it again. */
+  const linked = [
+    ...(Array.isArray(drafts[target]) ? /** @type {string[]} */ (drafts[target]) : []).map((link) => linkedId(link) ?? link),
+    ...relations.filter((added) => added.campo === target).map((added) => added.destino),
+    ...(entryId ? [entryId] : []),
+  ];
+
+  /** @param {string} id */
+  const pick = (id) => {
+    if (!chosen) return;
+    if (!chosen.people) {
+      setRelations((current) => [...current, { campo: chosen.name, destino: id }]);
+      return;
+    }
+    const link = wikilinkTo(id);
+    setDrafts((current) => {
+      const kept = Array.isArray(current[chosen.name]) ? /** @type {string[]} */ (current[chosen.name]) : [];
+      return { ...current, [chosen.name]: chosen.single ? [link] : [...kept, link] };
+    });
+  };
 
   /** @param {string} name @param {FieldDraft} value */
   const change = (name, value) => {
@@ -66,18 +96,16 @@ export function FieldsForm({ fields, draftKey, busy, error, onSubmit, onCancel }
     if (busy) return;
     /** @type {Record<string, string | undefined>} */
     const found = fieldProblems(fields, drafts);
-    const destino = relation.destino.trim();
-    if (destino && !ENTRY_ID.test(destino)) found['relacion'] = 'Escriba el ID de una entrada, como MOD-ERP-CXC.';
     if (motivo.trim().length > MAX_REASON) found['motivo'] = `Escriba hasta ${MAX_REASON} caracteres.`;
     setProblems(found);
-    const first = [...fields.map((field) => field.name), 'relacion', 'motivo'].find((name) => found[name]);
+    const first = [...fields.map((field) => field.name), 'motivo'].find((name) => found[name]);
     if (first) {
       focusLater(controlId(first));
       return;
     }
     /** @type {EntryOperation[]} */
-    const relations = destino ? [{ op: 'add_relation', campo: relation.campo, destino_id: destino }] : [];
-    onSubmit({ operaciones: [...fieldOperations(fields, initial, drafts), ...relations], motivo: motivo.trim() });
+    const added = relations.map(({ campo, destino }) => ({ op: /** @type {const} */ ('add_relation'), campo, destino_id: destino }));
+    onSubmit({ operaciones: [...fieldOperations(fields, initial, drafts), ...added], motivo: motivo.trim() });
   };
 
   /** @param {string} name @param {boolean} [hint] */
@@ -92,9 +120,11 @@ export function FieldsForm({ fields, draftKey, busy, error, onSubmit, onCancel }
     if (field.kind === 'boolean') {
       return html`<${Checkbox} key=${field.name} id=${id} checked=${draft === true} onChange=${(/** @type {boolean} */ value) => change(field.name, value)} label=${field.label} />`;
     }
-    if (field.kind === 'links') {
-      const all = /** @type {string[]} */ (initial[field.name]);
+    if (field.kind === 'links' || field.kind === 'link') {
       const kept = /** @type {string[]} */ (draft);
+      const before = /** @type {string[]} */ (initial[field.name]);
+      // What it had and what «Agregar un enlace» put in it; a single link shows the one it has now first.
+      const all = field.kind === 'link' ? [...new Set([...kept, ...before])] : [...new Set([...before, ...kept])];
       return html`<fieldset key=${field.name} class="kb-field kb-fieldset" aria-describedby=${`${id}-hint`}>
         <legend class="kb-field__label">${field.label}</legend>
         ${
@@ -106,17 +136,14 @@ export function FieldsForm({ fields, draftKey, busy, error, onSubmit, onCancel }
                     id=${index ? `${id}-${index}` : id}
                     checked=${kept.includes(link)}
                     onChange=${(/** @type {boolean} */ keep) =>
-                      change(
-                        field.name,
-                        all.filter((other) => (other === link ? keep : kept.includes(other))),
-                      )}
+                      change(field.name, field.kind === 'link' ? (keep ? [link] : []) : all.filter((other) => (other === link ? keep : kept.includes(other))))}
                     label=${html`<code>${linkedId(link) ?? link}</code>${linkAlias(link) ? ` ${linkAlias(link)}` : ''}`}
                   />`,
                 )}
               </div>`
-            : html`<p class="kb-field__hint">Sin enlaces.</p>`
+            : html`<p class="kb-field__hint">${field.kind === 'link' && field.value === 'desconocido' ? 'Desconocido.' : 'Sin enlaces.'}</p>`
         }
-        <p id=${`${id}-hint`} class="kb-field__hint">${HINTS.links}${RELATIONS.includes(field.name) ? ' Para agregar uno, use «Agregar una relación».' : ''}</p>
+        <p id=${`${id}-hint`} class="kb-field__hint">${HINTS.links}</p>
       </fieldset>`;
     }
     const text = /** @type {string} */ (draft);
@@ -159,27 +186,46 @@ export function FieldsForm({ fields, draftKey, busy, error, onSubmit, onCancel }
     </p>
     ${fields.map(control)}
     <fieldset class="kb-field kb-fieldset">
-      <legend class="kb-field__label">Agregar una relación</legend>
+      <legend class="kb-field__label">Agregar un enlace</legend>
       <div class="kb-filters">
-        <${Field} id="relacion-campo" label="Relación">
-          <${Select} id="relacion-campo" value=${relation.campo} onChange=${(/** @type {string} */ campo) => setRelation({ ...relation, campo })} options=${RELATION_OPTIONS} />
-        <//>
-        <${Field} id=${controlId('relacion')} label="ID de la entrada" error=${problems['relacion']}>
-          <${Input}
-            id=${controlId('relacion')}
-            value=${relation.destino}
-            onInput=${(/** @type {string} */ destino) => {
-              setRelation({ ...relation, destino });
-              setProblems((current) => ({ ...current, relacion: undefined }));
+        <${Field} id="enlace-campo" label="Campo">
+          <${Select}
+            id="enlace-campo"
+            value=${target}
+            onChange=${(/** @type {string} */ name) => {
+              setTarget(name);
+              search.onQuery('');
             }}
-            placeholder="MOD-ERP-CXC"
-            autocomplete="off"
-            maxLength=${90}
-            invalid=${Boolean(problems['relacion'])}
-            describedBy=${describedBy('relacion')}
+            options=${targets.map((option) => ({ value: option.name, label: option.label }))}
+          />
+        <//>
+        <${Field} id=${controlId('enlace')} label=${chosen?.people ? 'Buscar a la persona' : 'Buscar la entrada'}>
+          <${EntryPicker}
+            id=${controlId('enlace')}
+            query=${search.query}
+            results=${search.results}
+            exclude=${linked}
+            busy=${search.busy}
+            placeholder=${chosen?.people ? 'nombre o usuario' : 'título o ID'}
+            notFound=${chosen?.people ? 'La búsqueda no encontró personas con ese nombre.' : undefined}
+            onQuery=${search.onQuery}
+            onSearch=${() => search.onSearch(chosen?.people ? { tipo: 'usuario' } : {})}
+            onPick=${pick}
           />
         <//>
       </div>
+      ${
+        relations.length
+          ? html`<ul class="kb-ref-list" aria-label="Relaciones que se agregan">
+              ${relations.map(
+                (added, index) => html`<li key=${`${added.campo}:${added.destino}`}>
+                  ${fieldLabel(added.campo)}: <code>${added.destino}</code>
+                  <${Button} variant="ghost" size="sm" onClick=${() => setRelations((current) => current.filter((_, other) => other !== index))}>Quitar<//>
+                </li>`,
+              )}
+            </ul>`
+          : null
+      }
     </fieldset>
     <${Field} id=${controlId('motivo')} label="Motivo (opcional)" hint="Queda en el historial, con el cambio." error=${problems['motivo']}>
       <${Input}

@@ -245,13 +245,15 @@ const ADMIN_EDITS = ['indice', 'usuario', 'propuesta', 'documento'];
  * the notes only the administrator manages; «retirar» and «archivar» on what is current, «reactivar» on
  * what is not; no «mover» for a module (it is not moved to another module), no «reemplazar_cuerpo»
  * while the body arrived cut, since the proposal would start from part of it, and «cambiar_campos» only
- * where the person may edit fields.
+ * where the person may edit fields. A project or a module that still holds entries is archived, not removed
+ * (SC-2026-027): «eliminar» is not offered.
  * @param {Record<string, unknown>} frontmatter
  * @param {string} role
  * @param {boolean} [truncated]
+ * @param {number} [holds] How many entries it holds, for a project or a module.
  * @returns {string[]}
  */
-export function allowedKinds(frontmatter, role, truncated = false) {
+export function allowedKinds(frontmatter, role, truncated = false, holds = 0) {
   const type = String(frontmatter['tipo'] ?? '');
   if (ADMIN_ONLY.includes(type) && !hasRole(role, 'admin')) return [];
   const inactive = INACTIVE.includes(String(frontmatter['estado'] ?? ''));
@@ -260,6 +262,7 @@ export function allowedKinds(frontmatter, role, truncated = false) {
     if (kind === 'reactivar') return inactive;
     if (kind === 'mover') return type !== 'modulo' && !ADMIN_ONLY.includes(type);
     if (kind === 'reemplazar_cuerpo') return !truncated;
+    if (kind === 'eliminar') return holds === 0;
     if (kind === 'cambiar_campos') return !ADMIN_EDITS.includes(type) || hasRole(role, 'admin');
     return true;
   });

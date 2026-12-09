@@ -1,5 +1,5 @@
 // @ts-check
-import { editableFields, ENTRY_ID, fieldDraft, fieldProblems, MAX_SECTION } from './entries.js';
+import { editableFields, ENTRY_ID, fieldDraft, fieldProblems, MAX_SECTION, PEOPLE_FIELDS } from './entries.js';
 import { PROJECT_CODE } from './projects.js';
 
 /**
@@ -78,12 +78,13 @@ export function typeNeeds(type) {
 
 /**
  * The fields of the type a new entry offers, with the same controls as «Editar campos»:
- * confidentiality (internal unless chosen), the type's own fields and the tags.
+ * confidentiality (internal unless chosen), the type's own fields and the tags. The people responsible are chosen
+ * afterwards, in «Editar campos», with the search of users (SC-2026-027).
  * @param {string} type
  * @returns {EditableField[]}
  */
 export function newEntryFields(type) {
-  return editableFields(type, { confidencialidad: 'interna', ...(FIELD_DEFAULTS[type] ?? {}) });
+  return editableFields(type, { confidencialidad: 'interna', ...(FIELD_DEFAULTS[type] ?? {}) }).filter((field) => !PEOPLE_FIELDS.includes(field.name));
 }
 
 /**
@@ -184,6 +185,7 @@ export function validateNewEntry(values, { types, sections, maxBodyBytes }) {
 /** What a field of the form sends: nothing when it is empty or unchecked. @param {EditableField} field @param {FieldDraft | undefined} draft */
 function sent(field, draft) {
   if (typeof draft === 'boolean') return draft || undefined;
+  if (field.kind === 'link') return Array.isArray(draft) ? draft[0] : undefined;
   if (draft === undefined || Array.isArray(draft)) return draft;
   if (field.kind === 'list') {
     const items = idsOf(draft);
