@@ -186,6 +186,11 @@ test('las negritas, las cursivas y el código en línea, sin tocar los nombres c
     );
   assert.deepEqual(kinds('**fuerte** y *suave* y ~~tachado~~'), ['strong:fuerte', ' y ', 'em:suave', ' y ', 'del:tachado']);
   assert.deepEqual(kinds('la tabla cli_saldo_mensual y la columna __id__'), ['la tabla cli_saldo_mensual y la columna ', 'strong:id']);
+  assert.deepEqual(
+    kinds('la columna saldo_final_ queda igual'),
+    ['la columna saldo_final_ queda igual'],
+    'un guion bajo pegado a una palabra no abre una cursiva',
+  );
   assert.deepEqual(kinds(String.raw`\*no es cursiva\* y \[[FIX-A-1]]`), ['*no es cursiva* y [[FIX-A-1]]']);
   assert.deepEqual(kinds('*a **b** c*'), ['em:a strong c'], 'una negrita dentro de una cursiva');
   assert.deepEqual(kinds('`` a ` b ``'), ['code:a ` b'], 'el código en línea con comillas invertidas adentro');
