@@ -189,9 +189,11 @@ esperado», y sin lo que ya hicieron SC-2026-014, 015 y 022. Queda en la rama `e
       limita por ruta y las dos opciones cuentan lo mismo. La prueba recorre las páginas con un tope y corta en la
       primera fila repetida (`f50190a`).
 - Verificación (criterios 1, 2, 3 y 5): mutaciones 43/43 (`herramientas/mutaciones-sc027.json`, sobre `f50190a`; las
-  dos primeras pasadas encontraron dos pruebas flojas y el `--skip` de la precisión 13). **Batería incompleta**: el
-  2026-12-09 se cortó por falta de memoria en la máquina, con tipos y lint en 0 y 434 pruebas pasadas antes del
-  corte. Fallaron la prueba HTTP de esta spec (un título de módulo repetido con otra prueba del archivo: arreglada en
-  `e30d676`, `admin-api.test.ts` 22/22) y las de MySQL, porque `KB_TEST_MYSQL` está definida y MySQL estaba apagado
-  (el puerto 3306 no respondía, como el servidor real). Falta la batería completa con MySQL encendido, el criterio 4
-  (manual, en el servidor real, con esta spec en `main`) y el paso a `main`, que espera a SC-2026-017 en la red.
+  dos primeras pasadas encontraron dos pruebas flojas y el `--skip` de la precisión 13). La primera batería, del
+  2026-12-09, se cortó por falta de memoria en la máquina, con 434 pruebas pasadas antes del corte. En ella fallaron
+  la prueba HTTP de esta spec (un título de módulo repetido con otra prueba del archivo; se arregló en `e30d676`) y
+  las de MySQL. Esa vez se atribuyó la falla a MySQL apagado porque se miró el 3306 local, pero `KB_TEST_MYSQL` apunta
+  a otro equipo de la red, que en la repetición respondió. **Batería repetida** el mismo día sobre `e60cb38`, con
+  MySQL: 700/700 y tipos en 0. El lint marcó un único error, el formato de la prueba HTTP de esta spec, corregido en
+  `f39d977` (lint en 0). Falta el criterio 4 (manual, en el servidor real, con esta spec en `main`) y el paso a
+  `main`, que espera a SC-2026-017 en la red.
