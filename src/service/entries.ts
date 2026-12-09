@@ -125,7 +125,13 @@ const REPOSITORY_FIELD_TYPES: ReadonlySet<string> = new Set([...EVIDENCED_TYPES,
 /** The fields whose change makes a resolved entry show its evidence again. */
 const EVIDENCE_TOUCH: ReadonlySet<string> = new Set(['estado_cambio', ...EVIDENCE_FIELDS]);
 const STOPWORDS = new Set(['de', 'la', 'el', 'en', 'y', 'a', 'los', 'las', 'del', 'al', 'por', 'para', 'con', 'un', 'una', 'que', 'se', 'su', 'sin', 'the']);
+/** What an agent reads of a body at most: its context is limited. */
 const MAX_RESPONSE_CHARS = 60_000;
+/**
+ * What the panel reads of a body at most (SC-2026-028): far above `limits.maxBodyBytes`, so only a file edited by hand
+ * on the server reaches it, and the panel reads and edits every other note whole.
+ */
+export const PANEL_READ_CHARS = 1_000_000;
 
 function tokens(text: string): Set<string> {
   return new Set(
@@ -250,6 +256,8 @@ function unverifiedNotice(entries: Entry[]): { aviso?: string } {
 export interface GetInput {
   id: string;
   section?: string;
+  /** How much of the body to return at most: only the panel passes it (`PANEL_READ_CHARS`); MCP never can. */
+  limit?: number;
 }
 
 export interface ProjectQuery {
@@ -352,13 +360,14 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
       if (section === undefined) throw new KbError('NOT_FOUND', `La entrada ${entry.id} no tiene la sección "${input.section}"`);
       body = section;
     }
-    const truncated = body.length > MAX_RESPONSE_CHARS;
+    const limit = input.limit ?? MAX_RESPONSE_CHARS;
+    const truncated = body.length > limit;
     const read = {
       id: entry.id,
       ruta: entry.path,
       version: entry.version,
       frontmatter: entry.frontmatter,
-      [input.section ? 'section' : 'body']: truncated ? body.slice(0, MAX_RESPONSE_CHARS) : body,
+      [input.section ? 'section' : 'body']: truncated ? body.slice(0, limit) : body,
       sections: listSections(entry.body).map((section) => section.title),
       links: { out: ctx.deps.index.outgoing(entry.id), in: ctx.deps.index.incoming(entry.id) },
       truncated,

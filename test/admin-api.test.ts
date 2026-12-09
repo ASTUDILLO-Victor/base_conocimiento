@@ -829,3 +829,45 @@ test('la gestión de entradas por el panel (SC-2026-027): la papelera responde a
   });
   assert.deepEqual([refused.status, refused.body.error.code], [409, 'NOT_EMPTY']);
 });
+
+test('el panel lee entera una nota de 150.000 caracteres, y su propuesta, y edita una sección; get_entry por MCP sigue cortando en 60.000 (SC-2026-028)', async () => {
+  const author = actor('dev1', 'contribuidor');
+  const note = await fx.service.create(author, { project: 'ERP', tipo: 'conocimiento', titulo: 'Catálogo largo de la cartera' });
+  const row = "| CAR-0001 | Cartera vencida a más de 90 días | `estado = 'V'` |\n";
+  const table = `| Código | Detalle | Condición |\n|---|---|---|\n${row.repeat(Math.ceil(150_000 / row.length))}| CAR-FIN | La última fila | — |`;
+  const created = await fx.service.get(author, { id: note.id });
+  await fx.service.update(author, {
+    id: note.id,
+    expected_version: created.version,
+    operaciones: [{ op: 'replace_section', seccion: 'Descripción', contenido: table }],
+  });
+
+  const agent = await fx.service.get(author, { id: note.id });
+  assert.deepEqual([agent.truncated, agent.body.length], [true, 60_000], 'un agente, por MCP, lee hasta 60.000 caracteres');
+  const read = await call('GET', `/api/admin/entries/${note.id}`);
+  assert.equal(read.status, 200, JSON.stringify(read.body).slice(0, 300));
+  assert.equal(read.body.data.truncated, false, 'el panel la recibe entera');
+  assert.ok(read.body.data.body.length > 150_000 && read.body.data.body.includes('| CAR-FIN | La última fila | — |'), 'con su última fila');
+
+  const edited = await call('PATCH', `/api/admin/entries/${note.id}`, {
+    json: {
+      expected_version: read.body.data.version,
+      operaciones: [{ op: 'replace_section', seccion: 'Evidencia', contenido: 'La cartera se revisa cada lunes contra el reporte de cobranza.' }],
+    },
+  });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body).slice(0, 300));
+  const again = await call('GET', `/api/admin/entries/${note.id}`);
+  assert.ok(again.body.data.body.includes('cada lunes') && again.body.data.body.includes('| CAR-FIN |'), 'la sección cambió y la tabla sigue entera');
+
+  const proposal = await fx.service.propose(author, {
+    id: note.id,
+    tipo_cambio: 'reemplazar_cuerpo',
+    expected_version: again.body.data.version,
+    contenido_propuesto: `${again.body.data.body}\n\nUna línea más al final del catálogo.`,
+    motivo: 'Agregar una línea al catálogo de la cartera.',
+  });
+  const shown = await call('GET', `/api/admin/proposals/${proposal.id}`);
+  assert.equal(shown.status, 200, JSON.stringify(shown.body).slice(0, 300));
+  assert.equal(shown.body.data.truncated, false, 'la propuesta también llega entera');
+  assert.ok(shown.body.data.body.includes('Una línea más al final del catálogo.'), 'con el final del contenido propuesto');
+});

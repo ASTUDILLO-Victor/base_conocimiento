@@ -330,7 +330,7 @@ export class KnowledgeService {
   }
 
   /** A proposal and, while it waits, whether it still applies to its entry (SC-2026-022). */
-  getProposal(actor: Actor, input: { id: string }) {
+  getProposal(actor: Actor, input: { id: string; limit?: number }) {
     return proposals.getProposal(this.ctx, actor, input);
   }
 

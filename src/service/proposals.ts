@@ -763,8 +763,8 @@ export interface ProposalRead {
 }
 
 /** A proposal as the panel shows it: the note and, while it waits, whether approving it would apply over the current entry. */
-export async function getProposal(ctx: ServiceContext, actor: Actor, input: { id: string }): Promise<ProposalRead> {
-  const read: ProposalRead = await getEntry(ctx, actor, { id: input.id });
+export async function getProposal(ctx: ServiceContext, actor: Actor, input: { id: string; limit?: number }): Promise<ProposalRead> {
+  const read: ProposalRead = await getEntry(ctx, actor, { id: input.id, limit: input.limit });
   const proposal = ctx.deps.index.get(input.id);
   const targetId = proposal?.frontmatter['entrada'];
   const kind = proposal?.frontmatter['tipo_cambio'];

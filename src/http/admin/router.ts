@@ -6,6 +6,7 @@ import { SUPPORTED_FORMATS } from '../../knowledge/documents.ts';
 import { SECTIONS } from '../../knowledge/templates.ts';
 import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../../knowledge/types.ts';
 import { createEntryInput, proposeInput, restoreInput, reviewInput, updateEntryInput } from '../../mcp/schemas.ts';
+import { PANEL_READ_CHARS } from '../../service/entries.ts';
 import type { KnowledgeService } from '../../service/knowledge-service.ts';
 import { requirePanelAccess, requireToken, watchRejectedTokens } from '../auth.ts';
 import { apiNotFound } from '../errors.ts';
@@ -554,7 +555,7 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   );
   router.get(
     '/documents/:id',
-    route((req, actor) => service.get(actor, { id: id(req) })),
+    route((req, actor) => service.get(actor, { id: id(req), limit: PANEL_READ_CHARS })),
   );
   router.get('/documents/:id/archivo', async (req, res) => {
     const file = await service.readDocument(res.locals['actor'] as Actor, { id: id(req) });
@@ -590,7 +591,8 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   );
   router.get(
     '/entries/:id',
-    route((req, actor) => service.get(actor, { id: id(req), ...sectionQuery.parse(req.query) })),
+    // The panel reads the note whole (SC-2026-028); an agent, through MCP, keeps its cut.
+    route((req, actor) => service.get(actor, { id: id(req), ...sectionQuery.parse(req.query), limit: PANEL_READ_CHARS })),
   );
   router.patch(
     '/entries/:id',
@@ -658,7 +660,7 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   );
   router.get(
     '/proposals/:id',
-    route((req, actor) => service.getProposal(actor, { id: id(req) })),
+    route((req, actor) => service.getProposal(actor, { id: id(req), limit: PANEL_READ_CHARS })),
   );
   router.post(
     '/proposals/:id/review',
