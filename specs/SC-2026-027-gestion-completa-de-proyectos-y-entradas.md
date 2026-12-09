@@ -2,7 +2,7 @@
 id: SC-2026-027-gestion-completa-de-proyectos-y-entradas
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -142,3 +142,56 @@ esperado», y sin lo que ya hicieron SC-2026-014, 015 y 022. Queda en la rama `e
 ## Trazas
 - Revisión crítica del 2026-11-27 (frente del panel de Gestión, hallazgos 3, 6, 7, 9, 11, 12, 13 y 17).
 - ADR-008 (concurrencia optimista), ADR-016, ADR-022; SC-2026-012 (las fichas de V2 sin `rama_principal`).
+- Implementada el 2026-12-09 en `etapa-7` (`da7b3f5` servidor, `4285925` panel, `e422f34` docs/04 y guía 2).
+  Precisiones respecto del texto firmado:
+  1. **El criterio 1 del historial se prueba con páginas de 2 sobre 5 commits**, no de 30 sobre 32: el camino es el
+     mismo (`git log --skip`, un commit de más para saber si hay otra página), y 31 commits tardaban 90 s por el
+     servicio y 68 s directo en git en esta máquina. El panel pide 30 por página.
+  2. **La papelera se pagina por commits que eliminaron entradas, no por entradas**: `limit` cuenta commits (20 por
+     omisión, hasta 50), una página puede traer menos filas (o ninguna) si lo que eliminaron sus commits ya volvió, y
+     no hay `total`. Lo eliminado dos veces aparece una, en la página de su última baja. El motivo sale de la sección
+     «Motivo» de la propuesta aprobada que lo eliminó; lo borrado fuera de una propuesta (en Obsidian) sale sin motivo.
+     No se listan usuarios, propuestas ni índices.
+  3. **«Pendientes» es la selección de la cola también por MCP**: la fachada le pasa a `list_entries` la de
+     `verification-queue.ts` (`pendingEntries`), así que `verificacion: pendiente` trae los tipos verificables,
+     activos, más el conocimiento reportado (SC-2026-034), en `list_entries` y en el panel.
+  4. `orden: creado` ordena por día (el campo `creado` es una fecha): lo creado el mismo día va por ID.
+  5. **`get_entry` de un proyecto o un módulo trae `contiene`** (también por MCP): con eso el panel no ofrece
+     «Eliminar». `NOT_EMPTY` (409, sugerencia `archivar_en_vez_de_eliminar`) se aplica al proponer y otra vez al
+     aprobar. Cuenta todo lo que tiene, en cualquier estado, documentos incluidos; el índice generado del proyecto no.
+  6. **Personas**: `responsables` y `decisores` son listas de enlaces; `responsable`, un enlace solo (tipo `link`,
+     nuevo), y `desconocido` se lee como nadie. El buscador de personas busca entre los usuarios (`tipo=usuario`):
+     un revisor que no ve todos los proyectos no los encuentra, porque las fichas de usuario no son de ningún
+     proyecto (anotado en «Limitaciones» de docs/04). En el alta no se ofrecen: se eligen después, en «Editar campos».
+  7. **«Agregar un enlace» reemplaza a «Agregar una relación»**: ya no se escribe un ID. Las relaciones siguen
+     yendo como `add_relation`; las personas, como `set_field`. `ReplacementPicker` (SC-2026-022) usa ahora
+     `EntryPicker`.
+  8. **Filtros**: «Todos menos este tipo» manda la lista de los demás tipos; con texto, la búsqueda aplica módulo,
+     estado y etiqueta, pero no fecha, orden ni verificación (como antes). La dirección se escribe con
+     `history.replaceState` (sin un paso más en el historial del navegador) y, al abrir, los filtros de la dirección
+     mandan sobre los recordados.
+  9. Las opciones van en una pestaña «Opciones» de la página del módulo; la cuenta de «la nombran» no incluye índices
+     ni propuestas.
+  10. **Conflicto**: ante `VERSION_CONFLICT` la página lee la versión actual y compara campo por campo (sin
+      `actualizado` ni `actualizado_por`) y sección por sección (por su nombre sin tildes ni mayúsculas). «Aplicar lo
+      mío» manda las mismas operaciones con la versión nueva; si otro guardó de nuevo, se recalcula. Vale para
+      «Editar campos» y «Editar secciones», no para las propuestas. Que el texto siga en el formulario es por
+      construcción (la página ya no recarga la entrada ante el conflicto); las pruebas cubren la comparación, el
+      aviso y el borrador.
+  11. **Borrador**: todos los formularios con borrador lo guardan en `sessionStorage` (también el alta de una
+      entrada), por usuario y solo si difiere del comienzo del formulario. Lo escrito sobre otra versión no se fusiona:
+      la página lo avisa, deja verlo como texto y descartarlo («se trata como un conflicto» queda así porque no se
+      guarda la versión de partida para comparar).
+  12. Servidor: `deletedPaths` devuelve además autor, fecha y asunto de cada commit, y `log` acepta `skip`.
+  13. **Hallazgo al verificar**: con `--diff-filter=D`, git cuenta `--skip` sobre otros commits que `-n`, y la misma
+      baja volvía en varias páginas (la prueba lo vio corriendo el archivo entero, no sola). La papelera lee las
+      páginas anteriores y las deja fuera en el servicio (`011e1b5`); el historial sí usa `--skip`, porque allí git
+      limita por ruta y las dos opciones cuentan lo mismo. La prueba recorre las páginas con un tope y corta en la
+      primera fila repetida (`f50190a`).
+- Verificación (criterios 1, 2, 3 y 5): mutaciones 43/43 (`herramientas/mutaciones-sc027.json`, sobre `f50190a`; las
+  dos primeras pasadas encontraron dos pruebas flojas y el `--skip` de la precisión 13). **Batería incompleta**: el
+  2026-12-09 se cortó por falta de memoria en la máquina, con tipos y lint en 0 y 434 pruebas pasadas antes del
+  corte. Fallaron la prueba HTTP de esta spec (un título de módulo repetido con otra prueba del archivo: arreglada en
+  `e30d676`, `admin-api.test.ts` 22/22) y las de MySQL, porque `KB_TEST_MYSQL` está definida y MySQL estaba apagado
+  (el puerto 3306 no respondía, como el servidor real). Falta la batería completa con MySQL encendido, el criterio 4
+  (manual, en el servidor real, con esta spec en `main`) y el paso a `main`, que espera a SC-2026-017 en la red.
