@@ -4,6 +4,16 @@ import { mayHaveSecrets, scanSecrets } from './secrets.ts';
 import { WINDOWS_RESERVED } from './text.ts';
 import type { Entry } from './types.ts';
 
+/**
+ * Whether a note names its attachment as a file of its own `doc/` folder, as the server always writes it, and not as a
+ * path that leaves it: a note edited by hand could point a download or a restore at another project's file
+ * (SC-2026-029).
+ */
+export function namesOwnAttachment(frontmatter: Record<string, unknown>): boolean {
+  const archivo = String(frontmatter['archivo'] ?? '');
+  return /^doc\/[^/\\]+$/.test(archivo) && archivo !== 'doc/.' && archivo !== 'doc/..';
+}
+
 /** Vault path of a document's attachment: `archivo` is relative to the folder that owns `doc/`. */
 export function documentFilePath(document: Pick<Entry, 'path' | 'frontmatter'>): string {
   const noteFolder = document.path.slice(0, document.path.lastIndexOf('/'));

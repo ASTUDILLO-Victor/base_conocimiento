@@ -354,15 +354,23 @@ test('volver a una versión de un documento trae su archivo en el mismo commit, 
 
 test('un documento no vuelve a una versión cuyo archivo no está en el historial o no es el que registró su ficha: 409 y nada cambia (SC-2026-029)', async () => {
   const doc = await fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'Minuta.pdf', bytes: Buffer.from(`%PDF-1.7\n% minuta ${Date.now()}\n`) });
+  const registered = await fx.git.head();
   const note = (await fx.service.get(ADMIN, { id: doc.id })).ruta;
   const good = await readFile(path.join(fx.config.vaultDir, ...note.split('/')), 'utf8');
   const missing = await editByHand(note, (raw) => raw.replace('archivo: doc/Minuta.pdf', 'archivo: doc/Minuta perdida.pdf'));
   const otherSum = await editByHand(note, () => good.replace(/sha256: [0-9a-f]{64}/, `sha256: ${'f'.repeat(64)}`));
+  // A note edited by hand that points outside its own doc/ folder, at another project's file.
+  const outside = await editByHand(note, () => good.replace('archivo: doc/Minuta.pdf', 'archivo: doc/../../muranov2-asm/doc/Minuta.pdf'));
   await editByHand(note, () => good);
+  await assert.rejects(fx.service.readDocument(actor('revi', 'revisor'), { id: doc.id, commit: outside }), {
+    code: 'INVALID_ARGUMENT',
+    message: /fuera de su carpeta doc\//,
+  });
 
   for (const [commit, message] of [
     [missing, /Minuta perdida\.pdf\) no está en el historial/],
     [otherSum, /no es el que registró su ficha/],
+    [outside, /fuera de su carpeta doc\//],
   ] as const) {
     const head = await fx.git.head();
     const version = (await fx.service.get(ADMIN, { id: doc.id })).version;
@@ -374,6 +382,21 @@ test('un documento no vuelve a una versión cuyo archivo no está en el historia
     assert.deepEqual(await fx.git.changedPaths(), []);
   }
   assert.equal((await fx.service.readDocument(ADMIN, { id: doc.id })).integro, true, 'el documento sigue como estaba');
+
+  // The current note pointing outside: going back would remove that file, so nothing is done.
+  await editByHand(note, () => good.replace('archivo: doc/Minuta.pdf', 'archivo: doc/../../muranov2-asm/doc/Minuta.pdf'));
+  const head = await fx.git.head();
+  await assert.rejects(
+    fx.service.restore(ADMIN, {
+      id: doc.id,
+      commit: registered,
+      expected_version: (await fx.service.get(ADMIN, { id: doc.id })).version,
+      motivo: 'Vuelve la buena.',
+    }),
+    { code: 'WRITE_FAILED', message: /La ficha vigente nombra un archivo fuera de su carpeta doc\// },
+  );
+  assert.equal(await fx.git.head(), head);
+  await editByHand(note, () => good);
 });
 
 const TOKEN = `glpat-${'Ab3dE6gH9k'.repeat(3)}`;

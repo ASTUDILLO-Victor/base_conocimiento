@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
-import { documentFilePath } from '../knowledge/documents.ts';
+import { documentFilePath, namesOwnAttachment } from '../knowledge/documents.ts';
 import { EVIDENCE_FIELDS, EVIDENCED_TYPES, isChangeOfMind, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
 import { codeSlug, MODULE_CODE, projectCodeFromId, recordId, slugify } from '../knowledge/ids.ts';
 import { appendToSection, getSection, linkTarget, listSections, normalizeTitle, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
@@ -1129,6 +1129,9 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
  * (SC-2026-029): a note restored without its file names a file that is not there, or describes another one.
  */
 async function attachmentAt(ctx: ServiceContext, commit: string, path: string, frontmatter: Frontmatter): Promise<Buffer> {
+  if (!namesOwnAttachment(frontmatter)) {
+    throw new KbError('ATTACHMENT_NOT_IN_HISTORY', 'La ficha de esa versión nombra un archivo fuera de su carpeta doc/: el documento no vuelve a ella');
+  }
   const name = path.slice(path.lastIndexOf('/') + 1);
   const bytes = await ctx.deps.git.showBytes(commit, path).catch(() => undefined);
   if (!bytes) throw new KbError('ATTACHMENT_NOT_IN_HISTORY', `El archivo de esa versión (${name}) no está en el historial: el documento no vuelve a ella`);
@@ -1145,6 +1148,15 @@ async function attachmentAt(ctx: ServiceContext, commit: string, path: string, f
 async function restoredAttachment(ctx: ServiceContext, commit: string, notePath: string, current: Frontmatter, restored: Frontmatter): Promise<VaultWrite[]> {
   const path = documentFilePath({ path: notePath, frontmatter: restored });
   const bytes = await attachmentAt(ctx, commit, path, restored);
+  // The current file may be removed below: never one outside the note's own folder.
+  if (!namesOwnAttachment(current)) {
+    throw new KbError(
+      'WRITE_FAILED',
+      'La ficha vigente nombra un archivo fuera de su carpeta doc/: corríjala antes de volver a una versión',
+      undefined,
+      'avisar_administrador',
+    );
+  }
   const currentPath = documentFilePath({ path: notePath, frontmatter: current });
   const currentBytes = await ctx.deps.repo.readBytes(currentPath);
   const before = currentBytes ? { before: currentBytes } : {};

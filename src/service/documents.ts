@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
-import { attachmentFileName, documentFilePath, inspectDocument, titleFromFileName } from '../knowledge/documents.ts';
+import { attachmentFileName, documentFilePath, inspectDocument, namesOwnAttachment, titleFromFileName } from '../knowledge/documents.ts';
 import { recordId } from '../knowledge/ids.ts';
 import { appendToSection, getSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { stripAccents } from '../knowledge/text.ts';
@@ -255,18 +255,18 @@ export function readDocument(ctx: ServiceContext, actor: Actor, input: { id: str
   return trackOperation(ctx, actor, 'descargar_documento', 'audited', async () => {
     requireRole(actor, 'revisor');
     const entry = documentOrThrow(ctx, actor, input.id);
+    const { commit } = input;
     let frontmatter = entry.frontmatter;
-    let path = documentFilePath(entry);
-    let bytes: Uint8Array | undefined;
-    if (input.commit === undefined) bytes = await ctx.deps.repo.readBytes(path);
-    else {
-      if (!(await ctx.deps.git.isCommit(input.commit))) throw new KbError('INVALID_ARGUMENT', `${input.commit} no es un commit del historial`);
-      const old = await noteAt(ctx, entry, input.commit);
-      if (!old) throw new KbError('NOT_FOUND', `${entry.id} no existía en ${input.commit.slice(0, 8)}`);
+    if (commit !== undefined) {
+      if (!(await ctx.deps.git.isCommit(commit))) throw new KbError('INVALID_ARGUMENT', `${commit} no es un commit del historial`);
+      const old = await noteAt(ctx, entry, commit);
+      if (!old) throw new KbError('NOT_FOUND', `${entry.id} no existía en ${commit.slice(0, 8)}`);
       frontmatter = old.frontmatter;
-      path = documentFilePath({ path: entry.path, frontmatter });
-      bytes = await ctx.deps.git.showBytes(input.commit, path).catch(() => undefined);
     }
+    // Checked before reading anything: a note edited by hand must not point the download at another project's file.
+    if (!namesOwnAttachment(frontmatter)) throw new KbError('INVALID_ARGUMENT', `La ficha de ${entry.id} nombra un archivo fuera de su carpeta doc/`);
+    const path = documentFilePath({ path: entry.path, frontmatter });
+    const bytes = commit === undefined ? await ctx.deps.repo.readBytes(path) : await ctx.deps.git.showBytes(commit, path).catch(() => undefined);
     if (!bytes) throw new KbError('NOT_FOUND', `El archivo de ${entry.id} no está en el vault${input.commit ? ` en ${input.commit.slice(0, 8)}` : ''}`);
     const integro = createHash('sha256').update(bytes).digest('hex') === frontmatter['sha256'];
     return {
