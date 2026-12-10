@@ -155,6 +155,17 @@
  * @typedef {{ total: number, documentos: DocumentSummary[], next_cursor?: string }} DocumentList
  * @typedef {{ id: string, ruta: string, archivo: string, sha256: string, commit: string }} RegisteredDocument
  * @typedef {{ id: string, version: string, archivo: string, sha256: string, commit: string }} DocumentVersion
+ * @typedef {{
+ *   commit: string,
+ *   fecha: string,
+ *   por: string,
+ *   version: string,
+ *   archivo: string,
+ *   tamano_bytes: number,
+ *   sha256: string,
+ *   nota?: string,
+ * }} DocumentVersionItem A version of a document in its history (SC-2026-029): the commit where its file changed.
+ * @typedef {{ versiones: DocumentVersionItem[] }} DocumentVersions
  * @typedef {EntrySummary & { codigo_modulo?: string, repositorio?: string, rama_principal?: string }} ModuleCard A module as get_project lists it.
  * @typedef {ModuleCard & { opciones: number }} ModuleSummary
  * @typedef {{

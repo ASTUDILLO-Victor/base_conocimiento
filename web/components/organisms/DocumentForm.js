@@ -2,6 +2,7 @@
 import { MAX_SUMMARY, titleFromFileName, validateDocument } from '../../core/documents.js';
 import { html, useState } from '../../core/html.js';
 import { projectOptions } from '../../core/options.js';
+import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { Button } from '../atoms/Button.js';
 import { Input } from '../atoms/Input.js';
@@ -25,9 +26,11 @@ const ORDER = /** @type {const} */ (['archivo', 'proyecto', 'titulo', 'resumen',
 /**
  * The form of a new document: the file, where it belongs (a project and, if it is about one, a module)
  * and what describes it. The title starts as the file's name, until the administrator writes another.
- * The modules come from the page, for the chosen project (`onProjectChange`).
+ * The modules come from the page, for the chosen project (`onProjectChange`). What is written survives a reload and the
+ * end of the session under `draftKey` (SC-2026-029); the file does not, because the browser does not keep it.
  * @param {{
  *   initial: DocumentValues,
+ *   draftKey?: string,
  *   projects: ProjectSummary[],
  *   modules: ModuleSummary[] | undefined,
  *   limits: FileLimits,
@@ -39,10 +42,12 @@ const ORDER = /** @type {const} */ (['archivo', 'proyecto', 'titulo', 'resumen',
  *   onAbort: () => void,
  * }} props
  */
-export function DocumentForm({ initial, projects, modules, limits, progress, failure, onProjectChange, onSubmit, onCancel, onAbort }) {
-  const [values, setValues] = useState(initial);
+export function DocumentForm({ initial, draftKey, projects, modules, limits, progress, failure, onProjectChange, onSubmit, onCancel, onAbort }) {
+  const [values, setValues] = useDraft(draftKey && `${draftKey}:valores`, initial);
+  const [titled, setTitled] = useDraft(draftKey && `${draftKey}:titulado`, false);
+  // Brought back from a draft, the form has what was written but not the file: it is chosen again.
+  const [restored] = useState(() => JSON.stringify(values) !== JSON.stringify(initial));
   const [file, setFile] = useState(/** @type {File | null} */ (null));
-  const [titled, setTitled] = useState(false);
   const [errors, setErrors] = useState(/** @type {DocumentErrors} */ ({}));
   const focusLater = useFocusLater();
   const busy = progress !== null;
@@ -79,6 +84,7 @@ export function DocumentForm({ initial, projects, modules, limits, progress, fai
     ...(modules ?? []).map((module) => ({ value: module.id, label: `${module.codigo_modulo ?? module.id} · ${module.titulo}` })),
   ];
   return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
+    ${restored && !file ? html`<p class="kb-banner kb-banner--warn" role="note">Se recuperó lo que había escrito. Vuelva a elegir el archivo: el navegador no lo conserva.</p>` : null}
     <${FileDrop}
       id="documento-archivo"
       label="Archivo"

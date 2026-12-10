@@ -124,16 +124,16 @@ export function staleText(drafts) {
 
 /**
  * Another page of the panel for notes of some types, where they are managed; a reviewer reaches only
- * the proposals.
+ * the proposals and the documents, which it downloads to verify them (SC-2026-029).
  * @param {EntryDetail} entry
  * @param {boolean} admin
  */
-function managedAt(entry, admin) {
+export function managedAt(entry, admin) {
   const { tipo, usuario, codigo } = entry.frontmatter;
   if (tipo === 'propuesta') return { to: `/propuestas/${entry.id}`, label: 'Revisar la propuesta' };
+  if (tipo === 'documento') return { to: `/documentos/${entry.id}`, label: 'Abrir el documento' };
   if (!admin) return undefined;
   if (tipo === 'usuario' && typeof usuario === 'string') return { to: `/usuarios/${usuario}`, label: 'Abrir el usuario' };
-  if (tipo === 'documento') return { to: `/documentos/${entry.id}`, label: 'Abrir el documento' };
   if (tipo === 'proyecto' && typeof codigo === 'string') return { to: `/proyectos/${codigo}`, label: 'Abrir el proyecto' };
   return undefined;
 }

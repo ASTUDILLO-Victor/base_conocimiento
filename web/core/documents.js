@@ -165,6 +165,16 @@ export function versionPath(id, values, fileName) {
 }
 
 /**
+ * Where the file of document `id` is downloaded: the current one, or the one of the version left by `commit`
+ * (SC-2026-029).
+ * @param {string} id
+ * @param {string} [commit]
+ */
+export function fileOfVersion(id, commit) {
+  return commit ? `/documents/${id}/archivo?${query({ commit })}` : `/documents/${id}/archivo`;
+}
+
+/**
  * The name a downloaded file is saved with, from `Content-Disposition` (`filename*=UTF-8''…`).
  * @param {string} disposition
  */

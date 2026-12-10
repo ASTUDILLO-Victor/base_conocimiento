@@ -1289,6 +1289,88 @@ test('lo que la API rechazaría por la dirección se rechaza antes de subir el a
   assert.deepEqual(Object.keys(documents.validateVersion({ version: '', notas: '“'.repeat(2000) }, file, limits, '1')), ['notas']);
 });
 
+type DocumentFilters = { proyecto: string; modulo: string; q: string; orden: string };
+type VersionItem = { commit: string; version: string; archivo: string };
+type TableColumn = { key: string; render(row: unknown): unknown };
+
+test('Documentos pide el orden y la búsqueda, y la dirección lleva los filtros; la página de un documento lista sus versiones con «Descargar» y vuelve a una solo el administrador (SC-2026-029)', async () => {
+  const page = await webModule<{
+    documentsPath(filters: DocumentFilters, offset: number): string;
+    documentFiltersFrom(params: Record<string, string>): DocumentFilters | undefined;
+    documentFiltersQuery(filters: DocumentFilters): Record<string, string>;
+    NO_DOCUMENT_FILTERS: DocumentFilters;
+  }>('pages/DocumentsPage.js');
+  const none = page.NO_DOCUMENT_FILTERS;
+  assert.equal(page.documentsPath(none, 0), '/documents?limit=50&orden=reciente', 'lo más reciente primero, aunque no se elija');
+  assert.equal(
+    page.documentsPath({ ...none, proyecto: 'ERP', q: '  acta firmada ', orden: 'antiguo' }, 50),
+    '/documents?limit=50&orden=antiguo&cursor=50&project=ERP&q=acta+firmada',
+  );
+  assert.equal(page.documentFiltersFrom({}), undefined, 'sin filtros en la dirección, la pestaña recuerda los suyos');
+  assert.deepEqual(page.documentFiltersFrom({ proyecto: 'ERP', modulo: 'MOD-ERP-CXC', q: ' acta ', orden: 'antiguo' }), {
+    proyecto: 'ERP',
+    modulo: 'MOD-ERP-CXC',
+    q: 'acta',
+    orden: 'antiguo',
+  });
+  assert.equal(page.documentFiltersFrom({ proyecto: 'erp;x', modulo: 'MOD-ERP-CXC', orden: 'raro' }), undefined, 'lo que la API rechazaría no entra');
+  assert.deepEqual(page.documentFiltersQuery({ ...none, proyecto: 'ERP', q: 'acta' }), { proyecto: 'ERP', q: 'acta' });
+  const listed = await callApi('GET', page.documentsPath({ ...none, proyecto: 'ERP', q: 'cobranza', orden: 'antiguo' }, 0));
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+
+  // The versions, with the address the page downloads each one from.
+  const documents = await webModule<DocumentsModule & { fileOfVersion(id: string, commit?: string): string }>('core/documents.js');
+  const v1 = Buffer.from(`%PDF-1.4\n% acta de cierre ${Date.now()}\n`);
+  const created = await sendFile(documents.registerPath({ ...documents.documentValues('ERP'), titulo: 'Acta de cierre' }, 'Acta de cierre.pdf'), v1);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const id = String(created.body.data!['id']);
+  await sendFile(documents.versionPath(id, { version: '', notas: 'Firmada' }, 'Acta de cierre firmada.pdf'), Buffer.concat([v1, Buffer.from('% firmas\n')]));
+  const versions = ((await callApi('GET', `/documents/${id}/versions`)).body.data as { versiones: VersionItem[] }).versiones;
+  assert.deepEqual(
+    versions.map((version) => [version.version, version.archivo]),
+    [
+      ['2', 'Acta de cierre firmada.pdf'],
+      ['1', 'Acta de cierre.pdf'],
+    ],
+  );
+  assert.equal(documents.fileOfVersion(id), `/documents/${id}/archivo`);
+  const old = await fetch(`${panel}/api/admin${documents.fileOfVersion(id, versions[1]!.commit)}`, { headers: { authorization: `Bearer ${adminToken}` } });
+  assert.equal(old.status, 200);
+  assert.ok(Buffer.from(await old.arrayBuffer()).equals(v1), 'la versión 1, estando vigente la 2');
+
+  // «Descargar» on each one; «Volver a esta versión» only when the page passes it (the administrator), never on the current one.
+  const { DocumentVersions } = await webModule<{ DocumentVersions(props: object): VNode }>('components/organisms/DocumentVersions.js');
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  const table = (onRestore?: () => void) => {
+    const { columns, rows } = DocumentVersions({ versions, onDownload: () => {}, onRestore }).props as { columns: TableColumn[]; rows: unknown[] };
+    const column = (key: string) => columns.find((item) => item.key === key)!;
+    return {
+      buttons: rows.map((row) =>
+        nodesOf(column('actions').render(row))
+          .filter((node) => node.type === Button)
+          .map((node) => shownText(node.props.children)),
+      ),
+      versions: rows.map((row) => column('version').render(row)),
+    };
+  };
+  assert.deepEqual(table(() => {}).buttons, [['Descargar'], ['Descargar', 'Volver a esta versión']]);
+  assert.deepEqual(table().buttons, [['Descargar'], ['Descargar']], 'un revisor solo descarga');
+  assert.deepEqual(table().versions, ['2 (vigente)', '1']);
+
+  // A reviewer reaches a document's page, from its entry; not the list nor the registration.
+  const { resolveRoute } = await webModule<{ resolveRoute(path: string, role: string): unknown }>('routes.js');
+  assert.ok(resolveRoute(`/documentos/${id}`, 'revisor'));
+  assert.equal(resolveRoute('/documentos', 'revisor'), undefined);
+  assert.equal(resolveRoute('/documentos/nuevo', 'revisor'), undefined);
+  const { managedAt } = await webModule<{ managedAt(entry: object, admin: boolean): unknown }>('pages/EntryDetailPage.js');
+  assert.deepEqual(managedAt({ id, frontmatter: { tipo: 'documento' } }, false), { to: `/documentos/${id}`, label: 'Abrir el documento' });
+
+  // The form keeps what was written; the project's tab links to its list.
+  assert.match(await source('components/organisms/DocumentForm.js'), /useDraft\(draftKey && `\$\{draftKey\}:valores`, initial\)/);
+  assert.match(await source('pages/DocumentRegisterPage.js'), /draftKey=\$\{DRAFT\}/);
+  assert.match(await source('pages/ProjectDetailPage.js'), /withQuery\('\/documentos', \{ proyecto: code \}\)/);
+});
+
 interface SignIn {
   reason: 'expired';
   returnTo: string;

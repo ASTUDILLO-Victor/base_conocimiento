@@ -95,7 +95,13 @@ export function ProjectDetailPage({ params }) {
         documents,
         'Cargando los documentos',
         (list) => html`<${DocumentTable} documents=${list.documentos} empty="El proyecto todavía no tiene documentos." />
-          ${list.total > DOCUMENTS_SIZE ? html`<p class="kb-muted kb-note">Se muestran ${DOCUMENTS_SIZE} de ${list.total}: vea todos en Documentos.</p>` : null}`,
+          ${
+            list.total > DOCUMENTS_SIZE
+              ? html`<p class="kb-muted kb-note">
+                  Se muestran ${DOCUMENTS_SIZE} de ${list.total}: <${Link} to=${withQuery('/documentos', { proyecto: code })}>vea todos los del proyecto en Documentos<//>.
+                </p>`
+              : null
+          }`,
       )}`;
   }
   if (tab === 'grafos') {

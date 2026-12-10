@@ -52,7 +52,8 @@ export const ROUTES = [
   { pattern: '/proyectos/:codigo/modulos/nuevo', crumb: 'Nuevo módulo', page: ModuleCreatePage, role: 'admin' },
   { pattern: '/documentos', label: 'Documentos', group: 'Gestión', icon: 'documentos', page: DocumentsPage, role: 'admin' },
   { pattern: '/documentos/nuevo', crumb: 'Registrar documento', page: DocumentRegisterPage, role: 'admin' },
-  { pattern: '/documentos/:id', crumb: ':id', page: DocumentDetailPage, role: 'admin' },
+  // A reviewer downloads the documents of its projects, the versions too (SC-2026-029); the list and the rest stay the administrator's.
+  { pattern: '/documentos/:id', crumb: ':id', page: DocumentDetailPage, role: 'revisor' },
   { pattern: '/entradas', label: 'Entradas', group: 'Gestión', icon: 'entradas', page: EntriesPage, role: 'revisor' },
   { pattern: '/entradas/nueva', crumb: 'Nueva entrada', page: EntryCreatePage, role: 'revisor' },
   { pattern: '/entradas/eliminadas', crumb: 'Eliminadas', page: DeletedEntriesPage, role: 'revisor' },

@@ -6,10 +6,11 @@ import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { documentValues, registerPath } from '../core/documents.js';
 import { ENTRY_ID } from '../core/entries.js';
 import { shortSha } from '../core/format.js';
-import { html, useState } from '../core/html.js';
+import { html } from '../core/html.js';
 import { PROJECT_CODE } from '../core/projects.js';
 import { navigate } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
+import { useDraft } from '../hooks/useDraft.js';
 import { useLeaveGuard } from '../hooks/useLeaveGuard.js';
 import { showToast } from '../hooks/useToast.js';
 import { useUpload } from '../hooks/useUpload.js';
@@ -21,6 +22,9 @@ import { useUpload } from '../hooks/useUpload.js';
  * @typedef {import('../core/types.js').RegisteredDocument} RegisteredDocument
  * @typedef {import('../core/documents.js').DocumentValues} DocumentValues
  */
+
+/** Where the form keeps what was written (SC-2026-029): a reload or a new sign-in brings it back. */
+const DRAFT = 'documento-nuevo';
 
 /** Asked before leaving while a file is on its way: leaving cancels it. */
 export const LEAVE_UPLOAD = 'El archivo se está enviando: si sale ahora, el envío se cancela. ¿Salir de todos modos?';
@@ -37,7 +41,7 @@ export function DocumentRegisterPage({ params }) {
   // Only valid codes go into an address of the API, nor into the form.
   const firstProject = PROJECT_CODE.test(params['proyecto'] ?? '') ? (params['proyecto'] ?? '') : '';
   const firstModule = firstProject && ENTRY_ID.test(params['modulo'] ?? '') ? (params['modulo'] ?? '') : '';
-  const [project, setProject] = useState(firstProject);
+  const [project, setProject] = useDraft(`${DRAFT}:proyecto`, firstProject);
   /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
   const projects = useApi('/projects');
   /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
@@ -72,6 +76,7 @@ export function DocumentRegisterPage({ params }) {
   } else if (projects.data && config.data) {
     content = html`<${DocumentForm}
       initial=${documentValues(firstProject, firstModule)}
+      draftKey=${DRAFT}
       projects=${projects.data}
       modules=${project && !modules.loading ? modules.data : undefined}
       limits=${{ formatos: config.data.formatos, maxBytes: config.data.limites.maxDocumentBytes }}
