@@ -1315,15 +1315,19 @@ test('Documentos pide el orden y la búsqueda, y la dirección lleva los filtros
   });
   assert.equal(page.documentFiltersFrom({ proyecto: 'erp;x', modulo: 'MOD-ERP-CXC', orden: 'raro' }), undefined, 'lo que la API rechazaría no entra');
   assert.deepEqual(page.documentFiltersQuery({ ...none, proyecto: 'ERP', q: 'acta' }), { proyecto: 'ERP', q: 'acta' });
-  const listed = await callApi('GET', page.documentsPath({ ...none, proyecto: 'ERP', q: 'cobranza', orden: 'antiguo' }, 0));
-  assert.equal(listed.status, 200, JSON.stringify(listed.body));
-
   // The versions, with the address the page downloads each one from.
   const documents = await webModule<DocumentsModule & { fileOfVersion(id: string, commit?: string): string }>('core/documents.js');
   const v1 = Buffer.from(`%PDF-1.4\n% acta de cierre ${Date.now()}\n`);
   const created = await sendFile(documents.registerPath({ ...documents.documentValues('ERP'), titulo: 'Acta de cierre' }, 'Acta de cierre.pdf'), v1);
   assert.equal(created.status, 201, JSON.stringify(created.body));
   const id = String(created.body.data!['id']);
+  // The API takes the search and the order the page sends.
+  const listed = await callApi('GET', page.documentsPath({ ...none, proyecto: 'ERP', q: 'ACTA cierre', orden: 'antiguo' }, 0));
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  assert.deepEqual(
+    (listed.body.data as { documentos: Array<{ id: string }> }).documentos.map((document) => document.id),
+    [id],
+  );
   await sendFile(documents.versionPath(id, { version: '', notas: 'Firmada' }, 'Acta de cierre firmada.pdf'), Buffer.concat([v1, Buffer.from('% firmas\n')]));
   const versions = ((await callApi('GET', `/documents/${id}/versions`)).body.data as { versiones: VersionItem[] }).versiones;
   assert.deepEqual(

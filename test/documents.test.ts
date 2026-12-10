@@ -285,6 +285,8 @@ test('volver a una versión de un documento trae su archivo en el mismo commit, 
   const doc = await fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'Acta de inicio.pdf', bytes: v1 });
   const first = await fx.git.head();
   await fx.service.updateDocument(ADMIN, { id: doc.id, fileName: 'Acta de inicio firmada.pdf', bytes: v2, notas: 'Con las firmas.' });
+  // A change of the note alone is not a version: its file is the same.
+  await editByHand(doc.ruta, (raw) => raw.replace('## Resumen\n', '## Resumen\n\nActa de inicio del proyecto.\n'));
   const folder = 'Proyectos/muranov2-erp/doc';
 
   const restored = await fx.service.restore(ADMIN, {
@@ -503,8 +505,11 @@ test('un documento que se infla más allá del tope, o que no se puede leer, no 
   encrypted.writeUInt16LE(encrypted.readUInt16LE(central + 8) | 1, central + 8);
   assert.match(problemsOf('Cifrado.docx', encrypted).join(), /no se pudo leer su contenido para revisarlo \(.*cifrada\)/);
 
-  const image = pdf(Buffer.alloc(2 * MB), '/Subtype /Image /Width 1024 /Height 2048 ');
-  assert.deepEqual(problemsOf('Plano.pdf', image, MB), [], 'la imagen no se descomprime: ni se lee ni gasta el tope');
+  // An image is not uncompressed: what its pixels happen to spell is not read.
+  const image = pdf(Buffer.concat([Buffer.from(`píxeles ${TOKEN}`), Buffer.alloc(64 * 1024)]), '/Subtype /Image /Width 256 /Height 256 ');
+  assert.deepEqual(problemsOf('Plano.pdf', image), [], 'la imagen no se descomprime');
+  // A PDF whose text exceeds the limit is read in part, not refused: its review is partial anyway.
+  assert.deepEqual(problemsOf('Largo.pdf', pdf(`BT (${' '.repeat(2 * MB)}) Tj ET`), MB), [], 'un PDF largo se lee hasta el tope');
 
   await assert.rejects(
     fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'Accesos.docx', bytes: word(`<w:p><w:t>${TOKEN}</w:t></w:p>`) }),
