@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { scanSecrets } from './secrets.ts';
+import { documentText, MAX_INFLATED_BYTES, reviewOf, type TextPart, TooLargeToReview, UnreadableDocument } from './office-text.ts';
+import { mayHaveSecrets, scanSecrets } from './secrets.ts';
 import { WINDOWS_RESERVED } from './text.ts';
 import type { Entry } from './types.ts';
 
@@ -90,8 +91,36 @@ export function extensionOf(fileName: string): string {
   return dot > 0 ? fileName.slice(dot + 1).toLowerCase() : '';
 }
 
+/** At most this many secrets are listed: the person learns where to look, not every one. */
+const MAX_SECRET_PROBLEMS = 20;
+
+/**
+ * Where the secret scan found something in a document that is not plain text (SC-2026-029): the part of the document,
+ * and the cell or the paragraph when it is known. A document that cannot be read, or that uncompresses beyond the
+ * limit, is not taken: what it holds could not be reviewed.
+ */
+function secretProblems(formato: string, bytes: Uint8Array, maxInflated: number): string[] {
+  let parts: TextPart[];
+  try {
+    parts = documentText(formato, bytes, maxInflated);
+  } catch (error) {
+    if (error instanceof TooLargeToReview) return [`al descomprimirse supera ${Math.round(maxInflated / (1024 * 1024))} MB y no se puede revisar`];
+    if (error instanceof UnreadableDocument) return [`no se pudo leer su contenido para revisarlo (${error.message})`];
+    throw error;
+  }
+  const problems = new Set<string>();
+  for (const { part, text, lineLabel } of parts) {
+    if (!mayHaveSecrets(text)) continue;
+    for (const finding of scanSecrets(text)) {
+      const label = lineLabel?.(finding.line);
+      problems.add(`posible secreto (${finding.pattern}) en ${part}${label ? `, ${label}` : ''}`);
+    }
+  }
+  return [...problems].slice(0, MAX_SECRET_PROBLEMS);
+}
+
 /** Checks an attachment before it is stored; `problems` is empty when it can be accepted. */
-export function inspectDocument(fileName: string, bytes: Uint8Array, maxBytes: number): DocumentInspection {
+export function inspectDocument(fileName: string, bytes: Uint8Array, maxBytes: number, maxInflated = MAX_INFLATED_BYTES): DocumentInspection {
   const formato = extensionOf(fileName);
   const problems: string[] = [];
   const signature = FORMATS[formato];
@@ -107,7 +136,7 @@ export function inspectDocument(fileName: string, bytes: Uint8Array, maxBytes: n
       for (const finding of scanSecrets(Buffer.from(bytes).toString('utf8'))) {
         problems.push(`posible secreto (${finding.pattern}) en la línea ${finding.line}`);
       }
-    }
+    } else if (reviewOf(formato)) problems.push(...secretProblems(formato, bytes, maxInflated));
   }
   return { formato, sha256: createHash('sha256').update(bytes).digest('hex'), tamano_bytes: bytes.byteLength, problems };
 }

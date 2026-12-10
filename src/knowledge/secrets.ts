@@ -17,6 +17,14 @@ export interface SecretFinding {
   line: number;
 }
 
+/**
+ * Whether some pattern matches anywhere in `text`: one pass per pattern instead of one per line, for the megabytes of a
+ * document (SC-2026-029). Whatever `scanSecrets` finds on a line it finds here too, so a `false` means none.
+ */
+export function mayHaveSecrets(text: string): boolean {
+  return Object.values(SECRET_PATTERNS).some((regex) => regex.test(text));
+}
+
 /** Reports which pattern matched and where, never the matched value. */
 export function scanSecrets(text: string): SecretFinding[] {
   const findings: SecretFinding[] = [];

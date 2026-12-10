@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
+import { deflateSync } from 'node:zlib';
+import { zip } from '../src/kit/zip.ts';
 import { attachmentFileName, inspectDocument, titleFromFileName } from '../src/knowledge/documents.ts';
 import { relativePathIssues } from '../src/vault/paths.ts';
 import { actor, ADMIN, createFixture, openService, unreliableGit, type Fixture } from './helpers.ts';
@@ -11,9 +13,23 @@ import { actor, ADMIN, createFixture, openService, unreliableGit, type Fixture }
 const run = promisify(execFile);
 const MB = 1024 * 1024;
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n');
-const DOCX = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('[Content_Types].xml word/document.xml')]);
-const XLSX = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('[Content_Types].xml xl/workbook.xml casos de prueba')]);
-const DOCX_WITH_MACROS = Buffer.concat([DOCX, Buffer.from(' word/vbaProject.bin')]);
+/** An office file as Word or Excel writes it, a ZIP of XML: the secret scan reads it (SC-2026-029). */
+function office(files: Record<string, string>): Buffer {
+  return zip(
+    Object.entries(files).map(([name, text]) => ({ name, data: Buffer.from(text, 'utf8') })),
+    new Date(2026, 11, 10),
+  );
+}
+const word = (body: string, more: Record<string, string> = {}) =>
+  office({ '[Content_Types].xml': '<Types/>', 'word/document.xml': `<w:document><w:body>${body}</w:body></w:document>`, ...more });
+const DOCX = word('<w:p><w:r><w:t>Diseño del módulo</w:t></w:r></w:p>');
+const XLSX = office({
+  '[Content_Types].xml': '<Types/>',
+  'xl/workbook.xml': '<workbook><sheets><sheet name="Casos" sheetId="1" r:id="rId1"/></sheets></workbook>',
+  'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+  'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>casos de prueba</t></is></c></row></sheetData></worksheet>',
+});
+const DOCX_WITH_MACROS = word('<w:p/>', { 'word/vbaProject.bin': 'vba' });
 const EXECUTABLE = Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00]);
 
 let fx: Fixture;
@@ -253,6 +269,267 @@ test('si falla el commit de una versión con otro nombre, vuelven el adjunto ant
   assert.equal((await service.get(ADMIN, { id: ids['plan']! })).version, before.version);
   assert.equal(await fx.git.head(), head);
   assert.deepEqual(await fx.git.changedPaths(), [], 'v2 vuelve a su lugar con sus bytes y v3 no queda en disco');
+});
+
+/** Writes a note by hand, as Obsidian would, and confirms it as the server does with manual changes. */
+async function editByHand(relative: string, change: (raw: string) => string): Promise<string> {
+  const file = path.join(fx.config.vaultDir, ...relative.split('/'));
+  await writeFile(file, change(await readFile(file, 'utf8')));
+  await fx.service.sync(ADMIN);
+  return fx.git.head();
+}
+
+test('volver a una versión de un documento trae su archivo en el mismo commit, con otro nombre o con el mismo; la descarga entrega ese archivo, íntegro (SC-2026-029)', async () => {
+  const v1 = Buffer.from(`%PDF-1.7\n% acta de inicio ${Date.now()}\n%%EOF\n`);
+  const v2 = Buffer.concat([v1, Buffer.from('% firmada\n')]);
+  const doc = await fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'Acta de inicio.pdf', bytes: v1 });
+  const first = await fx.git.head();
+  await fx.service.updateDocument(ADMIN, { id: doc.id, fileName: 'Acta de inicio firmada.pdf', bytes: v2, notas: 'Con las firmas.' });
+  const folder = 'Proyectos/muranov2-erp/doc';
+
+  const restored = await fx.service.restore(ADMIN, {
+    id: doc.id,
+    commit: first,
+    expected_version: (await fx.service.get(ADMIN, { id: doc.id })).version,
+    motivo: 'La firmada era de otro proyecto.',
+  });
+  const file = await fx.service.readDocument(ADMIN, { id: doc.id });
+  assert.deepEqual([file.archivo, Buffer.from(file.bytes).equals(v1), file.integro], ['Acta de inicio.pdf', true, true]);
+  // Without renames: git would show the removal of one file and the addition of a similar one as a rename.
+  const changed = (
+    await run('git', ['-c', 'core.quotepath=off', 'show', '--no-renames', '--name-only', '--format=', restored.commit], { cwd: fx.config.vaultDir })
+  ).stdout
+    .trim()
+    .split('\n');
+  assert.deepEqual(
+    changed.sort(),
+    [`${folder}/Acta de inicio firmada.pdf`, `${folder}/Acta de inicio.pdf`, doc.ruta].sort(),
+    'la ficha, el archivo de la versión 1 y el de la 2 quitado, en un commit',
+  );
+  await assert.rejects(gitBytes(fx.config.vaultDir, `HEAD:${folder}/Acta de inicio firmada.pdf`), 'el archivo de la versión 2 queda solo en el historial');
+  assert.deepEqual(await fx.git.changedPaths(), []);
+
+  const versions = (await fx.service.listDocumentVersions(ADMIN, { id: doc.id })).versiones;
+  assert.deepEqual(
+    versions.map((version) => [version.version, version.archivo]),
+    [
+      ['1', 'Acta de inicio.pdf'],
+      ['2', 'Acta de inicio firmada.pdf'],
+      ['1', 'Acta de inicio.pdf'],
+    ],
+    'la más nueva primero; la vuelta a la 1 es una versión más',
+  );
+  assert.equal(versions[1]?.nota, 'Con las firmas.');
+  assert.equal(versions[1]?.tamano_bytes, v2.byteLength);
+  assert.equal(versions[2]?.commit, first);
+
+  // The same name: the file is rewritten in its place.
+  const plan = await fx.service.registerDocument(ADMIN, {
+    project: 'ERP',
+    fileName: 'Cronograma.pdf',
+    bytes: Buffer.from(`%PDF-1.7\n% cronograma ${Date.now()}\n`),
+  });
+  const planFirst = await fx.git.head();
+  const original = Buffer.from((await fx.service.readDocument(ADMIN, { id: plan.id })).bytes);
+  await fx.service.updateDocument(ADMIN, { id: plan.id, fileName: 'Cronograma.pdf', bytes: Buffer.concat([original, Buffer.from('% fase 2\n')]) });
+  await fx.service.restore(ADMIN, {
+    id: plan.id,
+    commit: planFirst,
+    expected_version: (await fx.service.get(ADMIN, { id: plan.id })).version,
+    motivo: 'La fase 2 no se aprobó.',
+  });
+  const back = await fx.service.readDocument(ADMIN, { id: plan.id });
+  assert.deepEqual([Buffer.from(back.bytes).equals(original), back.integro], [true, true]);
+
+  // A version that is not current, for a reviewer of the project, with that version's file and sum.
+  const reviewer = actor('revi', 'revisor');
+  const old = await fx.service.readDocument(reviewer, { id: doc.id, commit: versions[1]!.commit });
+  assert.deepEqual([old.archivo, Buffer.from(old.bytes).equals(v2), old.integro], ['Acta de inicio firmada.pdf', true, true]);
+  await assert.rejects(fx.service.readDocument(dev, { id: doc.id }), { code: 'FORBIDDEN' }, 'un contribuidor no descarga');
+  await assert.rejects(fx.service.readDocument(actor('revi2', 'revisor', ['ASM']), { id: doc.id }), { code: 'FORBIDDEN' }, 'ni un revisor de otro proyecto');
+  await assert.rejects(fx.service.readDocument(reviewer, { id: doc.id, commit: '0000000' }), { code: 'INVALID_ARGUMENT' });
+});
+
+test('un documento no vuelve a una versión cuyo archivo no está en el historial o no es el que registró su ficha: 409 y nada cambia (SC-2026-029)', async () => {
+  const doc = await fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'Minuta.pdf', bytes: Buffer.from(`%PDF-1.7\n% minuta ${Date.now()}\n`) });
+  const note = (await fx.service.get(ADMIN, { id: doc.id })).ruta;
+  const good = await readFile(path.join(fx.config.vaultDir, ...note.split('/')), 'utf8');
+  const missing = await editByHand(note, (raw) => raw.replace('archivo: doc/Minuta.pdf', 'archivo: doc/Minuta perdida.pdf'));
+  const otherSum = await editByHand(note, () => good.replace(/sha256: [0-9a-f]{64}/, `sha256: ${'f'.repeat(64)}`));
+  await editByHand(note, () => good);
+
+  for (const [commit, message] of [
+    [missing, /Minuta perdida\.pdf\) no está en el historial/],
+    [otherSum, /no es el que registró su ficha/],
+  ] as const) {
+    const head = await fx.git.head();
+    const version = (await fx.service.get(ADMIN, { id: doc.id })).version;
+    await assert.rejects(fx.service.restore(ADMIN, { id: doc.id, commit, expected_version: version, motivo: 'Prueba de una versión rota.' }), {
+      code: 'ATTACHMENT_NOT_IN_HISTORY',
+      message,
+    });
+    assert.equal(await fx.git.head(), head);
+    assert.deepEqual(await fx.git.changedPaths(), []);
+  }
+  assert.equal((await fx.service.readDocument(ADMIN, { id: doc.id })).integro, true, 'el documento sigue como estaba');
+});
+
+const TOKEN = `glpat-${'Ab3dE6gH9k'.repeat(3)}`;
+const problemsOf = (fileName: string, bytes: Buffer, maxInflated?: number) => inspectDocument(fileName, bytes, 50 * MB, maxInflated).problems;
+/** A PDF with one compressed stream; `dictionary` adds to the stream's (an image, say). */
+function pdf(content: string | Buffer, dictionary = ''): Buffer {
+  const stream = deflateSync(typeof content === 'string' ? Buffer.from(content, 'latin1') : content);
+  return Buffer.concat([
+    Buffer.from(`%PDF-1.7\n4 0 obj\n<< /Length ${stream.length} /Filter /FlateDecode ${dictionary}>>\nstream\n`),
+    stream,
+    Buffer.from('\nendstream\nendobj\n%%EOF\n'),
+  ]);
+}
+
+test('el control de secretos lee los documentos de oficina y dice dónde: el párrafo, la hoja y la celda, la diapositiva o la parte (SC-2026-029)', () => {
+  assert.deepEqual(
+    problemsOf(
+      'Manual.docx',
+      word(`<w:p><w:r><w:t>Uso</w:t></w:r></w:p><w:p><w:r><w:t>clave ${TOKEN.slice(0, 9)}</w:t></w:r><w:r><w:t>${TOKEN.slice(9)}</w:t></w:r></w:p>`),
+    ),
+    ['posible secreto (token_gitlab) en el cuerpo del documento, párrafo 2'],
+  );
+  assert.deepEqual(
+    problemsOf(
+      'Manual.docx',
+      word('<w:p/>', {
+        'word/header1.xml': `<w:hdr><w:p><w:t>${TOKEN}</w:t></w:p></w:hdr>`,
+        'word/comments.xml': `<w:comments><w:p><w:t>password: Secreta123</w:t></w:p></w:comments>`,
+      }),
+    ),
+    ['posible secreto (token_gitlab) en un encabezado', 'posible secreto (asignacion_password) en los comentarios'],
+  );
+
+  const strings = ['Contraseña', 'Servidor9', TOKEN, `sin usar ${TOKEN}`].map((text) => `<si><t>${text}</t></si>`).join('');
+  const workbook = office({
+    'xl/workbook.xml':
+      '<workbook><sheets><sheet name="Resumen" sheetId="1" r:id="rId1"/><sheet name="Claves &amp; accesos" sheetId="2" r:id="rId2"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':
+      '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="/xl/worksheets/sheet2.xml"/></Relationships>',
+    'xl/sharedStrings.xml': `<sst>${strings}</sst>`,
+    'xl/worksheets/sheet1.xml': `<worksheet><sheetData><row><c r="C3"><f>CONCAT("clave ","${TOKEN}")</f><v>0</v></c></row></sheetData></worksheet>`,
+    'xl/worksheets/sheet2.xml':
+      '<worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row><c r="B2" t="s"><v>2</v></c></row></sheetData></worksheet>',
+  });
+  assert.deepEqual(
+    problemsOf('Accesos.xlsx', workbook),
+    [
+      'posible secreto (token_gitlab) en la hoja «Resumen», celda C3',
+      'posible secreto (token_gitlab) en la hoja «Claves & accesos», celda B2',
+      'posible secreto (token_gitlab) en las celdas de texto',
+    ],
+    'cada celda es una línea: «Contraseña» y el valor de al lado no se leen juntos',
+  );
+
+  // The presentation lists slide2.xml first: slide1.xml is the second slide.
+  const deck = office({
+    'ppt/presentation.xml': '<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId3"/><p:sldId id="257" r:id="rId2"/></p:sldIdLst></p:presentation>',
+    'ppt/_rels/presentation.xml.rels':
+      '<Relationships><Relationship Id="rId2" Target="slides/slide1.xml"/><Relationship Id="rId3" Target="slides/slide2.xml"/></Relationships>',
+    'ppt/slides/slide1.xml': `<p:sld><a:p><a:r><a:t>Despliegue con ${TOKEN}</a:t></a:r></a:p></p:sld>`,
+    'ppt/slides/slide2.xml': '<p:sld><a:p><a:r><a:t>Portada</a:t></a:r></a:p></p:sld>',
+    'ppt/slides/_rels/slide2.xml.rels': '<Relationships><Relationship Id="rId1" Target="../notesSlides/notesSlide1.xml"/></Relationships>',
+    'ppt/notesSlides/notesSlide1.xml': `<p:notes><a:p><a:t>token: ${'x'.repeat(20)}</a:t></a:p></p:notes>`,
+  });
+  assert.deepEqual(problemsOf('Despliegue.pptx', deck), [
+    'posible secreto (asignacion_clave_o_token) en las notas de la diapositiva 1',
+    'posible secreto (token_gitlab) en la diapositiva 2',
+  ]);
+
+  assert.deepEqual(
+    problemsOf(
+      'Accesos.ods',
+      office({
+        'content.xml': `<office:body><table:table table:name="Portada"><text:p>Hola</text:p></table:table><table:table table:name="Accesos"><text:p>${TOKEN}</text:p></table:table></office:body>`,
+      }),
+    ),
+    ['posible secreto (token_gitlab) en la hoja «Accesos»'],
+  );
+  assert.deepEqual(
+    problemsOf(
+      'Charla.odp',
+      office({ 'content.xml': `<draw:page draw:name="a"><text:p>Hola</text:p></draw:page><draw:page draw:name="b"><text:p>${TOKEN}</text:p></draw:page>` }),
+    ),
+    ['posible secreto (token_gitlab) en la diapositiva 2'],
+  );
+  assert.deepEqual(
+    problemsOf(
+      'Informe.odt',
+      office({ 'content.xml': '<text:p>Informe</text:p>', 'styles.xml': `<style:master-page><text:p>${TOKEN}</text:p></style:master-page>` }),
+    ),
+    ['posible secreto (token_gitlab) en los encabezados y pies de página'],
+  );
+  assert.deepEqual(problemsOf('Red.vsdx', office({ 'visio/pages/page1.xml': '<Text>Router</Text>', 'visio/pages/page2.xml': `<Text>${TOKEN}</Text>` })), [
+    'posible secreto (token_gitlab) en la página 2 del dibujo',
+  ]);
+
+  // RTF is text: control words, braces and escapes go away, also inside a word.
+  assert.deepEqual(
+    problemsOf('Notas.rtf', Buffer.from(`{\\rtf1\\ansi{\\fonttbl\\f0 Arial;}\\f0 Despliegue\\par ${TOKEN.slice(0, 8)}{\\b ${TOKEN.slice(8)}}\\par}`, 'latin1')),
+    ['posible secreto (token_gitlab) en el documento'],
+  );
+  // PDF and the old formats, in part: the strings a page shows, joined inside a text block; the ones UTF-16 keeps.
+  assert.deepEqual(problemsOf('Acta.pdf', pdf(`BT /F1 12 Tf 72 712 Td [(${TOKEN.slice(0, 10)})-30(${TOKEN.slice(10)})] TJ ET`)), [
+    'posible secreto (token_gitlab) en el contenido del PDF',
+  ]);
+  const ole = Buffer.concat([
+    Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+    Buffer.alloc(504),
+    Buffer.from(`Servidor de pruebas ${TOKEN}`, 'utf16le'),
+  ]);
+  assert.deepEqual(problemsOf('Viejo.doc', ole), ['posible secreto (token_gitlab) en el contenido del documento']);
+
+  // Clean files pass; an image is not read.
+  assert.deepEqual(problemsOf('Diseño.docx', DOCX), []);
+  assert.deepEqual(problemsOf('Foto.png', Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from(TOKEN)])), []);
+});
+
+test('un documento que se infla más allá del tope, o que no se puede leer, no se acepta; un PDF no se descomprime en sus imágenes (SC-2026-029)', async () => {
+  const bomb = word(`<w:p><w:t>${' '.repeat(2 * MB)}</w:t></w:p>`);
+  assert.ok(bomb.byteLength < 100 * 1024, 'unos pocos kilobytes comprimidos');
+  assert.deepEqual(problemsOf('Bomba.docx', bomb, MB), ['al descomprimirse supera 1 MB y no se puede revisar']);
+  assert.match(
+    problemsOf('Roto.docx', Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('word/document.xml')])).join(),
+    /no se pudo leer su contenido para revisarlo/,
+  );
+  // Bit 0 of the flags of word/document.xml in the directory: the part the scan reads is encrypted.
+  const encrypted = Buffer.from(DOCX);
+  const central = encrypted.indexOf(Buffer.from('word/document.xml'), encrypted.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]))) - 46;
+  encrypted.writeUInt16LE(encrypted.readUInt16LE(central + 8) | 1, central + 8);
+  assert.match(problemsOf('Cifrado.docx', encrypted).join(), /no se pudo leer su contenido para revisarlo \(.*cifrada\)/);
+
+  const image = pdf(Buffer.alloc(2 * MB), '/Subtype /Image /Width 1024 /Height 2048 ');
+  assert.deepEqual(problemsOf('Plano.pdf', image, MB), [], 'la imagen no se descomprime: ni se lee ni gasta el tope');
+
+  await assert.rejects(
+    fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'Accesos.docx', bytes: word(`<w:p><w:t>${TOKEN}</w:t></w:p>`) }),
+    (error: { code: string; details: { problemas: string[] } }) => {
+      assert.equal(error.code, 'INVALID_ARGUMENT');
+      assert.deepEqual(error.details.problemas, ['posible secreto (token_gitlab) en el cuerpo del documento, párrafo 1']);
+      return true;
+    },
+  );
+});
+
+test('Documentos busca por título, archivo y resumen sin mirar mayúsculas ni tildes, y ordena lo más reciente primero o al revés (SC-2026-029)', async () => {
+  const list = (input: { q?: string; orden?: 'reciente' | 'antiguo' }) => fx.service.listDocuments(ADMIN, { project: 'ERP', limit: 200, ...input });
+  const titles = async (q: string) => (await list({ q })).documentos.map((document) => document.titulo);
+  assert.deepEqual(await titles('DEPRECIACION'), ['Casos de prueba de depreciación'], 'por el título, sin tildes');
+  assert.deepEqual(await titles('casos.csv'), ['Casos de prueba de depreciación'], 'por el nombre del archivo');
+  assert.deepEqual(await titles('usuarios finales'), ['Manual de usuario'], 'por el resumen, todas las palabras');
+  assert.deepEqual(await titles('usuarios cobranza'), [], 'una palabra que no está deja afuera');
+  // The manual, updated long ago by hand: last of the recent, first of the oldest.
+  await editByHand((await fx.service.get(ADMIN, { id: ids['manual']! })).ruta, (raw) => raw.replace(/^actualizado: .*$/m, 'actualizado: 2026-01-15'));
+  const recent = (await list({})).documentos.map((document) => document.id);
+  const oldest = (await list({ orden: 'antiguo' })).documentos.map((document) => document.id);
+  assert.ok(recent.length > 3);
+  assert.equal(recent.at(-1), ids['manual']);
+  assert.deepEqual(oldest, [...recent].reverse());
 });
 
 test('la auditoría detecta adjuntos sin ficha, documentos alterados y archivos faltantes', async () => {
