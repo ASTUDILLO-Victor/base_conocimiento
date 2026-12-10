@@ -16,6 +16,7 @@ import {
   auditExportQuery,
   auditQuery,
   contractsPreviewBody,
+  documentFileQuery,
   documentQuery,
   documentsQuery,
   documentVersionQuery,
@@ -554,11 +555,15 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     route(async (req, actor) => service.updateDocument(actor, { id: id(req), ...documentVersionQuery.parse(req.query), bytes: fileOf(req) })),
   );
   router.get(
+    '/documents/:id/versions',
+    route((req, actor) => service.listDocumentVersions(actor, { id: id(req) })),
+  );
+  router.get(
     '/documents/:id',
     route((req, actor) => service.get(actor, { id: id(req), limit: PANEL_READ_CHARS })),
   );
   router.get('/documents/:id/archivo', async (req, res) => {
-    const file = await service.readDocument(res.locals['actor'] as Actor, { id: id(req) });
+    const file = await service.readDocument(res.locals['actor'] as Actor, { id: id(req), ...documentFileQuery.parse(req.query) });
     res.set({
       'Content-Type': 'application/octet-stream',
       'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.archivo)}`,

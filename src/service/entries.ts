@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
 import { EVIDENCE_FIELDS, EVIDENCED_TYPES, isChangeOfMind, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
@@ -1123,6 +1124,40 @@ export function updateEntry(ctx: ServiceContext, actor: Actor, input: UpdateInpu
   });
 }
 
+/**
+ * The attachment of a document as it was at `commit`, byte for byte, only if its sum is the one its note recorded then
+ * (SC-2026-029): a note restored without its file names a file that is not there, or describes another one.
+ */
+async function attachmentAt(ctx: ServiceContext, commit: string, path: string, frontmatter: Frontmatter): Promise<Buffer> {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const bytes = await ctx.deps.git.showBytes(commit, path).catch(() => undefined);
+  if (!bytes) throw new KbError('ATTACHMENT_NOT_IN_HISTORY', `El archivo de esa versión (${name}) no está en el historial: el documento no vuelve a ella`);
+  if (createHash('sha256').update(bytes).digest('hex') !== frontmatter['sha256']) {
+    throw new KbError('ATTACHMENT_NOT_IN_HISTORY', `El archivo de esa versión (${name}) no es el que registró su ficha: el documento no vuelve a ella`);
+  }
+  return bytes;
+}
+
+/**
+ * What a document's attachment becomes when the document goes back to `commit`: the file of that version, written
+ * with its name; and, when the current one has another name, the current one removed, as a new version does.
+ */
+async function restoredAttachment(ctx: ServiceContext, commit: string, notePath: string, current: Frontmatter, restored: Frontmatter): Promise<VaultWrite[]> {
+  const path = documentFilePath({ path: notePath, frontmatter: restored });
+  const bytes = await attachmentAt(ctx, commit, path, restored);
+  const currentPath = documentFilePath({ path: notePath, frontmatter: current });
+  const currentBytes = await ctx.deps.repo.readBytes(currentPath);
+  const before = currentBytes ? { before: currentBytes } : {};
+  if (path === currentPath) return [{ path, raw: bytes, ...before }];
+  if ((await ctx.deps.repo.readBytes(path)) !== undefined) {
+    throw new KbError('WRITE_FAILED', `La ruta ${path} ya está ocupada por otro archivo; el adjunto no se restaura encima`, undefined, 'avisar_administrador');
+  }
+  return [
+    { path, raw: bytes },
+    { path: currentPath, ...before },
+  ];
+}
+
 export function restoreVersion(ctx: ServiceContext, actor: Actor, input: RestoreInput) {
   return trackOperation(ctx, actor, 'restore_version', 'write', async () => {
     requireRole(actor, 'admin');
@@ -1159,7 +1194,9 @@ async function restoreLiveEntry(ctx: ServiceContext, actor: Actor, entry: Entry,
     touch(ctx, actor, restored.frontmatter);
     assertValid(ctx, entry.path, restored);
     const updated = serializeNote(restored.frontmatter, restored.body);
-    const files = [{ path: entry.path, raw: updated, before: raw }];
+    const files: VaultWrite[] = [{ path: entry.path, raw: updated, before: raw }];
+    if (entry.type === 'documento')
+      files.push(...(await restoredAttachment(ctx, commit, entry.path, parseStoredNote(entry.id, raw).frontmatter, restored.frontmatter)));
     const sha = await writeAndCommit(ctx, actor, files, `kb(restaurar): ${entry.id} desde ${commit.slice(0, 8)}`, 'restaurar', motivoTrailer(input.motivo));
     return { commit: sha, version: contentVersion(updated) };
   });
@@ -1210,8 +1247,7 @@ async function restoreDeletedEntry(ctx: ServiceContext, actor: Actor, deletion: 
           'avisar_administrador',
         );
       }
-      const bytes = await ctx.deps.git.showBytes(commit, attachment).catch(() => undefined);
-      if (bytes) files.push({ path: attachment, raw: bytes });
+      files.push({ path: attachment, raw: await attachmentAt(ctx, commit, attachment, restored.frontmatter) });
     }
     const sha = await writeAndCommit(ctx, actor, files, `kb(restaurar): ${input.id} desde ${commit.slice(0, 8)}`, 'restaurar', motivoTrailer(input.motivo));
     return { commit: sha, version: contentVersion(updated) };

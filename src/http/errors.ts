@@ -42,6 +42,7 @@ const STATUS: Record<KbErrorCode, number> = {
   BACKUP_RUNNING: 409,
   LAST_ADMIN: 409,
   NOT_EMPTY: 409,
+  ATTACHMENT_NOT_IN_HISTORY: 409,
 };
 
 export function statusOf(code: KbErrorCode): number {

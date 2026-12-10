@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
 import { attachmentFileName, documentFilePath, inspectDocument, titleFromFileName } from '../knowledge/documents.ts';
 import { recordId } from '../knowledge/ids.ts';
-import { appendToSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
+import { appendToSection, getSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
+import { stripAccents } from '../knowledge/text.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import type { Entry, Frontmatter } from '../knowledge/types.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
@@ -13,6 +14,7 @@ import {
   entryOrThrow,
   linkTo,
   now,
+  parseStoredNote,
   projectOrThrow,
   requireProject,
   requireRole,
@@ -24,7 +26,7 @@ import {
 } from './context.ts';
 import { KbError } from './errors.ts';
 import { assertRepositoryOf } from './repositories.ts';
-import { byId, documentSummary, paginate } from './summaries.ts';
+import { documentSummary, paginate } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
 export interface DocumentInput {
@@ -187,34 +189,134 @@ export interface DocumentQuery {
   project?: string;
   /** MOD-… to list only the documents of a module. */
   modulo?: string;
+  /** Words of the title, the file name or the summary, all of them, without minding case or accents (SC-2026-029). */
+  q?: string;
+  /** `reciente` (the default): the last updated first; `antiguo`, the other way round. */
+  orden?: 'reciente' | 'antiguo';
   limit: number;
   cursor?: string;
 }
 
-/** The documents the actor can see, by ID, with the attachment each one describes. */
+/** Text compared without case or accents. */
+function folded(text: string): string {
+  return stripAccents(text).toLowerCase();
+}
+
+/** Whether a document has every word of `q` in its title, its file name or its summary. */
+function matches(entry: Entry, words: string[]): boolean {
+  const haystack = folded([entry.title, String(entry.frontmatter['archivo'] ?? ''), getSection(entry.body, 'Resumen') ?? ''].join('\n'));
+  return words.every((word) => haystack.includes(word));
+}
+
+/** The day of the last update, the latest first; among those of a day, by ID, as Entradas does. */
+function byRecent(a: Entry, b: Entry): number {
+  return String(b.frontmatter['actualizado'] ?? '').localeCompare(String(a.frontmatter['actualizado'] ?? '')) || a.id.localeCompare(b.id);
+}
+
+/** The documents the actor can see, the last updated first (or the other way), with the attachment each one describes. */
 export function listDocuments(ctx: ServiceContext, actor: Actor, input: DocumentQuery) {
   return trackOperation(ctx, actor, 'listar_documentos', 'read', async () => {
     const project = input.project?.toUpperCase();
     requireProject(actor, project);
-    const documents = ctx.deps.index.list({ projects: actor.projects, project, types: ['documento'], moduleId: input.modulo }).sort(byId);
+    const words = folded(input.q ?? '')
+      .split(/\s+/)
+      .filter(Boolean);
+    const documents = ctx.deps.index
+      .list({ projects: actor.projects, project, types: ['documento'], moduleId: input.modulo })
+      .filter((entry) => matches(entry, words))
+      .sort(input.orden === 'antiguo' ? (a, b) => byRecent(b, a) : byRecent);
     const { page, next_cursor } = paginate(documents, input.cursor, input.limit);
     return { value: { total: documents.length, documentos: page.map(documentSummary), next_cursor } };
   });
 }
 
+function documentOrThrow(ctx: ServiceContext, actor: Actor, id: string): Entry {
+  const entry = entryOrThrow(ctx, actor, id);
+  if (entry.type !== 'documento') throw new KbError('INVALID_ARGUMENT', `${entry.id} no es un documento`);
+  return entry;
+}
+
+/** The note of a document as it was at `commit`, or undefined when it did not exist there. */
+async function noteAt(ctx: ServiceContext, entry: Entry, commit: string): Promise<ParsedNote | undefined> {
+  try {
+    return parseStoredNote(entry.id, await ctx.deps.git.show(commit, entry.path));
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * The original file of a document, for the administrator to download. Always audited. `integro` is
- * false when the file no longer matches the sha256 recorded when it was registered.
+ * The original file of a document, the current one or the one of a version (`commit`), for a reviewer or an
+ * administrator of its project to download (SC-2026-029): a reviewer verifies documents. Always audited, with the
+ * commit of the version when one was asked for. `integro` is false when the file no longer matches the sha256 its
+ * note recorded.
  */
-export function readDocument(ctx: ServiceContext, actor: Actor, input: { id: string }) {
+export function readDocument(ctx: ServiceContext, actor: Actor, input: { id: string; commit?: string }) {
   return trackOperation(ctx, actor, 'descargar_documento', 'audited', async () => {
-    requireRole(actor, 'admin');
-    const entry = entryOrThrow(ctx, actor, input.id);
-    if (entry.type !== 'documento') throw new KbError('INVALID_ARGUMENT', `${entry.id} no es un documento`);
-    const path = documentFilePath(entry);
-    const bytes = await ctx.deps.repo.readBytes(path);
-    if (!bytes) throw new KbError('NOT_FOUND', `El archivo de ${entry.id} no está en el vault`);
-    const integro = createHash('sha256').update(bytes).digest('hex') === entry.frontmatter['sha256'];
-    return { value: { id: entry.id, archivo: path.split('/').pop()!, formato: entry.frontmatter['formato'], bytes, integro }, ids: [entry.id] };
+    requireRole(actor, 'revisor');
+    const entry = documentOrThrow(ctx, actor, input.id);
+    let frontmatter = entry.frontmatter;
+    let path = documentFilePath(entry);
+    let bytes: Uint8Array | undefined;
+    if (input.commit === undefined) bytes = await ctx.deps.repo.readBytes(path);
+    else {
+      if (!(await ctx.deps.git.isCommit(input.commit))) throw new KbError('INVALID_ARGUMENT', `${input.commit} no es un commit del historial`);
+      const old = await noteAt(ctx, entry, input.commit);
+      if (!old) throw new KbError('NOT_FOUND', `${entry.id} no existía en ${input.commit.slice(0, 8)}`);
+      frontmatter = old.frontmatter;
+      path = documentFilePath({ path: entry.path, frontmatter });
+      bytes = await ctx.deps.git.showBytes(input.commit, path).catch(() => undefined);
+    }
+    if (!bytes) throw new KbError('NOT_FOUND', `El archivo de ${entry.id} no está en el vault${input.commit ? ` en ${input.commit.slice(0, 8)}` : ''}`);
+    const integro = createHash('sha256').update(bytes).digest('hex') === frontmatter['sha256'];
+    return {
+      value: { id: entry.id, archivo: path.split('/').pop()!, formato: frontmatter['formato'], bytes, integro },
+      ids: [entry.id],
+      ...(input.commit ? { commit: input.commit } : {}),
+    };
+  });
+}
+
+/** How many commits of a document's note are read for its versions: far more than any document has. */
+const MAX_VERSION_COMMITS = 100;
+
+/** The line of a version in «Notas de versión», without its number and date: what that version changed. */
+function versionNoteOf(body: string, version: string): string | undefined {
+  const prefix = `- **v${version}** (`;
+  const line = (getSection(body, 'Notas de versión') ?? '').split('\n').find((text) => text.startsWith(prefix));
+  return line?.replace(/^- \*\*v[^*]*\*\* \([^)]*\): /, '').trim() || undefined;
+}
+
+/**
+ * The versions of a document, the newest first (SC-2026-029): each commit where its file changed, with the note as it
+ * was then. A version restored later appears again, as the commit that brought it back. For a reviewer or an
+ * administrator of its project.
+ */
+export function listDocumentVersions(ctx: ServiceContext, actor: Actor, input: { id: string }) {
+  return trackOperation(ctx, actor, 'versiones_documento', 'read', async () => {
+    requireRole(actor, 'revisor');
+    const entry = documentOrThrow(ctx, actor, input.id);
+    const commits = await ctx.deps.git.log({ path: entry.path, limit: MAX_VERSION_COMMITS });
+    const versions = [];
+    let previous: string | undefined;
+    for (const commit of [...commits].reverse()) {
+      const note = await noteAt(ctx, entry, commit.sha);
+      const sha256 = String(note?.frontmatter['sha256'] ?? '');
+      if (!note || !sha256 || sha256 === previous) continue;
+      previous = sha256;
+      const version = String(note.frontmatter['version'] ?? '');
+      const nota = versionNoteOf(note.body, version);
+      versions.push({
+        commit: commit.sha,
+        fecha: commit.date,
+        por: commit.author,
+        version,
+        archivo: String(note.frontmatter['archivo'] ?? '').replace(/^doc\//, ''),
+        tamano_bytes: Number(note.frontmatter['tamano_bytes'] ?? 0),
+        sha256,
+        ...(nota ? { nota } : {}),
+      });
+    }
+    return { value: { versiones: versions.reverse() }, ids: [entry.id] };
   });
 }

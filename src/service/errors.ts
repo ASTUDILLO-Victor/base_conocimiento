@@ -57,7 +57,9 @@ export type KbErrorCode =
   /** The last active administrator of every project keeps the role and its access from the panel (SC-2026-026). */
   | 'LAST_ADMIN'
   /** A project or module that still holds modules, entries or documents is archived, not removed (SC-2026-027). */
-  | 'NOT_EMPTY';
+  | 'NOT_EMPTY'
+  /** A document goes back to a version only with that version's file, as it was registered (SC-2026-029); without it, nothing changes. */
+  | 'ATTACHMENT_NOT_IN_HISTORY';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

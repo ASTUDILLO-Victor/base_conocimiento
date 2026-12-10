@@ -871,3 +871,50 @@ test('el panel lee entera una nota de 150.000 caracteres, y su propuesta, y edit
   assert.equal(shown.body.data.truncated, false, 'la propuesta también llega entera');
   assert.ok(shown.body.data.body.includes('Una línea más al final del catálogo.'), 'con el final del contenido propuesto');
 });
+
+test('el revisor de un proyecto descarga sus documentos, también una versión anterior, y la auditoría guarda cuál; el de otro proyecto y un contribuidor reciben 403 (SC-2026-029)', async () => {
+  const create = (user: string, role: 'revisor' | 'contribuidor', projects: string[]) =>
+    users.create({ user, name: `Persona ${user}`, email: `${user}@test.local`, role, projects, validDays: 30 });
+  const reviewer = await create('rev-erp', 'revisor', ['ERP']);
+  const stranger = await create('rev-asm', 'revisor', ['ASM']);
+  const contributor = await create('con-erp', 'contribuidor', ['ERP']);
+
+  const v1 = Buffer.from(`%PDF-1.7\n% contrato ${Date.now()}\n%%EOF\n`);
+  const v2 = Buffer.concat([v1, Buffer.from('% adenda\n')]);
+  const created = await call('POST', '/api/admin/documents?project=ERP&fileName=Contrato.pdf', { bytes: v1 });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const id = String(created.body.data.id);
+  const updated = await call('POST', `/api/admin/documents/${id}/versions?fileName=Contrato%20con%20adenda.pdf&notas=Suma%20la%20adenda`, { bytes: v2 });
+  assert.equal(updated.status, 200, JSON.stringify(updated.body));
+
+  const versions = await call('GET', `/api/admin/documents/${id}/versions`, { token: reviewer });
+  assert.equal(versions.status, 200, JSON.stringify(versions.body));
+  const list = versions.body.data.versiones as Array<{ commit: string; version: string; archivo: string; nota?: string; por: string }>;
+  assert.deepEqual(
+    list.map((version) => [version.version, version.archivo, version.nota]),
+    [
+      ['2', 'Contrato con adenda.pdf', 'Suma la adenda'],
+      ['1', 'Contrato.pdf', 'versión inicial'],
+    ],
+  );
+
+  const current = await call('GET', `/api/admin/documents/${id}/archivo`, { token: reviewer });
+  assert.equal(current.status, 200);
+  assert.ok(current.raw.equals(v2), 'sin commit, la vigente');
+  const old = await call('GET', `/api/admin/documents/${id}/archivo?commit=${list[1]!.commit}`, { token: reviewer });
+  assert.equal(old.status, 200);
+  assert.ok(old.raw.equals(v1), 'la versión 1, estando vigente la 2');
+  assert.match(old.headers.get('content-disposition') ?? '', /Contrato\.pdf/);
+  assert.equal(old.headers.get('x-kb-integro'), 'true');
+  const line = (await auditLines()).filter((entry) => entry['tool'] === 'descargar_documento').at(-1);
+  assert.deepEqual([line?.['user'], line?.['ids'], line?.['commit']], ['rev-erp', [id], list[1]!.commit], 'quién, qué documento y qué versión');
+
+  for (const [token, path] of [
+    [stranger, `/api/admin/documents/${id}/archivo`],
+    [stranger, `/api/admin/documents/${id}/versions`],
+    [contributor, `/api/admin/documents/${id}/archivo`],
+  ] as const) {
+    assert.equal((await call('GET', path, { token })).status, 403, `${path} con otro proyecto o sin el rol`);
+  }
+  assert.equal((await call('GET', `/api/admin/documents/${id}/archivo?commit=no-es-un-commit`, { token: reviewer })).status, 400);
+});

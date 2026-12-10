@@ -133,7 +133,18 @@ export const documentVersionQuery = z.object({
   notas: z.string().max(2000).optional(),
 });
 
-export const documentsQuery = z.object({ project: projectCode.optional(), modulo: entryId.optional(), limit: limit(200, 50), cursor });
+export const documentsQuery = z.object({
+  project: projectCode.optional(),
+  modulo: entryId.optional(),
+  // SC-2026-029: words of the title, the file name or the summary, and the order by date.
+  q: z.string().trim().max(200).optional(),
+  orden: z.enum(['reciente', 'antiguo']).optional(),
+  limit: limit(200, 50),
+  cursor,
+});
+
+/** The version of a document to download (SC-2026-029); without it, the current one. */
+export const documentFileQuery = z.object({ commit: commitSha.optional() });
 
 // ---------------------------------------------------------------- entries and proposals
 

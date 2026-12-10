@@ -432,8 +432,12 @@ export class KnowledgeService {
     return documents.listDocuments(this.ctx, actor, input);
   }
 
-  readDocument(actor: Actor, input: { id: string }) {
+  readDocument(actor: Actor, input: { id: string; commit?: string }) {
     return documents.readDocument(this.ctx, actor, input);
+  }
+
+  listDocumentVersions(actor: Actor, input: { id: string }) {
+    return documents.listDocumentVersions(this.ctx, actor, input);
   }
 
   /** The map of the database of a project from the model of `kb bd extraer` (ADR-024). */
