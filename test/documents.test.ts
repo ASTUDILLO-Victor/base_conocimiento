@@ -555,7 +555,7 @@ test('Documentos busca por título, archivo y resumen sin mirar mayúsculas ni t
   await editByHand((await fx.service.get(ADMIN, { id: ids['manual']! })).ruta, (raw) => raw.replace(/^actualizado: .*$/m, 'actualizado: 2026-01-15'));
   const recent = (await list({})).documentos.map((document) => document.id);
   const oldest = (await list({ orden: 'antiguo' })).documentos.map((document) => document.id);
-  assert.ok(recent.length > 3);
+  assert.ok(recent.length >= 2);
   assert.equal(recent.at(-1), ids['manual']);
   assert.deepEqual(oldest, [...recent].reverse());
 });

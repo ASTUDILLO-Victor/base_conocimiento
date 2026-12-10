@@ -1321,7 +1321,12 @@ test('Documentos pide el orden y la búsqueda, y la dirección lleva los filtros
   const created = await sendFile(documents.registerPath({ ...documents.documentValues('ERP'), titulo: 'Acta de cierre' }, 'Acta de cierre.pdf'), v1);
   assert.equal(created.status, 201, JSON.stringify(created.body));
   const id = String(created.body.data!['id']);
-  // The API takes the search and the order the page sends.
+  // The API takes the search and the order the page sends: another document of the project is left out.
+  const other = await sendFile(
+    documents.registerPath({ ...documents.documentValues('ERP'), titulo: 'Planilla de costos' }, 'Planilla de costos.pdf'),
+    Buffer.from(`%PDF-1.4\n% planilla ${Date.now()}\n`),
+  );
+  assert.equal(other.status, 201, JSON.stringify(other.body));
   const listed = await callApi('GET', page.documentsPath({ ...none, proyecto: 'ERP', q: 'ACTA cierre', orden: 'antiguo' }, 0));
   assert.equal(listed.status, 200, JSON.stringify(listed.body));
   assert.deepEqual(
