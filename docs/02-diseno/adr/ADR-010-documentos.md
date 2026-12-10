@@ -45,6 +45,17 @@ administrador** carga documentos (aclaración del usuario).
   hace en sus proyectos, con `repositorio` opcional comprobado como en `create_entry` (ADR-016). La
   descarga del original sigue siendo del administrador y auditada.
 
+### Ajuste del 2026-12-10 (SC-2026-029, implementado)
+- La descarga del original también es del **revisor** de su proyecto, que verifica los documentos de la
+  cola: el vigente y los de versiones anteriores (`GET /api/admin/documents/:id/archivo?commit=`). Sigue
+  auditada, y la línea guarda el commit de la versión. El contribuidor y los agentes siguen sin binario.
+- Volver a una versión trae la ficha **y el archivo** de ese commit, en un solo commit; si el archivo de
+  esa versión no está en el historial o su sha256 no es el de esa ficha, `ATTACHMENT_NOT_IN_HISTORY` y
+  nada cambia. Lo mismo al restaurar un documento eliminado.
+- El control de secretos alcanza a los documentos que no son texto, sin bibliotecas nuevas: entero en
+  RTF y en los formatos de oficina que son un ZIP con XML (leídos con `node:zlib`, con un tope de 100 MB
+  descomprimidos), en parte en PDF y en `doc`, `xls` y `ppt`; las imágenes no se revisan.
+
 ## Consecuencias
 - (+) Sin pérdida de formato ni duplicados; versiones trazables.
 - (−) El historial local crece con cada versión de un binario: se controla con el límite de tamaño y los respaldos.

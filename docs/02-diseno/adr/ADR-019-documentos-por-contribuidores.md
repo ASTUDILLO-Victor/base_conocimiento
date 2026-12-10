@@ -26,7 +26,8 @@ MCP.
 1. **`registerDocument` y `updateDocument` exigen `contribuidor`**, no `admin`, y el proyecto debe
    estar entre los del actor (`requireProject`, como cualquier escritura). `readDocument` (descargar
    el original) sigue siendo del administrador y auditada: los agentes y los contribuidores leen la
-   ficha `DOC-…`, no el binario (ADR-010).
+   ficha `DOC-…`, no el binario (ADR-010). Desde el 2026-12-10 (SC-2026-029) también descarga el
+   revisor de su proyecto, para verificarlo; el contribuidor sigue sin descargar.
 2. **`repositorio` opcional** en el registro: cuando llega, el servidor comprueba que sea del proyecto
    indicado con la misma regla que `create_entry` (ADR-016, `src/service/repositories.ts`). El
    desarrollador que sube desde su repositorio no se equivoca de proyecto.
