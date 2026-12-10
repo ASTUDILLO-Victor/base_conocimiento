@@ -362,13 +362,14 @@ test('un revisor entra al panel: ve su registro, revisa lo ajeno y verifica; lo 
     ['POST', '/api/admin/vault/sync'],
     ['GET', '/api/admin/audit/verify'],
     ['GET', `/api/admin/audit/export?month=${new Date().toISOString().slice(0, 7)}`],
-    ['GET', `/api/admin/documents/${document}/archivo`],
     ['POST', `/api/admin/entries/${id}/restore`, restore],
   ];
   for (const [method, url, json] of refused) {
     const answer = await asReviewer(method, url, json);
     assert.deepEqual([answer.status, answer.body.error.code], [403, 'FORBIDDEN'], `${method} ${url} es del administrador`);
   }
+  // Downloading a document is the reviewer's too since SC-2026-029: verifying it means reading it.
+  assert.equal((await asReviewer('GET', `/api/admin/documents/${document}/archivo`)).status, 200);
 });
 
 test('estado, salud, sincronizar, recargar y la auditoría paginada', async () => {
