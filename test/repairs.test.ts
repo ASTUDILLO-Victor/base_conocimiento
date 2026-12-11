@@ -192,6 +192,13 @@ test('un documento sin archivo recibe solo el archivo que registró, o se archiv
 });
 
 test('«Liberar»: quita el bloqueo de un git que se cortó y aborta un merge a medias; con un git en marcha responde 409 y sin bloqueo, que ya no está (SC-2026-031)', async () => {
+  // A note of its own, written before the block: an edit made to it while blocked waits.
+  const waiting = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Una nota que se edita con el vault bloqueado',
+    secciones: { Descripción: 'Antes del bloqueo.' },
+  });
   const lock = path.join(fx.config.vaultDir, '.git', 'index.lock');
   await writeFile(lock, '');
   await assert.rejects(fx.service.repair(ADMIN, { tipo: 'vault_bloqueado' }), { code: 'GIT_RUNNING' }, 'un bloqueo reciente es otro git trabajando');
@@ -205,8 +212,7 @@ test('«Liberar»: quita el bloqueo de un git que se cortó y aborta un merge a 
     detalle: (await fx.git.check())!.detail,
     liberable: true,
   });
-  const someNote = (await fx.service.list(ADMIN, { tipo: ['conocimiento'], limit: 1 })).entries[0]!;
-  const someRuta = (await fx.service.get(ADMIN, { id: someNote.id })).ruta;
+  const someRuta = (await fx.service.get(ADMIN, { id: waiting.id })).ruta;
   await writeFile(disk(someRuta), `${await readFile(disk(someRuta), 'utf8')}\nUna línea escrita con el vault bloqueado.\n`);
   assert.match((await fx.service.repair(ADMIN, { tipo: 'vault_bloqueado' })).detalle, /Vault liberado \(lock\); se confirmaron 1 ediciones que esperaban/);
   assert.equal(await fx.git.check(), undefined);
