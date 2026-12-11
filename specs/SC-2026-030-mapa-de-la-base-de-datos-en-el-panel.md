@@ -2,7 +2,7 @@
 id: SC-2026-030-mapa-de-la-base-de-datos-en-el-panel
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -131,3 +131,38 @@ esperado» y en el contrato. Queda en la rama `etapa-7`.
 - Revisión crítica del 2026-11-27 (frente del panel de Gestión, hallazgo 4; inventario consola ↔ panel, filas 14 y
   15; frente de planes, pedido P5).
 - ADR-024 (mapa de la base de datos), `mejoras-pendientes.md` §3.
+- Implementada el 2026-12-11 en `etapa-7` (`9bc09dc` servidor, `a51e961` panel, `ef1328b` docs/04, guía 2 y ADR-024,
+  `0cf76f9` pruebas). Precisiones respecto del texto firmado:
+  1. **La pestaña es del revisor, y por eso también la página del proyecto**: `#/proyectos/:codigo` pasa a `revisor`
+     (la lista de Proyectos sigue siendo del administrador). El revisor llega desde la entrada del proyecto («Abrir el
+     proyecto») y no ve Grafos, Contratos, «Editar la ficha», «Nuevo módulo» ni «Registrar documento». La API ya le
+     daba todo lo que la página muestra.
+  2. **El criterio 1 quedó en `schema-import.test.ts`**: `schema-map.test.ts` prueba la extracción, y la importación
+     se probaba ya en el otro archivo.
+  3. **«Descripción» y «Notas» se escriben en la página de la tabla**, con el editor de secciones de Entradas y su
+     vista previa (SC-2026-028): la pestaña lista, y cada fila abre la tabla.
+  4. **El resumen dice `generado_en`, no `extraido_en`**: cada ficha de tabla guarda el día de la extracción que la
+     cambió con ese nombre, como `mapa_bd`.
+  5. **Una tabla «nombrada»** cuenta las entradas que la enlazan y no son otras tablas: las claves foráneas enlazan
+     tablas entre sí. Una tabla obsoleta o archivada no cuenta en el resumen, la lista ni el indicador. Una tabla
+     «descrita» sigue una sola regla (`isDescribed`) en la búsqueda, la pestaña, la importación y el indicador.
+  6. **Importar desde el panel** lee el archivo después de comprobar el rol (un revisor recibe 403, no un error del
+     archivo), y un archivo que no es un modelo responde 400 con lo que falla. `descripciones_conservadas` cuenta, de
+     las notas que la importación reescribe, las que tienen una descripción escrita a mano.
+  7. **La sesión confirmada** se pide solo para importar desde el panel con cambios: ni la simulación, ni una
+     importación sin cambios, ni la consola la piden. El envío de archivos del panel (`upload`) ganó el reintento con
+     el código del segundo factor que ya tenían las demás solicitudes.
+  8. **Entradas**: el servidor acepta `excluir_tipo` en la lista y en la búsqueda, y el panel manda `tabla` cuando no
+     se elige un tipo; «Todos, también las tablas» es una opción más del filtro.
+  9. **El indicador** pasa de «sin dato» a `{ descritas, tablas }`.
+  10. **Lo que prueban las pruebas y lo que no**: el servicio, la API, las direcciones y los componentes del panel
+      tienen prueba propia; el formulario de importar (sus botones, la simulación antes de importar y el reintento con
+      el código del segundo factor en `upload`) queda para el criterio 5, manual.
+- Verificación (criterios 1, 2, 3, 4 y 6): mutaciones **35/35** (`herramientas/mutaciones-sc030.json`, sobre
+  `0cf76f9`, en primer plano por tramos: `mutar.mjs` ganó `KB_MUTAR_DESDE`, `KB_MUTAR_FILAS` y `KB_MUTAR_SEGUNDOS`,
+  que se detiene entre filas y nunca con una mutación aplicada). La fila de la sesión confirmada no contó la primera
+  vez: su prueba, sola, no tenía el proyecto que crea la anterior; con las dos, murió. Antes de correrlas, `0cf76f9`
+  reforzó tres pruebas para que el orden de la lista, las tablas obsoletas y el esquema que se reemplaza por HTTP
+  tuvieran quién las detectara. Tipos y lint en 0. **Batería 720/720** sobre `0cf76f9`, archivo por archivo, sin
+  ninguna falla. Falta el criterio 5 (manual, en el servidor real, con esta spec en `main`) y el paso a `main`, que
+  espera a SC-2026-017 en la red.
