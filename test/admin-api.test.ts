@@ -933,7 +933,9 @@ test('el mapa de la base de datos por el panel (SC-2026-030): el administrador s
   const imported = await call('POST', '/api/admin/projects/BDA/database/import', { bytes: model });
   assert.equal(imported.status, 200, JSON.stringify(imported.body));
   assert.ok(imported.body.data.commit);
-  const lines = (await auditLines()).filter((line) => line['tool'] === 'importar_bd').slice(-2);
+  const replacing = await call('POST', '/api/admin/projects/BDA/database/import?simular=true&reemplazar_esquema=otra_base', { bytes: model });
+  assert.deepEqual([replacing.status, replacing.body.error?.code], [400, 'INVALID_ARGUMENT'], 'el esquema que reemplaza llega al servicio, que lo comprueba');
+  const lines = (await auditLines()).filter((line) => line['tool'] === 'importar_bd' && line['result'] === 'ok').slice(-2);
   assert.deepEqual(
     lines.map((line) => [line['client'], line['commit'] === undefined]),
     [

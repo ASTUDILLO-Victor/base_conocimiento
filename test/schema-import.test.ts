@@ -346,9 +346,9 @@ test('Proyecto → Base de datos (SC-2026-030): el resumen, las tablas nombradas
   await fx.service.create(dev, {
     project: 'MAPA',
     tipo: 'conocimiento',
-    titulo: 'Cada asiento cuadra por cuenta',
-    secciones: { Descripción: 'El debe y el haber de cada asiento suman cero.' },
-    tablas: [mapa('CON_ASIENTOS')],
+    titulo: 'Cada empresa se da de alta una sola vez',
+    secciones: { Descripción: 'El alta de una empresa crea su plan de cuentas.' },
+    tablas: [mapa('EMPRESAS')],
   });
   assert.deepEqual(await fx.service.databaseSummary(reviewer, { project: 'MAPA' }), {
     proyecto: 'MAPA',
@@ -365,19 +365,19 @@ test('Proyecto → Base de datos (SC-2026-030): el resumen, las tablas nombradas
   assert.deepEqual(
     all.tablas.map((table) => [table.nombre, table.nombrada_por, table.descripcion]),
     [
-      ['con_asientos', 1, false],
+      ['empresas', 1, false],
+      ['con_asientos', 0, false],
       ['con_cuentas', 0, true],
-      ['empresas', 0, false],
       ['v_saldos', 0, false],
     ],
-    'primero la que una entrada nombra; después, por nombre',
+    'primero la que una entrada nombra, aunque por nombre fuera después; la clave foránea entre dos tablas no cuenta',
   );
   assert.deepEqual(all.tablas[0], {
-    id: mapa('CON_ASIENTOS'),
-    nombre: 'con_asientos',
+    id: mapa('EMPRESAS'),
+    nombre: 'empresas',
     clase: 'tabla',
-    prefijo: 'con',
-    columnas: 6,
+    prefijo: '',
+    columnas: 2,
     descripcion: false,
     nombrada_por: 1,
   });
@@ -391,7 +391,7 @@ test('Proyecto → Base de datos (SC-2026-030): el resumen, las tablas nombradas
   );
   assert.deepEqual(
     (await list({ sin_descripcion: true })).tablas.map((table) => table.nombre),
-    ['con_asientos', 'empresas', 'v_saldos'],
+    ['empresas', 'con_asientos', 'v_saldos'],
   );
   assert.deepEqual(
     (await list({ q: 'CUENTAS' })).tablas.map((table) => table.nombre),
@@ -399,8 +399,9 @@ test('Proyecto → Base de datos (SC-2026-030): el resumen, las tablas nombradas
   );
   assert.deepEqual([(await list({ limit: 2 })).next_cursor, (await list({ limit: 2 })).total], ['2', 4]);
 
-  // Two tables change: the described one keeps its description, and the simulation said so before.
-  const tables = sampleTables();
+  // Two tables change and the view leaves the database: the described one keeps its description, and the simulation
+  // said so before; the obsolete one leaves the counts.
+  const tables = sampleTables().filter((table) => table.nombre !== 'v_saldos');
   tables.find((table) => table.nombre === 'con_asientos')!.columnas.push({ nombre: 'observacion', tipo: 'varchar(100)', nulo: true });
   tables.find((table) => table.nombre === 'con_cuentas')!.columnas.push({ nombre: 'nivel', tipo: 'int(10)', nulo: true });
   const model = sampleModel(tables, '2026-12-05T12:00:00.000Z');
@@ -410,11 +411,12 @@ test('Proyecto → Base de datos (SC-2026-030): el resumen, las tablas nombradas
   const { simulacion, commit, ...done } = await fx.service.importSchema(ADMIN, { project: 'MAPA', model });
   assert.deepEqual(done, seen, 'lo que se importó es lo que mostró la simulación');
   assert.deepEqual([simulacion, Boolean(commit)], [false, true]);
-  assert.deepEqual([done.cambiadas, done.descripciones_conservadas], [[mapa('CON_ASIENTOS'), mapa('CON_CUENTAS')], 1]);
+  assert.deepEqual([done.cambiadas, done.obsoletas, done.descripciones_conservadas], [[mapa('CON_ASIENTOS'), mapa('CON_CUENTAS')], [mapa('V_SALDOS')], 1]);
+  assert.deepEqual([(await fx.service.databaseSummary(reviewer, { project: 'MAPA' })).tablas, (await list({})).total], [3, 3]);
   assert.equal(getSection(String((await fx.service.get(ADMIN, { id: mapa('CON_CUENTAS') }))['body']), 'Descripción'), 'El plan de cuentas de la empresa.');
 
   const coverage = (await fx.service.indicators(ADMIN, { project: 'MAPA' })).actual.cobertura;
-  assert.deepEqual(coverage.tablas_con_descripcion, { descritas: 1, tablas: 4 });
+  assert.deepEqual(coverage.tablas_con_descripcion, { descritas: 1, tablas: 3 });
 });
 
 test('importar el mapa desde el panel pide la sesión confirmada con el segundo factor; simular no (SC-2026-030)', async () => {
