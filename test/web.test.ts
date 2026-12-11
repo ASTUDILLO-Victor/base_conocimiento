@@ -253,10 +253,12 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
     'un contribuidor o un lector empiezan en su cuenta, lo único que alcanzan (SC-2026-033)',
   );
   assert.equal(resolveRoute('/propuestas/PRP-ERP-20261106-0001', 'revisor')?.page, ProposalDetailPage);
-  for (const path of ['/', '/usuarios', '/usuarios/ana.perez', '/documentos/DOC-ERP-1', '/proyectos/ERP', '/auditoria', '/salud']) {
+  for (const path of ['/', '/usuarios', '/usuarios/ana.perez', '/documentos', '/proyectos/ERP', '/auditoria', '/salud']) {
     assert.equal(resolveRoute(path, 'revisor'), undefined, `${path} es del administrador`);
     assert.notEqual(resolveRoute(path, 'admin'), undefined);
   }
+  // A document's own page is the reviewer's too since SC-2026-029: it downloads what it verifies.
+  assert.notEqual(resolveRoute('/documentos/DOC-ERP-1', 'revisor'), undefined);
   assert.ok(
     ROUTES.every((route) => route.role === 'admin' || route.role === 'revisor' || route.pattern === '/cuenta'),
     'de las páginas del panel, un lector o un contribuidor alcanzan solo su cuenta (SC-2026-033)',
