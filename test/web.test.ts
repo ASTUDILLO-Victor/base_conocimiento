@@ -766,8 +766,10 @@ test('el informe de salud del panel muestra cada comprobación del servidor y cu
   );
   assert.deepEqual(checks['resueltos_sin_verificar']!.findings, [{ refs: ['FIX-ERP-20261030-OP56'] }, { refs: ['FUN-ERP-20261030-QR78'] }]);
   assert.deepEqual([checks['pendientes_de_verificacion']!.kind, checks['pendientes_de_verificacion']!.count], ['pending', 4]);
-  assert.deepEqual(checks['ids_duplicados']!.findings, [{ refs: ['MOD-ERP-CXC'], paths: ['a.md', 'b copia.md'] }]);
-  assert.deepEqual(checks['metadatos']!.findings, [{ refs: ['DEC-ERP-20261030-CD34'], detail: 'estado: valor inválido' }]);
+  // What to do about each one is tested with SC-2026-031: here, what was found.
+  const found = (key: string) => JSON.parse(JSON.stringify(checks[key]!.findings, (name, value) => (name === 'actions' ? undefined : value)));
+  assert.deepEqual(found('ids_duplicados'), [{ refs: ['MOD-ERP-CXC'], paths: ['a.md', 'b copia.md'] }]);
+  assert.deepEqual(found('metadatos'), [{ refs: ['DEC-ERP-20261030-CD34'], detail: 'estado: valor inválido' }]);
 });
 
 // ---------------------------------------------------------------- entries (F7)
@@ -1383,6 +1385,87 @@ test('Documentos pide el orden y la búsqueda, y la dirección lleva los filtros
   assert.match(await source('components/organisms/DocumentForm.js'), /useDraft\(draftKey && `\$\{draftKey\}:valores`, initial\)/);
   assert.match(await source('pages/DocumentRegisterPage.js'), /draftKey=\$\{DRAFT\}/);
   assert.match(await source('pages/ProjectDetailPage.js'), /withQuery\('\/documentos', \{ proyecto: code \}\)/);
+});
+
+type HealthActionView = { kind: string; label: string; body?: Record<string, unknown>; confirm?: string; to?: string; ruta?: string; id?: string };
+type HealthCheckView = { key: string; kind: string; count: number; findings: Array<{ detail?: string; actions?: HealthActionView[] }> };
+
+test('Salud (SC-2026-031): el vault bloqueado con «Liberar», el certificado por vencer y cada hallazgo con su botón; el informe guardado y las reparaciones por HTTP', async () => {
+  const { healthChecks, problemCount } = await webModule<{ healthChecks(report: unknown): HealthCheckView[]; problemCount(report: unknown): number }>(
+    'core/health.js',
+  );
+  const report = {
+    entradas: 10,
+    enlaces_rotos: [{ id: 'FIX-ERP-1', enlaces: ['NO-EXISTE'] }],
+    ids_duplicados: [{ id: 'CON-ERP-1', paths: ['Proyectos/a/CON-ERP-1 uno.md', 'Proyectos/a/CON-ERP-1 dos.md'] }],
+    contenido_duplicado: [],
+    metadatos: [{ id: 'FIX-ERP-2', problemas: [{ field: 'titulo', message: 'falta' }] }],
+    adjuntos_sin_ficha: ['Proyectos/a/doc/suelto.pdf'],
+    documentos_sin_archivo: ['DOC-ERP-1'],
+    documentos_modificados: ['DOC-ERP-2'],
+    problemas_de_carga: [{ path: 'Proyectos/a/roto.md', message: 'YAML inválido' }],
+    pendientes_de_verificacion: 0,
+    propuestas_pendientes: [],
+    resueltos_sin_evidencia: [],
+    resueltos_sin_verificar: [],
+    cambios_estancados: [],
+    grafos_desactualizados: [],
+    calculado_en: '2026-12-11T10:00:00.000Z',
+    servidor: {
+      problemas: ['el vault no admite escrituras: .git/index.lock lleva 5 min', 'la cadena de auditoría se corta en 2026-12'],
+      avisos: ['el certificado del panel vence el 2027-01-05, en 25 días'],
+      vault: { codigo: 'lock', detalle: '.git/index.lock lleva 5 min', liberable: true },
+    },
+  };
+  const checks = Object.fromEntries(healthChecks(report).map((check) => [check.key, check]));
+  const labels = (key: string) => checks[key]!.findings.flatMap((finding) => (finding.actions ?? []).map((action) => action.label));
+  assert.deepEqual(labels('vault_bloqueado'), ['Liberar el vault']);
+  assert.deepEqual(
+    checks['servidor_problemas']!.findings.map((finding) => finding.detail),
+    ['la cadena de auditoría se corta en 2026-12'],
+    'el bloqueo no se repite',
+  );
+  assert.deepEqual(
+    checks['servidor_avisos']!.findings.map((finding) => finding.detail),
+    ['el certificado del panel vence el 2027-01-05, en 25 días'],
+  );
+  assert.equal(problemCount(report), 9, 'los problemas del servidor cuentan');
+  assert.deepEqual(labels('problemas_de_carga'), ['Corregir el texto']);
+  assert.deepEqual(labels('ids_duplicados'), ['Conservar el ID en CON-ERP-1 uno.md', 'Conservar el ID en CON-ERP-1 dos.md']);
+  assert.deepEqual(checks['ids_duplicados']!.findings[0]!.actions![0]!.body, {
+    tipo: 'id_repetido',
+    conserva: 'Proyectos/a/CON-ERP-1 uno.md',
+    otra: 'Proyectos/a/CON-ERP-1 dos.md',
+  });
+  assert.deepEqual(labels('enlaces_rotos'), ['Abrir la entrada']);
+  assert.deepEqual(labels('metadatos'), ['Abrir la entrada']);
+  assert.deepEqual(labels('adjuntos_sin_ficha'), ['Registrarlo como documento', 'Quitar el archivo']);
+  assert.deepEqual(labels('documentos_sin_archivo'), ['Subir el archivo', 'Archivar la ficha']);
+  assert.deepEqual(labels('documentos_modificados'), ['Aceptarlo como versión nueva', 'Volver al archivo registrado']);
+  const owned = healthChecks({ ...report, servidor: { ...report.servidor, vault: { codigo: 'propiedad', detalle: 'dubious ownership', liberable: false } } });
+  const block = owned.find((check) => check.key === 'vault_bloqueado')!.findings[0]!;
+  assert.deepEqual([block.actions, /consola/.test(block.detail ?? '')], [undefined, true], 'la carpeta de otra cuenta no se libera desde el panel');
+
+  // The buttons ask the page; «Abrir la entrada» is a link.
+  const { HealthCheckResult } = await webModule<{ HealthCheckResult(props: object): VNode }>('components/molecules/HealthCheckResult.js');
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  const { Link } = await webModule<{ Link: unknown }>('components/atoms/Link.js');
+  const shown = (key: string, onAction?: () => void) => nodesOf(HealthCheckResult({ check: checks[key], onAction }));
+  assert.equal(shown('adjuntos_sin_ficha', () => {}).filter((node) => node.type === Button).length, 2);
+  assert.equal(shown('adjuntos_sin_ficha').filter((node) => node.type === Button).length, 0, 'sin acción (Inicio), sin botones');
+  assert.equal(shown('enlaces_rotos').filter((node) => node.type === Link).length, 1);
+  const page = await webModule<{ missingFilePath(id: string): string; brokenNotePath(ruta: string): string }>('pages/HealthPage.js');
+  assert.equal(page.missingFilePath('DOC-ERP-1'), '/health/repairs/documents/DOC-ERP-1/archivo');
+  assert.equal(page.brokenNotePath('Proyectos/a/roto nota.md'), '/health/notes?ruta=Proyectos%2Fa%2Froto+nota.md');
+
+  // Over HTTP: the kept report says when it was made and what the server says; refresh makes it now.
+  const kept = (await callApi('GET', '/health')).body.data as { calculado_en: string; servidor: { problemas: string[]; avisos: string[] } };
+  assert.ok(kept.calculado_en && Array.isArray(kept.servidor.problemas));
+  assert.equal(((await callApi('GET', '/health')).body.data as { calculado_en: string }).calculado_en, kept.calculado_en);
+  assert.equal((await callApi('POST', '/health/refresh', {})).status, 200);
+  const gone = await callApi('POST', '/health/repairs', { tipo: 'vault_bloqueado' });
+  assert.deepEqual([gone.status, (gone.body.error as { code?: string } | undefined)?.code], [409, 'FINDING_GONE'], 'un vault sin bloqueo no se libera');
+  assert.equal((await callApi('POST', '/health/repairs', { tipo: 'inventado' })).status, 400);
 });
 
 type TableFilters = { q: string; prefijo: string; sinDescripcion: boolean };

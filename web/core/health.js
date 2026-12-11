@@ -2,7 +2,14 @@
 
 /**
  * @typedef {import('./types.js').HealthData} HealthData
- * @typedef {{ refs?: string[], paths?: string[], detail?: string }} HealthFinding What one check found: entries, files and a detail.
+ * @typedef {(
+ *   | { kind: 'reparar', label: string, body: Record<string, unknown>, confirm?: string }
+ *   | { kind: 'subir', label: string, id: string }
+ *   | { kind: 'editar', label: string, ruta: string }
+ *   | { kind: 'abrir', label: string, to: string }
+ * )} HealthAction What a person does about a finding in Salud (SC-2026-031): a repair (with what to confirm first), the file
+ * a document lost, the raw text of a note that does not load, or the entry where it is fixed.
+ * @typedef {{ refs?: string[], paths?: string[], detail?: string, actions?: HealthAction[] }} HealthFinding What one check found: entries, files, a detail and what to do.
  * @typedef {'problem' | 'warning' | 'pending'} HealthKind
  * @typedef {{ key: string, label: string, help: string, kind: HealthKind, count: number, findings: HealthFinding[] }} HealthCheck
  */
@@ -27,54 +34,115 @@ function check(kind, key, label, help, findings) {
  */
 export function healthChecks(report) {
   return [
+    ...serverChecks(report),
     check(
       'problem',
       'problemas_de_carga',
       'Notas que no se pudieron cargar',
       'El servidor no las sirve hasta que se corrijan.',
-      report.problemas_de_carga.map((found) => ({ paths: [found.path], detail: found.message })),
+      report.problemas_de_carga.map((found) => ({
+        paths: [found.path],
+        detail: found.message,
+        actions: [{ kind: 'editar', label: 'Corregir el texto', ruta: found.path }],
+      })),
     ),
     check(
       'problem',
       'ids_duplicados',
       'IDs repetidos',
       'El mismo ID está en más de un archivo: abrir o editar esa entrada por su ID falla hasta que quede uno solo.',
-      report.ids_duplicados.map((found) => ({ refs: [found.id], paths: found.paths })),
+      report.ids_duplicados.map((found) => ({
+        refs: [found.id],
+        paths: found.paths,
+        // The one kept keeps the ID and the links; another copy gets a new one. One copy at a time.
+        actions: found.paths.map((kept) => ({
+          kind: 'reparar',
+          label: `Conservar el ID en ${fileName(kept)}`,
+          body: { tipo: 'id_repetido', conserva: kept, otra: found.paths.find((path) => path !== kept) },
+          confirm: `${fileName(kept)} conserva ${found.id} y los enlaces que ya lo nombran; la otra copia recibe un ID nuevo.`,
+        })),
+      })),
     ),
     check(
       'problem',
       'enlaces_rotos',
       'Enlaces rotos',
       'Enlaces que no llevan a ninguna nota del vault.',
-      report.enlaces_rotos.map((found) => ({ refs: [found.id], detail: found.enlaces.join(', ') })),
+      report.enlaces_rotos.map((found) => ({
+        refs: [found.id],
+        detail: found.enlaces.join(', '),
+        actions: [{ kind: 'abrir', label: 'Abrir la entrada', to: `/entradas/${found.id}` }],
+      })),
     ),
     check(
       'problem',
       'metadatos',
       'Notas que no cumplen las reglas',
       'Frontmatter, ID, nombre del archivo o cuerpo fuera de las reglas del vault; incluye posibles secretos, marcadores de conflicto y notas demasiado grandes.',
-      report.metadatos.map((found) => ({ refs: [found.id], detail: found.problemas.map((issue) => `${issue.field}: ${issue.message}`).join('; ') })),
+      report.metadatos.map((found) => ({
+        refs: [found.id],
+        detail: found.problemas.map((issue) => `${issue.field}: ${issue.message}`).join('; '),
+        actions: [{ kind: 'abrir', label: 'Abrir la entrada', to: `/entradas/${found.id}` }],
+      })),
     ),
     check(
       'problem',
       'adjuntos_sin_ficha',
       'Adjuntos sin ficha',
       'Archivos adjuntos que ninguna ficha DOC describe.',
-      report.adjuntos_sin_ficha.map((path) => ({ paths: [path] })),
+      report.adjuntos_sin_ficha.map((path) => ({
+        paths: [path],
+        actions: [
+          { kind: 'reparar', label: 'Registrarlo como documento', body: { tipo: 'adjunto_sin_ficha', ruta: path, accion: 'registrar' } },
+          {
+            kind: 'reparar',
+            label: 'Quitar el archivo',
+            body: { tipo: 'adjunto_sin_ficha', ruta: path, accion: 'quitar' },
+            confirm: `${fileName(path)} sale del vault; queda en el historial.`,
+          },
+        ],
+      })),
     ),
     check(
       'problem',
       'documentos_sin_archivo',
       'Documentos sin archivo',
       'Fichas DOC cuyo archivo falta en el vault.',
-      report.documentos_sin_archivo.map((id) => ({ refs: [id] })),
+      report.documentos_sin_archivo.map((id) => ({
+        refs: [id],
+        actions: [
+          { kind: 'subir', label: 'Subir el archivo', id },
+          {
+            kind: 'reparar',
+            label: 'Archivar la ficha',
+            body: { tipo: 'documento_sin_archivo', id, accion: 'archivar' },
+            confirm: `${id} queda archivado: deja de ofrecerse, y se puede volver a poner vigente.`,
+          },
+        ],
+      })),
     ),
     check(
       'problem',
       'documentos_modificados',
       'Documentos modificados',
       'El archivo ya no coincide con la huella SHA-256 que se registró al subirlo.',
-      report.documentos_modificados.map((id) => ({ refs: [id] })),
+      report.documentos_modificados.map((id) => ({
+        refs: [id],
+        actions: [
+          {
+            kind: 'reparar',
+            label: 'Aceptarlo como versión nueva',
+            body: { tipo: 'documento_modificado', id, accion: 'aceptar' },
+            confirm: `El archivo como está ahora pasa a ser la versión siguiente de ${id}, si pasa el control de una subida.`,
+          },
+          {
+            kind: 'reparar',
+            label: 'Volver al archivo registrado',
+            body: { tipo: 'documento_modificado', id, accion: 'volver' },
+            confirm: `El archivo de ${id} vuelve al que registró su ficha; el cambiado queda en el historial.`,
+          },
+        ],
+      })),
     ),
     check(
       'warning',
@@ -126,6 +194,67 @@ export function healthChecks(report) {
       count: report.pendientes_de_verificacion,
       findings: [],
     },
+  ];
+}
+
+/** The name of a file of the vault, without its folder. @param {string} path */
+function fileName(path) {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+/** The line of `status` that repeats the block of the vault, shown as its own check with «Liberar». */
+const BLOCK_LINE = 'el vault no admite escrituras';
+
+/**
+ * What the server says of itself (SC-2026-031): the block of the vault with «Liberar» when the server can undo it, or
+ * what the administrator of the machine has to run; its other problems and its warnings (sync, audit trail,
+ * certificate, backups, graphs).
+ * @param {HealthData} report
+ * @returns {HealthCheck[]}
+ */
+export function serverChecks(report) {
+  const server = report.servidor;
+  if (!server) return [];
+  const block = server.vault;
+  return [
+    check(
+      'problem',
+      'vault_bloqueado',
+      'Vault bloqueado',
+      'Git no admite commits en el vault: nadie puede escribir hasta liberarlo. Las lecturas siguen funcionando.',
+      block
+        ? [
+            block.liberable
+              ? {
+                  detail: block.detalle,
+                  actions: [
+                    {
+                      kind: 'reparar',
+                      label: 'Liberar el vault',
+                      body: { tipo: 'vault_bloqueado' },
+                      confirm:
+                        'Se aborta el merge o el rebase pendiente, o se quita el bloqueo de un git que se cortó, y se confirman las ediciones que esperaban.',
+                    },
+                  ],
+                }
+              : { detail: `${block.detalle}. No se libera desde el panel: lo resuelve el administrador del equipo en la consola.` },
+          ]
+        : [],
+    ),
+    check(
+      'problem',
+      'servidor_problemas',
+      'Problemas del servidor',
+      'Sincronización, auditoría, cuentas, certificado y respaldo: lo que el servidor sabe de sí mismo.',
+      server.problemas.filter((text) => !text.startsWith(BLOCK_LINE)).map((detail) => ({ detail })),
+    ),
+    check(
+      'warning',
+      'servidor_avisos',
+      'Avisos del servidor',
+      'Lo que conviene atender antes de que sea un problema.',
+      server.avisos.map((detail) => ({ detail })),
+    ),
   ];
 }
 

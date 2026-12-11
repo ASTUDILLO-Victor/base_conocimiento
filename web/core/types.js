@@ -79,7 +79,10 @@
  *   resueltos_sin_verificar: string[],
  *   cambios_estancados: string[],
  *   grafos_desactualizados: string[],
- * }} HealthData
+ *   calculado_en?: string,
+ *   commit?: string,
+ *   servidor?: { problemas: string[], avisos: string[], vault?: { codigo: string, detalle: string, liberable: boolean } },
+ * }} HealthData `calculado_en`, `commit` and `servidor` come with the report of Salud (SC-2026-031), not with `audit_vault`.
  * @typedef {{
  *   ts: string,
  *   user: string,

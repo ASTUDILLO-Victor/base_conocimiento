@@ -1,23 +1,160 @@
 // @ts-check
 import { Button } from '../components/atoms/Button.js';
+import { Heading } from '../components/atoms/Heading.js';
 import { Spinner } from '../components/atoms/Spinner.js';
+import { Textarea } from '../components/atoms/Textarea.js';
+import { ConfirmDialog } from '../components/molecules/ConfirmDialog.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
+import { Field } from '../components/molecules/Field.js';
+import { FileDrop } from '../components/molecules/FileDrop.js';
+import { UploadStatus } from '../components/molecules/UploadStatus.js';
 import { HealthReport } from '../components/organisms/HealthReport.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
-import { html } from '../core/html.js';
+import { api } from '../core/api.js';
+import { shortSha } from '../core/format.js';
+import { html, useState } from '../core/html.js';
+import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
+import { showToast } from '../hooks/useToast.js';
+import { useUpload } from '../hooks/useUpload.js';
 
-/** @typedef {import('../core/types.js').HealthData} HealthData */
+/**
+ * @typedef {import('../core/types.js').HealthData} HealthData
+ * @typedef {import('../core/health.js').HealthAction} HealthAction
+ * @typedef {{ commit?: string, detalle: string }} RepairResult
+ */
 
-/** The full consistency report of the vault, the same one `audit_vault` gives an administrator agent. */
+/** Where a repair of Salud is sent (SC-2026-031). */
+export const REPAIRS = '/health/repairs';
+
+/** Where the file a document lost is sent back. @param {string} id */
+export function missingFilePath(id) {
+  return `${REPAIRS}/documents/${id}/archivo`;
+}
+
+/** Where the raw text of a note that does not load is read. @param {string} ruta */
+export function brokenNotePath(ruta) {
+  return `/health/notes?${new URLSearchParams({ ruta })}`;
+}
+
+/**
+ * Salud (SC-2026-031): the report of the vault and of the server, kept by the server and made again when the vault
+ * changes; «Revisar de nuevo» makes it now. Each finding has what to do about it here: a repair (confirmed first when it
+ * removes or rewrites something), the file a document lost, the raw text of a note that does not load, or the entry
+ * where it is fixed. «Liberar» and the raw text ask for the session confirmed with the second factor.
+ */
 export function HealthPage() {
   /** @type {import('../hooks/useApi.js').ApiState<HealthData>} */
   const health = useApi('/health');
+  const [confirming, setConfirming] = useState(/** @type {Extract<HealthAction, { kind: 'reparar' }> | null} */ (null));
+  const [missing, setMissing] = useState(/** @type {string | null} */ (null));
+  const [editing, setEditing] = useState(/** @type {{ ruta: string, contenido: string, error: string } | null} */ (null));
+
+  const refresh = useAction(async () => {
+    await api.post('/health/refresh', {});
+    health.reload();
+  });
+  const done = (/** @type {RepairResult} */ result) => {
+    showToast({ kind: 'ok', title: 'Reparado', detail: result.commit ? `${result.detalle} (commit ${shortSha(result.commit)}).` : `${result.detalle}.` });
+    health.reload();
+  };
+  const repair = useAction(async (/** @type {Record<string, unknown>} */ body) => done(/** @type {RepairResult} */ (await api.post(REPAIRS, body))));
+  const openNote = useAction(async (/** @type {string} */ ruta) => {
+    setEditing(/** @type {{ ruta: string, contenido: string, error: string }} */ (await api.get(brokenNotePath(ruta))));
+  });
+
+  const act = (/** @type {HealthAction} */ action) => {
+    if (action.kind === 'reparar') {
+      if (action.confirm) setConfirming(action);
+      else void repair.run(action.body);
+    } else if (action.kind === 'subir') setMissing(action.id);
+    else if (action.kind === 'editar') void openNote.run(action.ruta);
+  };
+  // The dialog closes also when the repair fails, so its notice is not left behind it.
+  const confirm = async () => {
+    if (!confirming) return;
+    await repair.run(confirming.body);
+    setConfirming(null);
+  };
+
   return html`<${PageTemplate}
     title="Salud del vault"
-    actions=${html`<${Button} variant="secondary" busy=${health.loading} onClick=${health.reload}>Revisar de nuevo<//>`}
+    actions=${html`<${Button} variant="secondary" busy=${refresh.busy || health.loading} onClick=${refresh.run}>Revisar de nuevo<//>`}
   >
     ${health.error ? html`<${ErrorBanner} ...${health.error} onRetry=${health.reload} />` : null}
-    ${health.data ? html`<${HealthReport} report=${health.data} />` : health.loading ? html`<${Spinner} label="Revisando el vault" />` : null}
+    ${
+      missing
+        ? html`<${MissingFile} id=${missing} onDone=${(/** @type {RepairResult} */ result) => {
+            setMissing(null);
+            done(result);
+          }} onCancel=${() => setMissing(null)} />`
+        : null
+    }
+    ${
+      editing
+        ? html`<${BrokenNoteEditor} note=${editing} onDone=${(/** @type {RepairResult} */ result) => {
+            setEditing(null);
+            done(result);
+          }} onCancel=${() => setEditing(null)} />`
+        : null
+    }
+    ${health.data ? html`<${HealthReport} report=${health.data} onAction=${act} />` : health.loading ? html`<${Spinner} label="Revisando el vault" />` : null}
+    <${ConfirmDialog}
+      id="salud-reparar"
+      open=${confirming !== null}
+      title=${confirming ? `¿${confirming.label}?` : ''}
+      description=${confirming?.confirm ?? ''}
+      confirmLabel=${confirming?.label ?? 'Confirmar'}
+      busy=${repair.busy}
+      onConfirm=${confirm}
+      onCancel=${() => setConfirming(null)}
+    />
   <//>`;
+}
+
+/**
+ * The file a document lost, sent back: the server takes it only if its sum is the one the note registered.
+ * @param {{ id: string, onDone: (result: RepairResult) => void, onCancel: () => void }} props
+ */
+function MissingFile({ id, onDone, onCancel }) {
+  const [file, setFile] = useState(/** @type {File | null} */ (null));
+  const upload = useUpload();
+  const send = async () => {
+    if (!file) return;
+    const result = /** @type {RepairResult | undefined} */ (await upload.send(missingFilePath(id), file));
+    if (result) onDone(result);
+  };
+  return html`<section class="kb-card kb-stack" aria-labelledby="salud-subir">
+    <${Heading} level=${2} id="salud-subir">El archivo de ${id}<//>
+    <p class="kb-muted">Se acepta solo el archivo que registró la ficha: su huella SHA-256 tiene que ser la misma. Para otro, use «Nueva versión» en el documento.</p>
+    <${FileDrop} id="salud-archivo" label="Archivo" file=${file} onChange=${setFile} disabled=${upload.busy} />
+    <${UploadStatus} id="salud-progreso" progress=${upload.progress} failure=${upload.failure} />
+    <div class="kb-actions">
+      <${Button} busy=${upload.busy} disabled=${!file} onClick=${send}>Subir el archivo<//>
+      <${Button} variant="secondary" onClick=${onCancel}>Cancelar<//>
+    </div>
+  </section>`;
+}
+
+/**
+ * The raw text of a note that does not load, with why: it is written only if it loads and passes the checks of any
+ * write. The one write of the panel without a form, for these notes only.
+ * @param {{ note: { ruta: string, contenido: string, error: string }, onDone: (result: RepairResult) => void, onCancel: () => void }} props
+ */
+function BrokenNoteEditor({ note, onDone, onCancel }) {
+  const [text, setText] = useState(note.contenido);
+  const save = useAction(async () => {
+    onDone(/** @type {RepairResult} */ (await api.post(REPAIRS, { tipo: 'nota_que_no_carga', ruta: note.ruta, contenido: text })));
+  });
+  return html`<section class="kb-card kb-stack" aria-labelledby="salud-nota">
+    <${Heading} level=${2} id="salud-nota">Corregir <code>${note.ruta}</code><//>
+    <p class="kb-banner kb-banner--error" role="note">No carga: ${note.error}</p>
+    <${Field} id="salud-contenido" label="Texto de la nota" hint="Se guarda solo si carga y cumple las reglas del vault; pide confirmar la sesión con el código del segundo factor.">
+      <${Textarea} id="salud-contenido" value=${text} onInput=${setText} rows=${18} describedBy="salud-contenido-hint" />
+    <//>
+    <div class="kb-actions">
+      <${Button} busy=${save.busy} onClick=${save.run}>Guardar<//>
+      <${Button} variant="secondary" onClick=${onCancel}>Cancelar<//>
+    </div>
+  </section>`;
 }
