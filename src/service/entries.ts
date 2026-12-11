@@ -13,6 +13,7 @@ import {
   CHANGE_STATES,
   CHANGE_TYPES,
   DECISION_STATES,
+  ENTRY_TYPES,
   INACTIVE_STATES,
   STATE_FIELD,
   VERDICT_NOTE,
@@ -163,6 +164,8 @@ export interface SearchInput {
   /** A family of projects (ADR-022): every project of it the actor sees; not together with `project`. */
   familia?: string;
   tipo?: EntryType[];
+  /** Types left out, of `tipo` or of every type (SC-2026-030). */
+  excluir_tipo?: EntryType[];
   modulo?: string;
   estado?: string[];
   tags?: string[];
@@ -179,6 +182,8 @@ export interface ListInput {
   /** A family of projects (ADR-022): every project of it the actor sees; not together with `project`. */
   familia?: string;
   tipo?: EntryType[];
+  /** Types left out, of `tipo` or of every type (SC-2026-030). */
+  excluir_tipo?: EntryType[];
   modulo?: string;
   estado?: string[];
   verificacion?: string;
@@ -230,7 +235,7 @@ function readFilter(ctx: ServiceContext, actor: Actor, input: SearchInput | List
   return {
     projects: input.familia ? familyProjects(ctx, actor, input.familia) : actor.projects,
     project: input.project ? projectOrThrow(ctx, actor, input.project).projectCode : undefined,
-    types: input.tipo,
+    types: input.excluir_tipo?.length ? (input.tipo ?? ENTRY_TYPES).filter((type) => !input.excluir_tipo!.includes(type)) : input.tipo,
     moduleId: input.modulo,
     states: input.estado,
     activeOnly: !input.estado?.length && !input.incluir_inactivas,

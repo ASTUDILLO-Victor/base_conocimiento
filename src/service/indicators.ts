@@ -3,6 +3,7 @@ import { type Actor, canAccessProject, hasRole } from '../access/roles.ts';
 import { compareVersions, KIT_VERSION } from '../kit/kit.ts';
 import { isoDate, projectCodeFromId } from '../knowledge/ids.ts';
 import { linkTarget } from '../knowledge/note.ts';
+import { isDescribed } from '../knowledge/tables.ts';
 import { type Entry, INACTIVE_STATES, KNOWLEDGE_TYPES } from '../knowledge/types.ts';
 import { isResolvedChange } from '../knowledge/evidence.ts';
 import { confidenceOf } from '../knowledge/verification.ts';
@@ -24,8 +25,6 @@ const KNOWLEDGE: readonly string[] = KNOWLEDGE_TYPES;
 export const RUSHED_SECONDS = 30;
 /** The weeks shown when no range is asked for. */
 const DEFAULT_WEEKS = 8;
-/** What a measure says until the spec that gives it exists. */
-const NO_DATA = (spec: string) => ({ sin_dato: true as const, spec });
 
 export interface IndicatorsQuery {
   desde?: string | undefined;
@@ -115,6 +114,8 @@ async function measure(ctx: ServiceContext, actor: Actor, query: IndicatorsQuery
 
   const entries = ctx.deps.index.all().filter((entry) => inScope(entry.projectCode));
   const knowledge = entries.filter((entry) => KNOWLEDGE.includes(entry.type) && !INACTIVE_STATES.has(String(entry.frontmatter['estado'])));
+  // The map of the database in use (SC-2026-030): how much of it someone described.
+  const tables = entries.filter((entry) => entry.type === 'tabla' && !INACTIVE_STATES.has(String(entry.frontmatter['estado'])));
   const days = (await ctx.usage.days()).filter((day) => day.dia >= desde && day.dia <= hasta);
   const reports = (await ctx.usage.reports()).filter((report) => inScope(projectCodeFromId(report.id)));
   const verdicts = (await verdictLines(ctx, desde, hasta)).filter((line) => inScope(projectCodeFromId(line.ids[0] ?? '')));
@@ -228,7 +229,7 @@ async function measure(ctx: ServiceContext, actor: Actor, query: IndicatorsQuery
       cobertura: {
         modulos: modules.length,
         modulos_con_conocimiento: modules.filter((module) => covered.has(module.id)).length,
-        tablas_con_descripcion: NO_DATA('SC-2026-030'),
+        tablas_con_descripcion: { descritas: tables.filter((table) => isDescribed(table.body)).length, tablas: tables.length },
       },
     },
   };

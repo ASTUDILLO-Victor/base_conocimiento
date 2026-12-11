@@ -143,6 +143,21 @@ export const documentsQuery = z.object({
   cursor,
 });
 
+/** The tables of a project's map of the database (SC-2026-030). */
+export const databaseTablesQuery = z.object({
+  q: z.string().trim().max(100).optional(),
+  prefijo: z.string().trim().max(40).optional(),
+  sin_descripcion: z.stringbool().optional(),
+  limit: limit(200, 50),
+  cursor,
+});
+
+/** An import of the map from the panel: `simular=1` only says what would change; the model travels as the body. */
+export const databaseImportQuery = z.object({
+  simular: z.stringbool().optional(),
+  reemplazar_esquema: z.string().trim().min(1).max(64).optional(),
+});
+
 /** The version of a document to download (SC-2026-029); without it, the current one. */
 export const documentFileQuery = z.object({ commit: commitSha.optional() });
 
@@ -152,6 +167,8 @@ export const entriesQuery = z.object({
   project: projectCode.optional(),
   familia: familyName.optional(),
   tipo: commaList(z.enum(ENTRY_TYPES), ENTRY_TYPES.length).optional(),
+  // Types left out (SC-2026-030): the panel's Entradas leaves out the tables of the map unless they are asked for.
+  excluir_tipo: commaList(z.enum(ENTRY_TYPES), ENTRY_TYPES.length).optional(),
   modulo: entryId.optional(),
   estado: commaList(z.string().max(40), 10).optional(),
   verificacion: z.enum(['pendiente', 'verificado', 'devuelta', 'no-verificable']).optional(),
@@ -195,6 +212,8 @@ export const searchQuery = z.object({
   project: projectCode.optional(),
   familia: familyName.optional(),
   tipo: commaList(z.enum(ENTRY_TYPES), ENTRY_TYPES.length).optional(),
+  // Types left out (SC-2026-030): the panel's Entradas leaves out the tables of the map unless they are asked for.
+  excluir_tipo: commaList(z.enum(ENTRY_TYPES), ENTRY_TYPES.length).optional(),
   modulo: entryId.optional(),
   estado: commaList(z.string().max(40), 10).optional(),
   tags: commaList(z.string().max(60), 10).optional(),

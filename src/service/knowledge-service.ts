@@ -445,6 +445,14 @@ export class KnowledgeService {
     return schemaMap.importSchema(this.ctx, actor, input);
   }
 
+  databaseSummary(actor: Actor, input: { project: string }) {
+    return schemaMap.databaseSummary(this.ctx, actor, input);
+  }
+
+  listDatabaseTables(actor: Actor, input: schemaMap.DatabaseTablesQuery) {
+    return schemaMap.listDatabaseTables(this.ctx, actor, input);
+  }
+
   // ---------------------------------------------------------------- code graphs (ADR-025)
 
   uploadGraph(actor: Actor, input: graphs.UploadGraphInput) {

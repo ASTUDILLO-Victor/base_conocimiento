@@ -16,6 +16,8 @@ import {
   auditExportQuery,
   auditQuery,
   contractsPreviewBody,
+  databaseImportQuery,
+  databaseTablesQuery,
   documentFileQuery,
   documentQuery,
   documentsQuery,
@@ -571,6 +573,30 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     });
     res.send(Buffer.from(file.bytes));
   });
+
+  // ---------------------------------------------------------------- the map of the database (SC-2026-030)
+  router.get(
+    '/projects/:codigo/database',
+    route((req, actor) => service.databaseSummary(actor, { project: String(req.params['codigo']) })),
+  );
+  router.get(
+    '/projects/:codigo/database/tables',
+    route((req, actor) => service.listDatabaseTables(actor, { project: String(req.params['codigo']), ...databaseTablesQuery.parse(req.query) })),
+  );
+  // The file `kb bd extraer` wrote travels as the raw body, as a document does; `simular=1` writes nothing.
+  router.post(
+    '/projects/:codigo/database/import',
+    file,
+    route((req, actor) => {
+      const { simular, reemplazar_esquema } = databaseImportQuery.parse(req.query);
+      return service.importSchema(actor, {
+        project: String(req.params['codigo']),
+        model: fileOf(req),
+        dryRun: simular === true,
+        ...(reemplazar_esquema !== undefined ? { replaces: reemplazar_esquema } : {}),
+      });
+    }),
+  );
 
   // ---------------------------------------------------------------- entries
   router.get(

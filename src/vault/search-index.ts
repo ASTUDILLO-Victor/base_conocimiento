@@ -1,5 +1,6 @@
 import MiniSearch from 'minisearch';
-import { getSection, linkKey, linkTarget, PLACEHOLDER } from '../knowledge/note.ts';
+import { linkKey, linkTarget } from '../knowledge/note.ts';
+import { isDescribed } from '../knowledge/tables.ts';
 import { stripAccents } from '../knowledge/text.ts';
 import { INACTIVE_STATES, type Entry, type EntryType } from '../knowledge/types.ts';
 import { confidenceOf, type Confidence } from '../knowledge/verification.ts';
@@ -24,8 +25,7 @@ export const UNDESCRIBED_TABLE_FACTOR = 0.2;
 export function searchFactor(entry: Entry): number {
   const factor = CONFIDENCE_FACTORS[confidenceOf(entry)];
   if (entry.type !== 'tabla') return factor;
-  const description = getSection(entry.body, 'Descripción');
-  return !description || description === PLACEHOLDER ? Math.min(factor, UNDESCRIBED_TABLE_FACTOR) : factor;
+  return isDescribed(entry.body) ? factor : Math.min(factor, UNDESCRIBED_TABLE_FACTOR);
 }
 
 export interface EntryFilter {

@@ -72,7 +72,7 @@ test('los números de adopción, curación y confianza coinciden con los contado
     resueltos_con_evidencia_comprobada: { comprobados: 0, resueltos: 0 },
   });
   assert.equal(data.actual.curacion.cola_conocimiento, 2, 'las dos que nadie miró; la devuelta espera a su autora');
-  assert.deepEqual(data.actual.cobertura.tablas_con_descripcion, { sin_dato: true, spec: 'SC-2026-030' });
+  assert.deepEqual(data.actual.cobertura.tablas_con_descripcion, { descritas: 0, tablas: 0 }, 'sin mapa de la base de datos (SC-2026-030)');
   assert.deepEqual(data.actual.uso.mas_leidas, [], 'nadie leyó todavía');
 
   // A reviewer sees the totals, not who did what; the month's report is the administrator's.

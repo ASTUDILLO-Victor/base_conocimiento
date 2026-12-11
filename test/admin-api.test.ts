@@ -12,6 +12,7 @@ import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
 import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { actor, createFixture, type Fixture, openService } from './helpers.ts';
+import { sampleModel } from './schema-models.ts';
 import { MemoryAccounts } from './memory-accounts.ts';
 import { MemoryOAuth } from './memory-oauth.ts';
 
@@ -918,4 +919,65 @@ test('el revisor de un proyecto descarga sus documentos, también una versión a
     assert.equal((await call('GET', path, { token })).status, 403, `${path} con otro proyecto o sin el rol`);
   }
   assert.equal((await call('GET', `/api/admin/documents/${id}/archivo?commit=no-es-un-commit`, { token: reviewer })).status, 400);
+});
+
+test('el mapa de la base de datos por el panel (SC-2026-030): el administrador simula e importa el archivo; un revisor ve el resumen y la lista, filtra, describe una tabla y no importa', async () => {
+  assert.equal(
+    (await call('POST', '/api/admin/projects', { json: { codigo: 'BDA', nombre: 'Base admin', descripcion: 'Proyecto de prueba del mapa' } })).status,
+    201,
+  );
+  const model = Buffer.from(JSON.stringify(sampleModel()));
+  const simulated = await call('POST', '/api/admin/projects/BDA/database/import?simular=true', { bytes: model });
+  assert.equal(simulated.status, 200, JSON.stringify(simulated.body));
+  assert.deepEqual([simulated.body.data.simulacion, simulated.body.data.nuevas.length, simulated.body.data.commit], [true, 4, undefined]);
+  const imported = await call('POST', '/api/admin/projects/BDA/database/import', { bytes: model });
+  assert.equal(imported.status, 200, JSON.stringify(imported.body));
+  assert.ok(imported.body.data.commit);
+  const lines = (await auditLines()).filter((line) => line['tool'] === 'importar_bd').slice(-2);
+  assert.deepEqual(
+    lines.map((line) => [line['client'], line['commit'] === undefined]),
+    [
+      ['panel', true],
+      ['panel', false],
+    ],
+    'la simulación y la importación, en la auditoría con el canal del panel',
+  );
+
+  const reviewer = await users.create({
+    user: 'rev-bda',
+    name: 'Revisora del mapa',
+    email: 'rev-bda@test.local',
+    role: 'revisor',
+    projects: ['BDA'],
+    validDays: 30,
+  });
+  const asReviewer = (method: string, url: string, options: { json?: unknown; bytes?: Buffer } = {}) => call(method, url, { token: reviewer, ...options });
+  const summary = await asReviewer('GET', '/api/admin/projects/BDA/database');
+  assert.deepEqual([summary.status, summary.body.data.tablas, summary.body.data.con_descripcion], [200, 4, 0], JSON.stringify(summary.body));
+  const names = async (query: string) =>
+    ((await asReviewer('GET', `/api/admin/projects/BDA/database/tables?${query}`)).body.data.tablas as Array<{ nombre: string }>).map((table) => table.nombre);
+  assert.deepEqual(await names('prefijo=con'), ['con_asientos', 'con_cuentas']);
+
+  const describe = async (seccion: string) => {
+    const entry = await asReviewer('GET', '/api/admin/entries/TBL-BDA-CON_CUENTAS');
+    return asReviewer('PATCH', '/api/admin/entries/TBL-BDA-CON_CUENTAS', {
+      json: { expected_version: entry.body.data.version, operaciones: [{ op: 'replace_section', seccion, contenido: 'El plan de cuentas de la empresa.' }] },
+    });
+  };
+  const described = await describe('Descripción');
+  assert.equal(described.status, 200, JSON.stringify(described.body));
+  assert.deepEqual(await names('sin_descripcion=true'), ['con_asientos', 'empresas', 'v_saldos']);
+  assert.equal((await describe('Columnas')).status, 400, 'las columnas vienen de la base: no se editan');
+
+  const refused = await asReviewer('POST', '/api/admin/projects/BDA/database/import?simular=true', { bytes: model });
+  assert.deepEqual([refused.status, refused.body.error.code], [403, 'FORBIDDEN'], 'importar es del administrador, también simular');
+  const outsider = await users.create({
+    user: 'rev-otro',
+    name: 'Revisor de otro',
+    email: 'rev-otro@test.local',
+    role: 'revisor',
+    projects: ['ERP'],
+    validDays: 30,
+  });
+  assert.equal((await call('GET', '/api/admin/projects/BDA/database/tables', { token: outsider })).status, 403, 'ni el mapa de un proyecto que no ve');
 });

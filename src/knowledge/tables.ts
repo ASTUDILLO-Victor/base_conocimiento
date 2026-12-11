@@ -1,3 +1,5 @@
+import { getSection, PLACEHOLDER } from './note.ts';
+
 /**
  * The map of the database (ADR-024): one `tabla` note per table or view, written by `kb bd importar` from the
  * structure of a development database. What the import writes is rewritten on every run, so nobody else edits it;
@@ -5,6 +7,15 @@
  */
 
 export const TABLE_CLASSES = ['tabla', 'vista'] as const;
+
+/**
+ * Whether someone wrote what a table is for: its «Descripción» is no longer empty nor «_Pendiente._». The one rule of the
+ * search, the database tab, the import and the indicators (SC-2026-030).
+ */
+export function isDescribed(body: string): boolean {
+  const text = getSection(body, 'Descripción')?.trim() ?? '';
+  return text !== '' && text !== PLACEHOLDER;
+}
 
 /** The frontmatter keys the import writes. */
 export const TABLE_GENERATED_FIELDS: ReadonlySet<string> = new Set([
