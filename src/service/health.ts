@@ -264,13 +264,13 @@ export const STATUS_MAX_AGE_MS = 30_000;
 /** How long the report of Salud is shown before it is made again, when the vault's commit did not change. */
 export const REPORT_MAX_AGE_MS = 10 * 60_000;
 
-/** The edits `git status` found less than `STATUS_MAX_AGE_MS` ago, or found now (SC-2026-031). */
+/** The edits `git status` found less than `STATUS_MAX_AGE_MS` ago at the same commit, or found now (SC-2026-031). */
 async function recentChanges(ctx: ServiceContext): Promise<string[]> {
   const at = now(ctx).getTime();
   const known = ctx.health.pending;
-  if (known && at - known.at < STATUS_MAX_AGE_MS) return known.paths;
+  if (known && known.head === ctx.state.head && at - known.at < STATUS_MAX_AGE_MS) return known.paths;
   const paths = await ctx.deps.git.changedPaths().catch(() => []);
-  ctx.health.pending = { paths, at };
+  ctx.health.pending = { paths, at, head: ctx.state.head };
   return paths;
 }
 

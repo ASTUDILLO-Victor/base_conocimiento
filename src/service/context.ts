@@ -89,7 +89,8 @@ export interface HealthMemory {
   /** The report being made now: a second request waits for it instead of making another one. */
   running?: Promise<unknown>;
   sums: Map<string, { size: number; mtimeMs: number; sha256: string }>;
-  pending?: { paths: string[]; at: number };
+  /** What `git status` found, when, and at which commit: a commit (a sync, a write) makes it old at once. */
+  pending?: { paths: string[]; at: number; head: string };
 }
 
 /** What the server knows about the vault it serves. */
