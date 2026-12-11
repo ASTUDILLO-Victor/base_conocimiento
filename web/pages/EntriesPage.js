@@ -8,7 +8,19 @@ import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
 import { EntryResults } from '../components/organisms/EntryResults.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
-import { entriesPath, filterProblems, filtersFromQuery, filtersQuery, NO_FILTERS, ORDERS, PAGE_SIZE, STATES, TYPE_GROUPS } from '../core/entry-filters.js';
+import {
+  ALL_TYPES,
+  entriesPath,
+  filterProblems,
+  filtersFromQuery,
+  filtersQuery,
+  NO_FILTERS,
+  ORDERS,
+  PAGE_SIZE,
+  STATES,
+  TYPE_GROUPS,
+  WITH_TABLES,
+} from '../core/entry-filters.js';
 import { html, useState } from '../core/html.js';
 import { projectOptions, typeOptions } from '../core/options.js';
 import { projectFamilies } from '../core/projects.js';
@@ -167,14 +179,14 @@ export function EntriesPage({ params = {} }) {
         <${Select}
           id="entradas-tipo"
           value=${filters.tipo}
-          onChange=${(/** @type {string} */ tipo) => apply({ ...filters, tipo, excluir: tipo ? filters.excluir : '' })}
-          options=${[...typeOptions(config.data?.tipos, 'Todos'), ...TYPE_GROUPS]}
+          onChange=${(/** @type {string} */ tipo) => apply({ ...filters, tipo, excluir: tipo && tipo !== ALL_TYPES ? filters.excluir : '' })}
+          options=${[...typeOptions(config.data?.tipos, 'Todos menos las tablas del mapa'), WITH_TABLES, ...TYPE_GROUPS]}
         />
       <//>
       <${Checkbox}
         id="entradas-excluir"
         checked=${filters.excluir === '1'}
-        disabled=${!filters.tipo}
+        disabled=${!filters.tipo || filters.tipo === ALL_TYPES}
         onChange=${(/** @type {boolean} */ leaveOut) => apply({ ...filters, excluir: leaveOut ? '1' : '' })}
         label="Todos menos este tipo"
       />

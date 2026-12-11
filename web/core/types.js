@@ -166,6 +166,40 @@
  *   nota?: string,
  * }} DocumentVersionItem A version of a document in its history (SC-2026-029): the commit where its file changed.
  * @typedef {{ versiones: DocumentVersionItem[] }} DocumentVersions
+ * @typedef {{
+ *   proyecto: string,
+ *   esquema: string | null,
+ *   generado_en: string | null,
+ *   tablas: number,
+ *   con_descripcion: number,
+ *   nombradas: number,
+ * }} DatabaseSummary The map of a project's database (SC-2026-030): `tablas` 0 when it has none.
+ * @typedef {{
+ *   id: string,
+ *   nombre: string,
+ *   clase: string,
+ *   prefijo: string,
+ *   columnas: number,
+ *   descripcion: boolean,
+ *   nombrada_por: number,
+ * }} DatabaseTable A table of the map, with how many entries name it.
+ * @typedef {{ total: number, prefijos: Array<{ prefijo: string, tablas: number }>, tablas: DatabaseTable[], next_cursor?: string }} DatabaseTables
+ * @typedef {{
+ *   proyecto: string,
+ *   esquema: string,
+ *   reemplaza?: string,
+ *   extraido_en: string,
+ *   tablas: number,
+ *   rutinas: number,
+ *   nuevas: string[],
+ *   cambiadas: string[],
+ *   obsoletas: string[],
+ *   sin_cambios: number,
+ *   descripciones_conservadas: number,
+ *   comentarios_omitidos: Array<{ tabla: string, columna?: string }>,
+ *   simulacion: boolean,
+ *   commit?: string,
+ * }} SchemaImport What an import of the map did, or would do with `simulacion`.
  * @typedef {EntrySummary & { codigo_modulo?: string, repositorio?: string, rama_principal?: string }} ModuleCard A module as get_project lists it.
  * @typedef {ModuleCard & { opciones: number }} ModuleSummary
  * @typedef {{

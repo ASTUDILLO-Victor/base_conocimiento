@@ -11,12 +11,15 @@ import { ModuleTable } from '../components/organisms/ModuleTable.js';
 import { ProjectFacts } from '../components/organisms/ProjectFacts.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { hasContracts } from '../core/graphs.js';
+import { hasRole } from '../core/roles.js';
 import { html, useState } from '../core/html.js';
 import { PROJECT_CODE } from '../core/projects.js';
 import { withQuery } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
 import { useHistoryPages } from '../hooks/useHistoryPages.js';
+import { useSession } from '../hooks/useSession.js';
 import { ProjectContractsTab } from './ProjectContractsTab.js';
+import { ProjectDatabaseTab } from './ProjectDatabaseTab.js';
 import { ProjectGraphsTab } from './ProjectGraphsTab.js';
 
 /**
@@ -31,6 +34,7 @@ const TABS = [
   { key: 'ficha', label: 'Ficha' },
   { key: 'modulos', label: 'Módulos' },
   { key: 'documentos', label: 'Documentos' },
+  { key: 'basedatos', label: 'Base de datos' },
   { key: 'historial', label: 'Historial' },
   { key: 'grafos', label: 'Grafos' },
 ];
@@ -40,9 +44,10 @@ const HISTORY_SIZE = 30;
 const DOCUMENTS_SIZE = 200;
 
 /**
- * One project: its card with the latest changes, its modules, its documents, the commits of its folder,
- * its code graphs and, with two or more repositories graphed, their contracts (SC-2026-006). Each tab
- * asks for its data when it is chosen. The card is edited on the PRY entry.
+ * One project: its card with the latest changes, its modules, its documents, the map of its database (SC-2026-030),
+ * the commits of its folder, its code graphs and, with two or more repositories graphed, their contracts (SC-2026-006).
+ * Each tab asks for its data when it is chosen. The card is edited on the PRY entry. A reviewer reads it too, to
+ * describe the tables of the map: without the graphs, the contracts nor what only the administrator does.
  * @param {{ params: Record<string, string> }} props
  */
 export function ProjectDetailPage({ params }) {
@@ -51,6 +56,8 @@ export function ProjectDetailPage({ params }) {
   const known = PROJECT_CODE.test(code);
   const path = `/projects/${code}`;
   const [tab, setTab] = useState('ficha');
+  const session = useSession();
+  const admin = hasRole(session?.user.role ?? '', 'admin');
   /** @type {import('../hooks/useApi.js').ApiState<ProjectOverview>} */
   const overview = useApi(known ? path : null);
   /** @type {import('../hooks/useApi.js').ApiState<ModuleSummary[]>} */
@@ -61,8 +68,8 @@ export function ProjectDetailPage({ params }) {
   const history = useHistoryPages(known && tab === 'historial' ? `${path}/history` : null, HISTORY_SIZE);
   // Asked with the page: they say whether «Contratos» shows.
   /** @type {import('../hooks/useApi.js').ApiState<GraphsData>} */
-  const graphs = useApi(known ? '/graphs' : null);
-  const tabs = graphs.data && hasContracts(graphs.data.grafos, code) ? [...TABS, CONTRACTS_TAB] : TABS;
+  const graphs = useApi(known && admin ? '/graphs' : null);
+  const tabs = !admin ? TABS.filter((item) => item.key !== 'grafos') : graphs.data && hasContracts(graphs.data.grafos, code) ? [...TABS, CONTRACTS_TAB] : TABS;
 
   if (!known) {
     return html`<${PageTemplate} title="Proyecto">
@@ -84,13 +91,13 @@ export function ProjectDetailPage({ params }) {
   if (data && tab === 'ficha') panel = html`<${ProjectFacts} overview=${data} />`;
   if (tab === 'modulos') {
     panel = html`<div class="kb-actions">
-        <${Link} to=${`/proyectos/${code}/modulos/nuevo`} variant="secondary">Nuevo módulo<//>
+        ${admin ? html`<${Link} to=${`/proyectos/${code}/modulos/nuevo`} variant="secondary">Nuevo módulo<//>` : null}
         <${Link} to=${withQuery('/entradas/nueva', { proyecto: code })} variant="secondary">Nueva entrada<//>
       </div>
       ${part(modules, 'Cargando los módulos', (list) => html`<${ModuleTable} modules=${list} />`)}`;
   }
   if (tab === 'documentos') {
-    panel = html`<div class="kb-actions"><${Link} to=${withQuery('/documentos/nuevo', { proyecto: code })} variant="secondary">Registrar documento<//></div>
+    panel = html`${admin ? html`<div class="kb-actions"><${Link} to=${withQuery('/documentos/nuevo', { proyecto: code })} variant="secondary">Registrar documento<//></div>` : null}
       ${part(
         documents,
         'Cargando los documentos',
@@ -104,7 +111,8 @@ export function ProjectDetailPage({ params }) {
           }`,
       )}`;
   }
-  if (tab === 'grafos') {
+  if (tab === 'basedatos') panel = html`<${ProjectDatabaseTab} code=${code} admin=${admin} />`;
+  if (tab === 'grafos' && admin) {
     const openContracts = tabs.includes(CONTRACTS_TAB) ? () => setTab('contratos') : undefined;
     panel = html`<${ProjectGraphsTab} code=${code} graphs=${graphs} onOpenContracts=${openContracts} />`;
   }
@@ -119,7 +127,7 @@ export function ProjectDetailPage({ params }) {
       )}`;
   }
 
-  const actions = data ? html`<${Link} to=${`/entradas/${data.ficha.id}?editar=campos`} variant="secondary">Editar la ficha<//>` : null;
+  const actions = data && admin ? html`<${Link} to=${`/entradas/${data.ficha.id}?editar=campos`} variant="secondary">Editar la ficha<//>` : null;
   return html`<${PageTemplate} title=${data ? `${data.ficha.titulo} (${code})` : code} actions=${actions}>
     ${overview.error ? html`<${ErrorBanner} ...${overview.error} onRetry=${overview.reload} />` : null}
     ${

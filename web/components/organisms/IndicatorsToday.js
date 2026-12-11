@@ -39,7 +39,7 @@ export function IndicatorsToday({ today }) {
     ])}
     ${card('hoy-cobertura', 'Cobertura', [
       { label: 'Módulos con conocimiento', value: shareLabel(cobertura.modulos_con_conocimiento, cobertura.modulos) },
-      { label: 'Tablas con descripción', value: measureLabel(cobertura.tablas_con_descripcion) },
+      { label: 'Tablas con descripción', value: shareLabel(cobertura.tablas_con_descripcion.descritas, cobertura.tablas_con_descripcion.tablas) },
     ])}
   </div>`;
 }

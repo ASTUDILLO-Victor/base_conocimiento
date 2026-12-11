@@ -120,15 +120,34 @@ async function send(method, path, options) {
 }
 
 /**
- * Sends a file as the raw body (`application/octet-stream`); the API takes the rest in the query.
- * It uses XMLHttpRequest, the only way a browser tells how much of a body went out.
+ * Sends a file as the raw body (`application/octet-stream`); the API takes the rest in the query. An upload of high
+ * risk that answers `CONFIRMATION_REQUIRED` (importing the map of the database, SC-2026-030) asks for the code of the
+ * second factor, as `request` does, and sends the file again.
  * @param {string} path
  * @param {Blob} file
  * @param {(sent: number, total: number) => void} onProgress
  * @param {AbortSignal} [signal] Aborting it cancels the upload.
  * @returns {Promise<any>}
  */
-export function upload(path, file, onProgress, signal) {
+export async function upload(path, file, onProgress, signal) {
+  try {
+    return await sendFile(path, file, onProgress, signal);
+  } catch (error) {
+    const confirmable = error instanceof ApiError && error.code === 'CONFIRMATION_REQUIRED';
+    if (!confirmable || !confirmer || !(await confirmer())) throw error;
+    return sendFile(path, file, onProgress, signal);
+  }
+}
+
+/**
+ * It uses XMLHttpRequest, the only way a browser tells how much of a body went out.
+ * @param {string} path
+ * @param {Blob} file
+ * @param {(sent: number, total: number) => void} onProgress
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<any>}
+ */
+function sendFile(path, file, onProgress, signal) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${BASE}${path}`);

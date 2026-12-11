@@ -48,7 +48,8 @@ export const ROUTES = [
   { pattern: '/', label: 'Inicio', icon: 'inicio', page: DashboardPage, role: 'admin' },
   { pattern: '/proyectos', label: 'Proyectos', group: 'Gestión', icon: 'proyectos', page: ProjectsPage, role: 'admin' },
   { pattern: '/proyectos/nuevo', crumb: 'Nuevo proyecto', page: ProjectCreatePage, role: 'admin' },
-  { pattern: '/proyectos/:codigo', crumb: ':codigo', page: ProjectDetailPage, role: 'admin' },
+  // A reviewer reads a project, to describe the tables of its map (SC-2026-030); the list and the rest stay the administrator's.
+  { pattern: '/proyectos/:codigo', crumb: ':codigo', page: ProjectDetailPage, role: 'revisor' },
   { pattern: '/proyectos/:codigo/modulos/nuevo', crumb: 'Nuevo módulo', page: ModuleCreatePage, role: 'admin' },
   { pattern: '/documentos', label: 'Documentos', group: 'Gestión', icon: 'documentos', page: DocumentsPage, role: 'admin' },
   { pattern: '/documentos/nuevo', crumb: 'Registrar documento', page: DocumentRegisterPage, role: 'admin' },

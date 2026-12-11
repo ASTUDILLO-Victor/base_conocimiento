@@ -21,6 +21,13 @@
 
 export const PAGE_SIZE = 50;
 
+/**
+ * «Tipo» when nothing is chosen leaves out the tables of the map of the database (SC-2026-030): they are almost half of
+ * the base and have their own tab in each project. This choice brings every type, the tables too.
+ */
+export const ALL_TYPES = '*';
+export const WITH_TABLES = { value: ALL_TYPES, label: 'Todos, también las tablas' };
+
 /** @type {EntryFilters} */
 export const NO_FILTERS = {
   q: '',
@@ -85,9 +92,10 @@ export function entriesPath(filters, offset, types = []) {
   if (offset) query.set('cursor', String(offset));
   if (all.proyecto) query.set('project', all.proyecto);
   if (all.familia) query.set('familia', all.familia);
-  // A group of types is a list: leaving it out leaves out each of them.
+  // A group of types is a list: leaving it out leaves out each of them. Nothing chosen leaves out the tables.
   const chosen = all.tipo.split(',');
-  if (all.tipo) query.set('tipo', all.excluir && types.length ? types.filter((type) => !chosen.includes(type)).join(',') : all.tipo);
+  if (!all.tipo) query.set('excluir_tipo', 'tabla');
+  else if (all.tipo !== ALL_TYPES) query.set('tipo', all.excluir && types.length ? types.filter((type) => !chosen.includes(type)).join(',') : all.tipo);
   if (all.modulo) query.set('modulo', all.modulo);
   if (all.estado) query.set('estado', all.estado);
   if (all.etiqueta.trim()) query.set('tags', all.etiqueta.trim());

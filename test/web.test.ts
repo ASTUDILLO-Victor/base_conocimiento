@@ -18,6 +18,7 @@ import { PROCESS_STATES as SERVER_PROCESS_STATES } from '../src/builder/supervis
 import { CREDENTIAL_STATES as SERVER_CREDENTIAL_STATES } from '../src/graph/credentials.ts';
 import { GRAPH_STATES as SERVER_GRAPH_STATES } from '../src/service/graph-panel.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
+import { sampleModel } from './schema-models.ts';
 
 /**
  * The panel runs in the browser without a build (ADR-015): what a bundler would catch (syntax, a
@@ -253,12 +254,14 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
     'un contribuidor o un lector empiezan en su cuenta, lo único que alcanzan (SC-2026-033)',
   );
   assert.equal(resolveRoute('/propuestas/PRP-ERP-20261106-0001', 'revisor')?.page, ProposalDetailPage);
-  for (const path of ['/', '/usuarios', '/usuarios/ana.perez', '/documentos', '/proyectos/ERP', '/auditoria', '/salud']) {
+  for (const path of ['/', '/usuarios', '/usuarios/ana.perez', '/documentos', '/proyectos', '/auditoria', '/salud']) {
     assert.equal(resolveRoute(path, 'revisor'), undefined, `${path} es del administrador`);
     assert.notEqual(resolveRoute(path, 'admin'), undefined);
   }
   // A document's own page is the reviewer's too since SC-2026-029: it downloads what it verifies.
   assert.notEqual(resolveRoute('/documentos/DOC-ERP-1', 'revisor'), undefined);
+  // A project's page too since SC-2026-030: the reviewer describes the tables of its map.
+  assert.notEqual(resolveRoute('/proyectos/ERP', 'revisor'), undefined);
   assert.ok(
     ROUTES.every((route) => route.role === 'admin' || route.role === 'revisor' || route.pattern === '/cuenta'),
     'de las páginas del panel, un lector o un contribuidor alcanzan solo su cuenta (SC-2026-033)',
@@ -1018,7 +1021,7 @@ test('la lista de entradas busca con texto o filtra sin él, y la API acepta las
   const search = entriesPath({ q: ' cobro ', proyecto: 'ERP', tipo: 'fix', verificacion: 'pendiente' }, 50);
   assert.equal(search, '/entries/search?limit=50&cursor=50&project=ERP&tipo=fix&q=cobro', 'la búsqueda no filtra por verificación');
   const list = entriesPath({ q: '', proyecto: '', tipo: '', verificacion: 'pendiente' }, 0);
-  assert.equal(list, '/entries?limit=50&verificacion=pendiente');
+  assert.equal(list, '/entries?limit=50&excluir_tipo=tabla&verificacion=pendiente', 'sin tipo elegido, todo menos las tablas (SC-2026-030)');
 
   const found = await callApi('GET', entriesPath({ q: 'cobro', proyecto: 'ERP', tipo: 'fix', verificacion: '' }, 0));
   assert.equal(found.status, 200, JSON.stringify(found.body));
@@ -1040,7 +1043,7 @@ test('la lista de entradas busca con texto o filtra sin él, y la API acepta las
   const served = (await callApi('GET', '/projects')).body.data as Array<{ codigo: string; familia?: string }>;
   assert.equal(served.find((project) => project.codigo === 'FAMW')?.familia, 'murano-web', 'la lista de proyectos dice su familia');
   const byFamily = entriesPath({ q: '', proyecto: '', familia: 'murano-web', tipo: '', verificacion: '' }, 0);
-  assert.equal(byFamily, '/entries?limit=50&familia=murano-web');
+  assert.equal(byFamily, '/entries?limit=50&familia=murano-web&excluir_tipo=tabla');
   const inFamily = await callApi('GET', byFamily);
   assert.equal(inFamily.status, 200, JSON.stringify(inFamily.body));
   const familyRows = (inFamily.body.data as { entries: Array<{ proyecto?: string }> }).entries;
@@ -1380,6 +1383,85 @@ test('Documentos pide el orden y la búsqueda, y la dirección lleva los filtros
   assert.match(await source('components/organisms/DocumentForm.js'), /useDraft\(draftKey && `\$\{draftKey\}:valores`, initial\)/);
   assert.match(await source('pages/DocumentRegisterPage.js'), /draftKey=\$\{DRAFT\}/);
   assert.match(await source('pages/ProjectDetailPage.js'), /withQuery\('\/documentos', \{ proyecto: code \}\)/);
+});
+
+type TableFilters = { q: string; prefijo: string; sinDescripcion: boolean };
+
+test('Proyecto → Base de datos (SC-2026-030): la pestaña, lo que pide la lista y la importación, y Entradas sin las tablas por omisión', async () => {
+  const database = await webModule<{
+    tablesPath(code: string, filters: TableFilters, offset: number): string;
+    importPath(code: string, options: { simular: boolean; reemplaza?: string }): string;
+    importLines(result: object): Array<{ label: string; value: string }>;
+    NO_TABLE_FILTERS: TableFilters;
+  }>('core/database.js');
+  const none = database.NO_TABLE_FILTERS;
+  assert.equal(database.tablesPath('BDW', none, 0), '/projects/BDW/database/tables?limit=50');
+  assert.equal(
+    database.tablesPath('BDW', { q: ' cuentas ', prefijo: 'con', sinDescripcion: true }, 50),
+    '/projects/BDW/database/tables?limit=50&cursor=50&q=cuentas&prefijo=con&sin_descripcion=true',
+  );
+  assert.equal(database.importPath('BDW', { simular: true }), '/projects/BDW/database/import?simular=true');
+  assert.equal(database.importPath('BDW', { simular: false, reemplaza: ' maestra_vieja ' }), '/projects/BDW/database/import?reemplazar_esquema=maestra_vieja');
+  assert.equal(database.importPath('BDW', { simular: false }), '/projects/BDW/database/import');
+
+  // A project of its own, so the other tests count what they always counted.
+  assert.equal((await callApi('POST', '/projects', { codigo: 'BDW', nombre: 'Base web', descripcion: 'Proyecto de prueba del mapa en el panel' })).status, 201);
+  const summary = async () => (await callApi('GET', '/projects/BDW/database')).body.data as { tablas: number; con_descripcion: number };
+  assert.equal((await summary()).tablas, 0, 'sin mapa todavía');
+  const model = Buffer.from(JSON.stringify(sampleModel()));
+  const simulated = await sendFile(database.importPath('BDW', { simular: true }), model);
+  assert.equal(simulated.status, 200, JSON.stringify(simulated.body));
+  const lines = database.importLines(simulated.body.data!);
+  assert.deepEqual(
+    lines.find((line) => line.label === 'Nuevas'),
+    { label: 'Nuevas', value: '4' },
+  );
+  assert.equal((await summary()).tablas, 0, 'la simulación no importa');
+  const imported = await sendFile(database.importPath('BDW', { simular: false }), model);
+  assert.equal(imported.status, 200, JSON.stringify(imported.body));
+  assert.ok(imported.body.data!['commit']);
+  assert.equal((await summary()).tablas, 4);
+  const listed = (await callApi('GET', database.tablesPath('BDW', { ...none, prefijo: 'con' }, 0))).body.data as { total: number };
+  assert.equal(listed.total, 2);
+  const broken = await sendFile(database.importPath('BDW', { simular: true }), Buffer.from('{"esto": "no es un modelo"}'));
+  assert.deepEqual(
+    [broken.status, (broken.body.error as { code?: string } | undefined)?.code],
+    [400, 'INVALID_ARGUMENT'],
+    'un archivo que no es un modelo se rechaza diciendo qué falla',
+  );
+
+  // The table: each row opens its entry, says whether it has a description and who names it.
+  const { DatabaseTables } = await webModule<{ DatabaseTables(props: object): VNode }>('components/organisms/DatabaseTables.js');
+  const { columns } = DatabaseTables({ tables: [] }).props as { columns: TableColumn[] };
+  const row = { id: 'TBL-BDW-CON_ASIENTOS', nombre: 'con_asientos', clase: 'tabla', prefijo: 'con', columnas: 6, descripcion: false, nombrada_por: 2 };
+  const cell = (key: string) => columns.find((column) => column.key === key)!.render(row);
+  assert.equal((cell('tabla') as VNode).props['to'], '/entradas/TBL-BDW-CON_ASIENTOS');
+  assert.deepEqual([cell('descripcion'), cell('nombrada')], ['Pendiente', '2 entradas']);
+  const { MapSummary } = await webModule<{ MapSummary(props: object): VNode }>('pages/ProjectDatabaseTab.js');
+  assert.match(shownText(MapSummary({ summary: { tablas: 0 } })), /kb bd extraer/);
+  const items = nodesOf(
+    MapSummary({ summary: { proyecto: 'BDW', esquema: 'maestra_empresa', generado_en: '2026-11-17', tablas: 4, con_descripcion: 1, nombradas: 1 } }),
+  )
+    .flatMap((node) => (Array.isArray(node.props['items']) ? (node.props['items'] as Array<{ label: string; value: unknown }>) : []))
+    .find((item) => item.label === 'Con descripción');
+  assert.equal(items?.value, '1 de 4 (25 %)');
+
+  // The tab is in the project; the reviewer reaches the project from its entry.
+  assert.match(await source('pages/ProjectDetailPage.js'), /\{ key: 'basedatos', label: 'Base de datos' \}/);
+  const { managedAt } = await webModule<{ managedAt(entry: object, admin: boolean): unknown }>('pages/EntryDetailPage.js');
+  assert.deepEqual(managedAt({ id: 'PRY-BDW', frontmatter: { tipo: 'proyecto', codigo: 'BDW' } }, false), { to: '/proyectos/BDW', label: 'Abrir el proyecto' });
+
+  // Entradas: by default every type but the tables; the type, or «Todos, también las tablas», brings them.
+  const filters = await webModule<{ entriesPath(filters: Record<string, string>, offset: number): string; NO_FILTERS: Record<string, string> }>(
+    'core/entry-filters.js',
+  );
+  const tipos = async (tipo: string) =>
+    (
+      (await callApi('GET', filters.entriesPath({ ...filters.NO_FILTERS, proyecto: 'BDW', tipo }, 0))).body.data as { entries: Array<{ tipo: string }> }
+    ).entries.map((entry) => entry.tipo);
+  assert.ok(!(await tipos('')).includes('tabla'), 'por omisión, sin las tablas');
+  assert.equal((await tipos('tabla')).length, 4);
+  assert.ok((await tipos('*')).includes('tabla'));
 });
 
 interface SignIn {
@@ -4469,10 +4551,13 @@ test('Entradas filtra por módulo, estado, etiqueta y fecha, excluye un tipo, el
     orden: 'titulo',
   };
   const list = filters.entriesPath(chosen, 0);
-  assert.equal(list, '/entries?limit=50&project=ERP&modulo=MOD-ERP-CXC&estado=resuelto&tags=cobranza&actualizado_desde=2026-11-01&orden=titulo');
+  assert.equal(
+    list,
+    '/entries?limit=50&project=ERP&excluir_tipo=tabla&modulo=MOD-ERP-CXC&estado=resuelto&tags=cobranza&actualizado_desde=2026-11-01&orden=titulo',
+  );
   assert.equal(
     filters.entriesPath({ ...chosen, q: 'anticipo' }, 0),
-    '/entries/search?limit=50&project=ERP&modulo=MOD-ERP-CXC&estado=resuelto&tags=cobranza&q=anticipo',
+    '/entries/search?limit=50&project=ERP&excluir_tipo=tabla&modulo=MOD-ERP-CXC&estado=resuelto&tags=cobranza&q=anticipo',
     'la búsqueda filtra por módulo, estado y etiqueta, no por fecha ni orden',
   );
   assert.equal(
@@ -4480,7 +4565,12 @@ test('Entradas filtra por módulo, estado, etiqueta y fecha, excluye un tipo, el
     '/entries?limit=50&tipo=fix%2Cmodulo',
     'todos menos las tablas',
   );
-  assert.equal(filters.entriesPath({ ...filters.NO_FILTERS, desde: 'ayer' }, 0), '/entries?limit=50', 'una fecha mal escrita no se envía');
+  assert.equal(filters.entriesPath({ ...filters.NO_FILTERS, desde: 'ayer' }, 0), '/entries?limit=50&excluir_tipo=tabla', 'una fecha mal escrita no se envía');
+  assert.equal(
+    filters.entriesPath({ ...filters.NO_FILTERS, tipo: '*' }, 0),
+    '/entries?limit=50',
+    '«Todos, también las tablas» no filtra por tipo (SC-2026-030)',
+  );
 
   const query = filters.filtersQuery({ ...chosen, etiqueta: 'cobranza' });
   assert.deepEqual(

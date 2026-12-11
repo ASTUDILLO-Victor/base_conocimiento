@@ -15,7 +15,7 @@
  *   curacion: { cola_conocimiento: number, cola_catalogo: number, antiguedad_mediana_dias: number | null, antiguedad_maxima_dias: number | null },
  *   confianza: { conocimiento: number, verificadas: number, porcentaje_verificado: number | null, verificadas_por_su_autor: number, resueltos_con_evidencia_comprobada: { comprobados: number, resueltos: number } | NoData },
  *   uso: { leidas_alguna_vez: number, nunca_leidas: number, mas_leidas: Array<{ id: string, titulo: string, lecturas: number }> },
- *   cobertura: { modulos: number, modulos_con_conocimiento: number, tablas_con_descripcion: NoData },
+ *   cobertura: { modulos: number, modulos_con_conocimiento: number, tablas_con_descripcion: { descritas: number, tablas: number } },
  * }} IndicatorsToday
  * @typedef {{ desde: string, hasta: string, proyecto?: string, semanas: IndicatorsWeek[], actual: IndicatorsToday }} Indicators
  */
