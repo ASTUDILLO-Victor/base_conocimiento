@@ -2,11 +2,11 @@
 id: SC-2026-029-documentos-versiones-y-restauracion
 tipo: cambio
 clase: bug
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
-actualizada: 2026-12-10
+actualizada: 2026-12-11
 programa: Etapa 7 — curación y todo desde el panel (revisión crítica del 2026-11-27)
 paso: E15
 horas: 12
@@ -147,3 +147,71 @@ esperado» y en el contrato. Queda en la rama `etapa-7`.
 - Revisión crítica del 2026-11-27 (frente del panel de Gestión, hallazgo 2; frente de Revisión, hallazgo 2; frente
   de seguridad, M8).
 - ADR-010 (documentos), ADR-019 (documentos por contribuidores).
+- Implementada el 2026-12-10 en `etapa-7` (`0cd259d` lector de documentos, `ba994df` servidor, `614b34a` panel,
+  `7c27c9e` docs/04, guía 2 y ADR-010 y 019, `5a2eb93` y `1f0869e` pruebas, `8f40b80` resguardo de la ruta del
+  archivo, `98800e2` y `a7baad5` dos pruebas viejas que daban por prohibido lo que esta spec abre al revisor).
+  Precisiones respecto del texto firmado:
+  1. **El criterio 2 quedó en `admin-api.test.ts`**: `documents-api.test.ts` es la API del puerto del MCP para los
+     contribuidores; la descarga del panel, con revisores de dos proyectos y un contribuidor, se prueba donde está el
+     panel. También se prueba en el servicio (`documents.test.ts`).
+  2. **El revisor entra a la página del documento, no a la lista**: `#/documentos/:id` pasa a `revisor`, y «Abrir el
+     documento» aparece en la entrada de un documento también para él. La lista y «Registrar documento» siguen siendo
+     del administrador, y en la página el revisor solo descarga: no ve «Nueva versión», «Editar la ficha» ni «Volver a
+     esta versión».
+  3. **Una versión es cada commit de la ficha en que cambió su sha256**, leído de los últimos 100 commits de la ficha
+     (en el vault real, cada documento tiene 2 o 3). Un cambio de la ficha sola no es una versión, y una vuelta atrás
+     aparece como una versión más. `por` es el autor del commit, y la nota sale de «Notas de versión». La lista también
+     es del revisor (`GET /documents/:id/versions`, lectura sin auditoría).
+  4. **Restaurar**: un documento **eliminado** sigue la misma regla del 409 (antes volvía sin archivo si no lo
+     encontraba). Si la versión tenía otro nombre, el archivo vigente se quita en el mismo commit, como hace una versión
+     nueva; si la ruta del archivo de esa versión está ocupada por otro archivo, `WRITE_FAILED`, como al restaurar una
+     eliminada. El número de versión y las «Notas de versión» vuelven a los de esa versión (se restaura la nota
+     entera): la próxima «Nueva versión» suma desde ahí.
+  5. **Los formatos de oficina se leen por el directorio del ZIP** (`src/knowledge/office-text.ts`, sin bibliotecas).
+     Un ZIP sin directorio, con partes cifradas o con otra compresión ya no se acepta: antes bastaba la firma `PK`, y
+     las pruebas viejas usaban documentos falsos así, que ahora son ZIP de verdad armados con el `zip()` del kit. Se
+     leen el cuerpo de Word (con el párrafo), sus encabezados, pies, notas y comentarios; cada celda de Excel con texto
+     (cadenas compartidas, en línea y fórmulas) con su hoja y su celda, y las cadenas que ninguna hoja usa, como «las
+     celdas de texto»; las diapositivas de PowerPoint en el orden de la presentación, sus notas y comentarios; las
+     páginas de Visio; y las hojas, las diapositivas, el cuerpo y los estilos de OpenDocument. También el texto borrado
+     con control de cambios. No se leen los documentos incrustados en otro, las propiedades del archivo ni las
+     imágenes. Una celda o un párrafo es una línea: «Contraseña» en una celda y la clave en la de al lado no se leen
+     juntas (menos falsos positivos; un secreto partido en dos celdas no se ve). Se listan hasta 20 avisos, sin repetir.
+  6. **PDF y los formatos viejos, en parte**: se leen los textos visibles del archivo (tiradas de 4 a 4.096
+     caracteres imprimibles; en `doc`, `xls` y `ppt`, también como UTF-16) y, de cada flujo comprimido que no es
+     imagen, fuente, perfil de color ni tabla de referencias, los textos que muestra, unidos dentro de cada bloque. Con
+     el tope agotado, un PDF se lee hasta ahí y se acepta: su revisión ya es parcial, y el tope sigue acotando la
+     memoria. Sobre los 26 PDF del vault real, ninguno queda marcado y el más lento tarda 0,5 s. La primera versión
+     rechazaba dos de ellos por descomprimir sus imágenes, y tardaba hasta 2,9 s probando los diez patrones en cada
+     una de sus millones de líneas; ahora una pasada sobre el texto entero (`mayHaveSecrets`) decide si hace falta.
+  7. **La lista** busca todas las palabras, sin mirar mayúsculas ni tildes, en el título, el nombre del archivo y la
+     sección «Resumen». Ordena por día de actualización y, dentro de un día, por ID, como Entradas: el ID no lleva la
+     hora. Los filtros de la dirección son `proyecto`, `modulo`, `q` y `orden`, y lo que la API rechazaría no entra
+     desde ella. La pestaña Documentos del proyecto enlaza a `#/documentos?proyecto=…`.
+  8. **El borrador** guarda los campos de texto y el proyecto (`useDraft`, clave `documento-nuevo`); al volver, un
+     aviso pide elegir de nuevo el archivo.
+  9. **Un secreto se rechaza con 400 `INVALID_ARGUMENT` y `problemas`**, como ya pasaba con un `txt` (así lo dice el
+     contrato firmado).
+  10. **Lo que prueban las pruebas y lo que no**: el lector, la inspección, la restauración, las versiones, la
+      descarga y la lista tienen prueba propia en el servicio y por HTTP; en el panel, las direcciones de la lista y de
+      la descarga, la tabla de versiones, la ruta del revisor y el enlace desde la entrada. El borrador y el enlace de
+      la pestaña del proyecto se comprueban en el texto de su archivo, y lo que conecta la página del documento (los
+      botones según el rol, el diálogo para volver atrás) queda para el criterio 5, manual.
+  11. **Una ficha que nombra su archivo fuera de su carpeta `doc/` no se descarga ni se restaura**: con la descarga
+      abierta al revisor, una ficha editada a mano (`archivo: doc/../../otro-proyecto/doc/x.pdf`) podría apuntar al
+      archivo de otro proyecto, y volver a esa versión podría escribirlo o quitarlo allí. La ficha tiene que nombrar
+      un archivo simple de su carpeta, como siempre la escribe el servidor (`namesOwnAttachment`): si no, la descarga
+      responde 400, la versión no se restaura (409) y, si es la ficha vigente la que apunta afuera, volver a una
+      versión responde `WRITE_FAILED` sin tocar nada. Solo quien escribe el vault a mano puede armar una ficha así.
+- Verificación (criterios 1, 2, 3, 4 y 6): mutaciones **66/66**. La lista principal
+  (`herramientas/mutaciones-sc029.json`, 62 filas sobre `5a2eb93`) dio 54/55 con 7 sin contar: sobrevivía quitar `q`
+  del esquema HTTP (la prueba del panel, sola, tenía un único documento) y la base de la búsqueda fallaba sola (pedía
+  más de 3 documentos); `1f0869e` corrigió las dos pruebas. La segunda lista (`mutaciones-sc029-dos.json`: esas 8 y
+  las 4 del resguardo de `8f40b80`) dio 11/11 antes de que la máquina, sin memoria, cortara la última, que dio 1/1 en
+  primer plano (`mutaciones-sc029-tres.json`). Tipos y lint en 0. **Batería 716/716** sobre `a7baad5`, corrida
+  archivo por archivo (`herramientas/bateria-por-archivo.cjs`, en llamadas de menos de 10 minutos, con la máquina
+  lenta: pruebas de milisegundos tardaban decenas de segundos). En ella fallaron dos pruebas viejas que esperaban
+  que el revisor no descargara documentos ni abriera su página (`admin-api.test.ts` y `web.test.ts`), corregidas en
+  `98800e2` y `a7baad5`, y dos de `builder-supervisor.test.ts` por tiempo de espera, que pasaron enteras al repetir
+  el archivo. Falta el criterio 5 (manual, en el servidor real, con esta spec en `main`) y el paso a `main`, que
+  espera a SC-2026-017 en la red.
