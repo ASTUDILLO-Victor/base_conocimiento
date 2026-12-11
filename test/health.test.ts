@@ -118,6 +118,8 @@ test('los pendientes de verificación cuentan solo lo que un revisor verifica, y
 
   const project = await service.get(ADMIN, { id: 'PRY-ERP' });
   await appendFile(vault(project.ruta), '\nEditado en Obsidian, sin confirmar.\n', 'utf8');
+  // What `git status` found is kept 30 seconds at the same commit (SC-2026-031): the edit shows after them.
+  clock = new Date(clock.getTime() + 31_000);
   const edited = await service.vaultStatus(ADMIN);
   assert.deepEqual(edited.archivos_sin_commit, [project.ruta]);
   assert.equal(edited.cambios_sin_commit, 1);
