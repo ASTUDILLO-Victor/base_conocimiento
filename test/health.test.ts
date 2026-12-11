@@ -269,4 +269,17 @@ test('el informe de Salud se guarda: dos pedidos calculan una vez, un commit o 1
   // What the server says of itself is always the current one, and the report is the administrator's.
   assert.deepEqual(Object.keys(forced.servidor).sort(), ['avisos', 'problemas']);
   await assert.rejects(spied.healthReport(actor('rev1', 'revisor')), { code: 'FORBIDDEN' });
+
+  // The status reuses what `git status` found for 30 seconds: the panel asks for it every minute and on every page.
+  await writeFile(vault('Proyectos/muranov2-erp/suelto-a.txt'), 'a');
+  at = new Date('2026-12-11T10:20:00.000Z');
+  const seen = (await spied.vaultStatus(ADMIN)).archivos_sin_commit;
+  assert.ok(seen.includes('Proyectos/muranov2-erp/suelto-a.txt'));
+  await writeFile(vault('Proyectos/muranov2-erp/suelto-b.txt'), 'b');
+  at = new Date('2026-12-11T10:20:20.000Z');
+  assert.deepEqual((await spied.vaultStatus(ADMIN)).archivos_sin_commit, seen, 'a los 20 segundos, lo mismo');
+  at = new Date('2026-12-11T10:20:31.000Z');
+  assert.ok((await spied.vaultStatus(ADMIN)).archivos_sin_commit.includes('Proyectos/muranov2-erp/suelto-b.txt'), 'a los 31, lo nuevo');
+  await rm(vault('Proyectos/muranov2-erp/suelto-a.txt'));
+  await rm(vault('Proyectos/muranov2-erp/suelto-b.txt'));
 });

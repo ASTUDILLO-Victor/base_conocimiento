@@ -1462,7 +1462,9 @@ test('Salud (SC-2026-031): el vault bloqueado con «Liberar», el certificado po
   const kept = (await callApi('GET', '/health')).body.data as { calculado_en: string; servidor: { problemas: string[]; avisos: string[] } };
   assert.ok(kept.calculado_en && Array.isArray(kept.servidor.problemas));
   assert.equal(((await callApi('GET', '/health')).body.data as { calculado_en: string }).calculado_en, kept.calculado_en);
-  assert.equal((await callApi('POST', '/health/refresh', {})).status, 200);
+  const refreshed = await callApi('POST', '/health/refresh', {});
+  assert.equal(refreshed.status, 200);
+  assert.notEqual((refreshed.body.data as { calculado_en: string }).calculado_en, kept.calculado_en, '«Revisar de nuevo» lo rehace');
   const gone = await callApi('POST', '/health/repairs', { tipo: 'vault_bloqueado' });
   assert.deepEqual([gone.status, (gone.body.error as { code?: string } | undefined)?.code], [409, 'FINDING_GONE'], 'un vault sin bloqueo no se libera');
   assert.equal((await callApi('POST', '/health/repairs', { tipo: 'inventado' })).status, 400);

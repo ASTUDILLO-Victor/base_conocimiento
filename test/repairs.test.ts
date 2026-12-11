@@ -136,6 +136,11 @@ test('un adjunto sin ficha se registra como documento donde está, con el contro
   assert.deepEqual((await audit()).adjuntos_sin_ficha, []);
   assert.deepEqual(await commitOf(removed.commit!), ['admin', 'reparar-salud']);
   await assert.rejects(fx.service.repair(ADMIN, { tipo: 'adjunto_sin_ficha', ruta: `${folder}/Sobrante.pdf`, accion: 'quitar' }), { code: 'FINDING_GONE' });
+  await assert.rejects(
+    fx.service.repair(ADMIN, { tipo: 'adjunto_sin_ficha', ruta: `${folder}/Instructivo huérfano.pdf`, accion: 'quitar' }),
+    { code: 'FINDING_GONE' },
+    'el archivo de un documento registrado no es un adjunto sin ficha',
+  );
 });
 
 test('un documento sin archivo recibe solo el archivo que registró, o se archiva; uno modificado se acepta como versión nueva o vuelve al registrado (SC-2026-031)', async () => {
@@ -174,6 +179,16 @@ test('un documento sin archivo recibe solo el archivo que registró, o se archiv
   await fx.service.repair(ADMIN, { tipo: 'documento_modificado', id: restored.id, accion: 'volver' });
   assert.ok(Buffer.from((await fx.service.readDocument(ADMIN, { id: restored.id })).bytes).equals(original));
   assert.deepEqual((await audit()).documentos_modificados, []);
+
+  // A file changed outside the panel passes the checks of an upload before it is a version: a secret, no.
+  const notes = await fx.service.registerDocument(ADMIN, { project: 'ERP', fileName: 'Notas.txt', bytes: Buffer.from('Notas del cierre.\n') });
+  await writeFile(disk(notes.archivo), 'Notas del cierre.\npassword=Secreta123\n');
+  await fx.service.sync(ADMIN);
+  await assert.rejects(fx.service.repair(ADMIN, { tipo: 'documento_modificado', id: notes.id, accion: 'aceptar' }), {
+    code: 'INVALID_ARGUMENT',
+    message: /No se acepta/,
+  });
+  await fx.service.repair(ADMIN, { tipo: 'documento_modificado', id: notes.id, accion: 'volver' });
 });
 
 test('«Liberar»: quita el bloqueo de un git que se cortó y aborta un merge a medias; con un git en marcha responde 409 y sin bloqueo, que ya no está (SC-2026-031)', async () => {
@@ -183,8 +198,19 @@ test('«Liberar»: quita el bloqueo de un git que se cortó y aborta un merge a 
   const old = new Date(Date.now() - 5 * 60_000);
   await utimes(lock, old, old);
   assert.equal((await fx.git.check())?.code, 'lock');
-  assert.match((await fx.service.repair(ADMIN, { tipo: 'vault_bloqueado' })).detalle, /Vault liberado \(lock\)/);
+  // The server sees the block as it does every few seconds; Salud offers to free it. An edit made meanwhile waits.
+  await fx.service.pendingManualChanges();
+  assert.deepEqual((await fx.service.healthReport(ADMIN, { force: true })).servidor.vault, {
+    codigo: 'lock',
+    detalle: (await fx.git.check())!.detail,
+    liberable: true,
+  });
+  const someNote = (await fx.service.list(ADMIN, { tipo: ['conocimiento'], limit: 1 })).entries[0]!;
+  const someRuta = (await fx.service.get(ADMIN, { id: someNote.id })).ruta;
+  await writeFile(disk(someRuta), `${await readFile(disk(someRuta), 'utf8')}\nUna línea escrita con el vault bloqueado.\n`);
+  assert.match((await fx.service.repair(ADMIN, { tipo: 'vault_bloqueado' })).detalle, /Vault liberado \(lock\); se confirmaron 1 ediciones que esperaban/);
   assert.equal(await fx.git.check(), undefined);
+  assert.equal((await fx.service.healthReport(ADMIN, { force: true })).servidor.vault, undefined, 'y deja de figurar');
 
   await writeFile(path.join(fx.config.vaultDir, '.git', 'MERGE_HEAD'), `${await fx.git.head()}\n`);
   assert.equal((await fx.git.check())?.code, 'merge');
