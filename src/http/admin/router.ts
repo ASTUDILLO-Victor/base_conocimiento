@@ -15,6 +15,7 @@ import { apiLimited, fileOf, jsonRoute, rawFile } from '../respond.ts';
 import {
   auditExportQuery,
   auditQuery,
+  brokenNoteQuery,
   contractsPreviewBody,
   databaseImportQuery,
   databaseTablesQuery,
@@ -22,6 +23,7 @@ import {
   documentQuery,
   documentsQuery,
   documentVersionQuery,
+  repairBody,
   entriesQuery,
   builderProcessBody,
   credentialBody,
@@ -212,9 +214,22 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     '/status',
     route((_req, actor) => service.vaultStatus(actor)),
   );
+  // The report of Salud, kept and made again when the vault changes (SC-2026-031); `refresh` makes it now.
   router.get(
     '/health',
-    route((_req, actor) => service.auditVault(actor)),
+    route((_req, actor) => service.healthReport(actor)),
+  );
+  router.post(
+    '/health/refresh',
+    route((_req, actor) => service.healthReport(actor, { force: true })),
+  );
+  router.get(
+    '/health/notes',
+    route((req, actor) => service.brokenNote(actor, brokenNoteQuery.parse(req.query))),
+  );
+  router.post(
+    '/health/repairs',
+    route((req, actor) => service.repair(actor, repairBody.parse(req.body))),
   );
   // The server and its supervisor (SC-2026-023): restarting and replacing a secret are of high risk.
   router.get(
@@ -573,6 +588,13 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     });
     res.send(Buffer.from(file.bytes));
   });
+
+  // The file a document lost, as the raw body: Salud puts it back only if its sum is the one registered (SC-2026-031).
+  router.post(
+    '/health/repairs/documents/:id/archivo',
+    file,
+    route((req, actor) => service.repair(actor, { tipo: 'documento_sin_archivo', id: id(req), accion: 'subir', bytes: fileOf(req) })),
+  );
 
   // ---------------------------------------------------------------- the map of the database (SC-2026-030)
   router.get(

@@ -158,6 +158,25 @@ export class LocalGit {
     return undefined;
   }
 
+  /**
+   * Frees a vault `check()` finds blocked by what a person would undo by hand (SC-2026-031): aborts the merge or the
+   * rebase left half done, or removes an `index.lock` old enough to be from a git that died. With a young lock another
+   * git is at work, and nothing is touched. A folder git considers another user's is not freed here: marking it safe
+   * needs the administrator of the machine.
+   */
+  async release(now = Date.now()): Promise<{ result: 'liberado' | 'en-marcha' | 'sin-bloqueo' | 'no-se-libera'; problem?: GitProblem }> {
+    const problem = await this.check(now);
+    if (problem && problem.code !== 'merge' && problem.code !== 'rebase' && problem.code !== 'lock') return { result: 'no-se-libera', problem };
+    const lock = path.resolve(this.dir, (await this.git(['rev-parse', '--git-path', 'index.lock'])).trim());
+    const lockAge = await ageOf(lock, now);
+    if (lockAge !== undefined && lockAge <= STALE_LOCK_MS) return { result: 'en-marcha' };
+    if (!problem) return { result: 'sin-bloqueo' };
+    if (problem.code === 'merge') await this.git(['merge', '--abort']);
+    else if (problem.code === 'rebase') await this.git(['rebase', '--abort']);
+    else await rm(lock, { force: true });
+    return { result: 'liberado', problem };
+  }
+
   /** Whether the folder is a git repository, in whatever state. */
   async isRepository(): Promise<boolean> {
     return (await this.check())?.kind !== 'no-repo';

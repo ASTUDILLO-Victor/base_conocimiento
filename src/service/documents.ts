@@ -42,6 +42,11 @@ export interface DocumentInput {
   resumen?: string;
   version?: string;
   fecha_documento?: string;
+  /**
+   * The vault path of an attachment already there without its note (Salud, SC-2026-031): the note is written next to it,
+   * and the file, already in the history, is not written again. It must be where an upload of it would go.
+   */
+  inPlace?: string;
 }
 
 export interface DocumentVersionInput {
@@ -53,7 +58,7 @@ export interface DocumentVersionInput {
   notas?: string;
 }
 
-function versionNote(version: string, date: string, text: string): string {
+export function versionNote(version: string, date: string, text: string): string {
   return `- **v${version}** (${date}): ${text}`;
 }
 
@@ -118,13 +123,17 @@ export function registerDocument(ctx: ServiceContext, actor: Actor, input: Docum
     assertPathFits(notePath);
     assertValid(ctx, notePath, note);
 
+    if (input.inPlace !== undefined && input.inPlace !== filePath) {
+      throw new KbError('INVALID_ARGUMENT', `${input.inPlace} no está donde quedaría como documento (${filePath}): súbalo desde Documentos`);
+    }
+
     // Only the disk check and the write hold the lock; permissions and validation ran before it.
     const commit = await ctx.mutex.run(async () => {
-      if (await ctx.deps.repo.readBytes(filePath)) {
+      if (input.inPlace === undefined && (await ctx.deps.repo.readBytes(filePath))) {
         throw new KbError('POSSIBLE_DUPLICATE', `Ya hay un archivo ${fileName} en ${folder}`, undefined, 'nueva_version_documento');
       }
       const files: VaultWrite[] = [
-        { path: filePath, raw: input.bytes },
+        ...(input.inPlace === undefined ? [{ path: filePath, raw: input.bytes }] : []),
         { path: notePath, raw: serializeNote(note.frontmatter, note.body) },
       ];
       return writeAndCommit(ctx, actor, files, `kb(documento): ${id} ${title}`, 'registrar-documento');

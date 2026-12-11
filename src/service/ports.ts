@@ -15,7 +15,7 @@ import type { KnowledgeIndex } from '../vault/search-index.ts';
 /** Vault history: commits, log, diffs and the state of the working tree. */
 export type GitPort = Pick<
   LocalGit,
-  'check' | 'isRepository' | 'head' | 'commitPaths' | 'changedPaths' | 'log' | 'show' | 'showBytes' | 'deletedPaths' | 'diff' | 'isCommit'
+  'check' | 'isRepository' | 'head' | 'commitPaths' | 'changedPaths' | 'log' | 'show' | 'showBytes' | 'deletedPaths' | 'diff' | 'isCommit' | 'release'
 >;
 
 /** Vault files on disk: loading notes, reading and writing notes and attachments. */

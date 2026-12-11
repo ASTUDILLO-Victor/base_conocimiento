@@ -234,7 +234,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
     requireRole(actor, 'admin');
     const entries = ctx.deps.index.all();
     // A blocked vault may not even answer `git status`; the report says so in `problemas` instead of failing.
-    const pending = ctx.state.vaultProblem ? [] : await ctx.deps.git.changedPaths().catch(() => []);
+    const pending = ctx.state.vaultProblem ? [] : await recentChanges(ctx);
     const queues = changeQueues(entries, now(ctx));
     const waiting = await pendingCounts(ctx, actor);
     const report: VaultReport = {
@@ -259,46 +259,143 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
   });
 }
 
-/** Full consistency report of the vault: links, ids, metadata, attachments and pending work. Administrator only. */
+/** How long the edits `git status` found are reused: the panel asks for the status every minute and on every page. */
+export const STATUS_MAX_AGE_MS = 30_000;
+/** How long the report of Salud is shown before it is made again, when the vault's commit did not change. */
+export const REPORT_MAX_AGE_MS = 10 * 60_000;
+
+/** The edits `git status` found less than `STATUS_MAX_AGE_MS` ago, or found now (SC-2026-031). */
+async function recentChanges(ctx: ServiceContext): Promise<string[]> {
+  const at = now(ctx).getTime();
+  const known = ctx.health.pending;
+  if (known && at - known.at < STATUS_MAX_AGE_MS) return known.paths;
+  const paths = await ctx.deps.git.changedPaths().catch(() => []);
+  ctx.health.pending = { paths, at };
+  return paths;
+}
+
+/** Forgets what `git status` found: after a write the status must say it at once. */
+export function forgetRecentChanges(ctx: ServiceContext): void {
+  ctx.health.pending = undefined;
+}
+
+/**
+ * The SHA-256 of an attachment, read again only when its size or its date changed (SC-2026-031): a manual of 50 MB is
+ * not read on every report. Undefined when the file is not there.
+ */
+async function attachmentSum(ctx: ServiceContext, path: string): Promise<string | undefined> {
+  const info = await ctx.deps.repo.stat(path);
+  if (!info) return undefined;
+  const known = ctx.health.sums.get(path);
+  if (known && known.size === info.size && known.mtimeMs === info.mtimeMs) return known.sha256;
+  const bytes = await ctx.deps.repo.readBytes(path);
+  if (!bytes) return undefined;
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  ctx.health.sums.set(path, { size: info.size, mtimeMs: info.mtimeMs, sha256 });
+  return sha256;
+}
+
+/** Full consistency report of the vault, made now: what `audit_vault` and `kb validar` answer. Administrator only. */
 export function auditVault(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'audit_vault', 'read', async () => {
     requireRole(actor, 'admin');
-    const entries = ctx.deps.index.all();
-    const byContent = new Map<string, string[]>();
-    for (const entry of entries) {
-      const key = createHash('sha256').update(entry.body.replace(/\s+/g, ' ').trim().toLowerCase()).digest('hex');
-      byContent.set(key, [...(byContent.get(key) ?? []), entry.id]);
-    }
-    const metadata = entries.map((entry) => ({ id: entry.id, problemas: issuesFor(ctx, entry.path, entry) })).filter((item) => item.problemas.length);
-    const graphs = await ctx.graphs.list();
-
-    // Each attachment must have its DOC note and still match the hash recorded when it was registered.
-    const documents = entries.filter((entry) => entry.type === 'documento');
-    const registered = new Set(documents.map(documentFilePath));
-    const missing: string[] = [];
-    const modified: string[] = [];
-    for (const document of documents) {
-      const bytes = await ctx.deps.repo.readBytes(documentFilePath(document));
-      if (!bytes) missing.push(document.id);
-      else if (createHash('sha256').update(bytes).digest('hex') !== document.frontmatter['sha256']) modified.push(document.id);
-    }
-    return {
-      value: {
-        entradas: entries.length,
-        enlaces_rotos: entries.map((entry) => ({ id: entry.id, enlaces: ctx.deps.index.brokenLinks(entry.id) })).filter((item) => item.enlaces.length),
-        ids_duplicados: ctx.deps.index.duplicates(),
-        contenido_duplicado: [...byContent.values()].filter((ids) => ids.length > 1),
-        metadatos: metadata,
-        adjuntos_sin_ficha: (await ctx.deps.repo.attachmentFiles()).filter((file) => !registered.has(file)),
-        documentos_sin_archivo: missing,
-        documentos_modificados: modified,
-        problemas_de_carga: ctx.state.problems,
-        pendientes_de_verificacion: pendingVerification(entries),
-        propuestas_pendientes: pendingProposals(entries),
-        ...changeQueues(entries, now(ctx)),
-        // The code graphs whose builder went quiet (ADR-025); the list of graphs itself is `kb grafo listar`.
-        grafos_desactualizados: staleGraphs(ctx, graphs).map(({ grafo }) => grafo),
-      },
-    };
+    return { value: await vaultAudit(ctx) };
   });
+}
+
+/** What the server says of itself in Salud (SC-2026-031): its problems and warnings, and the vault's block with whether «Liberar» frees it. */
+function serverFindings(ctx: ServiceContext) {
+  const { problemas, avisos } = status(ctx);
+  const block = ctx.state.vaultProblem;
+  return {
+    problemas,
+    avisos,
+    ...(block
+      ? { vault: { codigo: block.code, detalle: block.detail, liberable: block.code === 'merge' || block.code === 'rebase' || block.code === 'lock' } }
+      : {}),
+  };
+}
+
+/**
+ * The report Salud and Inicio show (SC-2026-031): the last one made, made again when the vault's commit changed, when it
+ * is older than `REPORT_MAX_AGE_MS` or when `force` asks; two requests at once share one. The server's findings are
+ * always the current ones.
+ */
+export function healthReport(ctx: ServiceContext, actor: Actor, input: { force?: boolean } = {}) {
+  return trackOperation(ctx, actor, 'salud', 'read', async () => {
+    requireRole(actor, 'admin');
+    const report = (await lastReport(ctx, input.force === true)) as { value: Awaited<ReturnType<typeof vaultAudit>>; at: number; head: string };
+    return { value: { ...report.value, calculado_en: new Date(report.at).toISOString(), commit: report.head, servidor: serverFindings(ctx) } };
+  });
+}
+
+/** Whether the kept report no longer describes the vault: another commit, or too old. */
+function stale(ctx: ServiceContext): boolean {
+  const kept = ctx.health.report;
+  return !kept || kept.head !== ctx.state.head || now(ctx).getTime() - kept.at >= REPORT_MAX_AGE_MS;
+}
+
+function lastReport(ctx: ServiceContext, force: boolean): Promise<unknown> {
+  const memory = ctx.health;
+  if (!force && !stale(ctx)) return Promise.resolve(memory.report);
+  if (!memory.running) {
+    const head = ctx.state.head;
+    memory.running = vaultAudit(ctx)
+      .then((value) => {
+        memory.report = { value, head, at: now(ctx).getTime() };
+        return memory.report;
+      })
+      .finally(() => {
+        memory.running = undefined;
+      });
+  }
+  return memory.running;
+}
+
+/**
+ * Makes the report again in the background when it no longer describes the vault (SC-2026-031): the server calls it
+ * every minute, so Inicio and Salud find it made. A failure waits for the next minute.
+ */
+export async function warmHealth(ctx: ServiceContext): Promise<void> {
+  if (stale(ctx)) await lastReport(ctx, false);
+}
+
+/** The consistency report of the vault: links, IDs, metadata, attachments and the work that waits. */
+async function vaultAudit(ctx: ServiceContext) {
+  const entries = ctx.deps.index.all();
+  const byContent = new Map<string, string[]>();
+  for (const entry of entries) {
+    const key = createHash('sha256').update(entry.body.replace(/\s+/g, ' ').trim().toLowerCase()).digest('hex');
+    byContent.set(key, [...(byContent.get(key) ?? []), entry.id]);
+  }
+  const metadata = entries.map((entry) => ({ id: entry.id, problemas: issuesFor(ctx, entry.path, entry) })).filter((item) => item.problemas.length);
+  const graphs = await ctx.graphs.list();
+
+  // Each attachment must have its DOC note and still match the hash recorded when it was registered.
+  const documents = entries.filter((entry) => entry.type === 'documento');
+  const registered = new Set(documents.map(documentFilePath));
+  const missing: string[] = [];
+  const modified: string[] = [];
+  // An archived or obsolete document is no longer offered (SC-2026-031): its file may be gone, its note stays.
+  for (const document of documents.filter((entry) => !INACTIVE_STATES.has(String(entry.frontmatter['estado'])))) {
+    const sum = await attachmentSum(ctx, documentFilePath(document));
+    if (sum === undefined) missing.push(document.id);
+    else if (sum !== document.frontmatter['sha256']) modified.push(document.id);
+  }
+  return {
+    entradas: entries.length,
+    enlaces_rotos: entries.map((entry) => ({ id: entry.id, enlaces: ctx.deps.index.brokenLinks(entry.id) })).filter((item) => item.enlaces.length),
+    ids_duplicados: ctx.deps.index.duplicates(),
+    contenido_duplicado: [...byContent.values()].filter((ids) => ids.length > 1),
+    metadatos: metadata,
+    adjuntos_sin_ficha: (await ctx.deps.repo.attachmentFiles()).filter((file) => !registered.has(file)),
+    documentos_sin_archivo: missing,
+    documentos_modificados: modified,
+    problemas_de_carga: [...ctx.state.problems],
+    pendientes_de_verificacion: pendingVerification(entries),
+    propuestas_pendientes: pendingProposals(entries),
+    ...changeQueues(entries, now(ctx)),
+    // The code graphs whose builder went quiet (ADR-025); the list of graphs itself is `kb grafo listar`.
+    grafos_desactualizados: staleGraphs(ctx, graphs).map(({ grafo }) => grafo),
+  };
 }

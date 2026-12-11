@@ -37,6 +37,7 @@ function slowGit(real: GitPort, ms: number): GitPort {
     deletedPaths: (options) => real.deletedPaths(options),
     diff: (from, to, file, maxBytes) => real.diff(from, to, file, maxBytes),
     isCommit: (ref) => real.isCommit(ref),
+    release: (now) => real.release(now),
     commitPaths: async (...args) => {
       await delay(ms);
       return real.commitPaths(...args);

@@ -6,6 +6,7 @@ import { VERIFIABLE_TYPES } from '../src/knowledge/types.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
 import { miniGraph } from './graph-fixtures.ts';
 import { ADMIN, actor, createFixture, openService, type Fixture } from './helpers.ts';
+import { VaultRepository } from '../src/vault/repository.ts';
 
 const ERP_REPO = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
 
@@ -220,4 +221,52 @@ test('un grafo de código que su constructor no envía hace más de staleAfterDa
   assert.equal(stale().length, 1);
   await service.removeGraph(ADMIN, { ...target });
   assert.deepEqual(stale(), [], 'borrado, deja de contar');
+});
+
+test('el informe de Salud se guarda: dos pedidos calculan una vez, un commit o 10 minutos lo rehacen, «Revisar de nuevo» también, y un adjunto sin cambios no se vuelve a leer (SC-2026-031)', async () => {
+  // A spy on the attachments read: the sums of the report are what costs.
+  const real = new VaultRepository(fx.config.vaultDir);
+  let reads = 0;
+  const repo = new Proxy(real, {
+    get(target, property, receiver) {
+      if (property === 'readBytes') {
+        return (relative: string) => {
+          if (relative.includes('/doc/')) reads++;
+          return target.readBytes(relative);
+        };
+      }
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  let at = new Date('2026-12-11T10:00:00.000Z');
+  const spied = await openService(fx, { repo, now: () => at });
+  await spied.registerDocument(ADMIN, { project: 'ERP', fileName: 'Manual de cierre.pdf', bytes: Buffer.from(`%PDF-1.7\n% cierre ${Date.now()}\n`) });
+
+  const first = await spied.healthReport(ADMIN);
+  const readsFirst = reads;
+  assert.ok(readsFirst >= 1, 'la primera vez se lee cada adjunto');
+  const second = await spied.healthReport(ADMIN);
+  assert.equal(second.calculado_en, first.calculado_en, 'el segundo pedido lee el informe guardado');
+  assert.equal(reads, readsFirst);
+
+  // A commit makes it again; the attachment did not change, so it is not read again.
+  at = new Date('2026-12-11T10:01:00.000Z');
+  await spied.create(ADMIN, { project: 'ERP', tipo: 'conocimiento', titulo: 'El cierre se firma', secciones: { Descripción: 'Por el jefe de turno.' } });
+  const third = await spied.healthReport(ADMIN);
+  assert.notEqual(third.calculado_en, first.calculado_en, 'otro commit, otro informe');
+  assert.equal(third.commit, await fx.git.head());
+  assert.equal(reads, readsFirst, 'la suma del adjunto que no cambió no se vuelve a calcular');
+
+  at = new Date('2026-12-11T10:05:00.000Z');
+  assert.equal((await spied.healthReport(ADMIN)).calculado_en, third.calculado_en, 'a los 4 minutos, el mismo');
+  at = new Date('2026-12-11T10:11:01.000Z');
+  assert.notEqual((await spied.healthReport(ADMIN)).calculado_en, third.calculado_en, 'pasados 10 minutos, otro');
+  at = new Date('2026-12-11T10:11:30.000Z');
+  const forced = await spied.healthReport(ADMIN, { force: true });
+  assert.equal(forced.calculado_en, '2026-12-11T10:11:30.000Z', '«Revisar de nuevo» lo rehace al momento');
+
+  // What the server says of itself is always the current one, and the report is the administrator's.
+  assert.deepEqual(Object.keys(forced.servidor).sort(), ['avisos', 'problemas']);
+  await assert.rejects(spied.healthReport(actor('rev1', 'revisor')), { code: 'FORBIDDEN' });
 });

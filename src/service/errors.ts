@@ -59,7 +59,11 @@ export type KbErrorCode =
   /** A project or module that still holds modules, entries or documents is archived, not removed (SC-2026-027). */
   | 'NOT_EMPTY'
   /** A document goes back to a version only with that version's file, as it was registered (SC-2026-029); without it, nothing changes. */
-  | 'ATTACHMENT_NOT_IN_HISTORY';
+  | 'ATTACHMENT_NOT_IN_HISTORY'
+  /** Another git works on the vault right now (SC-2026-031): freeing it waits until it ends. */
+  | 'GIT_RUNNING'
+  /** What a repair of Salud was asked for is no longer found (SC-2026-031): someone fixed it, or it changed. */
+  | 'FINDING_GONE';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

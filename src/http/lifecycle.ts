@@ -35,6 +35,8 @@ const GRAPH_REFRESH_MS = 60_000;
 const EVIDENCE_RECHECK_MS = 60 * 60_000;
 /** How often the server looks whether the daily backup is due (SC-2026-025). */
 const BACKUP_TICK_MS = 60_000;
+/** How often the report of Salud is looked at, to make it again when the vault changed or it got old (SC-2026-031). */
+const HEALTH_WARM_MS = 60_000;
 
 /** A failure to bind is one line the administrator can act on, not a stack trace. */
 function listening(server: Server, what: string): Promise<void> {
@@ -87,6 +89,9 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
     BACKUP_TICK_MS,
   );
   backupWatch.unref();
+  // The report of Salud, made in the background so Inicio and Salud find it made (SC-2026-031).
+  const healthWatch = setInterval(() => void service.warmHealth().catch((error: unknown) => console.error('[kb] informe de salud:', error)), HEALTH_WARM_MS);
+  healthWatch.unref();
 
   const bound: KbConfig = {
     ...config,
@@ -102,6 +107,7 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
       clearInterval(graphWatch);
       clearInterval(evidenceWatch);
       clearInterval(backupWatch);
+      clearInterval(healthWatch);
       // First the builder, with git and graphify: nothing of it outlives the server.
       await service.stopManagedBuilder();
       await scheduler.stop();

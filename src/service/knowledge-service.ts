@@ -7,6 +7,7 @@ import * as oauth from './oauth.ts';
 import * as auditTrail from './audit-trail.ts';
 import { createContext, now, type ServiceContext, type ServiceDeps } from './context.ts';
 import * as documents from './documents.ts';
+import * as repairs from './repairs.ts';
 import * as entries from './entries.ts';
 import type { BuilderSupervisor } from '../builder/supervisor.ts';
 import * as builderProcess from './builder-process.ts';
@@ -131,6 +132,23 @@ export class KnowledgeService {
 
   auditVault(actor: Actor) {
     return health.auditVault(this.ctx, actor);
+  }
+
+  healthReport(actor: Actor, input: { force?: boolean } = {}) {
+    return health.healthReport(this.ctx, actor, input);
+  }
+
+  /** Makes the report of Salud again when it no longer describes the vault (SC-2026-031). */
+  warmHealth() {
+    return health.warmHealth(this.ctx);
+  }
+
+  brokenNote(actor: Actor, input: { ruta: string }) {
+    return repairs.brokenNote(this.ctx, actor, input);
+  }
+
+  repair(actor: Actor, input: repairs.RepairInput) {
+    return repairs.repair(this.ctx, actor, input);
   }
 
   vaultStatus(actor: Actor) {

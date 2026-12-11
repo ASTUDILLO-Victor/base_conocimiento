@@ -143,6 +143,21 @@ export const documentsQuery = z.object({
   cursor,
 });
 
+// ---------------------------------------------------------------- the repairs of Salud (SC-2026-031)
+
+const vaultPath = z.string().min(1).max(400);
+
+export const brokenNoteQuery = z.object({ ruta: vaultPath });
+
+export const repairBody = z.discriminatedUnion('tipo', [
+  z.object({ tipo: z.literal('nota_que_no_carga'), ruta: vaultPath, contenido: z.string().max(2_000_000) }),
+  z.object({ tipo: z.literal('id_repetido'), conserva: vaultPath, otra: vaultPath }),
+  z.object({ tipo: z.literal('adjunto_sin_ficha'), ruta: vaultPath, accion: z.enum(['registrar', 'quitar']) }),
+  z.object({ tipo: z.literal('documento_sin_archivo'), id: entryId, accion: z.literal('archivar') }),
+  z.object({ tipo: z.literal('documento_modificado'), id: entryId, accion: z.enum(['aceptar', 'volver']) }),
+  z.object({ tipo: z.literal('vault_bloqueado') }),
+]);
+
 /** The tables of a project's map of the database (SC-2026-030). */
 export const databaseTablesQuery = z.object({
   q: z.string().trim().max(100).optional(),

@@ -106,6 +106,13 @@ export async function idle(ctx: ServiceContext): Promise<void> {
   await ctx.usage.flush(now(ctx));
 }
 
+/** Looks at the vault again, as the scheduler does, after a person freed it from Salud (SC-2026-031). */
+export async function recheckVault(ctx: ServiceContext): Promise<GitProblem | undefined> {
+  const problem = await ctx.deps.git.check();
+  await noteVaultProblem(ctx, problem);
+  return problem;
+}
+
 /** Keeps the state in step with what git says; the trail records when the vault gets blocked and when it is free again. */
 async function noteVaultProblem(ctx: ServiceContext, problem: GitProblem | undefined): Promise<void> {
   const before = ctx.state.vaultProblem;

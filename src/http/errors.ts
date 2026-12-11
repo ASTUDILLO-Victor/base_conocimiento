@@ -43,6 +43,8 @@ const STATUS: Record<KbErrorCode, number> = {
   LAST_ADMIN: 409,
   NOT_EMPTY: 409,
   ATTACHMENT_NOT_IN_HISTORY: 409,
+  GIT_RUNNING: 409,
+  FINDING_GONE: 409,
 };
 
 export function statusOf(code: KbErrorCode): number {

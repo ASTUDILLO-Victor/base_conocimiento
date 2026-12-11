@@ -79,6 +79,19 @@ export class Mutex {
   }
 }
 
+/**
+ * What Salud keeps between requests (SC-2026-031): the last report of the vault, the SHA-256 of each attachment while
+ * its size and date do not change, and the edits `git status` found a moment ago.
+ */
+export interface HealthMemory {
+  /** The last report, the commit it was made at and when (ms). */
+  report?: { value: unknown; head: string; at: number };
+  /** The report being made now: a second request waits for it instead of making another one. */
+  running?: Promise<unknown>;
+  sums: Map<string, { size: number; mtimeMs: number; sha256: string }>;
+  pending?: { paths: string[]; at: number };
+}
+
 /** What the server knows about the vault it serves. */
 export interface ServiceState {
   /** Commit the index was built from; every response and audit line names it. */
@@ -148,6 +161,8 @@ export interface ServiceContext {
   readonly evidence: EvidenceCache;
   /** The backups the server made and what runs now (SC-2026-025). */
   readonly backups: BackupRuntime;
+  /** The report of Salud and what makes it cheap to make again (SC-2026-031). */
+  readonly health: HealthMemory;
   readonly state: ServiceState;
 }
 
@@ -168,6 +183,7 @@ export function createContext(deps: ServiceDeps): ServiceContext {
     usage: new UsageStore(deps.config.configDir),
     evidence: new EvidenceCache(path.join(deps.config.configDir, EVIDENCE_FILE)),
     backups: { history: new BackupHistory(path.join(deps.config.configDir, BACKUP_HISTORY_FILE)) },
+    health: { sums: new Map() },
     state: { head: '', problems: [] },
   };
 }
