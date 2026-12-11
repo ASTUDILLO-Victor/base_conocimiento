@@ -74,6 +74,16 @@ cambio, sí es un hecho que la propia base declara.
    (`counts`). `generado_en` es la fecha de la extracción que cambió la nota. Con `--dry-run` dice lo
    que haría y no escribe.
 
+### Ajuste del 2026-12-11 (SC-2026-030, implementado)
+- El mapa se ve y se completa en el panel: Proyecto → Base de datos (revisor) con el resumen, la lista con las tablas
+  que nombran las entradas primero, y cada tabla abre su entrada, donde se escriben «Descripción» y «Notas». Los
+  comentarios de las columnas siguen siendo de la base: la importación los reescribe y el panel no los edita.
+- La importación también se hace desde el panel: se sube el archivo de `kb bd extraer` (el servidor no recibe
+  credenciales de otra base), se ve la simulación con cuántas descripciones escritas a mano se conservan, y se importa
+  con la sesión confirmada, porque reescribe cientos de notas de una vez.
+- Entradas deja afuera las tablas cuando no se elige un tipo; las herramientas por MCP no cambian. El indicador
+  `tablas_con_descripcion` cuenta las tablas descritas sobre las que están en uso.
+
 ## Consecuencias
 - (+) Un agente encuentra la tabla de un dato con `search_knowledge` (por su nombre, una columna o
   el prefijo del módulo), ve sus columnas y llega por enlaces a las tablas relacionadas y a los fixes
