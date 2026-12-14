@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { ANCHORS_FILE, AuditLog } from '../src/access/audit.ts';
+import { SecretBox } from '../src/access/crypto-box.ts';
 import { UserStore } from '../src/access/users.ts';
 import { onShutdownSignal, startServer } from '../src/http/lifecycle.ts';
 import type { GitPort } from '../src/service/ports.ts';
@@ -109,4 +113,23 @@ test('onShutdownSignal corre el apagado una sola vez con la primera señal, y fu
   await delay(80);
   assert.deepEqual(exits, [1], 'un apagado colgado termina por la fuerza');
   stuck();
+});
+
+test('al arrancar, el servidor anota el ancla del día de la auditoría, una sola vez (SC-2026-032)', async () => {
+  await SecretBox.open(fx.config.configDir);
+  const service = await openService(fx);
+  const running = await startServer(service, users, { ...fx.config, port: 0 });
+  try {
+    const file = path.join(fx.config.configDir, 'auditoria', ANCHORS_FILE);
+    let text = '';
+    for (let tries = 0; tries < 50 && !text; tries++) {
+      text = await readFile(file, 'utf8').catch(() => '');
+      if (!text) await delay(100);
+    }
+    assert.equal(text.trim().split('\n').length, 1, 'el ancla de hoy');
+    assert.equal(await service.anchorAudit(), undefined, 'el mismo día no hay otra');
+    assert.equal((await new AuditLog(fx.config.configDir).verify()).anclas, 1);
+  } finally {
+    await running.stop();
+  }
 });

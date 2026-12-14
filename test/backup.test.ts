@@ -5,6 +5,8 @@ import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:
 import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { ANCHORS_FILE, AuditLog } from '../src/access/audit.ts';
+import { SecretBox } from '../src/access/crypto-box.ts';
 import { BackupCipher, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE } from '../src/backup/cifrado.ts';
 import { codeVersion } from '../src/backup/codigo.ts';
 import {
@@ -169,7 +171,26 @@ test('el respaldo deja el bundle, la configuración, la auditoría y un manifies
   }
 });
 
-test('una línea cortada en la auditoría no impide el respaldo: se salta, se informa y la cabeza es la del último registro legible', async () => {
+test('la cadena con clave viaja con sus anclas, y el respaldo la comprueba con la clave que lleva en config/ (SC-2026-032)', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    await SecretBox.open(fx.config.configDir);
+    const audit = new AuditLog(fx.config.configDir);
+    await audit.record({ user: 'jefa', role: 'admin', authenticated: true, tool: 'create_entry', ids: [], result: 'ok' });
+    assert.ok(await audit.anchor(), 'el ancla de hoy');
+    const result = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos'), passphrase: KEY, tmpdir: path.join(fx.root, 'tmp') });
+    assert.ok(
+      result.manifest.archivos.some((file) => file.ruta === `auditoria/${ANCHORS_FILE}`),
+      'las anclas viajan',
+    );
+    assert.equal(result.manifest.auditoria.rota_en, undefined, 'la cadena con clave pasa con la clave del respaldo');
+    assert.equal(result.manifest.auditoria.cabeza, await audit.head());
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('una línea cortada en la auditoría no impide el respaldo: se salta, la cabeza es la del último registro legible y, por ser la última, el manifiesto da la cadena por rota (SC-2026-032)', async () => {
   const fx = await fixtureWithContent();
   try {
     const months = (await readdir(path.join(fx.config.configDir, 'auditoria'))).filter((name) => name.endsWith('.jsonl')).sort();
@@ -187,7 +208,10 @@ test('una línea cortada en la auditoría no impide el respaldo: se salta, se in
     assert.deepEqual(manifest.auditoria.saltadas, [`${months.at(-1)}:${lines + 1}`]);
     assert.equal(manifest.auditoria.cabeza, expectedHead);
     assert.equal(manifest.auditoria.registros, lines);
-    assert.deepEqual(manifest.problemas, []);
+    // Nothing after it says what it was: it may be an end cut on purpose. The next record leaves it in the middle.
+    const cut = `${months.at(-1)}:${lines + 1}`;
+    assert.equal(manifest.auditoria.rota_en, cut);
+    assert.deepEqual(manifest.problemas, [`la cadena de auditoría está rota en ${cut}`]);
   } finally {
     await fx.cleanup();
   }

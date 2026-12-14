@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { AuditLog, type AuditRecord, localDay } from '../src/access/audit.ts';
 import { PasswordHasher } from '../src/access/passwords.ts';
 import { base32Decode, totpAt } from '../src/access/totp.ts';
 import { UserStore } from '../src/access/users.ts';
@@ -100,6 +101,27 @@ async function auditLines(): Promise<Array<Record<string, unknown>>> {
 
 before(async () => {
   fx = await createFixture();
+  // A line of last month about Ana's account, before what the fixture wrote (SC-2026-032): the trail is written
+  // again in that order, so the chain holds and the filter by entry finds lines of two months.
+  const lastMonth = new Date();
+  lastMonth.setUTCDate(1);
+  lastMonth.setUTCHours(15);
+  lastMonth.setUTCMonth(lastMonth.getUTCMonth() - 1);
+  const auditDir = path.join(fx.config.configDir, 'auditoria');
+  const written: AuditRecord[] = [];
+  for (const name of (await readdir(auditDir)).filter((file) => /^\d{4}-\d{2}\.jsonl$/.test(file)).sort()) {
+    const text = await readFile(path.join(auditDir, name), 'utf8');
+    written.push(
+      ...text
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as AuditRecord),
+    );
+    await rm(path.join(auditDir, name));
+  }
+  const trail = new AuditLog(fx.config.configDir);
+  await trail.record({ user: 'jefa', role: 'admin', authenticated: true, client: 'cli', tool: 'editar_usuario', ids: ['USR-ana'], result: 'ok' }, lastMonth);
+  for (const { ts, prev: _prev, hash: _hash, v: _v, ...event } of written) await trail.record(event, new Date(ts));
   users = new UserStore(fx.config.configDir);
   await users.load();
   tokens['admin'] = await users.create({ user: 'jefa', name: 'Jefa de Sistemas', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 });
@@ -389,7 +411,8 @@ test('estado, salud, sincronizar, recargar y la auditoría paginada', async () =
   assert.deepEqual([page.body.data.registros.length, page.body.data.next_cursor], [2, '2']);
   assert.equal((await call('GET', '/api/admin/audit/events?month=../config')).status, 400);
   assert.ok((await call('GET', '/api/admin/audit/months')).body.data.includes(month));
-  assert.equal((await call('GET', '/api/admin/audit/verify')).body.data.ok, true);
+  const chainNow = (await call('GET', '/api/admin/audit/verify')).body.data;
+  assert.equal(chainNow.ok, true, JSON.stringify(chainNow));
 });
 
 test('la auditoría por canal y por la referencia de una respuesta, sin mes, y su exportación en JSONL', async () => {
@@ -425,6 +448,77 @@ test('la auditoría por canal y por la referencia de una respuesta, sin mes, y s
   const ofReference = await call('GET', `/api/admin/audit/export?request_id=${reference}`);
   assert.equal(ofReference.headers.get('content-disposition'), `attachment; filename*=UTF-8''auditoria-${reference}.jsonl`);
   assert.equal((await call('GET', '/api/admin/audit/export')).status, 400);
+});
+
+test('la auditoría por entrada en todos los meses, por fechas y por dirección; cada pedido deja su dirección; listar usuarios y exportar en CSV quedan registrados (SC-2026-032)', async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  type Line = { ts: string; ids: string[]; address?: string };
+  // Ana's account: created this month by the first test, edited last month by the line `before` wrote.
+  const byEntry = (await call('GET', '/api/admin/audit/events?entrada=USR-ana&limit=200')).body.data;
+  assert.equal(byEntry.meses.length, 2, JSON.stringify(byEntry.meses));
+  assert.ok(byEntry.meses.includes(month));
+  assert.ok(byEntry.registros.every((record: Line) => record.ids.includes('USR-ana')));
+  const today = localDay(new Date());
+  const yesterday = localDay(new Date(Date.now() - 86_400_000));
+  const sinceToday = (await call('GET', `/api/admin/audit/events?entrada=USR-ana&desde=${today}&limit=200`)).body.data;
+  assert.ok(sinceToday.total >= 1 && sinceToday.total < byEntry.total, 'desde hoy deja afuera la del mes pasado');
+  assert.ok(sinceToday.registros.every((record: Line) => localDay(new Date(record.ts)) >= today));
+  const untilYesterday = (await call('GET', `/api/admin/audit/events?entrada=USR-ana&hasta=${yesterday}&limit=200`)).body.data;
+  assert.deepEqual(
+    untilYesterday.registros.map((record: Line & { tool: string }) => record.tool),
+    ['editar_usuario'],
+  );
+  assert.equal((await call('GET', '/api/admin/audit/events?desde=2026-13-01')).status, 400, 'una fecha que no existe');
+  assert.equal((await call('GET', `/api/admin/audit/events?desde=${today}&hasta=${yesterday}`)).status, 400, '«desde» después de «hasta»');
+
+  // Listing the users is a sensitive read: recorded, with the address of the request, as every request of the panel.
+  const listed = await call('GET', '/api/admin/users');
+  const line = (await auditLines()).findLast((record) => record['tool'] === 'listar_usuarios')!;
+  assert.equal(line['request_id'], listed.headers.get('x-request-id'));
+  assert.match(String(line['address']), /127\.0\.0\.1$/);
+  // A line without an address: the same reading made by the service itself, as the console does.
+  await fx.service.listUsers(actor('jefa', 'admin'));
+  const all = (await call('GET', `/api/admin/audit/events?month=${month}&limit=1`)).body.data.total as number;
+  const fromHere = (await call('GET', `/api/admin/audit/events?month=${month}&direccion=127.0.0.1&limit=1`)).body.data.total as number;
+  assert.ok(fromHere >= 1 && fromHere < all, `${fromHere} de ${all}: la dirección reduce el total`);
+  const mapped = (await call('GET', `/api/admin/audit/events?month=${month}&direccion=${encodeURIComponent('::ffff:127.0.0.1')}&limit=1`)).body.data.total;
+  assert.equal(mapped, fromHere, 'la misma dirección vista por IPv6 es la misma');
+
+  // The export in CSV: the filters, a header row, one row per record, and it is recorded.
+  const ofAna = (await call('GET', '/api/admin/audit/events?entrada=USR-ana&limit=1')).body.data.total as number;
+  const csv = await call('GET', '/api/admin/audit/export?entrada=USR-ana&formato=csv');
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-type') ?? '', /^text\/csv; charset=utf-8/);
+  assert.equal(csv.headers.get('content-disposition'), `attachment; filename*=UTF-8''auditoria-USR-ana.csv`);
+  const text = csv.raw.toString('utf8');
+  assert.ok(text.startsWith('\ufeff'), 'con BOM, para que la planilla lo abra como UTF-8');
+  const rows = text.slice(1).trimEnd().split('\r\n');
+  assert.equal(
+    rows[0],
+    'fecha,usuario,rol,canal,direccion,operacion,descripcion,entradas,resultado,codigo,commit,referencia,confirmada,veredicto,cantidades,cambios,huella',
+  );
+  assert.equal(rows.length - 1, ofAna, 'una fila por registro');
+  assert.ok(rows.slice(1).every((row) => row.includes('USR-ana')));
+  assert.ok(rows[1]!.includes('Editó un usuario'), 'la más antigua primero, con su nombre legible');
+  assert.equal((await auditLines()).at(-1)?.['tool'], 'exportar_auditoria');
+
+  // The other two sensitive reads: the configuration of the server and the GitLab credentials.
+  for (const [route, tool] of [
+    ['/api/admin/server/config', 'ver_configuracion'],
+    ['/api/admin/graphs/credentials', 'ver_credenciales_gitlab'],
+  ] as const) {
+    const read = await call('GET', route);
+    assert.equal(read.status, 200, `${route}: ${JSON.stringify(read.body)}`);
+    assert.equal((await auditLines()).at(-1)?.['tool'], tool, `${route} queda en la auditoría`);
+  }
+
+  const catalog = (await call('GET', '/api/admin/audit/operations')).body.data;
+  const reviewer = await users.create({ user: 'rev032', name: 'Revisor 032', email: 'rev032@test.local', role: 'revisor', projects: ['*'], validDays: 30 });
+  assert.equal((await call('GET', '/api/admin/audit/operations', { token: reviewer })).status, 403, 'la lista es del administrador');
+  assert.ok(['api', 'oauth', 'cuenta', 'panel', 'http'].every((name) => catalog.canales.some((item: { nombre: string }) => item.nombre === name)));
+  assert.ok(
+    catalog.operaciones.some((item: { nombre: string; etiqueta: string }) => item.nombre === 'listar_usuarios' && item.etiqueta === 'Listó los usuarios'),
+  );
 });
 
 test('una ruta que no existe responde 404 en JSON, dentro y fuera de /api/admin', async () => {

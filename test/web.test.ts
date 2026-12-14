@@ -690,6 +690,64 @@ test('la auditoría del panel pide a la API solo los filtros con valor, y la pá
   assert.equal(monthSpan('nada'), undefined);
 });
 
+test('Auditoría (SC-2026-032): el canal y la operación se eligen de lo que el servidor registra, con su nombre; la entrada y las fechas buscan en todos los meses; el CSV y «Ver en la auditoría»', async () => {
+  type Item = { nombre: string; etiqueta: string };
+  type Filters = Record<string, string>;
+  const audit = await webModule<{
+    catalogOptions(items: Item[] | undefined): Array<{ value: string; label: string }>;
+    labelOf(items: Item[] | undefined, name: string | undefined): string;
+    eventsPath(month: string, filters: Filters, offset: number): string;
+    exportPath(month: string, filters: Filters, format?: 'jsonl' | 'csv'): string;
+    filtersFromParams(params: Record<string, string>): Filters;
+    auditLink(filters: { entrada?: string; usuario?: string }): string;
+    searchesEveryMonth(filters: Filters): boolean;
+    NO_FILTERS: Filters;
+  }>('core/audit.js');
+  // What the filters offer comes from the server: every channel it records, the three the panel did not offer too.
+  const catalog = (await callApi('GET', '/audit/operations')).body.data as { operaciones: Item[]; canales: Item[] };
+  const channels = audit.catalogOptions(catalog.canales);
+  assert.deepEqual(channels[0], { value: '', label: 'Todos' });
+  for (const name of ['http', 'stdio', 'cli', 'panel', 'api', 'oauth', 'cuenta', 'scheduler', 'constructor']) {
+    assert.ok(
+      channels.some((option) => option.value === name),
+      `el canal ${name}`,
+    );
+  }
+  const operations = audit.catalogOptions(catalog.operaciones);
+  assert.equal(operations.length, catalog.operaciones.length + 1);
+  assert.ok(operations.some((option) => option.value === 'verificar_entrada' && option.label === 'Dio un veredicto sobre una entrada'));
+  assert.equal(audit.labelOf(catalog.canales, 'cuenta'), 'Cuenta (contraseña y restablecer)');
+  assert.equal(audit.labelOf(catalog.operaciones, 'una_vieja'), 'una_vieja', 'una que el catálogo no tiene, por su nombre');
+  assert.equal(audit.labelOf(catalog.operaciones, undefined), '—');
+
+  // An entry or some days are looked for in every month: the month is not sent; a day badly written is not sent either.
+  const month = '2026-12';
+  assert.equal(audit.eventsPath(month, { ...audit.NO_FILTERS, entrada: 'FIX-ERP-20261201-AAAA' }, 0), '/audit/events?limit=50&entrada=FIX-ERP-20261201-AAAA');
+  assert.equal(audit.eventsPath(month, { ...audit.NO_FILTERS, desde: '2026-12-01', hasta: 'ayer' }, 0), '/audit/events?limit=50&desde=2026-12-01');
+  assert.equal(audit.eventsPath(month, { ...audit.NO_FILTERS, direccion: ' 10.0.0.5 ' }, 0), `/audit/events?month=${month}&limit=50&direccion=10.0.0.5`);
+  assert.equal(audit.exportPath(month, audit.NO_FILTERS, 'csv'), `/audit/export?month=${month}&formato=csv`);
+  assert.equal(audit.exportPath(month, { ...audit.NO_FILTERS, user: 'jefa' }), `/audit/export?month=${month}&user=jefa`, 'JSONL por omisión');
+  const csv = await fetch(`${panel}/api/admin${audit.exportPath(new Date().toISOString().slice(0, 7), audit.NO_FILTERS, 'csv')}`, {
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(csv.status, 200, 'la API acepta lo que el panel pide');
+  assert.match(csv.headers.get('content-type') ?? '', /^text\/csv/);
+
+  // «Ver en la auditoría» from an entry or a user opens the page filtered.
+  assert.equal(audit.auditLink({ entrada: 'FIX-ERP-20261201-AAAA' }), '/auditoria?entrada=FIX-ERP-20261201-AAAA');
+  assert.equal(audit.auditLink({ usuario: 'ana' }), '/auditoria?usuario=ana');
+  const opened = audit.filtersFromParams({ entrada: 'FIX-ERP-20261201-AAAA', usuario: 'ana', otra: 'x' });
+  assert.deepEqual(opened, { ...audit.NO_FILTERS, entrada: 'FIX-ERP-20261201-AAAA', user: 'ana' });
+  assert.equal(audit.searchesEveryMonth(opened), true);
+  assert.equal(audit.searchesEveryMonth({ ...audit.NO_FILTERS, user: 'ana' }), false);
+
+  // A broken chain offers the month where it breaks, never a repair; in the anchors there is no month to export.
+  const { brokenMonth } = await webModule<{ brokenMonth(brokenAt: string | undefined): string | undefined }>('components/organisms/AuditChain.js');
+  assert.equal(brokenMonth('2026-11.jsonl:42'), '2026-11');
+  assert.equal(brokenMonth('anclas.jsonl:3'), undefined);
+  assert.equal(brokenMonth(undefined), undefined);
+});
+
 test('la sesión sigue con el token renovado del propio administrador, y una página puede pedir confirmación antes de salir', async () => {
   const { appStore } = await webModule<{
     appStore: { get(): { session: { token: string; user: { name: string } } | null }; set(update: object): void };

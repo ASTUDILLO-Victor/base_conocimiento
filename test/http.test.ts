@@ -126,6 +126,10 @@ test('un revisor por MCP no revisa ni verifica (eso lo hace una persona); un adm
     }),
   );
   assert.equal(created.ok, true, JSON.stringify(created.error));
+  // Each tool's audit line names the address the request came from (SC-2026-032).
+  const line = (await fx.audit.read(new Date().toISOString().slice(0, 7), { tool: 'create_entry', entry: created.data.id, limit: 5 })).records[0];
+  assert.deepEqual([line?.client, line?.user], ['http', 'rev1']);
+  assert.match(line?.address ?? '', /127\.0\.0\.1$/, 'con la dirección del pedido');
   const verify = payload(
     await reviewer.callTool({
       name: 'update_entry',
