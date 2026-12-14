@@ -69,7 +69,9 @@ Se registra una sola vez por tarea: si en esta sesión ya lo registró un orques
      entrada que ya existe, con `add_relation` y el campo `tablas`;
    - `campos`: en un fix o una funcionalidad, `rama` (la rama actual), `commits` (los SHA) y
      `commits_en_rama` (lo que comprobó en el paso 1); `incidencia` y `severidad` (critica, alta,
-     media o baja) si se conocen; en conocimiento, `subtipo`;
+     media o baja) si se conocen; en conocimiento, `subtipo`; en conocimiento, decisión o
+     arquitectura, `rutas_codigo`: los archivos de los que habla, relativos a la raíz del repositorio
+     (por ejemplo `src/cobros/retencion.php`), que algún día dirán si su código cambió;
    - `secciones`, con los títulos de su tipo:
      - fix: Problema, Síntomas y reproducción, Causa raíz, Solución aplicada, Archivos afectados, Pruebas, Lecciones
      - funcionalidad: Necesidad, Descripción funcional, Diseño e implementación, Reglas de negocio, Pruebas y validaciones
@@ -90,7 +92,7 @@ Se registra una sola vez por tarea: si en esta sesión ya lo registró un orques
 
 | Respuesta | Qué hacer |
 |---|---|
-| `POSSIBLE_DUPLICATE` con `actualizar_existente` o `actualizar_o_permitir_similares` | Muestre las entradas parecidas (`details.similar`) y complete la que corresponda con `update_entry`; solo si de verdad es distinta, repita con `allow_similar` |
+| `POSSIBLE_DUPLICATE` con `actualizar_existente` o `actualizar_o_permitir_similares` | Muestre las entradas parecidas (`details.similar`: cada una con su proyecto y por qué se parece, `titulo`, `incidencia` o `commits`, también en los proyectos hermanos) y complete la que corresponda con `update_entry`. Solo si de verdad es otra, pregunte al usuario y repita con `allow_similar`: `{ "relacionada_con": "<ID>" }` si se relaciona con una, o `{ "distinta_porque": "<por qué no es la misma>" }` (20 caracteres o más) |
 | `SENSITIVE_CHANGE` con `proponer_crear` | El contenido es sensible: explíquelo y, si el usuario acepta, use `propose_change` con `tipo_cambio` crear; lo aprueba un revisor en el panel |
 | `WRONG_PROJECT` con `usar_proyecto_del_repositorio` | Repita con el proyecto que indica `details.proyectos` |
 | `NOT_FOUND` con `registrar_repositorio` | Ningún proyecto declara el repositorio: lo agrega el administrador |
