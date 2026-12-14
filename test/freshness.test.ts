@@ -61,6 +61,7 @@ test('la fecha se calcula desde la verificación: 180 días, y solo en conocimie
   assert.equal(addDays('2026-12-30', 3), '2027-01-02');
   assert.equal(addDays('no es una fecha', 1), undefined);
   const verified = { verificacion: 'verificado', fecha_verificacion: VERIFIED_ON };
+  assert.equal(reviewDate({ type: 'conocimiento', frontmatter: verified }), '2026-07-09', 'verificada el 2026-01-10, se revisa 180 días después');
   assert.equal(reviewDate({ type: 'conocimiento', frontmatter: verified }), DUE);
   assert.equal(reviewDate({ type: 'decision', frontmatter: verified }), DUE);
   assert.equal(reviewDate({ type: 'arquitectura', frontmatter: verified }), DUE);
