@@ -2,7 +2,7 @@
 id: SC-2026-035-vigencia-y-similares
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -156,3 +156,47 @@ esperado» y en el contrato. Queda en la rama `etapa-7`.
 - Evidencia externa: fechas de frescura y dueño por documento como práctica (*Software Engineering at Google*,
   cap. 10); degradación de las respuestas con fuentes en conflicto o desactualizadas (arXiv 2506.08500).
 - ADR-020, ADR-022 (un proyecto, varios repositorios; familias), SC-2026-019, SC-2026-022, SC-2026-031.
+- Implementada el 2026-12-14 en `etapa-7` (`34e5d06` servidor, `560fab4` panel, `3a3e734` kit 0.11.0, `ddf277f` docs, guía 2 y ADR-020, `7bb914d` y `d07af99` pruebas). Precisiones respecto del texto firmado:
+  1. **«Para revisar de nuevo»** es `GET /api/admin/verification/review?project&limit&cursor` (con los nombres de la
+     cola, `project` y `cursor`, no `proyecto` y `offset`), del revisor, auditado como `cola_revision`. `por_clase`
+     suma `revision` en las tres respuestas de Verificación; Inicio, el menú y los indicadores siguen contando las dos
+     clases de siempre.
+  2. **La fecha** son días de calendario desde `fecha_verificacion` (lo verificado el 2026-01-10 vence el
+     2026-07-09), comparados con el día del servidor. Vence solo lo verificado en persona y vigente: lo aceptado con su
+     grupo es catálogo, y lo retirado o archivado no vence.
+  3. `get_entry` (MCP) trae también `revisar_en` y `revision_vencida`: el panel y el MCP leen la entrada con el mismo
+     servicio. Anotado en `contratos-mcp.md`.
+  4. **`allow_similar: true` a secas** sigue sirviendo cuando no hay similares fuertes, así el kit 0.10.0 no se rompe
+     al crear algo nuevo; ante un similar fuerte responde 400 `INVALID_ARGUMENT` con los candidatos y la pista de
+     cada canal dice qué enviar. Las pruebas que crean entradas parecidas a propósito ahora dicen por qué son
+     distintas.
+  5. **La razón de «distinta»** va en el commit del vault como `KB-Similar` (los candidatos que frenaban) y
+     `KB-Distinta-Porque`. En una propuesta de crear (contenido sensible) queda en la entrada propuesta, y el commit de
+     la aprobación no la repite.
+  6. **La incidencia** se compara por todo número de 3 a 7 cifras que nombre el campo; «pendiente (…)» no nombra
+     ninguno. Un commit se compara desde 7 caracteres, y uno corto y uno largo coinciden por el prefijo. Solo entran
+     fixes y funcionalidades vigentes. El título se compara como antes (mismo proyecto y tipo, Jaccard ≥ 0,6); los
+     candidatos son a lo sumo 10, primero los que frenan.
+  7. **Solo proyectos visibles**: la familia se arma con las fichas de proyecto que quien escribe ve; un hermano que
+     no ve no da candidatos (sus títulos no se filtran).
+  8. **Salud** busca los pares por cubeta (un número de incidencia o los 7 primeros caracteres de un commit, dentro
+     de la familia), no todos contra todos. «Nombrarse» es cualquier enlace del frontmatter o del cuerpo, en cualquier
+     sentido. «Relacionarlas» (`reparar_salud`, tipo `entradas_parecidas`) escribe las dos notas en un commit como una
+     edición del administrador (como `add_relation`), sin tocar su verificación. «Retirar … a favor de …» abre la
+     página de la entrada con `?retirar_a_favor_de=<ID>`: la propuesta de retirar con el reemplazo puesto.
+  9. **Las rutas de código** se normalizan (barras `/`, sin `./`, sin repetir), a lo sumo 30 de 200 caracteres, y se
+     rechaza una absoluta o con `..`; también con `set_field rutas_codigo`. El repositorio se guarda solo al crear la
+     entrada con sus rutas: `set_field repositorio` sigue siendo solo de un cambio o un módulo (una regla vigente). Desde
+     el panel no se cargan: las completa `/kb:cerrar`.
+  10. **El panel al crear**: «Crearla aunque haya entradas parecidas» pide elegir con cuál se relaciona o «Es distinta
+      de todas» con su razón, y la lista de parecidas dice el motivo de cada una.
+  11. **Lo que prueban las pruebas y lo que no**: la fecha, la pestaña y su número, los similares, Salud con su
+      reparación, las rutas y lo que el panel envía tienen prueba propia; la página de la entrada (el aviso de revisión
+      y la propuesta que abre Salud) se revisa a mano junto con el criterio 6.
+- Verificación (criterios 1 a 5 y 7): mutaciones **51/51** de `herramientas/mutaciones-sc035.json`, con el árbol igual
+  que antes: 50 sobre `7bb914d`; la que sobrevivía (`REVIEW_DAYS` en 179) pasaba porque la prueba calculaba la fecha
+  esperada con la misma constante, y desde `d07af99` la compara con el día escrito (muere). Tipos y lint en 0.
+  **Batería 748/748** sobre `7bb914d`, archivo por archivo, y `freshness.test.ts` 2/2 sobre `d07af99`. Antes, las
+  pruebas afectadas encontraron las que creaban entradas parecidas a propósito con `allow_similar: true` (precisión 4)
+  y la de la cola de 018, que esperaba dos clases en `por_clase`. Falta el criterio 6 (manual, en el servidor real, con esta
+  spec en `main`) y el paso a `main`, que espera a SC-2026-017 en la red.
