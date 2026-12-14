@@ -839,7 +839,8 @@ test('el alta en un paso entrega el enlace de primer ingreso: sin la dirección 
 
   const both = await linked.createUser(jefa, { ...nora, user: 'ines', email: 'ines@test.local', delivery: 'enlace_y_token' });
   assert.ok(both.token && both.enlace, 'los dos, si se piden');
-  assert.equal(fx.users.verify(both.token)?.user, 'ines');
+  // With the clock of the test: the token lasts 30 days from it, and the real date is later.
+  assert.equal(fx.users.verify(both.token, clock)?.user, 'ines');
   const plain = await linked.createUser(jefa, { ...nora, user: 'tito', email: 'tito@test.local' });
   assert.deepEqual([Boolean(plain.token), plain.enlace], [true, undefined], 'sin decir la entrega, el token, como siempre');
 
