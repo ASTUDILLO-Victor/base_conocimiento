@@ -7,6 +7,7 @@ import { Field } from '../components/molecules/Field.js';
 import { Pagination } from '../components/molecules/Pagination.js';
 import { Tabs } from '../components/molecules/Tabs.js';
 import { CatalogGroups } from '../components/organisms/CatalogGroups.js';
+import { ReviewQueueTable } from '../components/organisms/ReviewQueueTable.js';
 import { VerificationQueueTable } from '../components/organisms/VerificationQueueTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
@@ -23,6 +24,8 @@ import {
   knowledgeQueuePath,
   NO_KNOWLEDGE_FILTERS,
   QUEUE_PAGE_SIZE,
+  REVIEW_PAGE_SIZE,
+  reviewQueuePath,
   WAIT_STEPS,
 } from '../core/verification.js';
 import { useAction } from '../hooks/useAction.js';
@@ -37,11 +40,14 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {import('../core/verification.js').CatalogGroup} CatalogGroup
  * @typedef {import('../components/organisms/VerificationQueueTable.js').QueueRow} QueueRow
  * @typedef {import('../components/organisms/CatalogGroups.js').SamplePreview} SamplePreview
- * @typedef {{ conocimiento: number, catalogo: number }} PerClass
+ * @typedef {import('../components/organisms/ReviewQueueTable.js').ReviewRow} ReviewRow
+ * @typedef {{ conocimiento: number, catalogo: number, revision?: number }} PerClass
  * @typedef {{ total: number, results: QueueRow[], por_clase: PerClass }} QueueList
  * @typedef {{ grupos: CatalogGroup[], por_clase: PerClass }} GroupList
+ * @typedef {{ total: number, results: ReviewRow[], por_clase: PerClass }} ReviewList
  * @typedef {{ verificadas: number, omitidas: Array<{ id: string, motivo: string }>, commit?: string }} GroupAccepted
- * @typedef {{ tab: 'conocimiento' | 'catalogo', filters: KnowledgeFilters, offset: number, catalogProject: string }} QueueView
+ * @typedef {'conocimiento' | 'catalogo' | 'revision'} QueueTab
+ * @typedef {{ tab: QueueTab, filters: KnowledgeFilters, offset: number, catalogProject: string, reviewProject?: string, reviewOffset?: number }} QueueView
  */
 
 /** How far a change or a decision got: the queue can show, for instance, only the changes declared resolved. */
@@ -62,10 +68,16 @@ export function openingQueue(remembered, estado) {
   return { ...NO_VIEW, ...remembered, filters: { ...NO_KNOWLEDGE_FILTERS, ...remembered.filters } };
 }
 
+/** The tab a name of the address or of what was remembered stands for; anything else is the knowledge. @param {string} tab @returns {QueueTab} */
+export function queueTab(tab) {
+  return tab === 'catalogo' || tab === 'revision' ? tab : 'conocimiento';
+}
+
 /**
- * The verification queue (SC-2026-018), in two tabs. **Conocimiento**: what a reviewer opens one by one, the oldest
+ * The verification queue (SC-2026-018), in three tabs. **Conocimiento**: what a reviewer opens one by one, the oldest
  * first, with its author and how long it waits; the verdict is given on the entry's page. **Catálogo**: projects,
- * modules, options and documents by group, accepted together once the sample of each was opened.
+ * modules, options and documents by group, accepted together once the sample of each was opened. **Para revisar de
+ * nuevo** (SC-2026-035): verified knowledge whose day came, opened one by one to say whether it still holds.
  * @param {{ params?: Record<string, string> }} props
  */
 export function VerificationPage({ params = {} }) {
@@ -77,7 +89,12 @@ export function VerificationPage({ params = {} }) {
   const knowledge = useApi(view.tab === 'conocimiento' ? knowledgeQueuePath(filters, view.offset) : null);
   /** @type {import('../hooks/useApi.js').ApiState<GroupList>} */
   const groups = useApi(view.tab === 'catalogo' ? groupsPath(view.catalogProject) : null);
+  const reviewProject = view.reviewProject ?? '';
+  const reviewOffset = view.reviewOffset ?? 0;
+  /** @type {import('../hooks/useApi.js').ApiState<ReviewList>} */
+  const review = useApi(view.tab === 'revision' ? reviewQueuePath(reviewProject, reviewOffset) : null);
   useOffsetWithin(knowledge.data?.total, view.offset, QUEUE_PAGE_SIZE, (offset) => setView({ ...view, offset }));
+  useOffsetWithin(review.data?.total, reviewOffset, REVIEW_PAGE_SIZE, (offset) => setView({ ...view, reviewOffset: offset }));
   // What the reviewer opened of each sample, while the page is open.
   const [seen, setSeen] = useState(/** @type {string[]} */ ([]));
   const [preview, setPreview] = useState(/** @type {SamplePreview | null} */ (null));
@@ -122,10 +139,11 @@ export function VerificationPage({ params = {} }) {
   });
 
   // The counts come with whichever list is open: what the reviewer may see of each class.
-  const perClass = knowledge.data?.por_clase ?? groups.data?.por_clase;
+  const perClass = knowledge.data?.por_clase ?? groups.data?.por_clase ?? review.data?.por_clase;
   const tabs = [
     { key: 'conocimiento', label: 'Conocimiento', ...(perClass ? { count: perClass.conocimiento } : {}) },
     { key: 'catalogo', label: 'Catálogo', ...(perClass ? { count: perClass.catalogo } : {}) },
+    { key: 'revision', label: 'Para revisar de nuevo', ...(perClass?.revision !== undefined ? { count: perClass.revision } : {}) },
   ];
   const knowledgePanel = html`<div class="kb-stack">
     <div class="kb-card kb-filters" role="group" aria-label="Filtrar el conocimiento">
@@ -212,9 +230,46 @@ export function VerificationPage({ params = {} }) {
           : null
     }
   </div>`;
+  const reviewPanel = html`<div class="kb-stack">
+    <div class="kb-card kb-filters" role="group" aria-label="Filtrar lo que hay que revisar de nuevo">
+      <${Field} id="revision-proyecto" label="Proyecto">
+        <${Select}
+          id="revision-proyecto"
+          value=${reviewProject}
+          onChange=${(/** @type {string} */ project) => setView({ ...view, reviewProject: project, reviewOffset: 0 })}
+          options=${projectOptions(projects.data, 'Todos')}
+        />
+      <//>
+    </div>
+    <p class="kb-muted">
+      El conocimiento, las decisiones y la arquitectura verificados se revisan de nuevo a los 180 días: si siguen vigentes, se verifican otra vez con lo
+      que se comprobó; si no, se devuelven o se propone retirarlos.
+    </p>
+    ${review.error ? html`<${ErrorBanner} ...${review.error} onRetry=${review.reload} />` : null}
+    ${
+      review.data
+        ? html`<p class="kb-muted" aria-live="polite">${plural(review.data.total, 'entrada', 'entradas')} para revisar de nuevo, de la que venció primero a la última.</p>
+            <${ReviewQueueTable} rows=${review.data.results} />
+            ${
+              review.data.total > REVIEW_PAGE_SIZE
+                ? html`<${Pagination}
+                    offset=${reviewOffset}
+                    limit=${REVIEW_PAGE_SIZE}
+                    total=${review.data.total}
+                    busy=${review.loading}
+                    onChange=${(/** @type {number} */ offset) => setView({ ...view, reviewOffset: offset })}
+                  />`
+                : null
+            }`
+        : review.loading
+          ? html`<${Spinner} label="Cargando lo que hay que revisar de nuevo" />`
+          : null
+    }
+  </div>`;
+  const panels = { conocimiento: knowledgePanel, catalogo: catalogPanel, revision: reviewPanel };
   return html`<${PageTemplate}
     title="Verificación"
-    description="El conocimiento se abre y se verifica de a una entrada; el catálogo se acepta por grupo, después de abrir una muestra."
+    description="El conocimiento se abre y se verifica de a una entrada; el catálogo se acepta por grupo, después de abrir una muestra; lo verificado se revisa de nuevo a los 180 días."
   >
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     <${Tabs}
@@ -222,8 +277,8 @@ export function VerificationPage({ params = {} }) {
       label="Clases de la cola"
       tabs=${tabs}
       current=${view.tab}
-      onChange=${(/** @type {string} */ tab) => setView({ ...view, tab: tab === 'catalogo' ? 'catalogo' : 'conocimiento' })}
-      >${view.tab === 'catalogo' ? catalogPanel : knowledgePanel}<//
+      onChange=${(/** @type {string} */ tab) => setView({ ...view, tab: queueTab(tab) })}
+      >${panels[queueTab(view.tab)]}<//
     >
   <//>`;
 }

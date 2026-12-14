@@ -152,6 +152,26 @@ export function healthChecks(report) {
       report.contenido_duplicado.map((ids) => ({ refs: ids })),
     ),
     check(
+      'warning',
+      'entradas_parecidas',
+      'Entradas que se parecen',
+      'Fixes o funcionalidades de un mismo proyecto o de proyectos hermanos con la misma incidencia o commits en común, y que ninguna nombra a la otra: puede ser el mismo trabajo registrado dos veces, o no. Es un aviso y no cuenta como problema.',
+      (report.entradas_parecidas ?? []).map((pair) => ({
+        refs: [pair.a, pair.b],
+        detail: lookAlikeDetail(pair),
+        actions: [
+          {
+            kind: 'reparar',
+            label: 'Relacionarlas',
+            body: { tipo: 'entradas_parecidas', a: pair.a, b: pair.b, accion: 'relacionar' },
+            confirm: `${pair.a} y ${pair.b} se nombran en «relacionados»; las dos siguen vigentes.`,
+          },
+          { kind: 'abrir', label: `Retirar ${pair.a} a favor de ${pair.b}`, to: retireLink(pair.a, pair.b) },
+          { kind: 'abrir', label: `Retirar ${pair.b} a favor de ${pair.a}`, to: retireLink(pair.b, pair.a) },
+        ],
+      })),
+    ),
+    check(
       'pending',
       'propuestas_pendientes',
       'Propuestas pendientes',
@@ -195,6 +215,27 @@ export function healthChecks(report) {
       findings: [],
     },
   ];
+}
+
+/**
+ * What two look-alike changes share (SC-2026-035): «Incidencia 26487» and the commits.
+ * @param {import('./types.js').LookAlike} pair
+ */
+export function lookAlikeDetail(pair) {
+  return [
+    pair.incidencia?.length ? `${pair.incidencia.length === 1 ? 'Incidencia' : 'Incidencias'} ${pair.incidencia.join(', ')}` : '',
+    pair.commits?.length ? `${pair.commits.length === 1 ? 'commit' : 'commits'} ${pair.commits.map((sha) => sha.slice(0, 8)).join(', ')} en común` : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
+/**
+ * The page of an entry with the proposal to retire it in favour of another already open (SC-2026-035, SC-2026-022).
+ * @param {string} id @param {string} replacement
+ */
+export function retireLink(id, replacement) {
+  return `/entradas/${id}?${new URLSearchParams({ retirar_a_favor_de: replacement })}`;
 }
 
 /** The name of a file of the vault, without its folder. @param {string} path */

@@ -1,7 +1,7 @@
 // @ts-check
 import { typeLabel } from '../../core/entries.js';
 import { html, useEffect, useState } from '../../core/html.js';
-import { MAX_TITLE, newEntryFields, STATES, typeNeeds, validateNewEntry, withType } from '../../core/new-entry.js';
+import { MAX_TITLE, newEntryFields, similarMotives, STATES, typeNeeds, validateNewEntry, withType } from '../../core/new-entry.js';
 import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { useLeaveGuard } from '../../hooks/useLeaveGuard.js';
@@ -37,7 +37,9 @@ const STATE_HINTS = {
 
 /** The id of the control of a part of the form; the fields of the type go under their own name. @param {string} name */
 const controlId = (name) =>
-  ['proyecto', 'tipo', 'titulo', 'modulo', 'opcion', 'estado', 'afecta', 'relacionados'].includes(name) ? `entrada-${name}` : `entrada-campo-${name}`;
+  ['proyecto', 'tipo', 'titulo', 'modulo', 'opcion', 'estado', 'afecta', 'relacionados', 'parecida', 'distinta_porque'].includes(name)
+    ? `entrada-${name}`
+    : `entrada-campo-${name}`;
 
 /**
  * A new entry of a project: its type, title, module, state, what it affects, the fields of its type
@@ -56,7 +58,7 @@ const controlId = (name) =>
  *   busy: boolean,
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string, action?: { label: string, onClick: () => void } } | null,
  *   fieldErrors?: Record<string, string>,
- *   similar?: Array<{ id: string, titulo: string }>,
+ *   similar?: import('../../core/new-entry.js').SimilarCandidate[],
  *   search?: EntrySearch,
  *   onProjectChange: (code: string) => void,
  *   onSubmit: (values: NewEntryValues) => void,
@@ -117,9 +119,21 @@ export function EntryForm({
   const submit = (/** @type {Event} */ event) => {
     event.preventDefault();
     if (busy) return;
-    const found = validateNewEntry(values, { types, sections, maxBodyBytes });
+    const found = validateNewEntry(values, { types, sections, maxBodyBytes, similar });
     setErrors(found);
-    const order = ['proyecto', 'tipo', 'titulo', 'modulo', 'opcion', 'estado', 'afecta', 'relacionados', ...fields.map((field) => field.name)];
+    const order = [
+      'parecida',
+      'distinta_porque',
+      'proyecto',
+      'tipo',
+      'titulo',
+      'modulo',
+      'opcion',
+      'estado',
+      'afecta',
+      'relacionados',
+      ...fields.map((field) => field.name),
+    ];
     const first = order.find((name) => found[name]);
     if (first) focusLater(controlId(first));
     else if (found['secciones']) focusLater('entrada-seccion-contenido');
@@ -234,6 +248,41 @@ export function EntryForm({
             onChange=${(/** @type {boolean} */ checked) => change('allow_similar', checked)}
             label="Crearla aunque haya entradas parecidas"
           />`
+        : null
+    }
+    ${
+      values.allow_similar && similar.length
+        ? html`<${Field} id="entrada-parecida" label="Cómo se relaciona con las parecidas" error=${errors['parecida']}>
+            <${Select}
+              id="entrada-parecida"
+              value=${values.parecida ?? ''}
+              onChange=${(/** @type {string} */ value) => change('parecida', value)}
+              options=${[
+                { value: '', label: 'Elija una' },
+                ...similar.map((candidate) => ({
+                  value: candidate.id,
+                  label: `Se relaciona con ${candidate.id}${candidate.motivos?.length ? ` (${similarMotives(candidate.motivos)})` : ''}`,
+                })),
+                { value: 'distinta', label: 'Es distinta de todas' },
+              ]}
+              invalid=${Boolean(errors['parecida'])}
+              describedBy=${describedBy('parecida')}
+            />
+          <//>`
+        : null
+    }
+    ${
+      values.allow_similar && values.parecida === 'distinta'
+        ? html`<${Field} id="entrada-distinta_porque" label="Por qué no es la misma" hint="Queda en el historial de la entrada." error=${errors['distinta_porque']}>
+            <${Textarea}
+              id="entrada-distinta_porque"
+              value=${values.distinta_porque ?? ''}
+              onInput=${(/** @type {string} */ value) => change('distinta_porque', value)}
+              rows=${2}
+              invalid=${Boolean(errors['distinta_porque'])}
+              describedBy=${describedBy('distinta_porque', true)}
+            />
+          <//>`
         : null
     }
     <${Field} id="entrada-proyecto" label="Proyecto" error=${errors['proyecto']}>

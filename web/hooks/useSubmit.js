@@ -6,7 +6,7 @@ import { useState } from '../core/html.js';
  * @typedef {{
  *   error: ReturnType<typeof describeError>,
  *   fields: Record<string, string>,
- *   similar: Array<{ id: string, titulo: string }>,
+ *   similar: Array<{ id: string, titulo: string, proyecto?: string, estado?: string, motivos?: string[] }>,
  *   suggestion?: string,
  * }} Failure The error for the form; `suggestion` is what the server proposes doing instead (`sugerencia`).
  */

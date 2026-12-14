@@ -37,10 +37,10 @@ import {
 import { ApiError } from '../core/errors.js';
 import { conflictOf } from '../core/conflicts.js';
 import { formatDateTime, shortSha } from '../core/format.js';
-import { html, useState } from '../core/html.js';
+import { html, useEffect, useState } from '../core/html.js';
 import { viewPath } from '../core/note-views.js';
 import { PROJECT_CODE } from '../core/projects.js';
-import { allowedKinds, isSensitiveNote, kindFor, proposalBody, proposalFromChange, proposalStart } from '../core/proposals.js';
+import { allowedKinds, isSensitiveNote, kindFor, proposalBody, proposalFromChange, proposalStart, retireInFavourOf } from '../core/proposals.js';
 import { hasRole } from '../core/roles.js';
 import { currentPath, navigateFrom, setLeaveGuard } from '../core/router.js';
 import { useAction } from '../hooks/useAction.js';
@@ -55,7 +55,7 @@ import { showToast } from '../hooks/useToast.js';
 import { EntryUsage } from '../components/organisms/EntryUsage.js';
 import { EvidenceBox } from '../components/organisms/EvidenceBox.js';
 import { VerdictBox } from '../components/organisms/VerdictBox.js';
-import { awaitsVerdict, verdictBody } from '../core/verification.js';
+import { awaitsVerdict, reviewNotice, verdictBody } from '../core/verification.js';
 
 /**
  * @typedef {import('../core/types.js').EntryDetail} EntryDetail
@@ -154,6 +154,15 @@ function targetOf(entry) {
     body: entry.body,
     frontmatter: entry.frontmatter,
   };
+}
+
+/**
+ * When verified knowledge is reviewed again (SC-2026-035): a quiet line, or a notice once the day came.
+ * @param {{ due: boolean, text: string } | undefined} notice
+ */
+function reviewBanner(notice) {
+  if (!notice) return null;
+  return notice.due ? html`<p class="kb-banner kb-banner--warn" role="note">${notice.text}</p>` : html`<p class="kb-muted">${notice.text}</p>`;
 }
 
 /**
@@ -298,6 +307,14 @@ export function EntryDetailPage({ params }) {
     setProposalInitial(start);
     changeMode('propose');
   };
+  // «Retirar … a favor de …» of Salud (SC-2026-035) opens the proposal with the replacement chosen, once.
+  const retireFor = params['retirar_a_favor_de'] ?? '';
+  const [retireOffered, setRetireOffered] = useState(false);
+  useEffect(() => {
+    if (!data || retireOffered || !ENTRY_ID.test(retireFor) || retireFor === data.id) return;
+    setRetireOffered(true);
+    openProposal(retireInFavourOf(data.frontmatter, retireFor));
+  }, [data, retireFor, retireOffered]);
   const cancelProposal = () => {
     propose.clear();
     entry.reload();
@@ -541,10 +558,11 @@ export function EntryDetailPage({ params }) {
             </p>`
           : null
       }
+      ${reviewBanner(reviewNotice(data))}
       <${PendingProposals} ids=${pendingIds} />
       ${validation ? html`<${ValidationReport} result=${validation} />` : null}
       ${
-        awaitsVerdict(data.frontmatter, session?.user.role ?? '')
+        awaitsVerdict(data.frontmatter, session?.user.role ?? '', data.revision_vencida === true)
           ? html`<${VerdictBox}
             choice=${verdictChoice}
             note=${verdictNote}

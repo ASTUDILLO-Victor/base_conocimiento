@@ -49,7 +49,8 @@ export function explainNewEntry(error, failure) {
       if (typeof problem?.field === 'string' && typeof problem.message === 'string') fields[formFieldOf(problem.field)] ??= problem.message;
     }
   }
-  if (error.code === 'POSSIBLE_DUPLICATE' && failure.similar.length) fields['titulo'] ??= 'Hay entradas con un título muy parecido: revise la lista de arriba.';
+  if (error.code === 'POSSIBLE_DUPLICATE' && failure.similar.length)
+    fields['titulo'] ??= 'Hay entradas parecidas (por el título, la incidencia o los commits): revise la lista de arriba.';
   if (error.code === 'SENSITIVE_CHANGE') {
     return { ...failure, fields, error: { ...failure.error, detail: 'Una entrada así necesita una propuesta que apruebe otro revisor o administrador.' } };
   }

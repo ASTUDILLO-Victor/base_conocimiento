@@ -22,7 +22,11 @@ import { PROJECT_CODE } from './projects.js';
  *   campos: Record<string, FieldDraft>,
  *   secciones: Record<string, string>,
  *   allow_similar: boolean,
- * }} NewEntryValues What the form holds: lists of IDs as text, one per line.
+ *   parecida?: string,
+ *   distinta_porque?: string,
+ * }} NewEntryValues What the form holds: lists of IDs as text, one per line. To create it despite similar entries
+ * (SC-2026-035), `parecida` is the one it relates to, or `distinta` with why in `distinta_porque`.
+ * @typedef {{ id: string, titulo: string, proyecto?: string, estado?: string, motivos?: string[] }} SimilarCandidate
  * @typedef {{ modulo: 'required' | 'optional' | 'none', estado?: 'estado_cambio' | 'estado_decision', afecta: boolean, opcion: boolean }} TypeNeeds
  */
 
@@ -108,6 +112,8 @@ export function entryValues(proyecto, tipo, modulo = '') {
     campos: Object.fromEntries(newEntryFields(tipo).map((field) => [field.name, fieldDraft(field)])),
     secciones: {},
     allow_similar: false,
+    parecida: '',
+    distinta_porque: '',
   };
 }
 
@@ -141,10 +147,10 @@ function linksProblem(ids) {
  * What is wrong with a new entry before it is sent, by field (`campos` by the name of each field;
  * `secciones` for the text of any section): the same limits and requirements the server checks.
  * @param {NewEntryValues} values
- * @param {{ types: string[], sections: string[], maxBodyBytes?: number }} context
+ * @param {{ types: string[], sections: string[], maxBodyBytes?: number, similar?: SimilarCandidate[] }} context
  * @returns {Record<string, string>}
  */
-export function validateNewEntry(values, { types, sections, maxBodyBytes }) {
+export function validateNewEntry(values, { types, sections, maxBodyBytes, similar = [] }) {
   /** @type {Record<string, string>} */
   const problems = {};
   const needs = typeNeeds(values.tipo);
@@ -179,7 +185,46 @@ export function validateNewEntry(values, { types, sections, maxBodyBytes }) {
       break;
     }
   }
+  Object.assign(problems, similarProblems(values, similar));
   return problems;
+}
+
+/** What the reason a new entry is not one of its similar ones takes at least, as the server. */
+export const MIN_DIFFERENCE = 20;
+
+/**
+ * Creating it despite similar entries that stop it (SC-2026-035) asks which one it relates to, or why it is not the
+ * same: a plain «crearla igual» is not enough.
+ * @param {NewEntryValues} values
+ * @param {SimilarCandidate[]} similar
+ * @returns {Record<string, string>}
+ */
+export function similarProblems(values, similar) {
+  if (!values.allow_similar || !similar.some((candidate) => candidate.motivos?.length)) return {};
+  const chosen = values.parecida ?? '';
+  if (!chosen) return { parecida: 'Elija con cuál se relaciona, o diga que es distinta.' };
+  if (chosen === 'distinta' && (values.distinta_porque ?? '').trim().length < MIN_DIFFERENCE) {
+    return { distinta_porque: `Diga por qué no es la misma: ${MIN_DIFFERENCE} caracteres o más.` };
+  }
+  return {};
+}
+
+/**
+ * What `allow_similar` sends (SC-2026-035): the entry it relates to, why it is distinct, or a plain yes when no similar
+ * entry stopped it.
+ * @param {NewEntryValues} values
+ */
+export function similarChoice(values) {
+  const chosen = values.parecida ?? '';
+  if (chosen === 'distinta') return { distinta_porque: (values.distinta_porque ?? '').trim() };
+  if (ENTRY_ID.test(chosen)) return { relacionada_con: chosen };
+  return true;
+}
+
+/** Why the server finds an entry similar, in words: «misma incidencia», «commits en común», «título parecido». @param {string[] | undefined} motives */
+export function similarMotives(motives) {
+  const words = { incidencia: 'misma incidencia', commits: 'commits en común', titulo: 'título parecido' };
+  return (motives ?? []).map((motive) => words[/** @type {keyof typeof words} */ (motive)] ?? motive).join(', ');
 }
 
 /** What a field of the form sends: nothing when it is empty or unchecked. @param {EditableField} field @param {FieldDraft | undefined} draft */
@@ -222,7 +267,7 @@ export function toNewEntry(values, sections) {
     ...(relacionados.length ? { relacionados } : {}),
     ...(Object.keys(campos).length ? { campos } : {}),
     ...(Object.keys(secciones).length ? { secciones } : {}),
-    ...(values.allow_similar ? { allow_similar: true } : {}),
+    ...(values.allow_similar ? { allow_similar: similarChoice(values) } : {}),
   };
 }
 

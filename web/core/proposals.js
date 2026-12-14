@@ -323,6 +323,16 @@ export function proposalStart(kind, frontmatter) {
   return { ...NO_PROPOSAL, tipo: kind, ...restrictionOf(frontmatter) };
 }
 
+/**
+ * The proposal to retire an entry in favour of another, as «Entradas que se parecen» of Salud opens it (SC-2026-035).
+ * @param {Record<string, unknown>} frontmatter
+ * @param {string} replacement
+ * @returns {ProposalValues}
+ */
+export function retireInFavourOf(frontmatter, replacement) {
+  return { ...proposalStart('retirar', frontmatter), reemplazada_por: replacement };
+}
+
 /** The entry's restriction and compliance flags, as the form of «marcar_restringida» holds them. @param {Record<string, unknown>} frontmatter */
 export function restrictionOf(frontmatter) {
   return {

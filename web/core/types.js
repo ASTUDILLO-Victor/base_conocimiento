@@ -63,6 +63,8 @@
  *   problema?: string,
  * }} CodeVersion What code the server runs, as its folder was when it started: without `commit`, the folder is no git repository and `problema` says why.
  * @typedef {{ confirmados: string[], commit?: string }} SyncResult
+ * @typedef {{ a: string, b: string, motivos: Array<'incidencia' | 'commits'>, incidencia?: string[], commits?: string[] }} LookAlike Two changes
+ * that look like one (SC-2026-035): the same incident or a shared commit, and neither names the other.
  * @typedef {{
  *   entradas: number,
  *   enlaces_rotos: Array<{ id: string, enlaces: string[] }>,
@@ -79,6 +81,7 @@
  *   resueltos_sin_verificar: string[],
  *   cambios_estancados: string[],
  *   grafos_desactualizados: string[],
+ *   entradas_parecidas?: LookAlike[],
  *   calculado_en?: string,
  *   commit?: string,
  *   servidor?: { problemas: string[], avisos: string[], vault?: { codigo: string, detalle: string, liberable: boolean } },
@@ -148,8 +151,11 @@
  *   reemplazada_por?: string,
  *   vigencia?: import('./proposals.js').Standing,
  *   contiene?: number,
+ *   revisar_en?: string,
+ *   revision_vencida?: boolean,
  * }} EntryDetail For a reviewer, also how much it is read and what its consumers reported (SC-2026-034); a change with
- * commits, what the server found of them (SC-2026-020); a project or a module, how many entries it holds (SC-2026-027).
+ * commits, what the server found of them (SC-2026-020); a project or a module, how many entries it holds (SC-2026-027);
+ * verified knowledge, when it is reviewed again and whether that day came (SC-2026-035).
  * @typedef {{ resultado: 'util' | 'incorrecta' | 'desactualizada', nota?: string, por: string, en: string, atendido?: { por: string, en: string } }} EntryReport
  * @typedef {{ id: string, ruta: string, version: string, commit?: string, sin_cambios: boolean }} EntryUpdate
  * @typedef {{ sha: string, date: string, author: string, email: string, subject: string, operation?: string }} CommitInfo

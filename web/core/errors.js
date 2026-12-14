@@ -108,14 +108,22 @@ export function describeError(error) {
 
 /**
  * The entries the server found to be the same or very similar to what was sent (`details.similar` of a
- * `POSSIBLE_DUPLICATE`), to offer opening them instead.
+ * `POSSIBLE_DUPLICATE`), to offer opening them instead; with their project, state and why they look alike (SC-2026-035).
  * @param {unknown} error
- * @returns {Array<{ id: string, titulo: string }>}
+ * @returns {Array<{ id: string, titulo: string, proyecto?: string, estado?: string, motivos?: string[] }>}
  */
 export function similarEntries(error) {
   const details = error instanceof ApiError ? /** @type {{ similar?: unknown } | null | undefined} */ (error.details) : undefined;
   const items = Array.isArray(details?.similar) ? details.similar : [];
-  return items.filter((item) => typeof item?.id === 'string').map((item) => ({ id: String(item.id), titulo: String(item.titulo ?? '') }));
+  return items
+    .filter((item) => typeof item?.id === 'string')
+    .map((item) => ({
+      id: String(item.id),
+      titulo: String(item.titulo ?? ''),
+      ...(typeof item.proyecto === 'string' ? { proyecto: item.proyecto } : {}),
+      ...(typeof item.estado === 'string' ? { estado: item.estado } : {}),
+      ...(Array.isArray(item.motivos) ? { motivos: item.motivos.filter((/** @type {unknown} */ motive) => typeof motive === 'string') } : {}),
+    }));
 }
 
 /**

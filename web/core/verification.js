@@ -1,4 +1,5 @@
 // @ts-check
+import { formatDay } from './format.js';
 import { hasRole } from './roles.js';
 
 /**
@@ -94,11 +95,42 @@ export function verdictBody(entry, verdict, note) {
 }
 
 /**
- * Whether the page of an entry offers the verdict: to a reviewer, on an entry of the queue that waits for one. The row
- * of the queue no longer offers it: the entry is opened first.
+ * Whether the page of an entry offers the verdict: to a reviewer, on an entry of the queue that waits for one, or on
+ * verified knowledge whose day to be reviewed again came (SC-2026-035). The row of the queue no longer offers it: the
+ * entry is opened first.
  * @param {Record<string, unknown>} frontmatter
  * @param {string} role
+ * @param {boolean} [due] Whether the server says its review came due.
  */
-export function awaitsVerdict(frontmatter, role) {
-  return hasRole(role, 'revisor') && VERIFIABLE_TYPES.includes(String(frontmatter['tipo'])) && frontmatter['verificacion'] === 'pendiente';
+export function awaitsVerdict(frontmatter, role, due = false) {
+  return hasRole(role, 'revisor') && VERIFIABLE_TYPES.includes(String(frontmatter['tipo'])) && (frontmatter['verificacion'] === 'pendiente' || due);
+}
+
+/** The page of the review queue (SC-2026-035): of a project or of all. */
+export const REVIEW_PAGE_SIZE = 50;
+
+/**
+ * The address of a page of «Para revisar de nuevo».
+ * @param {string} project
+ * @param {number} offset
+ */
+export function reviewQueuePath(project, offset) {
+  const query = new URLSearchParams({ limit: String(REVIEW_PAGE_SIZE) });
+  if (offset) query.set('cursor', String(offset));
+  if (project) query.set('project', project);
+  return `/verification/review?${query}`;
+}
+
+/**
+ * What the page of verified knowledge says of its next review (SC-2026-035), or undefined for what never comes due.
+ * @param {{ revisar_en?: string, revision_vencida?: boolean }} detail
+ * @returns {{ due: boolean, text: string } | undefined}
+ */
+export function reviewNotice(detail) {
+  if (!detail.revisar_en) return undefined;
+  if (!detail.revision_vencida) return { due: false, text: `Se revisa de nuevo el ${formatDay(detail.revisar_en)}.` };
+  return {
+    due: true,
+    text: `Le toca revisarse de nuevo desde el ${formatDay(detail.revisar_en)}: si sigue vigente, verifíquela otra vez con lo que comprobó; si no, devuélvala o proponga retirarla.`,
+  };
 }
