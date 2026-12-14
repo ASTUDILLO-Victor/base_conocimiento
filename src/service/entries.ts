@@ -6,8 +6,8 @@ import { codeSlug, MODULE_CODE, projectCodeFromId, recordId, slugify } from '../
 import { appendToSection, getSection, linkTarget, listSections, normalizeTitle, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { isProtectedField } from '../knowledge/sensitivity.ts';
 import { TABLE_GENERATED_FIELDS, TABLE_GENERATED_SECTIONS } from '../knowledge/tables.ts';
-import { stripAccents } from '../knowledge/text.ts';
 import { buildBody } from '../knowledge/templates.ts';
+import { REVIEWED_TYPES, reviewDate } from '../knowledge/freshness.ts';
 import { confidenceOf, needsReverification, resetVerification } from '../knowledge/verification.ts';
 import {
   CHANGE_STATES,
@@ -63,6 +63,7 @@ import {
 } from './context.ts';
 import { KbError } from './errors.ts';
 import { assertRepositoriesFree, assertRepositoryOf, checkRepoUrl, isProjectCode, normalizeRepoUrl, projectsNamed, shownRepoUrl } from './repositories.ts';
+import { similarByTitle, similarEntries, type SimilarEntry } from './similar.ts';
 import { listingSummary, moduleSummary, paginate, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
@@ -87,7 +88,11 @@ export interface CreateInput {
   /** The tables of the map of the database it touches (TBL-…), of the same project (ADR-024). */
   tablas?: string[];
   origen?: 'ia' | 'humano';
-  allow_similar?: boolean;
+  /**
+   * To create it although similar entries exist (SC-2026-035): the one it relates to (it goes to `relacionados`), or
+   * why it is not the same (it goes to the commit). A plain `true` passes only when nothing stops the creation.
+   */
+  allow_similar?: AllowSimilar;
   /** The git remote the writer works in; it must be one of the project's repositories, and a change keeps it as evidence (ADR-020). */
   repositorio?: string;
   /** How far a change or a decision got, as the writer knows it; required for a fix, a functionality and a decision (ADR-017). */
@@ -101,11 +106,10 @@ export interface UpdateInput {
   motivo?: string;
 }
 
-export interface SimilarEntry {
-  id: string;
-  titulo: string;
-  similitud: number;
-}
+export type { SimilarEntry };
+
+/** How a writer goes ahead despite similar entries (SC-2026-035). */
+export type AllowSimilar = boolean | { relacionada_con: string } | { distinta_porque: string };
 
 const NOT_AGENT_EDITABLE: ReadonlySet<EntryType> = new Set(['indice', 'usuario', 'propuesta', 'documento']);
 const MANAGED_FIELDS = new Set([
@@ -122,11 +126,44 @@ const MANAGED_FIELDS = new Set([
 const RELATION_FIELDS = new Set(['afecta', 'relacionados', 'reemplaza', 'modulo', 'tablas']);
 /** The types that name the tables of the database they touch (ADR-024). */
 const TABLE_LINK_TYPES: ReadonlySet<string> = new Set(['modulo', 'opcion', 'fix', 'funcionalidad', 'opcion-nueva', 'conocimiento']);
-/** The types whose entries name a repository: a change, as its evidence, and a module, as where its code lives. */
+/**
+ * The types whose entries take a repository by an edit: a change, as its evidence, and a module, as where its code
+ * lives. Knowledge keeps the one its code paths are in only from its creation (SC-2026-035).
+ */
 const REPOSITORY_FIELD_TYPES: ReadonlySet<string> = new Set([...EVIDENCED_TYPES, 'modulo']);
+/** The types that name the files they speak of (SC-2026-035): what tells, one day, that their code changed. */
+const CODE_PATH_TYPES: ReadonlySet<string> = new Set(REVIEWED_TYPES);
+/** How many files an entry names at most, and how long a path is. */
+const MAX_CODE_PATHS = 30;
+const MAX_CODE_PATH = 200;
+
+/**
+ * The code paths an entry names (SC-2026-035), each relative to its repository with forward slashes: `.\src\a.ts`
+ * becomes `src/a.ts`; an absolute path, one that goes up (`..`) or one too long is refused.
+ */
+export function codePaths(value: unknown): string[] {
+  const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split('\n') : undefined;
+  const problem = (message: string) =>
+    new KbError('INVALID_ARGUMENT', message, { problemas: [{ campo: 'rutas_codigo', mensaje: message }] }, 'corregir_campos');
+  if (!list) throw problem('Las rutas de código son una lista de rutas dentro del repositorio');
+  const paths = list.map((item) => {
+    if (typeof item !== 'string') throw problem('Cada ruta de código es un texto');
+    return item
+      .trim()
+      .replaceAll('\\', '/')
+      .replace(/^(\.\/)+/, '');
+  });
+  const kept = [...new Set(paths.filter(Boolean))];
+  for (const path of kept) {
+    if (path.startsWith('/') || /^[A-Za-z]:/.test(path)) throw problem(`La ruta ${path} es absoluta: va relativa a la raíz del repositorio`);
+    if (path.split('/').includes('..')) throw problem(`La ruta ${path} sale del repositorio`);
+    if (path.length > MAX_CODE_PATH) throw problem(`Una ruta de código tiene a lo sumo ${MAX_CODE_PATH} caracteres`);
+  }
+  if (kept.length > MAX_CODE_PATHS) throw problem(`Una entrada nombra a lo sumo ${MAX_CODE_PATHS} rutas de código`);
+  return kept;
+}
 /** The fields whose change makes a resolved entry show its evidence again. */
 const EVIDENCE_TOUCH: ReadonlySet<string> = new Set(['estado_cambio', ...EVIDENCE_FIELDS]);
-const STOPWORDS = new Set(['de', 'la', 'el', 'en', 'y', 'a', 'los', 'las', 'del', 'al', 'por', 'para', 'con', 'un', 'una', 'que', 'se', 'su', 'sin', 'the']);
 /** What an agent reads of a body at most: its context is limited. */
 const MAX_RESPONSE_CHARS = 60_000;
 /**
@@ -134,21 +171,6 @@ const MAX_RESPONSE_CHARS = 60_000;
  * on the server reaches it, and the panel reads and edits every other note whole.
  */
 export const PANEL_READ_CHARS = 1_000_000;
-
-function tokens(text: string): Set<string> {
-  return new Set(
-    stripAccents(text)
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((token) => token.length > 2 && !STOPWORDS.has(token)),
-  );
-}
-
-function jaccard(a: Set<string>, b: Set<string>): number {
-  if (!a.size || !b.size) return 0;
-  const shared = [...a].filter((token) => b.has(token)).length;
-  return shared / (a.size + b.size - shared);
-}
 
 function isRestricted(entry: Entry): boolean {
   const level = entry.frontmatter['confidencialidad'];
@@ -305,16 +327,6 @@ export interface RestoreInput {
   motivo: string;
 }
 
-function similarTo(ctx: ServiceContext, title: string, filter: EntryFilter): SimilarEntry[] {
-  const wanted = tokens(title);
-  return ctx.deps.index
-    .query(title, filter)
-    .slice(0, 10)
-    .map((hit) => ({ id: hit.entry.id, titulo: hit.entry.title, similitud: Math.round(jaccard(wanted, tokens(hit.entry.title)) * 100) / 100 }))
-    .sort((a, b) => b.similitud - a.similitud)
-    .slice(0, 5);
-}
-
 // ---------------------------------------------------------------- reads
 
 export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: SearchInput) {
@@ -384,6 +396,7 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
       value: Object.assign(
         read,
         retiredNotice(ctx, entry),
+        reviewNotice(ctx, entry),
         { evidencia: evidenceOf(ctx, entry) },
         hasRole(actor.role, 'revisor') ? await entryUsage(ctx, entry.id) : {},
         // What a project or a module holds: with something inside, it is archived, not removed (SC-2026-027).
@@ -393,6 +406,16 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
       ids: [entry.id],
     };
   });
+}
+
+/**
+ * When verified knowledge is reviewed again (SC-2026-035), and whether that day came: then a reviewer gives the verdict
+ * again. Nothing for what never comes due.
+ */
+function reviewNotice(ctx: ServiceContext, entry: Entry): { revisar_en?: string; revision_vencida?: true } {
+  const due = reviewDate(entry);
+  if (!due) return {};
+  return { revisar_en: due, ...(due <= today(ctx) ? { revision_vencida: true as const } : {}) };
 }
 
 /**
@@ -681,12 +704,37 @@ export function validateEntry(ctx: ServiceContext, actor: Actor, input: Validate
     const id = typeof frontmatter['id'] === 'string' ? frontmatter['id'] : 'BORRADOR';
     const issues = issuesFor(ctx, `${id}.md`, { frontmatter, body: input.body ?? '' }).filter((issue) => !issue.message.includes('nombre del archivo'));
     const title = input.titulo ?? (typeof frontmatter['titulo'] === 'string' ? frontmatter['titulo'] : '');
-    const similar = title ? similarTo(ctx, title, { projects: actor.projects }) : [];
+    const similar = title ? similarByTitle(ctx, title, { projects: actor.projects }) : [];
     return { value: { valid: issues.length === 0, errors: issues, similar } };
   });
 }
 
 // ---------------------------------------------------------------- writes
+
+/**
+ * Whether a new entry goes ahead despite its similar ones (SC-2026-035). A candidate with a motive (a title very alike,
+ * the same incident, a shared commit) stops it unless the writer says which one it relates to, which goes to
+ * `relacionados`, or why it is not the same, which goes to the commit. A plain `true` says neither: it passes only when
+ * nothing stops the creation, as before.
+ */
+export function goAheadDespite(similar: readonly SimilarEntry[], allow: AllowSimilar | undefined): { related?: string; trailers: Record<string, string> } {
+  const stopping = similar.filter((candidate) => candidate.motivos.length);
+  if (!stopping.length) return { trailers: {} };
+  if (allow === undefined || allow === false) {
+    throw new KbError('POSSIBLE_DUPLICATE', 'Hay entradas muy similares a esta', { similar }, 'actualizar_o_permitir_similares');
+  }
+  if (allow === true) {
+    throw new KbError(
+      'INVALID_ARGUMENT',
+      'Hay entradas muy similares a esta: para crearla igual, diga con cuál se relaciona o por qué es distinta (en 20 caracteres o más)',
+      { similar },
+      'actualizar_o_permitir_similares',
+    );
+  }
+  if ('relacionada_con' in allow) return { related: allow.relacionada_con, trailers: {} };
+  const ids = stopping.map((candidate) => candidate.id).join(', ');
+  return { trailers: { 'KB-Similar': ids, 'KB-Distinta-Porque': allow.distinta_porque.replace(/\s+/g, ' ').trim() } };
+}
 
 /** An agent (MCP) always records `ia`; a person through the CLI or the panel records `humano` unless stated. */
 export function originOf(actor: Actor, input: Pick<CreateInput, 'origen'>): 'ia' | 'humano' {
@@ -700,6 +748,8 @@ export interface ComposedEntry {
   title: string;
   note: ParsedNote;
   similar: SimilarEntry[];
+  /** What the commit carries besides who and how: why the writer says it is not one of its similar entries. */
+  trailers: Record<string, string>;
 }
 
 /**
@@ -795,22 +845,30 @@ export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInp
     );
   }
 
-  const similar = similarTo(ctx, title, { projects: actor.projects, project: code, types: [input.tipo] });
-  if (!input.allow_similar && similar.some((candidate) => candidate.similitud >= 0.6)) {
-    throw new KbError('POSSIBLE_DUPLICATE', 'Hay entradas muy similares a esta', { similar }, 'actualizar_o_permitir_similares');
-  }
+  const similar = similarEntries(ctx, actor, { title, type: input.tipo, project: code, incidencia: fields['incidencia'], commits: fields['commits'] });
+  const { related, trailers } = goAheadDespite(similar, input.allow_similar);
 
   const frontmatter = { ...baseFrontmatter(ctx, actor, input.tipo, id, title, code, origin, author), ...fields };
   if (moduleLink) frontmatter['modulo'] = moduleLink;
   else if (input.modulo) frontmatter['modulo'] = linkTo(ctx, actor, input.modulo, ['modulo']);
   if (input.afecta?.length) frontmatter['afecta'] = input.afecta.map((target) => linkTo(ctx, actor, target));
-  if (input.relacionados?.length) frontmatter['relacionados'] = input.relacionados.map((target) => linkTo(ctx, actor, target));
+  const relations = [...new Set([...(input.relacionados ?? []), ...(related ? [related] : [])])];
+  if (relations.length) frontmatter['relacionados'] = relations.map((target) => linkTo(ctx, actor, target));
   if (input.tablas?.length) frontmatter['tablas'] = input.tablas.map((target) => tableLink(ctx, actor, input.tipo, code, target));
   if (CHANGE_TYPES.has(input.tipo)) frontmatter['responsable'] ??= userLink(author);
   if (EVIDENCED_TYPES.has(input.tipo)) {
     // The repository is part of the evidence of a change, kept without credentials (ADR-020).
     if (repository !== undefined) frontmatter['repositorio'] = shownRepoUrl(repository);
     if (isResolvedChange(frontmatter)) frontmatter['fecha_resolucion'] ??= today(ctx);
+  }
+  // Knowledge names the files it speaks of, in the repository it gives (SC-2026-035): the paths say nothing without it.
+  if (CODE_PATH_TYPES.has(input.tipo) && frontmatter['rutas_codigo'] !== undefined && frontmatter['rutas_codigo'] !== null) {
+    frontmatter['rutas_codigo'] = codePaths(frontmatter['rutas_codigo']);
+    if (repository === undefined) {
+      const message = 'Las rutas de código son de un repositorio: indique el repositorio en que están';
+      throw new KbError('INVALID_ARGUMENT', message, { problemas: [{ campo: 'repositorio', mensaje: message }] }, 'corregir_campos');
+    }
+    frontmatter['repositorio'] = shownRepoUrl(repository);
   }
   // A module keeps the repository its code lives in only when it is declared as such, never the one the writer works in (ADR-022).
   if (input.tipo === 'modulo' && fieldRepository !== undefined) frontmatter['repositorio'] = shownRepoUrl(fieldRepository);
@@ -830,7 +888,7 @@ export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInp
   assertPathFits(path);
   assertValid(ctx, path, note);
   assertBacked(frontmatter);
-  return { id, path, title, note, similar };
+  return { id, path, title, note, similar, trailers };
 }
 
 /** The index may lag behind the disk: the path of a new entry must be free there too. Called under the write lock. */
@@ -841,14 +899,14 @@ export async function assertPathFree(ctx: ServiceContext, path: string): Promise
 export function createEntry(ctx: ServiceContext, actor: Actor, input: CreateInput) {
   return trackOperation(ctx, actor, 'create_entry', 'write', async () => {
     requireRole(actor, 'contribuidor');
-    const { id, path, title, note, similar } = composeEntry(ctx, actor, input, originOf(actor, input));
+    const { id, path, title, note, similar, trailers } = composeEntry(ctx, actor, input, originOf(actor, input));
     // Sensitive content is not published by whoever writes it: it is proposed, and a reviewer creates it (ADR-007).
     assertNotSensitive(undefined, note, 'proponer_crear');
     const raw = serializeNote(note.frontmatter, note.body);
 
     const commit = await ctx.mutex.run(async () => {
       await assertPathFree(ctx, path);
-      return writeAndCommit(ctx, actor, [{ path, raw }], `kb(crear): ${id} ${title}`, 'crear');
+      return writeAndCommit(ctx, actor, [{ path, raw }], `kb(crear): ${id} ${title}`, 'crear', trailers);
     });
     return { value: { id, ruta: path, version: contentVersion(raw), commit, similar }, ids: [id], commit };
   });
@@ -983,6 +1041,11 @@ export function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedN
             undefined,
             'proponer_reactivar',
           );
+        // The code paths of knowledge, as when creating it (SC-2026-035).
+        if (campo === 'rutas_codigo' && valor !== null && CODE_PATH_TYPES.has(String(frontmatter['tipo']))) {
+          frontmatter['rutas_codigo'] = codePaths(valor);
+          break;
+        }
         // The repository must be one of the project's, as when creating, and is kept without credentials.
         if (campo === 'repositorio' && valor !== null) {
           const type = String(frontmatter['tipo']);

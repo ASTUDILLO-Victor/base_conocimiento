@@ -696,6 +696,11 @@ export class KnowledgeService {
     return verificationQueue.verificationQueue(this.ctx, actor, input);
   }
 
+  /** The verified knowledge due for review again, the one that came due first going first (SC-2026-035). */
+  reviewQueue(actor: Actor, input: verificationQueue.ReviewInput) {
+    return verificationQueue.reviewQueue(this.ctx, actor, input);
+  }
+
   /** The groups of the catalog that wait, each with its sample (SC-2026-018). */
   verificationGroups(actor: Actor, input: { project?: string | undefined }) {
     return verificationQueue.verificationGroups(this.ctx, actor, input);

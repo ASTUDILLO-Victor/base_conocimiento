@@ -46,6 +46,7 @@ import {
   acceptGroupBody,
   verificationGroupsQuery,
   verificationQueueQuery,
+  verificationReviewQuery,
   passwordChangeBody,
   projectBody,
   projectHistoryQuery,
@@ -671,6 +672,11 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/verification/queue',
     route((req, actor) => service.verificationQueue(actor, verificationQueueQuery.parse(req.query))),
+  );
+  // What a reviewer verified and is due for review again (SC-2026-035).
+  router.get(
+    '/verification/review',
+    route((req, actor) => service.reviewQueue(actor, verificationReviewQuery.parse(req.query))),
   );
   // Whether the base is used and whether what it gives serves (SC-2026-034).
   router.get(

@@ -66,7 +66,12 @@ export const createEntryInput = z.object({
     .max(30)
     .optional()
     .describe('Tablas de la base de datos que toca, por su ID (TBL-<PRY>-<NOMBRE>): búsquelas con search_knowledge y tipo ["tabla"]'),
-  allow_similar: z.boolean().optional(),
+  allow_similar: z
+    .union([z.boolean(), z.strictObject({ relacionada_con: entryId }), z.strictObject({ distinta_porque: z.string().trim().min(20).max(500) })])
+    .optional()
+    .describe(
+      'Para crearla aunque el servidor haya respondido POSSIBLE_DUPLICATE: { relacionada_con: ID } (la entrada parecida con que se relaciona; queda en relacionados) o { distinta_porque: texto } (por qué no es la misma, de 20 caracteres o más; queda en el historial). true a secas solo sirve si no hay similares fuertes',
+    ),
   estado: stateField,
 });
 

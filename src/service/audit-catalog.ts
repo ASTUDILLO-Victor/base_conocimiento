@@ -36,6 +36,7 @@ export const OPERATIONS: Readonly<Record<string, string>> = {
   listar_tablas: 'Listó las tablas',
   listar_documentos: 'Listó los documentos',
   cola_verificacion: 'Vio la cola de verificación',
+  cola_revision: 'Vio lo que hay que revisar de nuevo',
   grupos_catalogo: 'Vio los grupos del catálogo',
   ver_eliminadas: 'Vio la papelera',
   ver_evidencia: 'Vio la evidencia de una entrada',

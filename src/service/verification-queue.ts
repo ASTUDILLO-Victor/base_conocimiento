@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
+import { REVIEWED_TYPES, reviewDate, reviewDue } from '../knowledge/freshness.ts';
 import { linkTarget, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { typesOfClass, VERIFICATION_CLASSES, type Entry, type EntryType, type Frontmatter, type VerificationClass } from '../knowledge/types.ts';
 import { contentVersion } from '../vault/repository.ts';
@@ -126,6 +127,69 @@ export async function pendingCounts(ctx: ServiceContext, actor: Pick<Actor, 'pro
   return { conocimiento: pendingOf(ctx, actor, 'conocimiento', {}, reported).length, catalogo: pendingOf(ctx, actor, 'catalogo', {}, reported).length };
 }
 
+/**
+ * The verified knowledge whose day to be reviewed again came (SC-2026-035), within what the actor may read, current
+ * only: the one that came due first goes first.
+ */
+function dueEntries(ctx: ServiceContext, actor: Pick<Actor, 'projects'>, project?: string): Entry[] {
+  const day = today(ctx);
+  return ctx.deps.index
+    .list({ projects: actor.projects, ...(project ? { project } : {}), types: [...REVIEWED_TYPES], activeOnly: true })
+    .filter((entry) => reviewDue(entry, day))
+    .sort((a, b) => (reviewDate(a) ?? '').localeCompare(reviewDate(b) ?? '') || a.id.localeCompare(b.id));
+}
+
+/** What each tab of Verificación counts: the two classes of the queue and what is due for review again. */
+async function tabCounts(ctx: ServiceContext, actor: Actor): Promise<{ conocimiento: number; catalogo: number; revision: number }> {
+  return { ...(await pendingCounts(ctx, actor)), revision: dueEntries(ctx, actor).length };
+}
+
+export interface ReviewInput {
+  project?: string | undefined;
+  cursor?: string | undefined;
+  limit: number;
+}
+
+/** The user of a link to a user (`[[USR-ana|Ana]]` → `ana`). */
+function userOf(link: unknown): string | undefined {
+  const target = linkTarget(link);
+  return target?.startsWith('USR-') ? target.slice(4) : target;
+}
+
+/**
+ * «Para revisar de nuevo» (SC-2026-035): the verified knowledge due for review, with who verified it, when, and the
+ * day it came due. The reviewer opens it and gives the verdict again: «Verificado» with its note says it still holds.
+ */
+export function reviewQueue(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
+  return trackOperation(ctx, actor, 'cola_revision', 'read', async () => {
+    requireRole(actor, 'revisor');
+    const project = input.project ? projectOrThrow(ctx, actor, input.project).projectCode : undefined;
+    const entries = dueEntries(ctx, actor, project);
+    const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
+    return {
+      value: {
+        total: entries.length,
+        results: page.map((entry) => {
+          const by = userOf(entry.frontmatter['verificado_por']);
+          return {
+            id: entry.id,
+            titulo: entry.title,
+            tipo: entry.type,
+            proyecto: entry.projectCode,
+            ...(entry.moduleId ? { modulo: entry.moduleId } : {}),
+            ...(by ? { verificado_por: by } : {}),
+            fecha_verificacion: String(entry.frontmatter['fecha_verificacion']),
+            revisar_en: reviewDate(entry),
+            version: entry.version,
+          };
+        }),
+        next_cursor,
+        por_clase: await tabCounts(ctx, actor),
+      },
+    };
+  });
+}
+
 /** A row of the queue; a reported one carries what its consumers said, marked «reportada» in the panel. */
 function queueRow(entry: Entry, at: Date, reports: readonly EntryReport[] = []) {
   return {
@@ -172,7 +236,7 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
           };
         }),
         next_cursor,
-        por_clase: await pendingCounts(ctx, actor),
+        por_clase: await tabCounts(ctx, actor),
       },
     };
   });
@@ -244,7 +308,7 @@ export function verificationGroups(ctx: ServiceContext, actor: Actor, input: { p
     requireRole(actor, 'revisor');
     const project = input.project ? projectOrThrow(ctx, actor, input.project).projectCode : undefined;
     const grupos = catalogGroups(ctx, actor, project).map(({ members: _members, ...group }) => group);
-    return { value: { grupos, por_clase: await pendingCounts(ctx, actor) } };
+    return { value: { grupos, por_clase: await tabCounts(ctx, actor) } };
   });
 }
 

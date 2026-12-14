@@ -107,7 +107,10 @@
     },
     {
       "if": { "properties": { "tipo": { "const": "arquitectura" } } },
-      "then": { "properties": { "id": { "pattern": "^ARQ-[A-Z0-9]{2,8}-[A-Z0-9-]{2,40}$" } } }
+      "then": {
+        "properties": { "id": { "pattern": "^ARQ-[A-Z0-9]{2,8}-[A-Z0-9-]{2,40}$" } },
+        "allOf": [{ "$ref": "#/$defs/codigoNombrado" }]
+      }
     },
     {
       "if": { "properties": { "tipo": { "const": "decision" } } },
@@ -118,7 +121,8 @@
           "estado_decision": { "enum": ["propuesta", "aceptada", "reemplazada", "rechazada"] },
           "ambito": { "type": "string" },
           "decisores": { "$ref": "#/$defs/wikilinks" }
-        }
+        },
+        "allOf": [{ "$ref": "#/$defs/codigoNombrado" }]
       }
     },
     {
@@ -128,7 +132,8 @@
         "properties": {
           "id": { "$ref": "#/$defs/idRegistro", "pattern": "^CON-" },
           "subtipo": { "enum": ["patron", "convencion", "hallazgo", "configuracion", "guia", "referencia"] }
-        }
+        },
+        "allOf": [{ "$ref": "#/$defs/codigoNombrado" }]
       }
     },
     {
@@ -268,6 +273,13 @@
     "idRegistro": { "type": "string", "pattern": "^(FIX|FUN|ONV|DEC|CON|DOC|PRP)-[A-Z0-9]{2,8}-\\d{8}-[0-9A-Z]{4}$" },
     "estadoCambio": { "enum": ["reportado", "en-analisis", "resuelto", "descartado"] },
     "rama": { "type": "string", "pattern": "^\\S{1,120}$" },
+    "codigoNombrado": {
+      "description": "Los archivos de los que habla una entrada de conocimiento, decisión o arquitectura, relativos a la raíz de su repositorio, y ese repositorio (SC-2026-035): lo que un día dirá que su código cambió.",
+      "properties": {
+        "repositorio": { "type": "string", "format": "uri" },
+        "rutas_codigo": { "type": "array", "maxItems": 30, "items": { "type": "string", "minLength": 1, "maxLength": 200 } }
+      }
+    },
     "evidencia": {
       "description": "Lo que respalda un fix o una funcionalidad resueltos: el repositorio, la rama y los commits que lo contienen. El servicio exige los tres al declarar `resuelto`; el esquema solo fija su forma, para que las entradas anteriores sigan válidas.",
       "properties": {

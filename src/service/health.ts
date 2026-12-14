@@ -11,6 +11,7 @@ import { certificateNotice, runningCertificate } from './certificate.ts';
 import { issuesFor, now, requireRole, type ServiceContext } from './context.ts';
 import { evidenceOf } from './evidence-check.ts';
 import { peopleWithoutKit } from './kit.ts';
+import { lookAlikes } from './similar.ts';
 import { trackOperation } from './tracking.ts';
 import { pendingCounts } from './verification-queue.ts';
 
@@ -387,6 +388,8 @@ async function vaultAudit(ctx: ServiceContext) {
     enlaces_rotos: entries.map((entry) => ({ id: entry.id, enlaces: ctx.deps.index.brokenLinks(entry.id) })).filter((item) => item.enlaces.length),
     ids_duplicados: ctx.deps.index.duplicates(),
     contenido_duplicado: [...byContent.values()].filter((ids) => ids.length > 1),
+    // Changes of one family with the same incident or a shared commit that neither names (SC-2026-035).
+    entradas_parecidas: lookAlikes(ctx, entries),
     metadatos: metadata,
     adjuntos_sin_ficha: (await ctx.deps.repo.attachmentFiles()).filter((file) => !registered.has(file)),
     documentos_sin_archivo: missing,

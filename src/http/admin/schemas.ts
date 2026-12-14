@@ -155,6 +155,8 @@ export const repairBody = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('adjunto_sin_ficha'), ruta: vaultPath, accion: z.enum(['registrar', 'quitar']) }),
   z.object({ tipo: z.literal('documento_sin_archivo'), id: entryId, accion: z.literal('archivar') }),
   z.object({ tipo: z.literal('documento_modificado'), id: entryId, accion: z.enum(['aceptar', 'volver']) }),
+  // Two changes that look like one: each names the other (SC-2026-035).
+  z.object({ tipo: z.literal('entradas_parecidas'), a: entryId, b: entryId, accion: z.literal('relacionar') }),
   z.object({ tipo: z.literal('vault_bloqueado') }),
 ]);
 
@@ -214,6 +216,9 @@ export const verificationQueueQuery = z.object({
 });
 
 export const verificationGroupsQuery = z.object({ project: projectCode.optional() });
+
+/** «Para revisar de nuevo» (SC-2026-035): the verified knowledge due for review, of a project or of all. */
+export const verificationReviewQuery = z.object({ project: projectCode.optional(), limit: limit(200, 50), cursor });
 
 // ---------------------------------------------------------------- indicators (SC-2026-034)
 

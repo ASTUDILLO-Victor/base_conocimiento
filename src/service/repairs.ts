@@ -6,10 +6,11 @@ import { fileNameFor } from '../knowledge/layout.ts';
 import { appendToSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { RECORD_TYPES, type Entry, type EntryType } from '../knowledge/types.ts';
 import { readNote } from '../vault/repository.ts';
-import { assertValid, now, parseStoredNote, requireRole, today, touch, writeAndCommit, type ServiceContext, type VaultWrite } from './context.ts';
+import { assertValid, linkTo, now, parseStoredNote, requireRole, today, touch, writeAndCommit, type ServiceContext, type VaultWrite } from './context.ts';
 import { registerDocument, versionNote } from './documents.ts';
 import { KbError } from './errors.ts';
 import { forgetRecentChanges } from './health.ts';
+import { lookAlikes } from './similar.ts';
 import { requireConfirmation } from './high-risk.ts';
 import { recheckVault, reload, syncManualChanges } from './sync.ts';
 import { trackOperation } from './tracking.ts';
@@ -26,6 +27,7 @@ export type RepairInput =
   | { tipo: 'documento_sin_archivo'; id: string; accion: 'archivar' }
   | { tipo: 'documento_sin_archivo'; id: string; accion: 'subir'; bytes: Uint8Array }
   | { tipo: 'documento_modificado'; id: string; accion: 'aceptar' | 'volver' }
+  | { tipo: 'entradas_parecidas'; a: string; b: string; accion: 'relacionar' }
   | { tipo: 'vault_bloqueado' };
 
 export interface RepairResult {
@@ -88,6 +90,8 @@ async function run(ctx: ServiceContext, actor: Actor, input: RepairInput): Promi
       return input.accion === 'subir' ? uploadMissing(ctx, actor, input.id, input.bytes) : archiveDocument(ctx, actor, input.id);
     case 'documento_modificado':
       return input.accion === 'aceptar' ? acceptModified(ctx, actor, input.id) : restoreRegistered(ctx, actor, input.id);
+    case 'entradas_parecidas':
+      return relateLookAlikes(ctx, actor, input.a, input.b);
     case 'vault_bloqueado':
       return releaseVault(ctx);
   }
@@ -158,6 +162,36 @@ async function renumberCopy(ctx: ServiceContext, actor: Actor, kept: string, oth
     // Both files had the ID: the index reads them again, as after a restart.
     await reload(ctx);
     return { result: { commit, detalle: `${kept} conserva ${duplicate.id}; la copia es ${id}` }, ids: [duplicate.id, id] };
+  });
+}
+
+/**
+ * Two changes that look like one (SC-2026-035): each names the other in `relacionados`, in one commit. Whoever wants
+ * one retired in favour of the other proposes it from the panel (SC-2026-022). Relating them is not an edit of what they
+ * claim: their verdicts stay.
+ */
+async function relateLookAlikes(ctx: ServiceContext, actor: Actor, a: string, b: string) {
+  const [first, second] = a < b ? [a, b] : [b, a];
+  const still = () => lookAlikes(ctx, ctx.deps.index.all()).some((pair) => pair.a === first && pair.b === second);
+  if (!still()) gone(`El par ${first} / ${second}`);
+  return ctx.mutex.run(async () => {
+    if (!still()) gone(`El par ${first} / ${second}`);
+    const files: VaultWrite[] = [];
+    for (const [id, other] of [
+      [first, second],
+      [second, first],
+    ] as const) {
+      const entry = ctx.deps.index.get(id) ?? gone(`La entrada ${id}`);
+      const raw = (await ctx.deps.repo.read(entry.path)) ?? gone(`La entrada ${id}`);
+      const note = parseStoredNote(id, raw);
+      const current = Array.isArray(note.frontmatter['relacionados']) ? (note.frontmatter['relacionados'] as string[]) : [];
+      note.frontmatter['relacionados'] = [...current, linkTo(ctx, actor, other)];
+      touch(ctx, actor, note.frontmatter);
+      assertValid(ctx, entry.path, note);
+      files.push({ path: entry.path, raw: serializeNote(note.frontmatter, note.body), before: raw });
+    }
+    const commit = await writeAndCommit(ctx, actor, files, `kb(salud): relaciona ${first} y ${second}, que se parecen`, 'reparar-salud');
+    return { result: { commit, detalle: `${first} y ${second} quedan relacionadas` }, ids: [first, second] };
   });
 }
 
