@@ -96,11 +96,25 @@
  *   code?: string,
  *   commit?: string,
  *   served?: string,
+ *   address?: string,
+ *   counts?: Record<string, number>,
+ *   confirmada?: true,
+ *   veredicto?: string,
+ *   cambios?: Array<{ clave: string, antes: unknown, despues: unknown }>,
+ *   v?: 2,
  *   prev: string,
  *   hash: string,
- * }} AuditRecord
- * @typedef {{ total: number, registros: AuditRecord[], next_cursor?: string, meses?: string[] }} AuditEvents One page of the records of a month, or of one reference in every month (`meses`: where they are).
- * @typedef {{ ok: boolean, records: number, brokenAt?: string, saltadas: string[] }} AuditVerification
+ * }} AuditRecord `address`: where the request came from; `v: 2`: chained with the key (SC-2026-032).
+ * @typedef {{ total: number, registros: AuditRecord[], next_cursor?: string, meses?: string[] }} AuditEvents One page of the records of a month, or of a reference, an entry or some days in every month (`meses`: where they are).
+ * @typedef {{
+ *   ok: boolean,
+ *   records: number,
+ *   brokenAt?: string,
+ *   motivo?: string,
+ *   saltadas: string[],
+ *   con_clave_desde?: string,
+ *   anclas: number,
+ * }} AuditVerification
  * @typedef {{
  *   id: string,
  *   titulo: string,

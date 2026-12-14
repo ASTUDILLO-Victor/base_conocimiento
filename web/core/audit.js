@@ -1,30 +1,89 @@
 // @ts-check
 
 /**
- * The audit trail as the panel asks for it: the filters that go to the API, the channels and the
- * reference a person pastes from an error.
- * @typedef {{ user: string, tool: string, result: string, client: string, request_id: string }} AuditFilters
+ * The audit trail as the panel asks for it: the filters that go to the API, the names of the operations
+ * and channels the server gives, and the reference a person pastes from an error.
+ * @typedef {{
+ *   user: string,
+ *   tool: string,
+ *   result: string,
+ *   client: string,
+ *   request_id: string,
+ *   entrada: string,
+ *   direccion: string,
+ *   desde: string,
+ *   hasta: string,
+ * }} AuditFilters The names are those of the query (SC-2026-032 added `entrada`, `direccion`, `desde` and `hasta`).
+ * @typedef {{ nombre: string, etiqueta: string }} CatalogItem
+ * @typedef {{ operaciones: CatalogItem[], canales: CatalogItem[] }} AuditCatalog What `/audit/operations` gives.
  */
 
 export const PAGE_SIZE = 50;
 
 /** @type {AuditFilters} */
-export const NO_FILTERS = { user: '', tool: '', result: '', client: '', request_id: '' };
+export const NO_FILTERS = { user: '', tool: '', result: '', client: '', request_id: '', entrada: '', direccion: '', desde: '', hasta: '' };
 
-/** Where each request came from (`client` in the audit trail). */
-export const CHANNELS = { http: 'MCP', stdio: 'MCP local', cli: 'CLI', scheduler: 'Servidor', panel: 'Panel', constructor: 'Constructor de grafos' };
+/** The filters a link can open the page with (`#/auditoria?entrada=…`), by the name of the query of the page. */
+const LINKED = /** @type {const} */ ([
+  ['usuario', 'user'],
+  ['entrada', 'entrada'],
+  ['direccion', 'direccion'],
+  ['desde', 'desde'],
+  ['hasta', 'hasta'],
+]);
+
+/** A day as the filters take it, `AAAA-MM-DD`; anything else is not sent. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A reference (`request_id`): the id the server gives each request, a UUID. */
 export const REQUEST_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
-/** @param {string | undefined} client */
-export function channelLabel(client) {
-  return client ? (CHANNELS[/** @type {keyof typeof CHANNELS} */ (client)] ?? client) : '—';
+/**
+ * The name a person reads of an operation or a channel: the server's label, or the internal name when it has none.
+ * @param {CatalogItem[] | undefined} items
+ * @param {string | undefined} name
+ */
+export function labelOf(items, name) {
+  if (!name) return '—';
+  return items?.find((item) => item.nombre === name)?.etiqueta ?? name;
 }
 
-/** The channels to filter by, «Todos» first. */
-export function channelOptions() {
-  return [{ value: '', label: 'Todos' }, ...Object.entries(CHANNELS).map(([value, label]) => ({ value, label }))];
+/**
+ * The options of a filter, «Todos» first, from what the server lists.
+ * @param {CatalogItem[] | undefined} items
+ */
+export function catalogOptions(items) {
+  return [{ value: '', label: 'Todos' }, ...(items ?? []).map((item) => ({ value: item.nombre, label: item.etiqueta }))];
+}
+
+/**
+ * The filters a link opened the page with: `#/auditoria?entrada=FIX-…` or `?usuario=jperez`, the rest empty.
+ * @param {Record<string, string>} params
+ * @returns {AuditFilters}
+ */
+export function filtersFromParams(params) {
+  /** @type {AuditFilters} */
+  const filters = { ...NO_FILTERS, request_id: referenceOf(params['referencia'] ?? '') ?? '' };
+  for (const [param, key] of LINKED) if (params[param]) filters[key] = params[param];
+  return filters;
+}
+
+/**
+ * The path of the page with these filters, for «Ver en la auditoría» (a `Link`'s `to`).
+ * @param {{ entrada?: string, usuario?: string }} filters
+ */
+export function auditLink(filters) {
+  const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
+  return `/auditoria?${query}`;
+}
+
+/**
+ * Whether the server looks for these records in every month: a reference, an entry or some days do not say
+ * which month they are in.
+ * @param {AuditFilters} filters
+ */
+export function searchesEveryMonth(filters) {
+  return [filters.request_id, filters.entrada, filters.desde, filters.hasta].some((value) => value.trim() !== '');
 }
 
 /**
@@ -44,17 +103,21 @@ export function hasFilters(filters) {
 }
 
 /**
- * The query of a selection: the month, unless there is a reference (the server looks for it in every
- * month), and only the filters with a value.
+ * The query of a selection: the month, unless the server looks in every month (a reference, an entry or
+ * some days), and only the filters with a value; a day that is not `AAAA-MM-DD` is not sent.
  * @param {string} month
  * @param {AuditFilters} filters
  * @param {Record<string, string>} [page]
  */
 function selection(month, filters, page = {}) {
   const query = new URLSearchParams();
-  if (!filters.request_id.trim()) query.set('month', month);
+  if (!searchesEveryMonth(filters)) query.set('month', month);
   for (const [key, value] of Object.entries(page)) query.set(key, value);
-  for (const [key, value] of Object.entries(filters)) if (value.trim()) query.set(key, value.trim());
+  for (const [key, value] of Object.entries(filters)) {
+    const text = value.trim();
+    if (!text || ((key === 'desde' || key === 'hasta') && !DAY.test(text))) continue;
+    query.set(key, text);
+  }
   return query;
 }
 
@@ -69,12 +132,13 @@ export function eventsPath(month, filters, offset) {
 }
 
 /**
- * The address of the JSONL export of the same records, without pages.
+ * The address of the export of the same records, without pages: JSONL by default, or CSV (SC-2026-032).
  * @param {string} month
  * @param {AuditFilters} filters
+ * @param {'jsonl' | 'csv'} [format]
  */
-export function exportPath(month, filters) {
-  return `/audit/export?${selection(month, filters)}`;
+export function exportPath(month, filters, format = 'jsonl') {
+  return `/audit/export?${selection(month, filters, format === 'csv' ? { formato: 'csv' } : {})}`;
 }
 
 /**

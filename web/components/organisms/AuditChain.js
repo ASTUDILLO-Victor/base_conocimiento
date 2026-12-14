@@ -15,6 +15,21 @@ function skippedNote(result) {
   return skipped.length ? `; ${plural(skipped.length, 'línea ilegible', 'líneas ilegibles')} (${skipped.join(', ')})` : '';
 }
 
+/** Since when the key signs the chain and how many anchors it was compared with (SC-2026-032). @param {AuditVerification} result */
+function keyNote(result) {
+  const key = result.con_clave_desde ? `con clave desde ${result.con_clave_desde}` : 'todavía sin clave';
+  return `; ${key}; ${plural(result.anclas ?? 0, 'ancla diaria', 'anclas diarias')}`;
+}
+
+/**
+ * The month of the file where the chain breaks, `AAAA-MM`: what «Exportar el tramo afectado» takes. Undefined when
+ * it breaks in the anchors.
+ * @param {string | undefined} brokenAt
+ */
+export function brokenMonth(brokenAt) {
+  return /^(\d{4}-\d{2})\.jsonl:/.exec(brokenAt ?? '')?.[1];
+}
+
 /** @param {AuditVerification} result */
 function chainTile(result) {
   if (result.ok) {
@@ -22,39 +37,52 @@ function chainTile(result) {
       label="Cadena de auditoría"
       value="Íntegra"
       tone=${result.saltadas?.length ? 'warn' : 'ok'}
-      hint=${`${plural(result.records, 'registro verificado', 'registros verificados')}${skippedNote(result)}`}
+      hint=${`${plural(result.records, 'registro verificado', 'registros verificados')}${keyNote(result)}${skippedNote(result)}`}
     />`;
   }
   return html`<${StatTile}
     label="Cadena de auditoría"
     value="Rota"
     tone="danger"
-    hint=${`Se rompe en ${result.brokenAt}, después de ${plural(result.records, 'registro íntegro', 'registros íntegros')}${skippedNote(result)}`}
+    hint=${`Se rompe en ${result.brokenAt}${result.motivo ? ` (${result.motivo})` : ''}, después de ${plural(result.records, 'registro íntegro', 'registros íntegros')}${keyNote(result)}${skippedNote(result)}`}
   />`;
 }
 
 /**
- * Whether the audit trail is intact: each record keeps the hash of the previous one, so an edited or
- * deleted line breaks the chain there. The heading goes first for screen readers; the CSS puts the
- * result on the left.
+ * Whether the audit trail is intact: each record keeps the hash of the previous one, signed with a key of the
+ * server, and once a day the head of the chain is anchored, so an edited or deleted line, or an end cut, breaks the
+ * chain there. A broken chain is kept as it is: the panel offers to export the month where it breaks, never to
+ * repair it. The heading goes first for screen readers; the CSS puts the result on the left.
  * @param {{
  *   result: AuditVerification | undefined,
  *   error: { title: string, detail?: string, requestId?: string } | null,
  *   checking: boolean,
  *   onVerify: () => void,
+ *   onExportBroken?: (month: string) => void,
+ *   exporting?: boolean,
  * }} props
  */
-export function AuditChain({ result, error, checking, onVerify }) {
+export function AuditChain({ result, error, checking, onVerify, onExportBroken, exporting = false }) {
   let state = html`<${Spinner} label="Verificando la cadena" />`;
   if (result) state = chainTile(result);
   else if (error) state = html`<${ErrorBanner} ...${error} />`;
+  const month = result && !result.ok ? brokenMonth(result.brokenAt) : undefined;
   return html`<section class="kb-card kb-chain" aria-labelledby="auditoria-cadena">
     <div class="kb-chain__text kb-stack kb-stack--tight">
       <${Heading} level=${2} id="auditoria-cadena">Integridad<//>
       <p class="kb-muted">
-        Cada registro guarda la huella del anterior: si alguien edita o borra una línea, la cadena se rompe en ese punto. Es la misma comprobación que <code>kb auditoria verificar</code>.
+        Cada registro guarda la huella del anterior, firmada con una clave del servidor, y una vez por día se anota la última en un ancla que viaja en el respaldo:
+        si alguien edita o borra una línea, o corta el final, la cadena se rompe en ese punto. Es la misma comprobación que <code>kb auditoria verificar</code>.
       </p>
-      <div class="kb-actions"><${Button} variant="secondary" busy=${checking} onClick=${onVerify}>Verificar de nuevo<//></div>
+      ${
+        month && onExportBroken
+          ? html`<p class="kb-muted">La cadena rota no se repara: se conserva tal como está. Exporte el mes donde se rompe para investigarlo.</p>`
+          : null
+      }
+      <div class="kb-actions">
+        <${Button} variant="secondary" busy=${checking} onClick=${onVerify}>Verificar de nuevo<//>
+        ${month && onExportBroken ? html`<${Button} variant="secondary" busy=${exporting} onClick=${() => onExportBroken(month)}>Exportar el tramo afectado<//>` : null}
+      </div>
     </div>
     <div class="kb-chain__state">${state}</div>
   </section>`;

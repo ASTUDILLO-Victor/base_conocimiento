@@ -22,6 +22,7 @@ import { SectionForm } from '../components/organisms/SectionForm.js';
 import { ValidationReport } from '../components/organisms/ValidationReport.js';
 import { PAGE_TITLE, PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
+import { auditLink } from '../core/audit.js';
 import {
   commitRepository,
   editableFields,
@@ -576,7 +577,8 @@ export function EntryDetailPage({ params }) {
               : null
           }
           ${kinds.length ? html`<${Button} variant="secondary" onClick=${() => openProposal(proposalStart('', data.frontmatter))}>Proponer un cambio<//>` : null}
-          <${Button} variant="secondary" busy=${validate.busy} onClick=${validate.run}>Validar<//>`
+          <${Button} variant="secondary" busy=${validate.busy} onClick=${validate.run}>Validar<//>
+          ${admin ? html`<${Link} variant="secondary" to=${auditLink({ entrada: data.id })}>Ver en la auditoría<//>` : null}`
       : null;
 
   let heading = `Editar ${title}`;

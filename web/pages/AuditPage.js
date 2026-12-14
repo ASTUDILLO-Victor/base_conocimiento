@@ -9,10 +9,22 @@ import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
 import { Pagination } from '../components/molecules/Pagination.js';
 import { AuditChain } from '../components/organisms/AuditChain.js';
+import { AuditRecordDetail } from '../components/organisms/AuditRecordDetail.js';
 import { AuditTable } from '../components/organisms/AuditTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
-import { channelOptions, eventsPath, exportPath, hasFilters, monthSpan, NO_FILTERS, PAGE_SIZE, referenceOf } from '../core/audit.js';
+import {
+  catalogOptions,
+  eventsPath,
+  exportPath,
+  filtersFromParams,
+  hasFilters,
+  monthSpan,
+  NO_FILTERS,
+  PAGE_SIZE,
+  referenceOf,
+  searchesEveryMonth,
+} from '../core/audit.js';
 import { fileNameFrom, saveFile } from '../core/documents.js';
 import { formatDateTime, formatMonth, plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
@@ -21,8 +33,10 @@ import { useApi } from '../hooks/useApi.js';
 
 /**
  * @typedef {import('../core/types.js').AuditEvents} AuditEvents
+ * @typedef {import('../core/types.js').AuditRecord} AuditRecord
  * @typedef {import('../core/types.js').AuditVerification} AuditVerification
  * @typedef {import('../core/audit.js').AuditFilters} AuditFilters
+ * @typedef {import('../core/audit.js').AuditCatalog} AuditCatalog
  */
 
 const RESULTS = [
@@ -30,14 +44,15 @@ const RESULTS = [
   { value: 'ok', label: 'Correctos' },
   { value: 'error', label: 'Con error' },
 ];
-const CHANNEL_OPTIONS = channelOptions();
 const BAD_REFERENCE = 'Pegue la referencia como aparece en la tabla o en el aviso del error: 36 caracteres con guiones.';
+const BAD_DAYS = '«Desde» es posterior a «Hasta».';
 
 /**
- * The audit trail: whether its chain is intact, and its records by month, newest first, with filters,
- * pages and a JSONL export of what the filters select. A reference is looked for in every month. The
- * month, the result and the channel apply as soon as they change; the texts, with «Filtrar» or Enter,
- * which also brings the records written since. `#/auditoria?referencia=<id>` opens it filtered.
+ * The audit trail: whether its chain is intact, and its records, newest first, with filters, pages, the whole
+ * record of a row and an export in JSONL or CSV of what the filters select (SC-2026-032). By month, or, with a
+ * reference, an entry or some days, in every month. The month, the selects and the days apply as soon as they
+ * change; the texts, with «Filtrar» or Enter, which also brings the records written since.
+ * `#/auditoria?referencia=<id>`, `?entrada=<ID>` or `?usuario=<usuario>` open it filtered.
  * @param {{ params: Record<string, string> }} props
  */
 export function AuditPage({ params }) {
@@ -45,32 +60,42 @@ export function AuditPage({ params }) {
   const months = useApi('/audit/months');
   /** @type {import('../hooks/useApi.js').ApiState<AuditVerification>} */
   const chain = useApi('/audit/verify');
+  /** @type {import('../hooks/useApi.js').ApiState<AuditCatalog>} */
+  const catalog = useApi('/audit/operations');
   const [month, setMonth] = useState('');
-  const [draft, setDraft] = useState(() => ({ ...NO_FILTERS, request_id: referenceOf(params['referencia'] ?? '') ?? '' }));
+  const [draft, setDraft] = useState(() => filtersFromParams(params));
   const [filters, setFilters] = useState(draft);
   const [referenceError, setReferenceError] = useState('');
+  const [daysError, setDaysError] = useState('');
   const [offset, setOffset] = useState(0);
+  const [open, setOpen] = useState(/** @type {AuditRecord | null} */ (null));
   const shownMonth = month || months.data?.[0] || '';
   /** @type {import('../hooks/useApi.js').ApiState<AuditEvents>} */
   const events = useApi(shownMonth ? eventsPath(shownMonth, filters, offset) : null);
-  const exporter = useAction(async () => {
-    const file = await api.download(exportPath(shownMonth, filters));
+  const exporter = useAction(async (/** @type {'jsonl' | 'csv'} */ format) => {
+    const file = await api.download(exportPath(shownMonth, filters, format));
+    saveFile(file.blob, fileNameFrom(file.disposition));
+  });
+  const brokenExporter = useAction(async (/** @type {string} */ broken) => {
+    const file = await api.download(exportPath(broken, NO_FILTERS));
     saveFile(file.blob, fileNameFrom(file.disposition));
   });
 
-  /** Applies the filters, unless the reference has no id in it. @param {AuditFilters} next */
+  /** Applies the filters, unless the reference has no id in it or the days are backwards. @param {AuditFilters} next */
   const apply = (next) => {
     const reference = referenceOf(next.request_id);
-    if (reference === undefined) {
+    const backwards = next.desde !== '' && next.hasta !== '' && next.desde > next.hasta;
+    setReferenceError(reference === undefined ? BAD_REFERENCE : '');
+    setDaysError(backwards ? BAD_DAYS : '');
+    if (reference === undefined || backwards) {
       setDraft(next);
-      setReferenceError(BAD_REFERENCE);
       return false;
     }
-    const clean = { ...next, request_id: reference };
-    setReferenceError('');
+    const clean = { ...next, request_id: reference, entrada: next.entrada.trim().toUpperCase(), direccion: next.direccion.trim() };
     setDraft(clean);
     setFilters(clean);
     setOffset(0);
+    setOpen(null);
     return true;
   };
   const submit = (/** @type {Event} */ event) => {
@@ -82,22 +107,56 @@ export function AuditPage({ params }) {
   if (months.data && !months.data.length) {
     records = html`<${EmptyState} title="Todavía no hay registros de auditoría." />`;
   } else if (months.data) {
-    const byReference = filters.request_id !== '';
-    const span = byReference ? undefined : monthSpan(shownMonth);
+    const everyMonth = searchesEveryMonth(filters);
+    const span = everyMonth ? undefined : monthSpan(shownMonth);
     const found = events.data?.meses ?? [];
     const total = events.data?.total ?? 0;
+    const what = hasFilters(filters) ? plural(total, 'registro', 'registros') : 'el mes';
     records = html`<form class="kb-card kb-filters" role="search" aria-label="Filtrar los registros" onSubmit=${submit}>
-        <${Field} id="auditoria-mes" label="Mes">
+        <${Field} id="auditoria-mes" label="Mes" hint=${searchesEveryMonth(draft) ? 'Con referencia, entrada o fechas se busca en todos los meses.' : undefined}>
           <${Select}
             id="auditoria-mes"
             value=${shownMonth}
             onChange=${(/** @type {string} */ value) => {
               setMonth(value);
               setOffset(0);
+              setOpen(null);
             }}
             options=${months.data.map((value) => ({ value, label: formatMonth(value) }))}
-            disabled=${draft.request_id.trim() !== ''}
+            disabled=${searchesEveryMonth(draft)}
           />
+        <//>
+        <${Field} id="auditoria-desde" label="Desde">
+          <${Input} id="auditoria-desde" type="date" value=${draft.desde} onInput=${(/** @type {string} */ desde) => apply({ ...draft, desde })} />
+        <//>
+        <${Field} id="auditoria-hasta" label="Hasta" error=${daysError}>
+          <${Input}
+            id="auditoria-hasta"
+            type="date"
+            value=${draft.hasta}
+            onInput=${(/** @type {string} */ hasta) => apply({ ...draft, hasta })}
+            invalid=${daysError !== ''}
+            describedBy=${daysError ? 'auditoria-hasta-error' : undefined}
+          />
+        <//>
+        <${Field} id="auditoria-operacion" label="Operación">
+          <${Select}
+            id="auditoria-operacion"
+            value=${draft.tool}
+            onChange=${(/** @type {string} */ tool) => apply({ ...draft, tool })}
+            options=${catalogOptions(catalog.data?.operaciones)}
+          />
+        <//>
+        <${Field} id="auditoria-canal" label="Canal">
+          <${Select}
+            id="auditoria-canal"
+            value=${draft.client}
+            onChange=${(/** @type {string} */ client) => apply({ ...draft, client })}
+            options=${catalogOptions(catalog.data?.canales)}
+          />
+        <//>
+        <${Field} id="auditoria-resultado" label="Resultado">
+          <${Select} id="auditoria-resultado" value=${draft.result} onChange=${(/** @type {string} */ result) => apply({ ...draft, result })} options=${RESULTS} />
         <//>
         <${Field} id="auditoria-usuario" label="Usuario">
           <${Input}
@@ -110,22 +169,27 @@ export function AuditPage({ params }) {
             autocomplete="off"
           />
         <//>
-        <${Field} id="auditoria-operacion" label="Operación">
+        <${Field} id="auditoria-entrada" label="Entrada" hint="Su ID, o USR- y el usuario.">
           <${Input}
-            id="auditoria-operacion"
-            value=${draft.tool}
-            onInput=${(/** @type {string} */ tool) => setDraft({ ...draft, tool: tool.toLowerCase() })}
-            placeholder="crear_usuario"
-            maxLength=${60}
-            describedBy="auditoria-nota"
+            id="auditoria-entrada"
+            value=${draft.entrada}
+            onInput=${(/** @type {string} */ entrada) => setDraft({ ...draft, entrada })}
+            placeholder="FIX-MV3-20261124-ABCD"
+            maxLength=${80}
+            describedBy="auditoria-entrada-hint auditoria-nota"
             autocomplete="off"
           />
         <//>
-        <${Field} id="auditoria-canal" label="Canal">
-          <${Select} id="auditoria-canal" value=${draft.client} onChange=${(/** @type {string} */ client) => apply({ ...draft, client })} options=${CHANNEL_OPTIONS} />
-        <//>
-        <${Field} id="auditoria-resultado" label="Resultado">
-          <${Select} id="auditoria-resultado" value=${draft.result} onChange=${(/** @type {string} */ result) => apply({ ...draft, result })} options=${RESULTS} />
+        <${Field} id="auditoria-direccion" label="Dirección de origen">
+          <${Input}
+            id="auditoria-direccion"
+            value=${draft.direccion}
+            onInput=${(/** @type {string} */ direccion) => setDraft({ ...draft, direccion })}
+            placeholder="10.0.0.25"
+            maxLength=${45}
+            describedBy="auditoria-nota"
+            autocomplete="off"
+          />
         <//>
         <${Field} id="auditoria-referencia" label="Referencia" hint="Se busca en todos los meses." error=${referenceError} wide>
           <${Input}
@@ -144,23 +208,24 @@ export function AuditPage({ params }) {
         </div>
       </form>
       <p id="auditoria-nota" class="kb-muted kb-note">
-        El usuario, la operación y la referencia se buscan por su valor exacto, como aparecen en la tabla.
+        El usuario, la entrada, la dirección y la referencia se buscan por su valor exacto, como aparecen en el registro. La dirección se guarda en cada pedido
+        desde el panel, la API y el MCP; los registros anteriores la tienen solo en los ingresos y los tokens rechazados.
         ${span ? ` Este mes va del ${formatDateTime(span.from)} al ${formatDateTime(span.to)}, hora local: la auditoría cuenta los meses en UTC.` : ''}
-        ${byReference && found.length ? ` La referencia está en ${found.map(formatMonth).join(', ')}.` : ''}
+        ${everyMonth && found.length ? ` Se encontraron registros en ${found.map(formatMonth).join(', ')}.` : ''}
       </p>
       ${events.error ? html`<${ErrorBanner} ...${events.error} onRetry=${events.reload} />` : null}
       ${
         events.data && total > 0
           ? html`<div class="kb-actions">
-              <${Button} variant="secondary" busy=${exporter.busy} onClick=${exporter.run}>
-                ${hasFilters(filters) ? `Exportar ${plural(total, 'registro', 'registros')} (JSONL)` : 'Exportar el mes (JSONL)'}
-              <//>
+              <${Button} variant="secondary" busy=${exporter.busy} onClick=${() => exporter.run('jsonl')}>Exportar ${what} (JSONL)<//>
+              <${Button} variant="secondary" busy=${exporter.busy} onClick=${() => exporter.run('csv')}>Exportar ${what} (CSV)<//>
             </div>`
           : null
       }
+      ${open ? html`<${AuditRecordDetail} record=${open} catalog=${catalog.data ?? undefined} onClose=${() => setOpen(null)} />` : null}
       ${
         events.data
-          ? html`<${AuditTable} records=${events.data.registros} />
+          ? html`<${AuditTable} records=${events.data.registros} catalog=${catalog.data ?? undefined} onOpen=${setOpen} />
               ${total > PAGE_SIZE ? html`<${Pagination} offset=${offset} limit=${PAGE_SIZE} total=${total} busy=${events.loading} onChange=${setOffset} />` : null}`
           : events.loading
             ? html`<${Spinner} label="Cargando los registros" />`
@@ -169,10 +234,18 @@ export function AuditPage({ params }) {
   }
 
   return html`<${PageTemplate} title="Auditoría">
-    <${AuditChain} result=${chain.data} error=${chain.error} checking=${chain.loading} onVerify=${chain.reload} />
+    <${AuditChain}
+      result=${chain.data}
+      error=${chain.error}
+      checking=${chain.loading}
+      onVerify=${chain.reload}
+      onExportBroken=${brokenExporter.run}
+      exporting=${brokenExporter.busy}
+    />
     <section class="kb-stack" aria-labelledby="auditoria-registros">
       <${Heading} level=${2} id="auditoria-registros">Registros<//>
       ${months.error ? html`<${ErrorBanner} ...${months.error} onRetry=${months.reload} />` : null}
+      ${catalog.error ? html`<${ErrorBanner} ...${catalog.error} onRetry=${catalog.reload} />` : null}
       ${records}
     </section>
   <//>`;

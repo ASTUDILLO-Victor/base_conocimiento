@@ -16,6 +16,7 @@ import { UserDetails } from '../components/organisms/UserDetails.js';
 import { UserForm } from '../components/organisms/UserForm.js';
 import { PAGE_TITLE, PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
+import { auditLink } from '../core/audit.js';
 import { isPasswordSession } from '../core/session.js';
 import { html, useEffect, useState } from '../core/html.js';
 import { daysProblem, MAX_DAYS, toUserPatch, USER_NAME, userValues } from '../core/users.js';
@@ -258,11 +259,16 @@ export function UserDetailPage({ params }) {
       }`;
   }
 
+  // What this person did, and what was done to their account, in every month (SC-2026-032); a revoked one too.
+  const inAudit = html`<${Link} variant="secondary" to=${auditLink({ usuario: name })}>Ver en la auditoría<//>`;
   const actions =
-    data?.active && mode === 'view'
-      ? html`<${Button} variant="secondary" onClick=${startEditing}>Editar<//>
-          <${Button} variant="secondary" onClick=${openRenewal}>Renovar token<//>
-          ${self ? null : html`<${Button} variant="danger" onClick=${() => setDialog('revoke')}>Revocar<//>`}`
+    data && mode === 'view'
+      ? data.active
+        ? html`<${Button} variant="secondary" onClick=${startEditing}>Editar<//>
+            <${Button} variant="secondary" onClick=${openRenewal}>Renovar token<//>
+            ${inAudit}
+            ${self ? null : html`<${Button} variant="danger" onClick=${() => setDialog('revoke')}>Revocar<//>`}`
+        : inAudit
       : null;
 
   return html`<${PageTemplate} title=${data ? (mode === 'edit' ? `Editar a ${data.name}` : data.name) : name} actions=${actions}>

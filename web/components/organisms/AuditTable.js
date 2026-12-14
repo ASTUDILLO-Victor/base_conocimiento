@@ -1,42 +1,64 @@
 // @ts-check
-import { channelLabel } from '../../core/audit.js';
-import { formatTimestamp, shortSha } from '../../core/format.js';
+import { labelOf } from '../../core/audit.js';
+import { formatTimestamp } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { Badge } from '../atoms/Badge.js';
+import { Button } from '../atoms/Button.js';
 import { EntryRef } from '../atoms/EntryRef.js';
 import { DataTable } from './DataTable.js';
 
-/** @typedef {import('../../core/types.js').AuditRecord} AuditRecord */
+/**
+ * @typedef {import('../../core/types.js').AuditRecord} AuditRecord
+ * @typedef {import('../../core/audit.js').AuditCatalog} AuditCatalog
+ */
 
-/** @type {Array<import('./DataTable.js').Column<AuditRecord>>} */
-const COLUMNS = [
-  { key: 'ts', label: 'Fecha y hora', nowrap: true, render: (record) => formatTimestamp(record.ts) },
-  { key: 'user', label: 'Usuario', nowrap: true, render: (record) => record.user },
-  { key: 'client', label: 'Canal', nowrap: true, render: (record) => channelLabel(record.client) },
-  { key: 'tool', label: 'Operación', nowrap: true, render: (record) => html`<code>${record.tool}</code>` },
-  {
-    key: 'ids',
-    label: 'Entradas',
-    render: (record) => (record.ids.length ? html`<span class="kb-refs">${record.ids.map((id) => html`<${EntryRef} key=${id} id=${id} />`)}</span>` : '—'),
-  },
-  {
-    key: 'result',
-    label: 'Resultado',
-    nowrap: true,
-    render: (record) =>
-      record.result === 'ok'
-        ? html`<${Badge} tone="ok">Correcto<//>`
-        : html`<${Badge} tone="danger">Error<//> ${record.code ? html`<code>${record.code}</code>` : null}`,
-  },
-  { key: 'commit', label: 'Commit', nowrap: true, render: (record) => (record.commit ? html`<code>${shortSha(record.commit)}</code>` : '—') },
-  { key: 'request', label: 'Referencia', nowrap: true, render: (record) => (record.request_id ? html`<code>${record.request_id}</code>` : '—') },
-];
+/**
+ * The columns: the operation and the channel by the names the server gives (SC-2026-032), the address the request
+ * came from, and «Ver» to open the whole record.
+ * @param {AuditCatalog | undefined} catalog
+ * @param {(record: AuditRecord) => void} onOpen
+ * @returns {Array<import('./DataTable.js').Column<AuditRecord>>}
+ */
+function columns(catalog, onOpen) {
+  return [
+    { key: 'ts', label: 'Fecha y hora', nowrap: true, render: (record) => formatTimestamp(record.ts) },
+    { key: 'user', label: 'Usuario', nowrap: true, render: (record) => record.user },
+    { key: 'tool', label: 'Operación', render: (record) => html`<span title=${record.tool}>${labelOf(catalog?.operaciones, record.tool)}</span>` },
+    {
+      key: 'ids',
+      label: 'Entradas',
+      render: (record) => (record.ids.length ? html`<span class="kb-refs">${record.ids.map((id) => html`<${EntryRef} key=${id} id=${id} />`)}</span>` : '—'),
+    },
+    {
+      key: 'result',
+      label: 'Resultado',
+      nowrap: true,
+      render: (record) =>
+        record.result === 'ok'
+          ? html`<${Badge} tone="ok">Correcto<//>`
+          : html`<${Badge} tone="danger">Error<//> ${record.code ? html`<code>${record.code}</code>` : null}`,
+    },
+    { key: 'address', label: 'Dirección', nowrap: true, render: (record) => (record.address ? html`<code>${record.address}</code>` : '—') },
+    { key: 'client', label: 'Canal', nowrap: true, render: (record) => labelOf(catalog?.canales, record.client) },
+    { key: 'request', label: 'Referencia', nowrap: true, render: (record) => (record.request_id ? html`<code>${record.request_id}</code>` : '—') },
+    {
+      key: 'open',
+      label: 'Registro',
+      nowrap: true,
+      render: (record) =>
+        html`<${Button} variant="secondary" onClick=${() => onOpen(record)}>Ver<span class="kb-visually-hidden"> el registro de ${formatTimestamp(record.ts)}</span><//>`,
+    },
+  ];
+}
 
-/** The records of the audit trail, newest first. @param {{ records: AuditRecord[] }} props */
-export function AuditTable({ records }) {
+/**
+ * The records of the audit trail, newest first.
+ * @param {{ records: AuditRecord[], catalog?: AuditCatalog, onOpen: (record: AuditRecord) => void }} props
+ */
+export function AuditTable({ records, catalog, onOpen }) {
   return html`<${DataTable}
     caption="Registros de auditoría"
-    columns=${COLUMNS}
+    columns=${columns(catalog, onOpen)}
     rows=${records}
     rowKey=${(/** @type {AuditRecord} */ record) => record.hash}
     empty="No hay registros con esos filtros."
