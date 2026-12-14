@@ -1,0 +1,158 @@
+---
+id: SC-2026-035-vigencia-y-similares
+tipo: cambio
+clase: funcion
+estado: lista
+nivel: medio
+autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
+creada: 2026-11-27
+actualizada: 2026-12-14
+programa: Etapa 7 — curación y todo desde el panel (revisión crítica del 2026-11-27)
+paso: E21
+horas: 12
+depende_de: [SC-2026-019, SC-2026-022, SC-2026-031]
+repos: [kb-mcp]
+modulos:
+  - kb-mcp/src/knowledge/freshness.ts      # nuevo: cuándo se revisa de nuevo una entrada verificada
+  - kb-mcp/src/service/similar.ts          # nuevo: candidatos por título, incidencia y commits, en la familia
+  - kb-mcp/src/service/entries.ts          # crear con candidatos; allow_similar con relación o razón; rutas de código
+  - kb-mcp/src/service/verification-queue.ts  # «Para revisar de nuevo»
+  - kb-mcp/src/service/health.ts           # «Entradas que se parecen»
+  - kb-mcp/src/service/repairs.ts          # «Relacionarlas»
+  - kb-mcp/policy/frontmatter.schema.json  # `repositorio` y `rutas_codigo` en conocimiento, decisión y arquitectura
+  - kb-mcp/web/pages/VerificationPage.js   # tercera pestaña
+  - kb-mcp/kit/plugins/kb/skills/cerrar/SKILL.md
+cumplimiento:
+  datos_personales: false
+  datos_pago: false
+  toca_auth: false
+  toca_multitenencia: false
+requiere_aprobacion_humana: false
+---
+
+# SC-2026-035 — El conocimiento se revisa de nuevo y no se duplica entre proyectos hermanos
+
+## Problema
+Una entrada verificada queda verificada para siempre: no hay fecha en que alguien vuelva a mirarla. Los parecidos se
+detectan solo por el título, dentro de un proyecto y de un tipo, así que el mismo trabajo registrado en dos productos
+hermanos (ASM y BVG comparten código) o como fix y como funcionalidad pasa sin aviso, aunque lleve la misma incidencia
+de Redmine o los mismos commits.
+
+## Evidencia (verificada contra el código el 2026-11-27 y de nuevo contra `etapa-7` = `99c75bd` y el vault real el 2026-12-14)
+- `src/service/health.ts:87-89,116-128`: los avisos por antigüedad son dos, resueltos sin verificar a los 14 días y
+  cambios abiertos sin tocar en más de 90; ninguno alcanza a una entrada ya verificada. `:389`: «contenido duplicado»
+  detecta solo cuerpos idénticos.
+- `src/knowledge/verification.ts:31`: la reverificación se dispara al editar lo que la entrada afirma, nunca por el
+  paso del tiempo. `web/core/verification.js:102-104`: el panel ofrece el veredicto solo a lo `pendiente`.
+- Lo que «Sigue vigente», «Devolver» y «Retirar» necesitan ya existe: el veredicto con nota (SC-2026-019,
+  `src/service/entries.ts:921-944`, que fija `fecha_verificacion` en `:942`) y la propuesta de retirar con su reemplazo
+  (SC-2026-022, `web/pages/EntryDetailPage.js:575-576`).
+- `src/service/entries.ts:308-316,798-801`: «posible duplicado» compara palabras del título (Jaccard ≥ 0,6), mismo
+  proyecto y tipo, entre los 10 primeros resultados; `allow_similar` es un sí o no (`src/mcp/schemas.ts:69`).
+- `src/service/entries.ts:126`: solo un cambio y un módulo guardan `repositorio`; `policy/frontmatter.schema.json:87`
+  define `rutas_codigo` solo para un módulo.
+- `kit/plugins/kb/skills/cerrar/SKILL.md:56-60`: `/kb:cerrar` ya busca por la incidencia antes de crear; `:93` repite
+  con `allow_similar` si la entrada «de verdad es distinta», sin decir de cuál.
+- Vault real (2089 notas): 21 entradas de conocimiento, decisión o arquitectura, 18 verificadas (entre el 2026-11-09 y
+  el 2026-12-14); **ninguna** trae `repositorio` ni `rutas_codigo`, y **ninguno** de los 38 módulos trae
+  `rutas_codigo`. De 54 fixes y funcionalidades, 52 traen incidencia (escrita «Rm-27259», «rm 26602», «Redmine 26487»,
+  «26556» o «pendiente (…)») y 34 traen commits. Familias: `murano-v2` (ERP, ASM, BVG, CASAV), `murano-v1` (FIDU),
+  `murano-v3` (MV3).
+- El ejemplo del 2026-11-27 ya no lo es: `FIX-ASM-20261117-HUSE` y `FIX-ASM-20261127-WDDL` se nombran entre sí, tienen
+  incidencias distintas (26594 y 26884) y ningún commit. El único par con la misma incidencia es
+  `FIX-BVG-20261111-31MW` / `FUN-BVG-20261111-MX4E` (26487: un fix resuelto y una funcionalidad descartada), y el fix
+  ya nombra a la funcionalidad.
+
+## Comportamiento esperado
+- **Revisar de nuevo**: una entrada de tipo `conocimiento`, `decision` o `arquitectura`, verificada y vigente, se
+  revisa de nuevo a los 180 días de su `fecha_verificacion`. La fecha se calcula, no se guarda: no hay campo nuevo ni
+  commits en el vault, y vale para las 18 ya verificadas (la primera, el 2027-05-08). Un `fix` o una `funcionalidad`
+  no vencen: son historia.
+- Verificación suma la pestaña **«Para revisar de nuevo»** (del revisor, como las otras dos), con las vencidas, la
+  más vieja primero. En la entrada vencida el panel ofrece el veredicto de SC-2026-019: «Verificado» con la nota es
+  **«Sigue vigente»** (corre la fecha otros 180 días), «Devuelta» la devuelve a su autor, y «Retirar esta entrada»
+  abre la propuesta de SC-2026-022. La página de la entrada dice cuándo se revisa.
+- **Similares al crear**: además del título (como hoy), una entrada nueva se compara por el **número** de la
+  incidencia y por los **commits** en común (uno corto y uno largo coinciden por el prefijo), entre fixes y
+  funcionalidades, en su proyecto y en los de su **familia**; solo entran los proyectos que quien escribe puede ver.
+  El servidor responde `POSSIBLE_DUPLICATE` con cada candidato y por qué se parece. Para seguir, `allow_similar`
+  dice con cuál se relaciona (queda en `relacionados`) o por qué es distinta (queda en el commit del vault). Al
+  editar no se compara: lo que se junta editando lo encuentra Salud.
+- **Salud** suma «Entradas que se parecen»: pares de fixes o funcionalidades de una misma familia con la misma
+  incidencia o con commits en común, que no se nombran en ninguna dirección. Dos acciones: «Relacionarlas» (cada una
+  nombra a la otra en `relacionados`, en un commit) y «Retirar una a favor de la otra» (abre la propuesta de retirar
+  de SC-2026-022 con el reemplazo puesto).
+- **Las rutas de código empiezan a juntarse**: una entrada de conocimiento, decisión o arquitectura acepta
+  `rutas_codigo` (relativas al repositorio) y, con ellas, guarda su `repositorio`; `/kb:cerrar` las completa con los
+  archivos de los que habla la entrada. El aviso de «código cambiado» queda para otra spec, cuando haya entradas con
+  rutas contra las que probarlo.
+
+## Contrato
+```yaml
+- GET /api/admin/verification/review?proyecto&offset&limit      # nuevo, revisor: las vencidas
+  respuesta: { total, results: [{ id, titulo, tipo, proyecto, verificado_por, fecha_verificacion, revisar_en }] }
+- GET /api/admin/verification/queue                              # por_clase suma `revision` (el número de la pestaña)
+- GET /api/admin/entries/:id                                     # + revisar_en?: AAAA-MM-DD, revision_vencida?: true
+- create_entry (MCP y POST /api/admin/entries) → error POSSIBLE_DUPLICATE
+  details: { similar: [{ id, titulo, similitud, proyecto, estado?, motivos: [titulo|incidencia|commits] }] }
+  para seguir: allow_similar: { relacionada_con: ID } | { distinta_porque: string(20..500) }
+  allow_similar: true → 400 INVALID_ARGUMENT, diciendo qué falta
+- GET /api/admin/health → + entradas_parecidas: [{ a, b, motivos, incidencia?, commits? }]
+- POST /api/admin/health/repairs { tipo: entradas_parecidas, a, b, accion: relacionar }
+- frontmatter (conocimiento, decision, arquitectura): + rutas_codigo?: string[], repositorio? (con rutas_codigo)
+- kit 0.11.0: /kb:cerrar con allow_similar nuevo y rutas_codigo
+```
+
+## Criterios de aceptación
+1. `[mecanico]` `node --test test/freshness.test.ts` sale 0 con un reloj de prueba: una entrada de conocimiento
+   verificada aparece en «Para revisar de nuevo» a los 180 días y no a los 179; un fix verificado no aparece; una
+   retirada no aparece; volver a verificarla con nota la saca y corre la fecha; la entrada dice su `revisar_en`.
+2. `[mecanico]` `node --test test/similar.test.ts` sale 0: crear en BVG un fix con «Rm-26487» cuando ASM (misma
+   familia) tiene uno con «Redmine 26487» responde `POSSIBLE_DUPLICATE` con ese candidato y el motivo `incidencia`;
+   un commit en común da `commits`; un proyecto de otra familia o que quien escribe no ve no da candidatos;
+   `allow_similar: true` responde 400; con `relacionada_con` la crea relacionada y con `distinta_porque` la crea y el
+   commit del vault lleva la razón.
+3. `[mecanico]` `node --test test/health.test.ts` sale 0: un par con la misma incidencia que no se nombra aparece en
+   Salud; si una nombra a la otra, no; «Relacionarlas» deja a cada una nombrando a la otra en un commit y el par
+   desaparece; repetirla responde `FINDING_GONE`.
+4. `[mecanico]` `node --test test/entries.test.ts` sale 0: una entrada de conocimiento con `rutas_codigo` guarda su
+   repositorio; una ruta absoluta o con `..` responde 400.
+5. `[mecanico]` `node --test test/web.test.ts` sale 0: Verificación tiene la tercera pestaña con su número; la entrada
+   vencida ofrece el veredicto; Salud muestra el par con sus dos acciones.
+6. `[manual]` en el servidor real: se anota en las Trazas qué pares muestra «Entradas que se parecen» (hoy se espera
+   ninguno: el único par con la misma incidencia ya se nombra).
+7. `[mecanico]` `npm run check` sale 0.
+
+## Alcance
+- Revisión a los 180 días, pestaña, veredicto en la vencida, similares al crear, Salud con su reparación, rutas de
+  código en el esquema y en el kit, `ciclo-del-conocimiento.md`, ADR-020 anotado, `contratos-mcp.md`, docs/04, kit.
+
+## Fuera de alcance
+- El aviso de «código cambiado» (preguntar al constructor por los commits en esas rutas, bajarla en la búsqueda,
+  `codigo_cambio` en el MCP): otra spec, cuando haya entradas con `rutas_codigo`.
+- Retirar o archivar algo automáticamente: siempre decide una persona.
+- Comparar al editar; detectar que dos entradas se contradicen; comparar por significado (vectores).
+
+## Para revisar
+Firmada el 2026-12-14 («si»): se implementa con las recomendaciones de abajo, ya volcadas en «Comportamiento
+esperado» y en el contrato. Queda en la rama `etapa-7`.
+
+1. ¿Guardar `revisar_en` en la nota? **Recomendación**: calcularla desde `fecha_verificacion`: sin campo nuevo ni
+   commits, vale para las ya verificadas, y «Sigue vigente» es volver a verificar con nota (SC-2026-019).
+2. ¿Aviso de código cambiado ahora? **Recomendación**: no; ninguna entrada trae rutas. Aquí solo que empiecen a
+   juntarse (esquema y `/kb:cerrar`); la detección, en otra spec.
+3. ¿Cómo comparar la incidencia? **Recomendación**: por su número, porque se escribe de cinco maneras; también
+   commits en común, entre fix y funcionalidad, en la familia, solo en proyectos visibles.
+4. ¿Comparar también al editar? **Recomendación**: no; `update_entry` no tiene `allow_similar`, y Salud encuentra lo
+   que se junta editando.
+5. ¿Romper el contrato de `POSSIBLE_DUPLICATE`? **Recomendación**: no; sigue `details.similar`, cada candidato suma
+   `proyecto`, `estado` y `motivos`; `allow_similar: true` responde 400 diciendo qué falta; el kit pasa a 0.11.0.
+6. Salud «Entradas que se parecen» con «Relacionarlas» y «Retirar una a favor de la otra».
+7. El criterio manual anota qué pares aparecen en el servidor real (hoy, ninguno).
+8. Horas: de 18 a 12, sin el aviso de código cambiado.
+
+## Trazas
+- Revisión crítica del 2026-11-27 (frente de curación, apartados c y d; consulta en vivo por MCP).
+- Evidencia externa: fechas de frescura y dueño por documento como práctica (*Software Engineering at Google*,
+  cap. 10); degradación de las respuestas con fuentes en conflicto o desactualizadas (arXiv 2506.08500).
+- ADR-020, ADR-022 (un proyecto, varios repositorios; familias), SC-2026-019, SC-2026-022, SC-2026-031.
