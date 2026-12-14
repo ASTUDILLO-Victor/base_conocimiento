@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { AuditLog } from '../access/audit.ts';
+import { SecretBox } from '../access/crypto-box.ts';
 import { LOOPBACK_NETWORKS, panelOnNetwork } from '../access/networks.ts';
 import { retryWhileUnavailable } from '../access/db.ts';
 import { isRole, type Actor } from '../access/roles.ts';
@@ -761,6 +762,8 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     // The backup the server makes itself (SC-2026-025): its passphrase only in memory, from the supervisor or, started
     // by hand, from KB_RESPALDO_CLAVE; the environment with the password of the accounts' database, for their export.
     const backups = { passphrase: supervised ? supervised.secrets.respaldo : passphraseFromEnvironment(), env, codeDir: CODE_DIR };
+    // The server's key, made now if this is its first start: the audit chain is signed with a key derived from it (SC-2026-032).
+    await SecretBox.open(config.configDir);
     const service = await openService(config, users, { code, ...(supervised ? { supervisor: supervised.link } : {}), backups });
     await service.noteStart();
     console.error(
@@ -855,7 +858,13 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     const result = await audit.verify();
     // A cut line is the trace of a write the server could not finish, not of a tampering: the chain goes on around it.
     const skipped = result.saltadas.length ? `; ${result.saltadas.length} línea(s) ilegible(s) en ${result.saltadas.join(', ')}` : '';
-    console.log(result.ok ? `Cadena íntegra: ${result.records} registros${skipped}` : `Cadena ROTA en ${result.brokenAt}${skipped}`);
+    // Since when the key rules and against how many anchors it was compared (SC-2026-032).
+    const keyed = `${result.con_clave_desde ? `; con clave desde ${result.con_clave_desde}` : '; sin clave'}; ${result.anclas} ancla(s)`;
+    console.log(
+      result.ok
+        ? `Cadena íntegra: ${result.records} registros${keyed}${skipped}`
+        : `Cadena ROTA en ${result.brokenAt}: ${result.motivo ?? 'un registro alterado o borrado'}${keyed}${skipped}`,
+    );
     return result.ok ? 0 : 1;
   }
 

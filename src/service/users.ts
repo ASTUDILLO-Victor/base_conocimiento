@@ -185,7 +185,7 @@ async function commitProfile(ctx: ServiceContext, actor: Actor, subject: Profile
 }
 
 export function listUsers(ctx: ServiceContext, actor: Actor) {
-  return trackOperation(ctx, actor, 'listar_usuarios', 'read', async () => {
+  return trackOperation(ctx, actor, 'listar_usuarios', 'audited', async () => {
     requireRole(actor, 'admin');
     await ctx.deps.users.refresh();
     return { value: ctx.deps.users.list().sort((a, b) => a.user.localeCompare(b.user)) };

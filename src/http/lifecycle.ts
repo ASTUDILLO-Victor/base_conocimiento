@@ -37,6 +37,8 @@ const EVIDENCE_RECHECK_MS = 60 * 60_000;
 const BACKUP_TICK_MS = 60_000;
 /** How often the report of Salud is looked at, to make it again when the vault changed or it got old (SC-2026-031). */
 const HEALTH_WARM_MS = 60_000;
+/** How often the server looks whether today's anchor of the audit chain is written (SC-2026-032). */
+const AUDIT_ANCHOR_MS = 60 * 60_000;
 
 /** A failure to bind is one line the administrator can act on, not a stack trace. */
 function listening(server: Server, what: string): Promise<void> {
@@ -92,6 +94,11 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   // The report of Salud, made in the background so Inicio and Salud find it made (SC-2026-031).
   const healthWatch = setInterval(() => void service.warmHealth().catch((error: unknown) => console.error('[kb] informe de salud:', error)), HEALTH_WARM_MS);
   healthWatch.unref();
+  // The daily anchor of the audit chain (SC-2026-032): at start and then every hour; a day already anchored is left alone.
+  const anchorAudit = () => void service.anchorAudit().catch((error: unknown) => console.error('[kb] ancla de la auditoría:', error));
+  anchorAudit();
+  const anchorWatch = setInterval(anchorAudit, AUDIT_ANCHOR_MS);
+  anchorWatch.unref();
 
   const bound: KbConfig = {
     ...config,
@@ -108,6 +115,7 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
       clearInterval(evidenceWatch);
       clearInterval(backupWatch);
       clearInterval(healthWatch);
+      clearInterval(anchorWatch);
       // First the builder, with git and graphify: nothing of it outlives the server.
       await service.stopManagedBuilder();
       await scheduler.stop();

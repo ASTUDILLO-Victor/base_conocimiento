@@ -133,7 +133,7 @@ async function peopleWithoutPassword(ctx: ServiceContext): Promise<number | unde
 
 /** Sistema → Servidor → Configuración: every key, the ones waiting for a restart and the certificate (the administrator). */
 export function serverConfig(ctx: ServiceContext, actor: Actor) {
-  return trackOperation(ctx, actor, 'ver_configuracion', 'read', async () => {
+  return trackOperation(ctx, actor, 'ver_configuracion', 'audited', async () => {
     requireRole(actor, 'admin');
     const running = ctx.deps.config;
     const { raw } = await readCurrent(configFile(running));

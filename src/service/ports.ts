@@ -50,7 +50,7 @@ export type IndexPort = Pick<
 >;
 
 /** Append-only audit trail: the service appends to it and lets the administrator read and verify it. */
-export type AuditPort = Pick<AuditLog, 'record' | 'verify' | 'months' | 'read' | 'problems' | 'warnings' | 'flush'>;
+export type AuditPort = Pick<AuditLog, 'record' | 'verify' | 'months' | 'read' | 'problems' | 'warnings' | 'flush' | 'anchor'>;
 
 /**
  * Passwords, sign-in attempts and panel sessions (ADR-023): only with the accounts in the database. Its

@@ -148,7 +148,7 @@ function shown(credential: StoredCredential, today: string) {
  * one or more, a repository none covers is not reached (`modo: panel`).
  */
 export function listCredentials(ctx: ServiceContext, actor: Actor) {
-  return trackOperation(ctx, actor, 'ver_credenciales_gitlab', 'read', async () => {
+  return trackOperation(ctx, actor, 'ver_credenciales_gitlab', 'audited', async () => {
     requireRole(actor, 'admin');
     const [data, state, repos] = await Promise.all([credentialsFile(ctx).read(), ctx.builderState.read(), reposToReach(ctx, actor)]);
     const today = isoDate(now(ctx));

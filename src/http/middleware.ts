@@ -125,12 +125,13 @@ export function panelGate(ownListener: boolean, networks: readonly string[] = LO
 }
 
 /**
- * Opens the request context of a request of the given channel (panel, api): the audit line and the
- * commit of the operation carry its id, and the response returns it in `X-Request-Id`.
+ * Opens the request context of a request of the given channel (panel, api, http for the MCP): the audit line
+ * and the commit of the operation carry its id, and the response returns it in `X-Request-Id`. The audit line
+ * also names the address it came from (SC-2026-032).
  */
 export function requestContext(client: string): RequestHandler {
-  return (_req, res, next) => {
-    void withRequest({ client }, async (request) => {
+  return (req, res, next) => {
+    void withRequest({ client, address: (req.ip ?? req.socket.remoteAddress ?? 'desconocido').slice(0, 45) }, async (request) => {
       res.locals['requestId'] = request.requestId;
       res.set('X-Request-Id', request.requestId);
       next();

@@ -294,13 +294,20 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     '/audit/events',
     route((req, actor) => service.auditEvents(actor, auditQuery.parse(req.query))),
   );
+  // The operations and channels by their names (SC-2026-032): what the filters offer.
+  router.get(
+    '/audit/operations',
+    route((_req, actor) => service.auditOperations(actor)),
+  );
   router.get('/audit/export', async (req, res) => {
     const file = await service.auditExport(res.locals['actor'] as Actor, auditExportQuery.parse(req.query));
+    const csv = file.formato === 'csv';
     res.set({
-      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Content-Type': csv ? 'text/csv; charset=utf-8' : 'application/x-ndjson; charset=utf-8',
       'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.archivo)}`,
     });
-    res.send(file.lineas.map((line) => `${line}\n`).join(''));
+    // A CSV for a spreadsheet: lines ended in CRLF (RFC 4180), and a BOM so it opens as UTF-8.
+    res.send(csv ? `\ufeff${file.lineas.map((line) => `${line}\r\n`).join('')}` : file.lineas.map((line) => `${line}\n`).join(''));
   });
 
   // ---------------------------------------------------------------- users

@@ -66,6 +66,8 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
       authenticated: actor.authenticated,
       client: request.client ?? actor.client,
       request_id: request.requestId,
+      // Where an HTTP request came from (SC-2026-032); the console and the server have no address.
+      ...(request.address ? { address: request.address } : {}),
     };
     // In flight until the audit line is written too: a server that stops waits for both.
     ctx.inflight.enter();

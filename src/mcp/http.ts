@@ -5,7 +5,7 @@ import type { RequestHandler } from 'express';
 import type { Actor } from '../access/roles.ts';
 import type { KbConfig } from '../config.ts';
 import { actorFromAuth, requireToken, watchRejectedTokens } from '../http/auth.ts';
-import { rateLimit } from '../http/middleware.ts';
+import { rateLimit, requestContext } from '../http/middleware.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { buildMcpServer } from './tools.ts';
 
@@ -59,6 +59,8 @@ export function createMcpRoute(
         },
       );
     },
+    // Each tool's audit line names the address the request came from (SC-2026-032).
+    requestContext('http'),
     (req, res, next) => {
       mcp(req, res, req.body).catch(next);
     },

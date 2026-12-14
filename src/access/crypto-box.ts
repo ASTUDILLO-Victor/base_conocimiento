@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -72,4 +72,24 @@ export class SecretBox {
   mac(text: string): Buffer {
     return createHmac('sha256', this.key).update(text, 'utf8').digest();
   }
+}
+
+/** The context the key of the audit trail is derived for: never the key itself, which signs the backup codes. */
+const AUDIT_KEY_CONTEXT = 'auditoria';
+
+/**
+ * The key that chains the audit trail (SC-2026-032): HKDF-SHA256 of `clave.key` in `dir`, for `auditoria` only.
+ * Undefined while that folder has no key: the audit trail never creates one (the server does, on start).
+ */
+export async function auditKeyOf(dir: string): Promise<Buffer | undefined> {
+  const file = path.join(dir, KEY_FILE);
+  let key: Buffer;
+  try {
+    key = await readFile(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  if (key.length !== KEY_BYTES) throw new SecretBoxError(`${file} está dañada: debe tener ${KEY_BYTES} bytes y tiene ${key.length}`);
+  return Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), AUDIT_KEY_CONTEXT, KEY_BYTES));
 }

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { AuditLog } from '../access/audit.ts';
+import { ANCHORS_FILE, AuditLog } from '../access/audit.ts';
 import { KEY_FILE } from '../access/crypto-box.ts';
 import { exportUsers } from '../access/open-users.ts';
 import type { KbConfig } from '../config.ts';
@@ -254,7 +254,16 @@ export async function createBackup({
     await mkdir(path.join(staging, 'auditoria'));
     const months = (await readdir(path.join(config.configDir, 'auditoria')).catch(() => [] as string[])).filter((name) => AUDIT_FILE.test(name)).sort();
     for (const name of months) await copyFile(path.join(config.configDir, 'auditoria', name), path.join(staging, 'auditoria', name));
-    const audit = new AuditLog(staging);
+    // The daily anchors of the chain go with it (SC-2026-032): a copy of them outside the machine.
+    const anchored = await copyFile(path.join(config.configDir, 'auditoria', ANCHORS_FILE), path.join(staging, 'auditoria', ANCHORS_FILE)).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+        return false;
+      },
+    );
+    // The chain is checked with the key it travels with, in `config/`.
+    const audit = new AuditLog(staging, { keyDir: path.join(staging, 'config') });
     const verification = await audit.verify();
     const cabeza = await audit.head();
 
@@ -273,7 +282,8 @@ export async function createBackup({
     }
 
     const archivos: BackupFile[] = [];
-    for (const ruta of [BUNDLE_FILE, ...(codigo ? [CODE_BUNDLE_FILE] : []), ...copied, ...months.map((name) => `auditoria/${name}`)]) {
+    const auditFiles = [...months, ...(anchored ? [ANCHORS_FILE] : [])].map((name) => `auditoria/${name}`);
+    for (const ruta of [BUNDLE_FILE, ...(codigo ? [CODE_BUNDLE_FILE] : []), ...copied, ...auditFiles]) {
       const file = path.join(staging, ruta);
       archivos.push({ ruta, bytes: (await stat(file)).size, sha256: await sha256Of(file) });
     }

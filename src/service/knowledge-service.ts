@@ -175,8 +175,17 @@ export class KnowledgeService {
     return auditTrail.auditEvents(this.ctx, actor, input);
   }
 
-  auditExport(actor: Actor, input: auditTrail.AuditSelection) {
+  auditExport(actor: Actor, input: auditTrail.AuditSelection & { format?: auditTrail.ExportFormat }) {
     return auditTrail.auditExport(this.ctx, actor, input);
+  }
+
+  auditOperations(actor: Actor) {
+    return auditTrail.auditOperations(this.ctx, actor);
+  }
+
+  /** Notes the head of the audit chain once a day (SC-2026-032); the server calls it every hour. */
+  anchorAudit() {
+    return this.ctx.deps.audit.anchor(now(this.ctx));
   }
 
   // ---------------------------------------------------------------- entries: reads

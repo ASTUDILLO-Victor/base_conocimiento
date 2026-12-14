@@ -293,12 +293,31 @@ const auditSelection = z.object({
     .string()
     .regex(/^[0-9A-Za-z-]{1,60}$/)
     .optional(),
+  // SC-2026-032: an entry (or a user as USR-<usuario>) in every month, the address, and the days, as the service names them.
+  entrada: z
+    .string()
+    .regex(/^[0-9A-Za-z._-]{1,80}$/)
+    .optional(),
+  direccion: z.string().max(45).optional(),
+  desde: z.string().max(10).optional(),
+  hasta: z.string().max(10).optional(),
 });
 
-export const auditQuery = auditSelection.extend({ limit: limit(200, 50), cursor });
+/** The selection as the service names it: the new filters of SC-2026-032 come in Spanish, like the panel's. */
+const asSelection = <T extends z.infer<typeof auditSelection>>({ entrada, direccion, desde, hasta, ...rest }: T) => ({
+  ...rest,
+  ...(entrada ? { entry: entrada } : {}),
+  ...(direccion ? { address: direccion } : {}),
+  ...(desde ? { from: desde } : {}),
+  ...(hasta ? { to: hasta } : {}),
+});
 
-/** The whole selection, without pages: what `GET /audit/export` hands over as JSONL. */
-export const auditExportQuery = auditSelection;
+export const auditQuery = auditSelection.extend({ limit: limit(200, 50), cursor }).transform(asSelection);
+
+/** The whole selection, without pages, and the format: what `GET /audit/export` hands over, as JSONL or CSV. */
+export const auditExportQuery = auditSelection
+  .extend({ formato: z.enum(['jsonl', 'csv']).default('jsonl') })
+  .transform(({ formato, ...rest }) => ({ ...asSelection(rest), format: formato }));
 
 /** The configuration of a project's code graphs, whole (SC-2026-002). */
 export const graphProjectBody = projectGraphConfig;
