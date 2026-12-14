@@ -796,8 +796,8 @@ test('el respaldo programado corre a su hora con un reloj de prueba y conserva l
     const off = await call('PUT', '/api/admin/backups/schedule', { base, json: { hora: null, conservar: 5 } });
     assert.equal(off.status, 200);
     assert.equal(config.backup.time, undefined, 'sin hora, el servidor no respalda solo');
-    const months = await fx.audit.months();
-    const { records } = await fx.audit.read(months.at(-1)!, { tool: 'programar_respaldo' });
+    // The month of the test's clock, the one its lines are in: the trail has others (SC-2026-032 adds last month's).
+    const { records } = await fx.audit.read(clock.toISOString().slice(0, 7), { tool: 'programar_respaldo' });
     assert.ok(records.some((record) => record.cambios?.some((change) => change.clave === 'backup.time' && change.despues === '02:30')));
   } finally {
     await rm(file, { force: true });
