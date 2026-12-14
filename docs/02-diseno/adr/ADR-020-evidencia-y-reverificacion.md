@@ -91,3 +91,9 @@ Datos del vault el 2026-11-11: 8 fixes resueltos, todos con `commits` y ninguno 
 > responder. El resultado (comprobada, no encontrada o sin acceso) es un dato derivado, en
 > `<configDir>/evidencia.json`: no se escribe en la nota ni cambia la verificación. Un cambio resuelto cuyos commits
 > no están en su rama no se verifica (409 `EVIDENCE_NOT_FOUND`): se devuelve a su autor.
+
+> Anotada el 2026-12-14 (SC-2026-035): lo verificado también se vuelve a mirar por el paso del tiempo. El
+> conocimiento, las decisiones y la arquitectura verificados se revisan de nuevo a los 180 días de su
+> `fecha_verificacion` (calculado, no guardado): volver a verificarlos con su nota dice que siguen vigentes. Un fix o
+> una funcionalidad no vencen. El aviso de «el código cambió desde que se verificó» queda para otra spec: para eso,
+> el conocimiento empieza a guardar `rutas_codigo` y su `repositorio`, que `/kb:cerrar` completa.

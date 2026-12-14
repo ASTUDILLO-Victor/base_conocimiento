@@ -35,7 +35,11 @@ ADR-007, ADR-017, ADR-018, ADR-019 y ADR-020.
    hace una persona, nunca un agente.
 5. Si después alguien edita el contenido, cambia el estado o la evidencia, la entrada vuelve a
    «pendiente» y reaparece en la cola (ADR-020). Reabrir o descartar un cambio pide un motivo, que
-   queda en el historial.
+   queda en el historial. El conocimiento, las decisiones y la arquitectura verificados se **revisan de
+   nuevo** a los 180 días de su verificación (SC-2026-035): aparecen en «Para revisar de nuevo», y quien
+   revisa la verifica otra vez con su nota si sigue vigente (la fecha corre otros 180 días), la devuelve
+   o propone retirarla. Un fix o una funcionalidad no vencen: son historia. La fecha se calcula, no se
+   guarda en la nota.
 6. Las propuestas son otra cosa y son pocas: solo para cambios sensibles (borrar, archivar,
    retirar o reactivar, reescribir, renombrar, mover, o contenido restringido o de cumplimiento). Un
    revisor distinto del autor las aprueba o rechaza en el panel, y **aprobarla aplica el cambio** sobre
@@ -45,7 +49,11 @@ ADR-007, ADR-017, ADR-018, ADR-019 y ADR-020.
    agentes y, si otra entrada lo reemplaza, quien lo pide por su ID lee cuál), con una propuesta.
 7. El panel avisa de «resueltos sin evidencia», «resueltos sin verificar hace más de 14 días» y
    «cambios estancados» (reportados o en análisis sin actualizar en más de 90 días; ADR-020). Nada
-   se archiva solo: una persona decide.
+   se archiva solo: una persona decide. Para no registrar dos veces lo mismo, crear un fix o una
+   funcionalidad compara, además del título, el número de su incidencia y sus commits con los de su
+   proyecto y los de sus proyectos hermanos (la familia, ADR-022); para crearla igual hay que decir con
+   cuál se relaciona o por qué es distinta. Salud lista las «Entradas que se parecen» que ninguna nombra
+   a la otra, con «Relacionarlas» o retirar una a favor de la otra (SC-2026-035).
 8. Lo no verificado no desaparece, pero cada respuesta al agente lo marca: cada entrada trae su
    confianza (verificada, sin verificar, devuelta, catálogo o referencia), la búsqueda sube lo
    verificado y baja lo demás, y avisa cuántos resultados no están verificados. El kit toma lo sin
