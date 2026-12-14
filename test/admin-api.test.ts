@@ -17,6 +17,9 @@ import { sampleModel } from './schema-models.ts';
 import { MemoryAccounts } from './memory-accounts.ts';
 import { MemoryOAuth } from './memory-oauth.ts';
 
+/** A creation alike to others of the test on purpose (SC-2026-035): it says why it is not the same. */
+const OTHER_CASE = { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' };
+
 /** The administration API (ADR-015) over its own listener, with a real vault, users and audit trail. */
 
 let fx: Fixture;
@@ -574,7 +577,7 @@ test('POST /entries acepta el estado de un cambio o una decisión, y lo rechaza 
     module = made.body.data.id as string;
   }
   const fix = await call('POST', '/api/admin/entries', {
-    json: { project: 'ERP', tipo: 'fix', titulo: 'Cobro que queda en análisis', afecta: [module], estado: 'en-analisis', allow_similar: true },
+    json: { project: 'ERP', tipo: 'fix', titulo: 'Cobro que queda en análisis', afecta: [module], estado: 'en-analisis', allow_similar: OTHER_CASE },
   });
   assert.equal(fix.status, 201, JSON.stringify(fix.body));
   assert.equal((await call('GET', `/api/admin/entries/${fix.body.data.id}`)).body.data.frontmatter.estado_cambio, 'en-analisis');

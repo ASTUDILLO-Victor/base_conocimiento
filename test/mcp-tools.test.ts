@@ -8,6 +8,9 @@ import { createHttpApp, listenPanel } from '../src/http/app.ts';
 import { statusOf } from '../src/http/errors.ts';
 import { ADMIN, actor, createFixture, type Fixture } from './helpers.ts';
 
+/** A creation alike to others of the test on purpose (SC-2026-035): it says why it is not the same. */
+const OTHER_CASE = { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' };
+
 /** What search_knowledge, list_entries and get_related tell an agent of how far to lean on each entry (SC-2026-021). */
 
 type Envelope = { ok: boolean; data?: Record<string, unknown>; error?: { code: string } };
@@ -61,7 +64,7 @@ before(async () => {
       titulo,
       estado: 'en-analisis',
       afecta: [module.id],
-      allow_similar: true,
+      allow_similar: OTHER_CASE,
       secciones: { Problema: problema },
     });
     ids[key] = created.id;

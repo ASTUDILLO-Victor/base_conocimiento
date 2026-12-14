@@ -3,6 +3,9 @@ import { after, before, test } from 'node:test';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
 import { ADMIN, actor, createFixture, type Fixture, openService } from './helpers.ts';
 
+/** A creation alike to others of the test on purpose (SC-2026-035): it says why it is not the same. */
+const OTHER_CASE = { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' };
+
 /**
  * The indicators (SC-2026-034) against a vault whose numbers are known by hand: in the week of Monday
  * 2026-11-23, two people write 24 entries of knowledge; one reviewer gives 2 verdicts five minutes apart and
@@ -21,7 +24,9 @@ before(async () => {
   const beto = actor('beto', 'contribuidor');
   const created: Array<{ id: string; version: string }> = [];
   for (let index = 0; index < 23; index++) {
-    created.push(await service.create(ana, { project: 'ERP', tipo: 'conocimiento', titulo: `Hallazgo número ${index + 1} de la caja`, allow_similar: true }));
+    created.push(
+      await service.create(ana, { project: 'ERP', tipo: 'conocimiento', titulo: `Hallazgo número ${index + 1} de la caja`, allow_similar: OTHER_CASE }),
+    );
   }
   created.push(await service.create(beto, { project: 'ERP', tipo: 'conocimiento', titulo: 'Las retenciones se cuadran a fin de mes' }));
 

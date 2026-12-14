@@ -8,6 +8,9 @@ import { miniGraph } from './graph-fixtures.ts';
 import { ADMIN, actor, createFixture, openService, type Fixture } from './helpers.ts';
 import { VaultRepository } from '../src/vault/repository.ts';
 
+/** A creation alike to others of the test on purpose (SC-2026-035): it says why it is not the same. */
+const OTHER_CASE = { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' };
+
 const ERP_REPO = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
 
 let fx: Fixture;
@@ -145,7 +148,7 @@ test('una nota que se rompe a mano deja de servirse hasta que se corrige, como t
 test('las colas de cambios: resueltos sin commits, resueltos sin verificar a los 15 días y abiertos sin tocar a los 91; lo archivado no espera', async () => {
   clock = new Date('2026-11-02T12:00:00.000Z');
   const module = await service.create(ADMIN, { project: 'ERP', tipo: 'modulo', titulo: 'Bancos', campos: { codigo_modulo: 'BAN' } });
-  const change = { project: 'ERP', tipo: 'fix' as const, afecta: [module.id], allow_similar: true };
+  const change = { project: 'ERP', tipo: 'fix' as const, afecta: [module.id], allow_similar: OTHER_CASE };
   const resolved = await service.create(ADMIN, {
     ...change,
     titulo: 'Depósito duplicado',
@@ -284,4 +287,59 @@ test('el informe de Salud se guarda: dos pedidos calculan una vez, un commit o 1
   assert.ok((await spied.vaultStatus(ADMIN)).archivos_sin_commit.includes('Proyectos/muranov2-erp/suelto-b.txt'), 'a los 31, lo nuevo');
   await rm(vault('Proyectos/muranov2-erp/suelto-a.txt'));
   await rm(vault('Proyectos/muranov2-erp/suelto-b.txt'));
+});
+
+test('«Entradas que se parecen»: dos cambios de una familia con la misma incidencia que no se nombran; «Relacionarlas» los nombra en un commit y el par sale (SC-2026-035)', async () => {
+  const repo = (code: string) => `https://gitlab.viamatica.com/murano1/murano-v2/${code.toLowerCase()}/muranov2_${code.toLowerCase()}.git`;
+  const afecta: Record<string, string> = {};
+  for (const codigo of ['ASM', 'BVG']) {
+    await service.createProject(ADMIN, {
+      codigo,
+      nombre: `muranov2_${codigo.toLowerCase()}`,
+      slug: `muranov2-${codigo.toLowerCase()}`,
+      descripcion: `Producto ${codigo}`,
+      tecnologias: ['PHP'],
+      repositorios: [repo(codigo)],
+      familia: 'murano-v2',
+    });
+    afecta[codigo] = (await service.create(ADMIN, { project: codigo, tipo: 'modulo', titulo: 'Ventas', campos: { codigo_modulo: 'VTS' } })).id;
+  }
+  const change = (project: string, titulo: string, incidencia: string, allow_similar?: { distinta_porque: string } | { relacionada_con: string }) =>
+    service.create(ADMIN, {
+      project,
+      repositorio: repo(project),
+      tipo: 'fix',
+      titulo,
+      afecta: [afecta[project]!],
+      estado: 'en-analisis',
+      campos: { incidencia },
+      ...(allow_similar ? { allow_similar } : {}),
+    });
+  const asm = await change('ASM', 'Rm-26594: la factura con descuento no cuadra', 'Rm-26594');
+  const bvg = await change('BVG', 'Descuento de un centavo en el SRI', 'rm 26594', { distinta_porque: 'Se registra aparte para la prueba de Salud.' });
+  // A third one that names the first already: with it, not a finding; with the second, which it does not name, one.
+  const third = await change('BVG', 'Otro arreglo del descuento', '26594', { relacionada_con: asm.id });
+
+  const pairs = async () => (await service.healthReport(ADMIN, { force: true })).entradas_parecidas;
+  const pair = (x: string, y: string) => {
+    const [a, b] = [x, y].sort();
+    return { a: a!, b: b!, motivos: ['incidencia'], incidencia: ['26594'] };
+  };
+  const byIds = (list: Array<{ a: string; b: string }>) => [...list].sort((x, y) => x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
+  assert.deepEqual(await pairs(), byIds([pair(asm.id, bvg.id), pair(bvg.id, third.id)]));
+
+  const result = await service.repair(ADMIN, { tipo: 'entradas_parecidas', a: bvg.id, b: asm.id, accion: 'relacionar' });
+  assert.ok(result.commit);
+  for (const [id, other] of [
+    [asm.id, bvg.id],
+    [bvg.id, asm.id],
+  ]) {
+    const related = (await service.get(ADMIN, { id: id! })).frontmatter['relacionados'] as string[];
+    assert.ok(
+      related.some((link) => link.includes(other!)),
+      `${id} nombra a ${other}`,
+    );
+  }
+  assert.deepEqual(await pairs(), [pair(bvg.id, third.id)], 'relacionadas, el par sale');
+  await assert.rejects(service.repair(ADMIN, { tipo: 'entradas_parecidas', a: asm.id, b: bvg.id, accion: 'relacionar' }), { code: 'FINDING_GONE' });
 });

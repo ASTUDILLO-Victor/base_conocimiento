@@ -6,6 +6,9 @@ import { isoDate } from '../src/knowledge/ids.ts';
 import { contentVersion } from '../src/vault/repository.ts';
 import { actor, ADMIN, createFixture, openService, type Fixture } from './helpers.ts';
 
+/** A creation alike to others of the test on purpose (SC-2026-035): it says why it is not the same. */
+const OTHER_CASE = { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' };
+
 /** The entry use cases the other suites do not reach: validation, history, relations, limits, pagination and reading. */
 
 let fx: Fixture;
@@ -126,7 +129,7 @@ test('el estado de un cambio o una decisión lo declara quien registra; sin él,
 });
 
 test('un cambio resuelto lleva su evidencia; el repositorio queda en el fix sin credenciales y la fecha de resolución la pone el servidor', async () => {
-  const base = { project: 'ERP', tipo: 'fix' as const, afecta: [ids['option']!], allow_similar: true };
+  const base = { project: 'ERP', tipo: 'fix' as const, afecta: [ids['option']!], allow_similar: OTHER_CASE };
   await assert.rejects(fx.service.create(dev, { ...base, titulo: 'Cobro resuelto sin evidencia', estado: 'resuelto' }), {
     code: 'VALIDATION_FAILED',
     suggestion: 'declarar_evidencia',
@@ -235,7 +238,7 @@ test('lo verificado vuelve a la cola cuando cambia lo que la entrada afirma, tam
     afecta: [ids['option']!],
     estado: 'resuelto',
     campos: { rama: 'master', commits: ['abc1234'] },
-    allow_similar: true,
+    allow_similar: OTHER_CASE,
   });
   const field = (campo: string, valor: string | string[]) => ({ op: 'set_field' as const, campo, valor });
   const section = (contenido: string) => ({ op: 'append_section' as const, seccion: 'Pruebas y validaciones', contenido });
@@ -1169,4 +1172,50 @@ test('un veredicto no es un cambio sensible: una nota restringida se verifica si
   });
   const { frontmatter } = await fx.service.get(ADMIN, { id });
   assert.deepEqual([frontmatter['confidencialidad'], frontmatter['verificacion']], ['restringida', 'verificado']);
+});
+
+test('el conocimiento guarda las rutas de los archivos de los que habla con su repositorio; una ruta absoluta o que sale del repositorio no (SC-2026-035)', async () => {
+  const knowledge = (rutas: unknown, repositorio: string | undefined = ERP_REPO) =>
+    fx.service.create(dev, {
+      project: 'ERP',
+      ...(repositorio ? { repositorio } : {}),
+      tipo: 'conocimiento',
+      titulo: `Dónde se calcula la retención ${Math.random().toString(36).slice(2, 8)}`,
+      campos: { rutas_codigo: rutas as string[] },
+      allow_similar: OTHER_CASE,
+    });
+  const created = await knowledge(['.\\application\\models\\Retencion.php', 'application/views/retencion.phtml', 'application/views/retencion.phtml']);
+  const read = await fx.service.get(dev, { id: created.id });
+  assert.deepEqual(
+    read.frontmatter['rutas_codigo'],
+    ['application/models/Retencion.php', 'application/views/retencion.phtml'],
+    'relativas, con barras, sin repetir',
+  );
+  assert.equal(read.frontmatter['repositorio'], ERP_REPO);
+  for (const [bad, why] of [
+    ['/etc/passwd', /es absoluta/],
+    ['C:\\kb\\vault\\a.md', /es absoluta/],
+    ['../otro/a.php', /sale del repositorio/],
+    ['src/../../a.php', /sale del repositorio/],
+  ] as const) {
+    await assert.rejects(knowledge([bad]), { code: 'INVALID_ARGUMENT', message: why }, bad);
+  }
+  await assert.rejects(
+    knowledge(['src/a.php'], ''),
+    { code: 'INVALID_ARGUMENT', message: /indique el repositorio/ },
+    'sin repositorio, las rutas no dicen nada',
+  );
+  // Changed later with set_field, the same rule.
+  const { version } = await fx.service.get(dev, { id: created.id });
+  await fx.service.update(dev, {
+    id: created.id,
+    expected_version: version,
+    operaciones: [{ op: 'set_field', campo: 'rutas_codigo', valor: ['./library/Retencion.php'] }],
+  });
+  assert.deepEqual((await fx.service.get(dev, { id: created.id })).frontmatter['rutas_codigo'], ['library/Retencion.php']);
+  const again = await fx.service.get(dev, { id: created.id });
+  await assert.rejects(
+    fx.service.update(dev, { id: created.id, expected_version: again.version, operaciones: [{ op: 'set_field', campo: 'rutas_codigo', valor: ['../a.php'] }] }),
+    { code: 'INVALID_ARGUMENT', message: /sale del repositorio/ },
+  );
 });

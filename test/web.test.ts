@@ -20,6 +20,11 @@ import { GRAPH_STATES as SERVER_GRAPH_STATES } from '../src/service/graph-panel.
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 import { sampleModel } from './schema-models.ts';
 
+/** A creation alike to others of the test on purpose (SC-2026-035): it says why it is not the same. */
+const OTHER_CASE = { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' };
+/** The same from the panel's form: «Crearla aunque haya entradas parecidas», «Es distinta de todas» and why. */
+const OTHER_PANEL_CASE = { allow_similar: true, parecida: 'distinta', distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' };
+
 /**
  * The panel runs in the browser without a build (ADR-015): what a bundler would catch (syntax, a
  * missing module, a package outside the import map) and what the CSP would block (inline styles,
@@ -748,6 +753,123 @@ test('Auditoría (SC-2026-032): el canal y la operación se eligen de lo que el 
   assert.equal(brokenMonth(undefined), undefined);
 });
 
+test('Verificación y Salud (SC-2026-035): la tercera pestaña y su número, el veredicto en la entrada vencida, el par de Salud con sus acciones, y crear una parecida diciendo con cuál se relaciona', async () => {
+  const verification = await webModule<{
+    awaitsVerdict(frontmatter: Record<string, unknown>, role: string, due?: boolean): boolean;
+    reviewQueuePath(project: string, offset: number): string;
+    reviewNotice(detail: { revisar_en?: string; revision_vencida?: boolean }): { due: boolean; text: string } | undefined;
+  }>('core/verification.js');
+  const verified = { tipo: 'conocimiento', verificacion: 'verificado' };
+  assert.equal(verification.awaitsVerdict(verified, 'revisor'), false, 'verificada y sin vencer: no se ofrece el veredicto');
+  assert.equal(verification.awaitsVerdict(verified, 'revisor', true), true, 'vencida: el veredicto otra vez');
+  assert.equal(verification.awaitsVerdict(verified, 'contribuidor', true), false);
+  assert.equal(verification.reviewNotice({}), undefined, 'lo que no vence no dice nada');
+  assert.equal(verification.reviewNotice({ revisar_en: '2027-05-08' })?.due, false);
+  assert.match(verification.reviewNotice({ revisar_en: '2027-05-08', revision_vencida: true })?.text ?? '', /verifíquela otra vez/);
+
+  // What the third tab asks for, the API answers, with the number of each of the three tabs.
+  assert.equal(verification.reviewQueuePath('', 0), '/verification/review?limit=50');
+  assert.equal(verification.reviewQueuePath('ERP', 50), '/verification/review?limit=50&cursor=50&project=ERP');
+  const review = await callApi('GET', verification.reviewQueuePath('ERP', 0));
+  assert.equal(review.status, 200);
+  const due = review.body.data as { total: number; results: unknown[]; por_clase: Record<string, number> };
+  assert.equal(typeof due.por_clase['revision'], 'number');
+  const knowledgeTab = (await callApi('GET', '/verification/queue?clase=conocimiento')).body.data as { por_clase: Record<string, number> };
+  assert.equal(knowledgeTab.por_clase['revision'], due.por_clase['revision'], 'las tres pestañas cuentan lo mismo');
+  const { queueTab } = await webModule<{ queueTab(tab: string): string }>('pages/VerificationPage.js');
+  assert.deepEqual(['revision', 'catalogo', 'conocimiento', 'otra'].map(queueTab), ['revision', 'catalogo', 'conocimiento', 'conocimiento']);
+
+  // Salud: the pair with what it shares, «Relacionarlas», and the two retirements, which open the entry with the proposal.
+  type Action = { kind: string; label: string; body?: Record<string, unknown>; to?: string };
+  const { healthChecks } = await webModule<{
+    healthChecks(
+      report: unknown,
+    ): Array<{ key: string; kind: string; count: number; findings: Array<{ refs?: string[]; detail?: string; actions?: Action[] }> }>;
+  }>('core/health.js');
+  const [a, b] = ['FIX-ASM-20261117-HUSE', 'FIX-BVG-20261127-WDDL'];
+  const report = {
+    entradas: 2,
+    enlaces_rotos: [],
+    ids_duplicados: [],
+    contenido_duplicado: [],
+    metadatos: [],
+    adjuntos_sin_ficha: [],
+    documentos_sin_archivo: [],
+    documentos_modificados: [],
+    problemas_de_carga: [],
+    pendientes_de_verificacion: 0,
+    propuestas_pendientes: [],
+    resueltos_sin_evidencia: [],
+    resueltos_sin_verificar: [],
+    cambios_estancados: [],
+    grafos_desactualizados: [],
+    entradas_parecidas: [{ a, b, motivos: ['incidencia', 'commits'], incidencia: ['26594'], commits: ['abcdef1234'] }],
+  };
+  const check = healthChecks(report).find((one) => one.key === 'entradas_parecidas');
+  assert.equal(check?.kind, 'warning', 'un aviso: puede ser el mismo trabajo, o no');
+  assert.equal(check?.count, 1);
+  const [finding] = check!.findings;
+  assert.deepEqual(finding?.refs, [a, b]);
+  assert.equal(finding?.detail, 'Incidencia 26594; commit abcdef12 en común');
+  assert.deepEqual(
+    finding?.actions?.map((action) => action.label),
+    ['Relacionarlas', `Retirar ${a} a favor de ${b}`, `Retirar ${b} a favor de ${a}`],
+  );
+  assert.deepEqual(finding?.actions?.[0]?.body, { tipo: 'entradas_parecidas', a, b, accion: 'relacionar' });
+  assert.equal(finding?.actions?.[1]?.to, `/entradas/${a}?retirar_a_favor_de=${b}`);
+  assert.equal(healthChecks({ ...report, entradas_parecidas: undefined }).find((one) => one.key === 'entradas_parecidas')?.count, 0, 'un informe de antes');
+  const { retireInFavourOf } = await webModule<{ retireInFavourOf(frontmatter: object, replacement: string): { tipo: string; reemplazada_por: string } }>(
+    'core/proposals.js',
+  );
+  const retirement = retireInFavourOf({ tipo: 'fix' }, b);
+  assert.equal(retirement.tipo, 'retirar');
+  assert.equal(retirement.reemplazada_por, b);
+  // The API takes the body of «Relacionarlas»: a pair no longer in the report is gone, not a malformed request.
+  const repair = await callApi('POST', '/health/repairs', finding?.actions?.[0]?.body);
+  assert.equal(repair.status, 409);
+
+  // Creating a look-alike from the panel: the reason or the related one is asked for, and the API takes what it sends.
+  type Values = NewEntryValues & { parecida?: string; distinta_porque?: string };
+  const entries = await webModule<
+    Omit<NewEntryModule, 'toNewEntry'> & {
+      toNewEntry(values: Values, sections: string[]): Record<string, unknown>;
+      similarProblems(values: Values, similar: Array<{ id: string; titulo: string; motivos?: string[] }>): Record<string, string>;
+      similarMotives(motives: string[] | undefined): string;
+    }
+  >('core/new-entry.js');
+  const module = await callApi('POST', '/entries', { project: 'ERP', tipo: 'modulo', titulo: 'Cobros con descuento', campos: { codigo_modulo: 'SIM' } });
+  assert.equal(module.status, 201, JSON.stringify(module.body));
+  const fix = (titulo: string): Values => ({
+    ...entries.entryValues('ERP', 'fix', 'MOD-ERP-SIM'),
+    titulo,
+    estado: 'en-analisis',
+    campos: { ...entries.entryValues('ERP', 'fix', 'MOD-ERP-SIM').campos, incidencia: 'Rm-40035' },
+  });
+  const first = await callApi('POST', '/entries', entries.toNewEntry(fix('Rm-40035: cobro con descuento redondeado'), []));
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const firstId = (first.body.data as { id: string }).id;
+  const second = fix('Cobro con un centavo de más');
+  const stopped = await callApi('POST', '/entries', entries.toNewEntry(second, []));
+  assert.equal(stopped.status, 409);
+  const details = stopped.body.error?.details as { similar?: Array<{ id: string; titulo: string; motivos?: string[] }> } | undefined;
+  const similar = details?.similar ?? [];
+  assert.deepEqual(similar.find((one) => one.id === firstId)?.motivos, ['incidencia']);
+  assert.equal(entries.similarMotives(['incidencia', 'commits']), 'misma incidencia, commits en común');
+  assert.ok(entries.similarProblems({ ...second, allow_similar: true }, similar)['parecida'], 'crearla igual pide con cuál se relaciona');
+  assert.ok(entries.similarProblems({ ...second, allow_similar: true, parecida: 'distinta', distinta_porque: 'corta' }, similar)['distinta_porque']);
+  assert.deepEqual(entries.similarProblems({ ...second, allow_similar: true, parecida: firstId }, similar), {});
+  const body = entries.toNewEntry({ ...second, allow_similar: true, parecida: firstId }, []);
+  assert.deepEqual(body['allow_similar'], { relacionada_con: firstId });
+  assert.deepEqual(
+    entries.toNewEntry({ ...second, allow_similar: true, parecida: 'distinta', distinta_porque: ' Es otro cobro, de otra factura. ' }, [])['allow_similar'],
+    {
+      distinta_porque: 'Es otro cobro, de otra factura.',
+    },
+  );
+  const created = await callApi('POST', '/entries', body);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+});
+
 test('la sesión sigue con el token renovado del propio administrador, y una página puede pedir confirmación antes de salir', async () => {
   const { appStore } = await webModule<{
     appStore: { get(): { session: { token: string; user: { name: string } } | null }; set(update: object): void };
@@ -897,7 +1019,7 @@ async function createFix(): Promise<string> {
       Problema: 'El cobro se registraba dos veces.\n\n### Detalle\n\nAl reintentar tras un timeout.',
       'Causa raíz': 'Faltaba la clave idempotente.\n\n```markdown\n## No es una sección\n```\n\nFin.',
     },
-    allow_similar: true,
+    allow_similar: OTHER_CASE,
   });
   return created.id;
 }
@@ -2336,7 +2458,8 @@ test('la cola de conocimiento trae solo el conocimiento pendiente, con autor y d
   };
   assert.ok(data.results.length > 1);
   assert.ok(data.results.every((row) => row.tipo === 'fix' && typeof row.autor === 'string' && typeof row.dias_en_espera === 'number'));
-  assert.deepEqual(Object.keys(data.por_clase).sort(), ['catalogo', 'conocimiento']);
+  // The two classes, and since SC-2026-035 what is due for review again: the three tabs.
+  assert.deepEqual(Object.keys(data.por_clase).sort(), ['catalogo', 'conocimiento', 'revision']);
 
   // The two this test made: the queue also holds fixes other tests edited from the panel, and whoever edited one last does not
   // verify it (SC-2026-019); same-day entries go by ID, whose suffix is random, so "the first ones" are anyone's.
@@ -2759,7 +2882,7 @@ test('lo que envía el panel para proponer cada cambio lo acepta la API, una per
     afecta: ['MOD-ERP-CXC'],
     relacionados: [id],
     campos: { rama: 'master', commits: ['abc1234'] },
-    allow_similar: true,
+    allow_similar: OTHER_CASE,
   });
   const deleted = await propose({ ...proposals.NO_PROPOSAL, tipo: 'eliminar', motivo: 'Duplicado de otro fix.' });
   assert.deepEqual([deleted.enlaces_entrantes, deleted.sugerencia], [[linking.id], 'archivar_en_vez_de_eliminar']);
@@ -2854,6 +2977,8 @@ type NewEntryValues = {
   campos: Record<string, unknown>;
   secciones: Record<string, string>;
   allow_similar: boolean;
+  parecida?: string;
+  distinta_porque?: string;
 };
 interface NewEntryModule {
   STATES: Record<string, string[]>;
@@ -2887,7 +3012,7 @@ test('lo que envía el panel para crear cada tipo de entrada lo acepta la API, c
     ...entries.entryValues('ERP', 'fix', 'MOD-ERP-CXC'),
     titulo: `Nota de crédito sin impuesto ${stamp}`,
     estado: 'reportado',
-    allow_similar: true,
+    ...OTHER_PANEL_CASE,
   };
   fixValues.campos = { ...fixValues.campos, severidad: 'alta', commits: 'a1b2c3d\n' };
   fixValues.secciones = { Problema: 'La nota de crédito sale sin el IVA.', Lecciones: '  ' };
@@ -2907,7 +3032,7 @@ test('lo que envía el panel para crear cada tipo de entrada lo acepta la API, c
     ...entries.entryValues('ERP', 'decision'),
     titulo: `Cobrar por lotes nocturnos ${stamp}`,
     estado: 'aceptada',
-    allow_similar: true,
+    ...OTHER_PANEL_CASE,
   });
   assert.equal(decision.frontmatter['estado_decision'], 'aceptada');
 
@@ -2916,7 +3041,7 @@ test('lo que envía el panel para crear cada tipo de entrada lo acepta la API, c
     ...entries.entryValues('ERP', 'funcionalidad', 'MOD-ERP-CXC'),
     titulo: `Cobro por lotes con tarjeta ${stamp}`,
     estado: 'resuelto',
-    allow_similar: true,
+    ...OTHER_PANEL_CASE,
   };
   const sections = config.secciones['funcionalidad'] ?? [];
   assert.deepEqual(Object.keys(entries.validateNewEntry(resolvedValues, { types, sections })).sort(), ['commits', 'rama', 'repositorio']);
@@ -2934,18 +3059,18 @@ test('lo que envía el panel para crear cada tipo de entrada lo acepta la API, c
     ['repositorio', 'rama', 'commits', 'commits_en_rama', 'estado_cambio'].map((name) => resolved.frontmatter[name]),
     ['https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git', 'feature/lotes', ['a1b2c3d', 'b2c3d4e'], true, 'resuelto'],
   );
-  const knowledge = await create({ ...entries.entryValues('ERP', 'conocimiento'), titulo: `El banco corta a las 18 horas ${stamp}`, allow_similar: true });
+  const knowledge = await create({ ...entries.entryValues('ERP', 'conocimiento'), titulo: `El banco corta a las 18 horas ${stamp}`, ...OTHER_PANEL_CASE });
   assert.deepEqual([knowledge.id.slice(0, 4), knowledge.frontmatter['subtipo'], knowledge.frontmatter['confidencialidad']], ['CON-', 'hallazgo', 'interna']);
-  const architecture = await create({ ...entries.entryValues('ERP', 'arquitectura'), titulo: `Cola de cobros ${stamp}`, allow_similar: true });
+  const architecture = await create({ ...entries.entryValues('ERP', 'arquitectura'), titulo: `Cola de cobros ${stamp}`, ...OTHER_PANEL_CASE });
   assert.equal(architecture.id.slice(0, 8), 'ARQ-ERP-');
-  const option = await create({ ...entries.entryValues('ERP', 'opcion', 'MOD-ERP-CXC'), titulo: `Cobro por lotes ${stamp}`, allow_similar: true });
+  const option = await create({ ...entries.entryValues('ERP', 'opcion', 'MOD-ERP-CXC'), titulo: `Cobro por lotes ${stamp}`, ...OTHER_PANEL_CASE });
   assert.equal(option.id.slice(0, 12), 'OPC-ERP-CXC-');
   const added = await create({
     ...entries.entryValues('ERP', 'opcion-nueva'),
     titulo: `Opción de cobro por lotes ${stamp}`,
     opcion: option.id,
     afecta: option.id,
-    allow_similar: true,
+    ...OTHER_PANEL_CASE,
   });
   assert.equal(added.frontmatter['modulo'], option.frontmatter['modulo'], 'la opción nueva toma el módulo de la opción');
   assert.deepEqual(entries.toNewEntry(entries.entryValues('ERP', 'conocimiento'), []).estado, undefined, 'sin estado donde el tipo no lo tiene');
@@ -2988,7 +3113,7 @@ test('una entrada nueva que el servidor rechaza: el panel la marca antes o en su
   assert.deepEqual(['campos.severidad', 'afecta.0', 'estado_cambio', 'titulo'].map(entries.formFieldOf), ['severidad', 'afecta', 'estado', 'titulo']);
 
   // A restricted entry is not published: the panel offers to propose it, with the same entry.
-  const secret = { ...entries.entryValues('ERP', 'conocimiento'), titulo: `Accesos a la base de QA ${Date.now()}`, allow_similar: true };
+  const secret = { ...entries.entryValues('ERP', 'conocimiento'), titulo: `Accesos a la base de QA ${Date.now()}`, ...OTHER_PANEL_CASE };
   secret.campos = { ...secret.campos, confidencialidad: 'restringida' };
   secret.secciones = { Descripción: 'Se piden a infraestructura por ticket.' };
   const sections = config.secciones['conocimiento'] ?? [];
