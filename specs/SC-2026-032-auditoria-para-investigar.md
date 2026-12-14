@@ -2,7 +2,7 @@
 id: SC-2026-032-auditoria-para-investigar
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -143,3 +143,50 @@ esperado» y en el contrato. Queda en la rama `etapa-7`.
 ## Trazas
 - Revisión crítica del 2026-11-27 (frente del panel, hallazgo 9; frente de seguridad, M5).
 - ADR-005 (autoría y procedencia), ADR-012 (modelo de confianza), `seguridad.md`.
+- Implementada el 2026-12-14 en `etapa-7` (`8a2b673` servidor, `ff1ff79` panel, `c9ca76d` seguridad.md, docs/04 y guía 2, `be7328b` pruebas). Precisiones respecto del texto firmado:
+  1. **La dirección ya se guardaba en los ingresos, en OAuth y en los tokens rechazados**: lo nuevo es cada pedido
+     HTTP del panel, la API y el MCP. El contexto del pedido la lleva y `trackOperation` la anota; el MCP por HTTP
+     ahora abre ese contexto, así que las herramientas de un mismo pedido comparten su referencia, como en el panel.
+     Se guarda como llega (`::ffff:10.0.0.5` incluido) y el filtro trata las dos formas como la misma.
+  2. **El canal sigue siendo `client` en la consulta** (el contrato decía `canal`); los filtros nuevos van como los
+     nombra el panel: `entrada`, `direccion`, `desde`, `hasta`, y `formato` en la exportación. Los días son los
+     locales del servidor, los dos incluidos, y se buscan en los meses UTC que pueden tenerlos (uno de margen a cada
+     lado). La entrada también sirve para un usuario (`USR-<usuario>`): eso abre «Ver en la auditoría» desde su ficha.
+  3. **`kb serve` crea `clave.key` al arrancar** si no existe, para que la cadena tenga clave desde su primer
+     registro; la auditoría nunca la crea: una carpeta sin clave escribe como antes. La CLI escribe con la misma clave
+     cuando la carpeta la tiene, y el respaldo comprueba la cadena con la que viaja en `config/`.
+  4. **Las reglas de la comprobación**: después de un registro con clave, uno sin ella rompe la cadena; un registro con
+     clave, o un ancla, sin `clave.key` para comprobarlos, también; un ancla con la firma mal, también; y una cadena
+     con menos registros que un ancla («le cortaron el final»). Cada ancla se compara al llegar a su cuenta de
+     registros. La respuesta agrega `motivo` (no estaba en el contrato) para decir por qué se rompe. Lo cortado
+     después de la última ancla, o el archivo de anclas borrado entero, no se detecta en la máquina (lo aceptado en
+     «Para revisar» 1): el respaldo lleva la copia.
+  5. **Una última línea ilegible rompe la cadena hasta el próximo registro**, que la deja en el medio; el servidor
+     deja de informarla sola, sin reiniciar. Un respaldo hecho en ese momento se hace igual, y su manifiesto dice
+     que la cadena está rota en esa línea. Las pruebas de las líneas cortadas cambiaron en consecuencia.
+  6. **El ancla** se escribe al arrancar y se mira cada hora: una por día local, ninguna sin registros o sin clave.
+     Va en `auditoria/anclas.jsonl`, que la comprobación, los meses y la cabeza de la cadena dejan afuera (antes
+     leían todo `.jsonl` de la carpeta: el ancla se habría leído como un mes).
+  7. **Las operaciones con su nombre**: 130 operaciones y 9 canales en `src/service/audit-catalog.ts`. Una prueba
+     lee el código y exige que toda operación y todo canal que escriben en la auditoría estén ahí, y que el catálogo
+     no nombre lo que no existe. El panel toma los nombres del servidor (`GET /audit/operations`); una operación que
+     no tiene nombre se muestra por el suyo.
+  8. **El CSV**: coma, fin de línea CRLF y BOM UTF-8; una fila de títulos (`fecha`, `usuario`, `rol`, `canal`,
+     `direccion`, `operacion`, `descripcion`, `entradas`, `resultado`, `codigo`, `commit`, `referencia`,
+     `confirmada`, `veredicto`, `cantidades`, `cambios`, `huella`) y una por registro. Una celda que empieza con
+     `=`, `+`, `-`, `@` o un tabulador empieza con un apóstrofo, para que una planilla no la corra como fórmula.
+  9. **Las tres lecturas sensibles** (`listar_usuarios`, `ver_credenciales_gitlab`, `ver_configuracion`) pasan a
+     registrarse siempre. Grafos pide las credenciales en cada visita del administrador: cada visita deja su línea.
+  10. **El detalle de un registro** enlaza las entradas y al usuario; el commit se muestra completo, porque el panel
+      no tiene una página por commit (el historial de cada entrada enlazada lo muestra). «Exportar el tramo
+      afectado» baja, sin filtros, el mes donde se rompe la cadena.
+  11. **Lo que prueban las pruebas y lo que no**: la cadena, las anclas, los filtros, el CSV, la dirección por el
+      panel y por el MCP, las lecturas sensibles y la lista de operaciones tienen prueba propia; la página (el detalle,
+      los botones de exportar y «Ver en la auditoría») se revisa a mano junto con la revisión de seguridad.
+- Verificación (criterios 1 a 5): mutaciones **49/49** de `herramientas/mutaciones-sc032.json` sobre `be7328b`, con
+  el árbol igual que antes. Tipos y lint en 0. **Batería 738/738** archivo por archivo: 737 sobre `be7328b`; la que
+  faltaba, la del respaldo programado de SC-2026-025 en `admin-api.test.ts`, leía el mes más viejo de la auditoría y
+  la prueba de esta spec agrega una línea del mes pasado: lee el de su reloj desde `233340e`, sobre el que
+  `admin-api.test.ts` pasó 26/26. Antes, `c19b1c3` arregló una prueba de cuentas que vencía con la fecha real (el
+  token de alta dura 30 días desde el reloj de la prueba). Falta el criterio 6 (revisión de seguridad, con la página
+  a mano) y el paso a `main`, que espera a SC-2026-017 en la red.
