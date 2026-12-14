@@ -2,11 +2,11 @@
 id: SC-2026-031-salud-que-arregla
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
-actualizada: 2026-12-11
+actualizada: 2026-12-14
 programa: Etapa 7 — curación y todo desde el panel (revisión crítica del 2026-11-27)
 paso: E17
 horas: 14
@@ -141,3 +141,41 @@ esperado» y en el contrato. Queda en la rama `etapa-7`.
 - Revisión crítica del 2026-11-27 (frente del panel: «Salud no arregla nada», «Inicio audita todo el vault en cada
   carga»; inventario consola ↔ panel, filas 52, 54, 60 y 66).
 - ADR-001, ADR-015; guía 1 §problemas frecuentes.
+- Implementada el 2026-12-11 en `etapa-7` (`1646292` servidor, `56cd5d6` panel, `f119c70` docs/04, docs/03 y guías 1
+  y 2, `c92fc21` y `ba48e00` pruebas, `4e0df1b` arreglo, `c338d12` prueba). Precisiones respecto del texto firmado:
+  1. **El informe se guarda en la memoria del servidor**, no en disco: el servidor mira cada minuto si cambió el
+     commit del vault o pasaron 10 minutos, y lo rehace en segundo plano; después de arrancar, el primero se hace en
+     ese primer minuto (o con la primera visita). Dos pedidos a la vez comparten un solo cálculo.
+  2. **`audit_vault` por MCP y `kb validar` siguen calculando al momento**: son la revisión a pedido, y quien la pide
+     después de arreglar algo espera ver el vault de ahora. Solo Inicio y Salud leen el informe guardado.
+     `audit_vault` aprovecha las sumas de los adjuntos que no cambiaron de tamaño ni de fecha.
+  3. **Lo que `/status` guarda de `git status` vale 30 segundos y solo para su commit**: después de sincronizar,
+     escribir o reparar se vuelve a mirar. La primera pasada de la batería lo encontró (sincronizar a pedido seguía
+     mostrando una edición ya confirmada) y lo arregló `4e0df1b`.
+  4. **El ID repetido se cambia solo en los registros que llevan la fecha en su ID**: un proyecto, un módulo o una
+     tabla se nombran por su código y su copia se corrige a mano en el vault (400 con el motivo). La copia toma el
+     nombre de archivo que da su ID nuevo, y el índice se vuelve a leer entero, como al arrancar.
+  5. **Documentos**: registrar un adjunto sin ficha es el mismo registro que una subida, con el archivo donde está, y
+     solo dentro de la carpeta `doc/` de un proyecto o un módulo. «Subir el archivo» con otra suma responde 400 y
+     manda a «Nueva versión» del documento. «Aceptarlo como versión nueva» pide que la versión de la ficha sea un
+     número (si no, 400: subirlo desde el documento). «Volver al registrado» lo busca en las últimas 100 versiones; si
+     no está, 409 `ATTACHMENT_NOT_IN_HISTORY`. Un documento archivado u obsoleto ya no cuenta como sin archivo ni
+     como modificado.
+  6. **«Liberar»** se ofrece solo para un merge, un rebase o un bloqueo huérfano (`servidor.vault.liberable`); la
+     carpeta de otra cuenta responde 400 con el comando. Después de liberar se vuelve a mirar el vault y se confirman
+     las ediciones que esperaban; si el vault sigue sin admitir escrituras, la respuesta lo dice sin fallar.
+  7. **Una nota que sigue sin cargar** responde 400 `VALIDATION_FAILED` con `problemas`; una que carga pero con el ID
+     de otra nota, 400. Abrir el texto crudo es una lectura y, como las demás, no va a la auditoría.
+  8. **La auditoría** `reparar_salud` lleva el tipo de hallazgo en `counts` y los IDs tocados; el commit lleva
+     `KB-Operation: reparar-salud` y el autor de quien reparó.
+  9. **Lo que prueban las pruebas y lo que no**: el informe, cada reparación, «Liberar», los permisos y la sesión
+     confirmada tienen prueba propia (`health.test.ts`, `repairs.test.ts`, `web.test.ts`); el editor del texto crudo
+     y el reintento con el código del segundo factor en el panel quedan para el criterio 4, manual.
+- Verificación (criterios 1, 2, 3 y 5): mutaciones **40/40**: 38/38 de `herramientas/mutaciones-sc031.json` sobre
+  `ba48e00` (antes, la prueba de «Liberar» se hizo independiente para que su fila contara sola) y 2/2 de
+  `mutaciones-sc031-dos.json` sobre `c338d12` (lo que `/status` guarda vale solo para su commit). Tipos y lint en 0.
+  **Batería 728/728** sobre `c338d12`, archivo por archivo: la primera pasada, sobre `ba48e00`, encontró lo de la
+  precisión 3; en la segunda fallaron solo las pruebas de MySQL un día en que la base de pruebas no respondía (pasaron
+  al repetirlas el 2026-12-14) y una de `health.test.ts` que editaba antes de que vencieran los 30 segundos
+  (`c338d12`). Falta el criterio 4 (manual, en el servidor real, con
+  esta spec en `main`) y el paso a `main`, que espera a SC-2026-017 en la red.
