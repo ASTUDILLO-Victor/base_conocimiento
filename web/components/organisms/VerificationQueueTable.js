@@ -4,6 +4,7 @@ import { formatDay, plural } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { Badge } from '../atoms/Badge.js';
 import { Link } from '../atoms/Link.js';
+import { StatusBadge } from '../atoms/StatusBadge.js';
 import { RowTitle } from '../molecules/RowTitle.js';
 import { evidenceBadge } from './EvidenceBox.js';
 import { DataTable } from './DataTable.js';
@@ -48,7 +49,7 @@ const COLUMNS = [
   { key: 'proyecto', label: 'Proyecto', nowrap: true, render: (row) => row.proyecto ?? '—' },
   { key: 'modulo', label: 'Módulo', nowrap: true, render: (row) => row.modulo ?? '—' },
   { key: 'autor', label: 'Autor', nowrap: true, render: (row) => row.autor || '—' },
-  { key: 'estado', label: 'Estado', nowrap: true, render: (row) => row.estado ?? '—' },
+  { key: 'estado', label: 'Estado', nowrap: true, render: (row) => html`<${StatusBadge} value=${row.estado} />` },
   {
     key: 'espera',
     label: 'En espera',

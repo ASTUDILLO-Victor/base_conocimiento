@@ -1,5 +1,6 @@
 // @ts-check
 import { html } from '../../core/html.js';
+import { StatusBadge } from '../atoms/StatusBadge.js';
 import { RowTitle } from '../molecules/RowTitle.js';
 import { VerificationBadge } from '../molecules/VerificationBadge.js';
 import { DataTable } from './DataTable.js';
@@ -15,7 +16,7 @@ function namedBy(count) {
 /** @type {Array<import('./DataTable.js').Column<ModuleOption>>} */
 const COLUMNS = [
   { key: 'opcion', label: 'Opción', render: (row) => html`<${RowTitle} to=${`/entradas/${row.id}`} title=${row.titulo} id=${row.id} />` },
-  { key: 'estado', label: 'Estado', nowrap: true, render: (row) => row.estado ?? '—' },
+  { key: 'estado', label: 'Estado', nowrap: true, render: (row) => html`<${StatusBadge} value=${row.estado} />` },
   { key: 'verificacion', label: 'Verificación', nowrap: true, render: (row) => html`<${VerificationBadge} value=${row.verificacion ?? undefined} />` },
   { key: 'nombrada_por', label: 'La nombran', nowrap: true, render: (row) => namedBy(row.nombrada_por) },
 ];

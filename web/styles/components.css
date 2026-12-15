@@ -671,26 +671,85 @@
 }
 
 .kb-page__header {
-  align-items: center;
+  align-items: flex-start;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--kb-space-3) var(--kb-space-4);
+  gap: var(--kb-space-4);
   justify-content: space-between;
-  margin-bottom: var(--kb-space-6);
+  margin-bottom: var(--kb-space-8);
 }
 
 .kb-page__heading {
   display: grid;
-  gap: var(--kb-space-1);
+  flex: 1 1 36rem;
+  gap: var(--kb-space-2);
+  min-width: 0;
+}
+
+/* The title and, beside it, what the page is (its type, its state). */
+.kb-page__title-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2) var(--kb-space-3);
+}
+
+.kb-page__badges {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2);
+}
+
+.kb-page__meta {
+  align-items: center;
+  color: var(--kb-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--kb-size-sm);
+  gap: var(--kb-space-2) var(--kb-space-4);
+  line-height: var(--kb-leading-sm);
 }
 
 .kb-page__description {
   color: var(--kb-muted);
   margin: 0;
+  max-width: var(--kb-measure);
+}
+
+.kb-page__actions {
+  flex: none;
+  max-width: 100%;
 }
 
 .kb-heading {
   margin: 0 0 var(--kb-space-4);
+}
+
+.kb-page__id {
+  color: var(--kb-muted);
+  font-size: var(--kb-size-sm);
+}
+
+/* An entry (SC-2026-039): its content, and beside it what a reviewer looks at; one under the other when narrow. */
+.kb-detail {
+  align-items: start;
+  display: grid;
+  gap: var(--kb-space-8);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container (min-width: 62rem) {
+  .kb-detail {
+    grid-template-columns: minmax(0, 1fr) var(--kb-rail-width);
+  }
+}
+
+.kb-detail__main,
+.kb-detail__rail {
+  display: grid;
+  gap: var(--kb-space-4);
+  min-width: 0;
 }
 
 .kb-page__header .kb-heading {
@@ -814,6 +873,14 @@
   line-height: var(--kb-leading-page);
 }
 
+/* On a phone the title of a page keeps to the size of title-1: a long one would fill the screen. */
+@media (max-width: 36rem) {
+  .kb-heading--1 {
+    font-size: var(--kb-size-xl);
+    line-height: var(--kb-leading-xl);
+  }
+}
+
 .kb-heading--2 {
   font-size: var(--kb-size-lg);
   font-weight: 600;
@@ -833,6 +900,11 @@
   padding: var(--kb-surface-padding);
 }
 
+/* Beside an entry, the cards are tighter. */
+.kb-detail__rail > .kb-card {
+  padding: var(--kb-space-5);
+}
+
 .kb-facts {
   display: grid;
   gap: var(--kb-space-2) var(--kb-space-6);
@@ -850,11 +922,22 @@
 }
 
 /* ---------------------------------------------------------------- figures */
-/* StatCards: at most four in a row. */
+/* StatCards: at most four in a row, in one strip with hairlines between them (SC-2026-039), not a card each. Each
+   figure draws the line on its right and under it; the frame of the strip covers the ones on its edges. */
 .kb-tiles {
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius-card);
   display: grid;
-  gap: var(--kb-space-4);
-  grid-template-columns: repeat(auto-fill, minmax(max(12rem, calc((100% - 3 * var(--kb-space-4)) / 4)), 1fr));
+  gap: 0;
+  grid-template-columns: repeat(auto-fill, minmax(max(12rem, 25%), 1fr));
+  overflow: hidden;
+}
+
+/* A single figure takes its own width, not a strip with three empty places. */
+.kb-tiles:has(> .kb-tile:only-child) {
+  grid-template-columns: minmax(12rem, max-content);
+  width: fit-content;
 }
 
 /* Four figures: four in a row or two by two, never three and one; one under the other on a phone. */
@@ -877,8 +960,9 @@
 .kb-tile {
   align-content: start;
   background: var(--kb-surface);
-  border: 1px solid var(--kb-border);
-  border-radius: var(--kb-radius-card);
+  box-shadow:
+    1px 0 0 var(--kb-border),
+    0 1px 0 var(--kb-border);
   color: var(--kb-text);
   display: grid;
   gap: var(--kb-space-2);
@@ -887,8 +971,8 @@
   text-decoration: none;
 }
 
-/* The tone of a figure: a dot in the corner; the label and the hint say what it means. */
-.kb-tile--ok::after,
+/* The tone of a figure: a dot in the corner; the label and the hint say what it means. What is in order has no dot
+   (SC-2026-039: green is for what a reviewer verified; a zero is already quieter). */
 .kb-tile--warn::after,
 .kb-tile--danger::after {
   border-radius: var(--kb-radius-pill);
@@ -900,10 +984,6 @@
   width: 0.625rem;
 }
 
-.kb-tile--ok::after {
-  background: var(--kb-ok);
-}
-
 .kb-tile--warn::after {
   background: var(--kb-warn);
 }
@@ -913,7 +993,7 @@
 }
 
 a.kb-tile:hover {
-  border-color: var(--kb-control-border);
+  background: var(--kb-sunken);
 }
 
 .kb-tile__label {
@@ -938,6 +1018,12 @@ a.kb-tile:hover {
 
 .kb-tile__value code {
   font-size: var(--kb-size-lg);
+}
+
+/* A zero needs nothing: quieter, so the figures that wait stand out. */
+.kb-tile--zero .kb-tile__value {
+  color: var(--kb-subtle);
+  font-weight: 600;
 }
 
 /* Badge: 24 px, six tones. */
@@ -994,6 +1080,169 @@ a.kb-tile:hover {
   color: var(--kb-on-navy);
 }
 
+/* ---------------------------------------------------------------- the way of an entry (SC-2026-039) */
+/* Marks joined by a line: the steps done in ink, the one it is on larger and in its tone, the rest hollow. The
+   verification ends it as a green seal. */
+.kb-trail {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2) 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kb-trail__step {
+  align-items: center;
+  color: var(--kb-subtle);
+  display: inline-flex;
+  font-size: var(--kb-size-sm);
+  gap: var(--kb-space-2);
+  line-height: var(--kb-leading-sm);
+}
+
+.kb-trail__step + .kb-trail__step::before {
+  background: var(--kb-border);
+  border-radius: var(--kb-radius-pill);
+  content: "";
+  height: 2px;
+  margin-inline: var(--kb-space-1) var(--kb-space-2);
+  width: var(--kb-space-6);
+}
+
+.kb-trail__mark {
+  border: 2px solid var(--kb-control-border);
+  border-radius: var(--kb-radius-pill);
+  box-sizing: border-box;
+  display: inline-grid;
+  flex: none;
+  height: 0.875rem;
+  place-items: center;
+  width: 0.875rem;
+}
+
+.kb-trail__step--done {
+  color: var(--kb-muted);
+}
+
+.kb-trail__step--done + .kb-trail__step::before {
+  background: var(--kb-muted);
+}
+
+.kb-trail__step--done .kb-trail__mark {
+  background: var(--kb-muted);
+  border-color: var(--kb-muted);
+}
+
+.kb-trail__step--current {
+  color: var(--kb-text);
+  font-weight: 600;
+}
+
+.kb-trail__step--current .kb-trail__mark {
+  background: var(--kb-accent);
+  border-color: var(--kb-accent);
+  box-shadow: 0 0 0 4px var(--kb-accent-soft);
+}
+
+.kb-trail__step--current.kb-trail__step--neutral .kb-trail__mark {
+  background: var(--kb-muted);
+  border-color: var(--kb-muted);
+  box-shadow: 0 0 0 4px var(--kb-sunken);
+}
+
+.kb-trail__step--current.kb-trail__step--danger {
+  color: var(--kb-danger);
+}
+
+.kb-trail__step--current.kb-trail__step--danger .kb-trail__mark {
+  background: var(--kb-danger);
+  border-color: var(--kb-danger);
+  box-shadow: 0 0 0 4px var(--kb-danger-soft);
+}
+
+/* The seal: what a reviewer verified. */
+.kb-trail__step--current.kb-trail__step--ok {
+  color: var(--kb-ok);
+}
+
+.kb-trail__step--current.kb-trail__step--ok .kb-trail__mark {
+  background: var(--kb-ok);
+  border-color: var(--kb-ok);
+  box-shadow: 0 0 0 4px var(--kb-ok-soft);
+  height: 1.25rem;
+  width: 1.25rem;
+}
+
+.kb-trail__step--current.kb-trail__step--ok .kb-trail__mark::after {
+  color: var(--kb-surface);
+  content: "✓" / "";
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* ---------------------------------------------------------------- «Más acciones» (SC-2026-039) */
+.kb-menu {
+  display: inline-flex;
+  position: relative;
+}
+
+.kb-menu__list {
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius-control);
+  box-shadow: var(--kb-shadow-md);
+  display: grid;
+  gap: 2px;
+  inset-inline-end: 0;
+  list-style: none;
+  margin: 0;
+  min-width: 15rem;
+  padding: var(--kb-space-1);
+  position: absolute;
+  top: calc(100% + var(--kb-space-1));
+  z-index: 20;
+}
+
+/* Opened from a button near the left edge: it grows to the right instead. */
+.kb-menu__list--start {
+  inset-inline: 0 auto;
+}
+
+.kb-menu__list[hidden] {
+  display: none;
+}
+
+.kb-menu__item {
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--kb-radius-control) - 4px);
+  color: var(--kb-text);
+  cursor: pointer;
+  display: block;
+  font: inherit;
+  padding: var(--kb-space-2) var(--kb-space-3);
+  text-align: start;
+  text-decoration: none;
+  width: 100%;
+}
+
+.kb-menu__item:hover {
+  background: var(--kb-sunken);
+}
+
+.kb-menu__item:focus-visible {
+  background: var(--kb-sunken);
+  outline: 2px solid var(--kb-focus);
+  outline-offset: -2px;
+}
+
+.kb-menu__item--danger {
+  color: var(--kb-danger);
+}
+
 .kb-maintenance {
   align-items: center;
   display: grid;
@@ -1047,8 +1296,22 @@ a.kb-tile:hover {
 }
 
 .kb-attention__text {
+  align-items: baseline;
+  display: flex;
   flex: 1 1 16rem;
+  gap: var(--kb-space-3);
   min-width: 0;
+}
+
+/* How many: it leads the row, in figures of one width so the column reads down. */
+.kb-attention__count {
+  flex: none;
+  font-size: var(--kb-size-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: var(--kb-leading-lg);
+  min-width: 2ch;
+  text-align: end;
 }
 
 .kb-attention__more {
@@ -1086,11 +1349,32 @@ a.kb-tile:hover {
   position: absolute;
 }
 
+/* Beside the work of Inicio, what is in order and the session take less room. */
+.kb-dashboard__side > .kb-card {
+  padding: var(--kb-space-5);
+}
+
+.kb-dashboard__side .kb-facts,
+.kb-dashboard__side .kb-quiet {
+  font-size: var(--kb-size-sm);
+  line-height: var(--kb-leading-sm);
+}
+
+.kb-dashboard__side .kb-quiet {
+  grid-template-columns: 1fr;
+}
+
 /* ---------------------------------------------------------------- tables */
 /* Positioned, so a text for screen readers only (absolute) inside a cell scrolls with the table instead
    of widening the page on a narrow screen. */
 .kb-table-wrap {
-  background: var(--kb-surface);
+  --kb-edge: color-mix(in srgb, var(--kb-text) 14%, transparent);
+  background:
+    linear-gradient(to right, var(--kb-surface) 30%, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--kb-surface) 30%, transparent) right / 2.5rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--kb-edge), transparent) left / 0.75rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--kb-edge), transparent) right / 0.75rem 100% no-repeat scroll,
+    var(--kb-surface);
   border: 1px solid var(--kb-border);
   border-radius: var(--kb-radius-card);
   overflow-x: auto;
@@ -1132,6 +1416,12 @@ a.kb-tile:hover {
 /* The actions of a row stay on one line: the table scrolls sideways before they pile up. */
 .kb-table td .kb-actions {
   flex-wrap: nowrap;
+}
+
+/* A quantity: to the right, figures of one width, so the column reads down. */
+.kb-table .kb-num {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 .kb-table tbody tr:hover {
@@ -1333,8 +1623,20 @@ a.kb-tile:hover {
 .kb-markdown {
   display: grid;
   gap: var(--kb-space-3);
-  line-height: var(--kb-leading-md);
+  line-height: 1.6;
+  max-width: var(--kb-measure);
   overflow-wrap: anywhere;
+}
+
+/* The sections nobody filled yet, in one line under the text (SC-2026-039). */
+.kb-body-missing {
+  border-top: 1px dashed var(--kb-border);
+  color: var(--kb-muted);
+  font-size: var(--kb-size-sm);
+  line-height: var(--kb-leading-sm);
+  margin: var(--kb-space-6) 0 0;
+  max-width: var(--kb-measure);
+  padding-top: var(--kb-space-3);
 }
 
 .kb-markdown > *,
@@ -1699,8 +2001,19 @@ a.kb-tile:hover {
 
 .kb-form {
   display: grid;
-  gap: var(--kb-space-4);
-  max-width: 40rem;
+  gap: var(--kb-space-5);
+  max-width: var(--kb-form-width);
+}
+
+.kb-form__row {
+  display: grid;
+  gap: var(--kb-space-5);
+}
+
+@container (min-width: 40rem) {
+  .kb-form__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .kb-form--wide {
@@ -1838,22 +2151,45 @@ a.kb-tile:hover {
   font-size: var(--kb-size-sm);
 }
 
+/* Filters on a grid (SC-2026-039): the columns line up, every field the same width, the actions at the end. The
+   labels line up at the top, so a field with a hint under it does not push its label up. */
 .kb-filters {
-  align-items: end;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--kb-space-3) var(--kb-space-4);
+  align-items: start;
+  display: grid;
+  gap: var(--kb-space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(12.5rem, 100%), 1fr));
 }
 
 .kb-filters .kb-field {
-  flex: 1 1 11rem;
-  max-width: 18rem;
+  min-width: 0;
 }
 
-/* A reference (a UUID) is read whole. */
-.kb-filters .kb-field--wide {
-  flex-basis: 22rem;
-  max-width: 24rem;
+.kb-filters > div.kb-actions {
+  grid-column: 1 / -1;
+}
+
+/* How the list is ordered: folded, across the foot of the filters; the fields that depend on it still name it. */
+.kb-filters__note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.kb-filters__note p {
+  margin: var(--kb-space-2) 0 0;
+  max-width: var(--kb-measure);
+}
+
+/* A field and the option that qualifies it, in one cell. */
+.kb-filters__pair {
+  display: grid;
+  gap: var(--kb-space-2);
+}
+
+/* The search, and a reference (a UUID) that is read whole, take two columns where there are. */
+@container (min-width: 34rem) {
+  .kb-filters .kb-field--wide {
+    grid-column: span 2;
+  }
 }
 
 .kb-note {
@@ -1947,6 +2283,13 @@ a.kb-tile:hover {
 
 a.kb-button {
   text-decoration: none;
+}
+
+/* A button or an option alone in its place goes at the foot, beside the fields, not by their labels. */
+.kb-filters > .kb-button,
+.kb-filters > .kb-check {
+  align-self: end;
+  min-height: var(--kb-control-height);
 }
 
 /* ---------------------------------------------------------------- dialog */

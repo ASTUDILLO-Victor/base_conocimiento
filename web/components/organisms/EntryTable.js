@@ -2,6 +2,7 @@
 import { typeLabel } from '../../core/entries.js';
 import { formatDay } from '../../core/format.js';
 import { html } from '../../core/html.js';
+import { StatusBadge } from '../atoms/StatusBadge.js';
 import { ConfidenceBadge } from '../molecules/ConfidenceBadge.js';
 import { RowTitle } from '../molecules/RowTitle.js';
 import { VerificationBadge } from '../molecules/VerificationBadge.js';
@@ -21,7 +22,7 @@ const COLUMNS = [
   },
   { key: 'tipo', label: 'Tipo', nowrap: true, render: (row) => typeLabel(row.tipo) },
   { key: 'proyecto', label: 'Proyecto', nowrap: true, render: (row) => row.proyecto ?? '—' },
-  { key: 'estado', label: 'Estado', nowrap: true, render: (row) => row.estado ?? '—' },
+  { key: 'estado', label: 'Estado', nowrap: true, render: (row) => html`<${StatusBadge} value=${row.estado} />` },
   { key: 'verificacion', label: 'Verificación', nowrap: true, render: (row) => html`<${VerificationBadge} value=${row.verificacion} />` },
   { key: 'actualizado', label: 'Actualizada', nowrap: true, render: (row) => formatDay(row.actualizado) },
 ];

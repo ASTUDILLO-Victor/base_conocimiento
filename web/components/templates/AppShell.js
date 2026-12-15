@@ -1,6 +1,5 @@
 // @ts-check
-import { useEffect, useRef } from 'preact/hooks';
-import { html } from '../../core/html.js';
+import { html, useEffect, useRef } from '../../core/html.js';
 import { Icon } from '../atoms/Icon.js';
 import { Link } from '../atoms/Link.js';
 import { ThemeSwitch } from '../molecules/ThemeSwitch.js';

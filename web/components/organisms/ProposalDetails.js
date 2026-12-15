@@ -48,7 +48,7 @@ function ProposedEntry({ proposal }) {
     { label: 'Tipo', value: typeLabel(entry.tipo) },
     { label: 'Título', value: entry.titulo },
     { label: 'Origen', value: fieldValue('origen', proposal.frontmatter['origen_propuesto']) },
-    ...(entry.estado ? [{ label: 'Estado', value: entry.estado }] : []),
+    ...(entry.estado ? [{ label: 'Estado', value: fieldValue('estado', entry.estado) }] : []),
     ...(entry.modulo ? [{ label: 'Módulo', value: html`<${EntryRef} id=${entry.modulo} />` }] : []),
     ...(entry.afecta?.length ? [{ label: 'Afecta a', value: refs(entry.afecta) }] : []),
     ...(entry.relacionados?.length ? [{ label: 'Relacionados', value: refs(entry.relacionados) }] : []),

@@ -4,9 +4,9 @@ import { EmptyState } from '../molecules/EmptyState.js';
 
 /**
  * A column: its header and how to show its cell for a row. `nowrap` keeps short values (dates, codes)
- * on one line.
+ * on one line; `numeric` puts a quantity to the right, in figures of one width (SC-2026-039).
  * @template T
- * @typedef {{ key: string, label: string, render: (row: T) => import('preact').ComponentChildren, nowrap?: boolean }} Column
+ * @typedef {{ key: string, label: string, render: (row: T) => import('preact').ComponentChildren, nowrap?: boolean, numeric?: boolean }} Column
  */
 
 /**
@@ -17,7 +17,8 @@ import { EmptyState } from '../molecules/EmptyState.js';
  */
 export function DataTable({ caption, columns, rows, rowKey, empty }) {
   if (!rows.length) return html`<${EmptyState} title=${empty} />`;
-  const cellClass = (/** @type {Column<T>} */ column) => (column.nowrap ? 'kb-nowrap' : undefined);
+  const cellClass = (/** @type {Column<T>} */ column) =>
+    [column.nowrap ? 'kb-nowrap' : '', column.numeric ? 'kb-num' : ''].filter(Boolean).join(' ') || undefined;
   return html`<div class="kb-table-wrap" role="region" aria-label=${caption} tabindex="0">
     <table class="kb-table">
       <caption class="kb-visually-hidden">${caption}</caption>

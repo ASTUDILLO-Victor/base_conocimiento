@@ -3,8 +3,12 @@ import { commitUrl, fieldLabel, isWikilink, linkAlias, linkedId, typeLabel } fro
 import { formatDay } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { EntryRef } from '../atoms/EntryRef.js';
+import { StatusBadge } from '../atoms/StatusBadge.js';
 import { KeyValueList } from '../molecules/KeyValueList.js';
 import { VerificationBadge } from '../molecules/VerificationBadge.js';
+
+/** The fields that hold a state: each shows as a badge with its name (SC-2026-039). */
+const STATE_FIELDS = new Set(['estado', 'estado_cambio', 'estado_decision', 'estado_proyecto']);
 
 /** Shown elsewhere on the page: the ID and the title head it. */
 const NOT_LISTED = new Set(['id', 'titulo']);
@@ -28,6 +32,7 @@ export function fieldValue(name, value) {
   if (value === undefined || value === null || value === '') return '—';
   if (name === 'tipo') return typeLabel(String(value));
   if (name === 'verificacion') return html`<${VerificationBadge} value=${value} />`;
+  if (STATE_FIELDS.has(name) && typeof value === 'string') return html`<${StatusBadge} value=${value} />`;
   if (isWikilink(value)) return linkValue(value);
   if (Array.isArray(value)) {
     if (!value.length) return '—';
