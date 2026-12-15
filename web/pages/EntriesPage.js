@@ -127,14 +127,14 @@ export function EntriesPage({ params = {} }) {
     ...(modules.data ?? []).map((module) => ({ value: module.id, label: `${module.codigo_modulo ?? module.id} · ${module.titulo}` })),
   ];
   const actions = html`<${Link} to="/entradas/eliminadas" variant="secondary">Eliminadas<//>
-    <${Link} to=${withQuery('/entradas/nueva', { proyecto: filters.proyecto })} variant="secondary">Nueva entrada<//>`;
+    <${Link} to=${withQuery('/entradas/nueva', { proyecto: filters.proyecto })} variant="primary">Nueva entrada<//>`;
   /** @param {string} name @param {boolean} [hint] */
   const describedBy = (name, hint = false) =>
     [problems[name] ? `entradas-${name}-error` : '', hint ? 'entradas-nota' : ''].filter(Boolean).join(' ') || undefined;
   return html`<${PageTemplate}
     help=${helpFor('/entradas')} title="Entradas" actions=${actions}>
     <form class="kb-card kb-filters" role="search" aria-label="Buscar entradas" onSubmit=${submit}>
-      <${Field} id="entradas-q" label="Buscar" error=${problems['q']}>
+      <${Field} id="entradas-q" label="Buscar" error=${problems['q']} wide>
         <${Input}
           id="entradas-q"
           type="search"
@@ -177,21 +177,23 @@ export function EntriesPage({ params = {} }) {
           disabled=${!filters.proyecto}
         />
       <//>
-      <${Field} id="entradas-tipo" label="Tipo">
-        <${Select}
-          id="entradas-tipo"
-          value=${filters.tipo}
-          onChange=${(/** @type {string} */ tipo) => apply({ ...filters, tipo, excluir: tipo && tipo !== ALL_TYPES ? filters.excluir : '' })}
-          options=${[...typeOptions(config.data?.tipos, 'Todos menos las tablas del mapa'), WITH_TABLES, ...TYPE_GROUPS]}
+      <div class="kb-filters__pair kb-field--wide">
+        <${Field} id="entradas-tipo" label="Tipo">
+          <${Select}
+            id="entradas-tipo"
+            value=${filters.tipo}
+            onChange=${(/** @type {string} */ tipo) => apply({ ...filters, tipo, excluir: tipo && tipo !== ALL_TYPES ? filters.excluir : '' })}
+            options=${[...typeOptions(config.data?.tipos, 'Todos menos las tablas del mapa'), WITH_TABLES, ...TYPE_GROUPS]}
+          />
+        <//>
+        <${Checkbox}
+          id="entradas-excluir"
+          checked=${filters.excluir === '1'}
+          disabled=${!filters.tipo || filters.tipo === ALL_TYPES}
+          onChange=${(/** @type {boolean} */ leaveOut) => apply({ ...filters, excluir: leaveOut ? '1' : '' })}
+          label="Todos menos este tipo"
         />
-      <//>
-      <${Checkbox}
-        id="entradas-excluir"
-        checked=${filters.excluir === '1'}
-        disabled=${!filters.tipo || filters.tipo === ALL_TYPES}
-        onChange=${(/** @type {boolean} */ leaveOut) => apply({ ...filters, excluir: leaveOut ? '1' : '' })}
-        label="Todos menos este tipo"
-      />
+      </div>
       <${Field} id="entradas-estado" label="Estado">
         <${Select} id="entradas-estado" value=${filters.estado} onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })} options=${STATE_OPTIONS} />
       <//>
@@ -242,10 +244,13 @@ export function EntriesPage({ params = {} }) {
         <${Button} type="submit">Buscar<//>
         <${Button} variant="secondary" disabled=${!hasFilters(filters) && !typed.q && !typed.etiqueta && !typed.desde} onClick=${clear}>Quitar los filtros<//>
       </div>
+      <details class="kb-help kb-filters__note">
+        <summary>Cómo se ordena la lista</summary>
+        <p id="entradas-nota" class="kb-note">
+          Con texto, primero van las entradas que tienen todas las palabras, por relevancia y confianza: lo verificado sube; lo devuelto, el catálogo y las tablas sin descripción bajan. La búsqueda no filtra por verificación ni por fecha, ni cambia de orden. Sin texto, el orden es el elegido. «Pendientes» cuenta lo mismo que la cola de verificación. La dirección de la página lleva los filtros: cópiela para compartir la lista.
+        </p>
+      </details>
     </form>
-    <p id="entradas-nota" class="kb-muted kb-note">
-      Con texto, primero van las entradas que tienen todas las palabras, por relevancia y confianza: lo verificado sube; lo devuelto, el catálogo y las tablas sin descripción bajan. La búsqueda no filtra por verificación ni por fecha, ni cambia de orden. Sin texto, el orden es el elegido. «Pendientes» cuenta lo mismo que la cola de verificación. La dirección de la página lleva los filtros: cópiela para compartir la lista.
-    </p>
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     ${config.error ? html`<${ErrorBanner} ...${config.error} onRetry=${config.reload} />` : null}
     ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}

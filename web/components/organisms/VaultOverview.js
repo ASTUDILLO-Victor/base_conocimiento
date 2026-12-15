@@ -1,5 +1,4 @@
 // @ts-check
-import { shortSha } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { StatTile } from '../molecules/StatTile.js';
 
@@ -12,13 +11,13 @@ function toneFor(count, tone) {
 
 /**
  * What the server serves, in figures: entries, the work that waits for a person (resolved changes
- * among it: unverified for too long, or without a commit), the edits not yet committed, the notes it
- * could not load and the commit it serves.
+ * among it: unverified for too long, or without a commit), the edits not yet committed and the notes it
+ * could not load. The commit it serves is under «Servidor», whole (SC-2026-039).
  * @param {{ report: VaultReport }} props
  */
 export function VaultOverview({ report }) {
   const notLoaded = report.problemas_de_carga.length;
-  return html`<div class="kb-tiles">
+  return html`<div class="kb-tiles kb-tiles--four">
     <${StatTile} label="Entradas" value=${report.entradas} />
     <${StatTile} label="Propuestas pendientes" value=${report.propuestas_pendientes} tone=${toneFor(report.propuestas_pendientes, 'warn')} to="/propuestas" />
     <${StatTile}
@@ -54,6 +53,5 @@ export function VaultOverview({ report }) {
       hint=${report.cambios_sin_commit ? 'Se confirman solas tras el período de calma, o ya con «Sincronizar».' : undefined}
     />
     <${StatTile} label="Notas que no cargaron" value=${notLoaded} tone=${toneFor(notLoaded, 'danger')} to=${notLoaded ? '/salud' : undefined} />
-    <${StatTile} label="Commit servido" value=${html`<code>${shortSha(report.served_commit)}</code>`} />
   </div>`;
 }

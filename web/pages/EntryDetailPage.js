@@ -1,9 +1,14 @@
 // @ts-check
+import { Badge } from '../components/atoms/Badge.js';
 import { Button } from '../components/atoms/Button.js';
 import { Link } from '../components/atoms/Link.js';
 import { Spinner } from '../components/atoms/Spinner.js';
+import { StatusBadge } from '../components/atoms/StatusBadge.js';
 import { Textarea } from '../components/atoms/Textarea.js';
+import { ActionMenu } from '../components/molecules/ActionMenu.js';
 import { ConfirmDialog } from '../components/molecules/ConfirmDialog.js';
+import { LifecycleTrail } from '../components/molecules/LifecycleTrail.js';
+import { VerificationBadge } from '../components/molecules/VerificationBadge.js';
 import { EmptyState } from '../components/molecules/EmptyState.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
@@ -56,6 +61,8 @@ import { EntryUsage } from '../components/organisms/EntryUsage.js';
 import { EvidenceBox } from '../components/organisms/EvidenceBox.js';
 import { VerdictBox } from '../components/organisms/VerdictBox.js';
 import { awaitsVerdict, reviewNotice, verdictBody } from '../core/verification.js';
+import { lifecycleSteps } from '../core/status.js';
+import { entryActionPlan } from '../core/entry-actions.js';
 
 /**
  * @typedef {import('../core/types.js').EntryDetail} EntryDetail
@@ -525,6 +532,7 @@ export function EntryDetailPage({ params }) {
   } else if (data) {
     let panel = html`<${EntryBody}
       body=${data.body}
+      title=${title}
       truncated=${data.truncated}
       raw=${rawBody}
       onRaw=${setRawBody}
@@ -550,60 +558,100 @@ export function EntryDetailPage({ params }) {
         ${showDiff.busy ? html`<${Spinner} label="Cargando los cambios" />` : null}
         ${diff ? html`<div id="entrada-diff" tabindex="-1"><${DiffView} title=${diff.title} diff=${diff.diff.diff} truncated=${diff.diff.truncated} /></div>` : null}`;
     }
-    content = html`<p class="kb-muted"><code>${data.id}</code> · ${typeLabel(type)}${because ? ` · No se edita aquí: ${because}.` : ''}</p>
-      ${
-        data.aviso
-          ? html`<p class="kb-banner kb-banner--warn" role="note">
+    content = html`${
+      data.aviso
+        ? html`<p class="kb-banner kb-banner--warn" role="note">
               ${data.aviso}${data.reemplazada_por ? html` <${Link} to=${`/entradas/${data.reemplazada_por}`}>Abrir ${data.reemplazada_por}<//>` : null}
             </p>`
-          : null
-      }
+        : null
+    }
       ${reviewBanner(reviewNotice(data))}
       <${PendingProposals} ids=${pendingIds} />
       ${validation ? html`<${ValidationReport} result=${validation} />` : null}
-      ${
-        awaitsVerdict(data.frontmatter, session?.user.role ?? '', data.revision_vencida === true)
-          ? html`<${VerdictBox}
-            choice=${verdictChoice}
-            note=${verdictNote}
-            busy=${judge.busy}
-            error=${verdictError}
-            onChoice=${setVerdictChoice}
-            onNote=${setVerdictNote}
-            onSubmit=${judge.run}
-          />`
-          : null
-      }
-      <${EntryUsage} reads=${data.lecturas} lastRead=${data.ultima_lectura} reports=${data.reportes} />
-      ${
-        hasRole(session?.user.role ?? '', 'revisor')
-          ? html`<${EvidenceBox} evidence=${data.evidencia} busy=${checkEvidence.busy} onCheck=${checkEvidence.run} />`
-          : null
-      }
-      <${Tabs} id="entrada" label="Partes de la entrada" tabs=${type === 'modulo' ? MODULE_TABS : TABS} current=${tab} onChange=${setTab}>${panel}<//>`;
-  }
-
-  const actions =
-    data && shown === 'view'
-      ? html`${elsewhere ? html`<${Link} to=${elsewhere.to} variant="secondary">${elsewhere.label}<//>` : null}
-          ${editable ? html`<${Button} variant="secondary" onClick=${() => editFields(false)}>Editar campos<//>` : null}
-          ${editable && sections.length ? html`<${Button} variant="secondary" onClick=${() => changeMode('sections')}>Editar secciones<//>` : null}
-          ${proposesFields ? html`<${Button} variant="secondary" onClick=${() => editFields(true)}>Proponer un cambio de campos<//>` : null}
+      <div class="kb-detail">
+        <div class="kb-detail__main">
+          <${Tabs} id="entrada" label="Partes de la entrada" tabs=${type === 'modulo' ? MODULE_TABS : TABS} current=${tab} onChange=${setTab}>${panel}<//>
+        </div>
+        <aside class="kb-detail__rail" aria-label="Verificación y uso">
           ${
-            kinds.includes('retirar')
-              ? html`<${Button} variant="secondary" onClick=${() => openProposal(proposalStart('retirar', data.frontmatter))}>Retirar esta entrada<//>`
+            awaitsVerdict(data.frontmatter, session?.user.role ?? '', data.revision_vencida === true)
+              ? html`<${VerdictBox}
+                choice=${verdictChoice}
+                note=${verdictNote}
+                busy=${judge.busy}
+                error=${verdictError}
+                onChoice=${setVerdictChoice}
+                onNote=${setVerdictNote}
+                onSubmit=${judge.run}
+              />`
               : null
           }
-          ${kinds.length ? html`<${Button} variant="secondary" onClick=${() => openProposal(proposalStart('', data.frontmatter))}>Proponer un cambio<//>` : null}
-          <${Button} variant="secondary" busy=${validate.busy} onClick=${validate.run}>Validar<//>
-          ${admin ? html`<${Link} variant="secondary" to=${auditLink({ entrada: data.id })}>Ver en la auditoría<//>` : null}`
+          ${
+            hasRole(session?.user.role ?? '', 'revisor')
+              ? html`<${EvidenceBox} evidence=${data.evidencia} busy=${checkEvidence.busy} onCheck=${checkEvidence.run} />`
+              : null
+          }
+          <${EntryUsage} reads=${data.lecturas} lastRead=${data.ultima_lectura} reports=${data.reportes} />
+        </aside>
+      </div>`;
+  }
+
+  // SC-2026-039: one main action, the frequent ones beside it, and what is rare or takes the entry away in «Más
+  // acciones» (core/entry-actions.js decides where each goes).
+  const plan = entryActionPlan({
+    editable,
+    editsSections: editable && sections.length > 0,
+    proposes: kinds.length > 0,
+    proposesFields,
+    retires: kinds.includes('retirar'),
+    admin,
+  });
+  const button = (/** @type {import('../core/entry-actions.js').EntryAction} */ key, /** @type {'primary' | 'secondary'} */ variant) => {
+    if (!data) return null;
+    if (key === 'secciones') return html`<${Button} key=${key} variant=${variant} onClick=${() => changeMode('sections')}>Editar secciones<//>`;
+    if (key === 'campos') return html`<${Button} key=${key} variant=${variant} onClick=${() => editFields(false)}>Editar campos<//>`;
+    if (key === 'proponer')
+      return html`<${Button} key=${key} variant=${variant} onClick=${() => openProposal(proposalStart('', data.frontmatter))}>Proponer un cambio<//>`;
+    if (key === 'proponer-campos') return html`<${Button} key=${key} variant=${variant} onClick=${() => editFields(true)}>Proponer un cambio de campos<//>`;
+    return null;
+  };
+  /** @type {Record<string, import('../components/molecules/ActionMenu.js').MenuItem>} */
+  const menuItems = data
+    ? {
+        validar: { key: 'validar', label: validate.busy ? 'Validando…' : 'Validar', onSelect: validate.run },
+        auditoria: { key: 'auditoria', label: 'Ver en la auditoría', to: auditLink({ entrada: data.id }) },
+        retirar: { key: 'retirar', label: 'Retirar esta entrada', danger: true, onSelect: () => openProposal(proposalStart('retirar', data.frontmatter)) },
+      }
+    : {};
+  const actions =
+    data && shown === 'view'
+      ? html`<${ActionMenu} id="entrada-mas" items=${plan.more.flatMap((key) => (menuItems[key] ? [menuItems[key]] : []))} />
+          ${elsewhere ? html`<${Link} to=${elsewhere.to} variant="secondary">${elsewhere.label}<//>` : null}
+          ${plan.beside.map((key) => button(key, 'secondary'))}
+          ${plan.main ? button(plan.main, 'primary') : null}`
+      : null;
+  // What the entry is, beside its title, and where it stands, under it.
+  const changeState = data ? (data.frontmatter['estado_cambio'] ?? data.frontmatter['estado_decision'] ?? data.frontmatter['estado_proyecto']) : undefined;
+  const noteState = data?.frontmatter['estado'];
+  const badges =
+    data && shown === 'view'
+      ? html`<${Badge}>${typeLabel(type)}<//>
+          ${changeState ? html`<${StatusBadge} value=${changeState} />` : null}
+          ${!changeState || (noteState && noteState !== 'vigente') ? html`<${StatusBadge} value=${noteState} />` : null}
+          ${data.frontmatter['verificacion'] ? html`<${VerificationBadge} value=${data.frontmatter['verificacion']} />` : null}`
+      : null;
+  const meta =
+    data && shown === 'view'
+      ? html`<code class="kb-page__id">${data.id}</code>
+          <${LifecycleTrail} steps=${lifecycleSteps(data.frontmatter)} />
+          ${because ? html`<span>No se edita aquí: ${because}.</span>` : null}`
       : null;
 
   let heading = `Editar ${title}`;
   if (shown === 'view') heading = title;
   else if (shown === 'propose') heading = `Proponer un cambio en ${title}`;
   else if (shown === 'fields' && fieldsAsProposal) heading = `Proponer un cambio de campos en ${title}`;
-  return html`<${PageTemplate} title=${heading} actions=${actions}>
+  return html`<${PageTemplate} title=${heading} badges=${badges} meta=${meta} actions=${actions}>
     ${entry.error ? html`<${ErrorBanner} ...${entry.error} onRetry=${entry.reload} />` : null}
     ${staleNotice}
     ${content}

@@ -9,6 +9,7 @@ import { DocumentTable } from '../components/organisms/DocumentTable.js';
 import { HistoryList } from '../components/organisms/HistoryList.js';
 import { ModuleTable } from '../components/organisms/ModuleTable.js';
 import { ProjectFacts } from '../components/organisms/ProjectFacts.js';
+import { StatusBadge } from '../components/atoms/StatusBadge.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { hasContracts } from '../core/graphs.js';
 import { hasRole } from '../core/roles.js';
@@ -128,7 +129,11 @@ export function ProjectDetailPage({ params }) {
   }
 
   const actions = data && admin ? html`<${Link} to=${`/entradas/${data.ficha.id}?editar=campos`} variant="secondary">Editar la ficha<//>` : null;
-  return html`<${PageTemplate} title=${data ? `${data.ficha.titulo} (${code})` : code} actions=${actions}>
+  return html`<${PageTemplate}
+    title=${data ? `${data.ficha.titulo} (${code})` : code}
+    badges=${data ? html`<${StatusBadge} value=${data.ficha.frontmatter['estado_proyecto']} />` : null}
+    actions=${actions}
+  >
     ${overview.error ? html`<${ErrorBanner} ...${overview.error} onRetry=${overview.reload} />` : null}
     ${
       data

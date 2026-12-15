@@ -237,7 +237,7 @@ export function EntryForm({
   ];
   const written = (/** @type {string} */ name) => Boolean(values.secciones[name]?.trim());
 
-  return html`<form class="kb-card kb-form kb-form--wide" onSubmit=${submit} noValidate>
+  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     <${SimilarEntries} label="Entradas parecidas" items=${similar} />
     ${

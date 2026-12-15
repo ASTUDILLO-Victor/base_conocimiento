@@ -115,3 +115,19 @@ test('el tema se elige con tres botones de ícono con su nombre; el elegido qued
     'el ícono es decoración: el nombre lo dice el botón',
   );
 });
+
+test('bajo 1024 px la página va primero: el menú lateral se esconde detrás de «Menú» y la barra superior queda fija (SC-2026-039)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('styles/components.css', WEB), 'utf8');
+  const narrow = /@media \(max-width: 63\.98rem\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+  assert.match(narrow, /grid-template-areas: "topbar" "notice" "main";/, 'sin la columna del menú');
+  assert.match(narrow, /\.kb-shell__side \{\s*display: none;/);
+  assert.match(narrow, /\.kb-shell__menu \{\s*display: inline-flex;/);
+  assert.match(narrow, /\.kb-shell__topbar \{\s*position: sticky;/);
+  assert.match(css, /\.kb-shell__menu \{[^}]*display: none;/, 'en una pantalla ancha, «Menú» no está');
+  const shell = await readFile(new URL('components/templates/AppShell.js', WEB), 'utf8');
+  assert.match(shell, /aria-controls="kb-menu"/);
+  assert.match(shell, /<dialog\s+class="kb-drawer"\s+id="kb-menu"/, 'el panel es un diálogo modal: Escape y el foco los da el navegador');
+  assert.match(shell, /useEffect\(closeMenu, \[current\]\)/, 'ir a otra página lo cierra');
+  assert.match(shell, /onClose=\$\{\(\) => opener\.current\?\.focus\(\)\}/, 'y el foco vuelve a «Menú»');
+});

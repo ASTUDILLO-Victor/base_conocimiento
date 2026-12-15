@@ -137,9 +137,9 @@ export function DashboardPage() {
               : null
         }
         ${health.loading && !health.data ? html`<div class="kb-card"><${Spinner} label="Revisando la salud del vault" /></div>` : null}
-        <${QuietChecks} checks=${quiet} />
       </div>
-      <div class="kb-stack">
+      <div class="kb-stack kb-dashboard__side">
+        <${QuietChecks} checks=${quiet} />
         ${
           user
             ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-sesion">

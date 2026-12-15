@@ -33,7 +33,7 @@ function kitColumns(current) {
       nowrap: true,
       render: (user) => (user.kitUsage?.ultima_actividad ? formatDate(user.kitUsage.ultima_actividad) : '—'),
     },
-    { key: 'entradas', label: 'Entradas (30 días)', render: (user) => String(user.kitUsage?.entradas_30d ?? 0) },
+    { key: 'entradas', label: 'Entradas (30 días)', numeric: true, render: (user) => String(user.kitUsage?.entradas_30d ?? 0) },
   ];
 }
 
