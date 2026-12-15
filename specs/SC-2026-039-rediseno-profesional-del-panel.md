@@ -2,7 +2,7 @@
 id: SC-2026-039-rediseno-profesional-del-panel
 tipo: cambio
 clase: refactor
-estado: en-implementacion
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-15
@@ -215,10 +215,12 @@ recomendaciones de abajo, en la rama `etapa-7`; pasa a `main` con el OK del usua
 - Verificación (criterios 1 a 3 y 5): mutaciones **36/36** de `herramientas/mutaciones-sc039.json`, con el árbol
   igual que antes: 35 sobre `e56b18b`; la que sobrevivía (quitar la detección de los bloques de código en
   `reading.js`) pasaba porque con el bloque cerrado no cambia lo que se muestra, y desde `da8350d` la prueba usa
-  uno sin cerrar (muere). Tipos y lint en 0. **Batería 762/762** sobre `e56b18b`, archivo por archivo (91 archivos); `test/web-patterns.test.ts` también 7/7 sobre `da8350d`.
+  uno sin cerrar (muere). Tipos y lint en 0. **Batería 762/762** sobre `e56b18b`, archivo por archivo (91
+  archivos); `test/web-patterns.test.ts` también 7/7 sobre `da8350d`.
 - Criterio 4: Claude recorrió con Playwright las 25 rutas y el ingreso, en claro y en oscuro, a 1440 y a 390 px (104
   capturas en `C:\Users\vastudillo\Desktop\base_conocimiento\capturas-rediseno\despues\`; «antes» y «después» lado a
   lado en `capturas-rediseno\comparacion.html`): ninguna página más ancha que la ventana y ningún error de consola
   (solo el 404 esperado de un documento que no existe, pedido a propósito). «Menú» abre el panel, el foco entra en
   «Cerrar el menú», Escape lo devuelve a «Menú» e ir a otra página lo cierra; «Más acciones» recorre con las flechas
-  y Escape devuelve el foco. Falta la parte de la persona: mirar el resultado y aprobarlo.
+  y Escape devuelve el foco. El usuario miró `comparacion.html` y aprobó el resultado el 2026-12-15; ese día
+  `etapa-7` pasó a `main`.
