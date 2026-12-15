@@ -1,0 +1,80 @@
+// @ts-check
+
+/**
+ * «¿Cómo funciona esta sección?» (SC-2026-036): three to five steps for each section of the menu, under the title of
+ * its page, in the formal imperative of the rest of the panel. They start from the prototype of the redesign and say
+ * what the panel does today; a person reviews them before the spec closes.
+ * @type {Record<string, string[]>}
+ */
+export const SECTION_HELP = {
+  '/': [
+    'Empiece por «Requiere su atención»: cada fila dice qué espera y su botón lleva a la página donde se resuelve.',
+    '«Todo en orden» junta las comprobaciones que están en cero: ahí no hay nada que hacer.',
+    'Si editó notas en el servidor con Obsidian, «Sincronizar» las confirma sin esperar el período de calma.',
+    'El estado se renueva solo cada minuto; «Actualizar» lo pide de nuevo junto con el informe de salud.',
+  ],
+  '/proyectos': [
+    'Use las pestañas para ver todos los proyectos, los que tienen entradas por verificar o los que están al día.',
+    'Abra un proyecto para ver sus módulos, sus repositorios, su base de datos, sus grafos y sus contratos.',
+    '«Nuevo proyecto» registra un sistema que todavía no está en la base, con su código y sus repositorios.',
+  ],
+  '/documentos': [
+    'Filtre por proyecto y módulo, o busque por el título del documento.',
+    'Abra un documento para leer su resumen, ver sus versiones y descargar el archivo.',
+    '«Registrar documento» sube un archivo nuevo; una versión nueva se sube desde la página del documento.',
+  ],
+  '/entradas': [
+    'Escriba en el buscador para ordenar por relevancia, o filtre por proyecto, módulo, tipo, estado y verificación.',
+    'Abra una entrada para leerla, editar sus campos o sus secciones, o proponer un cambio sensible.',
+    '«Nueva entrada» registra un fix, una funcionalidad, una decisión o un conocimiento; «Eliminadas» muestra la papelera.',
+  ],
+  '/propuestas': [
+    'Abra una propuesta para ver qué cambia en la entrada: lo que se quita y lo que se agrega.',
+    '«Aprobar» aplica el cambio sobre la versión actual de la entrada; «Rechazar» lo descarta con un comentario.',
+    'Nadie decide su propia propuesta: la revisa otra persona con rol de revisor o de administrador.',
+  ],
+  '/verificacion': [
+    'En «Conocimiento», abra cada entrada y compárela con el código, el commit o el documento; el veredicto se da en su página, con una nota de lo que comprobó.',
+    'En «Catálogo», abra la muestra de cada grupo y, si está bien, acepte el grupo entero.',
+    'En «Para revisar de nuevo», confirme que lo verificado hace 180 días sigue vigente, o devuélvalo a su autor.',
+    'Quien escribió una entrada o la editó por última vez no la verifica: puede devolverla, y la verifica otro revisor.',
+  ],
+  '/usuarios': [
+    'El lector consulta; el contribuidor registra y propone; el revisor verifica y aprueba; el administrador gestiona todo.',
+    'Abra un usuario para cambiar su rol o sus proyectos, renovar su token o revocarlo.',
+    '«Nuevo usuario» entrega un enlace para que la persona elija su contraseña; lo que se entrega se muestra una sola vez.',
+  ],
+  '/auditoria': [
+    'Arriba está la integridad del registro: si la cadena está rota, dice dónde y permite exportar el tramo afectado.',
+    'Elija el mes y filtre por fechas, usuario, operación, canal, entrada o dirección de origen; «Ver» abre un registro completo.',
+    '«Referencia» busca en todos los meses el código que muestra un aviso de error; «Exportar» baja lo filtrado en JSONL o en CSV.',
+  ],
+  '/salud': [
+    'Arriba, lo que el servidor dice de sí mismo; debajo, el informe del vault, con la fecha en que se hizo.',
+    'Cada hallazgo trae su acción ahí mismo: corregir una nota, conservar un ID, registrar un adjunto, relacionar dos entradas que se parecen o liberar el vault.',
+    '«Revisar de nuevo» rehace el informe al momento; si no, se rehace solo cuando cambia el vault.',
+  ],
+  '/grafos': [
+    'Cada repositorio activo muestra su grafo de código, con la rama, el commit y los días que tiene.',
+    '«Constructor» dice si el proceso que arma los grafos está encendido, su último informe y sus trabajos.',
+    'Aquí se cargan las credenciales de GitLab y se agrega un repositorio nuevo con su asistente.',
+  ],
+  '/indicadores': [
+    'Arriba, cómo está la base hoy: las colas y su espera, lo verificado, lo leído y quién tiene el kit al día.',
+    'Debajo, semana por semana: quién escribe y quién lee, los veredictos y su ritmo, y lo que reportan quienes consultan.',
+    'Filtre por proyecto o por fechas; el administrador arma desde aquí el «Informe del mes».',
+  ],
+  '/servidor': [
+    '«Estado» dice cómo corre el servidor y permite reiniciarlo o cambiar los secretos con que arranca.',
+    '«Configuración» cambia las claves del servidor; las que se aplican al reiniciar lo dicen al guardarlas.',
+    '«Respaldo» programa la copia diaria, la hace al momento y prueba que se pueda restaurar.',
+  ],
+};
+
+/**
+ * The steps of the help of a section of the menu, or undefined for a page that has none (a detail, a form).
+ * @param {string} path
+ */
+export function helpFor(path) {
+  return SECTION_HELP[path];
+}

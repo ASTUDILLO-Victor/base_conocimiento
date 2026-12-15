@@ -52,3 +52,25 @@ export function navCounts(status) {
 export function searchPath(text) {
   return withQuery('/entradas', { q: text.trim() });
 }
+
+/** The user a link to a user names (`[[USR-ana|Ana]]` → `ana`). @param {unknown} link */
+function userOfLink(link) {
+  return /\[\[USR-([^|\]]+)/.exec(String(link ?? ''))?.[1];
+}
+
+/**
+ * What waits for a reviewer next to Propuestas and Verificación (SC-2026-036): the knowledge and the catalog of the
+ * queue, and the pending proposals of others (nobody decides their own, SC-2026-022). The administrator's come from
+ * `/status`.
+ * @param {{ por_clase?: { conocimiento?: number, catalogo?: number } } | undefined} queue
+ * @param {{ total: number, propuestas: Array<{ solicitante?: unknown }> } | undefined} proposals
+ * @param {string} user
+ */
+export function reviewerCounts(queue, proposals, user) {
+  const own = proposals ? proposals.propuestas.filter((proposal) => userOfLink(proposal.solicitante) === user).length : 0;
+  return navCounts({
+    ...(queue?.por_clase?.conocimiento !== undefined ? { conocimiento_por_verificar: queue.por_clase.conocimiento } : {}),
+    ...(queue?.por_clase?.catalogo !== undefined ? { catalogo_por_aceptar: queue.por_clase.catalogo } : {}),
+    ...(proposals ? { propuestas_pendientes: proposals.total - own } : {}),
+  });
+}

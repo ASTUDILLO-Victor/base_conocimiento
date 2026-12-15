@@ -3,9 +3,11 @@
  * (provisional palette: the official hex codes and the logo are still to be confirmed). Components use
  * these variables, never raw values; the official colors, when they arrive, change only here.
  * test/web-tokens.test.ts checks the contrast of every text and control border, in both themes.
+ * The dark theme is in force when <html data-tema="oscuro">: web/theme.js puts it before the first paint, from the
+ * choice of this browser or, without one, from the system's (SC-2026-036).
  */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   /* Plus Jakarta Sans, served from web/fonts (SIL Open Font License 1.1); Segoe UI while it loads. */
   --kb-font: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
@@ -90,34 +92,33 @@
   --kb-shadow-lg: 0 16px 40px rgb(15 27 51 / 18%);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --kb-bg: #0b1220;
-    --kb-surface: #111a2c;
-    --kb-sunken: #0e1626;
-    --kb-border: #24314a;
-    --kb-control-border: #6b7891;
-    --kb-text: #e8edf6;
-    --kb-muted: #a6b2c7;
-    --kb-subtle: #8290a8;
-    --kb-accent: #6e9bff;
-    --kb-accent-hover: #93b5ff;
-    /* The light blue of the dark theme takes dark text: white on it does not reach 4.5:1. */
-    --kb-accent-text: #0a1e46;
-    --kb-accent-soft: #16264a;
-    --kb-cyan: #22c1e8;
-    --kb-cyan-ink: #6fd6f0;
-    --kb-orange: #ff9a45;
-    --kb-danger: #ff7b72;
-    --kb-danger-soft: #3a1513;
-    --kb-ok: #4cc98a;
-    --kb-ok-soft: #10301f;
-    --kb-warn: #f2b44c;
-    --kb-warn-soft: #33260c;
-    --kb-focus: #6e9bff;
-    --kb-backdrop: rgb(0 0 0 / 65%);
-    --kb-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
-    --kb-shadow-md: 0 4px 12px rgb(0 0 0 / 45%);
-    --kb-shadow-lg: 0 16px 40px rgb(0 0 0 / 55%);
-  }
+:root[data-tema="oscuro"] {
+  color-scheme: dark;
+  --kb-bg: #0b1220;
+  --kb-surface: #111a2c;
+  --kb-sunken: #0e1626;
+  --kb-border: #24314a;
+  --kb-control-border: #6b7891;
+  --kb-text: #e8edf6;
+  --kb-muted: #a6b2c7;
+  --kb-subtle: #8290a8;
+  --kb-accent: #6e9bff;
+  --kb-accent-hover: #93b5ff;
+  /* The light blue of the dark theme takes dark text: white on it does not reach 4.5:1. */
+  --kb-accent-text: #0a1e46;
+  --kb-accent-soft: #16264a;
+  --kb-cyan: #22c1e8;
+  --kb-cyan-ink: #6fd6f0;
+  --kb-orange: #ff9a45;
+  --kb-danger: #ff7b72;
+  --kb-danger-soft: #3a1513;
+  --kb-ok: #4cc98a;
+  --kb-ok-soft: #10301f;
+  --kb-warn: #f2b44c;
+  --kb-warn-soft: #33260c;
+  --kb-focus: #6e9bff;
+  --kb-backdrop: rgb(0 0 0 / 65%);
+  --kb-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+  --kb-shadow-md: 0 4px 12px rgb(0 0 0 / 45%);
+  --kb-shadow-lg: 0 16px 40px rgb(0 0 0 / 55%);
 }

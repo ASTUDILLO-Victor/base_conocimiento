@@ -6,22 +6,22 @@ import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { KeyValueList } from '../components/molecules/KeyValueList.js';
 import { UserStatus } from '../components/molecules/UserStatus.js';
+import { AttentionList, QuietChecks } from '../components/organisms/AttentionList.js';
 import { DashboardGraphs } from '../components/organisms/DashboardGraphs.js';
-import { ExpiringTokens } from '../components/organisms/ExpiringTokens.js';
-import { HealthSummary } from '../components/organisms/HealthSummary.js';
 import { RecentSessions } from '../components/organisms/RecentSessions.js';
 import { SecurityNotices } from '../components/organisms/SecurityNotices.js';
 import { ServerNotices } from '../components/organisms/ServerNotices.js';
-import { UncommittedFiles } from '../components/organisms/UncommittedFiles.js';
 import { VaultOverview } from '../components/organisms/VaultOverview.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
+import { attention } from '../core/dashboard.js';
 import { codeSummary, formatDate, formatDateTime, plural, projectsLabel, roleLabel, shortSha } from '../core/format.js';
 import { html, useEffect, useState } from '../core/html.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useSession } from '../hooks/useSession.js';
 import { showToast } from '../hooks/useToast.js';
+import { helpFor } from '../core/help.js';
 
 /**
  * @typedef {import('../core/types.js').VaultReport} VaultReport
@@ -36,9 +36,9 @@ import { showToast } from '../hooks/useToast.js';
 const REFRESH_MS = 60_000;
 
 /**
- * The start page: what the server reports about itself, the vault in figures, the code graphs and their
- * warnings, the work that waits (tokens to renew, edits to commit), its health, the server with its
- * maintenance, and the session.
+ * The start page (SC-2026-036): what the server reports about itself; «Requiere su atención», the work that waits in
+ * the order to take it, and «Todo en orden», the checks at zero; the session at the side; and under them the vault in
+ * figures, the server with its maintenance, the code graphs and the recent sessions.
  */
 export function DashboardPage() {
   const session = useSession();
@@ -54,6 +54,8 @@ export function DashboardPage() {
   const notices = useApi('/avisos-seguridad');
   /** @type {import('../hooks/useApi.js').ApiState<{ sesiones: import('../components/organisms/RecentSessions.js').RecentSession[] }>} */
   const sessions = useApi('/sessions/recent');
+  /** @type {import('../hooks/useApi.js').ApiState<{ total: number }>} */
+  const review = useApi('/verification/review?limit=1');
   // A failed reload drops the data of `useApi`: the last report stays on screen under the error.
   const [lastReport, setLastReport] = useState(/** @type {VaultReport | undefined} */ (undefined));
   useEffect(() => {
@@ -66,6 +68,7 @@ export function DashboardPage() {
     builder.reload();
     notices.reload();
     sessions.reload();
+    review.reload();
   };
 
   // The state follows the server every minute while the tab is visible, and at once when it comes back
@@ -105,73 +108,57 @@ export function DashboardPage() {
 
   const report = status.data ?? lastReport;
   const user = session?.user;
-  const tokens = report?.tokens_por_vencer ?? [];
-  const files = report?.archivos_sin_commit ?? [];
-  const withoutKit = report?.personas_sin_kit ?? 0;
+  const { tasks, quiet } = attention(report, health.data, review.data?.total);
   // Busy only with the health report: the state reloads on its own every minute, without a click.
   const actions = html`<${Button} variant="secondary" busy=${health.loading} onClick=${refresh}>Actualizar<//>`;
-  return html`<${PageTemplate} title="Inicio" actions=${actions}>
+  return html`<${PageTemplate}
+    title="Inicio"
+    help=${helpFor('/')}
+    description="Lo que espera a una persona, en el orden en que conviene atenderlo, y el estado de la base y del servidor."
+    actions=${actions}
+  >
     ${status.error ? html`<${ErrorBanner} ...${status.error} onRetry=${status.reload} />` : null}
+    ${health.error ? html`<${ErrorBanner} ...${health.error} onRetry=${health.reload} />` : null}
     ${report ? html`<${ServerNotices} problems=${report.problemas} warnings=${report.avisos} />` : null}
     <${SecurityNotices} notices=${notices.data?.avisos ?? []} missing=${notices.data?.sin_segundo_factor ?? []} />
-    ${report ? html`<${VaultOverview} report=${report} />` : status.loading ? html`<${Spinner} label="Cargando el estado del vault" />` : null}
-    <${DashboardGraphs} graphs=${graphs} builder=${builder} now=${Date.now()} />
-    ${
-      tokens.length || files.length || withoutKit
-        ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-pendiente">
-            <${Heading} level=${2} id="inicio-pendiente">Trabajo pendiente<//>
-            ${
-              tokens.length
-                ? html`<${Heading} level=${3}>Tokens por vencer<//>
-                    <p class="kb-muted">Renueve cada uno desde su usuario: el token anterior deja de funcionar en ese momento, así que entregue el nuevo en persona.</p>
-                    <${ExpiringTokens} tokens=${tokens} />`
-                : null
-            }
-            ${
-              files.length
-                ? html`<${Heading} level=${3}>Archivos sin confirmar<//>
-                    <p class="kb-muted">Editados en el servidor (Obsidian) y todavía sin commit: se confirman solos tras el período de calma, o ya con «Sincronizar».</p>
-                    <${UncommittedFiles} files=${files} />`
-                : null
-            }
-            ${
-              withoutKit
-                ? html`<${Heading} level=${3}>Kit de Claude Code<//>
-                    <p>
-                      ${plural(withoutKit, 'persona', 'personas')} con cuenta activa sin el kit o sin usar la base en 14 días.
-                      <${Link} to="/usuarios">Ver en Usuarios<//>
-                    </p>`
-                : null
-            }
-          </section>`
-        : null
-    }
-    <div class="kb-grid">
-      ${
-        health.data
-          ? html`<${HealthSummary} report=${health.data} />`
-          : health.error
-            ? html`<${ErrorBanner} ...${health.error} onRetry=${health.reload} />`
-            : html`<div class="kb-card"><${Spinner} label="Revisando la salud del vault" /></div>`
-      }
-      ${
-        user
-          ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-sesion">
-              <${Heading} level=${2} id="inicio-sesion">Su sesión<//>
-              <${KeyValueList}
-                items=${[
-                  { label: 'Usuario', value: `${user.name} (${user.user})` },
-                  { label: 'Rol', value: roleLabel(user.role) },
-                  { label: 'Proyectos', value: projectsLabel(user.projects) },
-                  { label: 'Su token vence', value: html`${formatDate(user.expires)} <${UserStatus} user=${user} />` },
-                ]}
-              />
-              <p><${Link} to=${`/usuarios/${user.user}`}>Ver o renovar su usuario<//></p>
-            </section>`
-          : null
-      }
+    <div class="kb-dashboard">
+      <div class="kb-stack">
+        ${
+          report
+            ? html`<${AttentionList}
+                tasks=${tasks}
+                tokens=${report.tokens_por_vencer ?? []}
+                files=${report.archivos_sin_commit ?? []}
+                syncing=${sync.busy}
+                onSync=${sync.run}
+              />`
+            : status.loading
+              ? html`<div class="kb-card"><${Spinner} label="Cargando lo que espera" /></div>`
+              : null
+        }
+        ${health.loading && !health.data ? html`<div class="kb-card"><${Spinner} label="Revisando la salud del vault" /></div>` : null}
+        <${QuietChecks} checks=${quiet} />
+      </div>
+      <div class="kb-stack">
+        ${
+          user
+            ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-sesion">
+                <${Heading} level=${2} id="inicio-sesion">Su sesión<//>
+                <${KeyValueList}
+                  items=${[
+                    { label: 'Usuario', value: `${user.name} (${user.user})` },
+                    { label: 'Rol', value: roleLabel(user.role) },
+                    { label: 'Proyectos', value: projectsLabel(user.projects) },
+                    { label: 'Su token vence', value: html`${formatDate(user.expires)} <${UserStatus} user=${user} />` },
+                  ]}
+                />
+                <p><${Link} to=${`/usuarios/${user.user}`}>Ver o renovar su usuario<//></p>
+              </section>`
+            : null
+        }
+      </div>
     </div>
-    <${RecentSessions} sessions=${sessions.data?.sesiones ?? []} />
+    ${report ? html`<${VaultOverview} report=${report} />` : null}
     <section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-servidor">
       <${Heading} level=${2} id="inicio-servidor">Servidor<//>
       ${
@@ -195,5 +182,7 @@ export function DashboardPage() {
         <p class="kb-muted">Vuelve a leer todos los archivos del vault, como al reiniciar el servidor.</p>
       </div>
     </section>
+    <${DashboardGraphs} graphs=${graphs} builder=${builder} now=${Date.now()} />
+    <${RecentSessions} sessions=${sessions.data?.sesiones ?? []} />
   <//>`;
 }

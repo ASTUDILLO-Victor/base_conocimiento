@@ -1,0 +1,156 @@
+// @ts-check
+import { plural } from './format.js';
+import { problemCount } from './health.js';
+
+/**
+ * What Inicio puts first (SC-2026-036): «Requiere su atención», the work that waits for a person, in the order to take
+ * it, each with where it is solved; and «Todo en orden», the checks that are at zero. A check whose figure has not
+ * arrived (the health report is still being made) is in neither.
+ * @typedef {import('./types.js').VaultReport & { resueltos_fuera_de_rama?: number }} DashboardStatus
+ * @typedef {{ key: string, count: number, text: string, action: string, to?: string }} AttentionTask
+ * @typedef {{ key: string, text: string }} QuietCheck
+ * @typedef {{
+ *   key: string,
+ *   count: (status: DashboardStatus | undefined, health: import('./types.js').HealthData | undefined, due: number | undefined) => number | undefined,
+ *   task: (count: number) => string,
+ *   quiet: string,
+ *   to?: string,
+ *   action: string,
+ * }} Check
+ */
+
+/** @type {Check[]} */
+const CHECKS = [
+  {
+    key: 'vault',
+    count: (_status, health) => (health ? problemCount(health) : undefined),
+    task: (n) => `${plural(n, 'problema', 'problemas')} en el vault: notas que no cargan, IDs repetidos, enlaces rotos o archivos sin ficha`,
+    quiet: 'El vault no tiene problemas',
+    to: '/salud',
+    action: 'Ver en Salud',
+  },
+  {
+    key: 'conocimiento',
+    count: (status) => status?.conocimiento_por_verificar,
+    task: (n) => `${plural(n, 'entrada de conocimiento espera', 'entradas de conocimiento esperan')} verificación`,
+    quiet: 'No hay conocimiento por verificar',
+    to: '/verificacion',
+    action: 'Verificar',
+  },
+  {
+    key: 'revision',
+    count: (_status, _health, due) => due,
+    task: (n) => `${plural(n, 'entrada verificada vuelve', 'entradas verificadas vuelven')} a revisarse: pasaron 180 días`,
+    quiet: 'Nada de lo verificado vence todavía',
+    to: '/verificacion',
+    action: 'Revisar',
+  },
+  {
+    key: 'catalogo',
+    count: (status) => status?.catalogo_por_aceptar,
+    task: (n) => `${plural(n, 'entrada del catálogo espera', 'entradas del catálogo esperan')} que se acepte su grupo`,
+    quiet: 'El catálogo está aceptado',
+    to: '/verificacion',
+    action: 'Aceptar',
+  },
+  {
+    key: 'propuestas',
+    count: (status) => status?.propuestas_pendientes,
+    task: (n) => `${plural(n, 'propuesta espera', 'propuestas esperan')} una decisión`,
+    quiet: 'No hay propuestas pendientes',
+    to: '/propuestas',
+    action: 'Revisar',
+  },
+  {
+    key: 'fuera_de_rama',
+    count: (status) => status?.resueltos_fuera_de_rama,
+    task: (n) => `${plural(n, 'cambio resuelto tiene', 'cambios resueltos tienen')} commits que no están en su rama`,
+    quiet: 'Los commits de lo resuelto están en su rama',
+    to: '/verificacion?estado=resuelto',
+    action: 'Ver',
+  },
+  {
+    key: 'sin_evidencia',
+    count: (status) => status?.resueltos_sin_evidencia,
+    task: (n) => `${plural(n, 'cambio resuelto no tiene', 'cambios resueltos no tienen')} su evidencia (repositorio, rama y commits)`,
+    quiet: 'Lo resuelto tiene su evidencia',
+    to: '/salud',
+    action: 'Ver en Salud',
+  },
+  {
+    key: 'sin_verificar',
+    count: (status) => status?.resueltos_sin_verificar,
+    task: (n) => `${plural(n, 'cambio resuelto espera', 'cambios resueltos esperan')} verificación hace más de 14 días`,
+    quiet: 'Ningún resuelto espera más de 14 días',
+    to: '/verificacion?estado=resuelto',
+    action: 'Verificar',
+  },
+  {
+    key: 'estancados',
+    count: (status) => status?.cambios_estancados,
+    task: (n) => `${plural(n, 'cambio abierto lleva', 'cambios abiertos llevan')} más de 90 días sin actualizarse`,
+    quiet: 'Ningún cambio está estancado',
+    to: '/salud',
+    action: 'Ver en Salud',
+  },
+  {
+    key: 'parecidas',
+    count: (_status, health) => health?.entradas_parecidas?.length,
+    task: (n) => `${plural(n, 'par de entradas se parece', 'pares de entradas se parecen')}: la misma incidencia o commits en común`,
+    quiet: 'No hay entradas que se parezcan',
+    to: '/salud',
+    action: 'Ver en Salud',
+  },
+  {
+    key: 'tokens',
+    count: (status) => status?.tokens_por_vencer.length,
+    task: (n) => `${plural(n, 'token vence', 'tokens vencen')} en menos de 14 días`,
+    quiet: 'Ningún token vence pronto',
+    to: '/usuarios',
+    action: 'Ver en Usuarios',
+  },
+  {
+    key: 'archivos',
+    count: (status) => status?.archivos_sin_commit.length,
+    task: (n) => `${plural(n, 'archivo editado', 'archivos editados')} en el servidor sin confirmar`,
+    quiet: 'No hay ediciones sin confirmar',
+    action: 'Sincronizar',
+  },
+  {
+    key: 'kit',
+    count: (status) => status?.personas_sin_kit,
+    task: (n) => `${plural(n, 'persona con cuenta activa no tiene', 'personas con cuenta activa no tienen')} el kit o no usó la base en 14 días`,
+    quiet: 'Todos tienen el kit y usan la base',
+    to: '/usuarios',
+    action: 'Ver en Usuarios',
+  },
+  {
+    key: 'grafos',
+    count: (_status, health) => health?.grafos_desactualizados.length,
+    task: (n) => `${plural(n, 'grafo de código no se envía', 'grafos de código no se envían')} hace más de los días configurados`,
+    quiet: 'Los grafos de código están al día',
+    to: '/grafos',
+    action: 'Ver en Grafos',
+  },
+];
+
+/**
+ * The work that waits, in the order of `CHECKS`, and the checks at zero.
+ * @param {DashboardStatus | undefined} status
+ * @param {import('./types.js').HealthData | undefined} health
+ * @param {number | undefined} due How much verified knowledge is due for review again (SC-2026-035).
+ * @returns {{ tasks: AttentionTask[], quiet: QuietCheck[] }}
+ */
+export function attention(status, health, due) {
+  /** @type {AttentionTask[]} */
+  const tasks = [];
+  /** @type {QuietCheck[]} */
+  const quiet = [];
+  for (const check of CHECKS) {
+    const count = check.count(status, health, due);
+    if (typeof count !== 'number') continue;
+    if (count > 0) tasks.push({ key: check.key, count, text: check.task(count), action: check.action, ...(check.to ? { to: check.to } : {}) });
+    else quiet.push({ key: check.key, text: check.quiet });
+  }
+  return { tasks, quiet };
+}

@@ -16,6 +16,7 @@ import { useApi } from '../hooks/useApi.js';
 import { useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
+import { helpFor } from '../core/help.js';
 
 /**
  * @typedef {import('../core/types.js').PanelUser} PanelUser
@@ -61,7 +62,8 @@ export function UsersPage() {
     clients.reload();
   });
 
-  return html`<${PageTemplate} title="Usuarios" actions=${html`<${Link} to="/usuarios/nuevo" variant="primary">Nuevo usuario<//>`}>
+  return html`<${PageTemplate}
+    help=${helpFor('/usuarios')} title="Usuarios" actions=${html`<${Link} to="/usuarios/nuevo" variant="primary">Nuevo usuario<//>`}>
     ${users.error ? html`<${ErrorBanner} ...${users.error} onRetry=${users.reload} />` : null}
     ${kit.error ? html`<${ErrorBanner} ...${kit.error} onRetry=${kit.reload} />` : null}
     ${

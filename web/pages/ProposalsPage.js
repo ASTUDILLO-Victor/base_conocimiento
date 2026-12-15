@@ -12,6 +12,7 @@ import { projectOptions } from '../core/options.js';
 import { useApi } from '../hooks/useApi.js';
 import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
+import { helpFor } from '../core/help.js';
 
 /**
  * @typedef {import('../core/types.js').ProposalList} ProposalList
@@ -50,7 +51,8 @@ export function ProposalsPage() {
   useOffsetWithin(list.data?.total, view.offset, PAGE_SIZE, (offset) => setView({ filters, offset }));
   const apply = (/** @type {ProposalFilters} */ next) => setView({ filters: next, offset: 0 });
 
-  return html`<${PageTemplate} title="Propuestas">
+  return html`<${PageTemplate}
+    help=${helpFor('/propuestas')} title="Propuestas">
     <div class="kb-card kb-filters" role="group" aria-label="Filtrar las propuestas">
       <${Field} id="propuestas-estado" label="Estado">
         <${Select} id="propuestas-estado" value=${filters.estado} onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })} options=${STATES} />

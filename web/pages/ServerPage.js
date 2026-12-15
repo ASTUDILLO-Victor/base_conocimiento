@@ -19,6 +19,7 @@ import { useApi } from '../hooks/useApi.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
 import { ServerBackupTab } from './ServerBackupTab.js';
+import { helpFor } from '../core/help.js';
 
 /** @typedef {import('../core/server.js').ServerView} ServerView */
 /** @typedef {import('../core/server.js').ServerConfigView} ServerConfigView */
@@ -242,6 +243,7 @@ export function ServerPage() {
   // The tab «Respaldo» shows its own errors.
   const failure = tab === 'estado' ? server.error : tab === 'configuracion' ? config.error : null;
   return html`<${PageTemplate}
+    help=${helpFor('/servidor')}
     title="Servidor"
     description="Cómo corre el servidor, sus reinicios, los secretos con que arranca, su configuración y su respaldo. Su supervisor lo arranca con la máquina y lo vuelve a arrancar si se cae."
     actions=${view ? actions : null}

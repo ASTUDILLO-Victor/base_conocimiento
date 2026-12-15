@@ -1,5 +1,5 @@
 // @ts-check
-import { formatDay } from './format.js';
+import { formatDay, plural } from './format.js';
 import { hasRole } from './roles.js';
 
 /**
@@ -133,4 +133,24 @@ export function reviewNotice(detail) {
     due: true,
     text: `Le toca revisarse de nuevo desde el ${formatDay(detail.revisar_en)}: si sigue vigente, verifíquela otra vez con lo que comprobó; si no, devuélvala o proponga retirarla.`,
   };
+}
+
+/** How many full weeks the rhythm of the queue averages (SC-2026-036). */
+export const RHYTHM_WEEKS = 4;
+
+/**
+ * The line of the rhythm over the queue (SC-2026-036): «12 entradas por verificar · 3 veredictos esta semana · a este
+ * ritmo, unas 4 semanas». The rhythm is the mean of the last full weeks (the current one is still going); without
+ * verdicts in them, it promises no date.
+ * @param {number} pending The knowledge waiting for a verdict.
+ * @param {Array<{ curacion: { veredictos: number } }>} weeks The weeks of `GET /indicators`, the oldest first.
+ */
+export function rhythmLine(pending, weeks) {
+  const thisWeek = weeks.at(-1)?.curacion.veredictos ?? 0;
+  const full = weeks.slice(0, -1).slice(-RHYTHM_WEEKS);
+  const rate = full.length ? full.reduce((sum, week) => sum + week.curacion.veredictos, 0) / full.length : 0;
+  const parts = [`${plural(pending, 'entrada', 'entradas')} por verificar`, `${plural(thisWeek, 'veredicto', 'veredictos')} esta semana`];
+  if (pending > 0 && rate > 0) parts.push(`a este ritmo, unas ${plural(Math.ceil(pending / rate), 'semana', 'semanas')}`);
+  else if (pending > 0) parts.push('sin veredictos en las últimas semanas, no hay un plazo que estimar');
+  return parts.join(' · ');
 }

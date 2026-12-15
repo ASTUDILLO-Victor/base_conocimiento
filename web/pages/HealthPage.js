@@ -17,6 +17,7 @@ import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { showToast } from '../hooks/useToast.js';
 import { useUpload } from '../hooks/useUpload.js';
+import { helpFor } from '../core/help.js';
 
 /**
  * @typedef {import('../core/types.js').HealthData} HealthData
@@ -78,6 +79,7 @@ export function HealthPage() {
   };
 
   return html`<${PageTemplate}
+    help=${helpFor('/salud')}
     title="Salud del vault"
     actions=${html`<${Button} variant="secondary" busy=${refresh.busy || health.loading} onClick=${refresh.run}>Revisar de nuevo<//>`}
   >

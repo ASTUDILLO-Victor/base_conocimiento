@@ -12,6 +12,7 @@ import { html } from '../core/html.js';
 import { filterProjects, projectTabs, projectTotals } from '../core/projects.js';
 import { useApi } from '../hooks/useApi.js';
 import { useRemembered } from '../hooks/useRemembered.js';
+import { helpFor } from '../core/help.js';
 
 /**
  * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
@@ -39,6 +40,7 @@ export function ProjectsPage() {
   const totals = projectTotals(all);
   const shown = filterProjects(all, filter);
   return html`<${PageTemplate}
+    help=${helpFor('/proyectos')}
     title="Proyectos"
     description="Los proyectos de la base de conocimiento, con sus módulos, sus documentos y las entradas que falta verificar."
     actions=${html`<${Link} to="/proyectos/nuevo" variant="primary">Nuevo proyecto<//>`}

@@ -18,6 +18,7 @@ import { replaceQuery, withQuery } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
 import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
+import { helpFor } from '../core/help.js';
 
 /**
  * @typedef {import('../core/types.js').DocumentList} DocumentList
@@ -120,7 +121,8 @@ export function DocumentsPage({ params = {} }) {
     ...shownModules.map((module) => ({ value: module.id, label: `${module.codigo_modulo ?? module.id} · ${module.titulo}` })),
   ];
   const register = html`<${Link} to=${withQuery('/documentos/nuevo', { proyecto: filters.proyecto, modulo: filters.modulo })} variant="primary">Registrar documento<//>`;
-  return html`<${PageTemplate} title="Documentos" actions=${register}>
+  return html`<${PageTemplate}
+    help=${helpFor('/documentos')} title="Documentos" actions=${register}>
     <form class="kb-card kb-filters" role="search" aria-label="Buscar documentos" onSubmit=${submit}>
       <${Field} id="documentos-q" label="Buscar" hint="Palabras del título, del nombre del archivo o del resumen.">
         <${Input}

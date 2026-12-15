@@ -28,6 +28,7 @@ import { replaceQuery, withQuery } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
 import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
+import { helpFor } from '../core/help.js';
 
 export { entriesPath };
 
@@ -130,7 +131,8 @@ export function EntriesPage({ params = {} }) {
   /** @param {string} name @param {boolean} [hint] */
   const describedBy = (name, hint = false) =>
     [problems[name] ? `entradas-${name}-error` : '', hint ? 'entradas-nota' : ''].filter(Boolean).join(' ') || undefined;
-  return html`<${PageTemplate} title="Entradas" actions=${actions}>
+  return html`<${PageTemplate}
+    help=${helpFor('/entradas')} title="Entradas" actions=${actions}>
     <form class="kb-card kb-filters" role="search" aria-label="Buscar entradas" onSubmit=${submit}>
       <${Field} id="entradas-q" label="Buscar" error=${problems['q']}>
         <${Input}

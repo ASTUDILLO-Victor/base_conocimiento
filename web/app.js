@@ -5,15 +5,17 @@ import { ErrorBanner } from './components/molecules/ErrorBanner.js';
 import { ToastStack } from './components/molecules/ToastStack.js';
 import { askConfirmation, SessionConfirmation } from './components/organisms/SessionConfirmation.js';
 import { AppShell } from './components/templates/AppShell.js';
-import { setConfirmer, watchInteraction } from './core/api.js';
+import { api, setConfirmer, watchInteraction } from './core/api.js';
 import { ApiError, describeError } from './core/errors.js';
 import { roleLabel } from './core/format.js';
+import { entriesSearchPath, globalResults, searchesUsers } from './core/global-search.js';
 import { html, render, useEffect, useRef, useState } from './core/html.js';
 import { hasRole } from './core/roles.js';
 import { mayLeave, navigate, useRoute } from './core/router.js';
 import { expireSession, expiryNotice } from './core/session.js';
-import { navCounts, searchPath } from './core/shell.js';
+import { navCounts, reviewerCounts, searchPath } from './core/shell.js';
 import { appStore } from './core/state.js';
+import { browserStorage, chooseTheme, followSystem, storedTheme, systemPrefersDark } from './core/theme.js';
 import { useApi } from './hooks/useApi.js';
 import { discardDrafts } from './hooks/useDraft.js';
 import { savedToken, signIn, signOut, useSession } from './hooks/useSession.js';
@@ -97,10 +99,23 @@ function App() {
   const admin = Boolean(session && !session.mustChange && !session.mustEnroll && hasRole(session.user.role, 'admin'));
   /** @type {import('./hooks/useApi.js').ApiState<import('./core/types.js').VaultReport>} */
   const status = useApi(admin ? '/status' : null);
+  // A reviewer counts from the queue and the pending proposals, which are theirs to read (SC-2026-036).
+  const reviewer = Boolean(session && !session.mustChange && !session.mustEnroll && !admin && hasRole(session.user.role, 'revisor'));
+  /** @type {import('./hooks/useApi.js').ApiState<{ por_clase?: { conocimiento?: number, catalogo?: number } }>} */
+  const queue = useApi(reviewer ? '/verification/queue?clase=conocimiento&limit=1' : null);
+  /** @type {import('./hooks/useApi.js').ApiState<{ total: number, propuestas: Array<{ solicitante?: unknown }> }>} */
+  const pending = useApi(reviewer ? '/proposals?estado=pendiente&limit=200' : null);
+  const refreshCounts = () => {
+    if (admin) status.reload();
+    if (reviewer) {
+      queue.reload();
+      pending.reload();
+    }
+  };
   useEffect(() => {
-    if (!admin) return undefined;
+    if (!admin && !reviewer) return undefined;
     const again = () => {
-      if (document.visibilityState === 'visible') status.reload();
+      if (document.visibilityState === 'visible') refreshCounts();
     };
     const timer = setInterval(again, COUNTS_REFRESH_MS);
     document.addEventListener('visibilitychange', again);
@@ -108,13 +123,40 @@ function App() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', again);
     };
-  }, [admin, status.reload]);
+  }, [admin, reviewer, status.reload, queue.reload, pending.reload]);
   const shownPath = useRef(path);
   useEffect(() => {
     if (shownPath.current === path) return;
     shownPath.current = path;
-    if (admin) status.reload();
+    refreshCounts();
   }, [path]);
+
+  // The theme chosen in this browser, or the system's, which it follows while nothing is chosen (SC-2026-036).
+  const [theme, setTheme] = useState(() => storedTheme(browserStorage()));
+  useEffect(() => followSystem(), []);
+  const changeTheme = (/** @type {import('./core/theme.js').ThemeChoice} */ choice) => {
+    chooseTheme(choice, { storage: browserStorage(), root: document.documentElement, systemDark: systemPrefersDark() });
+    setTheme(choice);
+  };
+
+  // The search of the whole base (SC-2026-036): the entries by the server's search; the users, for the administrator,
+  // read once per session (reading them is recorded in the audit trail) and compared here.
+  const users = useRef(/** @type {Promise<import('./core/global-search.js').SearchedUser[]> | null} */ (null));
+  const find = async (/** @type {string} */ text) => {
+    const role = session?.user.role ?? '';
+    const people = () => {
+      users.current ??= /** @type {Promise<import('./core/global-search.js').SearchedUser[]>} */ (api.get('/users')).catch(() => {
+        users.current = null;
+        return [];
+      });
+      return users.current;
+    };
+    const [found, list] = await Promise.all([
+      /** @type {Promise<{ results: import('./core/global-search.js').SearchedEntry[] }>} */ (api.get(entriesSearchPath(text))),
+      searchesUsers(role) ? people() : Promise.resolve([]),
+    ]);
+    return globalResults(found.results, list, text);
+  };
 
   const notices = html`<${ToastStack} toasts=${toasts} onDismiss=${dismissToast} />`;
   if (restoring && restoreError) {
@@ -140,13 +182,15 @@ function App() {
   return html`<${AppShell}
       groups=${navGroups(role)}
       crumbs=${breadcrumbsFor(path, role)}
-      counts=${admin ? navCounts(status.data) : {}}
+      counts=${admin ? navCounts(status.data) : reviewer ? reviewerCounts(queue.data, pending.data, session.user.user) : {}}
       current=${path}
       userName=${session.user.name}
       userId=${session.user.user}
       roleName=${roleLabel(role)}
       notice=${expiryNotice(session, Date.now())}
-      onSearch=${(/** @type {string} */ text) => navigate(searchPath(text))}
+      search=${{ find, onGo: navigate, allPath: searchPath }}
+      theme=${theme}
+      onTheme=${changeTheme}
       onSignOut=${leave}
       onAccount=${() => navigate('/cuenta')}
     >

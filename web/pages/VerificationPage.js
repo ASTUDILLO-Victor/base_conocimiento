@@ -26,6 +26,7 @@ import {
   QUEUE_PAGE_SIZE,
   REVIEW_PAGE_SIZE,
   reviewQueuePath,
+  rhythmLine,
   WAIT_STEPS,
 } from '../core/verification.js';
 import { useAction } from '../hooks/useAction.js';
@@ -33,6 +34,7 @@ import { useApi } from '../hooks/useApi.js';
 import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 import { showToast } from '../hooks/useToast.js';
+import { helpFor } from '../core/help.js';
 
 /**
  * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
@@ -140,6 +142,9 @@ export function VerificationPage({ params = {} }) {
 
   // The counts come with whichever list is open: what the reviewer may see of each class.
   const perClass = knowledge.data?.por_clase ?? groups.data?.por_clase ?? review.data?.por_clase;
+  // The rhythm of the queue, from the verdicts of the last weeks (SC-2026-036, SC-2026-034).
+  /** @type {import('../hooks/useApi.js').ApiState<{ semanas: Array<{ curacion: { veredictos: number } }> }>} */
+  const indicators = useApi('/indicators');
   const tabs = [
     { key: 'conocimiento', label: 'Conocimiento', ...(perClass ? { count: perClass.conocimiento } : {}) },
     { key: 'catalogo', label: 'Catálogo', ...(perClass ? { count: perClass.catalogo } : {}) },
@@ -268,10 +273,12 @@ export function VerificationPage({ params = {} }) {
   </div>`;
   const panels = { conocimiento: knowledgePanel, catalogo: catalogPanel, revision: reviewPanel };
   return html`<${PageTemplate}
+    help=${helpFor('/verificacion')}
     title="Verificación"
     description="El conocimiento se abre y se verifica de a una entrada; el catálogo se acepta por grupo, después de abrir una muestra; lo verificado se revisa de nuevo a los 180 días."
   >
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
+    ${perClass && indicators.data ? html`<p class="kb-summary">${rhythmLine(perClass.conocimiento, indicators.data.semanas)}</p>` : null}
     <${Tabs}
       id="verificacion"
       label="Clases de la cola"

@@ -200,12 +200,15 @@
   font-weight: 400;
 }
 
+/* Who is signed in, and «Mi cuenta» and «Salir» under the name when they do not fit beside it (SC-2026-036: beside
+   it, the name had no room left). */
 .kb-shell__user {
   align-items: center;
   background: var(--kb-navy-800);
   border-radius: var(--kb-radius-card);
   display: flex;
-  gap: var(--kb-space-3);
+  flex-wrap: wrap;
+  gap: var(--kb-space-2) var(--kb-space-3);
   padding: var(--kb-space-3);
 }
 
@@ -225,7 +228,7 @@
 
 .kb-shell__who {
   display: grid;
-  flex: 1;
+  flex: 1 1 8rem;
   min-width: 0;
 }
 
@@ -333,6 +336,161 @@
   .kb-shell__notice.kb-banner,
   .kb-shell__main {
     padding-inline: var(--kb-space-4);
+  }
+}
+
+/* The search of the whole base (SC-2026-036): a button that looks like the field and opens the dialog, with the
+   shortcut at its end; the theme next to it. */
+.kb-shell__find {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.kb-shell__search--trigger {
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+}
+
+.kb-shell__search--trigger:hover {
+  border-color: var(--kb-muted);
+}
+
+.kb-shell__search--trigger:focus-visible {
+  outline: 2px solid var(--kb-focus);
+  outline-offset: 2px;
+}
+
+.kb-shell__search-text {
+  color: var(--kb-subtle);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-kbd {
+  background: var(--kb-sunken);
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius-badge);
+  color: var(--kb-muted);
+  font-family: var(--kb-font);
+  font-size: var(--kb-size-caption);
+  line-height: var(--kb-leading-caption);
+  padding: 0 var(--kb-space-2);
+  white-space: nowrap;
+}
+
+.kb-shell__theme {
+  align-items: center;
+  color: var(--kb-muted);
+  display: flex;
+  flex: none;
+  font-size: var(--kb-size-sm);
+  gap: var(--kb-space-2);
+}
+
+.kb-shell__theme-select {
+  min-width: 7.5rem;
+  width: auto;
+}
+
+/* The dialog of the search: wider than a confirmation, at the top third, with its results under the field. */
+.kb-palette {
+  max-width: 40rem;
+}
+
+.kb-palette:modal {
+  margin-top: 12vh;
+}
+
+.kb-palette__field {
+  max-width: none;
+}
+
+.kb-palette__results {
+  display: grid;
+  gap: var(--kb-space-1);
+  list-style: none;
+  margin: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.kb-palette__results:empty {
+  display: none;
+}
+
+.kb-palette__link {
+  border-radius: var(--kb-radius-control);
+  color: var(--kb-text);
+  display: grid;
+  gap: 2px;
+  padding: var(--kb-space-2) var(--kb-space-3);
+  text-decoration: none;
+}
+
+.kb-palette__result--active .kb-palette__link {
+  background: var(--kb-accent-soft);
+  box-shadow: inset 3px 0 0 var(--kb-accent);
+}
+
+.kb-palette__title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.kb-palette__detail {
+  color: var(--kb-muted);
+  font-size: var(--kb-size-sm);
+  line-height: var(--kb-leading-sm);
+  overflow-wrap: anywhere;
+}
+
+/* «¿Cómo funciona esta sección?» under the description of a page (SC-2026-036). */
+.kb-help {
+  color: var(--kb-muted);
+  font-size: var(--kb-size-sm);
+  line-height: var(--kb-leading-sm);
+  margin-top: var(--kb-space-2);
+}
+
+.kb-help > summary {
+  color: var(--kb-accent);
+  cursor: pointer;
+  font-weight: 600;
+  width: fit-content;
+}
+
+.kb-help > summary:focus-visible {
+  outline: 2px solid var(--kb-focus);
+  outline-offset: 2px;
+}
+
+.kb-help ol {
+  display: grid;
+  gap: var(--kb-space-1);
+  margin: var(--kb-space-2) 0 0;
+  max-width: 48rem;
+  padding-inline-start: var(--kb-space-6);
+}
+
+/* On a narrow screen the search keeps its magnifier and its words; the shortcut and the word «Tema» go. */
+@media (max-width: 36rem) {
+  .kb-kbd,
+  .kb-shell__theme-label {
+    display: none;
+  }
+
+  .kb-shell__topbar {
+    gap: var(--kb-space-2);
+  }
+
+  .kb-shell__theme-select {
+    min-width: 0;
   }
 }
 
@@ -713,20 +871,6 @@ a.kb-tile:hover {
   color: var(--kb-on-navy);
 }
 
-.kb-counts {
-  display: grid;
-  gap: var(--kb-space-2);
-  list-style: none;
-  padding: 0;
-}
-
-.kb-counts li {
-  align-items: center;
-  display: flex;
-  gap: var(--kb-space-3);
-  justify-content: space-between;
-}
-
 .kb-maintenance {
   align-items: center;
   display: grid;
@@ -736,6 +880,87 @@ a.kb-tile:hover {
 
 .kb-maintenance p {
   margin: 0;
+}
+
+/* Inicio (SC-2026-036): the work and what is in order on the wide side, the session and the server on the narrow one;
+   one column under it on a narrow screen. */
+.kb-dashboard {
+  align-items: start;
+  display: grid;
+  gap: var(--kb-space-6);
+  grid-template-columns: minmax(0, 2fr) minmax(min(20rem, 100%), 1fr);
+}
+
+@container (max-width: 52rem) {
+  .kb-dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.kb-attention {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kb-attention__task {
+  border-top: 1px solid var(--kb-border);
+  padding: var(--kb-space-3) 0;
+}
+
+.kb-attention__task:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.kb-attention__row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2) var(--kb-space-4);
+  justify-content: space-between;
+}
+
+.kb-attention__text {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.kb-attention__more {
+  margin-top: var(--kb-space-2);
+}
+
+.kb-attention__more > summary {
+  color: var(--kb-accent);
+  cursor: pointer;
+  font-size: var(--kb-size-sm);
+  width: fit-content;
+}
+
+.kb-quiet {
+  display: grid;
+  gap: var(--kb-space-1) var(--kb-space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The mark says «in order»; the text says it too, so the mark is decoration. */
+.kb-quiet__item {
+  color: var(--kb-muted);
+  padding-inline-start: var(--kb-space-6);
+  position: relative;
+}
+
+.kb-quiet__item::before {
+  color: var(--kb-ok);
+  content: "✓" / "";
+  font-weight: 700;
+  inset-inline-start: var(--kb-space-1);
+  position: absolute;
 }
 
 /* ---------------------------------------------------------------- tables */
@@ -1289,11 +1514,13 @@ a.kb-tile:hover {
   line-height: var(--kb-leading-sm);
 }
 
+/* A hint may give an example address: it breaks where it must, so a narrow screen does not scroll sideways (SC-2026-036). */
 .kb-field__hint {
   color: var(--kb-muted);
   font-size: var(--kb-size-sm);
   line-height: var(--kb-leading-sm);
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .kb-field__error {

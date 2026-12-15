@@ -12,6 +12,7 @@ import { indicatorsPath, previousMonth } from '../core/indicators.js';
 import { hasRole } from '../core/roles.js';
 import { useApi } from '../hooks/useApi.js';
 import { useSession } from '../hooks/useSession.js';
+import { helpFor } from '../core/help.js';
 
 /**
  * Sistema → Indicadores (SC-2026-034): the base as of today and, per week, who wrote, who read, the verdicts
@@ -26,7 +27,8 @@ export function IndicatorsPage() {
   const data = useApi(indicatorsPath({ desde, hasta, proyecto }));
   const admin = hasRole(session?.user.role ?? 'lector', 'admin');
   const actions = admin ? html`<${Link} to=${`/indicadores/informe?mes=${previousMonth(new Date())}`} variant="secondary">Informe del mes<//>` : null;
-  return html`<${PageTemplate} title="Indicadores" actions=${actions}>
+  return html`<${PageTemplate}
+    help=${helpFor('/indicadores')} title="Indicadores" actions=${actions}>
     <div class="kb-actions">
       <${Field} id="indicadores-desde" label="Desde"><${Input} id="indicadores-desde" type="date" value=${desde} onInput=${setDesde} /><//>
       <${Field} id="indicadores-hasta" label="Hasta"><${Input} id="indicadores-hasta" type="date" value=${hasta} onInput=${setHasta} /><//>

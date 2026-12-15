@@ -30,6 +30,7 @@ import { formatDateTime, formatMonth, plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
+import { helpFor } from '../core/help.js';
 
 /**
  * @typedef {import('../core/types.js').AuditEvents} AuditEvents
@@ -233,7 +234,8 @@ export function AuditPage({ params }) {
       }`;
   }
 
-  return html`<${PageTemplate} title="Auditoría">
+  return html`<${PageTemplate}
+    help=${helpFor('/auditoria')} title="Auditoría">
     <${AuditChain}
       result=${chain.data}
       error=${chain.error}

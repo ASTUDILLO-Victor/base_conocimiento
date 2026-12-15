@@ -1,13 +1,16 @@
 // @ts-check
-import { html, useState } from '../../core/html.js';
+import { html } from '../../core/html.js';
 import { initials } from '../../core/shell.js';
 import { Button } from '../atoms/Button.js';
 import { Icon } from '../atoms/Icon.js';
 import { Link } from '../atoms/Link.js';
+import { ThemeSwitch } from '../molecules/ThemeSwitch.js';
+import { GlobalSearch } from '../organisms/GlobalSearch.js';
 
 /**
  * The frame of every page behind the session: the navy side navigation with its groups, what waits in
- * each section and who is signed in at its foot; the top bar with the search of entries; a notice
+ * each section and who is signed in at its foot; the top bar with the search of the whole base (Ctrl K) and the
+ * theme (SC-2026-036); a notice
  * under it when there is one (the token of the session about to expire), and the page with its trail
  * on top (the last part is the page itself, without a link). `onAccount`, when the session was opened with
  * a password, opens «Mi cuenta».
@@ -20,20 +23,32 @@ import { Link } from '../atoms/Link.js';
  *   userId: string,
  *   roleName: string,
  *   notice?: { text: string, action?: { to: string, label: string } },
- *   onSearch: (text: string) => void,
+ *   search: { find: (text: string) => Promise<import('../../core/global-search.js').SearchResult[]>, onGo: (path: string) => void, allPath: (text: string) => string },
+ *   theme: import('../../core/theme.js').ThemeChoice,
+ *   onTheme: (choice: import('../../core/theme.js').ThemeChoice) => void,
  *   onSignOut: () => void,
  *   onAccount?: () => void,
  *   children: import('preact').ComponentChildren,
  * }} props
  */
-export function AppShell({ groups, crumbs = [], counts = {}, current, userName, userId, roleName, notice, onSearch, onSignOut, onAccount, children }) {
-  const [text, setText] = useState('');
+export function AppShell({
+  groups,
+  crumbs = [],
+  counts = {},
+  current,
+  userName,
+  userId,
+  roleName,
+  notice,
+  search,
+  theme,
+  onTheme,
+  onSignOut,
+  onAccount,
+  children,
+}) {
   const page = current.split('?')[0] ?? current;
   const isCurrent = (/** @type {string} */ path) => (path === '/' ? page === '/' : page === path || page.startsWith(`${path}/`));
-  const search = (/** @type {Event} */ event) => {
-    event.preventDefault();
-    onSearch(text);
-  };
   return html`<div class="kb-shell">
     <aside class="kb-shell__side">
       <p class="kb-shell__brand">
@@ -76,20 +91,10 @@ export function AppShell({ groups, crumbs = [], counts = {}, current, userName, 
       </div>
     </aside>
     <header class="kb-shell__topbar">
-      <form class="kb-shell__search" role="search" aria-label="Buscar entradas" onSubmit=${search}>
-        <label class="kb-visually-hidden" for="kb-buscar">Buscar en las entradas</label>
-        <${Icon} name="buscar" />
-        <input
-          id="kb-buscar"
-          class="kb-shell__search-input"
-          type="search"
-          value=${text}
-          onInput=${(/** @type {Event} */ event) => setText(/** @type {HTMLInputElement} */ (event.currentTarget).value)}
-          placeholder="Buscar entradas por texto"
-          maxlength="500"
-          autocomplete="off"
-        />
-      </form>
+      <div class="kb-shell__find" role="search" aria-label="Buscar en la base">
+        <${GlobalSearch} find=${search.find} onGo=${search.onGo} allPath=${search.allPath} />
+      </div>
+      <${ThemeSwitch} value=${theme} onChange=${onTheme} />
     </header>
     ${
       notice

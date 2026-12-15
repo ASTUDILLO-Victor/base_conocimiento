@@ -22,6 +22,7 @@ import { useGraphActions } from '../hooks/useGraphActions.js';
 import { useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
+import { helpFor } from '../core/help.js';
 
 /**
  * @typedef {import('../core/types.js').GraphsOverview} GraphsData
@@ -65,6 +66,7 @@ export function GraphsPage() {
   const now = Date.now();
 
   return html`<${PageTemplate}
+    help=${helpFor('/grafos')}
     title="Grafos de código"
     description="Los grafos que consultan los agentes por el MCP kb-grafos, y el constructor que los mantiene al día desde GitLab."
     actions=${html`<${Button} variant="secondary" busy=${graphs.loading || builder.loading} onClick=${reload}>Actualizar<//>`}
