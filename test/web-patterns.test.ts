@@ -232,6 +232,11 @@ test('una entrada se lee sin repetir su título y con las secciones vacías junt
   assert.ok(reading.text.includes('## Solución aplicada'));
   assert.equal(readingBody('# Otro título\n\nTexto', 'Cobro doble').text, '# Otro título\n\nTexto', 'un título distinto se queda');
   assert.deepEqual(readingBody('', 'Cobro doble'), { text: '', empty: [] });
+  assert.deepEqual(
+    readingBody('## Ejemplo\n```\n## Interna', 'Cobro doble').empty,
+    [],
+    'un bloque de código sin cerrar sigue hasta el final: lo que parece una sección adentro es código, y no se esconde',
+  );
 });
 
 test('en Inicio, el número de cada tarea encabeza su fila (SC-2026-039)', async () => {
