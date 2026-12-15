@@ -13,7 +13,24 @@ async function themes(): Promise<{ light: Map<string, string>; dark: Map<string,
   assert.equal(blocks.length, 2, 'tokens.css lleva un :root claro y otro oscuro');
   const read = (block: string) => new Map([...block.matchAll(/--kb-([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1] ?? '', (m[2] ?? '').trim()]));
   const light = read(blocks[0] ?? '');
-  return { light, dark: new Map([...light, ...read(blocks[1] ?? '')]) };
+  return { light: resolved(light), dark: resolved(new Map([...light, ...read(blocks[1] ?? '')])) };
+}
+
+/**
+ * The value each token takes, with its references followed (SC-2026-039: a semantic token is `var(--kb-<primitive>)`).
+ * The dark theme reassigns the semantic tokens; the primitives they point to are the same in both themes.
+ */
+function resolved(tokens: Map<string, string>): Map<string, string> {
+  const follow = (name: string, seen: string[]): string => {
+    const value = tokens.get(name) ?? '';
+    const reference = /^var\(--kb-([a-z0-9-]+)\)$/.exec(value);
+    if (!reference) return value;
+    const target = reference[1] ?? '';
+    assert.ok(!seen.includes(target), `--kb-${name} se refiere a sí mismo: ${[...seen, target].join(' → ')}`);
+    assert.ok(tokens.has(target), `--kb-${name} se refiere a --kb-${target}, que no está definido`);
+    return follow(target, [...seen, target]);
+  };
+  return new Map([...tokens.keys()].map((name) => [name, follow(name, [name])]));
 }
 
 /** WCAG 2.x relative luminance of a #rrggbb color. */

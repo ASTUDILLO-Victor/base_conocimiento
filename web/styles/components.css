@@ -75,21 +75,105 @@
 
 .kb-shell__side {
   background: var(--kb-navy-900);
-  color: var(--kb-on-navy-muted);
-  display: flex;
-  flex-direction: column;
-  gap: var(--kb-space-6);
   grid-area: side;
   height: 100vh;
   overflow-y: auto;
-  padding: var(--kb-space-5) var(--kb-space-3) var(--kb-space-4);
   position: sticky;
   top: 0;
 }
 
+/* Its scroll bar in the navy, not a white strip on its edge. */
+.kb-shell__side,
+.kb-drawer {
+  scrollbar-color: var(--kb-navy-700) transparent;
+  scrollbar-width: thin;
+}
+
+/* The navigation itself, beside the page or inside the menu panel (SC-2026-039). */
+.kb-side {
+  color: var(--kb-on-navy-muted);
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-space-6);
+  min-height: 100%;
+  padding: var(--kb-space-5) var(--kb-space-3) var(--kb-space-4);
+}
+
+.kb-side__head {
+  align-items: start;
+  display: flex;
+  gap: var(--kb-space-2);
+  justify-content: space-between;
+}
+
+.kb-side__close {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--kb-radius-control);
+  color: var(--kb-on-navy);
+  cursor: pointer;
+  display: inline-flex;
+  height: var(--kb-control-height);
+  justify-content: center;
+  width: var(--kb-control-height);
+}
+
+.kb-side__close:hover {
+  background: var(--kb-navy-800);
+}
+
 /* On the navy the focus is white: the blue of the system does not show there. */
-.kb-shell__side :focus-visible {
+.kb-side :focus-visible {
   outline-color: var(--kb-on-navy);
+}
+
+/* The menu panel of a narrow screen: the same navy, from the left edge, over a dimmed page. */
+.kb-drawer {
+  background: var(--kb-navy-900);
+  border: 0;
+  height: 100dvh;
+  margin: 0;
+  max-height: none;
+  max-width: none;
+  overflow-y: auto;
+  padding: 0;
+  width: min(18rem, 86vw);
+}
+
+.kb-drawer[open] {
+  animation: kb-drawer-in var(--kb-duration) var(--kb-ease);
+}
+
+.kb-drawer::backdrop {
+  background: var(--kb-backdrop);
+}
+
+@keyframes kb-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/* «Menú»: only where the navigation is not beside the page. */
+.kb-shell__menu {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius-control);
+  color: var(--kb-text);
+  cursor: pointer;
+  display: none;
+  flex: none;
+  font: inherit;
+  font-weight: 600;
+  gap: var(--kb-space-2);
+  min-height: var(--kb-control-height);
+  padding: 0 var(--kb-space-3);
+}
+
+.kb-shell__menu:hover {
+  background: var(--kb-sunken);
 }
 
 .kb-shell__brand {
@@ -120,13 +204,11 @@
 
 .kb-shell__group-name {
   color: var(--kb-on-navy-muted);
-  font-size: var(--kb-size-overline);
-  font-weight: 700;
-  letter-spacing: var(--kb-tracking-overline);
-  line-height: var(--kb-leading-overline);
+  font-size: var(--kb-size-caption);
+  font-weight: 600;
+  line-height: var(--kb-leading-caption);
   margin: 0 0 var(--kb-space-2);
   padding: 0 var(--kb-space-3);
-  text-transform: uppercase;
 }
 
 .kb-shell__nav ul {
@@ -143,10 +225,13 @@
   color: var(--kb-on-navy-muted);
   display: flex;
   gap: var(--kb-space-3);
-  min-height: 2.5rem;
+  min-height: var(--kb-control-height);
   padding: var(--kb-space-2) var(--kb-space-3);
   position: relative;
   text-decoration: none;
+  transition:
+    background-color var(--kb-duration-fast) var(--kb-ease),
+    color var(--kb-duration-fast) var(--kb-ease);
 }
 
 .kb-shell__link:hover {
@@ -318,24 +403,38 @@
   padding: var(--kb-space-8);
 }
 
-/* On a narrow screen the navigation goes on top, at its own height, and the page under it. */
-@media (max-width: 56rem) {
+/* On a narrow screen the page comes first (SC-2026-039): the navigation waits behind «Menú», and the top bar stays
+   on top while the page scrolls. */
+@media (max-width: 63.98rem) {
   .kb-shell {
     background: none;
-    grid-template-areas: "side" "topbar" "notice" "main";
+    grid-template-areas: "topbar" "notice" "main";
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto var(--kb-topbar-height) auto 1fr;
+    grid-template-rows: var(--kb-topbar-height) auto 1fr;
   }
 
   .kb-shell__side {
-    height: auto;
-    position: static;
+    display: none;
+  }
+
+  .kb-shell__menu {
+    display: inline-flex;
+  }
+
+  .kb-shell__topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
   }
 
   .kb-shell__topbar,
   .kb-shell__notice.kb-banner,
   .kb-shell__main {
     padding-inline: var(--kb-space-4);
+  }
+
+  .kb-shell__main {
+    padding-block: var(--kb-space-6);
   }
 }
 
@@ -383,18 +482,42 @@
   white-space: nowrap;
 }
 
-.kb-shell__theme {
-  align-items: center;
-  color: var(--kb-muted);
-  display: flex;
+/* The theme: three buttons with an icon, the one in force pressed. */
+.kb-theme {
+  background: var(--kb-sunken);
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius-control);
+  display: inline-flex;
   flex: none;
-  font-size: var(--kb-size-sm);
-  gap: var(--kb-space-2);
+  gap: 2px;
+  margin-inline-start: auto;
+  padding: 2px;
 }
 
-.kb-shell__theme-select {
-  min-width: 7.5rem;
-  width: auto;
+.kb-theme__option {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--kb-radius-control) - 2px);
+  color: var(--kb-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 2.125rem;
+  justify-content: center;
+  transition:
+    background-color var(--kb-duration-fast) var(--kb-ease),
+    color var(--kb-duration-fast) var(--kb-ease);
+  width: 2.25rem;
+}
+
+.kb-theme__option:hover {
+  color: var(--kb-text);
+}
+
+.kb-theme__option[aria-pressed="true"] {
+  background: var(--kb-surface);
+  box-shadow: var(--kb-shadow-sm);
+  color: var(--kb-text);
 }
 
 /* The dialog of the search: wider than a confirmation, at the top third, with its results under the field. */
@@ -478,10 +601,10 @@
   padding-inline-start: var(--kb-space-6);
 }
 
-/* On a narrow screen the search keeps its magnifier and its words; the shortcut and the word «Tema» go. */
+/* On a phone the search keeps its magnifier; its words, the shortcut and the word «Menú» go (the icon stays, named). */
 @media (max-width: 36rem) {
   .kb-kbd,
-  .kb-shell__theme-label {
+  .kb-shell__menu-label {
     display: none;
   }
 
@@ -489,8 +612,10 @@
     gap: var(--kb-space-2);
   }
 
-  .kb-shell__theme-select {
-    min-width: 0;
+  .kb-shell__menu {
+    padding: 0;
+    width: var(--kb-control-height);
+    justify-content: center;
   }
 }
 
@@ -683,9 +808,10 @@
 
 /* title-1 for the page, title-2 for a card, title-3 inside it. */
 .kb-heading--1 {
-  font-size: var(--kb-size-xl);
-  font-weight: 700;
-  line-height: var(--kb-leading-xl);
+  font-size: var(--kb-size-page);
+  font-weight: 650;
+  letter-spacing: var(--kb-tracking-title);
+  line-height: var(--kb-leading-page);
 }
 
 .kb-heading--2 {
@@ -704,8 +830,7 @@
   background: var(--kb-surface);
   border: 1px solid var(--kb-border);
   border-radius: var(--kb-radius-card);
-  box-shadow: var(--kb-shadow-sm);
-  padding: var(--kb-space-6);
+  padding: var(--kb-surface-padding);
 }
 
 .kb-facts {
@@ -754,7 +879,6 @@
   background: var(--kb-surface);
   border: 1px solid var(--kb-border);
   border-radius: var(--kb-radius-card);
-  box-shadow: var(--kb-shadow-sm);
   color: var(--kb-text);
   display: grid;
   gap: var(--kb-space-2);
@@ -790,7 +914,6 @@
 
 a.kb-tile:hover {
   border-color: var(--kb-control-border);
-  box-shadow: var(--kb-shadow-md);
 }
 
 .kb-tile__label {
@@ -970,7 +1093,6 @@ a.kb-tile:hover {
   background: var(--kb-surface);
   border: 1px solid var(--kb-border);
   border-radius: var(--kb-radius-card);
-  box-shadow: var(--kb-shadow-sm);
   overflow-x: auto;
   position: relative;
 }
@@ -989,21 +1111,21 @@ a.kb-tile:hover {
   text-align: left;
 }
 
-/* The header on surface-sunken, in overline: the names of the columns. */
+/* The header on surface-sunken: the names of the columns, in sentence case (SC-2026-039). */
 .kb-table th {
   background: var(--kb-sunken);
   color: var(--kb-muted);
-  font-size: var(--kb-size-overline);
-  font-weight: 700;
-  letter-spacing: var(--kb-tracking-overline);
-  line-height: var(--kb-leading-overline);
-  text-transform: uppercase;
+  font-size: var(--kb-size-caption);
+  font-weight: 600;
+  line-height: var(--kb-leading-caption);
+  padding-block: var(--kb-space-2);
   vertical-align: middle;
+  white-space: nowrap;
 }
 
-/* Rows of 56 px at least; a cell of several lines grows. */
+/* Rows of 48 px at least; a cell of several lines grows. */
 .kb-table td {
-  height: 3.5rem;
+  height: var(--kb-row-height);
   vertical-align: middle;
 }
 
@@ -1537,8 +1659,9 @@ a.kb-tile:hover {
   border-radius: var(--kb-radius-control);
   color: var(--kb-text);
   font: inherit;
-  min-height: 2.5rem;
+  min-height: var(--kb-control-height);
   padding: var(--kb-space-2) var(--kb-space-3);
+  transition: border-color var(--kb-duration-fast) var(--kb-ease);
   width: 100%;
 }
 
@@ -1748,13 +1871,18 @@ a.kb-tile:hover {
   font-weight: 600;
   gap: var(--kb-space-2);
   justify-content: center;
-  min-height: 2.5rem;
+  min-height: var(--kb-control-height);
   padding: var(--kb-space-2) var(--kb-space-4);
+  transition:
+    background-color var(--kb-duration-fast) var(--kb-ease),
+    border-color var(--kb-duration-fast) var(--kb-ease),
+    color var(--kb-duration-fast) var(--kb-ease);
+  white-space: nowrap;
 }
 
 .kb-button--sm {
   font-size: var(--kb-size-sm);
-  min-height: 2rem;
+  min-height: var(--kb-control-height-sm);
   padding: var(--kb-space-1) var(--kb-space-3);
 }
 
@@ -1785,7 +1913,8 @@ a.kb-tile:hover {
 }
 
 .kb-button--secondary:hover:not(:disabled) {
-  background: var(--kb-bg);
+  background: var(--kb-sunken);
+  border-color: var(--kb-muted);
 }
 
 .kb-button--danger {
@@ -1968,5 +2097,11 @@ a.kb-button {
 @media (prefers-reduced-motion: reduce) {
   .kb-spinner {
     animation-duration: 3s;
+  }
+
+  /* What moves in answer to an action changes at once. */
+  :root {
+    --kb-duration-fast: 0ms;
+    --kb-duration: 0ms;
   }
 }

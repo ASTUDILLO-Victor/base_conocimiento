@@ -1,19 +1,22 @@
 // @ts-check
+import { useEffect, useRef } from 'preact/hooks';
 import { html } from '../../core/html.js';
-import { initials } from '../../core/shell.js';
-import { Button } from '../atoms/Button.js';
 import { Icon } from '../atoms/Icon.js';
 import { Link } from '../atoms/Link.js';
 import { ThemeSwitch } from '../molecules/ThemeSwitch.js';
 import { GlobalSearch } from '../organisms/GlobalSearch.js';
+import { SideNav } from '../organisms/SideNav.js';
 
 /**
- * The frame of every page behind the session: the navy side navigation with its groups, what waits in
- * each section and who is signed in at its foot; the top bar with the search of the whole base (Ctrl K) and the
- * theme (SC-2026-036); a notice
- * under it when there is one (the token of the session about to expire), and the page with its trail
- * on top (the last part is the page itself, without a link). `onAccount`, when the session was opened with
- * a password, opens «Mi cuenta».
+ * The frame of every page behind the session: the navy navigation with its groups, what waits in each section and
+ * who is signed in at its foot; the top bar with the search of the whole base (Ctrl K) and the theme (SC-2026-036);
+ * a notice under it when there is one (the token of the session about to expire), and the page with its trail on
+ * top (the last part is the page itself, without a link). `onAccount`, when the session was opened with a password,
+ * opens «Mi cuenta».
+ *
+ * On a narrow screen (SC-2026-039) the navigation leaves the side: «Menú», at the start of the top bar, opens it as a
+ * modal panel. Escape, the backdrop and «Cerrar el menú» close it; going to another page closes it too, and the focus
+ * goes back to «Menú».
  * @param {{
  *   groups: Array<{ group?: string, items: import('../../routes.js').NavItem[] }>,
  *   crumbs?: Array<{ label: string, to?: string }>,
@@ -49,48 +52,52 @@ export function AppShell({
 }) {
   const page = current.split('?')[0] ?? current;
   const isCurrent = (/** @type {string} */ path) => (path === '/' ? page === '/' : page === path || page.startsWith(`${path}/`));
+  const menu = useRef(/** @type {HTMLDialogElement | null} */ (null));
+  const opener = useRef(/** @type {HTMLButtonElement | null} */ (null));
+  const closeMenu = () => {
+    if (menu.current?.open) menu.current.close();
+  };
+  useEffect(closeMenu, [current]);
+  const nav = (/** @type {string} */ idPrefix, /** @type {(() => void) | undefined} */ onClose) =>
+    html`<${SideNav}
+      idPrefix=${idPrefix}
+      groups=${groups}
+      counts=${counts}
+      isCurrent=${isCurrent}
+      userName=${userName}
+      userId=${userId}
+      roleName=${roleName}
+      onSignOut=${onSignOut}
+      onAccount=${onAccount}
+      onClose=${onClose}
+    />`;
   return html`<div class="kb-shell">
-    <aside class="kb-shell__side">
-      <p class="kb-shell__brand">
-        <span class="kb-shell__brand-name">Viamatica</span>
-        <span class="kb-shell__product">Base de conocimiento</span>
-      </p>
-      <nav class="kb-shell__nav" aria-label="Secciones">
-        ${groups.map(
-          (group, index) => html`<div class="kb-shell__group" key=${group.group ?? `grupo-${index}`}>
-            ${group.group ? html`<p class="kb-shell__group-name" id=${`nav-grupo-${index}`}>${group.group}</p>` : null}
-            <ul aria-labelledby=${group.group ? `nav-grupo-${index}` : undefined}>
-              ${group.items.map((item) => {
-                const count = counts[item.path];
-                return html`<li key=${item.path}>
-                  <a
-                    class="kb-shell__link"
-                    href=${`#${item.path}`}
-                    aria-current=${isCurrent(item.path) ? 'page' : undefined}
-                    aria-label=${count ? `${item.label}, ${count.text}` : undefined}
-                  >
-                    ${item.icon ? html`<${Icon} name=${item.icon} />` : null}
-                    <span class="kb-shell__label">${item.label}</span>
-                    ${count && count.value > 0 ? html`<span class="kb-shell__count" aria-hidden="true">${count.value}</span>` : null}
-                    ${count?.second ? html`<span class="kb-shell__count kb-shell__count--quiet" aria-hidden="true">${count.second}</span>` : null}
-                  </a>
-                </li>`;
-              })}
-            </ul>
-          </div>`,
-        )}
-      </nav>
-      <div class="kb-shell__user">
-        <span class="kb-shell__avatar" aria-hidden="true">${initials(userName, userId)}</span>
-        <span class="kb-shell__who">
-          <span class="kb-shell__name">${userName}</span>
-          <span class="kb-shell__role">${roleName} · ${userId}</span>
-        </span>
-        ${onAccount ? html`<${Button} variant="ghost" onClick=${onAccount}>Mi cuenta<//>` : null}
-        <${Button} variant="ghost" onClick=${onSignOut}>Salir<//>
-      </div>
-    </aside>
+    <aside class="kb-shell__side">${nav('nav', undefined)}</aside>
+    <dialog
+      class="kb-drawer"
+      id="kb-menu"
+      aria-label="Menú"
+      ref=${menu}
+      onClick=${(/** @type {MouseEvent} */ event) => {
+        if (event.target === event.currentTarget) closeMenu();
+      }}
+      onClose=${() => opener.current?.focus()}
+    >
+      ${nav('menu', closeMenu)}
+    </dialog>
     <header class="kb-shell__topbar">
+      <button
+        type="button"
+        class="kb-shell__menu"
+        aria-label="Menú"
+        aria-haspopup="dialog"
+        aria-controls="kb-menu"
+        ref=${opener}
+        onClick=${() => menu.current?.showModal()}
+      >
+        <${Icon} name="menu" size=${20} />
+        <span class="kb-shell__menu-label">Menú</span>
+      </button>
       <div class="kb-shell__find" role="search" aria-label="Buscar en la base">
         <${GlobalSearch} find=${search.find} onGo=${search.onGo} allPath=${search.allPath} />
       </div>

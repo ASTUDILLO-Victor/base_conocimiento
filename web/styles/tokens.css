@@ -1,26 +1,81 @@
 /*
  * Design tokens of the administration panel, from «Sistema de diseño Viamatica — Admin de Proyectos»
- * (provisional palette: the official hex codes and the logo are still to be confirmed). Components use
- * these variables, never raw values; the official colors, when they arrive, change only here.
+ * (provisional palette: the official hex codes and the logo are still to be confirmed). Three layers
+ * (SC-2026-039): the primitives are the raw values of the brand; the semantic tokens say what a value is
+ * for, and they are the only ones the components use for color; the component tokens size the parts that
+ * repeat. The official colors, when they arrive, change only the primitives.
  * test/web-tokens.test.ts checks the contrast of every text and control border, in both themes.
  * The dark theme is in force when <html data-tema="oscuro">: web/theme.js puts it before the first paint, from the
- * choice of this browser or, without one, from the system's (SC-2026-036).
+ * choice of this browser or, without one, from the system's (SC-2026-036). It changes only semantic tokens.
  */
 :root {
   color-scheme: light;
 
-  /* Plus Jakarta Sans, served from web/fonts (SIL Open Font License 1.1); Segoe UI while it loads. */
+  /* ------------------------------------------------------------ primitives */
+  /* Brand: navy for the frame, blue for the action, cyan as a mark (never text on white). */
+  --kb-navy-900: #0a1e46;
+  --kb-navy-800: #13306b;
+  --kb-navy-700: #1c3a78;
+  --kb-navy-300: #a9b8d6;
+  --kb-blue-50: #eaf1fd;
+  --kb-blue-200: #93b5ff;
+  --kb-blue-300: #6e9bff;
+  --kb-blue-600: #1652c8;
+  --kb-blue-700: #0f3f9e;
+  --kb-blue-950: #16264a;
+  --kb-cyan-200: #6fd6f0;
+  --kb-cyan-300: #22c1e8;
+  --kb-cyan-500: #00a3cc;
+  --kb-cyan-700: #006f8a;
+  --kb-orange-300: #ff9a45;
+  --kb-orange-500: #f07f1a;
+  /* Neutrals of the light theme: slate, from the page to the ink. */
+  --kb-white: #ffffff;
+  --kb-slate-25: #f4f6fa;
+  --kb-slate-50: #edf1f7;
+  --kb-slate-100: #dde3ec;
+  --kb-slate-400: #8592a8;
+  --kb-slate-500: #626f87;
+  --kb-slate-600: #4f5d75;
+  --kb-slate-900: #0f1b33;
+  /* Neutrals of the dark theme: night blue, from the page to the ink. */
+  --kb-night-950: #0b1220;
+  --kb-night-925: #0e1626;
+  --kb-night-900: #111a2c;
+  --kb-night-800: #24314a;
+  --kb-night-500: #6b7891;
+  --kb-night-400: #8290a8;
+  --kb-night-300: #a6b2c7;
+  --kb-night-50: #e8edf6;
+  /* States: green only for what is verified, amber for what waits, red for what fails or is deleted. */
+  --kb-green-50: #e5f5ec;
+  --kb-green-300: #4cc98a;
+  --kb-green-700: #0f7546;
+  --kb-green-950: #10301f;
+  --kb-amber-50: #fdf2de;
+  --kb-amber-300: #f2b44c;
+  --kb-amber-700: #a15c00;
+  --kb-amber-950: #33260c;
+  --kb-red-50: #fce9e7;
+  --kb-red-300: #ff7b72;
+  --kb-red-600: #c2312a;
+  --kb-red-950: #3a1513;
+
+  /* Plus Jakarta Sans, served from web/fonts (SIL Open Font License 1.1); Segoe UI while it loads. Monospace only for
+     what is code: identifiers, commits, paths. */
   --kb-font: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
   --kb-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 
   /* Type scale: size / line height. */
-  --kb-size-overline: 0.6875rem; /* 11 / 16, 700, uppercase */
+  --kb-size-overline: 0.6875rem; /* 11 / 16 */
   --kb-size-caption: 0.75rem; /* 12 / 16, 500 */
   --kb-size-sm: 0.8125rem; /* body-sm 13 / 18 */
   --kb-size-md: 0.875rem; /* body 14 / 20 */
   --kb-size-title-3: 0.9375rem; /* 15 / 22, 600 */
+  --kb-size-body-lg: 1rem; /* 16 / 26: long text to read */
   --kb-size-lg: 1.125rem; /* title-2 18 / 26, 600 */
   --kb-size-xl: 1.5rem; /* title-1 24 / 32, 700 */
+  --kb-size-page: 1.75rem; /* the title of a page: 28 / 34, 650 */
   --kb-size-metric: 1.75rem; /* 28 / 34, 700, tabular figures */
   --kb-size-display: 2rem; /* 32 / 40, 700 */
   --kb-leading-overline: 1rem;
@@ -28,11 +83,16 @@
   --kb-leading-sm: 1.125rem;
   --kb-leading-md: 1.25rem;
   --kb-leading-title-3: 1.375rem;
+  --kb-leading-body-lg: 1.625rem;
   --kb-leading-lg: 1.625rem;
   --kb-leading-xl: 2rem;
+  --kb-leading-page: 2.125rem;
   --kb-leading-metric: 2.125rem;
   --kb-leading-display: 2.5rem;
   --kb-tracking-overline: 0.08em;
+  --kb-tracking-title: -0.01em;
+  /* A long text keeps lines a reader can follow. */
+  --kb-measure: 72ch;
 
   /* Spacing on a 4 px scale. */
   --kb-space-1: 0.25rem;
@@ -42,8 +102,10 @@
   --kb-space-5: 1.25rem;
   --kb-space-6: 1.5rem;
   --kb-space-8: 2rem;
+  --kb-space-10: 2.5rem;
   --kb-space-12: 3rem;
 
+  /* Radii by hierarchy: what is smaller is rounder in proportion, not in pixels. */
   --kb-radius-badge: 6px;
   --kb-radius-control: 10px;
   --kb-radius-card: 14px;
@@ -51,74 +113,85 @@
   --kb-radius-pill: 999px;
   /* What has no radius of its own in the system takes the one of the controls. */
   --kb-radius: var(--kb-radius-control);
-  --kb-nav-width: 15.5rem; /* 248 px */
-  --kb-topbar-height: 4rem; /* 64 px */
 
-  /* Brand: the side navigation and the brand blocks; the same in both themes. */
-  --kb-navy-900: #0a1e46;
-  --kb-navy-800: #13306b;
-  --kb-nav-active: #1c3a78;
-  --kb-on-navy: #ffffff;
-  --kb-on-navy-muted: #a9b8d6;
+  --kb-duration-fast: 120ms;
+  --kb-duration: 180ms;
+  --kb-ease: cubic-bezier(0.2, 0, 0, 1);
 
-  --kb-bg: #f4f6fa; /* surface-page */
-  --kb-surface: #ffffff; /* surface-card */
-  --kb-sunken: #edf1f7; /* surface-sunken: table headers, tracks */
-  --kb-border: #dde3ec; /* line */
+  /* ------------------------------------------------------------ semantic */
+  /* The frame: the side navigation and the brand blocks; the same in both themes. */
+  --kb-nav-active: var(--kb-navy-700);
+  --kb-on-navy: var(--kb-white);
+  --kb-on-navy-muted: var(--kb-navy-300);
+
+  --kb-bg: var(--kb-slate-25); /* surface-page */
+  --kb-surface: var(--kb-white); /* surface-card */
+  --kb-sunken: var(--kb-slate-50); /* surface-sunken: table headers, tracks */
+  --kb-border: var(--kb-slate-100); /* line */
   /* The edge of a field, the only thing that shows where it is: 3:1 against the surface and the page (WCAG 1.4.11). */
-  --kb-control-border: #8592a8; /* line-control */
-  --kb-text: #0f1b33; /* ink */
-  --kb-muted: #4f5d75; /* ink-muted */
-  --kb-subtle: #626f87; /* ink-subtle: metadata, placeholders */
-  --kb-accent: #1652c8; /* blue-600: primary button, links, focus */
-  --kb-accent-hover: #0f3f9e; /* blue-700 */
-  --kb-accent-text: #ffffff;
-  --kb-accent-soft: #eaf1fd; /* blue-50: selection, info badge */
-  --kb-cyan: #00a3cc; /* fills only, never text on white */
-  --kb-cyan-ink: #006f8a; /* text in the cyan tone */
-  --kb-orange: #f07f1a; /* the notification dot; fills only */
-  --kb-danger: #c2312a;
-  --kb-danger-soft: #fce9e7;
-  --kb-ok: #0f7546;
-  --kb-ok-soft: #e5f5ec;
-  --kb-warn: #a15c00;
-  --kb-warn-soft: #fdf2de;
-  --kb-focus: #1652c8;
+  --kb-control-border: var(--kb-slate-400); /* line-control */
+  --kb-text: var(--kb-slate-900); /* ink */
+  --kb-muted: var(--kb-slate-600); /* ink-muted */
+  --kb-subtle: var(--kb-slate-500); /* ink-subtle: metadata, placeholders */
+  --kb-accent: var(--kb-blue-600); /* the primary action, links, focus */
+  --kb-accent-hover: var(--kb-blue-700);
+  --kb-accent-text: var(--kb-white);
+  --kb-accent-soft: var(--kb-blue-50); /* selection, info badge */
+  --kb-cyan: var(--kb-cyan-500); /* fills only, never text on white */
+  --kb-cyan-ink: var(--kb-cyan-700); /* text in the cyan tone */
+  --kb-orange: var(--kb-orange-500); /* the notification dot; fills only */
+  --kb-danger: var(--kb-red-600);
+  --kb-danger-soft: var(--kb-red-50);
+  --kb-ok: var(--kb-green-700);
+  --kb-ok-soft: var(--kb-green-50);
+  --kb-warn: var(--kb-amber-700);
+  --kb-warn-soft: var(--kb-amber-50);
+  --kb-focus: var(--kb-blue-600);
   --kb-backdrop: rgb(10 30 70 / 55%);
 
-  /* The system names three shadows without values: these are the panel's own. */
-  --kb-shadow-sm: 0 1px 2px rgb(15 27 51 / 6%), 0 1px 3px rgb(15 27 51 / 6%);
-  --kb-shadow-md: 0 4px 12px rgb(15 27 51 / 10%);
+  /* Two elevations: nothing at rest; what floats (menus, dialogs, notices) casts a shadow. */
+  --kb-shadow-sm: 0 1px 2px rgb(15 27 51 / 6%);
+  --kb-shadow-md: 0 8px 24px rgb(15 27 51 / 12%), 0 1px 3px rgb(15 27 51 / 8%);
   --kb-shadow-lg: 0 16px 40px rgb(15 27 51 / 18%);
+
+  /* ------------------------------------------------------------ component */
+  --kb-nav-width: 15.5rem; /* 248 px */
+  --kb-topbar-height: 4rem; /* 64 px */
+  --kb-control-height: 2.5rem; /* fields and buttons: 40 px */
+  --kb-control-height-sm: 2rem; /* the actions inside a row: 32 px */
+  --kb-row-height: 3rem; /* a row of a table: 48 px */
+  --kb-surface-padding: var(--kb-space-6);
+  --kb-rail-width: 22rem; /* the column beside the content of an entry */
+  --kb-form-width: 45rem;
 }
 
 :root[data-tema="oscuro"] {
   color-scheme: dark;
-  --kb-bg: #0b1220;
-  --kb-surface: #111a2c;
-  --kb-sunken: #0e1626;
-  --kb-border: #24314a;
-  --kb-control-border: #6b7891;
-  --kb-text: #e8edf6;
-  --kb-muted: #a6b2c7;
-  --kb-subtle: #8290a8;
-  --kb-accent: #6e9bff;
-  --kb-accent-hover: #93b5ff;
+  --kb-bg: var(--kb-night-950);
+  --kb-surface: var(--kb-night-900);
+  --kb-sunken: var(--kb-night-925);
+  --kb-border: var(--kb-night-800);
+  --kb-control-border: var(--kb-night-500);
+  --kb-text: var(--kb-night-50);
+  --kb-muted: var(--kb-night-300);
+  --kb-subtle: var(--kb-night-400);
+  --kb-accent: var(--kb-blue-300);
+  --kb-accent-hover: var(--kb-blue-200);
   /* The light blue of the dark theme takes dark text: white on it does not reach 4.5:1. */
-  --kb-accent-text: #0a1e46;
-  --kb-accent-soft: #16264a;
-  --kb-cyan: #22c1e8;
-  --kb-cyan-ink: #6fd6f0;
-  --kb-orange: #ff9a45;
-  --kb-danger: #ff7b72;
-  --kb-danger-soft: #3a1513;
-  --kb-ok: #4cc98a;
-  --kb-ok-soft: #10301f;
-  --kb-warn: #f2b44c;
-  --kb-warn-soft: #33260c;
-  --kb-focus: #6e9bff;
+  --kb-accent-text: var(--kb-navy-900);
+  --kb-accent-soft: var(--kb-blue-950);
+  --kb-cyan: var(--kb-cyan-300);
+  --kb-cyan-ink: var(--kb-cyan-200);
+  --kb-orange: var(--kb-orange-300);
+  --kb-danger: var(--kb-red-300);
+  --kb-danger-soft: var(--kb-red-950);
+  --kb-ok: var(--kb-green-300);
+  --kb-ok-soft: var(--kb-green-950);
+  --kb-warn: var(--kb-amber-300);
+  --kb-warn-soft: var(--kb-amber-950);
+  --kb-focus: var(--kb-blue-300);
   --kb-backdrop: rgb(0 0 0 / 65%);
   --kb-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
-  --kb-shadow-md: 0 4px 12px rgb(0 0 0 / 45%);
+  --kb-shadow-md: 0 8px 24px rgb(0 0 0 / 50%), 0 1px 3px rgb(0 0 0 / 40%);
   --kb-shadow-lg: 0 16px 40px rgb(0 0 0 / 55%);
 }
