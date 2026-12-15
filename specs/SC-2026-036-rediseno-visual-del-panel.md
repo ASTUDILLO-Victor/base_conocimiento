@@ -2,7 +2,7 @@
 id: SC-2026-036-rediseno-visual-del-panel
 tipo: cambio
 clase: refactor
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -135,3 +135,41 @@ esperado» y en los criterios. Queda en la rama `etapa-7`.
 - Fase M (panel con el sistema de diseño de Viamatica, `36fc041`), ADR-015, `docs/04-panel-administracion.md`.
 - Decisión del usuario del 2026-12-04: el rediseño va al final; cubre también las pantallas de SC-2026-022 y
   SC-2026-023.
+- Implementada el 2026-12-15 en `etapa-7` (`51fc30f` panel, `1999f27` docs y guía 2, `437b2c0` pruebas). Precisiones respecto del texto firmado:
+  1. **El tema** lo pone siempre `web/theme.js`, un script clásico que la CSP admite (`'self'`) y que corre antes de
+     los colores: `data-tema` es `claro` u `oscuro`, por lo elegido o por el sistema, y la paleta oscura rige solo con
+     `:root[data-tema="oscuro"]`. Así la paleta oscura está una sola vez y no también bajo `prefers-color-scheme`.
+     Sin JavaScript (que el panel necesita igual), el claro. `web-tokens.test.ts` sigue midiendo el contraste de los
+     dos temas; `web-theme.test.ts` prueba que el script y el interruptor deciden igual.
+  2. El interruptor es una lista «Tema: Del sistema / Claro / Oscuro», con las tres opciones a la vista, y no un
+     botón que alterna.
+  3. **La ayuda** está en `web/core/help.js` y `PageTemplate` la muestra como un desplegable debajo de la
+     descripción. Los textos parten del prototipo, pero dicen lo que el panel hace hoy: por ejemplo, Verificación no
+     ofrece «seleccionar varias». Falta que el usuario los revise.
+  4. **Inicio**: «Requiere su atención» sale de 14 comprobaciones en orden (`web/core/dashboard.js`); los tokens por
+     vencer y los archivos sin confirmar se despliegan dentro de su tarea, y los archivos se confirman ahí con
+     «Sincronizar». El resumen de salud de Inicio (`HealthSummary`) se quitó: sus problemas son la primera tarea. Al
+     costado queda «Su sesión»; «Servidor» pasó a ancho completo, debajo de los indicadores, porque en la columna
+     angosta sus rutas largas se partían letra por letra.
+  5. **El buscador** es el diálogo modal del navegador: el foco va al campo, Escape cierra y el foco vuelve al botón
+     de la barra. El campo es un combobox que dice cuál resultado está marcado. Los usuarios se leen una vez por
+     sesión (leerlos queda en la auditoría, SC-2026-032) y se comparan en el panel, sin tildes. Un proyecto, un
+     documento, una propuesta y un usuario se abren en su propia página.
+  6. **Los contadores del revisor** salen de `/verification/queue?limit=1` (`por_clase`) y de
+     `/proposals?estado=pendiente&limit=200`, sin las propuestas propias; se renuevan cada minuto y al cambiar de
+     página, como los del administrador.
+  7. **El ritmo** es el promedio de las cuatro semanas completas anteriores de `/indicators`; de la semana en curso,
+     que está incompleta, solo dice cuántos veredictos lleva.
+  8. **El recorrido** se hizo con Playwright sobre un panel local con datos de prueba (proyectos, módulos, entradas,
+     una propuesta y un documento). Las 25 rutas, en claro y en oscuro y a 360 píxeles, no tienen barra horizontal;
+     las capturas están en `base_conocimiento/capturas-036/`. El recorrido encontró y corrigió: la tarjeta del usuario
+     en la barra lateral (el nombre y el rol quedaban en cero píxeles al lado de «Mi cuenta» y «Salir»; ahora los
+     botones bajan); la pista de Grafos con una dirección larga, que sobraba 17 píxeles (ahora se parte); «Servidor»
+     en Inicio; el foco al cerrar el buscador, que no volvía mientras el diálogo seguía abierto; y la propuesta
+     encontrada, que se abría en Entradas. Queda anotado sin cambiar: a 360 píxeles el menú ocupa la primera pantalla.
+     Ya era así antes; plegarlo sería una mejora aparte.
+  9. `test/texts.test.ts` admite `theme` como palabra inglesa del código, como ya admitía `scheme`.
+- Verificación (criterios 1 a 5 y 7): mutaciones **31/31** de `herramientas/mutaciones-sc036.json`, con el árbol igual
+  que antes. Tipos y lint en 0. **Batería 752/752** sobre `437b2c0`, archivo por archivo. El criterio 6 lo hizo Claude en lo que le toca (precisión
+  8); falta la parte de la persona: mirar el panel en el servidor real cuando esta spec llegue a `main` y revisar los
+  textos de ayuda. También falta el paso a `main`, que espera a SC-2026-017 en la red.
