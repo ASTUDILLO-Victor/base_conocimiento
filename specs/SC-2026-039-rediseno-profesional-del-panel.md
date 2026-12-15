@@ -2,7 +2,7 @@
 id: SC-2026-039-rediseno-profesional-del-panel
 tipo: cambio
 clase: refactor
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-15
@@ -186,3 +186,39 @@ recomendaciones de abajo, en la rama `etapa-7`; pasa a `main` con el OK del usua
 - 2026-12-15: diagnóstico con el panel de prueba local (`demo036/demo.mts`) y Playwright; skills usadas:
   frontend-design (dirección), ui-ux-pro-max (estilo suizo para paneles internos, tablas con desplazamiento,
   navegación móvil) y design-system (tokens en tres capas).
+- Implementada el 2026-12-15 en `etapa-7`: `3112a28` pasos 1 y 2 (fundaciones y marco), `80fcf7c` paso 3 (patrones),
+  `e56b18b` paso 4 (páginas, pruebas, docs/04 y guía 2), `da8350d` una prueba más. Precisiones respecto del texto
+  firmado:
+  1. Los pasos 1 y 2 van en un solo commit: comparten `components.css`, y partir el archivo habría pedido preparar
+     los cambios a mano.
+  2. **El encabezado de la tabla no queda fijo al desplazar la página**: la tabla se desplaza de lado dentro de su
+     recuadro (`overflow-x`), y un encabezado `sticky` dentro de ese recuadro no se pega a la ventana sin
+     JavaScript. En su lugar, la sombra en el borde que todavía tiene columnas para ver.
+  3. En una pantalla angosta, la entrada muestra primero el contenido y después Verificación, Evidencia y Uso: el
+     orden visual es el del documento, el que siguen el teclado y el lector de pantalla (el esquema dibujaba la
+     verificación primero).
+  4. «Commit servido» sale de la franja de indicadores de Inicio: está completo en «Servidor». Quedan ocho, en
+     cuatro por dos.
+  5. El verde: las fichas que están en cero ya no llevan punto verde (atenuadas, alcanza). El estado «Activo» de
+     un usuario y las marcas de «Todo en orden» siguen en verde: dicen que algo está bien, como lo verificado, y
+     ninguna entrada usa el verde para otro estado.
+  6. Los filtros: todas las grillas alinean las etiquetas arriba (un campo con ayuda debajo ya no sube su
+     etiqueta); un botón o una casilla sueltos van al pie de la fila. «Tipo» y «Todos menos este tipo» comparten
+     una celda de dos columnas; «Cómo se ordena la lista» queda plegado al pie del filtro, con el mismo id, así los
+     campos que lo nombran siguen describiéndose con él.
+  7. La entrada: qué acción va dónde lo decide `web/core/entry-actions.js` (una función pura, probada); el
+     recorrido del estado sale de `web/core/status.js`; el título repetido y las secciones vacías, de
+     `web/core/reading.js`, que solo quita un `# título` igual al de la página.
+  8. «Más acciones» se abre hacia la derecha cuando el botón está a menos de 264 px del borde izquierdo (un
+     teléfono), para no salirse de la pantalla.
+  9. `test/web-tokens.test.ts` sigue las referencias `var(--kb-…)` como el navegador, sin bajar lo que exige.
+- Verificación (criterios 1 a 3 y 5): mutaciones **36/36** de `herramientas/mutaciones-sc039.json`, con el árbol
+  igual que antes: 35 sobre `e56b18b`; la que sobrevivía (quitar la detección de los bloques de código en
+  `reading.js`) pasaba porque con el bloque cerrado no cambia lo que se muestra, y desde `da8350d` la prueba usa
+  uno sin cerrar (muere). Tipos y lint en 0. **Batería 762/762** sobre `e56b18b`, archivo por archivo (91 archivos); `test/web-patterns.test.ts` también 7/7 sobre `da8350d`.
+- Criterio 4: Claude recorrió con Playwright las 25 rutas y el ingreso, en claro y en oscuro, a 1440 y a 390 px (104
+  capturas en `C:\Users\vastudillo\Desktop\base_conocimiento\capturas-rediseno\despues\`; «antes» y «después» lado a
+  lado en `capturas-rediseno\comparacion.html`): ninguna página más ancha que la ventana y ningún error de consola
+  (solo el 404 esperado de un documento que no existe, pedido a propósito). «Menú» abre el panel, el foco entra en
+  «Cerrar el menú», Escape lo devuelve a «Menú» e ir a otra página lo cierra; «Más acciones» recorre con las flechas
+  y Escape devuelve el foco. Falta la parte de la persona: mirar el resultado y aprobarlo.
