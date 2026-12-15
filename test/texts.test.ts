@@ -150,6 +150,7 @@ const REVIEWED = new Set([
     'runtime',
     'same',
     'scheme',
+    'theme',
     'time',
     'username',
   ],

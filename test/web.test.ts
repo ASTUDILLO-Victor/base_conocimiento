@@ -870,6 +870,192 @@ test('Verificación y Salud (SC-2026-035): la tercera pestaña y su número, el 
   assert.equal(created.status, 201, JSON.stringify(created.body));
 });
 
+test('el rediseño (SC-2026-036): la ayuda de cada sección, Inicio con lo que espera y lo que está en orden, el buscador de toda la base con el teclado, los contadores del revisor y el ritmo de la cola', async () => {
+  // «¿Cómo funciona esta sección?» on each of the 12 sections of the menu, passed by its page; a detail has none.
+  const help = await webModule<{ SECTION_HELP: Record<string, string[]>; helpFor(path: string): string[] | undefined }>('core/help.js');
+  const { navGroups } = await webModule<{ navGroups(role: string): Array<{ items: Array<{ path: string }> }> }>('routes.js');
+  const sections = navGroups('admin').flatMap((group) => group.items.map((item) => item.path));
+  assert.equal(sections.length, 12);
+  assert.deepEqual(Object.keys(help.SECTION_HELP).sort(), [...sections].sort());
+  const pageOf: Record<string, string> = {
+    '/': 'DashboardPage',
+    '/proyectos': 'ProjectsPage',
+    '/documentos': 'DocumentsPage',
+    '/entradas': 'EntriesPage',
+    '/propuestas': 'ProposalsPage',
+    '/verificacion': 'VerificationPage',
+    '/usuarios': 'UsersPage',
+    '/auditoria': 'AuditPage',
+    '/salud': 'HealthPage',
+    '/grafos': 'GraphsPage',
+    '/indicadores': 'IndicatorsPage',
+    '/servidor': 'ServerPage',
+  };
+  for (const section of sections) {
+    const steps = help.helpFor(section) ?? [];
+    assert.ok(steps.length >= 3 && steps.length <= 5, `${section}: de 3 a 5 pasos`);
+    assert.ok((await source(`pages/${pageOf[section]}.js`)).includes(`helpFor('${section}')`), `${pageOf[section]} muestra su ayuda`);
+  }
+  assert.equal(help.helpFor('/entradas/:id'), undefined, 'un detalle no la lleva');
+
+  // Inicio: the work that waits, in its order and with where it is solved; what is at zero, apart.
+  const { attention } = await webModule<{
+    attention(
+      status: unknown,
+      health: unknown,
+      due: number | undefined,
+    ): { tasks: Array<{ key: string; count: number; to?: string; action: string }>; quiet: Array<{ key: string; text: string }> };
+  }>('core/dashboard.js');
+  const status = {
+    served_commit: 'abc',
+    entradas: 10,
+    problemas_de_carga: [],
+    problemas: [],
+    avisos: [],
+    pendientes_de_verificacion: 12,
+    conocimiento_por_verificar: 12,
+    catalogo_por_aceptar: 0,
+    propuestas_pendientes: 2,
+    resueltos_sin_evidencia: 0,
+    resueltos_sin_verificar: 3,
+    resueltos_fuera_de_rama: 0,
+    cambios_estancados: 0,
+    cambios_sin_commit: 1,
+    archivos_sin_commit: ['Proyectos/erp/a.md'],
+    tokens_por_vencer: [],
+    personas_sin_kit: 0,
+    vault_dir: 'C:/kb/vault',
+  };
+  const health = {
+    entradas: 10,
+    enlaces_rotos: [],
+    ids_duplicados: [],
+    contenido_duplicado: [],
+    metadatos: [],
+    adjuntos_sin_ficha: [],
+    documentos_sin_archivo: [],
+    documentos_modificados: [],
+    problemas_de_carga: [{ path: 'Proyectos/erp/roto.md', message: 'YAML inválido' }],
+    pendientes_de_verificacion: 12,
+    propuestas_pendientes: [],
+    resueltos_sin_evidencia: [],
+    resueltos_sin_verificar: [],
+    cambios_estancados: [],
+    grafos_desactualizados: [],
+    entradas_parecidas: [],
+  };
+  const { tasks, quiet } = attention(status, health, 4);
+  assert.deepEqual(
+    tasks.map((task) => task.key),
+    ['vault', 'conocimiento', 'revision', 'propuestas', 'sin_verificar', 'archivos'],
+  );
+  assert.deepEqual(
+    tasks.map((task) => task.count),
+    [1, 12, 4, 2, 3, 1],
+  );
+  assert.equal(tasks.find((task) => task.key === 'conocimiento')?.to, '/verificacion');
+  assert.equal(tasks.find((task) => task.key === 'sin_verificar')?.to, '/verificacion?estado=resuelto');
+  const sync = tasks.find((task) => task.key === 'archivos');
+  assert.equal(sync?.to, undefined, 'las ediciones se confirman ahí mismo');
+  assert.equal(sync?.action, 'Sincronizar');
+  for (const key of ['catalogo', 'fuera_de_rama', 'sin_evidencia', 'estancados', 'parecidas', 'tokens', 'kit', 'grafos']) {
+    assert.ok(
+      quiet.some((check) => check.key === key),
+      `${key} está en orden`,
+    );
+  }
+  const early = attention(status, undefined, undefined);
+  for (const key of ['vault', 'revision', 'grafos', 'parecidas']) {
+    assert.ok(!early.tasks.some((task) => task.key === key) && !early.quiet.some((check) => check.key === key), `${key}: sin su dato, en ninguna`);
+  }
+  // What Inicio asks for, the API answers.
+  assert.equal((await callApi('GET', '/verification/review?limit=1')).status, 200);
+
+  // The search of the whole base: Ctrl K (⌘ K), the arrows, Enter and Escape; a project, a document and a user open in
+  // their own pages; the users, only for the administrator.
+  type Result = { kind: string; id: string; path: string };
+  const search = await webModule<{
+    isSearchShortcut(event: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean }): boolean;
+    entriesSearchPath(text: string): string;
+    globalResults(
+      entries: Array<{ id: string; titulo: string; tipo: string; proyecto?: string }>,
+      users: Array<{ user: string; name: string; role: string }>,
+      text: string,
+    ): Result[];
+    searchKey(
+      key: string,
+      state: { active: number; results: Result[]; text: string; allPath: (text: string) => string },
+    ): { kind: string; index?: number; path?: string };
+    searchesUsers(role: string): boolean;
+  }>('core/global-search.js');
+  assert.equal(search.isSearchShortcut({ key: 'k', ctrlKey: true }), true);
+  assert.equal(search.isSearchShortcut({ key: 'K', metaKey: true }), true, '⌘ K en un Mac');
+  assert.equal(search.isSearchShortcut({ key: 'k' }), false);
+  assert.equal(search.isSearchShortcut({ key: 'k', ctrlKey: true, shiftKey: true }), false);
+  assert.equal(search.isSearchShortcut({ key: 'j', ctrlKey: true }), false);
+  const results = search.globalResults(
+    [
+      { id: 'PRY-ERP', titulo: 'muranov2_erp', tipo: 'proyecto', proyecto: 'ERP' },
+      { id: 'DOC-ERP-20261201-AAAA', titulo: 'Manual de cobros', tipo: 'documento', proyecto: 'ERP' },
+      { id: 'FIX-ERP-20261201-BBBB', titulo: 'Cobro duplicado', tipo: 'fix', proyecto: 'ERP' },
+      { id: 'PRP-ERP-20261201-CCCC', titulo: 'Propuesta: renombrar Cobro duplicado', tipo: 'propuesta', proyecto: 'ERP' },
+    ],
+    [
+      { user: 'ana', name: 'Ana Pérez', role: 'revisor' },
+      { user: 'luis', name: 'Luis Mora', role: 'lector' },
+    ],
+    'perez',
+  );
+  assert.deepEqual(
+    results.map((result) => result.path),
+    ['/proyectos/ERP', '/documentos/DOC-ERP-20261201-AAAA', '/entradas/FIX-ERP-20261201-BBBB', '/propuestas/PRP-ERP-20261201-CCCC', '/usuarios/ana'],
+    'sin tildes ni mayúsculas, «perez» encuentra a Ana Pérez',
+  );
+  const allPath = (text: string) => `/entradas?q=${text}`;
+  const key = (name: string, active: number, text = 'cobro') => search.searchKey(name, { active, results, text, allPath });
+  assert.deepEqual(key('ArrowDown', -1), { kind: 'move', index: 0 });
+  assert.deepEqual(key('ArrowUp', -1), { kind: 'move', index: 4 });
+  assert.deepEqual(key('ArrowDown', 4), { kind: 'move', index: 0 }, 'pasado el final, vuelve al principio');
+  assert.deepEqual(key('Enter', 2), { kind: 'go', path: '/entradas/FIX-ERP-20261201-BBBB' });
+  assert.deepEqual(search.searchKey('Enter', { active: -1, results: [], text: 'cobro', allPath }), { kind: 'go', path: '/entradas?q=cobro' });
+  assert.deepEqual(search.searchKey('Enter', { active: -1, results: [], text: 'c', allPath }), { kind: 'none' });
+  assert.deepEqual(key('Escape', 1), { kind: 'close' });
+  assert.deepEqual(key('a', 1), { kind: 'none' });
+  assert.equal(search.searchesUsers('admin'), true);
+  assert.equal(search.searchesUsers('revisor'), false);
+  const found = await callApi('GET', search.entriesSearchPath('cobro'));
+  assert.equal(found.status, 200, 'la API acepta lo que pide el buscador');
+  assert.ok(Array.isArray((found.body.data as { results: unknown[] }).results));
+
+  // The reviewer's counters: the queue, and the pending proposals of others.
+  const { reviewerCounts } = await webModule<{
+    reviewerCounts(queue: unknown, proposals: unknown, user: string): Record<string, { value: number; second?: number; text: string }>;
+  }>('core/shell.js');
+  const counts = reviewerCounts(
+    { por_clase: { conocimiento: 5, catalogo: 2 } },
+    { total: 3, propuestas: [{ solicitante: '[[USR-rev1|Rev]]' }, { solicitante: '[[USR-ana|Ana]]' }, {}] },
+    'rev1',
+  );
+  assert.equal(counts['/verificacion']?.value, 5);
+  assert.equal(counts['/verificacion']?.second, 2);
+  assert.equal(counts['/propuestas']?.value, 2, 'la suya no la decide');
+  assert.deepEqual(reviewerCounts(undefined, undefined, 'rev1'), {});
+  assert.equal((await callApi('GET', '/verification/queue?clase=conocimiento&limit=1')).status, 200);
+  assert.equal((await callApi('GET', '/proposals?estado=pendiente&limit=200')).status, 200);
+
+  // The rhythm of the queue: the mean of the last full weeks; without verdicts, no date.
+  const { rhythmLine } = await webModule<{ rhythmLine(pending: number, weeks: Array<{ curacion: { veredictos: number } }>): string }>('core/verification.js');
+  const weeks = (counts: number[]) => counts.map((veredictos) => ({ curacion: { veredictos } }));
+  assert.equal(rhythmLine(12, weeks([4, 6, 2, 4, 1])), '12 entradas por verificar · 1 veredicto esta semana · a este ritmo, unas 3 semanas');
+  assert.match(rhythmLine(5, weeks([0, 0, 0])), /no hay un plazo que estimar/);
+  assert.doesNotMatch(rhythmLine(0, weeks([3, 3])), /ritmo|plazo/);
+  const indicators = await callApi('GET', '/indicators');
+  assert.equal(indicators.status, 200);
+  for (const week of (indicators.body.data as { semanas: Array<{ curacion: { veredictos: unknown } }> }).semanas) {
+    assert.equal(typeof week.curacion.veredictos, 'number');
+  }
+});
+
 test('la sesión sigue con el token renovado del propio administrador, y una página puede pedir confirmación antes de salir', async () => {
   const { appStore } = await webModule<{
     appStore: { get(): { session: { token: string; user: { name: string } } | null }; set(update: object): void };

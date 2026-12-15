@@ -4,11 +4,12 @@ import test from 'node:test';
 
 /**
  * The colors of the panel (web/styles/tokens.css), read as the browser reads them: the light theme in
- * the first `:root`, the dark one overriding it under `prefers-color-scheme: dark`.
+ * the first `:root`, the dark one overriding it under `:root[data-tema="oscuro"]` (SC-2026-036: chosen in the
+ * panel, or the system's).
  */
 async function themes(): Promise<{ light: Map<string, string>; dark: Map<string, string> }> {
   const css = (await readFile(new URL('../web/styles/tokens.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const blocks = [...css.matchAll(/:root\s*\{([^}]*)\}/g)].map((block) => block[1] ?? '');
+  const blocks = [...css.matchAll(/:root(?:\[data-tema="oscuro"\])?\s*\{([^}]*)\}/g)].map((block) => block[1] ?? '');
   assert.equal(blocks.length, 2, 'tokens.css lleva un :root claro y otro oscuro');
   const read = (block: string) => new Map([...block.matchAll(/--kb-([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1] ?? '', (m[2] ?? '').trim()]));
   const light = read(blocks[0] ?? '');
@@ -94,7 +95,7 @@ test('los colores del panel: cada texto llega a 4,5:1 y cada borde de control a 
 
 test('el tema oscuro solo cambia colores que el claro ya define', async () => {
   const css = (await readFile(new URL('../web/styles/tokens.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const [light = '', dark = ''] = [...css.matchAll(/:root\s*\{([^}]*)\}/g)].map((block) => block[1] ?? '');
+  const [light = '', dark = ''] = [...css.matchAll(/:root(?:\[data-tema="oscuro"\])?\s*\{([^}]*)\}/g)].map((block) => block[1] ?? '');
   const names = (block: string) => [...block.matchAll(/--kb-([a-z0-9-]+):/g)].map((m) => m[1]);
   const lightNames = new Set(names(light));
   assert.deepEqual(
