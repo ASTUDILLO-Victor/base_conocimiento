@@ -18,7 +18,7 @@ export function OutdatedProposal({ difference, canRefresh, busy, onRefresh }) {
   return html`<div class="kb-banner kb-banner--warn" role="note">
     <p class="kb-banner__title">El contenido de la entrada cambió desde la propuesta</p>
     <p class="kb-banner__detail">
-      ${differenceText(difference)} Aprobarla ahora fallaría:
+      ${differenceText(difference)} Aprobarla ahora fallaría:${' '}
       ${canRefresh ? 'actualícela sobre la versión actual y revise otra vez el cambio.' : 'pida a un revisor o a quien la hizo que la actualice.'}
     </p>
     ${canRefresh ? html`<div class="kb-banner__actions"><${Button} variant="secondary" busy=${busy} onClick=${onRefresh}>Actualizar la propuesta<//></div>` : null}

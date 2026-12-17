@@ -18,7 +18,7 @@ export function RecentSessions({ sessions }) {
     <ul class="kb-ref-list">
       ${sessions.map(
         (session) => html`<li key=${`${session.desde}-${session.usuario}-${session.direccion}`}>
-          <${Link} to=${`/usuarios/${session.usuario}`}>${session.usuario}<//> · ${roleLabel(session.rol)} · desde
+          <${Link} to=${`/usuarios/${session.usuario}`}>${session.usuario}<//> · ${roleLabel(session.rol)} · desde${' '}
           <code class="kb-path">${session.direccion || 'dirección desconocida'}</code> · ${formatDateTime(session.desde)}
         </li>`,
       )}

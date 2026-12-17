@@ -266,7 +266,7 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
       builderOn
         ? null
         : html`<p class="kb-note">
-            <${Badge} tone="warn" dot>Constructor apagado<//> El asistente le pregunta a GitLab a través del constructor: enciéndalo en
+            <${Badge} tone="warn" dot>Constructor apagado<//> El asistente le pregunta a GitLab a través del constructor: enciéndalo en${' '}
             <${Link} to="/grafos">Sistema → Grafos<//> para probar los repositorios, ver sus ramas y la vista previa.
           </p>`
     }

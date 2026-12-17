@@ -24,8 +24,8 @@ export function OwnSessions({ sessions, tokenExpires, busy, failure, onCloseOthe
     <ul class="kb-ref-list">
       ${sessions.map(
         (session) => html`<li key=${`${session.abierta}-${session.direccion}`}>
-          ${session.actual ? html`<${Badge} tone="info">Esta sesión<//> ` : null}desde
-          <code class="kb-path">${session.direccion || 'dirección desconocida'}</code> · abierta el ${formatDateTime(session.abierta)} · vence el
+          ${session.actual ? html`<${Badge} tone="info">Esta sesión<//> ` : null}desde${' '}
+          <code class="kb-path">${session.direccion || 'dirección desconocida'}</code> · abierta el ${formatDateTime(session.abierta)} · vence el${' '}
           ${formatDateTime(session.vence)}
         </li>`,
       )}

@@ -59,7 +59,7 @@ export function SecondFactorSetup({ required, setup, busy, failure, onStart, onC
     </ol>
     <${QrCode} side=${setup.qr.lado} path=${setup.qr.trazo} label=${`Código QR para agregar ${setup.emisor} (${setup.cuenta}) a la aplicación`} />
     <p class="kb-muted">
-      Si no puede escanearlo, elija «Ingresar una clave de configuración» (o «Introducir clave»): como nombre,
+      Si no puede escanearlo, elija «Ingresar una clave de configuración» (o «Introducir clave»): como nombre,${' '}
       <strong>${setup.emisor} (${setup.cuenta})</strong>; como clave, la de abajo; tipo «Basada en el tiempo».
     </p>
     <${CopyField} id="clave-segundo-factor" label="Clave de configuración" value=${setup.clave} autofocus />

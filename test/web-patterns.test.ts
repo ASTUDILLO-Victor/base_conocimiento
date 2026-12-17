@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { CHANGE_STATES, DECISION_STATES } from '../src/knowledge/types.ts';
 
@@ -275,4 +275,29 @@ test('una entrada tiene una sola acción principal; lo raro o lo que la quita va
     const placed = [plan.main, ...plan.beside, ...plan.more].filter(Boolean);
     assert.equal(new Set(placed).size, placed.length, 'cada acción en un solo lugar');
   }
+});
+
+test('el texto que sigue en la línea de abajo no pierde su espacio: htm quita el blanco que lleva un salto de línea', async () => {
+  const { RecentSessions } = await load<{ RecentSessions(props: { sessions: object[] }): unknown }>('components/organisms/RecentSessions.js');
+  const shown = shownText(RecentSessions({ sessions: [{ usuario: 'ana', rol: 'admin', direccion: '127.0.0.1', desde: '2026-12-17T10:28:00Z' }] }));
+  assert.match(shown, /desde 127\.0\.0\.1/, 'la dirección va separada de «desde»');
+
+  // A word at the end of a line and an inline element or a value at the start of the next one end up glued together:
+  // the space goes on the first line, as `${' '}`.
+  const inlineStart = /^\s*(<(code|strong|em|span|a|kbd|abbr|time)\b|<\$\{[A-Z]\w*\}|\$\{)/;
+  const textEnd = /[\p{L}\p{N},:;»)]$/u;
+  const files = (await readdir(WEB, { recursive: true })).filter((file) => file.endsWith('.js'));
+  const glued: string[] = [];
+  for (const file of files) {
+    const lines = (await readFile(new URL(file.replaceAll('\\', '/'), WEB), 'utf8')).split(/\r?\n/);
+    lines.forEach((line, index) => {
+      const next = lines[index + 1];
+      const code = line.trim();
+      if (next === undefined || /^(\/\/|\*|\/\*|import |export |const |let |return |if |for )/.test(code)) return;
+      if (textEnd.test(line.trimEnd()) && inlineStart.test(next)) {
+        glued.push(`${file}:${index + 1}`);
+      }
+    });
+  }
+  assert.deepEqual(glued, []);
 });
