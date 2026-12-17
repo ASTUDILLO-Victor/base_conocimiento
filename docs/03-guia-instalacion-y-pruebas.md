@@ -349,8 +349,10 @@ panel que el respaldo sirve. Qué lleva un respaldo y cómo se cifra:
 
 ### 8.1 La clave de cifrado (una sola vez)
 
-1. Elegir una frase larga (veinte caracteres o más) y guardarla en el gestor de contraseñas. **Sin
-   esa clave el respaldo no se abre.** El simulacro mensual confirma que sigue a mano.
+1. Elegir una frase larga (veinte caracteres o más: con menos, ni el servidor ni `kb respaldo` hacen
+   respaldos nuevos, SC-2026-040) y guardarla en el gestor de contraseñas. **Sin esa clave el respaldo no
+   se abre.** El simulacro mensual confirma que sigue a mano. Si un día se cambia, la anterior se guarda
+   mientras haya respaldos hechos con ella.
 2. Guardarla como variable de entorno del usuario de Windows, en una PowerShell sin elevar. `Read-Host`
    la pide aparte, para que no quede en el historial de comandos:
    ```powershell
@@ -384,7 +386,8 @@ que va en claro porque no tiene secretos: el commit, los conteos por tipo, el sh
 y la cabeza de la cadena de auditoría, **firmado** con una clave que sale de la del respaldo (versión 2,
 SC-2026-025): nadie lo cambia sin que `kb restaurar` lo note. También va en claro `descifrar.mjs`, que abre un archivo `.enc`
 con Node y nada más: es lo que permite recuperar el código cuando se perdió la máquina
-([`06-relevo.md`](06-relevo.md) §4). Si el código tiene archivos sin confirmar, el comando avisa: el
+([`06-relevo.md`](06-relevo.md) §4). Como va sin firma, su huella (sha256) la dan `kb respaldo` y la
+pestaña Respaldo; se guarda junto con la clave y se compara antes de ejecutarlo (SC-2026-040). Si el código tiene archivos sin confirmar, el comando avisa: el
 bundle lleva solo commits. La carpeta `tls\` no viaja: la clave privada se queda en el
 servidor y TI reemite el certificado. Las ediciones hechas en Obsidian sin confirmar no entran
 (aviso `editados a mano sin confirmar`): el bundle lleva solo commits. Con `--conservar 30` se borran
@@ -498,6 +501,7 @@ entrada → Historial → «Volver a esta versión».
 | `kb restaurar` responde `La firma de manifiesto.json no es válida` | La clave no es la de ese respaldo, o alguien cambió el manifiesto | Comprobar la clave; si es la correcta, no usar esa copia y probar el respaldo anterior |
 | `kb restaurar` responde `anterior a la firma del manifiesto (versión 1)` | El respaldo es de antes de SC-2026-025 y no tiene firma | Comprobar de dónde salió y repetir con `--sin-firma` |
 | Inicio dice `el último respaldo falló` o `no hay clave de respaldo` | Falta la clave del respaldo en el servidor, o la cuenta del servidor no escribe en la carpeta | Cargar la clave en Sistema → Servidor → Secretos de arranque; el motivo exacto está en la fila del respaldo (pestaña Respaldo) |
+| Inicio o `kb respaldo` dicen `La clave del respaldo tiene menos de 20 caracteres` | Con una clave corta no se hacen respaldos nuevos (SC-2026-040) | Cambiarla por una más larga y guardar la anterior, que abre los respaldos ya hechos |
 | La tarea `KB respaldo` de antes falla desde SC-2026-025 | Corre sin la clave: el respaldo ya no se hace en claro | Quitarla (Parte 8.3): el servidor respalda solo |
 | Al abrir la copia restaurada con otro git sale `Filename too long` | Windows corta las rutas en 260 caracteres | En esa carpeta, `git config core.longpaths true` (`kb restaurar` ya lo deja puesto) |
 

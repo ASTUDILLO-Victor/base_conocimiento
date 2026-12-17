@@ -1,4 +1,5 @@
 import type { Actor } from '../access/roles.ts';
+import { MIN_PASSPHRASE_LENGTH, shortPassphrase } from '../backup/cifrado.ts';
 import type { CodeVersion } from '../backup/codigo.ts';
 import { isSecretName, type Restart, SECRET_NAMES, type SecretName } from '../supervisor/protocol.ts';
 import { requirePerson, requireRole, type ServiceContext } from './context.ts';
@@ -89,6 +90,12 @@ export function replaceSecret(ctx: ServiceContext, actor: Actor, name: string, v
     if (!value.trim() || value.length > MAX_SECRET) {
       throw new KbError('INVALID_ARGUMENT', `El secreto va de 1 a ${MAX_SECRET} caracteres, sin ser solo espacios`, {
         problemas: [{ campo: 'valor', mensaje: 'Escriba el valor nuevo' }],
+      });
+    }
+    // The passphrase of the backup encrypts every new backup: a short one would make them easy to open (SC-2026-040).
+    if (name === 'respaldo' && shortPassphrase(value)) {
+      throw new KbError('INVALID_ARGUMENT', `La clave del respaldo lleva ${MIN_PASSPHRASE_LENGTH} caracteres o más`, {
+        problemas: [{ campo: 'valor', mensaje: `Escriba una clave de ${MIN_PASSPHRASE_LENGTH} caracteres o más` }],
       });
     }
     const confirmed = requireConfirmation(ctx, actor);

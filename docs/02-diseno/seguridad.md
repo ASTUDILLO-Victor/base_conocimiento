@@ -137,6 +137,16 @@ registrado).
   fuera de los perfiles de usuario (la cuenta del servidor no escribe en ellos) y la copia fuera de la máquina la hace
   una carpeta compartida de TI. Restaurar valida la configuración y deja afuera las claves de la instalación de origen
   salvo `--con-instalacion`. «Probar la restauración» descifra en una carpeta temporal que se borra al terminar.
+- **Respaldo, tras su revisión de seguridad** (SC-2026-040, 2026-12-17): la clave lleva 20 caracteres o más para
+  hacer respaldos nuevos (cada archivo de un respaldo que sale de la máquina permite probar claves sin límite); los
+  hechos con una más corta se siguen abriendo. `descifrar.mjs` va en claro y fuera de la firma: su huella la dan el
+  panel, `kb respaldo` y `06-relevo.md`, se guarda con la clave y se compara antes de ejecutarlo. Los `git` del
+  servidor no reciben `KB_RESPALDO_CLAVE` ni `KB_DB_PASSWORD`. Al arrancar, el servidor borra las copias en claro de
+  más de una hora que dejó en el temporal un proceso que murió. La poda cuenta y borra solo carpetas firmadas con la
+  clave; la prueba falla si la carpeta trae otro respaldo que el registrado; una `ruta` del manifiesto que sale de la
+  carpeta rechaza el respaldo antes de escribir nada, firmado o no. Quedan fuera, por ahora, un `scrypt` más caro
+  (pide un formato de archivo nuevo), que respaldar y probar exijan un administrador de todos los proyectos, y quitar
+  del manifiesto en claro las rutas y el nombre del equipo.
 - **Hallazgo previo, fuera de alcance**: hay secretos en texto plano en `.mcp.json` de varios repos,
   `~/.claude.json` y `npm_token.txt`. Recomendación: moverlos y rotarlos.
 

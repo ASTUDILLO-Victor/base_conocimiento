@@ -38,6 +38,17 @@ export function passphraseFromEnvironment(env: NodeJS.ProcessEnv = process.env):
   return env[PASSPHRASE_VARIABLE] || undefined;
 }
 
+/**
+ * The shortest passphrase a new backup is encrypted with (SC-2026-040): any file of a backup that leaves the machine
+ * lets whoever holds it try passphrases offline, without limit.
+ */
+export const MIN_PASSPHRASE_LENGTH = 20;
+
+/** Whether `passphrase` is too short to encrypt a new backup, counted in characters as typed. Restoring takes any. */
+export function shortPassphrase(passphrase: string): boolean {
+  return [...passphrase.normalize('NFC')].length < MIN_PASSPHRASE_LENGTH;
+}
+
 function deriveKey(passphrase: string, salt: Buffer): Promise<Buffer> {
   // The same passphrase typed on two machines may differ only in its Unicode form.
   return new Promise((resolve, reject) => {

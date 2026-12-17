@@ -85,6 +85,12 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
     EVIDENCE_RECHECK_MS,
   );
   evidenceWatch.unref();
+  // The clear copies a backup, a test or a restore left behind when its process died (SC-2026-040).
+  const swept = await service.sweepBackupLeftovers().catch((error: unknown) => {
+    console.error('[kb] barrer las copias temporales de los respaldos:', error);
+    return [];
+  });
+  if (swept.length) console.error(`[kb] copias temporales de respaldos borradas: ${swept.join(', ')}`);
   // The daily backup, at its hour (SC-2026-025): a failure is recorded and shown in Inicio, never thrown here.
   const backupWatch = setInterval(
     () => void service.tickBackups().catch((error: unknown) => console.error('[kb] respaldo programado:', error)),

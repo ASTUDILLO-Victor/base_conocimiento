@@ -4778,6 +4778,75 @@ test('Sistema → Servidor → Respaldo: la programación, los respaldos con su 
   );
 });
 
+test('Sistema → Servidor → Respaldo con una clave corta no respalda y lo dice; la pestaña muestra la huella de descifrar.mjs; el formulario no envía una clave del respaldo corta (SC-2026-040)', async () => {
+  const backups = await webModule<{
+    canBackUp(view: unknown): boolean;
+    cipherText(view: unknown): string;
+    testText(test: unknown): string;
+  }>('core/backups.js');
+  const fingerprint = 'e4'.repeat(32);
+  const view = {
+    programacion: { hora: '13:00', conservar: 30 },
+    destino: 'C:\\kb\\respaldos',
+    clave_cargada: true,
+    clave_corta: false,
+    descifrador_sha256: fingerprint,
+    respaldos: [],
+  };
+  const short = { ...view, clave_corta: true };
+  const keyless = { ...view, clave_cargada: false };
+  const busy = { ...view, en_curso: { tipo: 'prueba', desde: '2026-12-08T18:00:00.000Z' } };
+  assert.deepEqual([view, short, keyless, busy].map(backups.canBackUp), [true, false, false, false]);
+  assert.deepEqual([view, short, keyless].map(backups.cipherText), [
+    'Siempre, con la clave del respaldo',
+    'La clave es demasiado corta: no se respalda',
+    'Falta la clave: no se respalda',
+  ]);
+  assert.match(
+    backups.testText({
+      en: '2026-12-17T18:51:00.000Z',
+      resultado: 'ok',
+      notas: 2082,
+      commits: 1778,
+      problemas: [],
+      avisos: ['no se comprobó X'],
+      por: 'admin',
+    }),
+    /2082 notas, 1778 commits; no se comprobó X$/,
+  );
+
+  const { BackupBox } = await webModule<{ BackupBox(props: Record<string, unknown>): VNode }>('components/organisms/BackupBox.js');
+  const { Button } = await webModule<{ Button: unknown }>('components/atoms/Button.js');
+  const box = (shown: unknown) =>
+    BackupBox({
+      view: shown,
+      hour: '13:00',
+      kept: '30',
+      errors: {},
+      busy: { start: false, schedule: false, test: false },
+      onHour: () => undefined,
+      onKept: () => undefined,
+      onSchedule: () => undefined,
+      onStart: () => undefined,
+      onTest: () => undefined,
+    });
+  const start = (node: VNode) => nodesOf(node).find((one) => one.type === Button && shownText(one.props.children) === 'Respaldar ahora');
+  assert.equal(start(box(short))?.props['disabled'], true, 'con la clave corta no se respalda');
+  assert.match(shownText(box(short)), /La clave del respaldo es demasiado corta/);
+  assert.doesNotMatch(shownText(box(view)), /demasiado corta/);
+  assert.doesNotMatch(shownText(box(keyless)), /demasiado corta/, 'sin clave, el aviso es el de la falta');
+  const { KeyValueList } = await webModule<{ KeyValueList: unknown }>('components/molecules/KeyValueList.js');
+  const facts = nodesOf(box(view)).find((one) => one.type === KeyValueList)?.props['items'] as Array<{ label: string; value: unknown }>;
+  assert.equal(shownText(facts.find((fact) => fact.label === 'Huella de descifrar.mjs (sha256)')?.value), fingerprint, 'la huella, para guardarla aparte');
+  assert.equal(shownText(facts.find((fact) => fact.label === 'Cifrado')?.value), 'Siempre, con la clave del respaldo');
+
+  const server = await webModule<{ secretProblem(value: string, name?: string): string | undefined }>('core/server.js');
+  assert.equal(server.secretProblem('diecinueve-letras-x', 'respaldo'), 'La clave del respaldo lleva 20 caracteres o más.');
+  assert.equal(server.secretProblem(`${'a'.repeat(18)}n\u0303`, 'respaldo'), 'La clave del respaldo lleva 20 caracteres o más.', 'la ñ cuenta una');
+  assert.equal(server.secretProblem('diecinueve-letras-xy', 'respaldo'), undefined);
+  assert.equal(server.secretProblem('corta', 'db'), undefined, 'el mínimo es solo de la clave del respaldo');
+});
+
 test('cuentas desde el panel (SC-2026-026): un lector llega a «Mi cuenta», la ficha propia no ofrece quitar el segundo factor, el aviso del token no sale con contraseña, y el alta, las sesiones y las aplicaciones', async () => {
   const { homeFor, resolveRoute } = await webModule<{ homeFor(role: string): string; resolveRoute(path: string, role: string): { page: unknown } | undefined }>(
     'routes.js',

@@ -351,6 +351,11 @@ export class KnowledgeService {
     return backups.tickBackups(this.ctx);
   }
 
+  /** At start: the clear copies of backups, tests and restores whose process died (SC-2026-040); the names removed. */
+  sweepBackupLeftovers() {
+    return backups.sweepBackupLeftovers(this.ctx);
+  }
+
   /** Resolves once no backup or test of a restore runs. */
   backupsIdle() {
     return backups.backupsIdle(this.ctx);

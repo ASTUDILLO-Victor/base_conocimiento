@@ -19,6 +19,7 @@ import {
   GRAPH_CONFIG_IN_CONFIG,
   MANIFEST_FILE,
   manifestText,
+  STAGING_PREFIX,
   USERS_IN_BACKUP,
 } from './respaldo.ts';
 
@@ -107,7 +108,22 @@ async function readManifest(folder: string): Promise<BackupManifest> {
   ) {
     throw new RestoreError(`${file} no tiene la forma de un manifiesto de kb respaldo (versión 1 o 2)`);
   }
+  const routes = (manifest.archivos as unknown[]).map((one) => (one as { ruta?: unknown } | null)?.ruta);
+  const outside = routes.findIndex((ruta) => !insideRoute(ruta));
+  if (outside >= 0) {
+    throw new RestoreError(`${file} nombra un archivo fuera de la carpeta del respaldo (${JSON.stringify(routes[outside] ?? null)}): no se restaura`);
+  }
   return manifest as BackupManifest;
+}
+
+/**
+ * Whether a `ruta` of the manifest stays inside the backup folder: relative, with `/`, and without `.`, `..`, empty
+ * parts or a drive (SC-2026-040). Checked before anything is decrypted or copied, signed or not: an unsigned manifest
+ * (version 1, `--sin-firma`) proves nothing about who wrote it.
+ */
+function insideRoute(ruta: unknown): boolean {
+  if (typeof ruta !== 'string' || ruta.includes('\\') || ruta.includes('\0') || /^[A-Za-z]:/.test(ruta)) return false;
+  return ruta.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 }
 
 interface Claimed {
@@ -302,7 +318,7 @@ export async function restoreBackup({
     let clear = bare ? undefined : from;
     if (manifest?.cifrado) {
       await mkdir(tmpdir, { recursive: true });
-      staging = await mkdtemp(path.join(tmpdir, 'kb-restaurar-'));
+      staging = await mkdtemp(path.join(tmpdir, STAGING_PREFIX.restore));
       await decryptInto(from, manifest, passphrase!, staging);
       clear = staging;
     }

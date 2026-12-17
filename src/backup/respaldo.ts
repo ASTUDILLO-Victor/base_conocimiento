@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ANCHORS_FILE, AuditLog } from '../access/audit.ts';
 import { KEY_FILE } from '../access/crypto-box.ts';
 import { exportUsers } from '../access/open-users.ts';
@@ -13,7 +14,7 @@ import { ID_PREFIX } from '../knowledge/types.ts';
 import { USAGE_DIR } from '../usage/usage.ts';
 import { LocalGit } from '../vault/git.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
-import { BackupCipher, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE, signatureSalt } from './cifrado.ts';
+import { BackupCipher, ENCRYPTED_SUFFIX, MIN_PASSPHRASE_LENGTH, PASSPHRASE_VARIABLE, shortPassphrase, signatureSalt } from './cifrado.ts';
 import { codeVersion, gitFailure, packageVersion } from './codigo.ts';
 
 export const BUNDLE_FILE = 'vault.bundle';
@@ -30,6 +31,8 @@ export const MANIFEST_FILE = 'manifiesto.json';
 export const MANIFEST_VERSION = 2;
 /** Why there is no backup without a passphrase: it would leave the vault and `clave.key` in clear. */
 export const NO_PASSPHRASE = `El respaldo va siempre cifrado: sin la clave del respaldo (${PASSPHRASE_VARIABLE}, o el secreto «respaldo» del supervisor) no se respalda`;
+/** Why a short passphrase makes no new backup (SC-2026-040); the backups made with it still restore. */
+export const SHORT_PASSPHRASE = `La clave del respaldo tiene menos de ${MIN_PASSPHRASE_LENGTH} caracteres: con ella no se respalda. Cámbiela por una más larga y conserve la anterior, que abre los respaldos ya hechos`;
 /** What the graph builder graphs (SC-2026-002); the graphs themselves do not travel: the builder makes them again. */
 export const GRAPH_CONFIG_IN_CONFIG = `${GRAPHS_DIR}/${GRAPH_CONFIG_FILE}`;
 /**
@@ -43,6 +46,14 @@ export const USERS_IN_BACKUP = 'config/usuarios.json';
 const FOLDER_PREFIX = 'kb-respaldo-';
 /** `kb-respaldo-AAAAMMDD-HHMM`, with `-2`, `-3`… when the same minute already has one. */
 const FOLDER_NAME = /^kb-respaldo-\d{8}-\d{4}(?:-\d+)?$/;
+/**
+ * The clear copies a backup, a test of a restore and a restore assemble in the temporary folder: the vault, the users
+ * and `clave.key`, unencrypted (SC-2026-040). Each is removed when its run ends; `sweepStaging` removes the ones of a
+ * process that died.
+ */
+export const STAGING_PREFIX = { backup: 'kb-respaldo-', test: 'kb-prueba-respaldo-', restore: 'kb-restaurar-' } as const;
+/** A clear copy older than this was left by a process that died: a backup takes under a minute. */
+const STALE_STAGING_MS = 60 * 60_000;
 const AUDIT_FILE = /^\d{4}-\d{2}\.jsonl$/;
 /** The usage of the base: one file per month and the reads and reports (SC-2026-034). */
 const USAGE_FILE = /^(\d{4}-\d{2}\.jsonl|lecturas\.json|reportes\.json)$/;
@@ -116,6 +127,14 @@ export interface BackupResult {
   bytes: number;
   /** Older backups removed to honor `keep`. */
   removed: string[];
+  /** Folders of the destination named like a backup but not signed with this passphrase: never counted nor removed. */
+  foreign: string[];
+}
+
+/** What the record of a backup says about the folders its pruning left alone, if any (SC-2026-040). */
+export function foreignNotice(foreign: string[]): string | undefined {
+  if (!foreign.length) return undefined;
+  return `${foreign.length} carpeta(s) del destino con nombre de respaldo no están firmadas con esta clave y no se tocan: ${foreign.join(', ')}`;
 }
 
 export class BackupError extends Error {}
@@ -156,20 +175,74 @@ async function newFolder(destination: string, now: Date): Promise<string> {
   throw new BackupError(`Ya hay demasiados respaldos de este minuto en ${destination}`);
 }
 
-/** Removes the oldest `kb-respaldo-…` folders of `destination` so that `keep` remain; the one just made always stays. */
-async function prune(destination: string, current: string, keep: number): Promise<string[]> {
+/** Whether `folder` holds a backup whose manifest is signed with this passphrase (version 2); anything else is not one of ours. */
+async function signedWith(folder: string, cipher: BackupCipher): Promise<boolean> {
+  try {
+    const manifest = JSON.parse(await readFile(path.join(folder, MANIFEST_FILE), 'utf8')) as BackupManifest;
+    const { firma } = manifest;
+    if (manifest.version !== 2 || typeof firma?.sal !== 'string' || typeof firma.hmac !== 'string') return false;
+    return await cipher.verify(manifestText(manifest), Buffer.from(firma.sal, 'base64'), firma.hmac);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Removes the oldest backups of `destination` so that `keep` remain; the one just made always stays. Only folders
+ * signed with this passphrase count and go (SC-2026-040): a folder that only bears the name of a backup, or one made
+ * with another passphrase, is left alone and returned in `foreign`, so a stranger with write access to the
+ * destination cannot push the real backups out.
+ */
+async function prune(destination: string, current: string, keep: number, cipher: BackupCipher): Promise<{ removed: string[]; foreign: string[] }> {
   const names = (await readdir(destination, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory() && FOLDER_NAME.test(entry.name))
     .map((entry) => entry.name)
     .sort()
     .reverse();
+  const own: string[] = [];
+  const foreign: string[] = [];
+  for (const name of names) {
+    const folder = path.join(destination, name);
+    if (folder === current || (await signedWith(folder, cipher))) own.push(name);
+    else foreign.push(name);
+  }
   const removed: string[] = [];
-  for (const name of names.slice(keep)) {
+  for (const name of own.slice(keep)) {
     if (path.join(destination, name) === current) continue;
     await rm(path.join(destination, name), { recursive: true, force: true, maxRetries: 3 });
     removed.push(name);
   }
+  return { removed, foreign };
+}
+
+/**
+ * Removes from `tmpdir` the clear copies older than an hour that a backup, a test or a restore left when its process
+ * died (SC-2026-040); younger ones may belong to a run in progress, here or in another console. A backup folder itself
+ * (`kb-respaldo-AAAAMMDD-HHMM`) is never one of them, even in a destination that is the temporary folder. Returns the
+ * names removed. File times are the machine's, so `now` is the real clock.
+ */
+export async function sweepStaging(tmpdir: string, now = Date.now()): Promise<string[]> {
+  const entries = await readdir(tmpdir, { withFileTypes: true }).catch(() => []);
+  const removed: string[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || FOLDER_NAME.test(entry.name)) continue;
+    if (!Object.values(STAGING_PREFIX).some((prefix) => entry.name.startsWith(prefix))) continue;
+    const folder = path.join(tmpdir, entry.name);
+    const info = await stat(folder).catch(() => undefined);
+    if (!info || now - info.mtimeMs <= STALE_STAGING_MS) continue;
+    await rm(folder, { recursive: true, force: true, maxRetries: 3 });
+    removed.push(entry.name);
+  }
   return removed;
+}
+
+/**
+ * The sha256 of `descifrar.mjs` as this code copies it into every backup (SC-2026-040). The copy travels in clear and
+ * outside the signature, so whoever opens a backup on a new machine compares it with this value, kept apart from the
+ * backups, before running it with the passphrase in its environment.
+ */
+export function decryptorSha256(): Promise<string> {
+  return sha256Of(fileURLToPath(DECRYPTOR_SOURCE));
 }
 
 /**
@@ -199,6 +272,7 @@ export async function createBackup({
   now = new Date(),
 }: BackupOptions): Promise<BackupResult> {
   if (!passphrase) throw new BackupError(NO_PASSPHRASE);
+  if (shortPassphrase(passphrase)) throw new BackupError(SHORT_PASSPHRASE);
   const target = path.resolve(destination);
   for (const [what, folder] of [
     ['el vault', config.vaultDir],
@@ -216,7 +290,7 @@ export async function createBackup({
   let staging: string | undefined;
   try {
     await mkdir(tmpdir, { recursive: true });
-    staging = await mkdtemp(path.join(tmpdir, 'kb-respaldo-'));
+    staging = await mkdtemp(path.join(tmpdir, STAGING_PREFIX.backup));
     await git.bundle(path.join(staging, BUNDLE_FILE));
     const [commit, rama, commits, tree, pending] = await Promise.all([git.head(), git.branch(), git.commitCount(), git.listTree(), git.changedPaths()]);
 
@@ -331,8 +405,8 @@ export async function createBackup({
       firma: { sal: salt.toString('base64'), hmac: await cipher.sign(manifestText(unsigned), salt) },
     };
     await writeFile(path.join(folder, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-    const removed = keep === undefined ? [] : await prune(target, folder, keep);
-    return { folder, manifest, bytes: archivos.reduce((total, file) => total + file.bytes, 0), removed };
+    const { removed, foreign } = keep === undefined ? { removed: [], foreign: [] } : await prune(target, folder, keep, cipher);
+    return { folder, manifest, bytes: archivos.reduce((total, file) => total + file.bytes, 0), removed, foreign };
   } catch (error) {
     // A backup cut short would look like a good one to whoever restores it.
     await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);

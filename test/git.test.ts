@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { git as builderGit } from '../src/builder/git.ts';
 import { LocalGit } from '../src/vault/git.ts';
 
 const run = promisify(execFile);
@@ -189,6 +190,39 @@ test('deletedPaths() lista los commits que borraron archivos, del más nuevo al 
     assert.equal(await git.show(firstDeletion, note), '---\nid: DOC-ERP-20261028-H6DY\n---\n# Manual\n');
     await assert.rejects(git.showBytes(secondDeletion, attachment), 'en el commit del borrado el archivo ya no está');
   } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('los git del servidor, el del vault y el del constructor, no reciben la clave del respaldo ni la de la base de cuentas (SC-2026-040, criterio 3)', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-git-entorno-'));
+  const names = ['KB_RESPALDO_CLAVE', 'KB_DB_PASSWORD', 'KB_PRUEBA_VISIBLE', 'KB_PRUEBA_SALIDA'];
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: shell syntax, expanded by the hook's shell, not by JavaScript.
+  const show = '"${KB_RESPALDO_CLAVE-ausente}|${KB_DB_PASSWORD-ausente}|${KB_PRUEBA_VISIBLE-ausente}"';
+  try {
+    const vault = path.join(root, 'vault');
+    await mkdir(vault);
+    const git = new LocalGit(vault);
+    await git.init();
+    // A hook that writes what its git got: `post-commit` runs even with --no-verify.
+    const hooks = path.join(root, 'hooks');
+    await mkdir(hooks);
+    await writeFile(path.join(hooks, 'post-commit'), `#!/bin/sh\nprintf '%s' ${show} > "$KB_PRUEBA_SALIDA"\n`, { mode: 0o755 });
+    await run('git', ['config', 'core.hooksPath', hooks.replaceAll('\\', '/')], { cwd: vault, windowsHide: true });
+    const out = path.join(root, 'entorno.txt');
+    Object.assign(process.env, { KB_RESPALDO_CLAVE: 'la clave del respaldo', KB_DB_PASSWORD: 'la de la base', KB_PRUEBA_VISIBLE: 'si', KB_PRUEBA_SALIDA: out });
+    await writeFile(path.join(vault, 'nota.md'), '# Nota\n', 'utf8');
+    await git.commitPaths(['nota.md'], 'una nota', { name: 'Ana', email: 'ana@test.local' });
+    assert.equal(await readFile(out, 'utf8'), 'ausente|ausente|si', 'el del vault');
+
+    const seen = await builderGit(['-c', `alias.entorno=!printf '%s' ${show}`, 'entorno'], { cwd: vault, timeoutMs: 30_000 });
+    assert.equal(seen.trim(), 'ausente|ausente|si', 'el del constructor');
+  } finally {
+    for (const name of names) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });

@@ -14,8 +14,8 @@
 | Configuración | `C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor` | `kb.config.json`, `clave.key`, `tls\`, `grafos\`, `auditoria\` |
 | Vault | `C:\Users\vastudillo\Desktop\base_conocimiento\BaseConocimiento` | Las notas, con su historial git |
 | Cuentas | MySQL `kb_usuarios` en `172.16.1.172`, usuario `kb_app` | Viven fuera de esta PC. La contraseña está en la variable de usuario `KB_DB_PASSWORD` |
-| Respaldos | `C:\Users\vastudillo\OneDrive\Respaldos-KB` | Tarea «KB respaldo», todos los días a las 13:00 (**COMPROBAR**, sección 2) |
-| Clave del respaldo | Variable de usuario `KB_RESPALDO_CLAVE` | **COMPLETAR**: dónde está la segunda copia. Sin la clave, ningún respaldo se abre |
+| Respaldos | `C:\Users\vastudillo\Desktop\base_conocimiento\respaldos` | Los hace el servidor (Sistema → Servidor → Respaldo), a la hora programada ahí (**COMPROBAR**, sección 2). La tarea «KB respaldo» de Windows ya no existe (2026-12-17); los respaldos del 05/11 al 24/11 siguen en `C:\Users\vastudillo\OneDrive\Respaldos-KB` |
+| Clave del respaldo | Variable de usuario `KB_RESPALDO_CLAVE` | De 20 caracteres o más. **COMPLETAR**: dónde está la segunda copia, junto con la huella de `descifrar.mjs` (sección 4). Sin la clave, ningún respaldo se abre. Si se cambia, la anterior se guarda mientras haya respaldos hechos con ella |
 | Direcciones | MCP `https://kb-murano.viamatica.com:8787/mcp` · panel `http://127.0.0.1:8788/admin` | El panel solo abre en la PC del servidor |
 
 Cuando el servidor pase a correr desde `C:\kb\kb-mcp` (SC-2026-037, criterio 3), se cambian las rutas de
@@ -27,10 +27,12 @@ esta tabla y de la sección 3.
    (`tokens_por_vencer`, `certificado_por_vencer`, `vault_bloqueado`), el panel dice cuáles en Inicio.
 2. Qué código corre: en la carpeta del código, `node src\cli\kb.ts version` muestra el commit y si la
    carpeta tiene cambios sin confirmar.
-3. El respaldo de hoy: `Get-ScheduledTaskInfo -TaskName 'KB respaldo'` debe mostrar `LastTaskResult` en 0
-   y la fecha de hoy; en la carpeta de respaldos debe haber un `kb-respaldo-AAAAMMDD-HHMM` de hoy con
-   `vault.bundle.enc`, `codigo.bundle.enc`, `descifrar.mjs` y `manifiesto.json`. Si los archivos no
-   terminan en `.enc`, la tarea corrió sin la clave: ese respaldo está en claro y **no lleva el código**.
+3. El respaldo de hoy: panel → Sistema → Servidor → Respaldo muestra el último, con su resultado, y la
+   programación; Inicio avisa si el último falló, si el último correcto tiene más de 26 horas o si falta la
+   clave. En la carpeta de respaldos debe haber un `kb-respaldo-AAAAMMDD-HHMM` de hoy con
+   `vault.bundle.enc`, `codigo.bundle.enc`, `descifrar.mjs` y `manifiesto.json`. Desde SC-2026-025 no hay
+   respaldo sin la clave: uno de antes cuyos archivos no terminan en `.enc` está en claro y **no lleva el
+   código**.
 
 ## 3. Reiniciarlo
 
@@ -59,9 +61,22 @@ falta: la guarda el supervisor, sellada para su cuenta.
 Hace falta Node 24, git, la carpeta del respaldo más nuevo y la clave del respaldo. El código viaja
 dentro del respaldo, cifrado; `descifrar.mjs`, que va al lado en claro, lo abre con Node y nada más.
 
+**Antes de ejecutar `descifrar.mjs`, compruebe que es el bueno.** Va en claro y sin firma: quien pudo
+escribir en la carpeta de respaldos pudo cambiarlo para llevarse la clave. Su huella se guarda aparte,
+junto con la clave en el gestor de contraseñas, y el panel la muestra en Sistema → Servidor → Respaldo:
+
+Huella de `descifrar.mjs` (sha256): `e44428a71516d340fd0134ca36938f0dd7ae619ad6c8db952bc43709a65b92fb`
+
+```powershell
+cd <carpeta kb-respaldo-AAAAMMDD-HHMM>
+(Get-FileHash descifrar.mjs -Algorithm SHA256).Hash -eq 'e44428a71516d340fd0134ca36938f0dd7ae619ad6c8db952bc43709a65b92fb'
+```
+
+Tiene que decir `True`. Si dice `False`, no lo ejecute: use el de otro respaldo cuya huella coincida.
+Después:
+
 ```powershell
 $env:KB_RESPALDO_CLAVE = Read-Host 'Clave del respaldo'
-cd <carpeta kb-respaldo-AAAAMMDD-HHMM>
 node descifrar.mjs codigo.bundle.enc          # deja codigo.bundle
 git clone codigo.bundle C:\kb\kb-mcp
 cd C:\kb\kb-mcp

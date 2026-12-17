@@ -15,6 +15,7 @@ import { formatDateTime } from './format.js';
  *   commits?: number,
  *   problemas: string[],
  *   hallazgos?: string[],
+ *   avisos?: string[],
  *   por: string,
  * }} BackupTestView The test of a restore.
  * @typedef {{
@@ -35,6 +36,8 @@ import { formatDateTime } from './format.js';
  *   destino: string,
  *   aviso_destino?: string,
  *   clave_cargada: boolean,
+ *   clave_corta: boolean,
+ *   descifrador_sha256: string,
  *   en_curso?: { tipo: 'respaldo' | 'prueba', desde: string, id?: string },
  *   respaldos: BackupRecordView[],
  * }} BackupsView What `GET /backups` answers.
@@ -81,7 +84,20 @@ export function testText(test) {
   if (!test) return 'Sin probar';
   if (test.resultado === 'fallo') return `Falló el ${formatDateTime(test.en)}: ${test.problemas.join('; ')}`;
   const found = test.hallazgos?.length ? `; el vault trae ${test.hallazgos.join(', ')} (como en Salud)` : '';
-  return `Correcta el ${formatDateTime(test.en)}: ${test.notas ?? 0} notas, ${test.commits ?? 0} commits${found}`;
+  const unchecked = test.avisos?.length ? `; ${test.avisos.join('; ')}` : '';
+  return `Correcta el ${formatDateTime(test.en)}: ${test.notas ?? 0} notas, ${test.commits ?? 0} commits${found}${unchecked}`;
+}
+
+/** Whether a backup can be made now: with a passphrase long enough, while nothing else runs (SC-2026-040). @param {BackupsView} view */
+export function canBackUp(view) {
+  return view.clave_cargada && !view.clave_corta && !view.en_curso;
+}
+
+/** How the encryption reads: always, unless the passphrase is missing or too short. @param {BackupsView} view */
+export function cipherText(view) {
+  if (!view.clave_cargada) return 'Falta la clave: no se respalda';
+  if (view.clave_corta) return 'La clave es demasiado corta: no se respalda';
+  return 'Siempre, con la clave del respaldo';
 }
 
 /** The size of a backup, before encrypting. @param {BackupRecordView} record */

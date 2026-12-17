@@ -335,7 +335,8 @@ Cuando el servidor nuevo lleve unos días funcionando y los compañeros trabajen
 |---|---|---|
 | `npm ci` falla con `engine-strict` o `EBADENGINE` | Node es anterior a 24 | Instalar Node 24 LTS y abrir una PowerShell nueva (3.1) |
 | `git clone` pide usuario y contraseña y falla | La cuenta no tiene acceso al grupo `kb-murano` en GitLab | Pedir acceso de lectura al proyecto `murano1/kb-murano/kb-mcp` |
-| `kb respaldo` termina en `respaldo sin cifrar` | La ventana no tiene `KB_RESPALDO_CLAVE` | Abrir una PowerShell nueva y repetir (4.2) |
+| `kb respaldo` termina en `El respaldo va siempre cifrado` | La ventana no tiene `KB_RESPALDO_CLAVE` | Abrir una PowerShell nueva y repetir (4.2) |
+| `kb respaldo` termina en `La clave del respaldo tiene menos de 20 caracteres` | Con una clave corta no se hacen respaldos nuevos | Cambiarla por una más larga y guardar la anterior, que abre los respaldos ya hechos |
 | `kb restaurar`: `La carpeta … no está vacía` | `C:\kb\BaseConocimiento` o `C:\kb\config` ya existen con contenido | Restaurar en carpetas nuevas o borrar las vacías creadas a mano |
 | `kb restaurar`: `El respaldo está cifrado: defina la variable KB_RESPALDO_CLAVE` | Faltó la segunda línea de 4.4 | Ejecutar `$env:KB_RESPALDO_CLAVE = Read-Host 'Clave del respaldo'` y repetir |
 | `Restauración con DIFERENCIAS` | La copia no coincide con su manifiesto | No usarla: borrar `C:\kb\migracion` y repetir desde 4.2 |

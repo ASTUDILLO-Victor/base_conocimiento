@@ -20,6 +20,8 @@ const test = z.strictObject({
   problemas: z.array(z.string()),
   /** What the validation of the restored vault found (broken links…): the vault's own, the same as Salud shows. */
   hallazgos: z.array(z.string()).optional(),
+  /** What the test could not check, without failing: a record made before SC-2026-040 does not say which backup it got. */
+  avisos: z.array(z.string()).optional(),
   por: z.string().min(1),
 });
 
@@ -37,6 +39,11 @@ const record = z.strictObject({
   duracion_s: z.number().min(0),
   /** What the manifest says that deserves a look (users not exported, code not bundled…). */
   avisos: z.array(z.string()).optional(),
+  /**
+   * Which backup the folder got (SC-2026-040): the test of its restore fails if the folder brings another one, even a
+   * good one signed with the same passphrase. Absent in the records made before.
+   */
+  manifiesto: z.strictObject({ id: z.string().min(1), commit: z.string().min(1) }).optional(),
   prueba: test.optional(),
 });
 

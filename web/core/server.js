@@ -158,15 +158,18 @@ export const SECRET_FIELDS = [
   {
     name: 'respaldo',
     label: 'Clave del respaldo',
-    hint: 'Con la que se cifra cada respaldo (KB_RESPALDO_CLAVE). Guárdela también fuera del servidor: sin ella, un respaldo no se abre.',
+    hint: 'De 20 caracteres o más, con la que se cifra cada respaldo (KB_RESPALDO_CLAVE). Guárdela también fuera del servidor, y la anterior mientras haya respaldos hechos con ella: sin su clave, un respaldo no se abre.',
   },
 ];
 export const MAX_SECRET = 500;
+/** The shortest passphrase of the backup the server takes (SC-2026-040). */
+export const MIN_BACKUP_KEY = 20;
 
-/** What is wrong with a secret before sending it, if anything. @param {string} value */
-export function secretProblem(value) {
+/** What is wrong with a secret before sending it, if anything. @param {string} value @param {string} [name] */
+export function secretProblem(value, name) {
   if (!value.trim()) return 'Escriba el valor nuevo.';
   if (value.length > MAX_SECRET) return `Supera ${MAX_SECRET} caracteres.`;
+  if (name === 'respaldo' && [...value.normalize('NFC')].length < MIN_BACKUP_KEY) return `La clave del respaldo lleva ${MIN_BACKUP_KEY} caracteres o más.`;
   return undefined;
 }
 

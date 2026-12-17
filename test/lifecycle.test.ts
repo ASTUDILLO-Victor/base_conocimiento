@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -129,6 +129,34 @@ test('al arrancar, el servidor anota el ancla del día de la auditoría, una sol
     assert.equal(text.trim().split('\n').length, 1, 'el ancla de hoy');
     assert.equal(await service.anchorAudit(), undefined, 'el mismo día no hay otra');
     assert.equal((await new AuditLog(fx.config.configDir).verify()).anclas, 1);
+  } finally {
+    await running.stop();
+  }
+});
+
+test('al arrancar, el servidor borra las copias en claro de más de una hora que dejó un respaldo, una prueba o una restauración que murió; deja las nuevas y las que no son suyas (SC-2026-040, criterio 5)', async () => {
+  const tmpdir = path.join(fx.root, 'temporales-barridos');
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+  const folders: Array<[string, Date]> = [
+    ['kb-respaldo-a1b2c3', hoursAgo(2)],
+    ['kb-prueba-respaldo-d4e5f6', hoursAgo(2)],
+    ['kb-restaurar-g7h8i9', hoursAgo(1.1)],
+    ['kb-restaurar-en-curso', hoursAgo(0.9)],
+    ['kb-respaldo-20261201-1300', hoursAgo(48)],
+    ['otra-cosa', hoursAgo(48)],
+  ];
+  for (const [name] of folders) {
+    await mkdir(path.join(tmpdir, name, 'config'), { recursive: true });
+    await writeFile(path.join(tmpdir, name, 'config', 'clave.key'), 'en claro');
+  }
+  for (const [name, when] of folders) await utimes(path.join(tmpdir, name), when, when);
+  await writeFile(path.join(tmpdir, 'kb-respaldo-suelto'), 'un archivo, no una carpeta');
+  await utimes(path.join(tmpdir, 'kb-respaldo-suelto'), hoursAgo(2), hoursAgo(2));
+
+  const service = await openService(fx, { backups: { tmpdir } });
+  const running = await startServer(service, users, { ...fx.config, port: 0 });
+  try {
+    assert.deepEqual((await readdir(tmpdir)).sort(), ['kb-respaldo-20261201-1300', 'kb-respaldo-suelto', 'kb-restaurar-en-curso', 'otra-cosa']);
   } finally {
     await running.stop();
   }

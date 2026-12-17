@@ -6,6 +6,18 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const MAX_INLINE_PATHSPEC = 6000;
+/**
+ * The server's secrets, which no git needs (SC-2026-040): a server started by hand has them in its environment (the
+ * passphrase of the backup and the password of the accounts' database), and every git it runs would inherit them.
+ */
+const WITHHELD_FROM_GIT = ['KB_RESPALDO_CLAVE', 'KB_DB_PASSWORD'];
+
+/** `env` without the server's secrets: what a git child of the server gets. */
+export function withoutServerSecrets(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const kept = { ...env };
+  for (const name of WITHHELD_FROM_GIT) delete kept[name];
+  return kept;
+}
 /** An `index.lock` older than this was left by a git that died; a younger one is another git at work. */
 const STALE_LOCK_MS = 60_000;
 
@@ -78,7 +90,7 @@ export class LocalGit {
       windowsHide: true,
       encoding: 'buffer',
       env: {
-        ...process.env,
+        ...withoutServerSecrets(process.env),
         ...this.env,
         GIT_TERMINAL_PROMPT: '0',
         GIT_COMMITTER_NAME: 'kb-mcp',

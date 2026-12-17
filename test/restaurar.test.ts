@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cp, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -392,6 +393,60 @@ test('con las cuentas en la base, el respaldo cifrado las lleva y, si la base se
     } finally {
       await users.close();
     }
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('una ruta del manifiesto que sale de la carpeta rechaza el respaldo antes de escribir nada, también uno viejo sin firma restaurado con --sin-firma (SC-2026-040, criterio 2)', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const made = await createBackup({ config: fx.config, destination: path.join(fx.root, 'respaldos'), passphrase: PASSPHRASE, tmpdir: tmp(fx) });
+    // The same backup as one made before SC-2026-025 would be: in clear, unsigned, with one more file whose path climbs
+    // out of the folder, to be copied next to the restored configuration.
+    const old = path.join(fx.root, 'viejos', 'respaldo');
+    const cipher = new BackupCipher(PASSPHRASE);
+    for (const file of made.manifest.archivos) {
+      const target = path.join(old, ...file.ruta.split('/'));
+      await mkdir(path.dirname(target), { recursive: true });
+      await cipher.decrypt(path.join(made.folder, `${file.ruta}${ENCRYPTED_SUFFIX}`), target);
+    }
+    const planted = Buffer.from('{"plantado":true}\n');
+    await writeFile(path.join(fx.root, 'viejos', 'plantado.jsonl'), planted);
+    const { firma: _signature, id: _id, ...unsigned } = made.manifest;
+    const climbing = { ruta: 'auditoria/../../plantado.jsonl', bytes: planted.length, sha256: createHash('sha256').update(planted).digest('hex') };
+    await writeFile(
+      path.join(old, MANIFEST_FILE),
+      JSON.stringify({ ...unsigned, version: 1, cifrado: false, archivos: [...unsigned.archivos, climbing] }),
+      'utf8',
+    );
+    const into = path.join(fx.root, 'destino');
+    await assert.rejects(
+      restoreBackup({
+        source: old,
+        vaultDir: path.join(into, 'vault'),
+        configDir: path.join(into, 'config'),
+        tmpdir: tmp(fx),
+        acceptUnsigned: true,
+        keepInstallation: true,
+      }),
+      (error: Error) =>
+        error instanceof RestoreError && /nombra un archivo fuera de la carpeta del respaldo \("auditoria\/\.\.\/\.\.\/plantado\.jsonl"\)/.test(error.message),
+    );
+    assert.deepEqual(await readdir(into).catch(() => []), [], 'nada escrito, ni al lado de la configuración');
+
+    // Every way out, rejected the same, before the signature is even looked at.
+    const fake = path.join(fx.root, 'falso');
+    await mkdir(fake, { recursive: true });
+    for (const ruta of ['/raiz.txt', 'C:/kb/raiz.txt', 'config\\usuarios.json', 'config/./usuarios.json', 'config//usuarios.json', '..', '', 7]) {
+      await writeFile(path.join(fake, MANIFEST_FILE), JSON.stringify({ ...made.manifest, archivos: [{ ruta, bytes: 1, sha256: 'x' }] }), 'utf8');
+      await assert.rejects(
+        restoreBackup({ source: fake, vaultDir: path.join(into, 'v'), passphrase: PASSPHRASE, tmpdir: tmp(fx) }),
+        /fuera de la carpeta del respaldo/,
+        JSON.stringify(ruta),
+      );
+    }
+    assert.equal((await restoreBackup({ source: made.folder, vaultDir: path.join(into, 'bueno'), passphrase: PASSPHRASE, tmpdir: tmp(fx) })).ok, true);
   } finally {
     await fx.cleanup();
   }

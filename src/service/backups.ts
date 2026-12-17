@@ -5,8 +5,9 @@ import { AuditLog } from '../access/audit.ts';
 import type { Actor } from '../access/roles.ts';
 import { UserStore } from '../access/users.ts';
 import { isInside } from '../backup/archivos.ts';
+import { MIN_PASSPHRASE_LENGTH, shortPassphrase } from '../backup/cifrado.ts';
 import type { BackupRecord, BackupTest } from '../backup/historial.ts';
-import { createBackup, NO_PASSPHRASE } from '../backup/respaldo.ts';
+import { createBackup, decryptorSha256, foreignNotice, NO_PASSPHRASE, SHORT_PASSPHRASE, STAGING_PREFIX, sweepStaging } from '../backup/respaldo.ts';
 import { restoreBackup } from '../backup/restaurar.ts';
 import { readConfigFile, resolveConfig } from '../config.ts';
 import { isoDate } from '../knowledge/ids.ts';
@@ -36,6 +37,8 @@ const TEST_DAYS = 35;
 const HOUR_MS = 3_600_000;
 /** Who makes the scheduled backup: an identity of the system, not a user. */
 const SCHEDULER = 'servidor';
+/** What the test of a backup recorded before SC-2026-040 could not check: its record does not say which backup it got. */
+const UNBOUND_RECORD = 'no se comprobó que la carpeta tenga el respaldo registrado: el registro es de antes de que se guardara cuál es';
 
 export interface BackupsView {
   programacion: { hora: string | null; conservar: number };
@@ -43,6 +46,10 @@ export interface BackupsView {
   /** Why the server's account could not write in `destino`, if it could not. */
   aviso_destino?: string;
   clave_cargada: boolean;
+  /** There is a passphrase, but too short to make a backup with (SC-2026-040). */
+  clave_corta: boolean;
+  /** The sha256 of `descifrar.mjs`, to keep apart from the backups and compare before running it (SC-2026-040). */
+  descifrador_sha256: string;
   en_curso?: { tipo: 'respaldo' | 'prueba'; desde: string; id?: string };
   respaldos: BackupRecord[];
 }
@@ -71,6 +78,15 @@ function requireKey(ctx: ServiceContext): string {
   return passphrase;
 }
 
+/** The passphrase a new backup is made with: loaded and long enough (SC-2026-040). A test of a restore takes any. */
+function requireBackupKey(ctx: ServiceContext): string {
+  const passphrase = requireKey(ctx);
+  if (shortPassphrase(passphrase)) {
+    throw new KbError('NO_BACKUP_KEY', `${SHORT_PASSPHRASE}. Cámbiela en Sistema → Servidor → Secretos de arranque (el servidor se reinicia con ella).`);
+  }
+  return passphrase;
+}
+
 function requireIdle(ctx: ServiceContext): void {
   const running = ctx.backups.running;
   if (running) {
@@ -88,11 +104,14 @@ export function backupStatus(ctx: ServiceContext, actor: Actor) {
     const { backup } = ctx.deps.config;
     const running = ctx.backups.running;
     const destination = destinationProblem(ctx);
+    const passphrase = passphraseOf(ctx);
     const value: BackupsView = {
       programacion: { hora: backup.time ?? null, conservar: backup.keep },
       destino: backup.dir,
       ...(destination ? { aviso_destino: destination } : {}),
-      clave_cargada: passphraseOf(ctx) !== undefined,
+      clave_cargada: passphrase !== undefined,
+      clave_corta: passphrase !== undefined && shortPassphrase(passphrase),
+      descifrador_sha256: await decryptorSha256(),
       ...(running ? { en_curso: { tipo: running.tipo, desde: running.desde, ...(running.id ? { id: running.id } : {}) } } : {}),
       respaldos: ctx.backups.history.records().slice(0, SHOWN),
     };
@@ -140,6 +159,7 @@ async function runBackup(ctx: ServiceContext, origin: 'programado' | 'pedido', b
     if (problem) throw new Error(problem);
     const passphrase = passphraseOf(ctx);
     if (!passphrase) throw new Error(NO_PASSPHRASE);
+    if (shortPassphrase(passphrase)) throw new Error(SHORT_PASSPHRASE);
     await mkdir(config.backup.dir, { recursive: true });
     const options = ctx.deps.backups ?? {};
     const result = await createBackup({
@@ -152,6 +172,8 @@ async function runBackup(ctx: ServiceContext, origin: 'programado' | 'pedido', b
       ...(options.env ? { env: options.env } : {}),
       now: started,
     });
+    const foreign = foreignNotice(result.foreign);
+    const avisos = [...result.manifest.problemas, ...(foreign ? [foreign] : [])];
     entry = {
       id: path.basename(result.folder),
       en: started.toISOString(),
@@ -161,7 +183,8 @@ async function runBackup(ctx: ServiceContext, origin: 'programado' | 'pedido', b
       carpeta: result.folder,
       tamano: result.bytes,
       duracion_s: Math.round((Date.now() - clock) / 100) / 10,
-      ...(result.manifest.problemas.length ? { avisos: result.manifest.problemas } : {}),
+      ...(avisos.length ? { avisos } : {}),
+      ...(result.manifest.id ? { manifiesto: { id: result.manifest.id, commit: result.manifest.commit } } : {}),
     };
   } catch (error) {
     entry = {
@@ -184,7 +207,9 @@ async function runBackup(ctx: ServiceContext, origin: 'programado' | 'pedido', b
 
 /**
  * Runs `task` as the one backup job of the server, in the background: the answer goes first. It counts as an
- * operation in flight, so a server that stops waits for it instead of leaving a backup half written.
+ * operation in flight, so a server that stops waits for it instead of leaving a backup half written. The turn is
+ * taken in the same step that starts it, before anything is awaited (SC-2026-040). A job that fails to record its
+ * result says so in the server's console: the result is lost, but not silently.
  */
 function launch<T>(ctx: ServiceContext, kind: 'respaldo' | 'prueba', task: () => Promise<T>, id?: string): Promise<T> {
   ctx.inflight.enter();
@@ -198,7 +223,7 @@ function launch<T>(ctx: ServiceContext, kind: 'respaldo' | 'prueba', task: () =>
     ...(id ? { id } : {}),
     done: run.then(
       () => undefined,
-      () => undefined,
+      (error: unknown) => console.error(`[kb] ${kind === 'respaldo' ? 'el respaldo' : 'la prueba de restauración'} no pudo anotar su resultado:`, error),
     ),
   };
   return run;
@@ -209,7 +234,7 @@ export function startBackup(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'pedir_respaldo', 'audited', async () => {
     requireRole(actor, 'admin');
     requirePerson(actor);
-    requireKey(ctx);
+    requireBackupKey(ctx);
     requireIdle(ctx);
     const confirmed = requireConfirmation(ctx, actor);
     void launch(ctx, 'respaldo', () => runBackup(ctx, 'pedido', { user: actor.user, role: actor.role }));
@@ -269,7 +294,7 @@ async function runTest(ctx: ServiceContext, entry: BackupRecord, by: { user: str
   let result: BackupTest;
   try {
     await mkdir(tmpdir, { recursive: true });
-    root = await mkdtemp(path.join(tmpdir, 'kb-prueba-respaldo-'));
+    root = await mkdtemp(path.join(tmpdir, STAGING_PREFIX.test));
     const restored = await restoreBackup({
       source: entry.carpeta ?? '',
       vaultDir: path.join(root, 'vault'),
@@ -280,6 +305,14 @@ async function runTest(ctx: ServiceContext, entry: BackupRecord, by: { user: str
     const problems = restored.comparaciones
       .filter((comparison) => !comparison.coincide)
       .map(({ campo, esperado, encontrado }) => `${campo}: el respaldo dice ${esperado} y la copia tiene ${encontrado}`);
+    // The folder must hold the backup recorded, not another good one put in its place (SC-2026-040).
+    const recorded = entry.manifiesto;
+    const found = { id: restored.manifest?.id ?? '', commit: restored.manifest?.commit ?? '' };
+    if (recorded && (found.id !== recorded.id || found.commit !== recorded.commit)) {
+      problems.push(
+        `la carpeta no tiene el respaldo que se registró: el registro dice ${recorded.id} (commit ${recorded.commit.slice(0, 8)}) y la carpeta trae ${found.id || 'otro'} (commit ${found.commit.slice(0, 8)})`,
+      );
+    }
     const { hallazgos } = await validateRestored(path.join(root, 'config'));
     result = {
       en: now(ctx).toISOString(),
@@ -288,6 +321,7 @@ async function runTest(ctx: ServiceContext, entry: BackupRecord, by: { user: str
       commits: restored.commits,
       problemas: problems,
       ...(hallazgos.length ? { hallazgos } : {}),
+      ...(recorded ? {} : { avisos: [UNBOUND_RECORD] }),
       por: by.user,
     };
   } catch (error) {
@@ -326,8 +360,9 @@ export function setBackupSchedule(ctx: ServiceContext, actor: Actor, input: { ho
 /**
  * The scheduled backup, checked every minute: once a day, from `backup.time` on (a server that was off at that hour
  * makes it when it comes back the same day). The day is marked before it runs, so a failure is not retried every
- * minute: it is a record, and Inicio says it. Without a passphrase it fails the same way. Returns the run, if one
- * started.
+ * minute: it is a record, and Inicio says it. Without a passphrase, or with a short one, it fails the same way. The
+ * turn is taken before the day is marked (SC-2026-040): a «Respaldar ahora» meanwhile finds it taken. Returns the
+ * run, if one started.
  */
 export async function tickBackups(ctx: ServiceContext): Promise<BackupRecord | undefined> {
   const time = ctx.deps.config.backup.time;
@@ -336,8 +371,18 @@ export async function tickBackups(ctx: ServiceContext): Promise<BackupRecord | u
   const day = isoDate(at);
   const clock = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
   if (clock < time || ctx.backups.history.lastScheduledDay() === day) return undefined;
-  await ctx.backups.history.markScheduled(day);
-  return launch(ctx, 'respaldo', () => runBackup(ctx, 'programado', { user: SCHEDULER, role: 'admin' }));
+  return launch(ctx, 'respaldo', async () => {
+    await ctx.backups.history.markScheduled(day);
+    return runBackup(ctx, 'programado', { user: SCHEDULER, role: 'admin' });
+  });
+}
+
+/**
+ * At start (SC-2026-040): the clear copies a backup, a test or a restore left in the temporary folder when its
+ * process died, older than an hour. Returns the names removed.
+ */
+export function sweepBackupLeftovers(ctx: ServiceContext): Promise<string[]> {
+  return sweepStaging(ctx.deps.backups?.tmpdir ?? os.tmpdir());
 }
 
 /** Resolves once no backup or test runs: a test waits for the one it started. */
@@ -361,8 +406,13 @@ export function backupNotices(ctx: ServiceContext): { problemas: string[]; aviso
   const notices = { problemas: [] as string[], avisos: [] as string[] };
   if (!backup.time && !records.length && !ctx.deps.supervisor) return notices;
   const at = now(ctx).getTime();
-  if (!passphraseOf(ctx)) {
+  const passphrase = passphraseOf(ctx);
+  if (!passphrase) {
     notices.problemas.push('no hay clave de respaldo: el servidor no respalda; cárguela en Sistema → Servidor → Secretos de arranque');
+  } else if (shortPassphrase(passphrase)) {
+    notices.problemas.push(
+      `la clave del respaldo tiene menos de ${MIN_PASSPHRASE_LENGTH} caracteres: el servidor no respalda; cámbiela en Sistema → Servidor → Secretos de arranque y conserve la anterior para los respaldos ya hechos`,
+    );
   }
   const last = records[0];
   if (last?.resultado === 'fallo') notices.problemas.push(`el último respaldo falló (${day(last.en)}): ${last.motivo ?? 'sin motivo'}`);

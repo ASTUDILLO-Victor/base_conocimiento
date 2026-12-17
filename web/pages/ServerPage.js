@@ -111,7 +111,7 @@ export function ServerPage() {
   };
   /** @param {string} name */
   const askReplace = (name) => {
-    const problem = secretProblem(values[name] ?? '');
+    const problem = secretProblem(values[name] ?? '', name);
     setProblems((current) => ({ ...current, [name]: problem }));
     if (!problem) setAsking(name);
   };

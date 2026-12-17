@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
@@ -19,6 +19,7 @@ import {
   MANIFEST_FILE,
   manifestText,
   NO_PASSPHRASE,
+  SHORT_PASSPHRASE,
 } from '../src/backup/respaldo.ts';
 import { RestoreError, restoreBackup } from '../src/backup/restaurar.ts';
 import type { KbConfig } from '../src/config.ts';
@@ -563,7 +564,7 @@ test('el código viaja cifrado como lo demás; una carpeta que no es un reposito
 
 /** A service over the fixture that backs up into its own folder, with the passphrase given (or none). */
 async function backupService(fx: Fixture, passphrase: string | undefined) {
-  const config = { ...fx.config, backup: { dir: path.join(fx.root, 'respaldos-del-servidor'), keep: 30 } };
+  const config: KbConfig = { ...fx.config, backup: { dir: path.join(fx.root, 'respaldos-del-servidor'), keep: 30 } };
   const tmpdir = path.join(fx.root, 'temporales-del-servidor');
   const service = await openService(fx, { config, backups: { ...(passphrase ? { passphrase } : {}), tmpdir } });
   return { service, config, tmpdir };
@@ -811,6 +812,192 @@ test('Inicio avisa del respaldo: sin programar, atrasado más de 26 horas, sin u
     await assert.rejects(keyless.testBackup(ADMIN, failed.id), (error: KbError) => error.code === 'NOT_FOUND', 'un respaldo que falló no se prueba');
     assert.match(keyless.status().problemas.join('\n'), /el último respaldo falló \(2027-01-13\): El respaldo va siempre cifrado/);
     assert.ok(!keyless.status().avisos.some((text) => /no está programado/.test(text)), 'con hora, ya está programado');
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+// ---------------------------------------------------------------- SC-2026-040: the backup, hardened after its security review
+
+/** 19 characters: one short of the minimum. */
+const SHORT_KEY = 'diecinueve-letras-x';
+
+/** The same backup, encrypted and signed again with `passphrase`: one made before SC-2026-040 with a short passphrase. */
+async function reKey(folder: string, passphrase: string, scratch: string): Promise<void> {
+  const file = path.join(folder, MANIFEST_FILE);
+  const manifest = JSON.parse(await readFile(file, 'utf8')) as BackupManifest;
+  const clear = await openBackup(folder, manifest, scratch);
+  const cipher = new BackupCipher(passphrase);
+  for (const one of manifest.archivos) await cipher.encrypt(path.join(clear, ...one.ruta.split('/')), path.join(folder, `${one.ruta}${ENCRYPTED_SUFFIX}`));
+  const salt = Buffer.from(manifest.firma!.sal, 'base64');
+  manifest.firma = { sal: manifest.firma!.sal, hmac: await cipher.sign(manifestText(manifest), salt) };
+  await writeFile(file, JSON.stringify(manifest, null, 2), 'utf8');
+}
+
+/** Changes one record of `respaldos.json` the way `edit` says; a service opened afterwards reads it so. */
+async function editRecord(fx: Fixture, id: string, edit: (record: Record<string, unknown>) => void): Promise<void> {
+  const file = path.join(fx.config.configDir, 'respaldos.json');
+  const history = JSON.parse(await readFile(file, 'utf8')) as { respaldos: Array<Record<string, unknown>> };
+  const record = history.respaldos.find((one) => one.id === id);
+  assert.ok(record, id);
+  edit(record);
+  await writeFile(file, JSON.stringify(history, null, 2), 'utf8');
+}
+
+test('con una clave de menos de 20 caracteres no se respalda ni se escribe nada, pero los respaldos hechos con ella se restauran y se prueban (SC-2026-040, criterio 1)', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const tmpdir = path.join(fx.root, 'tmp');
+    const destination = path.join(fx.root, 'respaldos');
+    // 19 as typed: the ñ is one character in either Unicode form.
+    for (const passphrase of [SHORT_KEY, `${'a'.repeat(18)}ñ`]) {
+      await assert.rejects(createBackup({ config: fx.config, destination, passphrase, tmpdir }), (error: Error) => error.message === SHORT_PASSPHRASE);
+    }
+    await assert.rejects(readdir(destination), { code: 'ENOENT' }, 'ni la carpeta de destino');
+    assert.ok((await createBackup({ config: fx.config, destination, passphrase: `${SHORT_KEY}y`, tmpdir })).folder, 'con 20, sí');
+
+    // A backup the server made before, with the short passphrase.
+    const keyed = await backupService(fx, KEY);
+    await keyed.service.startBackup(ADMIN);
+    await keyed.service.backupsIdle();
+    const [made] = (await keyed.service.backupStatus(ADMIN)).respaldos;
+    assert.ok(made?.carpeta);
+    await reKey(made.carpeta, SHORT_KEY, path.join(fx.root, 'en-claro'));
+
+    const { service, config } = await backupService(fx, SHORT_KEY);
+    await assert.rejects(service.startBackup(ADMIN), (error: KbError) => error.code === 'NO_BACKUP_KEY' && /menos de 20 caracteres/.test(error.message));
+    const status = await service.backupStatus(ADMIN);
+    assert.deepEqual([status.clave_cargada, status.clave_corta], [true, true]);
+    assert.equal((await keyed.service.backupStatus(ADMIN)).clave_corta, false);
+    await service.testBackup(ADMIN, made.id);
+    await service.backupsIdle();
+    assert.equal((await service.backupStatus(ADMIN)).respaldos[0]?.prueba?.resultado, 'ok', 'se prueba con su clave');
+    const restored = await restoreBackup({
+      source: made.carpeta,
+      vaultDir: path.join(fx.root, 'restaurado', 'vault'),
+      configDir: path.join(fx.root, 'restaurado', 'config'),
+      passphrase: SHORT_KEY,
+      tmpdir,
+    });
+    assert.equal(restored.ok, true, 'y se restaura');
+
+    // Scheduled, it fails the same way, without writing anything, and Inicio says why.
+    config.backup = { ...config.backup, time: '00:00' };
+    const failed = await service.tickBackups();
+    assert.deepEqual([failed?.resultado, failed?.motivo], ['fallo', SHORT_PASSPHRASE]);
+    assert.deepEqual(await readdir(config.backup.dir), [made.id], 'ninguna carpeta nueva');
+    assert.ok(
+      service
+        .status()
+        .problemas.includes(
+          'la clave del respaldo tiene menos de 20 caracteres: el servidor no respalda; cámbiela en Sistema → Servidor → Secretos de arranque y conserve la anterior para los respaldos ya hechos',
+        ),
+      service.status().problemas.join('\n'),
+    );
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('la poda cuenta y borra solo los respaldos firmados con la clave: una carpeta con nombre de respaldo, una de otra clave o una alterada no se tocan y se nombran (SC-2026-040, criterio 1)', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const tmpdir = path.join(fx.root, 'tmp');
+    const destination = path.join(fx.root, 'respaldos');
+    const at = (day: number) => new Date(2026, 11, day, 13, 0);
+    await createBackup({ config: fx.config, destination, passphrase: 'otra clave de respaldo, también larga', tmpdir, now: at(1) });
+    const altered = await createBackup({ config: fx.config, destination, passphrase: KEY, tmpdir, now: at(2) });
+    await writeFile(path.join(altered.folder, MANIFEST_FILE), JSON.stringify({ ...altered.manifest, commits: altered.manifest.commits + 1 }), 'utf8');
+    await mkdir(path.join(destination, 'kb-respaldo-99991231-2359'));
+    const results = [];
+    for (const day of [3, 4, 5]) results.push(await createBackup({ config: fx.config, destination, passphrase: KEY, tmpdir, now: at(day), keep: 2 }));
+    assert.deepEqual(results[1]?.removed, [], 'con dos propios, nada que borrar');
+    assert.deepEqual(results[2]?.removed, ['kb-respaldo-20261203-1300']);
+    assert.deepEqual(results[2]?.foreign, ['kb-respaldo-99991231-2359', 'kb-respaldo-20261202-1300', 'kb-respaldo-20261201-1300']);
+    assert.deepEqual((await readdir(destination)).sort(), [
+      'kb-respaldo-20261201-1300',
+      'kb-respaldo-20261202-1300',
+      'kb-respaldo-20261204-1300',
+      'kb-respaldo-20261205-1300',
+      'kb-respaldo-99991231-2359',
+    ]);
+
+    // The server says so in the record of the backup.
+    const { service, config } = await backupService(fx, KEY);
+    await mkdir(path.join(config.backup.dir, 'kb-respaldo-99991231-2359'), { recursive: true });
+    await service.startBackup(ADMIN);
+    await service.backupsIdle();
+    const [made] = (await service.backupStatus(ADMIN)).respaldos;
+    assert.deepEqual(made?.avisos, [
+      '1 carpeta(s) del destino con nombre de respaldo no están firmadas con esta clave y no se tocan: kb-respaldo-99991231-2359',
+    ]);
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('la prueba falla si la carpeta trae otro respaldo que el registrado, aunque sea bueno y de la misma clave; un registro de antes se prueba igual y lo avisa (SC-2026-040, criterio 1)', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const { service } = await backupService(fx, KEY);
+    // Two backups of the same vault: the same commit, each with its own id.
+    for (let run = 0; run < 2; run++) {
+      await service.startBackup(ADMIN);
+      await service.backupsIdle();
+    }
+    const [second, first] = (await service.backupStatus(ADMIN)).respaldos;
+    assert.ok(first?.carpeta && second?.carpeta && first.manifiesto && second.manifiesto);
+    assert.equal(first.manifiesto.commit, second.manifiesto.commit);
+    assert.notEqual(first.manifiesto.id, second.manifiesto.id);
+    const testOf = async (one: Awaited<ReturnType<typeof openService>>, id: string) => {
+      await one.testBackup(ADMIN, id);
+      await one.backupsIdle();
+      return (await one.backupStatus(ADMIN)).respaldos.find((record) => record.id === id)?.prueba;
+    };
+
+    // The folder of the first holds the second now: a good backup, signed with the same passphrase.
+    await rm(first.carpeta, { recursive: true });
+    await cp(second.carpeta, first.carpeta, { recursive: true });
+    const swapped = await testOf(service, first.id);
+    assert.equal(swapped?.resultado, 'fallo');
+    assert.deepEqual(swapped?.problemas, [
+      `la carpeta no tiene el respaldo que se registró: el registro dice ${first.manifiesto.id} (commit ${first.manifiesto.commit.slice(0, 8)}) y la carpeta trae ${second.manifiesto.id} (commit ${second.manifiesto.commit.slice(0, 8)})`,
+    ]);
+    const good = await testOf(service, second.id);
+    assert.deepEqual([good?.resultado, good?.avisos], ['ok', undefined]);
+
+    // The record says another commit: also caught.
+    await editRecord(fx, second.id, (record) => {
+      record['manifiesto'] = { id: second.manifiesto!.id, commit: '0'.repeat(40) };
+    });
+    assert.equal((await testOf((await backupService(fx, KEY)).service, second.id))?.resultado, 'fallo');
+
+    // A record made before SC-2026-040 does not say which backup it got: tested as before, and it says what it could not check.
+    await editRecord(fx, second.id, (record) => {
+      delete record['manifiesto'];
+    });
+    const older = await testOf((await backupService(fx, KEY)).service, second.id);
+    assert.equal(older?.resultado, 'ok');
+    assert.deepEqual(older?.avisos, ['no se comprobó que la carpeta tenga el respaldo registrado: el registro es de antes de que se guardara cuál es']);
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('un respaldo que no puede anotar su resultado lo dice en la consola del servidor (SC-2026-040)', async (t) => {
+  const fx = await fixtureWithContent();
+  try {
+    // The history cannot be written: its file is a folder.
+    await mkdir(path.join(fx.config.configDir, 'respaldos.json'));
+    const { service } = await backupService(fx, KEY);
+    const said: unknown[][] = [];
+    t.mock.method(console, 'error', (...args: unknown[]) => void said.push(args));
+    await service.startBackup(ADMIN);
+    await service.backupsIdle();
+    assert.ok(
+      said.some(([first]) => first === '[kb] el respaldo no pudo anotar su resultado:'),
+      JSON.stringify(said.map(([first]) => first)),
+    );
   } finally {
     await fx.cleanup();
   }

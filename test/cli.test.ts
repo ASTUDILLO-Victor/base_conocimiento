@@ -345,6 +345,11 @@ test('respaldo copia el vault, el código del servidor, la configuración y la a
   assert.equal(none.code, 2);
   assert.match(none.stderr, /El respaldo va siempre cifrado: sin la clave del respaldo .* no se respalda\. Defina la variable KB_RESPALDO_CLAVE/);
   await assert.rejects(readdir(destination), { code: 'ENOENT' });
+  // Nor with one under 20 characters (SC-2026-040).
+  const short = await kb(['respaldo', destination], { KB_RESPALDO_CLAVE: 'diecinueve-letras-x' });
+  assert.equal(short.code, 2);
+  assert.match(short.stderr, /La clave del respaldo tiene menos de 20 caracteres: con ella no se respalda/);
+  await assert.rejects(readdir(destination), { code: 'ENOENT' });
 
   // With it, every file is `.enc`, the manifest stays readable and signed, and the code travels with the tool that
   // decrypts next to it. With --fuentes the code is the one of another folder (the one it is developed in); its files
@@ -359,6 +364,9 @@ test('respaldo copia el vault, el código del servidor, la configuración y la a
     /^Respaldo en .*kb-respaldo-\d{8}-\d{4}: \d+ commits \([0-9a-f]{8}\), \d+ entradas, auditoría \d+ registros \(cabeza [0-9a-f]{8}\), código 2 commits \([0-9a-f]{8}\), \d+,\d MB, cifrado$/m,
   );
   assert.ok(made.stdout.includes(`, código 2 commits (${codeHead.slice(0, 8)}), `), made.stdout);
+  // The fingerprint of the decryptor, to keep apart from the backups (SC-2026-040).
+  const decryptor = await readFile(new URL('../scripts/descifrar-respaldo.mjs', import.meta.url));
+  assert.match(made.stdout, new RegExp(`^Huella de descifrar\\.mjs \\(sha256\\): ${createHash('sha256').update(decryptor).digest('hex')}$`, 'm'));
   assert.doesNotMatch(made.stderr, /sin cifrar|no se respaldó/);
   assert.match(made.stderr, /AVISO: 1 archivo\(s\) del código sin confirmar: el respaldo lleva solo sus commits/);
   const folder = /^Respaldo en (.+?): \d+ commits/m.exec(made.stdout)![1]!;
@@ -378,10 +386,16 @@ test('respaldo copia el vault, el código del servidor, la configuración y la a
   assert.equal(bad.code, 1);
   assert.match(bad.stderr, /entero mayor que cero/);
 
+  // A folder named like a backup, not signed with this passphrase: never counted nor removed, and named (SC-2026-040).
+  await mkdir(path.join(destination, 'kb-respaldo-99991231-2359'));
   const kept = await kb(['respaldo', destination, '--conservar', '1', '--fuentes', codeDir], KEY);
   assert.equal(kept.code, 0, kept.stderr);
   assert.match(kept.stderr, /respaldos anteriores eliminados: kb-respaldo-\d{8}-\d{4}/);
-  assert.equal((await readdir(destination)).length, 1, 'queda solo el más nuevo');
+  assert.match(
+    kept.stderr,
+    /AVISO: 1 carpeta\(s\) del destino con nombre de respaldo no están firmadas con esta clave y no se tocan: kb-respaldo-99991231-2359/,
+  );
+  assert.equal((await readdir(destination)).length, 2, 'quedan el más nuevo y la carpeta ajena');
 
   // Without --fuentes, the code that travels is the one this CLI runs from: what `kb version` says.
   const ownCode = await kb(['respaldo', path.join(root, 'respaldos-del-codigo-propio')], { KB_RESPALDO_CLAVE: 'una clave larga de prueba' });

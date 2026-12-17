@@ -1,5 +1,5 @@
 // @ts-check
-import { backupResultText, canTest, scheduleText, sizeText, testText } from '../../core/backups.js';
+import { backupResultText, canBackUp, canTest, cipherText, scheduleText, sizeText, testText } from '../../core/backups.js';
 import { formatDateTime } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { Badge } from '../atoms/Badge.js';
@@ -14,7 +14,8 @@ import { KeyValueList } from '../molecules/KeyValueList.js';
 /**
  * Sistema → Servidor → Respaldo (SC-2026-025): the last backup, the schedule and the folder; «Respaldar ahora»; the
  * schedule to change; and the backups with the test of their restore. Without the passphrase nothing runs, and it
- * says where to load it. While a backup or a test runs, it says so and the buttons wait.
+ * says where to load it; with one too short, no backup runs (SC-2026-040). The fingerprint of `descifrar.mjs` is shown
+ * to keep it apart from the backups. While a backup or a test runs, it says so and the buttons wait.
  * @param {{
  *   view: BackupsView,
  *   hour: string,
@@ -39,7 +40,8 @@ export function BackupBox({ view, hour, kept, errors, busy, onHour, onKept, onSc
     { label: 'Último respaldo', value: last ? `${formatDateTime(last.en)}: ${backupResultText(last)}` : 'Ninguno todavía' },
     { label: 'Programación', value: scheduleText(view.programacion) },
     { label: 'Carpeta', value: view.destino },
-    { label: 'Cifrado', value: view.clave_cargada ? 'Siempre, con la clave del respaldo' : 'Falta la clave: no se respalda' },
+    { label: 'Cifrado', value: cipherText(view) },
+    { label: 'Huella de descifrar.mjs (sha256)', value: html`<code class="kb-path">${view.descifrador_sha256}</code>` },
   ];
   const hourId = 'respaldo-hora';
   const keptId = 'respaldo-conservar';
@@ -54,6 +56,17 @@ export function BackupBox({ view, hour, kept, errors, busy, onHour, onKept, onSc
           </p>
         </div>`
   }
+    ${
+      view.clave_cargada && view.clave_corta
+        ? html`<div class="kb-banner kb-banner--error" role="alert">
+            <p class="kb-banner__title">La clave del respaldo es demasiado corta</p>
+            <p class="kb-banner__detail">
+              Con menos de 20 caracteres no se respalda. Cámbiela en la pestaña «Estado», en «Secretos de arranque», y conserve la anterior: abre los
+              respaldos ya hechos.
+            </p>
+          </div>`
+        : null
+    }
     ${view.aviso_destino ? html`<p class="kb-banner kb-banner--warn" role="note">${view.aviso_destino}</p>` : null}
     ${
       running
@@ -65,8 +78,12 @@ export function BackupBox({ view, hour, kept, errors, busy, onHour, onKept, onSc
     }
     <div class="kb-card kb-stack kb-stack--tight">
       <${KeyValueList} items=${items} />
+      <p class="kb-muted">
+        Guarde la huella junto con la clave, fuera de este servidor. Antes de usar el <code>descifrar.mjs</code> de un respaldo en otra máquina, compare
+        su huella con esta: si no coincide, no lo ejecute.
+      </p>
       <div class="kb-actions">
-        <${Button} busy=${busy.start || running?.tipo === 'respaldo'} disabled=${!view.clave_cargada || Boolean(running)} onClick=${onStart}>Respaldar ahora<//>
+        <${Button} busy=${busy.start || running?.tipo === 'respaldo'} disabled=${!canBackUp(view)} onClick=${onStart}>Respaldar ahora<//>
       </div>
     </div>
     <section class="kb-stack kb-stack--tight" aria-labelledby="respaldo-programacion">

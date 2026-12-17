@@ -824,6 +824,40 @@ test('el respaldo programado corre a su hora con un reloj de prueba y conserva l
   assert.match(keyless.status().problemas.join('\n'), /no hay clave de respaldo/);
 });
 
+test('la clave del respaldo de menos de 20 caracteres no se guarda; la huella de descifrar.mjs sale en el estado; el programado y «Respaldar ahora» a la vez dejan un solo respaldo (SC-2026-040, criterio 4)', async () => {
+  // Checked before the supervisor is asked: this server runs without one, so a valid value gets 409 NOT_SUPERVISED.
+  const short = await call('PUT', '/api/admin/server/secrets/respaldo', { json: { valor: 'diecinueve-letras-x' } });
+  assert.deepEqual([short.status, short.body.error.code, short.body.error.details.problemas[0].campo], [400, 'INVALID_ARGUMENT', 'valor']);
+  const long = await call('PUT', '/api/admin/server/secrets/respaldo', { json: { valor: 'diecinueve-letras-xy' } });
+  assert.deepEqual([long.status, long.body.error.code], [409, 'NOT_SUPERVISED'], 'con 20, pasa');
+  const database = await call('PUT', '/api/admin/server/secrets/db', { json: { valor: 'corta' } });
+  assert.deepEqual([database.status, database.body.error.code], [409, 'NOT_SUPERVISED'], 'el mínimo es solo de la clave del respaldo');
+
+  const view = await call('GET', '/api/admin/backups');
+  const decryptor = await readFile(new URL('../scripts/descifrar-respaldo.mjs', import.meta.url));
+  assert.equal(view.body.data.descifrador_sha256, createHash('sha256').update(decryptor).digest('hex'));
+
+  // The scheduled one takes the turn before it marks the day: a «Respaldar ahora» in that moment finds it taken.
+  const clock = new Date(2026, 11, 7, 13, 0);
+  const config = configWith({
+    backup: { dir: path.join(fx.root, 'respaldos-a-la-vez'), time: '13:00', keep: 5 },
+    limits: { ...fx.config.limits },
+    manualAuthor: { ...fx.config.manualAuthor },
+    graphs: { ...fx.config.graphs },
+    auth: {},
+  });
+  const tmpdir = path.join(fx.root, 'temporales-a-la-vez');
+  const service = await openService(fx, { config, users, now: () => clock, backups: { passphrase: 'la clave de los dos a la vez', tmpdir } });
+  const scheduled = service.tickBackups();
+  await assert.rejects(service.startBackup(actor('admin', 'admin')), (error: { code?: string }) => error.code === 'BACKUP_RUNNING');
+  assert.equal((await scheduled)?.origen, 'programado');
+  await service.backupsIdle();
+  assert.deepEqual(
+    (await service.backupStatus(actor('admin', 'admin'))).respaldos.map((one) => one.origen),
+    ['programado'],
+  );
+});
+
 test('las cuentas desde el panel (SC-2026-026): una de servicio revisor se rechaza y la de contribuidor da su token una sola vez; registrar y quitar un cliente OAuth piden la sesión confirmada y quedan en la auditoría; sin la base, el alta con enlace no crea a nadie', async () => {
   const noLink = await call('POST', '/api/admin/users', {
     json: { usuario: 'sin-enlace', nombre: 'Sin enlace', email: 'sin-enlace@test.local', rol: 'lector', proyectos: ['ERP'], entrega: 'enlace' },

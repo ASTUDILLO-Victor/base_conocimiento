@@ -3,6 +3,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type GitCredential, scopeFor } from '../graph/credentials.ts';
 import { repoUrlProblem } from '../knowledge/repo-url.ts';
+import { withoutServerSecrets } from '../vault/git.ts';
 import { type RunOptions, rememberSecrets, run } from './run.ts';
 
 /**
@@ -91,7 +92,7 @@ function credentialArgs(env: NodeJS.ProcessEnv): string[] {
  */
 export async function git(args: string[], options: RunOptions & { url?: string }): Promise<string> {
   const { url, ...rest } = options;
-  const inherited = { ...process.env, ...rest.env };
+  const inherited = { ...withoutServerSecrets(process.env), ...rest.env };
   const env = {
     ...inherited,
     ...credentialEnv(url),

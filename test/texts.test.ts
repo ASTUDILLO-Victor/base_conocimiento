@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { HINTS as CLI_HINTS } from '../src/cli/texts.ts';
@@ -193,4 +194,15 @@ test('el bloque para el CLAUDE.md de cada repo, en el README, repite las reglas 
     RULES.map((rule) => `- ${rule}`),
   );
   for (const rule of RULES) assert.ok(INSTRUCTIONS.includes(rule), rule);
+});
+
+test('la huella de descifrar.mjs que da la guía de relevo es la del de este código: si cambia, la guía también (SC-2026-040, criterio 6)', async () => {
+  const guide = await readFile(new URL('docs/06-relevo.md', REPO), 'utf8');
+  const written = /Huella de `descifrar\.mjs` \(sha256\): `([0-9a-f]{64})`/.exec(guide)?.[1];
+  assert.ok(written, 'la guía de relevo da la huella');
+  const actual = createHash('sha256')
+    .update(await readFile(new URL('scripts/descifrar-respaldo.mjs', REPO)))
+    .digest('hex');
+  assert.equal(written, actual);
+  assert.ok(guide.includes(`(Get-FileHash descifrar.mjs -Algorithm SHA256).Hash -eq '${actual}'`), 'y el comando que la compara');
 });
