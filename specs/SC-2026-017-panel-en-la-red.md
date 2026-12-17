@@ -2,7 +2,7 @@
 id: SC-2026-017-panel-en-la-red
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -137,3 +137,7 @@ código puede entrar antes, pero el panel del servidor real sale de loopback rec
   `warnings` 14 de 14; mutaciones **28/28** (`herramientas/mutaciones-sc017.json`); batería completa con
   SC-2026-016, sobre `2756cb2` (typecheck, lint y todas las pruebas, lo mismo que `npm run check`): **608 de 608** en
   58 minutos; `3c99606`, que solo quita código equivalente, pasó después typecheck, lint, `http-panel` y sus mutaciones. Criterios 1, 2 y 5 cumplidos; el 3 y el 4 son manuales, con el puerto y el DNS de TI.
+- **Los criterios 3 y 4 no aplican** (decisión del usuario del 2026-12-15): la base vive solo en esta máquina y no
+  se pide nada a TI, así que el panel sigue en loopback (`admin` sin `host`: `127.0.0.1:8788`) y no se abre a la
+  red. Lo que hace esta spec queda probado por los criterios mecánicos para el día en que se abra. Llegó a `main` el
+  2026-12-15 (`7d98737`).

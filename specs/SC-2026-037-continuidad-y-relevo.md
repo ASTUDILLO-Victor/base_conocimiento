@@ -119,3 +119,6 @@ y no hay nada escrito sobre qué hacer si quien administra no está o el disco f
   clon y puertos).
 - Evidencia externa: en 133 proyectos populares, el 65 % depende de una o dos personas (Avelino et al., ICPC 2016).
 - ADR-001, ADR-013, `mejoras-pendientes.md`, memoria del proyecto (decisión del 23/11 de no subir más a GitLab).
+- 2026-12-15, decisión del usuario: la base vive solo en esta máquina y no se pide nada a TI. **La segunda mitad del
+  criterio 5 no aplica** (el pedido del certificado y del DNS a TI); queda la primera, los dos tokens de GitLab. El
+  certificado vence el 2027-01-28 y ya no lo renueva TI: se decide aparte (`pendientes-cierre-etapa-7.md`).
