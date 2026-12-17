@@ -2,7 +2,7 @@
 id: SC-2026-036-rediseno-visual-del-panel
 tipo: cambio
 clase: refactor
-estado: en-implementacion
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -145,7 +145,7 @@ esperado» y en los criterios. Queda en la rama `etapa-7`.
      botón que alterna.
   3. **La ayuda** está en `web/core/help.js` y `PageTemplate` la muestra como un desplegable debajo de la
      descripción. Los textos parten del prototipo, pero dicen lo que el panel hace hoy: por ejemplo, Verificación no
-     ofrece «seleccionar varias». Falta que el usuario los revise.
+     ofrece «seleccionar varias». El usuario los revisó el 2026-12-17 y los dejó como están.
   4. **Inicio**: «Requiere su atención» sale de 14 comprobaciones en orden (`web/core/dashboard.js`); los tokens por
      vencer y los archivos sin confirmar se despliegan dentro de su tarea, y los archivos se confirman ahí con
      «Sincronizar». El resumen de salud de Inicio (`HealthSummary`) se quitó: sus problemas son la primera tarea. Al
@@ -170,6 +170,12 @@ esperado» y en los criterios. Queda en la rama `etapa-7`.
      Ya era así antes; plegarlo sería una mejora aparte.
   9. `test/texts.test.ts` admite `theme` como palabra inglesa del código, como ya admitía `scheme`.
 - Verificación (criterios 1 a 5 y 7): mutaciones **31/31** de `herramientas/mutaciones-sc036.json`, con el árbol igual
-  que antes. Tipos y lint en 0. **Batería 752/752** sobre `437b2c0`, archivo por archivo. El criterio 6 lo hizo Claude en lo que le toca (precisión
-  8); falta la parte de la persona: mirar el panel en el servidor real cuando esta spec llegue a `main` y revisar los
-  textos de ayuda. También falta el paso a `main`, que espera a SC-2026-017 en la red.
+  que antes. Tipos y lint en 0. **Batería 752/752** sobre `437b2c0`, archivo por archivo. El criterio 6 lo hizo Claude
+  en lo que le toca (precisión 8).
+- El paso a `main` ya no esperó a SC-2026-017: el 2026-12-15 el usuario decidió que la base vive solo en esta máquina,
+  y `etapa-7` pasó a `main` ese día (`7d98737`); el rediseño de SC-2026-039 llegó encima (`ffec09a`).
+- Criterio 6, la parte de la persona: el 2026-12-17, con el servidor real reiniciado sobre `ffec09a`, el usuario miró
+  el panel (Inicio con «Requiere su atención» y «Todo en orden», el tema oscuro, la ayuda y el buscador en la barra;
+  Servidor con «Código del servidor: commit ffec09a (rama main)») y aprobó los 38 textos de ayuda sin cambios. Lo
+  único que se vio, «desde127.0.0.1» en «Sesiones del panel», venía de antes (htm quita el blanco que lleva un salto
+  de línea) y se corrigió en `6a1b2f9`, con una prueba que revisa todo `web/`.
