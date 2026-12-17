@@ -2,7 +2,7 @@
 id: SC-2026-020-commits-comprobados-en-el-espejo
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -154,3 +154,18 @@ precisiones de la firma:
     porque la prueba de «al pasar un día» usa las entradas que crean las anteriores: sola, su base falla.
   - Batería sobre `5238d9e`: 644/644 en 68 minutos, con tipos y lint en 0.
   - Se cumplen los criterios 1, 2, 3, 5, 6 y 7. El 4 es manual, en el servidor real con este código en marcha.
+- Llegó a `main` el 2026-12-15 (`7d98737`) sin esperar a SC-2026-017: ese día el usuario decidió que la base vive solo
+  en esta máquina.
+- Criterio 4, en el servidor real reiniciado sobre `ffec09a` (2026-12-17), con `list_entries` (fix y funcionalidad
+  en estado resuelto) por MCP con la cuenta del administrador:
+  | Proyecto | Resueltos | Comprobada | No encontrada | Sin acceso | Sin evidencia declarada |
+  | --- | --- | --- | --- | --- | --- |
+  | ERP | 14 | 12 | 0 | 0 | 2 |
+  | ASM | 6 | 4 | 0 | 0 | 2 |
+  | BVG | 6 | 3 | 0 | 0 | 3 |
+  | MV3 | 1 | 1 | 0 | 0 | 0 |
+
+  Los 7 sin evidencia declarada no tienen `repositorio` y `rama` (por ejemplo FIX-ERP-20261110-91EG, que tiene
+  commits pero se registró antes de que se pidieran): no hay qué comprobar, y por eso el resumen no trae
+  `evidencia` (`evidenceOf` devuelve `sin-comprobar` solo cuando la entrada sí los declara). Fuera de los cuatro:
+  FIDU 5 (4 comprobadas, 1 sin declarar) y CASAV 4 (4 comprobadas).
