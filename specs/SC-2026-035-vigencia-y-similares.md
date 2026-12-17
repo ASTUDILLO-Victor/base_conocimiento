@@ -2,7 +2,7 @@
 id: SC-2026-035-vigencia-y-similares
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -198,5 +198,9 @@ esperado» y en el contrato. Queda en la rama `etapa-7`.
   esperada con la misma constante, y desde `d07af99` la compara con el día escrito (muere). Tipos y lint en 0.
   **Batería 748/748** sobre `7bb914d`, archivo por archivo, y `freshness.test.ts` 2/2 sobre `d07af99`. Antes, las
   pruebas afectadas encontraron las que creaban entradas parecidas a propósito con `allow_similar: true` (precisión 4)
-  y la de la cola de 018, que esperaba dos clases en `por_clase`. Falta el criterio 6 (manual, en el servidor real, con esta
-  spec en `main`) y el paso a `main`, que espera a SC-2026-017 en la red.
+  y la de la cola de 018, que esperaba dos clases en `por_clase`.
+- Llegó a `main` el 2026-12-15 (`7d98737`) sin esperar a SC-2026-017: ese día el usuario decidió que la base vive solo
+  en esta máquina.
+- Criterio 6: el 2026-12-17, en el servidor real reiniciado sobre `ffec09a`, «Entradas que se parecen» no muestra
+  ningún par, como se esperaba: Inicio, que lee la misma lista del informe de salud (`entradas_parecidas`), lo
+  pone en «Todo en orden» como «No hay entradas que se parezcan» (captura del usuario).
