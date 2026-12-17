@@ -2,7 +2,7 @@
 id: SC-2026-025-respaldo-desde-el-panel
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -195,4 +195,21 @@ cargada (Sistema → Servidor → Secretos de arranque): desde entonces la tarea
     último respaldo en `OneDrive\Respaldos-KB` es del 2026-11-24.
   - Recomendación 1 de «Para revisar»: los 17 respaldos viejos de `OneDrive\Respaldos-KB` (del 05/11 al 24/11)
     están cifrados; fuera de `manifiesto.json`, ningún archivo en claro. No hay nada que borrar.
-- Queda la revisión de seguridad (toca la autenticación y datos personales) antes de pasarla a `verificada`.
+- Revisión de seguridad (2026-12-17, solo lectura, de un revisor que no vio las conclusiones de quien implementó;
+  cada hallazgo se comprobó después contra el código): **ni crítico ni alto**. Se sostienen las afirmaciones de
+  la spec: siempre cifrado y sin clave no escribe nada; sal por respaldo e IV por archivo; la firma con su propia
+  clave derivada, comparada en tiempo constante y comprobada antes de descifrar; ninguna ruta descarga un respaldo
+  ni devuelve la clave; el `id` de `/backups/:id/test` solo busca en el historial; la prueba borra su carpeta
+  también si falla; el panel muestra todo como texto. Hallazgos:
+  - Medios: (1) la clave no tiene largo mínimo (`src/service/server-admin.ts:89`) y `scrypt` usa N=2^15
+    (`src/backup/cifrado.ts:32`); (2) `descifrar.mjs` va en claro fuera de la firma (`src/backup/respaldo.ts:297`)
+    y `docs/06-relevo.md` lo ejecuta con la clave en el entorno.
+  - Bajos: (3) la clave en el entorno del usuario llega a cada `git` hijo (`src/vault/git.ts:80-81`); (4) la copia
+    en claro del temporal no se barre si el proceso muere; (5) respaldar y probar no exigen un administrador de
+    todos los proyectos; (6) la poda borra por nombre de carpeta; (7) la prueba no ata la carpeta a su registro;
+    (8) `ruta` del manifiesto sin validar con `--sin-firma`; (9) el manifiesto en claro trae rutas y el equipo;
+    (10) menores: un respaldo programado y uno pedido pueden arrancar juntos, un fallo al anotar el resultado no
+    deja rastro, y la guía no dice que al cambiar la clave hay que conservar la anterior.
+  - Decisión del usuario (2026-12-17): la spec pasa a `verificada`; 1 (el largo mínimo), 2, 3 (el entorno de
+    `git`), 4, 6, 7, 8 y 10 van a **SC-2026-040**; el `scrypt` más caro (pide un formato nuevo), 5 y 9 quedan
+    fuera por ahora.
