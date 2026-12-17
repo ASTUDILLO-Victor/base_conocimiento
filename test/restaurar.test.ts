@@ -438,7 +438,17 @@ test('una ruta del manifiesto que sale de la carpeta rechaza el respaldo antes d
     // Every way out, rejected the same, before the signature is even looked at.
     const fake = path.join(fx.root, 'falso');
     await mkdir(fake, { recursive: true });
-    for (const ruta of ['/raiz.txt', 'C:/kb/raiz.txt', 'config\\usuarios.json', 'config/./usuarios.json', 'config//usuarios.json', '..', '', 7]) {
+    for (const ruta of [
+      '/raiz.txt',
+      'C:/kb/raiz.txt',
+      'config\\usuarios.json',
+      'config/./usuarios.json',
+      'config//usuarios.json',
+      'config/usu\u0000arios.json',
+      '..',
+      '',
+      7,
+    ]) {
       await writeFile(path.join(fake, MANIFEST_FILE), JSON.stringify({ ...made.manifest, archivos: [{ ruta, bytes: 1, sha256: 'x' }] }), 'utf8');
       await assert.rejects(
         restoreBackup({ source: fake, vaultDir: path.join(into, 'v'), passphrase: PASSPHRASE, tmpdir: tmp(fx) }),

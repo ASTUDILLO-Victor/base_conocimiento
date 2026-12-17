@@ -57,7 +57,7 @@ export function BackupBox({ view, hour, kept, errors, busy, onHour, onKept, onSc
         </div>`
   }
     ${
-      view.clave_cargada && view.clave_corta
+      view.clave_corta
         ? html`<div class="kb-banner kb-banner--error" role="alert">
             <p class="kb-banner__title">La clave del respaldo es demasiado corta</p>
             <p class="kb-banner__detail">

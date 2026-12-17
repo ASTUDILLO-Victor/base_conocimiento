@@ -850,25 +850,39 @@ test('con una clave de menos de 20 caracteres no se respalda ni se escribe nada,
     const tmpdir = path.join(fx.root, 'tmp');
     const destination = path.join(fx.root, 'respaldos');
     // 19 as typed: the ñ is one character in either Unicode form.
-    for (const passphrase of [SHORT_KEY, `${'a'.repeat(18)}ñ`]) {
+    for (const passphrase of [SHORT_KEY, `${'a'.repeat(18)}n\u0303`]) {
       await assert.rejects(createBackup({ config: fx.config, destination, passphrase, tmpdir }), (error: Error) => error.message === SHORT_PASSPHRASE);
     }
     await assert.rejects(readdir(destination), { code: 'ENOENT' }, 'ni la carpeta de destino');
     assert.ok((await createBackup({ config: fx.config, destination, passphrase: `${SHORT_KEY}y`, tmpdir })).folder, 'con 20, sí');
 
-    // A backup the server made before, with the short passphrase.
+    // The server with it: no backup, from the panel nor scheduled, without writing anything; Inicio says why.
+    const early = await backupService(fx, SHORT_KEY);
+    await assert.rejects(early.service.startBackup(ADMIN), (error: KbError) => error.code === 'NO_BACKUP_KEY' && /menos de 20 caracteres/.test(error.message));
+    const status = await early.service.backupStatus(ADMIN);
+    assert.deepEqual([status.clave_cargada, status.clave_corta], [true, true]);
+    early.config.backup = { ...early.config.backup, time: '00:00' };
+    const failed = await early.service.tickBackups();
+    assert.deepEqual([failed?.resultado, failed?.motivo], ['fallo', SHORT_PASSPHRASE]);
+    await assert.rejects(readdir(early.config.backup.dir), { code: 'ENOENT' }, 'ni la carpeta de destino');
+    assert.ok(
+      early.service
+        .status()
+        .problemas.includes(
+          'la clave del respaldo tiene menos de 20 caracteres: el servidor no respalda; cámbiela en Sistema → Servidor → Secretos de arranque y conserve la anterior para los respaldos ya hechos',
+        ),
+      early.service.status().problemas.join('\n'),
+    );
+
+    // A backup the server made before, with the short passphrase: it still tests and restores.
     const keyed = await backupService(fx, KEY);
     await keyed.service.startBackup(ADMIN);
     await keyed.service.backupsIdle();
     const [made] = (await keyed.service.backupStatus(ADMIN)).respaldos;
     assert.ok(made?.carpeta);
-    await reKey(made.carpeta, SHORT_KEY, path.join(fx.root, 'en-claro'));
-
-    const { service, config } = await backupService(fx, SHORT_KEY);
-    await assert.rejects(service.startBackup(ADMIN), (error: KbError) => error.code === 'NO_BACKUP_KEY' && /menos de 20 caracteres/.test(error.message));
-    const status = await service.backupStatus(ADMIN);
-    assert.deepEqual([status.clave_cargada, status.clave_corta], [true, true]);
     assert.equal((await keyed.service.backupStatus(ADMIN)).clave_corta, false);
+    await reKey(made.carpeta, SHORT_KEY, path.join(fx.root, 'en-claro'));
+    const { service } = await backupService(fx, SHORT_KEY);
     await service.testBackup(ADMIN, made.id);
     await service.backupsIdle();
     assert.equal((await service.backupStatus(ADMIN)).respaldos[0]?.prueba?.resultado, 'ok', 'se prueba con su clave');
@@ -880,20 +894,6 @@ test('con una clave de menos de 20 caracteres no se respalda ni se escribe nada,
       tmpdir,
     });
     assert.equal(restored.ok, true, 'y se restaura');
-
-    // Scheduled, it fails the same way, without writing anything, and Inicio says why.
-    config.backup = { ...config.backup, time: '00:00' };
-    const failed = await service.tickBackups();
-    assert.deepEqual([failed?.resultado, failed?.motivo], ['fallo', SHORT_PASSPHRASE]);
-    assert.deepEqual(await readdir(config.backup.dir), [made.id], 'ninguna carpeta nueva');
-    assert.ok(
-      service
-        .status()
-        .problemas.includes(
-          'la clave del respaldo tiene menos de 20 caracteres: el servidor no respalda; cámbiela en Sistema → Servidor → Secretos de arranque y conserve la anterior para los respaldos ya hechos',
-        ),
-      service.status().problemas.join('\n'),
-    );
   } finally {
     await fx.cleanup();
   }
@@ -949,6 +949,7 @@ test('la prueba falla si la carpeta trae otro respaldo que el registrado, aunque
     assert.ok(first?.carpeta && second?.carpeta && first.manifiesto && second.manifiesto);
     assert.equal(first.manifiesto.commit, second.manifiesto.commit);
     assert.notEqual(first.manifiesto.id, second.manifiesto.id);
+    assert.equal(second.avisos, undefined, 'sin carpetas ajenas ni problemas, sin avisos');
     const testOf = async (one: Awaited<ReturnType<typeof openService>>, id: string) => {
       await one.testBackup(ADMIN, id);
       await one.backupsIdle();
