@@ -2,7 +2,7 @@
 id: SC-2026-021-la-verificacion-cuenta-en-la-busqueda
 tipo: cambio
 clase: contrato
-estado: en-implementacion
+estado: verificada
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-11-27
@@ -168,3 +168,9 @@ panel esté en la red (SC-2026-017): desde la 019 nadie verifica lo propio, y ho
       veces, porque los del mismo día van por ID y el sufijo es al azar. Arreglo en `8ea320e`: verifica los dos que crea.
   - Batería sobre `8ea320e`: 628/628 en 48 min, con tipos y lint en 0.
   - Se cumplen los criterios 1 a 4 y el 6. El 5 se repite en el servidor real cuando este código corra allí.
+- Llegó a `main` el 2026-12-15 (`7d98737`) sin esperar a SC-2026-017: ese día el usuario decidió que la base vive solo
+  en esta máquina.
+- Criterio 5, en el servidor real reiniciado sobre `ffec09a` (2026-12-17), por MCP con la cuenta del administrador:
+  «factura descuento SRI rechaza» trae primero FIX-ASM-20261127-WDDL y FIX-ASM-20261117-HUSE, los dos verificados;
+  después FIX-FIDU-20261209-KXWD (otro fix verificado, registrado después de escribir el criterio) y dos opciones de
+  MV3. Ninguna tabla entre los 5 primeros.
