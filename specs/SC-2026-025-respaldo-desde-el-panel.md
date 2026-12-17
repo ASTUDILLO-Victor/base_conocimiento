@@ -185,3 +185,14 @@ cargada (Sistema → Servidor → Secretos de arranque): desde entonces la tarea
   primera; las 4 que sobrevivieron murieron tras reforzar las pruebas en `7689357`, `mutaciones-sc025-dos.json`); batería
   682/682 sobre `c451094` (48 min), con tipos y lint en 0. Quedan el criterio
   4 (manual, en el servidor real) y la revisión de seguridad (toca la autenticación y datos personales).
+- Criterio 4, en el servidor real (código `ffec09a`, lanzado a mano con `herramientas/levantar-servidor.ps1`),
+  el 2026-12-17:
+  - «Respaldar ahora»: `kb-respaldo-20261217-1142`, resultado ok, 50,9 MB en 36,9 s, en
+    `base_conocimiento\respaldos` (el destino por omisión, al lado de la carpeta de configuración).
+  - «Probar la restauración» sobre ese respaldo, a las 13:51: ok, 2082 notas y 1778 commits, sin problemas
+    (`respaldos.json`).
+  - La tarea de Windows «KB respaldo» ya no existía: `Unregister-ScheduledTask` respondió que no la encuentra. Su
+    último respaldo en `OneDrive\Respaldos-KB` es del 2026-11-24.
+  - Recomendación 1 de «Para revisar»: los 17 respaldos viejos de `OneDrive\Respaldos-KB` (del 05/11 al 24/11)
+    están cifrados; fuera de `manifiesto.json`, ningún archivo en claro. No hay nada que borrar.
+- Queda la revisión de seguridad (toca la autenticación y datos personales) antes de pasarla a `verificada`.
