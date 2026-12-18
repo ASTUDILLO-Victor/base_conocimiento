@@ -304,7 +304,7 @@ test('con clave, al destino llega cada archivo cifrado y nada en claro; el manif
   try {
     const destination = path.join(fx.root, 'respaldos');
     const tmpdir = path.join(fx.root, 'temporales');
-    const passphrase = 'clave de la prueba';
+    const passphrase = 'clave larga de la prueba';
     const { folder, manifest, bytes } = await createBackup({ config: fx.config, destination, passphrase, tmpdir });
     assert.equal(manifest.cifrado, true);
     assert.deepEqual(await filesUnder(folder), [DECRYPTOR_FILE, MANIFEST_FILE, ...manifest.archivos.map((file) => `${file.ruta}${ENCRYPTED_SUFFIX}`)].sort());
@@ -393,7 +393,7 @@ test('las credenciales de GitLab del constructor no viajan en el respaldo: tras 
     const { folder, manifest } = await createBackup({
       config: fx.config,
       destination: path.join(fx.root, 'respaldos'),
-      passphrase: 'clave del respaldo',
+      passphrase: 'clave larga del respaldo',
       tmpdir: path.join(fx.root, 'temporal'),
     });
     assert.ok(!manifest.archivos.some((file) => file.ruta.includes('credenciales')), 'el manifiesto no las nombra');
