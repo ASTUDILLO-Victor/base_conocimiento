@@ -838,7 +838,8 @@ test('la clave del respaldo de menos de 20 caracteres no se guarda; la huella de
   assert.equal(view.body.data.descifrador_sha256, createHash('sha256').update(decryptor).digest('hex'));
 
   // The scheduled one takes the turn before it marks the day: a «Respaldar ahora» in that moment finds it taken.
-  const clock = new Date(2026, 11, 7, 13, 0);
+  // A day the scheduled backups of the tests before did not mark.
+  const clock = new Date(2026, 11, 20, 13, 0);
   const config = configWith({
     backup: { dir: path.join(fx.root, 'respaldos-a-la-vez'), time: '13:00', keep: 5 },
     limits: { ...fx.config.limits },
@@ -852,10 +853,9 @@ test('la clave del respaldo de menos de 20 caracteres no se guarda; la huella de
   await assert.rejects(service.startBackup(actor('admin', 'admin')), (error: { code?: string }) => error.code === 'BACKUP_RUNNING');
   assert.equal((await scheduled)?.origen, 'programado');
   await service.backupsIdle();
-  assert.deepEqual(
-    (await service.backupStatus(actor('admin', 'admin'))).respaldos.map((one) => one.origen),
-    ['programado'],
-  );
+  // The history is the fixture's, shared with the tests before: what this one made is in its own folder.
+  assert.equal((await readdir(config.backup.dir)).length, 1, 'un solo respaldo');
+  assert.equal((await service.backupStatus(actor('admin', 'admin'))).respaldos[0]?.origen, 'programado');
 });
 
 test('las cuentas desde el panel (SC-2026-026): una de servicio revisor se rechaza y la de contribuidor da su token una sola vez; registrar y quitar un cliente OAuth piden la sesión confirmada y quedan en la auditoría; sin la base, el alta con enlace no crea a nadie', async () => {
