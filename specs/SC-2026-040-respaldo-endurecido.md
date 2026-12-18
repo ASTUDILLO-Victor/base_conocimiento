@@ -2,11 +2,11 @@
 id: SC-2026-040-respaldo-endurecido
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-17
-actualizada: 2026-12-17
+actualizada: 2026-12-18
 programa: Etapa 7 — curación y todo desde el panel (revisión de seguridad de SC-2026-025)
 paso: —
 horas: 10
@@ -141,3 +141,23 @@ recomendaciones de abajo, en la rama `etapa-7`; pasa a `main` con el OK del usua
 ## Trazas
 - Revisión de seguridad de SC-2026-025, 2026-12-17: hallazgos 1 (el largo mínimo), 2, 3 (el entorno de `git`), 4, 6,
   7, 8 y 10. Decisión del usuario ese día: SC-2026-025 pasa a `verificada` y estos arreglos van a esta spec.
+- Implementada el 2026-12-17/18 en `etapa-7`: `4fab17c` (el cambio), `db46102`, `065ec1c` y `e6f0809` (pruebas).
+  Mutaciones 55/55 muertas (`herramientas/mutaciones-sc040.json`, más 3 de consola en
+  `mutaciones-sc040-consola.json`). Criterios 1 a 7 cumplidos el 2026-12-18: batería por archivo 773/773 en 91
+  archivos sobre `e6f0809`, `typecheck` y `biome check` en 0. Huella de `descifrar.mjs` de hoy:
+  `e44428a71516d340fd0134ca36938f0dd7ae619ad6c8db952bc43709a65b92fb`.
+- Precisiones de la implementación:
+  - La nota de un registro anterior a esta spec va en los `avisos` de la prueba, no en `hallazgos`: la prueba no
+    encontró nada malo, solo no pudo comprobar algo.
+  - El respaldo mira la clave corta antes de crear la carpeta: con 19 caracteres no queda nada escrito.
+  - La carrera se cerró marcando el día dentro del trabajo lanzado (el turno se toma en el mismo tic que mira
+    `running`); con eso `launch` ya no puede limpiar un turno ajeno y no hizo falta la guarda de «solo el suyo».
+  - El barrido del temporal usa el reloj real y nunca borra una carpeta con el nombre de los respaldos de verdad
+    (`FOLDER_NAME`); la poda verifica una firma por carpeta.
+  - El formulario del panel también exige los 20 caracteres; que `ServerPage` le pase el nombre del secreto no tiene
+    prueba propia.
+  - `src/builder/git.ts` también hereda el entorno sin los dos secretos.
+- El servidor real no tiene `backup` en su `kb.config.json`: hoy no se respalda solo. Se programa desde el panel
+  (Sistema → Servidor → Respaldo) o con esa clave en el archivo.
+- Falta el criterio 8 (manual, en el servidor real después de pasar a `main` y reiniciar) y la revisión de seguridad
+  corta de la recomendación 4.
