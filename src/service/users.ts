@@ -184,12 +184,15 @@ async function commitProfile(ctx: ServiceContext, actor: Actor, subject: Profile
   return writeAndCommit(ctx, actor, files, `kb(usuario): ${summary}`, operation);
 }
 
-/** The users the administrator manages: all of them, or, for one limited to some projects, those within its projects (SC-2026-041). */
+/**
+ * The users the administrator manages: all of them, or, for one limited to some projects, those within its projects
+ * (SC-2026-041), itself among them.
+ */
 export function listUsers(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'listar_usuarios', 'audited', async () => {
     requireRole(actor, 'admin');
     await ctx.deps.users.refresh();
-    const users = ctx.deps.users.list().filter((record) => record.user === actor.user || isManageable(actor, record));
+    const users = ctx.deps.users.list().filter((record) => isManageable(actor, record));
     return { value: users.sort((a, b) => a.user.localeCompare(b.user)) };
   });
 }
