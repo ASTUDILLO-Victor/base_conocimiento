@@ -356,6 +356,11 @@ export class KnowledgeService {
     return accounts.purgeAccounts(this.ctx);
   }
 
+  /** Whether the accounts database answers (SC-2026-041), every minute by the server: `/healthz` says it. */
+  checkAccountsDatabase() {
+    return health.checkAccountsDatabase(this.ctx);
+  }
+
   /** At start: the clear copies of backups, tests and restores whose process died (SC-2026-040); the names removed. */
   sweepBackupLeftovers() {
     return backups.sweepBackupLeftovers(this.ctx);

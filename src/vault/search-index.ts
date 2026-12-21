@@ -113,6 +113,11 @@ export class KnowledgeIndex {
   private names = new Map<string, string>();
   private incomingLinks = new Map<string, Set<string>>();
   private fullText = KnowledgeIndex.createSearch();
+  /** Inside `batch()`: the links are rebuilt once, at its end (SC-2026-041). */
+  private batching = 0;
+  private linksStale = false;
+  /** How many times the links were rebuilt and how many excerpts were made: what a test of the cost looks at. */
+  readonly stats = { relinks: 0, snippets: 0 };
 
   private static createSearch(): MiniSearch<IndexedDocument> {
     return new MiniSearch<IndexedDocument>({
@@ -137,7 +142,40 @@ export class KnowledgeIndex {
     const previous = this.entries.get(entry.id);
     if (previous && previous.path !== entry.path) this.forgetPath(entry.id, previous.path);
     this.store(entry);
-    this.relinkAll();
+    this.relink();
+  }
+
+  /**
+   * Many notes changed at once (an import of the map of the database writes hundreds): `work` upserts and removes, and
+   * the links are rebuilt once at the end instead of after each one (SC-2026-041). Reads inside `work` see the links
+   * of before.
+   */
+  batch<T>(work: () => T): T {
+    this.batching++;
+    let result: T;
+    try {
+      result = work();
+    } catch (error) {
+      this.endBatch();
+      throw error;
+    }
+    // Work that reads the disk between its writes ends when its promise settles.
+    if (result instanceof Promise) return result.finally(() => this.endBatch()) as T;
+    this.endBatch();
+    return result;
+  }
+
+  private endBatch(): void {
+    this.batching--;
+    if (!this.batching && this.linksStale) {
+      this.linksStale = false;
+      this.relinkAll();
+    }
+  }
+
+  private relink(): void {
+    if (this.batching) this.linksStale = true;
+    else this.relinkAll();
   }
 
   remove(id: string): void {
@@ -146,7 +184,7 @@ export class KnowledgeIndex {
     this.forgetPath(id, entry.path);
     this.entries.delete(id);
     if (this.fullText.has(id)) this.fullText.discard(id);
-    this.relinkAll();
+    this.relink();
   }
 
   removePath(relativePath: string): void {
@@ -183,6 +221,7 @@ export class KnowledgeIndex {
   }
 
   private relinkAll(): void {
+    this.stats.relinks++;
     this.incomingLinks.clear();
     for (const entry of this.entries.values()) {
       for (const target of this.outgoing(entry.id)) {
@@ -286,18 +325,41 @@ export class KnowledgeIndex {
       .sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? '') || a.id.localeCompare(b.id));
   }
 
-  /** The entries that match `text`, with their text score and how many terms of the query each one has. */
-  private matching(text: string, filter: EntryFilter): Array<{ hit: SearchHit; terms: number }> {
-    const words = text.split(/\s+/).filter(Boolean).map(normalizeTerm);
-    return this.fullText.search(text, { filter: (result) => this.matches(this.entries.get(String(result.id))!, filter) }).map((result) => {
-      const entry = this.entries.get(String(result.id))!;
-      return { hit: { entry, score: result.score, snippet: snippetFor(entry.body, words) }, terms: result.queryTerms.length };
-    });
+  /**
+   * The entries that match `text`, with their text score and how many terms of the query each one has; without the
+   * excerpt, which is made only for the ones a page shows (SC-2026-041).
+   */
+  private matching(text: string, filter: EntryFilter): Array<{ entry: Entry; score: number; terms: number }> {
+    return this.fullText.search(text, { filter: (result) => this.matches(this.entries.get(String(result.id))!, filter) }).map((result) => ({
+      entry: this.entries.get(String(result.id))!,
+      score: result.score,
+      terms: result.queryTerms.length,
+    }));
+  }
+
+  /**
+   * The hit of `entry`, with its excerpt around the words of `text` made the first time it is read: the service cuts the
+   * page after the search, and only the hits of the page are read (SC-2026-041).
+   */
+  private hit(entry: Entry, score: number, text: string): SearchHit {
+    const stats = this.stats;
+    let snippet: string | undefined;
+    return {
+      entry,
+      score: rounded(score),
+      get snippet() {
+        if (snippet === undefined) {
+          stats.snippets++;
+          snippet = snippetFor(entry.body, text.split(/\s+/).filter(Boolean).map(normalizeTerm));
+        }
+        return snippet;
+      },
+    };
   }
 
   /** The entries that match `text`, in order of their text score alone: what a new title is compared against. */
   query(text: string, filter: EntryFilter): SearchHit[] {
-    return this.matching(text, filter).map(({ hit }) => ({ ...hit, score: rounded(hit.score) }));
+    return this.matching(text, filter).map(({ entry, score }) => this.hit(entry, score, text));
   }
 
   /**
@@ -309,11 +371,11 @@ export class KnowledgeIndex {
   search(text: string, filter: EntryFilter, limit: number): SearchResult {
     const wanted = queryTerms(text).length;
     const ranked = this.matching(text, filter)
-      .map(({ hit, terms }) => ({ hit: { ...hit, score: hit.score * searchFactor(hit.entry) }, terms }))
-      .sort((a, b) => b.hit.score - a.hit.score || a.hit.entry.id.localeCompare(b.hit.entry.id));
+      .map(({ entry, score, terms }) => ({ entry, score: score * searchFactor(entry), terms }))
+      .sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id));
     const complete = ranked.filter(({ terms }) => terms === wanted);
     const most = ranked.filter(({ terms }) => terms < wanted && terms * 2 > wanted);
     const shown = complete.length >= limit ? complete : [...complete, ...most.slice(0, limit - complete.length)];
-    return { hits: shown.map(({ hit }) => ({ ...hit, score: rounded(hit.score) })), total: complete.length };
+    return { hits: shown.map(({ entry, score }) => this.hit(entry, score, text)), total: complete.length };
   }
 }

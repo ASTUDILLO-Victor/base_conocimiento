@@ -41,6 +41,8 @@ const HEALTH_WARM_MS = 60_000;
 const AUDIT_ANCHOR_MS = 60 * 60_000;
 /** How often the accounts database drops what it no longer keeps (SC-2026-041): at start, then once a day. */
 const ACCOUNTS_PURGE_MS = 24 * 60 * 60_000;
+/** How often the server asks the accounts database whether it answers (SC-2026-041): what `/healthz` says. */
+const ACCOUNTS_CHECK_MS = 60_000;
 
 /** A failure to bind is one line the administrator can act on, not a stack trace. */
 function listening(server: Server, what: string): Promise<void> {
@@ -57,7 +59,8 @@ function closed(server: Server): Promise<void> {
 }
 
 export async function startServer(service: KnowledgeService, users: UserStore, config: KbConfig, options: StartServerOptions = {}): Promise<RunningServer> {
-  const app = createHttpApp(service, users, config, { webDir: options.webDir });
+  // One line per request in its console, and with the supervisor in servidor.log (SC-2026-041).
+  const app = createHttpApp(service, users, config, { webDir: options.webDir, log: (line) => console.log(line) });
   const server = listen(app, config);
   await listening(server, `MCP en ${mcpUrl(config)}`);
   const panel = listenPanel(app, config);
@@ -112,6 +115,11 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   purgeAccounts();
   const purgeWatch = setInterval(purgeAccounts, ACCOUNTS_PURGE_MS);
   purgeWatch.unref();
+  // Whether the accounts database answers (SC-2026-041): at start and every minute; while it does not, /healthz gives 503.
+  const checkAccounts = () => void service.checkAccountsDatabase().catch((error: unknown) => console.error('[kb] base de cuentas:', error));
+  checkAccounts();
+  const accountsWatch = setInterval(checkAccounts, ACCOUNTS_CHECK_MS);
+  accountsWatch.unref();
 
   const bound: KbConfig = {
     ...config,
@@ -130,6 +138,7 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
       clearInterval(healthWatch);
       clearInterval(anchorWatch);
       clearInterval(purgeWatch);
+      clearInterval(accountsWatch);
       // First the builder, with git and graphify: nothing of it outlives the server.
       await service.stopManagedBuilder();
       await scheduler.stop();

@@ -170,3 +170,46 @@ test('solo_verificadas deja lo que verificó una persona, en la búsqueda y en l
     [verified.id],
   );
 });
+
+test('la búsqueda arma el fragmento solo de lo que devuelve, y cargar muchas notas de una vez reenlaza el índice una sola vez (SC-2026-041)', async () => {
+  const index = new KnowledgeIndex();
+  index.rebuild([]);
+  const relinks = index.stats.relinks;
+  index.batch(() => {
+    for (const entry of [...options, ...tables, ...unrelated]) index.upsert(entry);
+  });
+  assert.equal(index.stats.relinks - relinks, 1, 'ciento cuarenta notas, un solo reenlace');
+  // The links are right after the batch: a note that names another is among its incoming.
+  const linking = note(
+    {
+      id: 'CON-ERP-20261201-ENLA',
+      tipo: 'conocimiento',
+      titulo: 'Notas sobre facturas',
+      verificacion: 'pendiente',
+      relacionados: ['[[OPC-ERP-VENTAS-FACTURA-1]]'],
+    },
+    '## Descripción\n\nVer la opción de factura.\n',
+  );
+  await index.batch(async () => {
+    await Promise.resolve();
+    index.upsert(linking);
+    assert.ok(!index.incoming('OPC-ERP-VENTAS-FACTURA-1').includes(linking.id), 'dentro del lote, los enlaces de antes');
+  });
+  assert.ok(index.incoming('OPC-ERP-VENTAS-FACTURA-1').includes(linking.id), 'al terminar, los nuevos');
+  const single = index.stats.relinks;
+  index.upsert(linking);
+  assert.equal(index.stats.relinks - single, 1, 'fuera de un lote, cada cambio reenlaza');
+
+  // The service cuts the page after the search (`paginate`) and reads the excerpt of the page alone.
+  const snippets = index.stats.snippets;
+  const found = index.search('factura descuento', {}, 5);
+  assert.ok(found.hits.length > 5, 'la búsqueda trae todas las que tienen todas las palabras');
+  assert.equal(index.stats.snippets - snippets, 0, 'sin leerlos, ningún fragmento');
+  const page = found.hits.slice(0, 5);
+  assert.ok(page.every((hit) => typeof hit.snippet === 'string' && hit.snippet.length > 0));
+  assert.ok(
+    page.every((hit) => hit.snippet === hit.snippet),
+    'leerlo otra vez no lo vuelve a armar',
+  );
+  assert.equal(index.stats.snippets - snippets, 5, 'un fragmento por resultado mostrado, no por coincidencia');
+});

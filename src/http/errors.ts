@@ -45,6 +45,7 @@ const STATUS: Record<KbErrorCode, number> = {
   ATTACHMENT_NOT_IN_HISTORY: 409,
   GIT_RUNNING: 409,
   FINDING_GONE: 409,
+  GIT_TIMEOUT: 503,
 };
 
 export function statusOf(code: KbErrorCode): number {

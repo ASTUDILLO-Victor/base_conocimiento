@@ -85,7 +85,7 @@ function settle(status, statusText, payload, sessionToken) {
  * gives up, the refusal stays.
  * @param {string} method
  * @param {string} path
- * @param {{ json?: unknown, token?: string, anonymous?: boolean }} [options] `token` replaces the session's (the login checks one before keeping it); `anonymous` sends none (signing in).
+ * @param {{ json?: unknown, token?: string, anonymous?: boolean, timeoutMs?: number }} [options] `token` replaces the session's (the login checks one before keeping it); `anonymous` sends none (signing in); `timeoutMs`, a wait other than 30 s.
  * @returns {Promise<any>}
  */
 export async function request(method, path, options = {}) {
@@ -98,21 +98,40 @@ export async function request(method, path, options = {}) {
   }
 }
 
+/** How long the panel waits for an answer (SC-2026-041), unless a request says another time. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+/** For what reads the whole vault again (Salud's «Actualizar», a sync or a reload asked by hand): five minutes. */
+export const LONG_WAIT_MS = 5 * 60_000;
+
 /**
  * @param {string} method
  * @param {string} path
- * @param {{ json?: unknown, token?: string, anonymous?: boolean }} options
+ * @param {{ json?: unknown, token?: string, anonymous?: boolean, timeoutMs?: number }} options
  * @returns {Promise<any>}
  */
 async function send(method, path, options) {
   /** @type {Record<string, string>} */
   const headers = options.anonymous ? {} : { authorization: bearer(options.token), 'x-kb-inactivo': String(idleSeconds()) };
   if (options.json !== undefined) headers['content-type'] = 'application/json';
+  const timeout = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   /** @type {Response} */
   let response;
   try {
-    response = await fetch(`${BASE}${path}`, { method, headers, body: options.json === undefined ? undefined : JSON.stringify(options.json) });
+    response = await fetch(`${BASE}${path}`, {
+      method,
+      headers,
+      body: options.json === undefined ? undefined : JSON.stringify(options.json),
+      signal: AbortSignal.timeout(timeout),
+    });
   } catch (error) {
+    // A server that does not answer is said as such: the page stops waiting instead of spinning for good.
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new ApiError(
+        0,
+        'TIMEOUT',
+        `El servidor no respondió en ${Math.round(timeout / 1000)} s: se dejó de esperar. Vuelva a intentarlo; si sigue, avise al administrador.`,
+      );
+    }
     throw new ApiError(0, 'NETWORK', error instanceof Error ? error.message : String(error));
   }
   const payload = await response.json().catch(() => undefined);
@@ -200,10 +219,10 @@ export async function download(path) {
 }
 
 export const api = {
-  /** @param {string} path */
-  get: (path) => request('GET', path),
-  /** @param {string} path @param {unknown} [json] */
-  post: (path, json) => request('POST', path, { json: json ?? {} }),
+  /** @param {string} path @param {{ timeoutMs?: number }} [options] A longer wait, where the server waits for another process. */
+  get: (path, options = {}) => request('GET', path, options),
+  /** @param {string} path @param {unknown} [json] @param {{ timeoutMs?: number }} [options] */
+  post: (path, json, options = {}) => request('POST', path, { json: json ?? {}, ...options }),
   /** @param {string} path @param {unknown} json */
   patch: (path, json) => request('PATCH', path, { json }),
   /** @param {string} path @param {unknown} json */

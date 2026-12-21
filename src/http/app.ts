@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { fileURLToPath } from 'node:url';
-import { createMcpExpressApp, getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/express';
-import type { Express } from 'express';
+import { getOAuthProtectedResourceMetadataUrl, hostHeaderValidation, originValidation } from '@modelcontextprotocol/express';
+import express, { type Express } from 'express';
 import type { UserStore } from '../access/users.ts';
 import { type KbConfig, panelExposureIssue } from '../config.ts';
 import { buildGraphsMcpServer } from '../mcp/graph-tools.ts';
@@ -18,7 +18,7 @@ import { createMcpVerifier, createPanelVerifier, createTokenVerifier, withPerson
 import { createDocumentsRouter } from './documents/router.ts';
 import { createGraphsRouter } from './graphs/router.ts';
 import { apiErrorHandler, apiNotFound } from './errors.ts';
-import { baseHeaders, errorHandler, markPanelRequest, panelGate } from './middleware.ts';
+import { baseHeaders, compressResponses, errorHandler, markPanelRequest, panelGate, requestLog } from './middleware.ts';
 import { createOAuthRouter } from './oauth/router.ts';
 import { certificateWarning, readCertificate } from './warnings.ts';
 
@@ -69,7 +69,12 @@ export function panelUrl(config: KbConfig): string {
   return `${listener}/admin/`;
 }
 
-export function createHttpApp(service: KnowledgeService, users: UserStore, config: KbConfig, options: { webDir?: string } = {}): Express {
+export function createHttpApp(
+  service: KnowledgeService,
+  users: UserStore,
+  config: KbConfig,
+  options: { webDir?: string; log?: (line: string) => void } = {},
+): Express {
   const issue = panelExposureIssue(config);
   if (issue) throw new Error(issue);
   // The panel is opened from the server itself, by its loopback names, and on the network by the name of `publicUrl`
@@ -78,15 +83,19 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
   const publicName = config.publicUrl ? [new URL(config.publicUrl).hostname] : [];
   const panelNames = config.admin.enabled ? ['localhost', '127.0.0.1', urlHost(config.admin.host), ...publicName] : [];
   const allowedHosts = [...new Set([...config.allowedHosts, ...panelNames])];
-  const app = createMcpExpressApp({
-    host: config.host,
-    allowedHosts,
-    // Checked for every bind, not only loopback: a browser page must never reach the server cross-site.
-    allowedOrigins: [...new Set([...(config.allowedOrigins ?? config.allowedHosts), ...panelNames])],
-    jsonLimit: String(config.limits.maxRequestBytes),
-  });
+  // The checks of the SDK's app (`createMcpExpressApp`), put together here so that what goes first goes first (SC-2026-041):
+  // the line of the log of every request, and the common headers and the compression also on a refused `Host` or `Origin`.
+  const app = express();
+  app.disable('x-powered-by');
   if (config.trustProxy !== undefined) app.set('trust proxy', config.trustProxy);
+  // The line of the log of each request: the server that `kb serve` runs writes it to its console (startServer).
+  if (options.log) app.use(requestLog(options.log));
   app.use(baseHeaders);
+  app.use(compressResponses);
+  app.use(hostHeaderValidation(allowedHosts));
+  // Checked for every bind, not only loopback: a browser page must never reach the server cross-site.
+  app.use(originValidation([...new Set([...(config.allowedOrigins ?? config.allowedHosts), ...panelNames])]));
+  app.use(express.json({ limit: String(config.limits.maxRequestBytes) }));
 
   // A personal token is refused from `auth.personalTokensUntil`, on every channel that takes one (ADR-023).
   const verifier = withPersonalTokenCut(service, createTokenVerifier(users));
@@ -122,6 +131,8 @@ export function createHttpApp(service: KnowledgeService, users: UserStore, confi
   }
   app.use('/api', apiNotFound);
   app.use('/api', apiErrorHandler);
+  // Anything else that no route answers: the server's 404, never the page of Express that names it (SC-2026-041).
+  app.use(apiNotFound);
   app.use(errorHandler);
   return app;
 }
@@ -130,9 +141,24 @@ function tlsOptions(config: KbConfig) {
   return { cert: readFileSync(config.tls!.certFile), key: readFileSync(config.tls!.keyFile) };
 }
 
+/**
+ * The times of the server, set on purpose and not left to Node's defaults (SC-2026-041): the headers of a request in
+ * 30 s (a client that sends them a byte at a time does not keep a connection), a whole request in 15 minutes (the
+ * largest upload, a code graph of 200 MB, from a slow network), and an idle connection kept 65 s, longer than a proxy
+ * in front keeps its own. The answers that go on, as the event streams of MCP, are not cut.
+ */
+export const SERVER_TIMEOUTS = { headersTimeout: 30_000, requestTimeout: 15 * 60_000, keepAliveTimeout: 65_000 } as const;
+
+function withTimeouts<T extends Server>(server: T): T {
+  server.headersTimeout = SERVER_TIMEOUTS.headersTimeout;
+  server.requestTimeout = SERVER_TIMEOUTS.requestTimeout;
+  server.keepAliveTimeout = SERVER_TIMEOUTS.keepAliveTimeout;
+  return server;
+}
+
 export function listen(app: Express, config: KbConfig): Server {
-  if (config.tls) return createHttpsServer(tlsOptions(config), app).listen(config.port, config.host);
-  return app.listen(config.port, config.host);
+  const server = config.tls ? createHttpsServer(tlsOptions(config), app) : createServer(app);
+  return withTimeouts(server).listen(config.port, config.host);
 }
 
 /**
@@ -146,5 +172,5 @@ export function listenPanel(app: Express, config: KbConfig): Server | undefined 
     app(req, res);
   };
   const server = panelListenerUsesTls(config) ? createHttpsServer(tlsOptions(config), handler) : createServer(handler);
-  return server.listen(config.admin.port, config.admin.host);
+  return withTimeouts(server).listen(config.admin.port, config.admin.host);
 }

@@ -76,16 +76,19 @@ En la misma PowerShell:
 New-Item -ItemType Directory -Force -Path C:\kb, C:\kb\logs | Out-Null
 git clone https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git C:\kb\kb-mcp
 cd C:\kb\kb-mcp
-npm ci
+npm ci --omit=dev
+npm run audit
 node src\cli\kb.ts --help
 ```
 
 - `git clone` pide usuario y contraseña de GitLab la primera vez, en una ventana aparte.
-- `npm ci` tarda un par de minutos y termina sin errores; crea la carpeta `node_modules`.
+- `npm ci --omit=dev` tarda un par de minutos y termina sin errores; crea la carpeta `node_modules` solo con lo que el
+  servidor usa.
+- `npm run audit` termina sin avisos altos ni críticos y con «verified registry signatures».
 
 **Qué tiene que verse**: la ayuda de la CLI `kb`, con la lista de comandos (`init`, `serve`, `usuarios`, `proyecto`, `respaldo`, `restaurar`…). Si aparece, el programa está listo.
 
-> Nota: si el servidor no llega a GitLab, el código se lleva como zip (Guía 1, sección 3) y se descomprime en `C:\kb\kb-mcp`; después se siguen los mismos `npm ci` y `--help`.
+> Nota: si el servidor no llega a GitLab, el código se lleva como zip (Guía 1, sección 3) y se descomprime en `C:\kb\kb-mcp`; después se siguen los mismos `npm ci --omit=dev`, `npm run audit` y `--help`.
 
 ### Hacer que el servidor reconozca su propio nombre
 

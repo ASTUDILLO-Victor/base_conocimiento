@@ -184,6 +184,7 @@ export function status(ctx: ServiceContext): VaultStatus {
   const certificate = certificateNotice(runningCertificate(deps.config), now(ctx));
   // The backups (SC-2026-025): no passphrase or a failed one, a problem; late, unscheduled or untested, a warning.
   const backup = backupNotices(ctx);
+  const gitCut = recentGitTimeout(ctx);
   return {
     served_commit: state.head,
     entradas: deps.index.size(),
@@ -196,6 +197,11 @@ export function status(ctx: ServiceContext): VaultStatus {
       ...deps.users.problems(),
       ...(certificate?.nivel === 'problema' ? [certificate.texto] : []),
       ...backup.problemas,
+      ...(state.accountsDown
+        ? [
+            `la base de cuentas no responde desde ${state.accountsDown.since} (${state.accountsDown.detail}): nadie entra con contraseña ni con Claude Code por OAuth`,
+          ]
+        : []),
     ],
     avisos: [
       ...deps.audit.warnings(),
@@ -205,8 +211,34 @@ export function status(ctx: ServiceContext): VaultStatus {
       ...(graphs ? [graphs] : []),
       ...(certificate?.nivel === 'aviso' ? [certificate.texto] : []),
       ...backup.avisos,
+      ...(gitCut ? [`${gitCut.message} (${gitCut.at})`] : []),
     ],
   };
+}
+
+/** How long Inicio, Salud and the probe say that a git of the vault was cut (SC-2026-041). */
+const GIT_TIMEOUT_NOTICE_MS = 60 * 60_000;
+
+/** The last git of the vault that was cut, if it was in the last hour. */
+function recentGitTimeout(ctx: ServiceContext): { at: string; message: string } | undefined {
+  const cut = ctx.deps.git.lastTimeout();
+  return cut && now(ctx).getTime() - Date.parse(cut.at) < GIT_TIMEOUT_NOTICE_MS ? cut : undefined;
+}
+
+/**
+ * Asks the accounts database whether it answers (SC-2026-041), every minute from the server: while it does not, `/healthz`
+ * answers 503 with `base_de_cuentas`, and when it answers again, 200. Nothing without the accounts in the database.
+ */
+export async function checkAccountsDatabase(ctx: ServiceContext): Promise<void> {
+  const accounts = ctx.deps.accounts;
+  if (!accounts) return;
+  try {
+    await accounts.ping();
+    ctx.state.accountsDown = undefined;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    ctx.state.accountsDown = { since: ctx.state.accountsDown?.since ?? now(ctx).toISOString(), detail: detail.slice(0, 200) };
+  }
 }
 
 /** The same facts as `status()`, as codes: the probe answers without a token and must not describe the vault. */
@@ -218,6 +250,7 @@ export function probe(ctx: ServiceContext): Probe {
     ...(state.syncError ? ['sincronizacion_fallida'] : []),
     ...(deps.audit.problems().length ? ['auditoria_rota'] : []),
     ...(deps.users.problems().length ? ['usuarios_ilegibles'] : []),
+    ...(state.accountsDown ? ['base_de_cuentas'] : []),
   ];
   const avisos = [
     ...(deps.audit.warnings().length ? ['auditoria_lineas_ilegibles'] : []),
@@ -225,6 +258,7 @@ export function probe(ctx: ServiceContext): Probe {
     ...(deps.users.expiringSoon(TOKEN_NOTICE_DAYS, at).length ? ['tokens_por_vencer'] : []),
     ...(ctx.rejected.recent(at.getTime()) ? ['tokens_rechazados'] : []),
     ...(staleGraphs(ctx, ctx.graphs.known()).length ? ['grafos_desactualizados'] : []),
+    ...(recentGitTimeout(ctx) ? ['git_sin_respuesta'] : []),
   ];
   return { ok: problemas.length === 0, ...(state.lastSync ? { ultima_sincronizacion: state.lastSync } : {}), problemas, avisos };
 }

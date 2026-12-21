@@ -143,12 +143,12 @@ after(async () => {
   await fx.cleanup();
 });
 
-test('la pestaña muestra las 41 claves con su valor, de dónde viene, cuándo se aplica y para qué sirve; sin TLS no hay certificado', async () => {
+test('la pestaña muestra las 42 claves con su valor, de dónde viene, cuándo se aplica y para qué sirve; sin TLS no hay certificado', async () => {
   const jefa = await fullSession('jefa');
   const view = await call('GET', '/api/admin/server/config', { token: jefa });
   assert.equal(view.status, 200, JSON.stringify(view.body));
   const keys = view.body.data.claves as Array<{ clave: string; valor: unknown; origen: string; aplica: string; ayuda: string; en_uso?: unknown }>;
-  assert.equal(keys.length, 41, '37 de SC-2026-024, las 3 del respaldo (SC-2026-025) y auth.retentionDays (SC-2026-041)');
+  assert.equal(keys.length, 42, '37 de SC-2026-024, las 3 del respaldo (SC-2026-025) y auth.retentionDays y graphs.allowedRepoHosts (SC-2026-041)');
   assert.deepEqual(
     keys.map(({ clave }) => clave),
     CONFIG_KEYS.map(({ key }) => key),

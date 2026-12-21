@@ -87,11 +87,13 @@ export async function settleUnverifiable(ctx: ServiceContext): Promise<number> {
         for (const file of written) await repo.writeAtomic(file.path, file.before);
         throw error;
       }
-      for (const file of written) {
-        const raw = await repo.read(file.path);
-        const note = raw === undefined ? undefined : readNote(file.path, raw);
-        if (note && 'entry' in note) index.upsert(note.entry);
-      }
+      await index.batch(async () => {
+        for (const file of written) {
+          const raw = await repo.read(file.path);
+          const note = raw === undefined ? undefined : readNote(file.path, raw);
+          if (note && 'entry' in note) index.upsert(note.entry);
+        }
+      });
       return written.length;
     }),
   );
@@ -224,20 +226,23 @@ async function commitManualChanges(ctx: ServiceContext, changed: string[], reque
   const copies = new Set(index.duplicates().flatMap((duplicate) => duplicate.paths));
   let reloadAll = changed.some((path) => copies.has(path));
   const ids: string[] = [];
-  for (const path of changed.filter(isEntryPath)) {
-    const raw = await repo.read(path).catch(() => undefined);
-    const note = raw === undefined ? undefined : readNote(path, raw);
-    if (note && 'entry' in note) {
-      const known = index.get(note.entry.id);
-      if (known && known.path !== path && (await repo.stat(known.path))) reloadAll = true;
-      index.upsert(note.entry);
-      ids.push(note.entry.id);
-      continue;
+  // One rebuild of the links for every note the edit touched (SC-2026-041).
+  await index.batch(async () => {
+    for (const path of changed.filter(isEntryPath)) {
+      const raw = await repo.read(path).catch(() => undefined);
+      const note = raw === undefined ? undefined : readNote(path, raw);
+      if (note && 'entry' in note) {
+        const known = index.get(note.entry.id);
+        if (known && known.path !== path && (await repo.stat(known.path))) reloadAll = true;
+        index.upsert(note.entry);
+        ids.push(note.entry.id);
+        continue;
+      }
+      // Deleted, broken or not an entry: the index stops serving it, exactly as after a restart.
+      index.removePath(path);
+      if (note) state.problems.push(note.problem);
     }
-    // Deleted, broken or not an entry: the index stops serving it, exactly as after a restart.
-    index.removePath(path);
-    if (note) state.problems.push(note.problem);
-  }
+  });
   if (reloadAll) await reload(ctx);
   await audit.record({
     user: 'servidor',

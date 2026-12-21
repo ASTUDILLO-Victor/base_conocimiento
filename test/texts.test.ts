@@ -142,6 +142,9 @@ const REVIEWED = new Set([
     'filename',
     'frame',
     'hostname',
+    // Node's clock of a request's time and a file's time of change (src/http/middleware.ts, src/http/admin/static.ts).
+    'hrtime',
+    'mtime',
     'name',
     'names',
     'nodes',

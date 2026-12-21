@@ -9,7 +9,7 @@ import { UserStore } from '../src/access/users.ts';
 import type { BuilderJob } from '../src/graph/builder-state.ts';
 import { createHttpApp } from '../src/http/app.ts';
 import { KbError } from '../src/service/errors.ts';
-import { ADMIN, actor, createFixture, type Fixture } from './helpers.ts';
+import { ADMIN, actor, createFixture, type Fixture, openService } from './helpers.ts';
 
 /** The server's side of the graph builder (SC-2026-004): the plan, the state it reports and «rebuild now». */
 
@@ -340,4 +340,27 @@ test('por HTTP: el plan y el estado son de la cuenta de servicio; el token de un
   });
   assert.equal(leaked.status, 400, 'un valor de .env no entra al estado');
   assert.ok(!(await readFile(path.join(fx.config.configDir, 'grafos', 'estado.json'), 'utf8')).includes('10.0.0.1'));
+});
+
+test('el constructor habla solo con los servidores de graphs.allowedRepoHosts: el plan deja afuera los demás y el asistente no pregunta por ellos (SC-2026-041)', async () => {
+  const only = (hosts: string[]) => openService(fx, { config: { ...fx.config, graphs: { ...fx.config.graphs, allowedRepoHosts: hosts } } });
+  const elsewhere = await only(['gitlab.otro-servidor.example']);
+  assert.deepEqual((await elsewhere.graphPlan(builder)).proyectos, [], 'ningún repositorio de otro servidor llega al constructor');
+  const here = await only(['GitLab.Viamatica.com']);
+  assert.deepEqual(
+    (await here.graphPlan(builder)).proyectos.map((project) => project.proyecto),
+    ['ERP', 'MV3'],
+    'el suyo sí, sin importar mayúsculas',
+  );
+  for (const ask of [
+    () => elsewhere.wizardBranches(ADMIN, 'MV3', { repositorio: GATEWAY }),
+    () => elsewhere.probeWizardRepos(ADMIN, 'MV3', { repositorios: [GATEWAY] }),
+    () => elsewhere.wizardPreview(ADMIN, 'MV3', { repositorio: GATEWAY, rama: 'master', perfil: 'gateway' }),
+  ]) {
+    const refused = await rejection(ask());
+    assert.equal(refused.code, 'INVALID_ARGUMENT');
+    assert.match(refused.message, /no está entre los permitidos/);
+  }
+  const allowed = await rejection(here.wizardBranches(ADMIN, 'MV3', { repositorio: GATEWAY }));
+  assert.doesNotMatch(allowed.message, /no está entre los permitidos/, 'un servidor permitido pasa: lo que falta es el constructor');
 });

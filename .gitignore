@@ -1,3 +1,6 @@
 node_modules/
 dist/
 *.tmp
+
+# The inventory of production packages, made by npm run sbom (SC-2026-041).
+sbom.cdx.json

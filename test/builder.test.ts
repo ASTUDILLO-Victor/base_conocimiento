@@ -392,6 +392,11 @@ test('una dirección que no es https://<servidor>/<ruta> no llega a git; el cons
       'https://gitlab.viamatica.com/x.git?upload-pack=y',
       'https://gitlab.viamatica.com/grupo/con espacio.git',
       'https://gitlab.viamatica.com/',
+      // Segments the URL parser would resolve, and an empty one (SC-2026-041).
+      'https://gitlab.viamatica.com/murano1/../otro-grupo/repo.git',
+      'https://gitlab.viamatica.com/murano1/./repo.git',
+      'https://gitlab.viamatica.com/murano1/%2e%2e/repo.git',
+      'https://gitlab.viamatica.com/murano1//repo.git',
     ];
     for (const url of refused) {
       await assert.rejects(remoteHead(url, null), InvalidRepoUrlError, url);

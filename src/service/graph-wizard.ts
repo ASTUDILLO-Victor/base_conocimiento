@@ -18,7 +18,7 @@ import { updateEntry } from './entries.ts';
 import { KbError } from './errors.ts';
 import { requestRebuild } from './graph-builder.ts';
 import { configureProjectGraphs } from './graph-config.ts';
-import { credentialScopes } from './graph-credentials.ts';
+import { credentialScopes, requireAllowedHost } from './graph-credentials.ts';
 import { mainBranchOf } from './graph-queries.ts';
 import { checkBranch } from './graphs.ts';
 import { assertRepositoriesFree, checkRepoUrl, normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
@@ -158,6 +158,7 @@ export function probeWizardRepos(ctx: ServiceContext, actor: Actor, builder: Bui
     const resultados = await Promise.all(
       input.repositorios.map(async (wanted) => {
         const url = candidateOf(ctx, actor, project, wanted);
+        await requireAllowedHost(ctx, url);
         const onCard = repositoriesOf(project).some((repo) => normalizeRepoUrl(repo) === normalizeRepoUrl(url));
         const branch = configured.get(normalizeRepoUrl(url))?.rama ?? (onCard ? mainBranchOf(ctx, project, repositoryName(url)) : undefined) ?? null;
         const probe = await ask<Probe>(builder, { tipo: 'probar', url, rama: branch }, PROBE_MS);
@@ -174,6 +175,7 @@ export function wizardBranches(ctx: ServiceContext, actor: Actor, builder: Build
     requireRole(actor, 'admin');
     const project = projectOrThrow(ctx, actor, code);
     const url = candidateOf(ctx, actor, project, input.repositorio);
+    await requireAllowedHost(ctx, url);
     const found = await ask<{ ramas: string[]; por_omision: string | null }>(builder, { tipo: 'ramas', url }, PROBE_MS);
     const sugerida = found.ramas.includes('development') ? 'development' : found.por_omision;
     return { value: { repositorio: url, ...found, sugerida } };
@@ -193,6 +195,7 @@ export function wizardPreview(ctx: ServiceContext, actor: Actor, builder: Builde
     requireRole(actor, 'admin');
     const project = projectOrThrow(ctx, actor, code);
     const url = candidateOf(ctx, actor, project, input.repositorio);
+    await requireAllowedHost(ctx, url);
     checkBranch(input.rama);
     const ofProfile = await profileLines(input.perfil);
     const lineas = [...ofProfile, ...(input.excluir ?? [])];

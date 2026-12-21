@@ -16,6 +16,17 @@ export function repoUrlProblem(url: string): string | undefined {
   if (text.slice(0, SCHEME.length).toLowerCase() !== SCHEME) return 'no empieza con https://';
   if (text.includes('?') || text.includes('#')) return 'lleva una consulta («?») o un fragmento («#»)';
   if (text.slice(SCHEME.length).split('/')[0]!.includes('@')) return 'lleva un usuario o una contraseña';
+  // Before the URL parser resolves them (SC-2026-041): `a/../b` would name another repository than the one written.
+  const segments = text.slice(SCHEME.length).split('/').slice(1);
+  const decoded = segments.map((segment) => {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      return segment;
+    }
+  });
+  if (decoded.some((segment) => segment === '.' || segment === '..')) return 'tiene segmentos «.» o «..» en la ruta';
+  if (segments.slice(0, -1).some((segment) => segment === '')) return 'tiene «//» en la ruta';
   let parsed: URL;
   try {
     parsed = new URL(text);

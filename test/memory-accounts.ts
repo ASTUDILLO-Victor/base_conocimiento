@@ -93,6 +93,9 @@ export class MemoryAccounts implements AccountPort {
     await this.recordAttempt({ user, address, channel: 'cuenta', factor: 'restablecimiento', success: true }, now);
   }
 
+  /** In memory it always answers; a test that wants it down replaces it. */
+  async ping(): Promise<void> {}
+
   /** As MysqlAccounts.purge; here the sessions keep no revocation date nor the links their use, so those go by expiry. */
   async purge(cutoffs: RetentionCutoffs): Promise<Purged> {
     const lastSuccess = new Map<string, number>();

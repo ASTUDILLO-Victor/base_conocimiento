@@ -20,6 +20,30 @@ export function withoutServerSecrets(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv 
 }
 /** An `index.lock` older than this was left by a git that died; a younger one is another git at work. */
 const STALE_LOCK_MS = 60_000;
+/** How long a git of the vault may take (SC-2026-041): past it, it is cut, so that it never holds the write lock for good. */
+export const GIT_TIMEOUT_MS = 60_000;
+
+/** A git of the vault that did not answer in its time and was cut: the request fails with this, and the lock is freed. */
+export class GitTimeoutError extends Error {
+  override readonly name = 'GitTimeoutError';
+}
+
+/**
+ * A git that was cut is not an empty answer (SC-2026-041): an empty history or «no such commit» would be a lie. The
+ * calls that take a failure as «nothing» let this one through.
+ */
+function passCut(error: unknown): void {
+  if (error instanceof GitTimeoutError) throw error;
+}
+
+/** How the vault's git runs: another program before git's arguments (a test's), and its time. */
+export interface LocalGitOptions {
+  /** The program that runs git; `git` when absent. */
+  program?: string;
+  /** Arguments that go before git's own, as a script for `program`. */
+  prefix?: string[];
+  timeoutMs?: number;
+}
 
 /**
  * Why the vault cannot take commits. `no-repo`: the folder is missing or git does not know it.
@@ -71,11 +95,22 @@ const RECORD = '\x1e';
 export class LocalGit {
   readonly dir: string;
   private readonly env: NodeJS.ProcessEnv;
+  private readonly options: LocalGitOptions;
+  private cut: { at: string; message: string } | undefined;
+
+  /**
+   * The last call that did not answer in its time and was cut (SC-2026-041), even one whose caller took the failure in
+   * (a check of the vault does): Inicio and Salud say it.
+   */
+  lastTimeout(): { at: string; message: string } | undefined {
+    return this.cut;
+  }
 
   /** `env` adds to the process environment of every git call; tests use it to make git behave as another user. */
-  constructor(dir: string, env: NodeJS.ProcessEnv = {}) {
+  constructor(dir: string, env: NodeJS.ProcessEnv = {}, options: LocalGitOptions = {}) {
     this.dir = dir;
     this.env = env;
+    this.options = options;
   }
 
   private async git(args: string[], maxBuffer = 20 * 1024 * 1024): Promise<string> {
@@ -83,21 +118,39 @@ export class LocalGit {
   }
 
   private async gitBytes(args: string[], maxBuffer = 20 * 1024 * 1024): Promise<Buffer> {
-    // core.longpaths: on Windows, git refuses paths over 260 characters (deep vault folder + module doc/).
-    const { stdout } = await run('git', ['-c', 'core.quotepath=off', '-c', 'core.longpaths=true', ...args], {
-      cwd: this.dir,
-      maxBuffer,
-      windowsHide: true,
-      encoding: 'buffer',
-      env: {
-        ...withoutServerSecrets(process.env),
-        ...this.env,
-        GIT_TERMINAL_PROMPT: '0',
-        GIT_COMMITTER_NAME: 'kb-mcp',
-        GIT_COMMITTER_EMAIL: 'kb-mcp@localhost',
-      },
-    });
-    return stdout;
+    const timeout = this.options.timeoutMs ?? GIT_TIMEOUT_MS;
+    try {
+      // core.longpaths: on Windows, git refuses paths over 260 characters (deep vault folder + module doc/).
+      const { stdout } = await run(
+        this.options.program ?? 'git',
+        [...(this.options.prefix ?? []), '-c', 'core.quotepath=off', '-c', 'core.longpaths=true', ...args],
+        {
+          cwd: this.dir,
+          maxBuffer,
+          windowsHide: true,
+          encoding: 'buffer',
+          timeout,
+          killSignal: 'SIGKILL',
+          env: {
+            ...withoutServerSecrets(process.env),
+            ...this.env,
+            GIT_TERMINAL_PROMPT: '0',
+            GIT_COMMITTER_NAME: 'kb-mcp',
+            GIT_COMMITTER_EMAIL: 'kb-mcp@localhost',
+          },
+        },
+      );
+      return stdout;
+    } catch (error) {
+      const failed = error as { killed?: boolean; signal?: string | null };
+      if (failed.killed && failed.signal) {
+        const command = args.find((arg) => /^[a-z][a-z-]*$/.test(arg)) ?? 'git';
+        const message = `git no respondió en ${Math.round(timeout / 1000)} s (${command}) y se cortó: el pedido no se aplicó; reintente`;
+        this.cut = { at: new Date().toISOString(), message };
+        throw new GitTimeoutError(message);
+      }
+      throw error;
+    }
   }
 
   async init(): Promise<void> {
@@ -197,7 +250,8 @@ export class LocalGit {
   async head(): Promise<string> {
     try {
       return (await this.git(['rev-parse', 'HEAD'])).trim();
-    } catch {
+    } catch (error) {
+      passCut(error);
       return '';
     }
   }
@@ -212,7 +266,7 @@ export class LocalGit {
     const commitArgs = ['commit', '--no-verify', '--quiet', `--author=${author.name} <${author.email}>`, '-m', full];
     if (paths.join(' ').length <= MAX_INLINE_PATHSPEC) {
       await this.git(['add', '--all', '--', ...paths]);
-      await this.git([...commitArgs, '--', ...paths]);
+      await this.unstagedIfFails(() => this.git([...commitArgs, '--', ...paths]), ['--', ...paths]);
       return this.head();
     }
     // Bulk writes (imports) exceed the Windows command-line limit, so the paths travel in a file.
@@ -222,11 +276,25 @@ export class LocalGit {
       await writeFile(pathspec, paths.join('\0'), 'utf8');
       const fromFile = [`--pathspec-from-file=${pathspec}`, '--pathspec-file-nul'];
       await this.git(['add', '--all', ...fromFile]);
-      await this.git([...commitArgs, ...fromFile]);
+      await this.unstagedIfFails(() => this.git([...commitArgs, ...fromFile]), fromFile);
     } finally {
       await rm(folder, { recursive: true, force: true });
     }
     return this.head();
+  }
+
+  /**
+   * A commit that did not end (it failed, or it was cut, SC-2026-041) leaves its paths staged: they go back out of the
+   * index, so that the caller's rollback of the files leaves the vault as it was and the next commit does not trip on
+   * them. Best effort: the failure of the commit is what the caller hears.
+   */
+  private async unstagedIfFails(commit: () => Promise<unknown>, pathspec: string[]): Promise<void> {
+    try {
+      await commit();
+    } catch (error) {
+      await this.git(['reset', '--quiet', ...pathspec]).catch(() => undefined);
+      throw error;
+    }
   }
 
   async changedPaths(): Promise<string[]> {
@@ -253,7 +321,8 @@ export class LocalGit {
     let output: string;
     try {
       output = await this.git(args);
-    } catch {
+    } catch (error) {
+      passCut(error);
       return [];
     }
     return output
@@ -288,7 +357,8 @@ export class LocalGit {
     let output: string;
     try {
       output = await this.git(args);
-    } catch {
+    } catch (error) {
+      passCut(error);
       return [];
     }
     return output
@@ -320,7 +390,8 @@ export class LocalGit {
     try {
       await this.git(['cat-file', '-e', `${ref}^{commit}`]);
       return true;
-    } catch {
+    } catch (error) {
+      passCut(error);
       return false;
     }
   }

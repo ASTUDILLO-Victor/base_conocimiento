@@ -6,7 +6,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { git as builderGit } from '../src/builder/git.ts';
+import { KbError } from '../src/service/errors.ts';
 import { LocalGit } from '../src/vault/git.ts';
+import { ADMIN, createFixture, openService } from './helpers.ts';
 
 const run = promisify(execFile);
 
@@ -224,5 +226,73 @@ test('los git del servidor, el del vault y el del constructor, no reciben la cla
       else process.env[name] = saved[name];
     }
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+/**
+ * A git that answers as git, except once: while the file named in KB_GIT_COLGAR exists, the first call whose arguments
+ * name what the file says (any call, when it is empty) removes it and never answers.
+ */
+const HANGING_GIT = [
+  "import { existsSync, readFileSync, unlinkSync } from 'node:fs';",
+  "import { spawnSync } from 'node:child_process';",
+  'const flag = process.env.KB_GIT_COLGAR;',
+  "const wanted = flag && existsSync(flag) ? readFileSync(flag, 'utf8').trim() : undefined;",
+  'if (wanted !== undefined && (wanted === "" || process.argv.slice(2).includes(wanted))) {',
+  '  unlinkSync(flag);',
+  '  setInterval(() => undefined, 60_000);',
+  '} else {',
+  "  const result = spawnSync('git', process.argv.slice(2), { stdio: 'inherit' });",
+  '  process.exit(result.status ?? 1);',
+  '}',
+].join('\n');
+
+test('un git del vault que no responde se corta a su plazo: el pedido falla con un error claro, el candado se libera y el estado lo dice una hora (SC-2026-041)', {
+  timeout: 180_000,
+}, async () => {
+  const fx = await createFixture();
+  try {
+    const flag = path.join(fx.root, 'colgar-una-vez');
+    const shim = path.join(fx.root, 'git-que-se-cuelga.mjs');
+    await writeFile(shim, HANGING_GIT, 'utf8');
+    const git = new LocalGit(fx.config.vaultDir, { KB_GIT_COLGAR: flag }, { program: process.execPath, prefix: [shim], timeoutMs: 2000 });
+    const service = await openService(fx, { git });
+    const draft = (titulo: string) => ({
+      project: 'ERP',
+      tipo: 'conocimiento' as const,
+      titulo,
+      secciones: { Descripción: `${titulo}: una nota de la prueba.` },
+    });
+    const first = await service.create(ADMIN, draft('Antes de que git se cuelgue'));
+    const failsWith = (code: string) => (error: unknown) => {
+      assert.ok(error instanceof KbError, String(error));
+      assert.equal(error.code, code, error.message);
+      assert.match(error.message, /git no respondió en 2 s/);
+      return true;
+    };
+
+    // The check of the vault before a write: the write is refused, saying why.
+    await writeFile(flag, '', 'utf8');
+    const started = Date.now();
+    await assert.rejects(service.create(ADMIN, draft('Mientras git no responde')), failsWith('WRITE_FAILED'));
+    assert.ok(Date.now() - started < 15_000, 'no espera más que su plazo');
+    assert.match(service.status().avisos.join('\n'), /git no respondió en 2 s/, 'el estado, y con él Salud, lo dice');
+    assert.ok(service.probe().avisos.includes('git_sin_respuesta'));
+    // The commit itself, and a read of the history: GIT_TIMEOUT, 503 by HTTP.
+    await writeFile(flag, 'commit', 'utf8');
+    await assert.rejects(service.create(ADMIN, draft('Cuando el commit no responde')), failsWith('GIT_TIMEOUT'));
+    await writeFile(flag, 'log', 'utf8');
+    await assert.rejects(service.history(ADMIN, { id: first.id, limit: 5 }), failsWith('GIT_TIMEOUT'));
+
+    const after = await service.create(ADMIN, draft('Después de que git se cortó'));
+    assert.match(after.commit ?? '', /^[0-9a-f]{40}$/, 'el candado quedó libre: la siguiente escritura pasa');
+    const listed = JSON.stringify(await service.list(ADMIN, { project: 'ERP', limit: 50 }));
+    assert.doesNotMatch(listed, /Mientras git|Cuando el commit/, 'lo que no se confirmó no quedó');
+    // An hour later, the notice is gone.
+    const later = await openService(fx, { git, now: () => new Date(Date.now() + 61 * 60_000) });
+    assert.doesNotMatch(later.status().avisos.join('\n'), /git no respondió/);
+    assert.ok(!later.probe().avisos.includes('git_sin_respuesta'));
+  } finally {
+    await fx.cleanup();
   }
 });

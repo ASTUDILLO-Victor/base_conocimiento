@@ -86,8 +86,8 @@ fecha: 2026-10-28
   administrador accede (escritorio remoto).
 - Endpoints: `/mcp` (Streamable HTTP con token) y `/healthz` (sin datos del vault: `ok`, la hora de la
   última sincronización, y `problemas` y `avisos` como códigos estables —`vault_bloqueado`,
-  `sincronizacion_fallida`, `auditoria_rota`, `usuarios_ilegibles`; `auditoria_lineas_ilegibles`,
-  `usuarios_registros_ilegibles`—; responde 503 mientras haya un problema, y una hora de sincronización
+  `sincronizacion_fallida`, `auditoria_rota`, `usuarios_ilegibles`, `base_de_cuentas`; `auditoria_lineas_ilegibles`,
+  `usuarios_registros_ilegibles`, `git_sin_respuesta`—; responde 503 mientras haya un problema, y una hora de sincronización
   vieja delata un sondeo detenido o en espera tras fallos). Con el panel
   encendido, además, `/admin/` (sus páginas) y `/api/admin/` (su API), en un segundo listener en
   `127.0.0.1:8788`: por el puerto del MCP responden 404, así que abrir el puerto del MCP a la red no

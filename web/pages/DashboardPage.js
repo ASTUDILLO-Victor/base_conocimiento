@@ -13,7 +13,7 @@ import { SecurityNotices } from '../components/organisms/SecurityNotices.js';
 import { ServerNotices } from '../components/organisms/ServerNotices.js';
 import { VaultOverview } from '../components/organisms/VaultOverview.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
-import { api } from '../core/api.js';
+import { api, LONG_WAIT_MS } from '../core/api.js';
 import { attention } from '../core/dashboard.js';
 import { codeSummary, formatDate, formatDateTime, plural, projectsLabel, roleLabel, shortSha } from '../core/format.js';
 import { html, useEffect, useState } from '../core/html.js';
@@ -88,7 +88,7 @@ export function DashboardPage() {
   }, [status.reload]);
 
   const sync = useAction(async () => {
-    const result = /** @type {SyncResult} */ (await api.post('/vault/sync'));
+    const result = /** @type {SyncResult} */ (await api.post('/vault/sync', {}, { timeoutMs: LONG_WAIT_MS }));
     const count = result.confirmados.length;
     showToast(
       count
@@ -98,7 +98,7 @@ export function DashboardPage() {
     refresh();
   });
   const reload = useAction(async () => {
-    const result = /** @type {VaultStatus} */ (await api.post('/vault/reload'));
+    const result = /** @type {VaultStatus} */ (await api.post('/vault/reload', {}, { timeoutMs: LONG_WAIT_MS }));
     const notLoaded = result.problemas_de_carga.length;
     showToast({
       kind: 'ok',

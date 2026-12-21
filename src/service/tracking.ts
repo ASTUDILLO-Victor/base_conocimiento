@@ -2,6 +2,7 @@ import type { ConfigChange } from '../access/audit.ts';
 import type { Actor } from '../access/roles.ts';
 import { isoDate } from '../knowledge/ids.ts';
 import type { Use } from '../usage/usage.ts';
+import { GitTimeoutError } from '../vault/git.ts';
 import { now, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { withRequest } from './request-context.ts';
@@ -96,7 +97,10 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
         );
       }
       return result.value;
-    } catch (error) {
+    } catch (caught) {
+      // A git that did not answer was cut and freed the lock (SC-2026-041): the request fails saying so; the git of the
+      // vault keeps it for Inicio and Salud.
+      const error = caught instanceof GitTimeoutError ? new KbError('GIT_TIMEOUT', caught.message, undefined, 'reintentar') : caught;
       await ctx.deps.audit.record(
         { ...who, tool, ids: [], result: 'error', code: error instanceof KbError ? error.code : 'INTERNAL', served: ctx.state.head },
         now(ctx),

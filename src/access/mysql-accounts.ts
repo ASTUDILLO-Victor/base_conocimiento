@@ -219,6 +219,11 @@ export class MysqlAccounts {
     return Number(row?.count ?? 0);
   }
 
+  /** Whether the database answers (SC-2026-041): it throws when it does not, within the time of every query. */
+  async ping(): Promise<void> {
+    await this.db.rows('SELECT 1 AS ok');
+  }
+
   /** An administrator opens a locked account: an attempt that counts as a success, so the count starts again. */
   async unlock(user: string, address: string, now = new Date()): Promise<void> {
     await this.recordAttempt({ user, address, channel: 'cuenta', factor: 'restablecimiento', success: true }, now);

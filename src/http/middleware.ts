@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http';
+import { brotliCompressSync, gzipSync, constants as zlibConstants } from 'node:zlib';
 import type { ErrorRequestHandler, Request, RequestHandler } from 'express';
 import { withRequest } from '../service/request-context.ts';
 import { LOOPBACK_NETWORKS, networkCheck } from '../access/networks.ts';
@@ -65,6 +66,89 @@ export function rejectedTokens(note: (address: string) => void): RequestHandler 
     next();
   };
 }
+
+/** The longest path a line of the log keeps: a request names whatever it wants. */
+const LOGGED_PATH = 200;
+
+/**
+ * The route a line of the log names: the pattern of the route that answered, after the part of the path that led to its
+ * router (`/api/admin` + `/entries/:id`), so no ID, user or name of a file reaches the log; the path when no route
+ * answered. The prefix comes from the path itself: after an error, Express has already moved `baseUrl` to the handler's.
+ */
+export function loggedRoute(pathOnly: string, pattern: unknown): string {
+  if (typeof pattern !== 'string') return pathOnly;
+  const parts = pathOnly.split('/');
+  const own = pattern.split('/').filter(Boolean).length;
+  const prefix = parts.slice(0, Math.max(1, parts.length - own)).join('/');
+  return pattern === '/' ? pathOnly : `${prefix}${pattern}`;
+}
+
+/**
+ * One line per request in the server's log (SC-2026-041), once it is answered: when, the method, the route (its
+ * pattern, `/api/admin/entries/:id`, when one answered; the path otherwise), the status, how many milliseconds it took
+ * and its `request_id`. Never the body, the query nor a header.
+ */
+export function requestLog(write: (line: string) => void = (line) => console.log(line)): RequestHandler {
+  return (req, res, next) => {
+    const started = process.hrtime.bigint();
+    res.on('finish', () => {
+      const elapsed = Math.round(Number(process.hrtime.bigint() - started) / 1e6);
+      const route = loggedRoute(req.originalUrl.split('?')[0] ?? '', req.route?.path);
+      const id = typeof res.locals['requestId'] === 'string' ? res.locals['requestId'] : '-';
+      write(`${new Date().toISOString()} ${req.method} ${route.slice(0, LOGGED_PATH)} ${res.statusCode} ${elapsed} ms ${id}`);
+    });
+    next();
+  };
+}
+
+/** What goes compressed: text of every kind, the JSON of the API and the panel's scripts and drawings. */
+const COMPRESSIBLE = /^(text\/|application\/(json|javascript|x-ndjson|xml)\b|image\/svg\+xml)/i;
+/** Below this, compressing gains less than it costs. */
+export const COMPRESS_FROM_BYTES = 1024;
+
+/** The encoding the client takes, br before gzip; none when it says nothing or takes neither. */
+export function acceptedEncoding(req: Request): 'br' | 'gzip' | undefined {
+  if (!req.headers['accept-encoding']) return undefined;
+  const best = req.acceptsEncodings('br', 'gzip');
+  return best === 'br' || best === 'gzip' ? best : undefined;
+}
+
+/** `bytes` compressed with `encoding`; brotli at a middle quality, which costs milliseconds and not seconds. */
+export function compressed(bytes: Buffer, encoding: 'br' | 'gzip'): Buffer {
+  if (encoding === 'gzip') return gzipSync(bytes, { level: 6 });
+  return brotliCompressSync(bytes, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: bytes.length } });
+}
+
+/** Whether a body of this type and size goes compressed. */
+export function compressible(type: string, size: number): boolean {
+  return size > COMPRESS_FROM_BYTES && COMPRESSIBLE.test(type);
+}
+
+/**
+ * What a route sends whole (`res.send`, `res.json`) goes compressed with br or gzip when it is text of more than 1 KB and
+ * the client takes one (SC-2026-041); `Vary: Accept-Encoding` tells a cache that the answer depends on it. The ETag is
+ * the one of what goes, and a 304 still works. What is written as a stream (the MCP endpoints: the SDK writes to the
+ * response itself) does not pass through here and goes as it is.
+ */
+export const compressResponses: RequestHandler = (req, res, next) => {
+  const send = res.send.bind(res);
+  res.send = (body?: unknown) => {
+    if ((typeof body === 'string' || Buffer.isBuffer(body)) && req.method !== 'HEAD' && !res.get('Content-Encoding')) {
+      if (typeof body === 'string' && !res.get('Content-Type')) res.type('html');
+      const bytes = typeof body === 'string' ? Buffer.from(body, 'utf8') : body;
+      if (compressible(String(res.get('Content-Type') ?? ''), bytes.length)) {
+        res.vary('Accept-Encoding');
+        const encoding = acceptedEncoding(req);
+        if (encoding) {
+          res.set('Content-Encoding', encoding);
+          return send(compressed(bytes, encoding));
+        }
+      }
+    }
+    return send(body);
+  };
+  next();
+};
 
 export const baseHeaders: RequestHandler = (req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });

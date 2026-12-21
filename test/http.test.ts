@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { request, type IncomingHttpHeaders, type Server } from 'node:http';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { get as httpsGet } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -11,7 +12,7 @@ import { after, before, test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { UserStore } from '../src/access/users.ts';
 import type { KbConfig } from '../src/config.ts';
-import { createHttpApp, listen } from '../src/http/app.ts';
+import { createHttpApp, listen, listenPanel } from '../src/http/app.ts';
 import { KIT_VERSION } from '../src/kit/kit.ts';
 import { RULES } from '../src/mcp/texts.ts';
 import { ADMIN, actor, createFixture, type Fixture, openService } from './helpers.ts';
@@ -757,4 +758,151 @@ test('get_project trae en devueltas lo que un revisor le devolvió a quien llama
   );
   const theirs = payload(await other.callTool({ name: 'get_project', arguments: { project: 'ERP' } }));
   assert.deepEqual(theirs.data.devueltas, [], 'solo las de quien llama');
+});
+
+/** A GET as the network sends it: the body as it came, compressed or not, and every header. */
+function fetchRaw(
+  base: string,
+  target: string,
+  headers: Record<string, string> = {},
+): Promise<{ status: number; headers: IncomingHttpHeaders; bytes: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const req = request(`${base}${target}`, { method: 'GET', headers }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, bytes: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('ninguna respuesta lleva X-Powered-By; un Host o un Origin no permitidos responden 403 con las cabeceras comunes; una ruta que no existe, el 404 del servidor en JSON (SC-2026-041)', async () => {
+  const base = `http://127.0.0.1:${url.port}`;
+  const answers = [
+    ['200', await fetchRaw(base, '/healthz'), 200],
+    ['401', await fetchRaw(base, '/api/documents?project=ERP', { authorization: 'Bearer kb_inventado' }), 401],
+    ['404', await fetchRaw(base, '/no-existe'), 404],
+    ['404 de la API', await fetchRaw(base, '/api/no-existe'), 404],
+    ['403 por Host', await fetchRaw(base, '/healthz', { host: 'otro-servidor.example' }), 403],
+    ['403 por Origin', await fetchRaw(base, '/healthz', { origin: 'https://pagina-ajena.example' }), 403],
+  ] as const;
+  for (const [label, answer, status] of answers) {
+    assert.equal(answer.status, status, label);
+    assert.equal(answer.headers['x-powered-by'], undefined, label);
+    assert.equal(answer.headers['x-content-type-options'], 'nosniff', label);
+  }
+  const missing = answers[2][1].bytes.toString('utf8');
+  assert.doesNotMatch(missing, /Express|Cannot GET|<html/i, 'no nombra a Express');
+  assert.equal((JSON.parse(missing) as { error: { code: string } }).error.code, 'NOT_FOUND');
+});
+
+test('las respuestas de texto de más de 1 KB van con br o gzip si el cliente los acepta, con Vary; las chicas, /mcp y quien no los pide, no; cada pedido deja una línea en el registro (SC-2026-041)', async () => {
+  const lines: string[] = [];
+  const config = { ...fx.config, port: 0, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
+  const panelServer = createHttpApp(fx.service, users, config, { log: (line) => lines.push(line) }).listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => panelServer.once('listening', () => resolve()));
+  try {
+    const base = `http://127.0.0.1:${(panelServer.address() as AddressInfo).port}`;
+    const jefa = await users.create({ user: 'jefa-zip', name: 'Jefa Zip', email: 'jefa-zip@test.local', role: 'admin', projects: ['*'], validDays: 30 });
+    const css = await readFile(new URL('../web/styles/components.css', import.meta.url), 'utf8');
+    const decoders = { br: brotliDecompressSync, gzip: gunzipSync } as const;
+    for (const encoding of ['br', 'gzip'] as const) {
+      const style = await fetchRaw(base, '/admin/styles/components.css', { 'accept-encoding': encoding });
+      assert.deepEqual([style.status, style.headers['content-encoding']], [200, encoding], `el estilo con ${encoding}`);
+      assert.match(String(style.headers['vary']), /Accept-Encoding/i);
+      assert.ok(style.bytes.length < css.length / 3, 'pesa mucho menos');
+      assert.equal(decoders[encoding](style.bytes).toString('utf8'), css, 'y es el mismo archivo');
+      const again = await fetchRaw(base, '/admin/styles/components.css', { 'accept-encoding': encoding, 'if-none-match': String(style.headers['etag']) });
+      assert.equal(again.status, 304, 'con su ETag, sin cambios: 304');
+
+      const list = await fetchRaw(base, '/api/admin/server/config', { 'accept-encoding': encoding, authorization: `Bearer ${jefa}` });
+      assert.equal(list.headers['content-encoding'], encoding, 'el JSON de la API también');
+      assert.match(String(list.headers['vary']), /Accept-Encoding/i);
+      assert.equal((JSON.parse(decoders[encoding](list.bytes).toString('utf8')) as { ok: boolean }).ok, true);
+    }
+    const plain = await fetchRaw(base, '/admin/styles/components.css');
+    assert.deepEqual([plain.headers['content-encoding'], plain.bytes.toString('utf8')], [undefined, css], 'sin Accept-Encoding, como está');
+    const small = await fetchRaw(base, '/healthz', { 'accept-encoding': 'gzip, br' });
+    assert.equal(small.headers['content-encoding'], undefined, 'menos de 1 KB, sin comprimir');
+    const mcp = await raw(new URL(`${base}/mcp`), { headers: { 'accept-encoding': 'gzip, br', authorization: `Bearer ${tokens['lector']}` } });
+    assert.equal(mcp.headers['content-encoding'], undefined, '/mcp va como el SDK lo escribe');
+
+    assert.equal((await fetchRaw(base, '/api/admin/entries/PRY-ERP', { authorization: `Bearer ${jefa}` })).status, 200);
+    await fetchRaw(base, '/api/admin/entries/PRY-ERP/history?since=secreto-de-la-consulta', { authorization: `Bearer ${jefa}` });
+    await fetchRaw(base, '/api/admin/entries/FIX-ERP-20990101-NADA', { authorization: `Bearer ${jefa}` });
+    assert.ok(
+      lines.some((text) => / GET \/api\/admin\/entries\/:id 404 /.test(text)),
+      `un error se registra con la misma ruta: ${lines.join(' | ')}`,
+    );
+    const line = lines.find((text) => text.includes('/api/admin/entries/:id'));
+    assert.match(line ?? '', /^\d{4}-\d\d-\d\dT\S+Z GET \/api\/admin\/entries\/:id 200 \d+ ms [0-9a-f-]{36}$/, lines.join(' | '));
+    assert.ok(
+      !lines.some((text) => text.includes('secreto-de-la-consulta') || text.includes('PRY-ERP') || text.includes('NADA') || text.includes(jefa)),
+      'ni la consulta, ni el ID, ni el token',
+    );
+    assert.ok(
+      lines.some((text) => /^\S+ GET \/healthz 200 \d+ ms -$/.test(text)),
+      'una ruta sin request_id lleva un guion',
+    );
+  } finally {
+    await new Promise<void>((resolve) => panelServer.close(() => resolve()));
+  }
+});
+
+test('el servidor y el panel fijan sus plazos a propósito: cabeceras en 30 s, un pedido entero en 15 minutos y la conexión quieta 65 s (SC-2026-041)', async () => {
+  const config = { ...fx.config, port: 0, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
+  const app = createHttpApp(fx.service, users, config);
+  const servers = [listen(app, config), listenPanel(app, { ...config, admin: { ...config.admin, host: '127.0.0.1', port: 0 }, port: 1 })];
+  try {
+    for (const one of servers) {
+      assert.ok(one);
+      assert.deepEqual([one.headersTimeout, one.requestTimeout, one.keepAliveTimeout], [30_000, 15 * 60_000, 65_000]);
+    }
+  } finally {
+    await Promise.all(servers.map((one) => new Promise<void>((resolve) => (one ? one.close(() => resolve()) : resolve()))));
+  }
+});
+
+test('los archivos del panel van comprimidos solo dentro de su carpeta: ni un oculto, ni uno chico, ni uno de afuera; si cambian en disco, va el nuevo (SC-2026-041)', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kb-panel-zip-'));
+  const web = path.join(root, 'web');
+  const big = (word: string) => `/* ${word} */\n${`export const ${word} = 'una línea del panel';\n`.repeat(60)}`;
+  try {
+    await mkdir(web, { recursive: true });
+    await writeFile(path.join(web, 'index.html'), '<!doctype html><title>Panel</title>', 'utf8');
+    await writeFile(path.join(web, 'app.js'), big('primera'), 'utf8');
+    await writeFile(path.join(web, '.oculto.js'), big('oculto'), 'utf8');
+    await writeFile(path.join(web, 'chico.js'), 'export const chico = 1;\n', 'utf8');
+    await writeFile(path.join(root, 'afuera.js'), big('afuera'), 'utf8');
+    const config = { ...fx.config, port: 0, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
+    const panelServer = createHttpApp(fx.service, users, config, { webDir: web }).listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => panelServer.once('listening', () => resolve()));
+    try {
+      const base = `http://127.0.0.1:${(panelServer.address() as AddressInfo).port}`;
+      const gzip = { 'accept-encoding': 'gzip' };
+      const app = await fetchRaw(base, '/admin/app.js', gzip);
+      assert.deepEqual([app.status, app.headers['content-encoding']], [200, 'gzip']);
+      assert.equal(gunzipSync(app.bytes).toString('utf8'), big('primera'));
+      const hidden = await fetchRaw(base, '/admin/.oculto.js', gzip);
+      assert.notEqual(hidden.status, 200, 'un archivo oculto no se sirve, comprimido o no');
+      assert.doesNotMatch(hidden.bytes.toString('latin1'), /oculto/);
+      const small = await fetchRaw(base, '/admin/chico.js', gzip);
+      assert.deepEqual([small.status, small.headers['content-encoding']], [200, undefined], 'menos de 1 KB, como está');
+      for (const outside of ['/admin/%2e%2e/afuera.js', '/admin/..%2fafuera.js', '/admin/..%5cafuera.js']) {
+        const answer = await fetchRaw(base, outside, gzip);
+        assert.notEqual(answer.status, 200, outside);
+        assert.doesNotMatch(answer.bytes.toString('latin1'), /afuera/, outside);
+      }
+      // A new version on disk: the next request gets it, not the one compressed before.
+      await writeFile(path.join(web, 'app.js'), big('segunda'), 'utf8');
+      const later = new Date(Date.now() + 5000);
+      await utimes(path.join(web, 'app.js'), later, later);
+      assert.equal(gunzipSync((await fetchRaw(base, '/admin/app.js', gzip)).bytes).toString('utf8'), big('segunda'));
+    } finally {
+      await new Promise<void>((resolve) => panelServer.close(() => resolve()));
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

@@ -60,8 +60,17 @@ export interface KbConfig {
    * in memory, and each leaves it after `unloadAfterMinutes` without use. A new version with fewer nodes
    * than the current one by more than `shrinkTolerance` (a share) is refused unless it is forced. A graph
    * its builder has not sent for more than `staleAfterDays` is a warning: the builder may have stopped.
+   * `allowedRepoHosts` (SC-2026-041): the GitLab servers the builder talks to; without it, those of the credentials loaded.
    */
-  graphs: { maxGraphBytes: number; prepareMemoryMb: number; maxLoaded: number; unloadAfterMinutes: number; shrinkTolerance: number; staleAfterDays: number };
+  graphs: {
+    maxGraphBytes: number;
+    prepareMemoryMb: number;
+    maxLoaded: number;
+    unloadAfterMinutes: number;
+    shrinkTolerance: number;
+    staleAfterDays: number;
+    allowedRepoHosts?: string[];
+  };
   /**
    * The backup the server makes itself (SC-2026-025): into `dir` (the folder `respaldos` next to the configuration
    * folder by default; outside the users' profiles, where the server's account does not write), every day at `time`
@@ -188,6 +197,11 @@ const fileSchema = z.strictObject({
       unloadAfterMinutes: positiveInt.optional(),
       shrinkTolerance: z.number().min(0).max(1).optional(),
       staleAfterDays: positiveInt.optional(),
+      allowedRepoHosts: z
+        .array(z.string().regex(/^[a-z0-9.-]+(:[0-9]{1,5})?$/i, 'un servidor, como gitlab.viamatica.com'))
+        .min(1)
+        .max(20)
+        .optional(),
     })
     .optional(),
   backup: z
@@ -303,6 +317,12 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
     applies: 'caliente',
     kind: 'decimal',
     help: 'Cuánto puede achicarse un grafo nuevo (de 0 a 1) sin forzarlo antes de rechazarse.',
+  },
+  {
+    key: 'graphs.allowedRepoHosts',
+    applies: 'caliente',
+    kind: 'lista',
+    help: 'Servidores de GitLab con los que habla el constructor de grafos; sin ella, los de las credenciales cargadas.',
   },
   {
     key: 'graphs.staleAfterDays',

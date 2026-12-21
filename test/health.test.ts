@@ -7,6 +7,10 @@ import type { KnowledgeService } from '../src/service/knowledge-service.ts';
 import { miniGraph } from './graph-fixtures.ts';
 import { ADMIN, actor, createFixture, openService, type Fixture } from './helpers.ts';
 import { VaultRepository } from '../src/vault/repository.ts';
+import type { AddressInfo } from 'node:net';
+import { UserStore } from '../src/access/users.ts';
+import { createHttpApp } from '../src/http/app.ts';
+import { MemoryAccounts } from './memory-accounts.ts';
 
 /** A creation alike to others of the test on purpose (SC-2026-035): it says why it is not the same. */
 const OTHER_CASE = { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' };
@@ -342,4 +346,43 @@ test('«Entradas que se parecen»: dos cambios de una familia con la misma incid
   }
   assert.deepEqual(await pairs(), [pair(bvg.id, third.id)], 'relacionadas, el par sale');
   await assert.rejects(service.repair(ADMIN, { tipo: 'entradas_parecidas', a: asm.id, b: bvg.id, accion: 'relacionar' }), { code: 'FINDING_GONE' });
+});
+
+test('con la base de cuentas caída, /healthz responde 503 con base_de_cuentas, sin decir dónde está, y vuelve a 200 cuando responde (SC-2026-041)', async () => {
+  const accounts = new MemoryAccounts(() => true);
+  let down = true;
+  accounts.ping = async () => {
+    if (down) throw new Error('connect ECONNREFUSED 172.16.1.172:3306');
+  };
+  const linked = await openService(fx, { accounts, now: () => clock });
+  assert.equal(linked.probe().ok, true, 'antes de la primera comprobación no se supone nada');
+  await linked.checkAccountsDatabase();
+  assert.deepEqual([linked.probe().ok, linked.probe().problemas], [false, ['base_de_cuentas']]);
+  const since = clock.toISOString();
+  assert.match(linked.status().problemas.join('\n'), new RegExp(`la base de cuentas no responde desde ${since}`));
+  // Still down a minute later: it says since when, not since the last check.
+  clock = new Date(clock.getTime() + 60_000);
+  await linked.checkAccountsDatabase();
+  assert.match(linked.status().problemas.join('\n'), new RegExp(`desde ${since}`));
+
+  const users = new UserStore(fx.config.configDir);
+  await users.load();
+  const server = createHttpApp(linked, users, { ...fx.config, port: 0 }).listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  try {
+    const probe = `http://127.0.0.1:${(server.address() as AddressInfo).port}/healthz`;
+    const failing = await fetch(probe);
+    const body = (await failing.json()) as { ok: boolean; problemas: string[] };
+    assert.deepEqual([failing.status, body.ok, body.problemas], [503, false, ['base_de_cuentas']]);
+    assert.doesNotMatch(JSON.stringify(body), /172\.16|ECONNREFUSED/, 'el probe no dice dónde está la base ni por qué');
+    down = false;
+    await linked.checkAccountsDatabase();
+    assert.equal((await fetch(probe)).status, 200, 'vuelve sola cuando la base responde');
+    assert.equal(
+      linked.status().problemas.some((problem) => problem.includes('base de cuentas')),
+      false,
+    );
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

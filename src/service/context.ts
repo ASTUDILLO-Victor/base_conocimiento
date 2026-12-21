@@ -9,7 +9,7 @@ import { type Entry, type EntryType, type Frontmatter, VERIFIABLE_TYPES } from '
 import { validateNote, type ValidationIssue } from '../knowledge/validation.ts';
 import { contributionsBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor } from '../knowledge/layout.ts';
-import type { GitProblem } from '../vault/git.ts';
+import { type GitProblem, GitTimeoutError } from '../vault/git.ts';
 import { relativePathIssues } from '../vault/paths.ts';
 import { toEntry, type LoadProblem } from '../vault/repository.ts';
 import { KbError, type Suggestion } from './errors.ts';
@@ -106,6 +106,8 @@ export interface ServiceState {
   vaultProblem?: GitProblem;
   /** Why the last attempt to commit manual edits failed; cleared by the next one that works. */
   syncError?: string;
+  /** Since when the accounts database does not answer (SC-2026-041), as the check of every minute found it. */
+  accountsDown?: { since: string; detail: string };
 }
 
 /** Counts the operations in flight, so a server can wait for the last one, audit line included, before it stops. */
@@ -456,10 +458,13 @@ export async function writeAndCommit(
   const paths = [...files.map((file) => file.path), ...profile.map((file) => file.path)];
   try {
     const sha = await commitChanges(ctx, paths, message, actor, operation, extra);
-    for (const file of [...files, ...profile]) {
-      if (file.raw === undefined) ctx.deps.index.removePath(file.path);
-      else if (typeof file.raw === 'string' && file.raw.startsWith('---')) ctx.deps.index.upsert(toEntry(file.path, file.raw));
-    }
+    // One rebuild of the links for the whole write: an import of the map of the database writes hundreds (SC-2026-041).
+    ctx.deps.index.batch(() => {
+      for (const file of [...files, ...profile]) {
+        if (file.raw === undefined) ctx.deps.index.removePath(file.path);
+        else if (typeof file.raw === 'string' && file.raw.startsWith('---')) ctx.deps.index.upsert(toEntry(file.path, file.raw));
+      }
+    });
     return sha;
   } catch (error) {
     for (const file of files) {
@@ -492,6 +497,8 @@ async function commitChanges(
     ctx.state.head = await ctx.deps.git.commitPaths(paths, message, { name: actor.name, email: actor.email }, trailers);
     return ctx.state.head;
   } catch (error) {
+    // A git that did not answer was cut (SC-2026-041): the request says so, with the lock already free.
+    if (error instanceof GitTimeoutError) throw new KbError('GIT_TIMEOUT', error.message, undefined, 'reintentar');
     // git explains the failure on stderr; the message alone only repeats the command line.
     const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
     throw new KbError(

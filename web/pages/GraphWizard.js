@@ -57,6 +57,13 @@ import { showToast } from '../hooks/useToast.js';
  * @typedef {{ title: string, detail?: string, problems?: string[], requestId?: string }} Failure
  */
 
+/**
+ * How long the page waits for what the server asks the builder (SC-2026-041), a little past the server's own wait
+ * (src/service/graph-wizard.ts): whether GitLab answers and the branches, a minute; a preview, ten.
+ */
+const PROBE_WAIT_MS = 75_000;
+const PREVIEW_WAIT_MS = 11 * 60_000;
+
 /** A failure as the banners show it. @param {unknown} failure @returns {Failure} */
 function failureOf(failure) {
   const { title, detail, problems, requestId } = describeError(failure);
@@ -135,7 +142,7 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
   const probe = () =>
     run('probar', async () => {
       const result = /** @type {{ resultados: WizardProbe[] }} */ (
-        await api.post(`/graphs/wizard/${code}/repos/test`, { repositorios: marked.map((row) => row.repositorio) })
+        await api.post(`/graphs/wizard/${code}/repos/test`, { repositorios: marked.map((row) => row.repositorio) }, { timeoutMs: PROBE_WAIT_MS })
       );
       const byUrl = new Map(result.resultados.map((one) => [normalizeUrl(one.repositorio), one]));
       changeRows(rows.map((row) => (byUrl.has(normalizeUrl(row.repositorio)) ? { ...row, probe: byUrl.get(normalizeUrl(row.repositorio)) } : row)));
@@ -150,7 +157,7 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
       const found = await Promise.all(
         missing.map(async (row) => {
           const query = new URLSearchParams({ repositorio: row.repositorio });
-          return /** @type {WizardBranches} */ (await api.get(`/graphs/wizard/${code}/branches?${query}`));
+          return /** @type {WizardBranches} */ (await api.get(`/graphs/wizard/${code}/branches?${query}`, { timeoutMs: PROBE_WAIT_MS }));
         }),
       );
       const byUrl = new Map(found.map((one) => [normalizeUrl(one.repositorio), one]));
@@ -170,7 +177,11 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
     setRows((current) => current.map((one) => (one.repositorio === row.repositorio ? { ...one, pedido_de: key } : one)));
     return run(`vista:${row.repositorio}`, async () => {
       const result = /** @type {WizardPreview} */ (
-        await api.post(`/graphs/wizard/${code}/preview`, { repositorio: row.repositorio, rama: row.rama, perfil: row.perfil, excluir: lines(row.excluir) })
+        await api.post(
+          `/graphs/wizard/${code}/preview`,
+          { repositorio: row.repositorio, rama: row.rama, perfil: row.perfil, excluir: lines(row.excluir) },
+          { timeoutMs: PREVIEW_WAIT_MS },
+        )
       );
       setRows((current) => current.map((one) => (one.repositorio === row.repositorio ? { ...one, preview: result, preview_de: key } : one)));
     });

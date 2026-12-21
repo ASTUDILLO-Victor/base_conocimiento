@@ -80,7 +80,7 @@ $env:KB_RESPALDO_CLAVE = Read-Host 'Clave del respaldo'
 node descifrar.mjs codigo.bundle.enc          # deja codigo.bundle
 git clone codigo.bundle C:\kb\kb-mcp
 cd C:\kb\kb-mcp
-npm ci                                        # baja las dependencias: necesita internet
+npm ci --omit=dev                             # las dependencias de producción: necesita internet
 node src\cli\kb.ts restaurar <carpeta del respaldo> --vault C:\kb\BaseConocimiento --config C:\kb\config
 node src\cli\kb.ts validar --config C:\kb\config
 ```

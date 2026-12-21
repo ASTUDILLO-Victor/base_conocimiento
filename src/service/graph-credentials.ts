@@ -252,6 +252,37 @@ export async function credentialScopes(ctx: ServiceContext): Promise<string[]> {
   return (await credentialsFile(ctx).read()).credenciales.map((credential) => credential.alcance);
 }
 
+/**
+ * The GitLab servers the builder talks to (SC-2026-041), lowercase: those of `graphs.allowedRepoHosts`, read on every
+ * request (it applies at once); without it, those of the credentials loaded. Undefined when there is neither: then the
+ * builder itself refuses each repository without a credential, and says so.
+ */
+export async function allowedRepoHosts(ctx: ServiceContext): Promise<Set<string> | undefined> {
+  const configured = ctx.deps.config.graphs.allowedRepoHosts;
+  if (configured?.length) return new Set(configured.map((host) => host.toLowerCase()));
+  const scopes = await credentialScopes(ctx);
+  return scopes.length ? new Set(scopes.map((scope) => new URL(scope).host.toLowerCase())) : undefined;
+}
+
+/** Whether the builder may talk to the server of `url`. */
+export function hostAllowed(hosts: Set<string> | undefined, url: string): boolean {
+  if (!hosts) return true;
+  try {
+    return hosts.has(new URL(url).host.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/** A repository whose server is not allowed: the wizard does not ask the builder about it (SC-2026-041). */
+export async function requireAllowedHost(ctx: ServiceContext, url: string): Promise<void> {
+  if (hostAllowed(await allowedRepoHosts(ctx), url)) return;
+  throw new KbError(
+    'INVALID_ARGUMENT',
+    `El servidor de ${url} no está entre los permitidos para el constructor: agréguelo en "graphs.allowedRepoHosts" o cargue su credencial`,
+  );
+}
+
 export async function unsealedCredentials(ctx: ServiceContext): Promise<GitCredential[]> {
   const [data, box] = await Promise.all([credentialsFile(ctx).read(), secretsOf(ctx)]);
   const opened: GitCredential[] = [];

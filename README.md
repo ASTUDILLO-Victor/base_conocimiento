@@ -107,8 +107,9 @@ del sistema o páginas del panel: `kb usuarios crear` y el panel los rechazan.
 - **Salud**: `GET /healthz` (sin token) responde `{ ok, ultima_sincronizacion, problemas, avisos }` con
   códigos estables y 503 mientras haya un problema (git bloqueado por un merge a medias o un
   `index.lock` viejo, la cadena de auditoría rota, `usuarios.json` ilegible o la base de cuentas sin
-  responder: `usuarios_ilegibles`, con la causa en el detalle); los avisos (certificado o
-  tokens por vencer, tokens rechazados) no bajan `ok`. La consola y el estado del panel traen el detalle.
+  responder: `usuarios_ilegibles`, con la causa en el detalle; la base de cuentas se pregunta cada minuto y, si no
+  responde, `base_de_cuentas`); los avisos (certificado o tokens por vencer, tokens rechazados, un `git` del vault que
+  no respondió en 60 s y se cortó en la última hora: `git_sin_respuesta`) no bajan `ok`. La consola y el estado del panel traen el detalle.
   Un vault bloqueado se sigue sirviendo para leer; las escrituras responden `WRITE_FAILED` con la causa.
 - **Ediciones manuales**: lo que el administrador edite en Obsidian se commitea solo, con autor
   `manualAuthor`, cuando deja de cambiar: el servidor mira cada `watchIntervalSeconds` y confirma tras

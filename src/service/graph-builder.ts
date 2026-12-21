@@ -6,6 +6,7 @@ import { now, projectOrThrow, requireRole, type ServiceContext } from './context
 import { KbError } from './errors.ts';
 import { mainBranchOf } from './graph-queries.ts';
 import { isManagedBuilder } from './builder-actor.ts';
+import { allowedRepoHosts, hostAllowed } from './graph-credentials.ts';
 import { requireUploader } from './graphs.ts';
 import { normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
 import { repositoriesOf } from './summaries.ts';
@@ -98,7 +99,7 @@ async function noteDelivered(ctx: ServiceContext, read: BuilderState, proyectos:
 export function graphPlan(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'plan_grafos', 'read', async () => {
     requireUploader(actor);
-    const [config, state] = await Promise.all([ctx.graphConfig.read(), ctx.builderState.read()]);
+    const [config, state, hosts] = await Promise.all([ctx.graphConfig.read(), ctx.builderState.read(), allowedRepoHosts(ctx)]);
     refuseApart(config, actor);
     const proyectos: PlannedProject[] = [];
     for (const code of Object.keys(config.proyectos).sort()) {
@@ -125,7 +126,8 @@ export function graphPlan(ctx: ServiceContext, actor: Actor) {
         minutos: settings.revision?.minutos ?? config.constructor.intervaloMinutos,
       } satisfies PlannedProject['revision'];
       const repos = Object.entries(settings.repos)
-        .filter(([url, repo]) => repo.activo && card.some((listed) => normalizeRepoUrl(listed) === normalizeRepoUrl(url)))
+        // Only the servers the builder may talk to (SC-2026-041): another one never reaches it.
+        .filter(([url, repo]) => repo.activo && hostAllowed(hosts, url) && card.some((listed) => normalizeRepoUrl(listed) === normalizeRepoUrl(url)))
         .map(([url, repo]) => planned(url, { ...(repo.rama ? { rama: repo.rama } : {}), perfil: repo.perfil, excluir: repo.excluir ?? [] }));
       if (!repos.length) continue;
       if (repos.length < 2) {

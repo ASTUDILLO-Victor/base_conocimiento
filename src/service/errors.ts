@@ -63,7 +63,9 @@ export type KbErrorCode =
   /** Another git works on the vault right now (SC-2026-031): freeing it waits until it ends. */
   | 'GIT_RUNNING'
   /** What a repair of Salud was asked for is no longer found (SC-2026-031): someone fixed it, or it changed. */
-  | 'FINDING_GONE';
+  | 'FINDING_GONE'
+  /** A git of the vault did not answer in its time and was cut (SC-2026-041): nothing was applied, the lock is free; retry. */
+  | 'GIT_TIMEOUT';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

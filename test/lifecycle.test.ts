@@ -42,6 +42,7 @@ function slowGit(real: GitPort, ms: number): GitPort {
     diff: (from, to, file, maxBytes) => real.diff(from, to, file, maxBytes),
     isCommit: (ref) => real.isCommit(ref),
     release: (now) => real.release(now),
+    lastTimeout: () => real.lastTimeout(),
     commitPaths: async (...args) => {
       await delay(ms);
       return real.commitPaths(...args);

@@ -124,15 +124,21 @@ El código de `kb-mcp` está en GitLab, en el proyecto privado `kb-mcp` del grup
 
    Tiene que quedar `C:\kb\kb-mcp\package.json` (y las carpetas `src`, `web`, `kit`, `scripts`, `docs`).
 
-3. Instalar las dependencias exactas del archivo de bloqueo. **Sin `--omit=dev`**: la prueba de humo (`scripts\prueba-humo.ts`) y la compilación opcional usan dependencias de desarrollo.
+3. Instalar las dependencias exactas del archivo de bloqueo, **solo las de producción** (`--omit=dev`): el servidor
+   no necesita las de desarrollo (TypeScript, Biome, el cliente de MCP de las pruebas), y lo que no se instala no se
+   puede atacar. La prueba de humo de la sección 6 usa el cliente de MCP: se corre desde la carpeta de desarrollo del
+   administrador, que sí lo tiene, contra la dirección del servidor.
 
    ```powershell
    cd C:\kb\kb-mcp
    node --version
-   npm ci
+   npm ci --omit=dev
+   npm run audit
    ```
 
    `node --version` debe mostrar `v24.x` o superior. `npm ci` termina sin errores y crea `node_modules`.
+   `npm run audit` revisa las dependencias de producción contra los avisos conocidos y la firma de cada paquete en
+   el registro: debe terminar sin avisos altos ni críticos y con «verified registry signatures».
 
 4. Comprobar que la CLI responde (muestra la ayuda):
 
@@ -149,7 +155,7 @@ El código de `kb-mcp` está en GitLab, en el proyecto privado `kb-mcp` del grup
 ```powershell
 Stop-ScheduledTask -TaskName 'KB supervisor'
 git -C C:\kb\kb-mcp pull
-cd C:\kb\kb-mcp; npm ci
+cd C:\kb\kb-mcp; npm ci --omit=dev; npm run audit
 Start-ScheduledTask -TaskName 'KB supervisor'
 ```
 
@@ -346,10 +352,12 @@ Antes de dejarlo como servicio, conviene levantarlo una vez a mano para ver los 
 
    Respuesta esperada: `{"ok":true,"ultima_sincronizacion":"…","problemas":[],"avisos":[]}`. Con un problema responde 503 y `ok: false`.
 
-5. Prueba de humo por MCP, con el token del administrador (lo pide sin mostrarlo). La prueba toma `http://127.0.0.1:8787/mcp` por omisión, así que hay que indicar la dirección HTTPS:
+5. Prueba de humo por MCP, con el token del administrador (lo pide sin mostrarlo). Usa el cliente de MCP, que el
+   servidor no instala (paso 3): se corre desde la carpeta de desarrollo del administrador, instalada con `npm ci`
+   completo. La prueba toma `http://127.0.0.1:8787/mcp` por omisión, así que hay que indicar la dirección HTTPS:
 
    ```powershell
-   cd C:\kb\kb-mcp
+   cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
    $env:KB_URL = 'https://kb-murano.viamatica.com:8787/mcp'
    $env:KB_TOKEN = Read-Host 'Token del administrador'
    node scripts\prueba-humo.ts ERP
@@ -420,7 +428,7 @@ líneas y los reinicios de la semana se ven en el panel, en Sistema → Servidor
 | Quitar la tarea | `scripts\instalar-servidor.ps1 -Desinstalar` (la cuenta, las carpetas y los secretos quedan) |
 
 > Nota: lo que no se hace desde el panel, y no se va a poder: instalar el servidor (este paso), **actualizar su código**
-> (con el servidor detenido: `Stop-ScheduledTask`, `git pull`, `npm ci`, `Start-ScheduledTask`; subir código por la
+> (con el servidor detenido: `Stop-ScheduledTask`, `git pull`, `npm ci --omit=dev`, `Start-ScheduledTask`; subir código por la
 > web sería ejecutarlo a distancia) y recuperarlo cuando ni el supervisor arranca (mirar `servidor.log` y la tarea en el
 > Programador de tareas).
 
@@ -515,7 +523,7 @@ Debe terminar con `Restauración completa` y `validar` sin problemas. Para la pr
 
 Marcar cada punto antes de dar por instalado el servidor:
 
-- [ ] `node --version` muestra 24 o superior y `npm ci` terminó sin errores en `C:\kb\kb-mcp`.
+- [ ] `node --version` muestra 24 o superior, y `npm ci --omit=dev` y `npm run audit` terminaron sin errores en `C:\kb\kb-mcp`.
 - [ ] `C:\kb\config\kb.config.json` es el de la sección 5 y `C:\kb\config\tls\` tiene los dos `.pem` con permisos restringidos.
 - [ ] La tarea «KB supervisor» está registrada y corre con `kb-servicio`; `C:\kb\config\servidor.log` muestra «MCP escuchando» y «Panel de administración», y el panel, en Sistema → Servidor, dice «Supervisor: Sí».
 - [ ] `curl.exe https://kb-murano.viamatica.com:8787/healthz` responde `"ok":true` desde el servidor y desde una PC de la red (con DNS o con la línea del `hosts`).
@@ -557,6 +565,8 @@ El kit de Claude Code (`C:\kb-kit`) y la variable `KB_URL` ya apuntan a `https:/
 | El panel muestra en Sistema → Servidor «Configuración revertida» | Un `kb.config.json` cambiado no dejó arrancar el servidor en 90 s (o un secreto nuevo): el supervisor volvió al anterior | El detalle dice por qué; la configuración rechazada quedó en `C:\kb\config\kb.config.json.rechazado` para corregirla |
 | `/healthz` trae `certificado_por_vencer` o `tokens_por_vencer` | Vencimientos a menos de 30 o 14 días | Renovar el certificado (sección 9) o el token del usuario (Guía 2) |
 | `/healthz` trae `tokens_rechazados` | Alguien conecta con un token vencido o revocado | En el panel, Auditoría → filtrar por la operación `autenticar`: cada línea trae la dirección de origen |
+| `/healthz` responde 503 con `base_de_cuentas` | El MySQL de las cuentas no responde: nadie entra con contraseña ni con OAuth | Revisar el servidor de MySQL y la red; vuelve a 200 solo, en el minuto siguiente a que responda. Inicio dice desde cuándo y el error |
+| `/healthz` trae `git_sin_respuesta` | Un `git` del vault no respondió en 60 s y se cortó (el pedido falló y el candado se liberó) | Inicio y Salud dicen cuál; si se repite, mirar el disco y los antivirus. Si quedó un `index.lock`, Salud ofrece liberarlo |
 | `kb restaurar`: `El respaldo está cifrado: defina la variable KB_RESPALDO_CLAVE` | La ventana no tiene la clave | Definirla en esa ventana (`$env:KB_RESPALDO_CLAVE = Read-Host …`) |
 | `kb restaurar`: `la clave no corresponde o el archivo fue alterado` | Clave distinta de la usada al respaldar, o un `.enc` dañado | Comprobar la clave en el gestor de contraseñas; probar el respaldo anterior |
 | `kb restaurar`: `La firma de manifiesto.json no es válida` | La clave no es la de ese respaldo, o el manifiesto fue cambiado | Comprobar la clave; si es la correcta, no usar esa copia y probar el respaldo anterior |
@@ -588,11 +598,11 @@ sudo chown kb:kb /etc/kb-servidor /var/log/kb /var/backups/kb
 
 ```bash
 sudo git clone https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git /opt/kb-mcp
-cd /opt/kb-mcp && sudo npm ci
+cd /opt/kb-mcp && sudo npm ci --omit=dev && sudo npm run audit
 sudo chown -R root:kb /opt/kb-mcp && sudo chmod -R g+rX /opt/kb-mcp
 ```
 
-Solo el código viene de GitLab (sección 1.1); el vault y la configuración llegan con `kb restaurar` o nacen con `kb init`. Sin acceso a GitLab desde el servidor, el zip de la sección 3 se descomprime con `sudo unzip -q kb-mcp.zip -d /opt/kb-mcp`. Para actualizar más adelante: `sudo git -C /opt/kb-mcp pull && cd /opt/kb-mcp && sudo npm ci && sudo systemctl restart kb-mcp`.
+Solo el código viene de GitLab (sección 1.1); el vault y la configuración llegan con `kb restaurar` o nacen con `kb init`. Sin acceso a GitLab desde el servidor, el zip de la sección 3 se descomprime con `sudo unzip -q kb-mcp.zip -d /opt/kb-mcp`. Para actualizar más adelante: `sudo git -C /opt/kb-mcp pull && cd /opt/kb-mcp && sudo npm ci --omit=dev && sudo systemctl restart kb-mcp`.
 
 Instalación nueva (como el usuario `kb`, que es el dueño del vault; `--usuario vastudillo` identifica al administrador de la base):
 

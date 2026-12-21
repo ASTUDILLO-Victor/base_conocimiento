@@ -10,7 +10,7 @@ import { FileDrop } from '../components/molecules/FileDrop.js';
 import { UploadStatus } from '../components/molecules/UploadStatus.js';
 import { HealthReport } from '../components/organisms/HealthReport.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
-import { api } from '../core/api.js';
+import { api, LONG_WAIT_MS } from '../core/api.js';
 import { shortSha } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { useAction } from '../hooks/useAction.js';
@@ -52,7 +52,7 @@ export function HealthPage() {
   const [editing, setEditing] = useState(/** @type {{ ruta: string, contenido: string, error: string } | null} */ (null));
 
   const refresh = useAction(async () => {
-    await api.post('/health/refresh', {});
+    await api.post('/health/refresh', {}, { timeoutMs: LONG_WAIT_MS });
     health.reload();
   });
   const done = (/** @type {RepairResult} */ result) => {

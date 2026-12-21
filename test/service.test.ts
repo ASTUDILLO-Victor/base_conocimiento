@@ -5,6 +5,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import { KbError } from '../src/service/errors.ts';
+import { KnowledgeIndex } from '../src/vault/search-index.ts';
 import { actor, ADMIN, createFixture, openService, unreliableGit, type Fixture } from './helpers.ts';
 
 let fx: Fixture;
@@ -337,4 +338,21 @@ test('un merge a medias bloquea las escrituras, no las lecturas: el servidor arr
   } finally {
     await fresh.cleanup();
   }
+});
+
+test('una escritura de varias notas reenlaza el índice una sola vez: crear un proyecto escribe su ficha y su índice (SC-2026-041)', async () => {
+  const index = new KnowledgeIndex();
+  const service = await openService(fx, { index });
+  const before = index.stats.relinks;
+  const files = (await service.createProject(ADMIN, {
+    codigo: 'LOTE',
+    nombre: 'lote',
+    slug: 'lote',
+    descripcion: 'Proyecto de la prueba del reenlace en lote',
+    tecnologias: [],
+    repositorios: ['https://gitlab.viamatica.com/murano1/lote/lote.git'],
+  })) as unknown;
+  assert.ok(files);
+  assert.ok(index.get('PRY-LOTE') && index.get('IDX-LOTE'), 'las dos notas quedaron en el índice');
+  assert.equal(index.stats.relinks - before, 1);
 });

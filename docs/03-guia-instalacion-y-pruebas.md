@@ -126,8 +126,8 @@ Debe mostrar `kb_...  (46 caracteres)`.
 4. Para saber desde otra ventana si funciona, sin token: `curl http://127.0.0.1:8787/healthz` responde
    `{"ok":true,"ultima_sincronizacion":"…","problemas":[],"avisos":[]}`. Con un problema responde 503 y
    `ok: false`, con códigos en `problemas` (`vault_bloqueado`, `sincronizacion_fallida`, `auditoria_rota`,
-   `usuarios_ilegibles`); los `avisos` (`certificado_por_vencer`, `tokens_por_vencer`, `tokens_rechazados`,
-   `auditoria_lineas_ilegibles`, `usuarios_registros_ilegibles`) no bajan `ok`. El detalle, con rutas, está
+   `usuarios_ilegibles`, `base_de_cuentas`); los `avisos` (`certificado_por_vencer`, `tokens_por_vencer`, `tokens_rechazados`,
+   `auditoria_lineas_ilegibles`, `usuarios_registros_ilegibles`, `git_sin_respuesta`) no bajan `ok`. El detalle, con rutas, está
    en el panel (Inicio) y en la consola del servidor.
 
 ---

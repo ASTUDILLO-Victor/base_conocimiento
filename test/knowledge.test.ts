@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { codeSlug, deterministicSuffix, isValidId, recordId, slugify, typeFromId } from '../src/knowledge/ids.ts';
 import { appendToSection, extractLinks, getSection, parseNote, relink, replaceSection, serializeNote, NoteFormatError } from '../src/knowledge/note.ts';
-import { scanSecrets } from '../src/knowledge/secrets.ts';
+import { mayHaveSecrets, scanSecrets } from '../src/knowledge/secrets.ts';
 import { classifyChange } from '../src/knowledge/sensitivity.ts';
 import { buildBody } from '../src/knowledge/templates.ts';
 import { CHANGE_KINDS, CHANGE_STATES, DECISION_STATES } from '../src/knowledge/types.ts';
@@ -177,6 +177,69 @@ test('el escáner reconoce los tokens del propio sistema: personal, sesión del 
     );
   }
   assert.deepEqual(scanSecrets('el cliente kbcl_AbCdEfGhIjKlMnOpQrStUv se registró solo'), [], 'un id de cliente es público');
+});
+
+/** The two patterns as they were before SC-2026-041: what the detector must still find, now in time proportional to the text. */
+const OLD_JWT = /\beyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{5,}/;
+const OLD_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:[^\s@/]{3,}@/i;
+
+test('el detector de secretos encuentra lo mismo que antes en JWT y en URL con credenciales, y una línea armada a propósito de 200 KB tarda menos de 250 ms (SC-2026-041)', () => {
+  const found = (text: string, pattern: string) => scanSecrets(text).some((finding) => finding.pattern === pattern);
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbmEifQ.c2lnbmF0dXJh';
+  for (const [text, expected] of [
+    [`Authorization: Bearer ${jwt}`, true],
+    [`token=-${jwt}`, true],
+    [`x${jwt}`, false],
+    [`_${jwt}`, false],
+    ['eyJcorto.eyJzdWIiOiJhbmEifQ.c2lnbmF0dXJh', false],
+    ['eyJhbGciOiJIUzI1NiJ9.corto.c2lnbmF0dXJh', false],
+    ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbmEifQ.abcd', false],
+    ['a.eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbmEifQ.c2lnbmF0dXJh', true],
+  ] as const) {
+    assert.equal(found(text, 'jwt'), expected, text);
+    assert.equal(OLD_JWT.test(text), expected, `el patrón de antes: ${text}`);
+  }
+  for (const [text, expected] of [
+    ['url mysql://root:clave123@10.0.0.1/db', true],
+    ['jdbc:mysql://root:clave123@db', true],
+    ['MongoDB+SRV://usuario:clave!@cluster', true],
+    ['_ftp://usuario:clave@servidor', false],
+    ['https://gitlab.viamatica.com/murano1/erp.git', false],
+    ['ftp://usuario:ab@servidor', false],
+    ['ftp://usuario@servidor', false],
+    ['x+y.z-w://a:b:c@d', true],
+  ] as const) {
+    assert.equal(found(text, 'url_con_credenciales'), expected, text);
+    assert.equal(OLD_URL.test(text), expected, `el patrón de antes: ${text}`);
+  }
+
+  // Thousands of short lines of the characters that matter, compared with the patterns of before.
+  let seed = 41;
+  const random = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const pick = (alphabet: string, length: number) => Array.from({ length }, () => alphabet[Math.floor(random() * alphabet.length)]).join('');
+  for (let index = 0; index < 4000; index++) {
+    const jwtText = pick('eyJJa.-_x1 ', 6 + Math.floor(random() * 40));
+    assert.equal(found(jwtText, 'jwt'), OLD_JWT.test(jwtText), JSON.stringify(jwtText));
+    const urlText = pick('ab+.-_:/@ A1', 4 + Math.floor(random() * 30));
+    assert.equal(found(urlText, 'url_con_credenciales'), OLD_URL.test(urlText), JSON.stringify(urlText));
+    assert.equal(mayHaveSecrets(`${jwtText}\n${urlText}`), scanSecrets(`${jwtText}\n${urlText}`).length > 0, 'las dos funciones coinciden');
+  }
+
+  for (const [label, text] of [
+    ['a.', 'a.'.repeat(100_000)],
+    ['-eyJ', '-eyJ'.repeat(50_000)],
+    ['a://', 'a://'.repeat(50_000)],
+    ['-eyJ.', `${'-eyJ'.repeat(25_000)}.${'a'.repeat(100_000)}`],
+  ] as const) {
+    const start = performance.now();
+    scanSecrets(text);
+    mayHaveSecrets(text);
+    const elapsed = performance.now() - start;
+    assert.ok(elapsed < 250, `${label}: ${Math.round(elapsed)} ms`);
+  }
 });
 
 test('quitar más del 20 % del contenido o marcar datos sensibles es un cambio sensible', () => {

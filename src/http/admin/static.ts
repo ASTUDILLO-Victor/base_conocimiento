@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import express, { Router } from 'express';
+import express, { type RequestHandler, Router } from 'express';
+import { acceptedEncoding, COMPRESS_FROM_BYTES, compressed } from '../middleware.ts';
 
 /** `/admin`: the panel's pages, served as they are from `web/` (ADR-015: no build). */
 
@@ -47,6 +48,58 @@ function packageDir(name: string): string | undefined {
   }
 }
 
+/** Each file of the panel compressed once per version on disk and encoding, as long as the server runs. */
+const packedFiles = new Map<string, { mtime: number; bytes: Buffer }>();
+
+/** The text files of the panel and of its packages, by extension; the rest (fonts, images) goes as it is. */
+const TEXT_TYPES: Record<string, string> = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+};
+
+/**
+ * The panel's text files (scripts, styles, drawings) compressed with br or gzip when the client takes one and they pass
+ * 1 KB (SC-2026-041): 1 MB of scripts and styles goes in a fraction. Only a file inside `root`, with no part of its path
+ * starting with a dot (no `..`, no hidden file): anything else goes on to `express.static`, which decides as always.
+ */
+function compressedFiles(root: string): RequestHandler {
+  const base = path.resolve(root);
+  return async (req, res, next) => {
+    const encoding = req.method === 'GET' || req.method === 'HEAD' ? acceptedEncoding(req) : undefined;
+    let relative: string;
+    try {
+      relative = decodeURIComponent(req.path);
+    } catch {
+      next();
+      return;
+    }
+    const file = path.resolve(base, `.${relative}`);
+    const hidden = relative.includes('\0') || relative.split(/[\\/]/).some((part) => part.startsWith('.'));
+    const type = TEXT_TYPES[path.extname(file).toLowerCase()];
+    if (!encoding || hidden || !type || !file.startsWith(`${base}${path.sep}`)) {
+      next();
+      return;
+    }
+    const info = await stat(file).catch(() => undefined);
+    if (!info?.isFile() || info.size <= COMPRESS_FROM_BYTES) {
+      next();
+      return;
+    }
+    const key = `${encoding}:${file}`;
+    let packed = packedFiles.get(key);
+    if (packed?.mtime !== info.mtimeMs) {
+      packed = { mtime: info.mtimeMs, bytes: compressed(await readFile(file), encoding) };
+      packedFiles.set(key, packed);
+    }
+    res.vary('Accept-Encoding').set('Content-Encoding', encoding).type(type).send(packed.bytes);
+  };
+}
+
 export function createAdminStatic(webDir: string): Router {
   const router = Router();
   const files = { index: false, dotfiles: 'deny', etag: true } as const;
@@ -69,8 +122,8 @@ export function createAdminStatic(webDir: string): Router {
   });
   for (const name of VENDOR) {
     const dir = packageDir(name);
-    if (dir) router.use(`/vendor/${name}`, express.static(dir, files));
+    if (dir) router.use(`/vendor/${name}`, compressedFiles(dir), express.static(dir, files));
   }
-  router.use(express.static(webDir, files));
+  router.use(compressedFiles(webDir), express.static(webDir, files));
   return router;
 }

@@ -5357,3 +5357,41 @@ test('la papelera, las opciones del módulo, el historial con «Ver más» y «E
     );
   }
 });
+
+test('el panel deja de esperar un pedido a los 30 s y lo dice; un pedido que espera a otro proceso lleva un plazo mayor (SC-2026-041)', async () => {
+  const { api, REQUEST_TIMEOUT_MS, LONG_WAIT_MS } = await webModule<{
+    api: { get(path: string, options?: { timeoutMs?: number }): Promise<unknown> };
+    REQUEST_TIMEOUT_MS: number;
+    LONG_WAIT_MS: number;
+  }>('core/api.js');
+  const { ApiError } = await webModule<{ ApiError: new (...args: unknown[]) => Error & { code?: string } }>('core/errors.js');
+  assert.deepEqual([REQUEST_TIMEOUT_MS, LONG_WAIT_MS], [30_000, 300_000]);
+  const saved = globalThis.fetch;
+  const waits: number[] = [];
+  // A server that never answers: the request ends only when its signal says so.
+  globalThis.fetch = (_input, init) =>
+    new Promise((_resolve, reject) => {
+      const signal = init?.signal;
+      assert.ok(signal, 'cada pedido lleva su plazo');
+      signal.addEventListener('abort', () => reject(signal.reason));
+    });
+  const timeout = AbortSignal.timeout;
+  AbortSignal.timeout = (ms: number) => {
+    waits.push(ms);
+    return timeout.call(AbortSignal, 50);
+  };
+  try {
+    const refused = await api.get('/status').then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    assert.ok(refused instanceof ApiError, String(refused));
+    assert.equal(refused.code, 'TIMEOUT');
+    assert.match(refused.message, /no respondió en 30 s/);
+    await api.get('/graphs', { timeoutMs: 75_000 }).catch(() => undefined);
+    assert.deepEqual(waits, [30_000, 75_000]);
+  } finally {
+    globalThis.fetch = saved;
+    AbortSignal.timeout = timeout;
+  }
+});
