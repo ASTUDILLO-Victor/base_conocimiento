@@ -474,7 +474,7 @@ test('un desarrollador registra un fix por MCP y otro lo encuentra', async () =>
   const reader = await connect(tokens['lector']!);
   const found = payload(await reader.callTool({ name: 'search_knowledge', arguments: { query: 'depreciación dos veces' } }));
   assert.equal(found.data.results[0].id, fix.data.id);
-  const denied = payload(await reader.callTool({ name: 'get_entry', arguments: { id: 'NO-EXISTE-123' } }));
+  const denied = payload(await reader.callTool({ name: 'get_entry', arguments: { id: 'FIX-ERP-20990101-NADA' } }));
   assert.equal(denied.ok, false);
   assert.equal(denied.error?.code, 'NOT_FOUND');
 });
