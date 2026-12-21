@@ -19,13 +19,13 @@ fecha: 2026-10-28
 | 3 | Fixes, funcionalidades y opciones nuevas diferenciados | tipos `fix`, `funcionalidad`, `opcion-nueva` con esquema y carpeta propios | 3 | esquema + validador; vistas Bases por tipo |
 | 4 | Contribuciones por usuario autenticado | autoría = usuario verificado en cada commit: el del token por MCP, un administrador registrado en la CLI (ADR-005); vista `Contribuciones.md` | 4 | `get_change_history` filtrado por autor |
 | 5 | Carpeta `doc/` por proyecto | `estructura-vault.md` §2; tipo `documento` con sha256; `kb doc registrar` | 3 | plantilla + validador (hash y ruta) |
-| 6 | Enlaces y metadatos coherentes | frontmatter + JSON Schema, wikilinks, validación de enlaces | 3 | `kb validar` / `audit_vault` sin enlaces rotos |
+| 6 | Enlaces y metadatos coherentes | frontmatter + JSON Schema, wikilinks, validación de enlaces | 3 | `kb validar` / Salud sin enlaces rotos |
 | 7 | Migración de Engram validada antes de retirarlo | `mapeo-engram.md`, ADR-009, ADR-011 | 3 (prueba) / 5 | conciliación al 100 %, revisión, simulacro de restauración |
 | 8 | Claude Code consulta vía MCP | las herramientas de lectura del MCP `kb` (`contratos-mcp.md` §3) y, para el código, las del MCP `kb-grafos` (§3.1, ADR-025) | 4 | prueba de punta a punta desde Claude Code; `kb` y `kb-grafos` conectados en el Claude Code del administrador (SC-2026-001) |
 | 9 | Escritura solo dentro de los permisos | token + rol + proyectos en el servidor; herramientas por rol; sensibles por propuesta (ADR-007, ADR-012, ADR-013) | 4 | pruebas: lector sin herramientas de escritura; proyecto no permitido → `FORBIDDEN`; sensible → `SENSITIVE_CHANGE`; token revocado → 401 |
 | 10 | Cambios registrados y auditables | commit por cambio + auditoría encadenada (ADR-013) | 4 | `get_change_history`; verificación de la cadena |
 | 11 | Conflictos detectados sin sobrescritura | `expected_version` + mutex (ADR-008) | 4 | dos actualizaciones con la misma versión base → la segunda recibe `VERSION_CONFLICT` |
-| 12 | Operaciones peligrosas restringidas + recuperación | sin borrado directo; propuesta + revisor; `restore_version` por commit nuevo | 4 | pruebas de rechazo; restauración verificada |
+| 12 | Operaciones peligrosas restringidas + recuperación | sin borrado directo; propuesta + revisor; restauración por commit nuevo (desde el panel) | 4 | pruebas de rechazo; restauración verificada |
 | 13 | Instalación reproducible | runbooks de servidor, administrador y desarrollador | 3–5 | instalación desde cero siguiendo el runbook |
 | 14 | Respaldo, restauración y control de acceso probados | `kb respaldo` diario y cifrado + `kb restaurar` con comparación contra el manifiesto (guía, Parte 8); tokens y roles | 1 (Engram) / 5 | simulacro de Engram **hecho** (F1); simulacro del vault **hecho** el 2026-11-05: respaldo cifrado del servidor encendido, restaurado en carpeta aparte con las 13 comparaciones iguales, `kb validar` sin problemas, servidor levantado sobre la copia en el puerto 18787 y prueba de humo por MCP |
 

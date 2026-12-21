@@ -14,12 +14,29 @@ export interface StoredPassword extends PasswordHash {
 }
 
 export interface Attempt {
-  /** The name as typed, even one no account has: the lock counts names, not accounts (S6). */
+  /**
+   * The name as typed, even one no account has: the lock counts names, not accounts (S6). One that is no account
+   * arrives as its fingerprint (SC-2026-041), never as the text typed.
+   */
   user: string;
   address: string;
   channel: AttemptChannel;
   factor: AttemptFactor;
   success: boolean;
+}
+
+/** Before when each kind of record goes (SC-2026-041). */
+export interface RetentionCutoffs {
+  attempts: Date;
+  tokens: Date;
+  resets: Date;
+}
+
+/** How many records of each kind a purge removed. */
+export interface Purged {
+  intentos: number;
+  tokens: number;
+  restablecimientos: number;
 }
 
 /**
@@ -205,6 +222,32 @@ export class MysqlAccounts {
   /** An administrator opens a locked account: an attempt that counts as a success, so the count starts again. */
   async unlock(user: string, address: string, now = new Date()): Promise<void> {
     await this.recordAttempt({ user, address, channel: 'cuenta', factor: 'restablecimiento', success: true }, now);
+  }
+
+  /**
+   * What is kept no longer than it serves (SC-2026-041): the sign-in attempts before `cutoffs.attempts`, except the
+   * failures of an account since its last success, which hold its lock; the sessions and OAuth tokens that expired or
+   * were revoked before `cutoffs.tokens` (never a personal token); and the links to set a password used or expired
+   * before `cutoffs.resets`. Returns how many rows of each went.
+   */
+  async purge(cutoffs: RetentionCutoffs): Promise<Purged> {
+    const attempts = await this.db.run(
+      `DELETE i FROM intento_acceso i
+         LEFT JOIN (SELECT nombre_usuario, MAX(id) AS ultimo FROM intento_acceso WHERE exito = 1 GROUP BY nombre_usuario) s
+                ON s.nombre_usuario = i.nombre_usuario
+         LEFT JOIN usuario u ON u.nombre_usuario = i.nombre_usuario
+        WHERE i.en < ? AND (u.id IS NULL OR i.exito = 1 OR i.id <= COALESCE(s.ultimo, 0))`,
+      [toSqlDate(cutoffs.attempts)],
+    );
+    const tokens = await this.db.run("DELETE FROM token WHERE tipo <> 'personal' AND (expira_en < ? OR revocado_en < ?)", [
+      toSqlDate(cutoffs.tokens),
+      toSqlDate(cutoffs.tokens),
+    ]);
+    const resets = await this.db.run('DELETE FROM restablecimiento WHERE expira_en < ? OR usado_en < ?', [
+      toSqlDate(cutoffs.resets),
+      toSqlDate(cutoffs.resets),
+    ]);
+    return { intentos: attempts.affectedRows, tokens: tokens.affectedRows, restablecimientos: resets.affectedRows };
   }
 
   /** A new link for an active user to set the password: the ones it had and did not use stop working. */

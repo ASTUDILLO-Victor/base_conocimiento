@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
-import { type Database, openDatabase } from '../src/access/db.ts';
+import { type Database, openDatabase, toSqlDate } from '../src/access/db.ts';
 import { MysqlAccounts, PASSWORD_HISTORY, type SessionScope } from '../src/access/mysql-accounts.ts';
 import { MysqlUserBackend } from '../src/access/mysql-users.ts';
 import { PasswordHasher } from '../src/access/passwords.ts';
@@ -107,6 +107,74 @@ test('los fallos se cuentan por nombre desde el último éxito o desbloqueo, y p
 
   await accounts.unlock('jagurto', 'cli', later(5));
   assert.deepEqual(await accounts.failuresOf('jagurto'), [], 'el desbloqueo empieza la cuenta de nuevo');
+});
+
+test('la purga borra los intentos, las sesiones y los enlaces viejos, conserva lo reciente y los fallos que sostienen un bloqueo, y nunca un token personal (SC-2026-041)', {
+  skip: WITHOUT_MYSQL,
+}, async () => {
+  const { accounts } = await accountsWith('jagurto', 'rita', 'vastudillo');
+  const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
+  const attempt = (user: string, success: boolean, at: Date) =>
+    accounts.recordAttempt({ user, address: '10.10.80.68', channel: 'panel', factor: 'contrasena', success }, at);
+  await attempt('jagurto', false, ago(200));
+  await attempt('jagurto', true, ago(150));
+  await attempt('jagurto', false, ago(5));
+  // Rita failed long ago and never got in since: those failures hold her lock, however old.
+  await attempt('rita', true, ago(300));
+  await attempt('rita', false, ago(120));
+  await attempt('rita', false, ago(110));
+  // A name that is no account (its mark): the old goes, whatever streak it has.
+  await attempt('#0a1b', false, ago(100));
+  await attempt('#0a1b', false, ago(1));
+
+  const session = (token: string, expires: Date) =>
+    accounts.createSession({ user: 'jagurto', tokenHash: sha256(token), expires, address: '127.0.0.1', scope: '' }, ago(200));
+  await session('kbp_vencida', ago(100));
+  await session('kbp_vigente', later(480));
+  await session('kbp_cerrada_hace_tiempo', later(480));
+  await accounts.revokeSession(sha256('kbp_cerrada_hace_tiempo'), ago(95));
+  await session('kbp_cerrada_ayer', later(480));
+  await accounts.revokeSession(sha256('kbp_cerrada_ayer'), ago(1));
+  // The personal token of Rita, expired long ago: it is never purged.
+  await db!.run("UPDATE token t JOIN usuario u ON u.id = t.usuario_id SET t.expira_en = ? WHERE u.nombre_usuario = 'rita' AND t.tipo = 'personal'", [
+    toSqlDate(ago(400)),
+  ]);
+
+  const reset = (code: string, issued: Date, expires: Date) =>
+    accounts.createReset({ user: 'rita', hash: sha256(code), issuedBy: 'vastudillo', withSecondFactor: false, expires }, issued);
+  await reset('viejo', ago(45), ago(44));
+  await reset('reciente', ago(10), ago(9));
+
+  const purged = await accounts.purge({ attempts: ago(90), tokens: ago(90), resets: ago(30) });
+  assert.deepEqual(purged, { intentos: 4, tokens: 2, restablecimientos: 1 });
+  assert.deepEqual(await accounts.failuresOf('jagurto'), [{ at: ago(5), address: '10.10.80.68' }]);
+  assert.deepEqual(
+    await accounts.failuresOf('rita'),
+    [
+      { at: ago(110), address: '10.10.80.68' },
+      { at: ago(120), address: '10.10.80.68' },
+    ],
+    'el bloqueo por intentos no cambia',
+  );
+  assert.deepEqual(await accounts.failuresOf('#0a1b'), [{ at: ago(1), address: '10.10.80.68' }]);
+  const tokens = await db!.rows<{ tipo: string; n: number | string }>(
+    "SELECT t.tipo, COUNT(*) AS n FROM token t JOIN usuario u ON u.id = t.usuario_id WHERE u.nombre_usuario IN ('jagurto', 'rita') GROUP BY t.tipo ORDER BY t.tipo",
+  );
+  assert.deepEqual(
+    tokens.map((row) => [row.tipo, Number(row.n)]),
+    [
+      ['personal', 2],
+      ['panel', 2],
+    ],
+    'los dos tokens personales siguen; de las sesiones, la vigente y la cerrada ayer',
+  );
+  const [left] = await db!.rows<{ n: number | string }>('SELECT COUNT(*) AS n FROM restablecimiento');
+  assert.equal(Number(left?.n), 1, 'queda el enlace reciente');
+  assert.deepEqual(
+    await accounts.purge({ attempts: ago(90), tokens: ago(90), resets: ago(30) }),
+    { intentos: 0, tokens: 0, restablecimientos: 0 },
+    'otra vez, nada',
+  );
 });
 
 test('una sesión del panel vale hasta que vence, se cierra o se revoca el usuario; se pueden cerrar todas menos una', { skip: WITHOUT_MYSQL }, async () => {

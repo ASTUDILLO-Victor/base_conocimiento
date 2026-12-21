@@ -258,7 +258,7 @@ Dos ajustes que cada desarrollador hace a mano, con o sin kit:
      "permissions": {
        "ask": [
          "mcp__kb__create_entry", "mcp__kb__update_entry",
-         "mcp__kb__propose_change", "mcp__kb__restore_version"
+         "mcp__kb__propose_change"
        ]
      }
    }
@@ -332,10 +332,11 @@ El servidor expone 12 herramientas por MCP, según el rol: un lector ve 7, un co
 | `create_entry` | contribuidor | Crea una entrada (módulo, opción, opción nueva, fix, funcionalidad, decisión, conocimiento, arquitectura). Exige el repositorio, el estado en fix, funcionalidad y decisión, y `afecta` en fix y funcionalidad. Si hay algo muy parecido, avisa en vez de duplicar. Si el contenido es restringido, pide proponerlo. |
 | `update_entry` | contribuidor | Completa o corrige con `expected_version`: cambia un campo, reemplaza o agrega a una sección, relaciona con otra entrada. Si otro la cambió mientras tanto, avisa (`VERSION_CONFLICT`) y no pisa nada. |
 | `propose_change` | contribuidor | Propone un cambio sensible: crear contenido restringido, eliminar, archivar, retirar (con la entrada que la reemplaza), reactivar, renombrar, mover, reemplazar el cuerpo, cambiar campos de una nota restringida o restringirla, con motivo. Lo aprueba una persona en el panel, y aprobarlo lo aplica. |
-| `audit_vault` | admin | Informe de salud: enlaces rotos, duplicados, metadatos inválidos, documentos alterados. |
-| `restore_version` | admin | Vuelve una entrada a una versión anterior con un commit nuevo; también trae de vuelta una eliminada. |
 
-No existe ninguna herramienta para aprobar propuestas ni para verificar: eso se hace en el panel.
+No existe ninguna herramienta para aprobar propuestas ni para verificar: eso se hace en el panel. Tampoco
+para el informe de salud ni para volver una entrada a una versión anterior, ni siquiera para un
+administrador: un token personal dura hasta un año y no pide segundo factor. Se hacen en el panel, en
+Salud y en el Historial de cada entrada; una entrada eliminada vuelve desde Entradas → Eliminadas.
 
 ### Subir un documento
 

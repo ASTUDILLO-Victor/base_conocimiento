@@ -10,7 +10,7 @@ import { ApiError, describeError } from './core/errors.js';
 import { roleLabel } from './core/format.js';
 import { entriesSearchPath, globalResults, searchesUsers } from './core/global-search.js';
 import { html, render, useEffect, useRef, useState } from './core/html.js';
-import { hasRole } from './core/roles.js';
+import { administersServer, hasRole } from './core/roles.js';
 import { mayLeave, navigate, useRoute } from './core/router.js';
 import { expireSession, expiryNotice } from './core/session.js';
 import { navCounts, reviewerCounts, searchPath } from './core/shell.js';
@@ -170,9 +170,11 @@ function App() {
   if (restoring) return html`<main class="kb-center"><${Spinner} label="Verificando la sesión" /></main>`;
   if (!session) return html`<${LoginPage} />${notices}`;
 
-  // The menu and the pages follow the role of the session: a reviewer sees only what is theirs (ADR-018).
+  // The menu and the pages follow the role of the session: a reviewer sees only what is theirs (ADR-018), and an
+  // administrator of some projects, not the pages of the whole server (SC-2026-041).
   const role = session.user.role;
-  const found = resolveRoute(path, role);
+  const wholeServer = administersServer(session.user);
+  const found = resolveRoute(path, role, wholeServer);
   const Page = found?.page ?? NotFoundPage;
   // «Salir» asks first too when the page on screen holds something that would be lost.
   const leave = () => {
@@ -180,8 +182,8 @@ function App() {
   };
   // Keyed by the address: going to another user starts a fresh page, without the previous one's data or token.
   return html`<${AppShell}
-      groups=${navGroups(role)}
-      crumbs=${breadcrumbsFor(path, role)}
+      groups=${navGroups(role, wholeServer)}
+      crumbs=${breadcrumbsFor(path, role, wholeServer)}
       counts=${admin ? navCounts(status.data) : reviewer ? reviewerCounts(queue.data, pending.data, session.user.user) : {}}
       current=${path}
       userName=${session.user.name}

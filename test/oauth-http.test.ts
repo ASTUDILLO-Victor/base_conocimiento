@@ -275,7 +275,7 @@ test('Claude Code de punta a punta con el cliente del SDK: se registra, la perso
   try {
     const tools = (await client.listTools()).tools.map((tool) => tool.name);
     assert.ok(tools.includes('create_entry'), 'una contribuidora registra');
-    assert.ok(!tools.includes('audit_vault'), 'y no audita: eso es del administrador');
+    assert.ok(!tools.includes('audit_vault') && !tools.includes('restore_version'), 'y no audita ni restaura: eso es del panel (SC-2026-041)');
     const answer = (await client.callTool({ name: 'get_entry', arguments: { id: 'PRY-ERP' } })) as { content: { text: string }[] };
     const envelope = JSON.parse(answer.content[0]!.text) as Record<string, unknown>;
     assert.deepEqual([envelope['ok'], envelope['rol']], [true, 'contribuidor']);

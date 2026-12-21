@@ -9,6 +9,14 @@ export function isProtectedField(field: string): boolean {
   return PROTECTED_FIELDS.has(field) || field.startsWith('engram_');
 }
 
+/**
+ * The confidentiality and the compliance flags change only through an approved `marcar_restringida` proposal
+ * (SC-2026-041): looking at the resulting note alone, lowering them would read as a change that is not sensitive.
+ */
+export function isRestrictionField(field: string): boolean {
+  return field === 'confidencialidad' || (COMPLIANCE_FLAGS as readonly string[]).includes(field);
+}
+
 export interface Sensitivity {
   sensitive: boolean;
   reasons: string[];

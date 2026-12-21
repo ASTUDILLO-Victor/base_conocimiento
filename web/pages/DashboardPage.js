@@ -17,6 +17,7 @@ import { api } from '../core/api.js';
 import { attention } from '../core/dashboard.js';
 import { codeSummary, formatDate, formatDateTime, plural, projectsLabel, roleLabel, shortSha } from '../core/format.js';
 import { html, useEffect, useState } from '../core/html.js';
+import { administersServer } from '../core/roles.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useSession } from '../hooks/useSession.js';
@@ -44,8 +45,9 @@ export function DashboardPage() {
   const session = useSession();
   /** @type {import('../hooks/useApi.js').ApiState<VaultReport>} */
   const status = useApi('/status');
+  // The report of Salud is of the whole server: an administrator of some projects does not get it (SC-2026-041).
   /** @type {import('../hooks/useApi.js').ApiState<HealthData>} */
-  const health = useApi('/health');
+  const health = useApi(administersServer(session?.user) ? '/health' : null);
   /** @type {import('../hooks/useApi.js').ApiState<GraphsData>} */
   const graphs = useApi('/graphs');
   /** @type {import('../hooks/useApi.js').ApiState<BuilderData>} */

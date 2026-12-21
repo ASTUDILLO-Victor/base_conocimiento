@@ -45,9 +45,10 @@ export interface KbConfig {
    * Accounts (ADR-023): without `database`, users and their tokens stay in `usuarios.json` and there are
    * no passwords. `passwordMinLength`: 12 when absent. `personalTokensUntil` (`AAAA-MM-DD`): from that
    * day, at the server's midnight, the personal tokens of people stop working and they enter with OAuth;
-   * those of service accounts go on. Only with `database` and `publicUrl`.
+   * those of service accounts go on. Only with `database` and `publicUrl`. `retentionDays` (SC-2026-041): how many days
+   * the sign-in attempts and the expired or revoked sessions are kept, 90 when absent.
    */
-  auth: { database?: DatabaseConfig; passwordMinLength?: number; personalTokensUntil?: string };
+  auth: { database?: DatabaseConfig; passwordMinLength?: number; personalTokensUntil?: string; retentionDays?: number };
   /**
    * The address the team reaches the server at, as an origin (`https://kb-murano.viamatica.com:8787`):
    * the base of the links the server hands out, such as the one to set a new password (ADR-023).
@@ -166,6 +167,7 @@ const fileSchema = z.strictObject({
     .strictObject({
       database: z.strictObject({ host: text, port: port.optional(), database: text.optional(), user: text, tls: z.boolean().optional() }).optional(),
       passwordMinLength: z.number().int().min(12).max(64).optional(),
+      retentionDays: z.number().int().min(30).max(730).optional(),
       personalTokensUntil: z
         .string()
         .regex(/^\d{4}-\d{2}-\d{2}$/, 'una fecha AAAA-MM-DD')
@@ -274,6 +276,12 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
   { key: 'auth.database.user', applies: 'instalacion', kind: 'texto', help: 'Usuario de MySQL de las cuentas; su contraseña es un secreto de arranque.' },
   { key: 'auth.database.tls', applies: 'instalacion', kind: 'booleano', help: 'Si la conexión a MySQL va cifrada.' },
   { key: 'auth.passwordMinLength', applies: 'caliente', kind: 'numero', help: 'Largo mínimo de una contraseña nueva, de 12 a 64 caracteres.' },
+  {
+    key: 'auth.retentionDays',
+    applies: 'caliente',
+    kind: 'numero',
+    help: 'Días que se guardan los intentos de ingreso y las sesiones vencidas o revocadas, de 30 a 730 (90 si falta); la auditoría no se borra.',
+  },
   {
     key: 'auth.personalTokensUntil',
     applies: 'caliente',
@@ -494,6 +502,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     auth: {
       ...(auth?.database ? { database: { ...DATABASE_DEFAULTS, ...auth.database } } : {}),
       ...(auth?.passwordMinLength ? { passwordMinLength: auth.passwordMinLength } : {}),
+      ...(auth?.retentionDays ? { retentionDays: auth.retentionDays } : {}),
       ...(auth?.personalTokensUntil ? { personalTokensUntil: auth.personalTokensUntil } : {}),
     },
     ...(tls ? { tls: { certFile: path.resolve(resolvedConfigDir, tls.certFile), keyFile: path.resolve(resolvedConfigDir, tls.keyFile) } } : {}),

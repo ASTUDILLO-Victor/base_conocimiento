@@ -111,6 +111,8 @@ export const SUGGESTIONS = [
   'pedir_acceso',
   /** The module of an entry changes only through a move proposal. */
   'proponer_mover',
+  /** The confidentiality and the compliance flags change only through a proposal to restrict or lift the restriction (SC-2026-041). */
+  'proponer_restringir',
   /** The field links other entries: add the relation by ID instead of writing the field. */
   'usar_relacion',
   /** Only an administrator can fix it (an ID in two files, a note the server cannot read): tell them. */

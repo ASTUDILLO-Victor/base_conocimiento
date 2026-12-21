@@ -280,7 +280,7 @@ export function isSensitiveNote(frontmatter) {
 
 /**
  * The proposal that takes the place of a change the server refused as sensitive, from what it
- * suggested (`sugerencia`): renaming, moving, archiving, retiring and reactivating have their own; any
+ * suggested (`sugerencia`): renaming, moving, archiving, retiring, reactivating and restricting have their own; any
  * other sensitive change replaces the body if it touched the sections, and otherwise proposes the same
  * changes of fields, which approving it applies.
  * @param {string | undefined} suggestion
@@ -293,6 +293,7 @@ export function kindFor(suggestion, operations) {
   if (suggestion === 'proponer_archivar') return 'archivar';
   if (suggestion === 'proponer_retirar') return 'retirar';
   if (suggestion === 'proponer_reactivar') return 'reactivar';
+  if (suggestion === 'proponer_restringir') return 'marcar_restringida';
   if (suggestion === 'proponer') {
     return operations.some((operation) => operation.op === 'replace_section') ? 'reemplazar_cuerpo' : 'cambiar_campos';
   }
@@ -360,6 +361,12 @@ export function proposalFromChange(kind, change, body, frontmatter = {}) {
     if (operation.campo === 'modulo' && typeof operation.valor === 'string') {
       const destination = linkedId(operation.valor) ?? operation.valor;
       if (ENTRY_ID.test(destination)) values.destino_modulo = destination;
+    }
+    // The restriction starts from the entry's and takes what the person changed (SC-2026-041).
+    if (kind === 'marcar_restringida' && operation.campo === 'confidencialidad') values.restringida = operation.valor === 'restringida';
+    const flag = COMPLIANCE_FLAGS.find((item) => item.name === operation.campo);
+    if (kind === 'marcar_restringida' && flag) {
+      values.cumplimiento = [...values.cumplimiento.filter((name) => name !== flag.name), ...(operation.valor === true ? [flag.name] : [])];
     }
   }
   if (kind === 'reemplazar_cuerpo') values.contenido_propuesto = applySections(body, change.operaciones);

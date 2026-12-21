@@ -7,6 +7,8 @@ import {
   type OpenSession,
   type PanelSession,
   PASSWORD_HISTORY,
+  type Purged,
+  type RetentionCutoffs,
   type SessionScope,
   type StoredFactor,
   type StoredPassword,
@@ -89,6 +91,34 @@ export class MemoryAccounts implements AccountPort {
 
   async unlock(user: string, address: string, now = new Date()): Promise<void> {
     await this.recordAttempt({ user, address, channel: 'cuenta', factor: 'restablecimiento', success: true }, now);
+  }
+
+  /** As MysqlAccounts.purge; here the sessions keep no revocation date nor the links their use, so those go by expiry. */
+  async purge(cutoffs: RetentionCutoffs): Promise<Purged> {
+    const lastSuccess = new Map<string, number>();
+    this.attempts.forEach((attempt, index) => {
+      if (attempt.success) lastSuccess.set(attempt.name, index);
+    });
+    const kept = this.attempts.filter(
+      (attempt, index) => attempt.at >= cutoffs.attempts || (!attempt.success && this.isActive(attempt.name) && index > (lastSuccess.get(attempt.name) ?? -1)),
+    );
+    const intentos = this.attempts.length - kept.length;
+    this.attempts.splice(0, this.attempts.length, ...kept);
+    let tokens = 0;
+    for (const [hash, session] of this.sessions) {
+      if (session.expires < cutoffs.tokens) {
+        this.sessions.delete(hash);
+        tokens += 1;
+      }
+    }
+    let restablecimientos = 0;
+    for (const [hash, reset] of this.resets) {
+      if (reset.expires < cutoffs.resets) {
+        this.resets.delete(hash);
+        restablecimientos += 1;
+      }
+    }
+    return { intentos, tokens, restablecimientos };
   }
 
   async createReset(reset: NewReset, _now?: Date): Promise<void> {

@@ -17,7 +17,7 @@ import {
 } from './context.ts';
 import { createPasswordLink, linkBase } from './accounts.ts';
 import { KbError } from './errors.ts';
-import { requireConfirmation, requireWithinScope } from './high-risk.ts';
+import { isManageable, requireConfirmation, requireManageable, requireWithinScope } from './high-risk.ts';
 import { addSecurityNotice } from './security-notices.ts';
 import { trackOperation } from './tracking.ts';
 
@@ -184,20 +184,27 @@ async function commitProfile(ctx: ServiceContext, actor: Actor, subject: Profile
   return writeAndCommit(ctx, actor, files, `kb(usuario): ${summary}`, operation);
 }
 
+/** The users the administrator manages: all of them, or, for one limited to some projects, those within its projects (SC-2026-041). */
 export function listUsers(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'listar_usuarios', 'audited', async () => {
     requireRole(actor, 'admin');
     await ctx.deps.users.refresh();
-    return { value: ctx.deps.users.list().sort((a, b) => a.user.localeCompare(b.user)) };
+    const users = ctx.deps.users.list().filter((record) => record.user === actor.user || isManageable(actor, record));
+    return { value: users.sort((a, b) => a.user.localeCompare(b.user)) };
   });
 }
 
-/** Any user, active or revoked. Everyone may see their own record: the panel's session starts there (ADR-018). */
+/**
+ * Any user, active or revoked, that the administrator manages. Everyone may see their own record: the panel's session
+ * starts there (ADR-018).
+ */
 export function getUser(ctx: ServiceContext, actor: Actor, user: string) {
   return trackOperation(ctx, actor, 'ver_usuario', 'read', async () => {
     if (user !== actor.user) requireRole(actor, 'admin');
     await ctx.deps.users.refresh();
-    return { value: findUser(ctx, user, false) };
+    const found = findUser(ctx, user, false);
+    if (user !== actor.user) requireManageable(actor, found);
+    return { value: found };
   });
 }
 
@@ -331,7 +338,12 @@ export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patc
       const commit = await commitProfile(ctx, actor, subject, 'editar-usuario');
       const usuario = await inStore(() => ctx.deps.users.update(user, changes));
       if (promoted && changes.role === 'admin') await addSecurityNotice(ctx, actor, `${actor.user} hizo administrador a ${user}`);
-      return { value: usuario, ids: [`USR-${user}`], commit, confirmed };
+      // What the access was and is (SC-2026-041): the role and the projects, before and after, always; never the email.
+      const access = [
+        { clave: 'rol', antes: current.role, despues: usuario.role },
+        { clave: 'proyectos', antes: current.projects, despues: usuario.projects },
+      ];
+      return { value: usuario, ids: [`USR-${user}`], commit, confirmed, changes: access };
     });
   });
 }

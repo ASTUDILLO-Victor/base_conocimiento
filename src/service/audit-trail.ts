@@ -1,7 +1,7 @@
 import type { AuditFilter, AuditRecord } from '../access/audit.ts';
 import type { Actor } from '../access/roles.ts';
 import { auditCatalog, operationLabel } from './audit-catalog.ts';
-import { requireRole, type ServiceContext } from './context.ts';
+import { requireWholeServer, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { paginate } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
@@ -45,7 +45,7 @@ const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 /** Recomputes the chain: `ok`, how many records, where it breaks and why, since when the key rules, and the anchors. */
 export function verifyAudit(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'verificar_auditoria', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     return { value: await ctx.deps.audit.verify() };
   });
 }
@@ -53,7 +53,7 @@ export function verifyAudit(ctx: ServiceContext, actor: Actor) {
 /** The months with records, newest first. */
 export function auditMonths(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'meses_de_auditoria', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     return { value: await ctx.deps.audit.months() };
   });
 }
@@ -61,7 +61,7 @@ export function auditMonths(ctx: ServiceContext, actor: Actor) {
 /** The operations and the channels by the names a person reads (SC-2026-032): what the filters of the panel offer. */
 export function auditOperations(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'leer_auditoria', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     return { value: auditCatalog() };
   });
 }
@@ -116,7 +116,7 @@ async function select(ctx: ServiceContext, selection: AuditSelection): Promise<{
 /** One page of the records of a month, or of a request, an entry or some days in every month, newest first. */
 export function auditEvents(ctx: ServiceContext, actor: Actor, input: AuditQuery) {
   return trackOperation(ctx, actor, 'leer_auditoria', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const { records, months } = await select(ctx, input);
     const { page, next_cursor } = paginate(records, input.cursor, input.limit);
     return { value: { total: records.length, registros: page, next_cursor, meses: months } };
@@ -170,7 +170,7 @@ function exportName(input: AuditSelection, filtered: boolean): string {
  */
 export function auditExport(ctx: ServiceContext, actor: Actor, input: AuditSelection & { format?: ExportFormat }) {
   return trackOperation<{ archivo: string; formato: ExportFormat; lineas: string[] }>(ctx, actor, 'exportar_auditoria', 'audited', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const { format = 'jsonl', ...selection } = input;
     const { records } = await select(ctx, selection);
     const name = exportName(selection, Object.keys(filterOf(selection)).length > 0);

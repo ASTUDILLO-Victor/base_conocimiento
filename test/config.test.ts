@@ -145,6 +145,15 @@ test('sin auth.database las cuentas siguen en usuarios.json; con ella, el puerto
   await assert.rejects(loadConfig(dir), /auth\.passwordMinLength: debe ser un entero mayor que 11/, 'menos de 12 no se acepta');
   await configWith({ vaultDir: path.join(dir, 'vault'), auth: { passwordMinLength: 65 } });
   await assert.rejects(loadConfig(dir), /auth\.passwordMinLength: debe ser un entero hasta 64/);
+  // How long the accounts database keeps the attempts and the ended sessions (SC-2026-041): 30 to 730 days.
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { retentionDays: 30 } });
+  assert.deepEqual((await loadConfig(dir)).auth, { retentionDays: 30 });
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { retentionDays: 730 } });
+  assert.deepEqual((await loadConfig(dir)).auth, { retentionDays: 730 });
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { retentionDays: 29 } });
+  await assert.rejects(loadConfig(dir), /auth\.retentionDays/, 'menos de 30 no se acepta');
+  await configWith({ vaultDir: path.join(dir, 'vault'), auth: { retentionDays: 731 } });
+  await assert.rejects(loadConfig(dir), /auth\.retentionDays/, 'ni más de 730');
 
   const database = { host: 'bd', user: 'kb_app' };
   const withOAuth = { vaultDir: path.join(dir, 'vault'), publicUrl: 'https://kb.test:8787' };

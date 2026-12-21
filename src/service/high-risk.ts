@@ -46,3 +46,10 @@ export function requireWithinScope(actor: Actor, projects: readonly string[]): v
 export function requireManageable(actor: Actor, usuario: PublicUser): void {
   requireWithinScope(actor, usuario.projects);
 }
+
+/** Whether the administrator manages the user: what the list of users shows to one limited to some projects (SC-2026-041). */
+export function isManageable(actor: Actor, usuario: Pick<PublicUser, 'projects'>): boolean {
+  if (actor.projects === 'all') return true;
+  const own = actor.projects;
+  return usuario.projects.every((code) => code !== '*' && own.has(code));
+}

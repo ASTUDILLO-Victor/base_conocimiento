@@ -351,6 +351,11 @@ export class KnowledgeService {
     return backups.tickBackups(this.ctx);
   }
 
+  /** The retention of the accounts database (SC-2026-041), once a day by the server; how many records of each kind went. */
+  purgeAccounts() {
+    return accounts.purgeAccounts(this.ctx);
+  }
+
   /** At start: the clear copies of backups, tests and restores whose process died (SC-2026-040); the names removed. */
   sweepBackupLeftovers() {
     return backups.sweepBackupLeftovers(this.ctx);

@@ -31,7 +31,7 @@ import { VerificationPage } from './pages/VerificationPage.js';
  * @typedef {(props: { params: Record<string, string> }) => any} Page
  * @typedef {import('./core/roles.js').Role} Role
  * @typedef {import('./components/atoms/Icon.js').IconName} IconName
- * @typedef {{ pattern: string, label?: string, group?: string, icon?: IconName, crumb?: string, page: Page, role: Role }} Route
+ * @typedef {{ pattern: string, label?: string, group?: string, icon?: IconName, crumb?: string, page: Page, role: Role, server?: boolean }} Route
  * @typedef {{ path: string, label: string, group?: string, icon?: IconName }} NavItem
  */
 
@@ -65,26 +65,38 @@ export const ROUTES = [
   { pattern: '/usuarios', label: 'Usuarios', group: 'Sistema', icon: 'usuarios', page: UsersPage, role: 'admin' },
   { pattern: '/usuarios/nuevo', crumb: 'Nuevo usuario', page: UserCreatePage, role: 'admin' },
   { pattern: '/usuarios/:user', crumb: ':user', page: UserDetailPage, role: 'admin' },
-  { pattern: '/auditoria', label: 'Auditoría', group: 'Sistema', icon: 'auditoria', page: AuditPage, role: 'admin' },
-  { pattern: '/salud', label: 'Salud', group: 'Sistema', icon: 'salud', page: HealthPage, role: 'admin' },
+  { pattern: '/auditoria', label: 'Auditoría', group: 'Sistema', icon: 'auditoria', page: AuditPage, role: 'admin', server: true },
+  { pattern: '/salud', label: 'Salud', group: 'Sistema', icon: 'salud', page: HealthPage, role: 'admin', server: true },
   { pattern: '/grafos', label: 'Grafos', group: 'Sistema', icon: 'grafos', page: GraphsPage, role: 'revisor' },
   // Whether the base is used and whether what it gives serves (SC-2026-034); the month's report, the administrator's.
   { pattern: '/indicadores', label: 'Indicadores', group: 'Sistema', icon: 'indicadores', page: IndicatorsPage, role: 'revisor' },
   { pattern: '/indicadores/informe', crumb: 'Informe del mes', page: MonthReportPage, role: 'admin' },
   // How the server runs, «Reiniciar» and the secrets it starts with (SC-2026-023): the administrator's.
-  { pattern: '/servidor', label: 'Servidor', group: 'Sistema', icon: 'servidor', page: ServerPage, role: 'admin' },
+  { pattern: '/servidor', label: 'Servidor', group: 'Sistema', icon: 'servidor', page: ServerPage, role: 'admin', server: true },
   // Every role: a contributor or a reader reaches only their account, to download the kit (SC-2026-033).
   { pattern: '/cuenta', crumb: 'Mi cuenta', page: AccountPage, role: 'lector' },
 ];
 
 /**
+ * Whether the role reaches the route. The pages of the whole server (`server`: Auditoría, Salud, Servidor) are for an
+ * administrator of every project (SC-2026-041); `wholeServer` is false for one of some projects.
+ * @param {Route} route
+ * @param {string} role
+ * @param {boolean} wholeServer
+ */
+function reaches(route, role, wholeServer) {
+  return hasRole(role, route.role) && (wholeServer || !route.server);
+}
+
+/**
  * The side navigation of a role: the labelled routes it reaches, in the order of the table.
  * @param {string} role
+ * @param {boolean} [wholeServer] False for an administrator of some projects: the pages of the server are left out.
  * @returns {NavItem[]}
  */
-export function navFor(role) {
+export function navFor(role, wholeServer = true) {
   return ROUTES.flatMap((route) =>
-    route.label && hasRole(role, route.role) ? [{ path: route.pattern, label: route.label, group: route.group, icon: route.icon }] : [],
+    route.label && reaches(route, role, wholeServer) ? [{ path: route.pattern, label: route.label, group: route.group, icon: route.icon }] : [],
   );
 }
 
@@ -92,12 +104,13 @@ export function navFor(role) {
  * The side navigation of a role in its groups, in the order of the table: a group the role reaches
  * nothing of does not appear. The items without a group (Inicio) go in one of their own, unnamed.
  * @param {string} role
+ * @param {boolean} [wholeServer]
  * @returns {Array<{ group?: string, items: NavItem[] }>}
  */
-export function navGroups(role) {
+export function navGroups(role, wholeServer = true) {
   /** @type {Array<{ group?: string, items: NavItem[] }>} */
   const groups = [];
-  for (const item of navFor(role)) {
+  for (const item of navFor(role, wholeServer)) {
     const last = groups.at(-1);
     if (last && last.group === item.group) last.items.push(item);
     else groups.push({ group: item.group, items: [item] });
@@ -112,11 +125,12 @@ export function navGroups(role) {
  * form its name. Inicio has no trail, nor has an address the role does not reach.
  * @param {string} path
  * @param {string} role
+ * @param {boolean} [wholeServer]
  * @returns {Array<{ label: string, to?: string }>}
  */
-export function breadcrumbsFor(path, role) {
+export function breadcrumbsFor(path, role, wholeServer = true) {
   const page = path.split('?')[0] ?? path;
-  if (page === '/' || !resolveRoute(page, role)) return [];
+  if (page === '/' || !resolveRoute(page, role, wholeServer)) return [];
   const segments = page.split('/').filter(Boolean);
   /** @type {Array<{ label: string, to?: string }>} */
   const trail = resolveRoute('/', role) ? [{ label: 'Inicio', to: '/' }] : [];
@@ -161,12 +175,13 @@ export function returnFor(user, signIn) {
  * it. The values of the query (`?proyecto=ERP`) come in the parameters too; those of the path win.
  * @param {string} path
  * @param {string} role
+ * @param {boolean} [wholeServer] False for an administrator of some projects: a page of the server is not found.
  * @returns {{ page: Page, params: Record<string, string> } | undefined}
  */
-export function resolveRoute(path, role) {
+export function resolveRoute(path, role, wholeServer = true) {
   for (const route of ROUTES) {
     const params = match(route.pattern, path);
-    if (params) return hasRole(role, route.role) ? { page: route.page, params: { ...queryOf(path), ...params } } : undefined;
+    if (params) return reaches(route, role, wholeServer) ? { page: route.page, params: { ...queryOf(path), ...params } } : undefined;
   }
   return undefined;
 }

@@ -652,6 +652,68 @@ test('un administrador limitado a ERP que edita a un usuario de todos los proyec
   assert.equal(own.status, 201, JSON.stringify(own.body));
 });
 
+test('un administrador limitado a ERP recibe 403 en auditoría, respaldos, reinicio, secretos y Salud, y ve solo a los usuarios de ERP (SC-2026-041)', async () => {
+  const limited = await users.create({
+    user: 'admin-erp2',
+    name: 'Otra admin de ERP',
+    email: 'admin-erp2@test.local',
+    role: 'admin',
+    projects: ['ERP'],
+    validDays: 30,
+  });
+  const lector = await users.create({
+    user: 'lector-solo-erp',
+    name: 'Lector solo de ERP',
+    email: 'lse@test.local',
+    role: 'lector',
+    projects: ['ERP'],
+    validDays: 30,
+  });
+  assert.ok(lector);
+  const month = new Date().toISOString().slice(0, 7);
+  const serverOperations: Array<[string, string, unknown?]> = [
+    ['GET', '/api/admin/audit/verify'],
+    ['GET', '/api/admin/audit/months'],
+    ['GET', `/api/admin/audit/events?month=${month}`],
+    ['GET', '/api/admin/audit/operations'],
+    ['GET', `/api/admin/audit/export?month=${month}`],
+    ['GET', '/api/admin/backups'],
+    ['POST', '/api/admin/backups'],
+    ['POST', '/api/admin/backups/kb-respaldo-20261221-1300/test'],
+    ['POST', '/api/admin/server/restart'],
+    ['PUT', '/api/admin/server/secrets/KB_RESPALDO_CLAVE', { valor: 'una clave de prueba bastante larga' }],
+    ['GET', '/api/admin/health'],
+    ['POST', '/api/admin/health/refresh'],
+    ['GET', '/api/admin/health/notes?ruta=10-Proyectos/x.md'],
+    ['POST', '/api/admin/health/repairs', { tipo: 'vault_bloqueado' }],
+  ];
+  for (const [method, url, json] of serverOperations) {
+    const answer = await call(method, url, { token: limited, ...(json === undefined ? {} : { json }) });
+    assert.deepEqual([answer.status, answer.body?.error?.code], [403, 'FORBIDDEN'], `${method} ${url}: ${JSON.stringify(answer.body)}`);
+    assert.match(answer.body.error.message, /administrador de todos los proyectos/, `${method} ${url}`);
+  }
+  assert.equal((await call('GET', '/api/admin/health')).status, 200, 'un administrador de todos los proyectos sí');
+
+  // The users: the list shows those within ERP (and itself), and the record, the account and the unlock of another, 403.
+  const listed = (await call('GET', '/api/admin/users', { token: limited })).body.data.map((record: { user: string }) => record.user);
+  assert.ok(listed.includes('admin-erp2') && listed.includes('lector-solo-erp'), JSON.stringify(listed));
+  assert.ok(!listed.includes('jefa'), 'no ve a quien administra todos los proyectos');
+  assert.ok(
+    (await call('GET', '/api/admin/users')).body.data.some((record: { user: string }) => record.user === 'jefa'),
+    'la jefa sí la ve',
+  );
+  for (const [method, url] of [
+    ['GET', '/api/admin/users/jefa'],
+    ['GET', '/api/admin/users/jefa/cuenta'],
+    ['POST', '/api/admin/users/jefa/desbloquear'],
+  ] as const) {
+    const answer = await call(method, url, { token: limited });
+    assert.deepEqual([answer.status, answer.body?.error?.code], [403, 'FORBIDDEN'], `${method} ${url}: ${JSON.stringify(answer.body)}`);
+  }
+  assert.equal((await call('GET', '/api/admin/users/lector-solo-erp', { token: limited })).status, 200, 'a uno de los suyos sí');
+  assert.equal((await call('GET', '/api/admin/users/admin-erp2', { token: limited })).status, 200, 'y a sí misma');
+});
+
 test('un revisor que pone en la ficha de un proyecto el repositorio de otro recibe 409, y una dirección que no es https://<servidor>/<ruta>, 400 (SC-2026-015)', async () => {
   const caja = 'https://gitlab.viamatica.com/murano1/caja/caja.git';
   const created = await call('POST', '/api/admin/projects', {
@@ -1042,12 +1104,13 @@ test('el revisor de un proyecto descarga sus documentos, también una versión a
   const line = (await auditLines()).filter((entry) => entry['tool'] === 'descargar_documento').at(-1);
   assert.deepEqual([line?.['user'], line?.['ids'], line?.['commit']], ['rev-erp', [id], list[1]!.commit], 'quién, qué documento y qué versión');
 
-  for (const [token, path] of [
-    [stranger, `/api/admin/documents/${id}/archivo`],
-    [stranger, `/api/admin/documents/${id}/versions`],
-    [contributor, `/api/admin/documents/${id}/archivo`],
+  // Of another project, it does not exist for it (SC-2026-041); without the role, 403.
+  for (const [token, path, status] of [
+    [stranger, `/api/admin/documents/${id}/archivo`, 404],
+    [stranger, `/api/admin/documents/${id}/versions`, 404],
+    [contributor, `/api/admin/documents/${id}/archivo`, 403],
   ] as const) {
-    assert.equal((await call('GET', path, { token })).status, 403, `${path} con otro proyecto o sin el rol`);
+    assert.equal((await call('GET', path, { token })).status, status, `${path} con otro proyecto o sin el rol`);
   }
   assert.equal((await call('GET', `/api/admin/documents/${id}/archivo?commit=no-es-un-commit`, { token: reviewer })).status, 400);
 });

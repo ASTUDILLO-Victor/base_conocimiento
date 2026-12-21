@@ -106,7 +106,7 @@ test('al conectarse, el agente recibe la versión de package.json y las reglas d
   for (const rule of RULES) assert.ok(client.getInstructions()?.includes(rule), rule);
 });
 
-test('un revisor por MCP no revisa ni verifica (eso lo hace una persona); un administrador suma auditar y restaurar', async () => {
+test('un revisor por MCP no revisa ni verifica (eso lo hace una persona); un administrador tampoco audita ni restaura por MCP', async () => {
   const reviewer = await connect(
     await users.create({ user: 'rev1', name: 'Revisor Uno', email: 'rev1@test.local', role: 'revisor', projects: ['*'], validDays: 30 }),
   );
@@ -143,22 +143,28 @@ test('un revisor por MCP no revisa ni verifica (eso lo hace una persona); un adm
   assert.deepEqual([verify.error?.code, verify.error?.sugerencia], ['FORBIDDEN', 'revisar_como_persona']);
   assert.match(verify.error?.pista ?? '', /panel de administración/);
 
+  // Restoring a version and the report of Salud are in the panel only, behind the second factor (SC-2026-041): not even
+  // an administrator reaches them with a personal token.
   const admin = await connect(await users.create({ user: 'jefa', name: 'Jefa', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 }));
-  assert.equal((await admin.listTools()).tools.length, 14, 'sin review_proposal; con request_upload y report_entry; las del grafo están en kb-grafos');
-  const restoreSchema = (await admin.listTools()).tools.find((tool) => tool.name === 'restore_version')?.inputSchema as { required?: string[] };
-  assert.deepEqual(restoreSchema.required?.sort(), ['id', 'motivo'], 'commit y expected_version son opcionales: una entrada eliminada no tiene versión actual');
-  const report = payload(await admin.callTool({ name: 'audit_vault', arguments: {} }));
-  assert.equal(report.ok, true);
-  assert.equal(typeof report.data.entradas, 'number');
-  const head = await fx.git.head();
-  const restore = payload(
-    await admin.callTool({
-      name: 'restore_version',
-      arguments: { id: 'PRY-ERP', commit: head, expected_version: '0'.repeat(64), motivo: 'prueba de versión' },
-    }),
+  const adminTools = (await admin.listTools()).tools.map((tool) => tool.name);
+  assert.deepEqual(adminTools.sort(), reviewerTools.sort(), 'un administrador tiene las mismas herramientas que un revisor');
+  assert.equal(
+    adminTools.length,
+    12,
+    'sin review_proposal, audit_vault ni restore_version; con request_upload y report_entry; las del grafo están en kb-grafos',
   );
-  assert.equal(restore.error?.code, 'VERSION_CONFLICT');
-  assert.equal(await fx.git.head(), head);
+  const head = await fx.git.head();
+  for (const [name, args] of [
+    ['audit_vault', {}],
+    ['restore_version', { id: 'PRY-ERP', commit: head, motivo: 'prueba de versión' }],
+  ] as const) {
+    const refused = await admin.callTool({ name, arguments: args }).then(
+      (result) => result.isError === true,
+      () => true,
+    );
+    assert.equal(refused, true, `${name} no existe en el MCP`);
+  }
+  assert.equal(await fx.git.head(), head, 'nada se restauró');
 });
 
 test('propose_change con crear lleva la entrada en nueva_entrada, con repositorio y estado como create_entry', async () => {

@@ -32,7 +32,7 @@ base se estanca; si nada se revisa, se degrada.
   voluntaria no estanque la base. El mismo día entró **archivar** a la lista de lo sensible
   (`tipo_cambio: archivar`; cambiar `estado` hacia o desde `archivado` u `obsoleto` por `set_field`
   responde `SENSITIVE_CHANGE`): retirar una entrada tiene el mismo control que borrarla, y se
-  revierte con `restore_version`. Al proponer `eliminar`, la respuesta y la propuesta nombran las
+  revierte con la restauración (desde SC-2026-041, solo en el panel). Al proponer `eliminar`, la respuesta y la propuesta nombran las
   entradas que la enlazan y sugieren archivar; al aprobar, la resolución deja constancia de los
   enlaces rotos. Y `mover` mueve de carpeta una opción o un documento, con su adjunto, sin cambiar
   nombre ni ID.

@@ -21,7 +21,7 @@ const PLUGIN = new URL('plugins/kb/', KIT);
 /** Names in backticks that are neither tools, fields, error codes nor suggestions of the server: variables and the OAuth 401. */
 const KNOWN = new Set(['KB_URL', 'KB_TOKEN', 'invalid_token']);
 /** The tools that write in the vault: a read-only skill never names them. */
-const WRITING = ['create_entry', 'update_entry', 'propose_change', 'restore_version'];
+const WRITING = ['create_entry', 'update_entry', 'propose_change'];
 /** The skills that only read: they gather and report, and leave writing to `/kb:cerrar` or to a person. */
 const READ_ONLY = ['contexto', 'qa', 'lider'];
 

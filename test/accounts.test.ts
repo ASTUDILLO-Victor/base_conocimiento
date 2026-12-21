@@ -149,6 +149,8 @@ test('con la contraseña temporal la sesión solo sirve para cambiarla; al cambi
 
 test('los fallos bloquean el nombre, exista o no, antes de mirar la contraseña; a los 50 solo el administrador la abre', async () => {
   const { contrasena } = await service.setTemporaryPassword(ADMIN, 'jagurto', HERE);
+  const marks = () => accounts.attempts.filter((attempt) => /^#[0-9a-f]{63}$/.test(attempt.name)).length;
+  const marksBefore = marks();
   for (const name of ['jagurto', 'fantasma']) {
     for (let index = 0; index < 5; index++) {
       await assert.rejects(service.signIn({ user: name, password: `equivocada número ${index}`, address: HERE }), rejectsWith('INVALID_CREDENTIALS'));
@@ -162,6 +164,14 @@ test('los fallos bloquean el nombre, exista o no, antes de mirar la contraseña;
       return true;
     });
   }
+  // A name that is no account is kept as its mark, never as typed (SC-2026-041): it may be a password in the wrong field.
+  assert.ok(!accounts.attempts.some((attempt) => attempt.name.includes('fantasma')), 'el nombre sin cuenta no queda en texto');
+  assert.equal(marks() - marksBefore, 5, 'sus cinco fallos, cada uno con la misma marca');
+  const fantasma = accounts.attempts
+    .filter((attempt) => attempt.name.startsWith('#'))
+    .slice(-5)
+    .map((attempt) => attempt.name);
+  assert.equal(new Set(fantasma).size, 1, 'el mismo texto da la misma marca: el bloqueo la cuenta');
   later(61);
   assert.equal((await service.signIn({ user: 'jagurto', password: contrasena, address: HERE })).usuario.user, 'jagurto');
   assert.equal((await service.accountStatus(ADMIN, 'jagurto')).fallos, 0, 'un éxito empieza la cuenta de nuevo');
@@ -659,6 +669,23 @@ test('quitar el segundo factor de un administrador o crear uno deja un aviso par
   );
 });
 
+test('un enlace que quita el segundo factor de un administrador deja un aviso a los demás; el de otro rol, o sin quitarlo, no (SC-2026-041)', async () => {
+  const linked = await withPublicUrl();
+  const { panel, key } = await confirmedAdmin(linked, 'jefa');
+  const { panel: other } = await confirmedAdmin(linked, 'tomas');
+  const before = (await linked.securityNotices(other)).avisos.length;
+  later(30);
+  await linked.confirmSession(panel, { codigo: totpAt(key, clock), address: HERE });
+  await linked.issueReset(panel, 'mcardenas', { withSecondFactor: true });
+  await linked.issueReset(panel, 'tomas', { withSecondFactor: false });
+  assert.equal((await linked.securityNotices(other)).avisos.length, before, 'ninguno de los dos avisa');
+  later(60);
+  await linked.issueReset(panel, 'tomas', { withSecondFactor: true });
+  const { avisos } = await linked.securityNotices(other);
+  assert.equal(avisos.length, before + 1);
+  assert.deepEqual([avisos[0]?.texto, avisos[0]?.por], ['jefa emitió un enlace que quita el segundo factor de tomas', 'jefa']);
+});
+
 test('un administrador limitado a ERP gestiona solo usuarios de ERP y nunca da «todos» (SC-2026-016)', async () => {
   const limited = actor('erp-admin', 'admin', ['ERP']);
   await assert.rejects(service.updateUser(limited, 'mcardenas', { projects: ['*'] }), rejectsWith('FORBIDDEN', /no da acceso a todos/));
@@ -925,4 +952,37 @@ test('«Mi cuenta» muestra las sesiones abiertas del panel y cuál es esta, sin
   assert.equal(await service.panelSession(first.token), undefined, 'la otra se cerró');
   assert.ok(await service.panelSession(second.token), 'esta sigue');
   assert.deepEqual((await auditOf('cerrar_sesiones')).at(-1)?.['counts'], { cerradas: 1 });
+});
+
+test('la purga de la base de cuentas usa auth.retentionDays (90 si falta), deja los enlaces 30 días y queda en la auditoría; sin la base, no hace nada (SC-2026-041)', async () => {
+  const cutoffs: Array<{ attempts: string; tokens: string; resets: string }> = [];
+  const spy = Object.assign(Object.create(accounts) as MemoryAccounts, {
+    purge: async (given: { attempts: Date; tokens: Date; resets: Date }) => {
+      cutoffs.push({ attempts: given.attempts.toISOString(), tokens: given.tokens.toISOString(), resets: given.resets.toISOString() });
+      return { intentos: 3, tokens: 2, restablecimientos: 1 };
+    },
+  });
+  const ago = (days: number) => new Date(clock.getTime() - days * 86_400_000).toISOString();
+  const byDefault = await openService(fx, { accounts: spy, now: () => clock });
+  assert.deepEqual(await byDefault.purgeAccounts(), { intentos: 3, tokens: 2, restablecimientos: 1 });
+  const shorter = await openService(fx, { accounts: spy, now: () => clock, config: { ...fx.config, auth: { retentionDays: 30 } } });
+  await shorter.purgeAccounts();
+  assert.deepEqual(cutoffs, [
+    { attempts: ago(90), tokens: ago(90), resets: ago(30) },
+    { attempts: ago(30), tokens: ago(30), resets: ago(30) },
+  ]);
+  const audit = await readFile(path.join(fx.config.configDir, 'auditoria', `${clock.toISOString().slice(0, 7)}.jsonl`), 'utf8');
+  const lines = audit
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+    .filter((line) => line['tool'] === 'purgar_cuentas');
+  assert.deepEqual(
+    lines.map((line) => [line['user'], line['client'], line['counts']]),
+    [
+      ['servidor', 'scheduler', { intentos: 3, tokens: 2, restablecimientos: 1, dias: 90 }],
+      ['servidor', 'scheduler', { intentos: 3, tokens: 2, restablecimientos: 1, dias: 30 }],
+    ],
+  );
+  assert.equal(await fx.service.purgeAccounts(), undefined, 'sin la base de cuentas');
 });

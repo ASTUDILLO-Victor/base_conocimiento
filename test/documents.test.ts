@@ -217,7 +217,7 @@ test('un contribuidor registra y versiona documentos en sus proyectos, con su re
     }),
     { code: 'NOT_FOUND' },
   );
-  await assert.rejects(fx.service.updateDocument(outsider, { id: result.id, fileName: 'Guia v3.pdf', bytes: other('v3') }), { code: 'FORBIDDEN' });
+  await assert.rejects(fx.service.updateDocument(outsider, { id: result.id, fileName: 'Guia v3.pdf', bytes: other('v3') }), { code: 'NOT_FOUND' });
   await assert.rejects(fx.service.readDocument(dev, { id: result.id }), { code: 'FORBIDDEN' });
 });
 
@@ -348,7 +348,11 @@ test('volver a una versión de un documento trae su archivo en el mismo commit, 
   const old = await fx.service.readDocument(reviewer, { id: doc.id, commit: versions[1]!.commit });
   assert.deepEqual([old.archivo, Buffer.from(old.bytes).equals(v2), old.integro], ['Acta de inicio firmada.pdf', true, true]);
   await assert.rejects(fx.service.readDocument(dev, { id: doc.id }), { code: 'FORBIDDEN' }, 'un contribuidor no descarga');
-  await assert.rejects(fx.service.readDocument(actor('revi2', 'revisor', ['ASM']), { id: doc.id }), { code: 'FORBIDDEN' }, 'ni un revisor de otro proyecto');
+  await assert.rejects(
+    fx.service.readDocument(actor('revi2', 'revisor', ['ASM']), { id: doc.id }),
+    { code: 'NOT_FOUND' },
+    'ni un revisor de otro proyecto: para él no existe',
+  );
   await assert.rejects(fx.service.readDocument(reviewer, { id: doc.id, commit: '0000000' }), { code: 'INVALID_ARGUMENT' });
 });
 

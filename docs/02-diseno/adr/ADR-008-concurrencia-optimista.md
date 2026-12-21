@@ -29,7 +29,7 @@ en el servidor. El criterio 11 exige detectar conflictos sin sobrescribir en sil
    coinciden con un agente, gana el último en escribir y ambas versiones quedan en el historial (riesgo
    aceptado y restaurable). Una nota que la edición deja rota sale del índice hasta que se corrige, igual
    que al reiniciar el servidor.
-6. Validación de unicidad de ID al crear y en `audit_vault` (`AMBIGUOUS_ID`).
+6. Validación de unicidad de ID al crear y en `kb validar` y Salud (`AMBIGUOUS_ID`).
 
 ## Consecuencias
 - (+) Ningún agente pisa una versión que no vio; todo cambio queda en el historial.

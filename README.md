@@ -236,7 +236,7 @@ Los pasos que siguen son los del token `kb_`.
    ```json
    {
      "permissions": {
-       "ask": ["mcp__kb__create_entry", "mcp__kb__update_entry", "mcp__kb__propose_change", "mcp__kb__restore_version"]
+       "ask": ["mcp__kb__create_entry", "mcp__kb__update_entry", "mcp__kb__propose_change"]
      }
    }
    ```
@@ -492,7 +492,7 @@ constructor no grafica:
 - El mismo archivo otra vez no cambia nada, pero queda anotado que llegó (`comprobado_en`): el
   constructor lo envía aunque el repositorio no cambie. Un grafo que no llega hace más de
   `graphs.staleAfterDays` (7) días es un aviso en `/healthz` (`grafos_desactualizados`), en el panel y en
-  `kb validar`/`audit_vault`: el constructor puede haberse detenido.
+  `kb validar` y Salud: el constructor puede haberse detenido.
 - Un grafo con más de un 20 % menos de nodos que el actual
   (`graphs.shrinkTolerance`) se rechaza y queda el actual: si la reducción es correcta (se quitó código o
   cambió `.graphifyignore`), `--forzar`.

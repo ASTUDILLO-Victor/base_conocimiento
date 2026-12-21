@@ -6,7 +6,18 @@ import { fileNameFor } from '../knowledge/layout.ts';
 import { appendToSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { RECORD_TYPES, type Entry, type EntryType } from '../knowledge/types.ts';
 import { readNote } from '../vault/repository.ts';
-import { assertValid, linkTo, now, parseStoredNote, requireRole, today, touch, writeAndCommit, type ServiceContext, type VaultWrite } from './context.ts';
+import {
+  assertValid,
+  linkTo,
+  now,
+  parseStoredNote,
+  requireWholeServer,
+  type ServiceContext,
+  today,
+  touch,
+  type VaultWrite,
+  writeAndCommit,
+} from './context.ts';
 import { registerDocument, versionNote } from './documents.ts';
 import { KbError } from './errors.ts';
 import { forgetRecentChanges } from './health.ts';
@@ -53,7 +64,7 @@ function nameOf(path: string): string {
 /** The raw text of a note that does not load, with why: what the editor of Salud opens. */
 export function brokenNote(ctx: ServiceContext, actor: Actor, input: { ruta: string }) {
   return trackOperation(ctx, actor, 'nota_que_no_carga', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const problem = ctx.state.problems.find((item) => item.path === input.ruta) ?? gone(`La nota ${input.ruta}`);
     const contenido = (await ctx.deps.repo.read(input.ruta)) ?? gone(`La nota ${input.ruta}`);
     return { value: { ruta: input.ruta, contenido, error: problem.message } };
@@ -63,7 +74,7 @@ export function brokenNote(ctx: ServiceContext, actor: Actor, input: { ruta: str
 /** One repair of Salud; `vault_bloqueado` and `nota_que_no_carga` need the session confirmed with the second factor. */
 export function repair(ctx: ServiceContext, actor: Actor, input: RepairInput) {
   return trackOperation(ctx, actor, 'reparar_salud', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const confirmed = input.tipo === 'vault_bloqueado' || input.tipo === 'nota_que_no_carga' ? requireConfirmation(ctx, actor) : false;
     const { result, ids } = await run(ctx, actor, input);
     forgetRecentChanges(ctx);

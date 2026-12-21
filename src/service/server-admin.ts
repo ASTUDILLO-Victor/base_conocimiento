@@ -2,7 +2,7 @@ import type { Actor } from '../access/roles.ts';
 import { MIN_PASSPHRASE_LENGTH, shortPassphrase } from '../backup/cifrado.ts';
 import type { CodeVersion } from '../backup/codigo.ts';
 import { isSecretName, type Restart, SECRET_NAMES, type SecretName } from '../supervisor/protocol.ts';
-import { requirePerson, requireRole, type ServiceContext } from './context.ts';
+import { requirePerson, requireRole, requireWholeServer, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { requireConfirmation } from './high-risk.ts';
 import { withRequest } from './request-context.ts';
@@ -69,7 +69,7 @@ export function serverStatus(ctx: ServiceContext, actor: Actor) {
 /** «Reiniciar»: the supervisor stops this process in order and starts it again, with the builder; the answer goes first. */
 export function restartServer(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'reiniciar_servidor', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     requirePerson(actor);
     const confirmed = requireConfirmation(ctx, actor);
     const link = supervisorOf(ctx);
@@ -84,7 +84,7 @@ export function restartServer(ctx: ServiceContext, actor: Actor) {
  */
 export function replaceSecret(ctx: ServiceContext, actor: Actor, name: string, value: string) {
   return trackOperation(ctx, actor, 'reemplazar_secreto', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     requirePerson(actor);
     if (!isSecretName(name)) throw new KbError('NOT_FOUND', `No hay un secreto «${name}»: son ${SECRET_NAMES.join(' y ')}`);
     if (!value.trim() || value.length > MAX_SECRET) {

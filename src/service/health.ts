@@ -8,7 +8,7 @@ import { type Entry, INACTIVE_STATES, VERIFIABLE_TYPES } from '../knowledge/type
 import type { LoadProblem } from '../vault/repository.ts';
 import { backupNotices } from './backups.ts';
 import { certificateNotice, runningCertificate } from './certificate.ts';
-import { issuesFor, now, requireRole, type ServiceContext } from './context.ts';
+import { issuesFor, now, requireRole, requireWholeServer, type ServiceContext } from './context.ts';
 import { evidenceOf } from './evidence-check.ts';
 import { peopleWithoutKit } from './kit.ts';
 import { lookAlikes } from './similar.ts';
@@ -299,7 +299,7 @@ async function attachmentSum(ctx: ServiceContext, path: string): Promise<string 
 /** Full consistency report of the vault, made now: what `audit_vault` and `kb validar` answer. Administrator only. */
 export function auditVault(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'audit_vault', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     return { value: await vaultAudit(ctx) };
   });
 }
@@ -324,7 +324,7 @@ function serverFindings(ctx: ServiceContext) {
  */
 export function healthReport(ctx: ServiceContext, actor: Actor, input: { force?: boolean } = {}) {
   return trackOperation(ctx, actor, 'salud', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const report = (await lastReport(ctx, input.force === true)) as { value: Awaited<ReturnType<typeof vaultAudit>>; at: number; head: string };
     return { value: { ...report.value, calculado_en: new Date(report.at).toISOString(), commit: report.head, servidor: serverFindings(ctx) } };
   });

@@ -48,8 +48,11 @@ administrador no tenía dónde revisar.
 - Los clientes que tenían `review_proposal` en su lista «ask» siguen funcionando: la herramienta ya
   no aparece.
 - Un revisor por MCP tiene, en la práctica, las herramientas de un contribuidor.
-- `restore_version` y `audit_vault` siguen disponibles al agente de un administrador: restaurar es
-  recuperación, no un juicio sobre el contenido.
+- ~~`restore_version` y `audit_vault` siguen disponibles al agente de un administrador: restaurar es
+  recuperación, no un juicio sobre el contenido.~~ Reemplazado por SC-2026-041 (2026-12-21): las dos
+  salen del MCP para todos los roles, porque un token personal dura hasta 365 días y no pide segundo
+  factor; restaurar y el informe de Salud quedan en el panel. Un administrador por MCP tiene las mismas
+  herramientas que un revisor.
 
 ## Alternativas
 - **Dejar `review_proposal` respondiendo siempre `FORBIDDEN`**: una herramienta que nunca funciona

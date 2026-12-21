@@ -273,6 +273,44 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
   );
 });
 
+test('un administrador de algunos proyectos no tiene en el menú ni alcanza Auditoría, Salud ni Servidor (SC-2026-041)', async () => {
+  const { administersServer } = await webModule<{ administersServer(user: { role: string; projects?: string[] } | null | undefined): boolean }>(
+    'core/roles.js',
+  );
+  assert.deepEqual(
+    [
+      administersServer({ role: 'admin', projects: ['*'] }),
+      administersServer({ role: 'admin', projects: ['ERP'] }),
+      administersServer({ role: 'revisor', projects: ['*'] }),
+      administersServer({ role: 'admin' }),
+      administersServer(null),
+    ],
+    [true, false, false, false, false],
+  );
+  const { resolveRoute, navFor, navGroups, breadcrumbsFor } = await webModule<{
+    resolveRoute(path: string, role: string, wholeServer?: boolean): unknown;
+    navFor(role: string, wholeServer?: boolean): Array<{ path: string }>;
+    navGroups(role: string, wholeServer?: boolean): Array<{ items: Array<{ path: string }> }>;
+    breadcrumbsFor(path: string, role: string, wholeServer?: boolean): Array<{ label: string }>;
+  }>('routes.js');
+  const server = ['/auditoria', '/salud', '/servidor'];
+  const limited = navFor('admin', false).map((item) => item.path);
+  assert.deepEqual(
+    limited,
+    navFor('admin')
+      .map((item) => item.path)
+      .filter((path) => !server.includes(path)),
+    'el resto del menú queda',
+  );
+  assert.ok(!navGroups('admin', false).some((group) => group.items.some((item) => server.includes(item.path))));
+  for (const path of server) {
+    assert.equal(resolveRoute(path, 'admin', false), undefined, `${path} no se encuentra`);
+    assert.notEqual(resolveRoute(path, 'admin', true), undefined);
+    assert.deepEqual(breadcrumbsFor(path, 'admin', false), [], `${path} sin rastro`);
+  }
+  assert.notEqual(resolveRoute('/usuarios', 'admin', false), undefined, 'los usuarios de sus proyectos sí');
+});
+
 test('el marco: el menú en sus grupos por rol con un ícono por sección, lo que espera en Propuestas y Verificación, las iniciales y el buscador que lleva a Entradas', async () => {
   type NavItem = { path: string; label: string; group?: string; icon?: string };
   const { navGroups, navFor, resolveRoute } = await webModule<{
@@ -2965,6 +3003,39 @@ test('qué se puede proponer sobre una entrada, y qué propuesta arma el panel c
     'MOD-ERP-BAN',
   );
   assert.equal(proposals.kindFor('releer', []), undefined, 'otra sugerencia no es una propuesta');
+  // Lowering the restriction from «Editar campos» opens the proposal to lift it, with what the person changed (SC-2026-041).
+  assert.equal(proposals.kindFor('proponer_restringir', []), 'marcar_restringida');
+  const lift = proposals.proposalFromChange(
+    'marcar_restringida',
+    {
+      operaciones: [
+        { op: 'set_field', campo: 'confidencialidad', valor: 'interna' },
+        { op: 'set_field', campo: 'datos_pago', valor: false },
+        { op: 'set_field', campo: 'toca_autenticacion', valor: true },
+      ],
+      motivo: 'Ya no lleva datos de pago.',
+    },
+    '',
+    { confidencialidad: 'restringida', datos_pago: true, datos_personales: true },
+  );
+  assert.deepEqual(
+    [lift.tipo, lift.restringida, lift.cumplimiento, lift.motivo],
+    ['marcar_restringida', false, ['datos_personales', 'toca_autenticacion'], 'Ya no lleva datos de pago.'],
+  );
+  const raise = proposals.proposalFromChange(
+    'marcar_restringida',
+    { operaciones: [{ op: 'set_field', campo: 'confidencialidad', valor: 'restringida' }], motivo: '' },
+    '',
+    {},
+  );
+  assert.deepEqual([raise.restringida, raise.cumplimiento], [true, []]);
+  assert.equal(
+    proposals.proposalFromChange('cambiar_campos', { operaciones: [{ op: 'set_field', campo: 'confidencialidad', valor: 'interna' }], motivo: '' }, '', {
+      confidencialidad: 'restringida',
+    }).restringida,
+    true,
+    'otro tipo de propuesta no toma la restricción del cambio',
+  );
 });
 
 test('lo que envía el panel para proponer cada cambio lo acepta la API, una persona queda como origen humano, y el cuerpo que calcula es el que queda al aprobarlo', async () => {

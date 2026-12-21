@@ -459,13 +459,12 @@ por consola:
 Una propuesta de eliminación aprobada borra el archivo con un commit: el contenido sigue en el
 historial del vault. Solo un administrador la trae de vuelta:
 
-- **Por Claude Code** (con el MCP `kb`): «Con la kb, muestre el historial de `FIX-ERP-20261104-2619`»
-  responde `eliminada: true`, el commit del borrado y `ultima_version`; después «Restaure
-  `FIX-ERP-20261104-2619`; motivo: …». Claude llama a `restore_version` sin `expected_version` y, sin
-  `commit`, vuelve la última versión antes del borrado, a su ruta original y con su adjunto si era un
-  documento. Con `commit`, vuelve la versión de ese commit.
-- **Por la API del panel**: `POST /api/admin/entries/<ID>/restore` con `{"motivo": "…"}`. La pantalla
-  Entradas no lista lo eliminado.
+- **Desde el panel**: Entradas → Eliminadas lista lo borrado con quién y cuándo; «Restaurar» pide el
+  motivo y vuelve la última versión antes del borrado, a su ruta original y con su adjunto si era un
+  documento. Por Claude Code ya no se puede (SC-2026-041): `get_change_history` muestra
+  `eliminada: true`, el commit del borrado y `ultima_version`, pero restaurar es del panel.
+- **Por la API del panel**: `POST /api/admin/entries/<ID>/restore` con `{"motivo": "…"}` y, para otra
+  versión que la última, `commit`.
 
 Una entrada que existe sigue pidiendo `commit` y `expected_version`: en el panel, Entradas → la
 entrada → Historial → «Volver a esta versión».

@@ -294,6 +294,21 @@ test('set_field comprueba los enlaces de afecta, relacionados y reemplaza como a
     }),
     { code: 'SENSITIVE_CHANGE', suggestion: 'proponer_mover' },
   );
+  // The confidentiality and the compliance flags change only through a proposal to restrict (SC-2026-041), even to
+  // the value that is not sensitive.
+  for (const [campo, valor] of [
+    ['confidencialidad', 'interna'],
+    ['datos_personales', false],
+    ['datos_pago', true],
+    ['toca_autenticacion', false],
+    ['toca_multitenencia', null],
+  ] as const) {
+    await assert.rejects(
+      fx.service.update(dev, { id: ids['fix']!, expected_version: fixVersion, operaciones: [{ op: 'set_field', campo, valor }] }),
+      { code: 'SENSITIVE_CHANGE', suggestion: 'proponer_restringir', message: new RegExp(campo) },
+      campo,
+    );
+  }
   assert.equal(await versionOf(ids['fix']!), fixVersion, 'nada se escribió');
 
   await update('afecta', ['[[mod-erp-cxc]]', `[[${ids['option']}|Anticipos]]`]);
@@ -797,7 +812,11 @@ test('una entrada eliminada vuelve con restore_version sin expected_version, a s
   assert.notEqual(history.ultima_version, updated!.sha);
   assert.match(await fx.git.show(history.ultima_version!, history.ruta), /Segunda versión del cierre\./);
   await assert.rejects(fx.git.show(history.eliminada_en!, history.ruta), 'en el commit del borrado el archivo ya no está');
-  await assert.rejects(fx.service.history(actor('ajeno', 'contribuidor', ['ASM']), { id: note.id, limit: 10 }), { code: 'FORBIDDEN' });
+  // Whoever has no access to its project hears what an ID that never existed hears (SC-2026-041).
+  await assert.rejects(fx.service.history(actor('ajeno', 'contribuidor', ['ASM']), { id: note.id, limit: 10 }), {
+    code: 'NOT_FOUND',
+    message: `No existe la entrada ${note.id}`,
+  });
 
   // A live entry keeps its optimistic lock: without the version or the commit nothing is written.
   const head = await fx.git.head();
@@ -839,9 +858,14 @@ test('una entrada eliminada vuelve con restore_version sin expected_version, a s
   const initial = (await fx.service.history(ADMIN, { project: 'ERP', limit: 100 })).commits.at(-1)!;
   await assert.rejects(fx.service.restore(ADMIN, { id: note.id, commit: initial.sha, motivo: 'prueba' }), { code: 'NOT_FOUND' });
   await assert.rejects(fx.service.restore(dev, { id: note.id, motivo: 'prueba' }), { code: 'FORBIDDEN' });
+  // One of another project hears what an ID that does not exist hears (SC-2026-041).
   await assert.rejects(fx.service.restore(actor('otro-admin', 'admin', ['ASM']), { id: note.id, motivo: 'prueba' }), {
-    code: 'FORBIDDEN',
-    message: /Sin acceso al proyecto ERP/,
+    code: 'NOT_FOUND',
+    message: `No existe la entrada ${note.id}`,
+  });
+  await assert.rejects(fx.service.history(actor('otro-admin', 'admin', ['ASM']), { id: note.id, limit: 5 }), {
+    code: 'NOT_FOUND',
+    message: `No existe la entrada ${note.id}`,
   });
   await assert.rejects(fx.service.get(ADMIN, { id: note.id }), { code: 'NOT_FOUND' }, 'nadie la restauró');
 });

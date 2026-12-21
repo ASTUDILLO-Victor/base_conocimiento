@@ -53,16 +53,16 @@ Códigos:
 
 | Código | Cuándo |
 |---|---|
-| `INVALID_ARGUMENT` | el argumento no cumple el esquema zod o una regla del servicio; también cuando la ruta que sale del título no cabe en el vault o lleva un nombre que Windows reserva (`cambiar_titulo`) |
-| `NOT_FOUND` | ID o proyecto inexistente (también en `search_knowledge` y `list_entries`); en `create_entry`, un `repositorio` que ningún proyecto declara (sugerencia `registrar_repositorio`) |
+| `INVALID_ARGUMENT` | el argumento no cumple el esquema zod o una regla del servicio (un ID con otra forma que `PREFIJO-…` se rechaza aquí, antes del servicio); también cuando la ruta que sale del título no cabe en el vault o lleva un nombre que Windows reserva (`cambiar_titulo`) |
+| `NOT_FOUND` | ID o proyecto inexistente (también en `search_knowledge` y `list_entries`); por ID, también una entrada de un proyecto que el usuario no tiene, con el mismo texto (SC-2026-041), en toda herramienta y ruta que lee o escribe por ID; en `create_entry`, un `repositorio` que ningún proyecto declara (sugerencia `registrar_repositorio`) |
 | `WRONG_PROJECT` | `create_entry` con un `repositorio` que es de otro proyecto; `details.proyectos` trae los que el usuario puede ver; si no ve ninguno, viene vacío y con la sugerencia `pedir_acceso` (ADR-016) |
 | `AMBIGUOUS_ID` | dos archivos con el mismo ID (se reporta, nunca se elige uno; `avisar_administrador`) |
-| `FORBIDDEN` | el rol o el proyecto no están permitidos para este usuario (por proyecto, `pedir_acceso`) |
+| `FORBIDDEN` | el rol no alcanza, o el pedido nombra un proyecto que el usuario no tiene (`pedir_acceso`); por ID, `NOT_FOUND` |
 | `VERSION_CONFLICT` | `expected_version` ≠ versión actual; incluye la versión actual (`releer`). Al aprobar una propuesta cuya entrada cambió de contenido desde entonces: `details.version_actual` y `details.diferencia` (`{campos[], cuerpo}`, o `null` si el historial ya no tiene la versión de la propuesta), con `actualizar_propuesta` (SC-2026-022) |
 | `VALIDATION_FAILED` | el resultado no cumple el esquema o las reglas del validador; `details.problemas` lista campo y mensaje (`corregir_campos`). También cuando la nota en disco no se puede leer porque una edición a mano la rompió (`avisar_administrador`) |
 | `SECRET_DETECTED` | el contenido coincide con un patrón de secreto (indica patrón y línea, nunca el valor; `quitar_secretos`) |
 | `POSSIBLE_DUPLICATE` | `create_entry` encontró entradas muy similares y no se pasó `allow_similar`; en `update_entry` sobre la ficha de un proyecto, un repositorio de `repositorios` que ya es de otro proyecto (SC-2026-015; cada uno, además, `https://<servidor>/<ruta>` sin usuario, consulta ni fragmento: si no, `INVALID_ARGUMENT`) |
-| `SENSITIVE_CHANGE` | el cambio requiere `propose_change` (§5); en `create_entry`, con la sugerencia `proponer_crear`; al poner `estado: archivado`, con `proponer_archivar`; al poner `estado: obsoleto`, con `proponer_retirar`; al sacarlo de `obsoleto` o `archivado`, con `proponer_reactivar` |
+| `SENSITIVE_CHANGE` | el cambio requiere `propose_change` (§5); en `create_entry`, con la sugerencia `proponer_crear`; al poner `estado: archivado`, con `proponer_archivar`; al poner `estado: obsoleto`, con `proponer_retirar`; al sacarlo de `obsoleto` o `archivado`, con `proponer_reactivar`; al cambiar `confidencialidad` o una bandera de cumplimiento, con `proponer_restringir` |
 | `TOO_LARGE` | se superan los límites de tamaño (`acortar`) |
 | `WRITE_FAILED` | falló la escritura o el commit; el archivo quedó como estaba (`reintentar`). También mientras el vault no admite commits —un merge o rebase a medias, un `index.lock` de un git que se cortó, una carpeta que git considera de otro usuario—: «El vault no admite escrituras: …», sin tocar ningún archivo, con `avisar_administrador`; `/healthz` lo informa como `vault_bloqueado` |
 | `VAULT_NOT_INITIALIZED` | el vault no existe o no es un repositorio git (al arrancar el servidor o la CLI) |
@@ -272,7 +272,10 @@ Salida de escritura: `id, ruta, version, commit, similar[]`.
 cambian con `update_entry`; tampoco los que mantiene el servidor (`actualizado`, `actualizado_por`,
 `verificado_por`, `fecha_verificacion`, `nota_verificacion`, `verificacion_grupo`, `aliases`, `reemplazada_por`) ni `opcion`. El veredicto lo da un revisor en persona (desde el panel, nunca un agente: ADR-018) con la operación `set_verdict` `{ veredicto: verificado|devuelta|no-verificable, nota }`, sola en su `update_entry` (SC-2026-019); `set_field verificacion` responde `INVALID_ARGUMENT`. El servidor escribe `verificado_por`, `fecha_verificacion` y `nota_verificacion`; quien escribió la entrada o la editó por última vez recibe `OWN_ENTRY` si la quiere marcar `verificado`. Los campos que enlazan entradas no se
 escriben como texto libre con `set_field`: `titulo` va por propuesta de renombre y `modulo` por
-propuesta de mover (`proponer_mover`); `afecta`, `relacionados`, `reemplaza` y `tablas` aceptan solo
+propuesta de mover (`proponer_mover`). `confidencialidad` y las banderas de cumplimiento (`datos_personales`,
+`datos_pago`, `toca_autenticacion`, `toca_multitenencia`) cambian solo con una propuesta `marcar_restringida`
+aprobada: `set_field` sobre ellas, en `update_entry` o en una propuesta `cambiar_campos`, responde
+`SENSITIVE_CHANGE` con `proponer_restringir`, también para bajarlas (SC-2026-041); `afecta`, `relacionados`, `reemplaza` y `tablas` aceptan solo
 una lista de enlaces, y cada uno pasa por las comprobaciones de `add_relation` (que la entrada exista,
 que el usuario pueda verla y, en `tablas`, que sea una tabla del mapa del proyecto) y queda en la
 forma canónica. Así se quita una relación: con la lista sin ella.
@@ -305,10 +308,15 @@ forma canónica. Así se quita una relación: con la lista sin ella.
 
 ## 6. Revisión y administración
 
-| Herramienta | Rol | Efecto |
+Desde SC-2026-041 el MCP no tiene herramientas de administración, para ningún rol: un token personal dura
+hasta 365 días y no pide segundo factor. El informe de salud y la restauración de una versión siguen en el
+panel (Salud, y «Historial» de cada entrada), con la sesión y su segundo factor; los contratos de abajo son
+los de sus rutas.
+
+| Operación (ruta del panel; antes, herramienta MCP) | Rol | Efecto |
 |---|---|---|
-| `audit_vault` | admin | sin parámetros → informe sin cambios: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos (incluye secretos), documentos sin ficha, sin archivo o alterados, problemas de carga, cola de verificación, propuestas pendientes y las colas de cambios `resueltos_sin_evidencia`, `resueltos_sin_verificar` (más de 14 días) y `cambios_estancados` (más de 90 días sin actualizar), como listas de IDs (`estructura-vault.md` §9); `grafos_desactualizados` (`PRY/repo@rama` que su constructor no envía hace más de `graphs.staleAfterDays` días: un aviso, no un problema); `entradas_parecidas` (`{ a, b, motivos, incidencia?, commits? }`: fixes o funcionalidades de una misma familia con la misma incidencia o commits en común que ninguna nombra; un aviso, SC-2026-035) |
-| `restore_version` | admin | `id`, `commit?`, `expected_version?`, `motivo` → restaura como **commit nuevo** (nunca reescribe historial). Entrada existente: `commit` y `expected_version` obligatorios (INVALID_ARGUMENT si faltan). Entrada **eliminada** (ya no está en el índice pero sí en el historial): se omite `expected_version`; sin `commit` vuelve la última versión antes del borrado, con `commit` la de ese commit; vuelve a su ruta original con el adjunto que se borró junto a ella; responde también `ruta`. Lo restaurado vuelve a `verificacion: pendiente`, aunque esa versión estuviera verificada (ADR-020) |
+| `GET /api/admin/health` (antes `audit_vault`) | admin | sin parámetros → informe sin cambios: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos (incluye secretos), documentos sin ficha, sin archivo o alterados, problemas de carga, cola de verificación, propuestas pendientes y las colas de cambios `resueltos_sin_evidencia`, `resueltos_sin_verificar` (más de 14 días) y `cambios_estancados` (más de 90 días sin actualizar), como listas de IDs (`estructura-vault.md` §9); `grafos_desactualizados` (`PRY/repo@rama` que su constructor no envía hace más de `graphs.staleAfterDays` días: un aviso, no un problema); `entradas_parecidas` (`{ a, b, motivos, incidencia?, commits? }`: fixes o funcionalidades de una misma familia con la misma incidencia o commits en común que ninguna nombra; un aviso, SC-2026-035) |
+| `POST /api/admin/entries/:id/restore` (antes `restore_version`) | admin | `commit?`, `expected_version?`, `motivo` → restaura como **commit nuevo** (nunca reescribe historial). Entrada existente: `commit` y `expected_version` obligatorios (INVALID_ARGUMENT si faltan). Entrada **eliminada** (ya no está en el índice pero sí en el historial): se omite `expected_version`; sin `commit` vuelve la última versión antes del borrado, con `commit` la de ese commit; vuelve a su ruta original con el adjunto que se borró junto a ella; responde también `ruta`. Lo restaurado vuelve a `verificacion: pendiente`, aunque esa versión estuviera verificada (ADR-020) |
 
 La revisión de propuestas y la verificación de entradas son actos de una persona (ADR-018): no hay
 herramienta MCP para revisar, y `update_entry` con `verificacion` desde un agente responde `FORBIDDEN`
@@ -321,7 +329,7 @@ de nombre ni de ID, y la respuesta trae `ruta_nueva`; los demás tipos solo camb
 Al aprobar `renombrar` o `reemplazar_cuerpo`, la entrada vuelve a `verificacion: pendiente` (el revisor
 verificó otro título u otro cuerpo); `mover` y `archivar` no tocan su verificación (ADR-020).
 Al aprobar `eliminar`, la respuesta trae `enlaces_rotos` (las entradas que la enlazaban) y la
-«Resolución» los nombra; `audit_vault` los lista hasta que alguien los corrija. Al aprobar `archivar`,
+«Resolución» los nombra; Salud los lista hasta que alguien los corrija. Al aprobar `archivar`,
 la entrada queda con `estado: archivado`: sale de las lecturas por omisión y sigue en el panel y en el
 historial.
 
@@ -373,7 +381,7 @@ de modificación de los archivos pendientes. Los commits de otro proceso (la CLI
 
 - **Claude Code**: servidor MCP `kb` por HTTP en el scope de usuario, con la cabecera
   `Authorization: Bearer <token>` (desde una variable de entorno) y permisos `ask` para
-  `create_entry`, `update_entry`, `propose_change` y `restore_version`. Los grafos de código, si se
+  `create_entry`, `update_entry` y `propose_change`. Los grafos de código, si se
   quieren, en un segundo servidor `kb-grafos` (`<servidor>/grafos/mcp`, la misma cabecera; §3.1): el
   instalador del kit lo pregunta y `-ConGrafos` lo agrega sin preguntar.
 - **Reglas para el agente**: las mismas en las instrucciones del servidor y en el bloque para el

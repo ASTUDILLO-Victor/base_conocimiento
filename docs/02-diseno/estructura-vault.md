@@ -131,7 +131,7 @@ y los enlaces en frontmatter son strings `"[[…]]"` (Obsidian los reconoce como
 | `titulo` | sí | ≤ 120 caracteres |
 | `aliases` | sí | incluye el título |
 | `proyecto` | sí (salvo usuario) | enlace a la ficha |
-| `estado` | sí | `borrador`, `vigente`, `obsoleto`, `archivado` (los cambios tienen su propio ciclo, ver abajo). `archivado` es un retiro reversible: se llega por la propuesta `archivar`, la entrada sale de las lecturas por omisión y sigue en el vault; `restore_version` la trae de vuelta. Entrar o salir de `archivado` u `obsoleto` es un cambio sensible |
+| `estado` | sí | `borrador`, `vigente`, `obsoleto`, `archivado` (los cambios tienen su propio ciclo, ver abajo). `archivado` es un retiro reversible: se llega por la propuesta `archivar`, la entrada sale de las lecturas por omisión y sigue en el vault; restaurarla desde el panel la trae de vuelta. Entrar o salir de `archivado` u `obsoleto` es un cambio sensible |
 | `origen` | sí | `humano`, `ia`, `codigo`, `migracion-engram`, `migracion-docs` |
 | `verificacion` | sí | `pendiente`, `verificado`, `no-verificable` |
 | `verificado_por`, `fecha_verificacion` | si `verificado` | enlace `USR-…` (persona, nunca IA) y fecha; los escribe el servidor |
@@ -218,7 +218,7 @@ usuario. El MCP calcula los mismos índices en memoria; **no se generan archivos
 - En el git local se versionan **solo** `.obsidian/app.json`, `core-plugins.json`, `templates.json`
   y `types.json`; el resto de `.obsidian/` (workspace, caché) está en `.gitignore`.
 
-## 9. Qué revisa `kb validar` (y `audit_vault`)
+## 9. Qué revisa `kb validar` (y Salud)
 
 Sale con código 1 si encuentra algo de los puntos 1 a 5:
 

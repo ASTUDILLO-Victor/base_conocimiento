@@ -17,7 +17,6 @@ import {
   isoDay,
   projectCode,
   proposeToolInput,
-  restoreInput,
   sectionContent,
   updateEntryInput,
 } from './schemas.ts';
@@ -242,32 +241,8 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
   }
 
   // Reviewing a proposal and verifying an entry are acts of a person (ADR-018): no tool exposes them to an agent.
-
-  if (hasRole(actor.role, 'admin')) {
-    server.registerTool(
-      'audit_vault',
-      {
-        title: 'Auditar el vault',
-        description:
-          'Informe de salud: enlaces rotos, IDs y contenidos duplicados, metadatos inválidos, problemas de carga, cola de verificación, propuestas pendientes y cambios resueltos sin evidencia, resueltos sin verificar hace más de 14 días o estancados más de 90.',
-        inputSchema: z.object({}),
-        annotations: READ,
-      },
-      async () => execute(service, actor, () => service.auditVault(actor)),
-    );
-
-    server.registerTool(
-      'restore_version',
-      {
-        title: 'Restaurar versión',
-        description:
-          'Restaura una entrada al contenido que tenía en un commit anterior, o vuelve a crear una entrada eliminada (omita expected_version y, para su última versión, también commit). Crea un commit nuevo; no borra historial.',
-        inputSchema: restoreInput,
-        annotations: DESTRUCTIVE,
-      },
-      async (input) => execute(service, actor, () => service.restore(actor, input)),
-    );
-  }
+  // Restoring a version and the report of Salud stay in the panel, behind the second factor (SC-2026-041): a personal
+  // token of up to a year, without one, does not reach them.
 
   return server;
 }

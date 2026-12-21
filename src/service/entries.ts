@@ -4,7 +4,7 @@ import { documentFilePath, namesOwnAttachment } from '../knowledge/documents.ts'
 import { EVIDENCE_FIELDS, EVIDENCED_TYPES, isChangeOfMind, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
 import { codeSlug, MODULE_CODE, projectCodeFromId, recordId, slugify } from '../knowledge/ids.ts';
 import { appendToSection, getSection, linkTarget, listSections, normalizeTitle, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
-import { isProtectedField } from '../knowledge/sensitivity.ts';
+import { isProtectedField, isRestrictionField } from '../knowledge/sensitivity.ts';
 import { TABLE_GENERATED_FIELDS, TABLE_GENERATED_SECTIONS } from '../knowledge/tables.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { REVIEWED_TYPES, reviewDate } from '../knowledge/freshness.ts';
@@ -43,6 +43,7 @@ import {
   assertValid,
   assertVersion,
   baseFrontmatter,
+  entryNotFound,
   entryOrThrow,
   issuesFor,
   linkTo,
@@ -50,8 +51,8 @@ import {
   now,
   parseStoredNote,
   projectOrThrow,
+  requireEntryProject,
   requirePerson,
-  requireProject,
   requireRole,
   today,
   touch,
@@ -369,6 +370,14 @@ function retiredNotice(ctx: ServiceContext, entry: Entry): { aviso?: string; ree
   return { aviso: `Entrada ${state === 'archivado' ? 'archivada' : 'retirada (obsoleto)'}: ya no forma parte de la lectura actual` };
 }
 
+/** Whether a linked ID is one the user may read: of none of the projects, or of one of its own. A link to nothing stays. */
+function visibleTo(ctx: ServiceContext, actor: Actor): (id: string) => boolean {
+  return (id) => {
+    const linked = ctx.deps.index.get(id);
+    return linked?.projectCode === undefined || canAccessProject(actor, linked.projectCode);
+  };
+}
+
 export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
   return trackOperation(ctx, actor, 'get_entry', 'read', async () => {
     const entry = entryOrThrow(ctx, actor, input.id);
@@ -387,7 +396,8 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
       frontmatter: entry.frontmatter,
       [input.section ? 'section' : 'body']: truncated ? body.slice(0, limit) : body,
       sections: listSections(entry.body).map((section) => section.title),
-      links: { out: ctx.deps.index.outgoing(entry.id), in: ctx.deps.index.incoming(entry.id) },
+      // Only links the user may follow: an entry of another project is not named (SC-2026-041).
+      links: { out: ctx.deps.index.outgoing(entry.id).filter(visibleTo(ctx, actor)), in: ctx.deps.index.incoming(entry.id).filter(visibleTo(ctx, actor)) },
       truncated,
     };
     return {
@@ -584,8 +594,8 @@ export function getChangeHistory(ctx: ServiceContext, actor: Actor, input: Histo
       else {
         // Deleted: its file still has a history, and whoever asks must have had access to its project.
         deletion = await deletedEntry(ctx, input.id);
-        if (!deletion) throw new KbError('NOT_FOUND', `No existe la entrada ${input.id}`);
-        requireProject(actor, projectOf(input.id, parseStoredNote(input.id, await ctx.deps.git.show(deletion.parent, deletion.path))));
+        if (!deletion) throw entryNotFound(input.id);
+        requireEntryProject(actor, input.id, projectOf(input.id, parseStoredNote(input.id, await ctx.deps.git.show(deletion.parent, deletion.path))));
         path = deletion.path;
       }
     } else if (input.project) path = `Proyectos/${projectSlugOf(projectOrThrow(ctx, actor, input.project))}/`;
@@ -1020,6 +1030,13 @@ export function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedN
         if (isProtectedField(campo) || MANAGED_FIELDS.has(campo) || campo === 'opcion') {
           throw new KbError('INVALID_ARGUMENT', `El campo "${campo}" no se puede modificar`);
         }
+        if (isRestrictionField(campo))
+          throw new KbError(
+            'SENSITIVE_CHANGE',
+            `El campo "${campo}" cambia solo con una propuesta de restringir o quitar la restricción, que aprueba un revisor`,
+            undefined,
+            'proponer_restringir',
+          );
         if (campo === 'titulo')
           throw new KbError('SENSITIVE_CHANGE', 'Cambiar el título es un cambio sensible: necesita una propuesta de renombre', undefined, 'proponer_renombrar');
         if (campo === 'modulo')
@@ -1310,7 +1327,7 @@ async function restoreDeletedEntry(ctx: ServiceContext, actor: Actor, deletion: 
     }
     const restored = parseStoredNote(input.id, old);
     if (restored.frontmatter['id'] !== input.id) throw new KbError('INVALID_ARGUMENT', 'La versión indicada corresponde a otra entrada');
-    requireProject(actor, projectOf(input.id, restored));
+    requireEntryProject(actor, input.id, projectOf(input.id, restored));
     resetVerification(restored.frontmatter);
     touch(ctx, actor, restored.frontmatter);
     assertValid(ctx, deletion.path, restored);

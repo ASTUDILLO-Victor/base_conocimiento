@@ -14,7 +14,14 @@ import {
 
 /** The argument primitives the MCP tools and the administration API both validate. */
 
-export const entryId = z.string().min(5).max(90).describe('ID de la entrada, p. ej. FIX-ERP-20261028-7K3Q');
+/** The form of every ID of the vault (`FIX-ERP-20261028-7K3Q`, `USR-ana.perez`, `TBL-ERP-CXC_FACTURA`); any other is refused before the service (SC-2026-041). */
+export const ENTRY_ID_FORM = /^[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}$/;
+export const entryId = z
+  .string()
+  .min(5)
+  .max(90)
+  .regex(ENTRY_ID_FORM, 'Un ID de la base tiene la forma PREFIJO-…, p. ej. FIX-ERP-20261028-7K3Q')
+  .describe('ID de la entrada, p. ej. FIX-ERP-20261028-7K3Q');
 export const projectCode = z
   .string()
   .min(2)

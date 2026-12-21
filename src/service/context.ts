@@ -203,6 +203,17 @@ export function requireRole(actor: Actor, minimum: Role): void {
   if (!hasRole(actor.role, minimum)) throw new KbError('FORBIDDEN', `Esta operación requiere el rol "${minimum}"`);
 }
 
+/**
+ * What acts on the whole server (its configuration, the audit, the backups, a restart, the start-up secrets, the repairs
+ * of Salud) is for a person who administers every project (SC-2026-041): an administrator of some projects administers
+ * those, not the server.
+ */
+export function requireWholeServer(actor: Actor, message = 'Esta operación del servidor la hace un administrador de todos los proyectos'): void {
+  requireRole(actor, 'admin');
+  requirePerson(actor);
+  if (actor.projects !== 'all') throw new KbError('FORBIDDEN', message);
+}
+
 /** Verifying an entry and reviewing a proposal are acts of a person: an agent acting on a reviewer's behalf is refused (ADR-018). */
 export function requirePerson(actor: Actor): void {
   if (actor.agent) {
@@ -216,13 +227,26 @@ export function requireProject(actor: Actor, code: string | undefined): void {
   }
 }
 
+/** The answer to an ID that does not exist, and to one of a project the user does not have (SC-2026-041): the same. */
+export function entryNotFound(id: string): KbError {
+  return new KbError('NOT_FOUND', `No existe la entrada ${id}`);
+}
+
+/**
+ * An entry asked for by its ID, of a project the user does not have, answers as if it did not exist (SC-2026-041): who
+ * has no access to a project does not learn which of its IDs exist. A request that names the project says it.
+ */
+export function requireEntryProject(actor: Actor, id: string, code: string | undefined): void {
+  if (code !== undefined && !canAccessProject(actor, code)) throw entryNotFound(id);
+}
+
 export function entryOrThrow(ctx: ServiceContext, actor: Actor, id: string): Entry {
   if (ctx.deps.index.duplicates().some((duplicate) => duplicate.id === id)) {
     throw new KbError('AMBIGUOUS_ID', `El ID ${id} aparece en más de un archivo; un administrador debe resolverlo`, undefined, 'avisar_administrador');
   }
   const entry = ctx.deps.index.get(id);
-  if (!entry) throw new KbError('NOT_FOUND', `No existe la entrada ${id}`);
-  requireProject(actor, entry.projectCode);
+  if (!entry) throw entryNotFound(id);
+  requireEntryProject(actor, id, entry.projectCode);
   return entry;
 }
 

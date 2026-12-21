@@ -422,6 +422,24 @@ test('restringir y cambiar campos se proponen y se aplican al aprobarlos, cada u
 
   // Restricted, every edit of its fields needs a proposal now, and the proposal applies them.
   await assert.rejects(fx.service.update(dev, { id: note.id, expected_version: after.version, operaciones: [tags] }), { code: 'SENSITIVE_CHANGE' });
+  // Lowering the restriction or a flag is not an edit of fields: only a proposal to lift it does it (SC-2026-041).
+  for (const operation of [
+    { op: 'set_field' as const, campo: 'confidencialidad', valor: 'interna' },
+    { op: 'set_field' as const, campo: 'datos_personales', valor: false },
+  ]) {
+    await assert.rejects(fx.service.update(dev, { id: note.id, expected_version: after.version, operaciones: [operation] }), {
+      code: 'SENSITIVE_CHANGE',
+      suggestion: 'proponer_restringir',
+    });
+    await assert.rejects(
+      fx.service.propose(dev, { id: note.id, tipo_cambio: 'cambiar_campos', operaciones: [tags, operation], motivo: 'Bajarla por campos.' }),
+      { code: 'SENSITIVE_CHANGE', suggestion: 'proponer_restringir' },
+      'una propuesta de campos no la lleva',
+    );
+  }
+  const unchanged = await fx.service.get(dev, { id: note.id });
+  assert.equal(unchanged.version, after.version, 'la nota no cambió');
+  assert.deepEqual([unchanged.frontmatter['confidencialidad'], unchanged.frontmatter['datos_personales']], ['restringida', true]);
   await assert.rejects(
     fx.service.propose(dev, {
       id: note.id,

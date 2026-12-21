@@ -22,6 +22,8 @@ const TWO_OF_THREE = '2 de 3 resultados no están verificados: trátelos como hi
 let fx: Fixture;
 let reader: Client;
 let panel: string;
+let mcpBase: string;
+let users: UserStore;
 let adminToken: string;
 const servers: Server[] = [];
 const ids: Record<string, string> = {};
@@ -76,20 +78,28 @@ before(async () => {
   await verdict('verified', 'verificado', 'Reproducido con la pasarela de pruebas y corregido.');
   await verdict('returned', 'devuelta', RETURNED_NOTE);
 
-  const users = new UserStore(fx.config.configDir);
+  users = new UserStore(fx.config.configDir);
   await users.load();
   const token = await users.create({ user: 'lee', name: 'Lee Tora', email: 'lee@test.local', role: 'lector', projects: ['ERP'], validDays: 30 });
   adminToken = await users.create({ user: 'jefa', name: 'Jefa', email: 'jefa@test.local', role: 'admin', projects: ['*'], validDays: 30 });
   const config = { ...fx.config, port: 8787, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
   const app = createHttpApp(fx.service, users, config);
-  const base = await open(app.listen(0, '127.0.0.1'));
+  mcpBase = await open(app.listen(0, '127.0.0.1'));
   panel = await open(listenPanel(app, config));
-  reader = new Client({ name: 'kb-test', version: '1.0.0' });
-  await reader.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+  reader = await connectAs(token);
 });
 
+const clients: Client[] = [];
+
+async function connectAs(token: string): Promise<Client> {
+  const client = new Client({ name: 'kb-test', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${mcpBase}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+  clients.push(client);
+  return client;
+}
+
 after(async () => {
-  await reader.close();
+  await Promise.allSettled(clients.map((client) => client.close()));
   await Promise.all(servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
   await fx.cleanup();
 });
@@ -216,4 +226,101 @@ test('report_entry: incorrecta sin nota responde 400; con nota, la entrada vuelv
   );
   const attended = (await adminGet(`/entries/${ids['verified']}`)).data['reportes'] as Array<{ atendido?: { por: string } }>;
   assert.equal(attended[0]?.atendido?.por, 'verificador');
+});
+
+test('un usuario de otro proyecto recibe, por cada herramienta y cada ruta por ID, lo mismo que por un ID que no existe; links no nombra entradas ajenas (SC-2026-041)', async () => {
+  await fx.service.createProject(ADMIN, {
+    codigo: 'ASM',
+    nombre: 'asm',
+    slug: 'asm',
+    descripcion: 'Proyecto de la prueba de aislamiento',
+    tecnologias: [],
+    repositorios: ['https://gitlab.viamatica.com/murano1/asm/asm.git'],
+  });
+  // A note of ASM that names the verified fix of ERP: whoever reads that fix from ERP alone does not learn of it.
+  const foreign = await fx.service.create(ADMIN, {
+    project: 'ASM',
+    tipo: 'conocimiento',
+    titulo: 'Cobros de ASM que pasan por Datafast',
+    secciones: { Descripción: 'ASM cobra por la misma pasarela.' },
+  });
+  const { version } = await fx.service.get(ADMIN, { id: foreign.id });
+  await fx.service.update(ADMIN, {
+    id: foreign.id,
+    expected_version: version,
+    operaciones: [{ op: 'add_relation', campo: 'relacionados', destino_id: ids['verified']! }],
+  });
+  const links = (await call('get_entry', { id: ids['verified']! }))['links'] as { in: string[]; out: string[] };
+  assert.ok(!links.in.includes(foreign.id) && !links.out.includes(foreign.id), JSON.stringify(links));
+  const all = (await adminGet(`/entries/${ids['verified']}`)).data['links'] as { in: string[] };
+  assert.ok(all.in.includes(foreign.id), 'quien ve los dos proyectos sí la ve');
+
+  const outsiderToken = await users.create({
+    user: 'otra',
+    name: 'Otra de ASM',
+    email: 'otra@test.local',
+    role: 'contribuidor',
+    projects: ['ASM'],
+    validDays: 30,
+  });
+  const outsider = await connectAs(outsiderToken);
+  const real = ids['pending']!;
+  const missing = 'FIX-ERP-20990101-ZZZZ';
+  const zero = '0'.repeat(64);
+  const byId: Array<[string, (id: string) => Record<string, unknown>]> = [
+    ['get_entry', (id) => ({ id })],
+    ['get_related', (id) => ({ id })],
+    ['get_change_history', (id) => ({ id })],
+    ['validate_entry', (id) => ({ id })],
+    ['report_entry', (id) => ({ id, resultado: 'util' })],
+    ['update_entry', (id) => ({ id, expected_version: zero, operaciones: [{ op: 'set_field', campo: 'tags', valor: ['ajeno'] }] })],
+    ['propose_change', (id) => ({ id, tipo_cambio: 'archivar', expected_version: zero, motivo: 'Archivarla desde otro proyecto.' })],
+  ];
+  const errorOf = async (name: string, args: Record<string, unknown>) =>
+    ((await outsider.callTool({ name, arguments: args })) as { structuredContent: Envelope & { error?: { code: string; message: string } } }).structuredContent
+      .error;
+  for (const [name, args] of byId) {
+    const [ofAnother, ofNone] = [await errorOf(name, args(real)), await errorOf(name, args(missing))];
+    assert.equal(ofAnother?.code, 'NOT_FOUND', `${name}: ${JSON.stringify(ofAnother)}`);
+    assert.deepEqual([ofAnother.code, ofAnother.message.replace(real, 'ID')], [ofNone?.code, ofNone?.message.replace(missing, 'ID')], name);
+  }
+  // A schema error carries no structured content: the service never saw it.
+  const malformed = await outsider.callTool({ name: 'get_entry', arguments: { id: 'FIX/../ERP-secreto' } });
+  assert.deepEqual([malformed.isError, malformed.structuredContent], [true, undefined], 'un ID con otra forma se rechaza antes del servicio');
+  assert.match(JSON.stringify(malformed.content), /PREFIJO/);
+
+  // The panel, by ID, with an administrator of ASM: the same answer for one of ERP and one that does not exist.
+  const limitedToken = await users.create({
+    user: 'jefe-asm',
+    name: 'Jefe de ASM',
+    email: 'jefe-asm@test.local',
+    role: 'admin',
+    projects: ['ASM'],
+    validDays: 30,
+  });
+  const panelCall = async (method: string, url: string, json?: unknown) => {
+    const response = await fetch(`${panel}/api/admin${url}`, {
+      method,
+      headers: { authorization: `Bearer ${limitedToken}`, ...(json === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: json === undefined ? undefined : JSON.stringify(json),
+    });
+    const body = (await response.json()) as { error?: { code: string; message: string } };
+    return { status: response.status, code: body.error?.code, message: body.error?.message ?? '' };
+  };
+  const routes: Array<[string, (id: string) => string, unknown?]> = [
+    ['GET', (id) => `/entries/${id}`],
+    ['GET', (id) => `/entries/${id}/related`],
+    ['GET', (id) => `/entries/${id}/history`],
+    ['POST', (id) => `/entries/${id}/validate`, {}],
+    ['PATCH', (id) => `/entries/${id}`, { expected_version: zero, operaciones: [{ op: 'set_field', campo: 'tags', valor: ['ajeno'] }] }],
+    ['POST', (id) => `/entries/${id}/restore`, { motivo: 'Traerla de otro proyecto.' }],
+  ];
+  for (const [method, url, json] of routes) {
+    const [ofAnother, ofNone] = [await panelCall(method, url(real), json), await panelCall(method, url(missing), json)];
+    assert.deepEqual([ofAnother.status, ofAnother.code], [404, 'NOT_FOUND'], `${method} ${url(real)}: ${ofAnother.message}`);
+    assert.deepEqual(
+      [ofAnother.status, ofAnother.code, ofAnother.message.replace(real, 'ID')],
+      [ofNone.status, ofNone.code, ofNone.message.replace(missing, 'ID')],
+    );
+  }
 });

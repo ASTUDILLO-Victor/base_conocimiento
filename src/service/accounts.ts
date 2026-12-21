@@ -187,6 +187,52 @@ export function accountsOf(ctx: ServiceContext): AccountPort {
   return ctx.deps.accounts;
 }
 
+/** How many days the sign-in attempts and the sessions that ended are kept when `auth.retentionDays` is absent (SC-2026-041). */
+export const RETENTION_DAYS = 90;
+/** How many days a link to set a password is kept once it was used or expired. */
+export const RESET_KEPT_DAYS = 30;
+const DAY_MS = 86_400_000;
+
+/**
+ * What the attempts of a name that is no account keep of it (SC-2026-041): an HMAC under the server's key, never the
+ * text typed, which may be a password written in the wrong field. The lock by name counts it the same: the same text
+ * gives the same mark. `#` and 63 hexadecimal digits, the 64 characters of the column.
+ */
+export async function attemptMark(ctx: ServiceContext, name: string): Promise<string> {
+  return `#${(await secretsOf(ctx)).mac(`intento:${name}`).toString('hex').slice(0, 63)}`;
+}
+
+/**
+ * Once a day (SC-2026-041): the sign-in attempts and the sessions and OAuth tokens that ended more than
+ * `auth.retentionDays` ago, and the links to set a password used or expired more than 30 days ago, go. The audit trail of
+ * the server is never purged. Nothing without the accounts in the database. Returns how many of each went.
+ */
+export async function purgeAccounts(ctx: ServiceContext) {
+  const accounts = ctx.deps.accounts;
+  if (!accounts) return undefined;
+  const at = now(ctx);
+  const before = (days: number) => new Date(at.getTime() - days * DAY_MS);
+  const retention = ctx.deps.config.auth.retentionDays ?? RETENTION_DAYS;
+  const purged = await accounts.purge({ attempts: before(retention), tokens: before(retention), resets: before(RESET_KEPT_DAYS) });
+  await withRequest({ client: 'scheduler' }, (request) =>
+    ctx.deps.audit.record(
+      {
+        user: 'servidor',
+        role: 'admin',
+        authenticated: true,
+        client: request.client,
+        request_id: request.requestId,
+        tool: 'purgar_cuentas',
+        ids: [],
+        result: 'ok',
+        counts: { ...purged, dias: retention },
+      },
+      at,
+    ),
+  );
+  return purged;
+}
+
 /** A password check refused because too many run at once is the server's state, not the caller's mistake. */
 async function checking<T>(work: () => Promise<T>): Promise<T> {
   try {
@@ -369,16 +415,18 @@ export async function checkCredentials(
 ): Promise<{ usuario: PublicUser; stored: StoredPassword }> {
   const { input, known, channel, at, refuse } = check;
   const name = attemptedName(input.user);
+  // A name that is no account is counted by its mark, never kept as typed (SC-2026-041); the lock works the same.
+  const counted = known ? name : await attemptMark(ctx, name);
   const waiting = await addressLockError(accounts, input.address, at);
   if (waiting) await refuse(waiting);
-  const lock = accountLock(await accounts.failuresOf(name), at, input.address);
+  const lock = accountLock(await accounts.failuresOf(counted), at, input.address);
   if (lock) await refuse(lockError(lock, at));
 
   const stored = input.password.length <= PASSWORD_MAX_LENGTH * 4 ? await accounts.password(name) : undefined;
   const matches = await checking(() => ctx.passwords.verify(input.password, stored));
   // A service account never signs in, even with a password someone wrote into the database by hand.
   if (!matches || !stored || !known || known.service) {
-    await accounts.recordAttempt({ user: input.user, address: input.address, channel, factor: 'contrasena', success: false }, at);
+    await accounts.recordAttempt({ user: counted, address: input.address, channel, factor: 'contrasena', success: false }, at);
     return refuse(new KbError('INVALID_CREDENTIALS', 'Usuario o contraseña incorrectos'));
   }
   const factor = await accounts.secondFactor(name);
@@ -572,9 +620,11 @@ export function setTemporaryPassword(ctx: ServiceContext, actor: Actor, user: st
 export function accountStatus(ctx: ServiceContext, actor: Actor, user: string) {
   return trackOperation(ctx, actor, 'ver_cuenta', 'read', async () => {
     if (user !== actor.user) requireRole(actor, 'admin');
-    const accounts = accountsOf(ctx);
     await ctx.deps.users.refresh();
     const usuario = activeUser(ctx, user);
+    // An administrator of some projects sees the accounts of the users it manages (SC-2026-041).
+    if (usuario && user !== actor.user) requireManageable(actor, usuario);
+    const accounts = accountsOf(ctx);
     if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
     const stored = await accounts.password(user);
     const failures = await accounts.failuresOf(user);
@@ -597,9 +647,11 @@ export function accountStatus(ctx: ServiceContext, actor: Actor, user: string) {
 export function unlockUser(ctx: ServiceContext, actor: Actor, user: string, address: string) {
   return trackOperation(ctx, actor, 'desbloquear_usuario', 'write', async () => {
     requireRole(actor, 'admin');
-    const accounts = accountsOf(ctx);
     await ctx.deps.users.refresh();
-    if (!activeUser(ctx, user)) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
+    const usuario = activeUser(ctx, user);
+    if (usuario) requireManageable(actor, usuario);
+    const accounts = accountsOf(ctx);
+    if (!usuario) throw new KbError('NOT_FOUND', `No hay un usuario activo ${user}`);
     await accounts.unlock(user, address, now(ctx));
     return { value: { usuario: user, desbloqueado: true }, ids: [`USR-${user}`] };
   });
@@ -625,6 +677,10 @@ export function issueReset(ctx: ServiceContext, actor: Actor, user: string, inpu
     requireManageable(actor, usuario);
     const confirmed = requireConfirmation(ctx, actor);
     const link = await createPasswordLink(ctx, { user, issuedBy: actor.user, withSecondFactor: input.withSecondFactor, at });
+    // A link that takes off an administrator's second factor is as serious as taking it off (SC-2026-041): the others hear of it.
+    if (input.withSecondFactor && hasRole(usuario.role, 'admin')) {
+      await addSecurityNotice(ctx, actor, `${actor.user} emitió un enlace que quita el segundo factor de ${user}`);
+    }
     const issued: IssuedReset = { usuario: user, ...link, reinicia_segundo_factor: input.withSecondFactor };
     return { value: issued, ids: [`USR-${user}`], confirmed };
   });

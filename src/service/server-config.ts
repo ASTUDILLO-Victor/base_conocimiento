@@ -22,7 +22,7 @@ import {
 } from '../config.ts';
 import { whenFree } from '../graph/json-file.ts';
 import { checkCertificate, MAX_CERTIFICATE_BYTES, readCertificate, runningCertificate } from './certificate.ts';
-import { now, requirePerson, requireRole, type ServiceContext } from './context.ts';
+import { now, requireRole, requireWholeServer, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { requireConfirmation } from './high-risk.ts';
 import { trackOperation } from './tracking.ts';
@@ -207,10 +207,8 @@ function invalid(message: string, problems: Array<{ clave: string; mensaje: stri
 }
 
 /** Only an administrator of every project changes what the whole server does. */
-function requireWholeServer(actor: Actor): void {
-  requireRole(actor, 'admin');
-  requirePerson(actor);
-  if (actor.projects !== 'all') throw new KbError('FORBIDDEN', 'La configuración del servidor la cambia un administrador de todos los proyectos');
+function requireConfigAdmin(actor: Actor): void {
+  requireWholeServer(actor, 'La configuración del servidor la cambia un administrador de todos los proyectos');
 }
 
 /** An IPv4 address reached over IPv6 (`::ffff:10.0.0.5`) is that IPv4 address. */
@@ -272,7 +270,7 @@ export function changeServerConfig(ctx: ServiceContext, actor: Actor, changes: R
 /** The same change under another name in the audit, such as the schedule of the backup (SC-2026-025, `programar_respaldo`). */
 export function applyConfigChanges(ctx: ServiceContext, actor: Actor, changes: Record<string, unknown>, origin: Origin, tool: string) {
   return trackOperation(ctx, actor, tool, 'write', async () => {
-    requireWholeServer(actor);
+    requireConfigAdmin(actor);
     const requested = Object.keys(changes);
     if (!requested.length) throw invalid('Indique al menos una clave que cambiar', [{ clave: 'cambios', mensaje: 'sin claves' }]);
     const unknown = requested.filter((key) => !KEY_OF.has(key));
@@ -354,7 +352,7 @@ function certificateFileName(expires: Date, at: Date): string {
  */
 export function replaceCertificate(ctx: ServiceContext, actor: Actor, pem: string) {
   return trackOperation(ctx, actor, 'cambiar_certificado', 'write', async () => {
-    requireWholeServer(actor);
+    requireConfigAdmin(actor);
     if (Buffer.byteLength(pem, 'utf8') > MAX_CERTIFICATE_BYTES) {
       throw invalid(`El certificado supera ${MAX_CERTIFICATE_BYTES / 1024} KB: envíe solo el certificado con su cadena`, [
         { clave: 'certificado', mensaje: 'demasiado grande' },

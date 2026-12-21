@@ -121,7 +121,7 @@ fecha: 2026-10-28
 2. El desarrollador guarda el token en una variable de entorno de usuario o en el Administrador de credenciales de Windows.
 3. Registra el servidor en Claude Code (scope de usuario), con transporte HTTP y cabecera
    `Authorization: Bearer <token>`. No instala nada más.
-4. Permisos `ask` para `create_entry`, `update_entry`, `propose_change` y `restore_version`.
+4. Permisos `ask` para `create_entry`, `update_entry` y `propose_change`.
 5. Regla en los `CLAUDE.md` de los repos (reemplaza las de Engram): consultar la KB antes de
    investigar y registrar lo resuelto al cerrar cada tarea.
 6. Opcional: registrar también `kb-grafos` (`<servidor>/grafos/mcp`, la misma cabecera). El
@@ -140,7 +140,7 @@ OpenCode, si sigue en uso, se conecta igual.
 | Auditoría | copia de los JSONL; la cadena se verifica sobre la copia y su cabeza queda en el manifiesto | diaria |
 | Cifrado | cada archivo como `<nombre>.enc`: `KBR1` · sal (16) · iv (12) · AES-256-GCM · etiqueta (16); clave scrypt(`KB_RESPALDO_CLAVE`, sal, N=2^15); una sal por respaldo, un iv por archivo. El manifiesto va en claro (conteos, hashes, rutas). La copia en claro se arma en una carpeta temporal: al destino, que puede estar sincronizado, nunca llega nada sin cifrar. Al lado va, en claro y sin secretos, `descifrar.mjs` (`scripts/descifrar-respaldo.mjs`): abre un `.enc` con Node y nada más, porque el código viaja cifrado y sin él no habría con qué abrirlo ([`06-relevo.md`](../06-relevo.md) §4) | siempre que la variable exista |
 | Simulacro | `kb restaurar <respaldo> --vault <nueva> --config <nueva>`: sha256 de cada archivo contra el manifiesto, clon del bundle sin remoto, comparación de commit, commits, entradas por tipo y auditoría (registros y cabeza); después `kb validar` y `kb serve` sobre la copia en otro puerto | mensual y antes del retiro de Engram |
-| Entrada eliminada | `restore_version` sin `expected_version`: vuelve del historial a su ruta original, con su adjunto | cuando haga falta |
+| Entrada eliminada | en el panel, Entradas → Eliminadas (`POST /api/admin/entries/:id/restore` sin `expected_version`): vuelve del historial a su ruta original, con su adjunto | cuando haga falta |
 
 El servidor es un punto único: **el respaldo fuera del servidor es obligatorio**. Destino de prueba:
 la carpeta `OneDrive\Respaldos-KB` del administrador; en el servidor real, la ubicación que defina TI

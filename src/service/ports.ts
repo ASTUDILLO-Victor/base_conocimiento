@@ -66,6 +66,7 @@ export type AccountPort = Pick<
   | 'failuresOf'
   | 'failuresFrom'
   | 'unlock'
+  | 'purge'
   | 'createReset'
   | 'reset'
   | 'useReset'

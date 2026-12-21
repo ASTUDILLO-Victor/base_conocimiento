@@ -43,7 +43,10 @@ export interface Tracked<T> {
   confirmed?: boolean;
   /** The verdict a reviewer gave (SC-2026-019): the audit line names it, without its note. */
   verdict?: string;
-  /** The keys of the server's configuration a change set (SC-2026-024), with their values before and after. */
+  /**
+   * The keys of the server's configuration a change set (SC-2026-024), or the role and projects of a user an edit
+   * touched (SC-2026-041), with their values before and after.
+   */
   changes?: ConfigChange[];
 }
 

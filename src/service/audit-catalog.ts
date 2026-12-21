@@ -110,6 +110,7 @@ export const OPERATIONS: Readonly<Record<string, string>> = {
   pedir_prueba_respaldo: 'Pidió probar un respaldo',
   probar_respaldo: 'Se probó un respaldo',
   programar_respaldo: 'Programó el respaldo',
+  purgar_cuentas: 'Se borraron los intentos de ingreso y las sesiones vencidas',
   ver_indicadores: 'Vio los indicadores',
   informe_del_mes: 'Vio el informe del mes',
   // Audit trail

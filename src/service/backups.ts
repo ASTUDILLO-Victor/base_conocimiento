@@ -14,7 +14,7 @@ import { isoDate } from '../knowledge/ids.ts';
 import { LocalGit } from '../vault/git.ts';
 import { VaultRepository } from '../vault/repository.ts';
 import { KnowledgeIndex } from '../vault/search-index.ts';
-import { now, requirePerson, requireRole, type ServiceContext } from './context.ts';
+import { now, requirePerson, requireWholeServer, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { requireConfirmation } from './high-risk.ts';
 import { withRequest } from './request-context.ts';
@@ -100,7 +100,7 @@ function requireIdle(ctx: ServiceContext): void {
 /** Sistema → Servidor → Respaldo: the schedule, the folder, whether the passphrase is loaded and the last backups (the administrator). */
 export function backupStatus(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'ver_respaldos', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const { backup } = ctx.deps.config;
     const running = ctx.backups.running;
     const destination = destinationProblem(ctx);
@@ -232,7 +232,7 @@ function launch<T>(ctx: ServiceContext, kind: 'respaldo' | 'prueba', task: () =>
 /** «Respaldar ahora» (the administrator, with a confirmed session): starts a backup and answers at once. */
 export function startBackup(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'pedir_respaldo', 'audited', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     requirePerson(actor);
     requireBackupKey(ctx);
     requireIdle(ctx);
@@ -337,7 +337,7 @@ async function runTest(ctx: ServiceContext, entry: BackupRecord, by: { user: str
 /** «Probar la restauración» of backup `id` (the administrator): starts the test and answers at once. */
 export function testBackup(ctx: ServiceContext, actor: Actor, id: string) {
   return trackOperation(ctx, actor, 'pedir_prueba_respaldo', 'audited', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     requirePerson(actor);
     const entry = ctx.backups.history.find(id);
     if (entry?.resultado !== 'ok' || !entry.carpeta) throw new KbError('NOT_FOUND', `No hay un respaldo correcto «${id}» que probar`);

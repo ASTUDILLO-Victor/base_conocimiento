@@ -176,7 +176,8 @@ test('una propuesta de eliminación no la aprueba su autor; otro revisor sí y s
 test('lector sin escritura, proyecto ajeno invisible y secretos rechazados', async () => {
   await assert.rejects(fx.service.create(reader, { project: 'ERP', tipo: 'conocimiento', titulo: 'Intento de escritura' }), { code: 'FORBIDDEN' });
   const outsider = actor('externo', 'contribuidor', ['ASM']);
-  await assert.rejects(fx.service.get(outsider, { id: ids['fix']! }), { code: 'FORBIDDEN' });
+  // An entry of a project it does not have is, for it, one that does not exist (SC-2026-041).
+  await assert.rejects(fx.service.get(outsider, { id: ids['fix']! }), { code: 'NOT_FOUND', message: `No existe la entrada ${ids['fix']}` });
   const visible = await fx.service.search(outsider, { query: 'nota de crédito', limit: 10 });
   assert.equal(visible.total, 0);
 

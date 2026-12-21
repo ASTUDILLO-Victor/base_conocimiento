@@ -129,6 +129,17 @@ test('editar nombre y rol actualiza usuarios.json y la ficha; un cambio que no t
   assert.deepEqual(profile.frontmatter['aliases'], ['Ana María Pérez', 'Ana Pérez']);
   assert.equal(profile.frontmatter['actualizado_por'], '[[USR-admin]]');
   assert.equal(await lastOperation('USR-ana'), 'editar-usuario');
+  // The audit line keeps the access before and after (SC-2026-041), never the email.
+  const edited = (await auditText())
+    .trimEnd()
+    .split('\n')
+    .map((text) => JSON.parse(text) as Record<string, unknown>)
+    .findLast((record) => record['tool'] === 'editar_usuario');
+  assert.deepEqual(edited?.['cambios'], [
+    { clave: 'rol', antes: 'contribuidor', despues: 'revisor' },
+    { clave: 'proyectos', antes: ['ERP'], despues: ['ERP'] },
+  ]);
+  assert.ok(!JSON.stringify(edited).includes('@test.local'), 'sin el correo');
 
   const head = await fx.git.head();
   const inHalfAYear = new Date(Date.now() + 180 * DAY).toISOString().slice(0, 10);
