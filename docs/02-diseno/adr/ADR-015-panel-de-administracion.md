@@ -23,6 +23,13 @@ fecha_decision: 2026-10-30
 > obtiene sesión desde otra máquina, e Inicio muestra las sesiones de las últimas 24 horas. Es la
 > «aprobación aparte» de la decisión 1, y se usa en el servidor real recién con SC-2026-015 (lo que el
 > panel puede ejecutar) y SC-2026-016 (segundo factor para lo de alto riesgo) verificadas.
+>
+> Anotada el 2026-12-22 (SC-2026-042, firmada ese día): la decisión 4 («sin build») cambia en lo que toca a los estilos y,
+> en su paso G, al JavaScript. Los estilos se escriben con Tailwind y `npm run build:web` los compila en `web/dist/`, que
+> se guarda en el repositorio: el servidor sigue sirviendo archivos fijos y la instalación no compila nada
+> (`npm ci --omit=dev` no baja ninguna de estas herramientas). Una prueba (`test/web-build.test.ts`) falla si
+> `web/dist/` no es lo que sale de las fuentes de hoy. Preact y htm no cambian. La revisión de las herramientas nuevas
+> está en «Dependencias de desarrollo del panel», al final.
 
 ## Contexto
 El requerimiento no pide una interfaz, y su §6.3 prohíbe exponer por defecto las operaciones de
@@ -99,3 +106,16 @@ requerimiento §6.3; ADR-005, ADR-007, ADR-012 y ADR-014.
   Descartada.
 - **Excepción para que el administrador apruebe sus propias propuestas**: más cómoda con un solo
   administrador, pero pierde el control de doble mano sobre los cambios más sensibles. Descartada.
+
+## Dependencias de desarrollo del panel (SC-2026-042)
+Revisadas el 2026-12-22 como piden SUP-003 (procedencia, mantenimiento y reputación) y SUP-007 (licencias). Solo se usan
+para compilar: ninguna llega al servidor instalado ni al navegador, salvo el CSS que generan.
+
+- **`tailwindcss` y `@tailwindcss/cli` 4.3.5** (publicadas el 2026-11-06), de Tailwind Labs, en
+  `github.com/tailwindlabs/tailwindcss`, con publicación continua y tres mantenedores del equipo. Licencia MIT. Versión
+  exacta en `package.json` y lock con `integrity` (SUP-004). Traen 34 paquetes: todos con licencias permisivas (MIT, ISC,
+  BSD-3-Clause, Apache-2.0, BlueOak-1.0.0, 0BSD) salvo `lightningcss` 1.33.0, MPL-2.0, que obliga solo a quien distribuya
+  sus fuentes modificadas, no al CSS que produce. El único con script de instalación es `@parcel/watcher` 2.6.0: npm lo
+  deja sin ejecutar y no hace falta, porque llega compilado y solo se usa en el modo de vigilancia, que el panel no usa.
+  `npm audit` no encuentra vulnerabilidades.
+- **esbuild** se suma en el paso G (junta y minifica el JavaScript) y se revisa ahí.

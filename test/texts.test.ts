@@ -105,11 +105,13 @@ const REVIEWED = new Set([
   // Third person ("se congela", "no instala nada"), nouns and adjectives ("filas", "en paralelo", "no las propias").
   ...[
     'cancela',
+    'compila',
     'congela',
     'contraste',
     'descomprime',
     'escala',
     'estilo',
+    'estilos',
     'existe',
     'fila',
     'filas',

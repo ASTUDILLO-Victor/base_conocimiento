@@ -696,6 +696,7 @@ npm run check       # typecheck, lint y test, en ese orden: debe pasar antes de 
 npm run typecheck   # tipos de src/, test/ y scripts/ (tsconfig.check.json) y del panel, web/ (tsconfig.web.json)
 npm run lint        # Biome: reglas recomendadas y formato, sin modificar archivos
 npm run format      # Biome: aplica el formato
+npm run build:web   # compila los estilos del panel (Tailwind) en web/dist/: después de cambiar web/, guárdelo con el cambio
 npm test            # dominio, rutas, git, auditoría, documentos, servicio con git real, HTTP, la CLI como proceso y el panel (API y módulos de web/)
 ```
 

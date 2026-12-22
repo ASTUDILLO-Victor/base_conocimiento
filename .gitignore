@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# The panel built by npm run build:web is kept in the repository (SC-2026-042): the server serves it as is.
+!web/dist/
 *.tmp
 
 # The inventory of production packages, made by npm run sbom (SC-2026-041).

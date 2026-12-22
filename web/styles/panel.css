@@ -1,0 +1,15 @@
+/*
+ * The stylesheet of the panel built with Tailwind (SC-2026-042): `npm run build:web` compiles it into web/dist/. Only
+ * the panel's own sources are read for classes, never the rest of the repository; a class must be written whole there
+ * (never put together from parts) for Tailwind to see it.
+ */
+@import "tailwindcss" source(none);
+
+@source "../app.js";
+@source "../routes.js";
+@source "../theme.js";
+@source "../index.html";
+@source "../components";
+@source "../core";
+@source "../hooks";
+@source "../pages";

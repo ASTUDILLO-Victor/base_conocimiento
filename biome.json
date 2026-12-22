@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["src/**", "test/**", "scripts/**", "web/**", "kit/**/*.mjs", "kit/**/*.json"]
+    "includes": ["src/**", "test/**", "scripts/**", "web/**", "!web/dist", "kit/**/*.mjs", "kit/**/*.json"]
   },
   "formatter": {
     "enabled": true,
@@ -37,5 +37,10 @@
   },
   "assist": {
     "enabled": false
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
   }
 }
