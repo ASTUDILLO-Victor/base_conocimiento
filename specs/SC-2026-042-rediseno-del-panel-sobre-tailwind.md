@@ -1,0 +1,173 @@
+---
+id: SC-2026-042-rediseno-del-panel-sobre-tailwind
+tipo: cambio
+clase: funcion
+estado: lista
+nivel: alto
+autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
+creada: 2026-12-21
+actualizada: 2026-12-22
+programa: Etapa 8 — pedido del 21/12
+paso: 0 (propuesta visual) → A (compilación) → B (tema) → C (migración) → D (calidez) → E (distribución) → F (accesibilidad) → G (empaquetado)
+horas: 110
+depende_de: [SC-2026-043]
+repos: [kb-mcp]
+modulos:
+  - kb-mcp/web/styles/*                        # tokens.css pasa a ser el tema de Tailwind; components.css desaparece
+  - kb-mcp/web/components/**, web/pages/**     # 142 archivos con clases
+  - kb-mcp/web/components/atoms/Icon.js        # de 19 a unos 50 iconos
+  - kb-mcp/web/index.html, web/dist/           # el panel empaquetado
+  - kb-mcp/src/http/admin/static.ts            # sirve web/dist; la política del navegador
+  - kb-mcp/src/http/account/pages.ts           # las páginas que escribe el servidor, con el mismo tema
+  - kb-mcp/package.json                        # dependencias de desarrollo y el paso de compilación
+  - kb-mcp/docs/04-panel-administracion.md, docs/02-diseno/adr/ADR-015-panel-de-administracion.md
+cumplimiento:
+  datos_personales: false
+  datos_pago: false
+  toca_auth: false              # cambia la política de seguridad del navegador (CSP): lleva revisión
+  toca_multitenencia: false
+requiere_aprobacion_humana: true
+---
+
+# SC-2026-042 — El panel, rediseñado sobre Tailwind
+
+## Problema
+El diseño «está muy frío» y se pidió pasarlo a Tailwind, con iconos, SVG e imágenes, y revisar la distribución. Decisión
+del 2026-12-21: **rediseño y Tailwind, todo junto** (decisión 1) y **sin logo: la marca es la palabra «Viamatica»**
+(decisión 2). El panel nunca usó Bootstrap.
+
+## Evidencia (medida sobre `main` = `e3398b3`; capturas en `capturas-2026-12-21\`)
+- **Estilos de hoy**: `web/styles/` tiene 3 hojas y 2.696 líneas (`tokens.css` con 152 variables en tres capas,
+  `components.css` con 381 reglas). Unas 240 clases `kb-…`, usadas 791 veces en 142 archivos. Hay clases armadas por
+  partes (`web/components/molecules/StatTile.js`: `kb-tile--${tone}`), que Tailwind no detecta.
+- **Sin compilación**: `web/index.html` carga los módulos uno por uno. Al abrirse, el panel hace 235 pedidos y baja
+  1.098 KB sin comprimir ni minificar, y vuelve a preguntar por 234 archivos en cada apertura (hallazgo H-22).
+- **Política del navegador** (`src/http/admin/static.ts:18-32`): no admite estilos en línea ni scripts de otros sitios. El
+  script de Tailwind para usarlo sin compilar no sirve (además, su documentación lo da solo para desarrollo).
+- **Lo frío**: sin marca gráfica; un solo color (azul marino y grises); 19 iconos, usados en 6 componentes (el menú y la
+  barra); ninguna ilustración (`web/components/molecules/EmptyState.js` es un título y un texto); Indicadores es una
+  tabla de números; Inicio muestra la ruta del vault y un commit de 40 caracteres.
+- **Distribución**: los nueve defectos D1 a D9 de `analisis-pedido-2026-12-21.md` (sección 3.3). D6 es un error visible:
+  en Indicadores → «Uso» la columna del valor queda de unos 45 px y el título se parte de a sílabas.
+- **Accesibilidad** (hallazgos H-25 y H-27): no hay enlace «Saltar al contenido»; unos 13 de 86 campos muestran su error
+  sin asociarlo al campo (el peor, `web/components/organisms/SessionConfirmation.js:65-71`); tres contrastes por debajo
+  de 3:1 que `test/web-tokens.test.ts` no mira (los campos de Indicadores sobre la página, el tema elegido, el borde de
+  los campos en `src/http/account/pages.ts`); el anillo de foco recortado en los números de Inicio; nunca se probó con
+  un lector de pantalla.
+- **Pruebas**: las del panel nombran clases en 49 lugares (acoplamiento bajo); `test/web.test.ts` tiene 84 pruebas.
+
+## Comportamiento esperado
+**Paso 0 — Propuesta visual, antes de migrar nada.** Tres pantallas (Inicio, Entradas y una entrada), en claro y oscuro,
+hechas con Tailwind y datos de prueba. El administrador las aprueba o pide cambios. Recién entonces sigue el resto.
+
+Dirección de la propuesta:
+- La marca sigue siendo la palabra «Viamatica», con la paleta y la tipografía que ya tiene (azul marino, azul de acción,
+  cian de acento, Plus Jakarta Sans).
+- **Color con significado**: cada familia de tipo de entrada (corrección, funcionalidad, decisión, conocimiento,
+  catálogo, documento) y cada estado tiene su color, que se repite en el icono, la insignia y la franja de la fila.
+- **Iconos en el contenido**, no solo en el menú: en tablas, botones, pestañas, avisos y números.
+- **Ilustraciones propias en SVG**, de trazo simple y con la paleta: ingreso, página no encontrada y seis estados vacíos.
+- **Gráficos en SVG**: barras por semana en Indicadores; una tendencia pequeña junto a los números de Inicio.
+- Fotos no: pesan y no informan en una herramienta de trabajo.
+
+**Paso A — Compilación.** `npm run build:web` genera los estilos con la herramienta de Tailwind. Lo generado se guarda en
+el repositorio (`web/dist/`): el servidor sigue sirviendo archivos fijos y no necesita compilar al instalarse.
+
+**Paso B — Tema.** Las variables de `tokens.css` pasan a ser el tema de Tailwind: colores, radios, tipografía y
+espaciado, en claro y oscuro, con el interruptor de tema de hoy.
+
+**Paso C — Migración.** Los 142 archivos pasan a clases de Tailwind escritas completas. Cada componente conserva su
+interfaz. `components.css` desaparece; queda una hoja corta con lo que no se expresa con utilidades.
+
+**Paso D — Calidez.** Lo aprobado en el paso 0, en todo el panel: unos 50 iconos, color por tipo y estado, ilustraciones,
+gráficos, y estados vacíos que dicen qué hacer y lo ofrecen.
+
+**Paso E — Distribución.**
+- Inicio (D1 a D3): sin el hueco bajo «Requiere su atención», sin fichas huérfanas, y sin el bloque técnico del servidor,
+  que queda en una línea de estado con su enlace a Servidor.
+- Entradas y Verificación (D4): una barra con la búsqueda y los dos o tres filtros más usados; el resto, en «Más
+  filtros». En una pantalla de 900 px de alto se ven por lo menos 6 filas.
+- Salud (D5): lo que está en cero, en una lista corta de «todo en orden»; solo lo que tiene hallazgos se muestra entero.
+- Indicadores (D6): el valor nunca queda en una columna más angosta que su texto.
+- Grafos (D7): pestañas (Grafos, Constructor, Credenciales), como Servidor.
+- Servidor (D8) e ingreso (D9): todas las secciones en tarjeta; el botón deshabilitado se lee como botón.
+
+**Paso F — Accesibilidad.** Enlace «Saltar al contenido». Todo campo con error lo tiene asociado
+(`aria-invalid`, `aria-describedby`). Los tres contrastes corregidos y dentro de la prueba. El foco siempre visible.
+Las páginas que escribe el servidor (cambio de contraseña, ingreso de OAuth) usan el mismo tema.
+
+**Paso G — Empaquetado.** `npm run build:web` también junta y minifica el JavaScript del panel. Los archivos llevan la
+huella de su contenido en el nombre y se guardan en caché sin volver a preguntar; `index.html` no. La política del
+navegador sigue sin admitir nada en línea ni de terceros.
+
+## Contrato
+```yaml
+- package.json:
+    devDependencies: tailwindcss, @tailwindcss/cli y un empaquetador (ver «Para revisar»)
+    scripts: build:web                         # escribe web/dist/ (estilos y JavaScript, con huella en el nombre)
+- GET /admin/                                  # index.html de web/dist, Cache-Control: no-cache
+- GET /admin/<archivo con huella>              # Cache-Control: public, max-age=31536000, immutable
+- Content-Security-Policy del panel: script-src 'self'; style-src 'self' (sin el hash del mapa de importación)
+- Presupuesto del panel (lo comprueba una prueba): hasta 6 pedidos para abrir; JavaScript ≤ 350 KB minificado;
+  estilos ≤ 60 KB
+- Sin cambios en la API.
+```
+
+## Criterios de aceptación
+1. `[manual]` **Paso 0**: el administrador aprueba la propuesta visual (tres pantallas, claro y oscuro). Sin esa
+   aprobación no empieza el paso C.
+2. `[mecanico]` `node --test test/web-build.test.ts` (nueva) sale 0: `web/dist/` es lo que produce `npm run build:web`
+   sobre las fuentes de hoy (si alguien cambia una fuente y no compila, falla), y cumple el presupuesto.
+3. `[mecanico]` `node --test test/web.test.ts test/web-shell.test.ts test/web-patterns.test.ts test/web-theme.test.ts
+   test/web-markdown.test.ts` sale 0, con las pruebas llevadas a las clases nuevas y sin perder ninguna.
+4. `[mecanico]` una prueba recorre `web/` y falla si hay una clase armada por partes, un `style=` o un `innerHTML`.
+5. `[mecanico]` `node --test test/web-tokens.test.ts` sale 0: los 32 pares de hoy más los tres que faltaban, en claro y
+   oscuro.
+6. `[mecanico]` una prueba recorre los formularios: todo campo con error tiene `aria-invalid` y `aria-describedby`; la
+   plantilla tiene el enlace «Saltar al contenido».
+7. `[mecanico]` `node --test test/admin-api.test.ts test/http-panel.test.ts` sale 0: la política del navegador, las
+   cabeceras de caché de `index.html` y de un archivo con huella.
+8. `[mecanico]` `npm run check` sale 0.
+9. `[manual]` recorrido de las 32 páginas en claro y oscuro, a 1440, 1024 y 360 px, con capturas de antes y después: sin
+   desbordes, sin texto partido, sin huecos. Lo aprueba el administrador.
+10. `[manual]` cinco flujos con teclado y con Narrador o NVDA (ingresar, buscar, verificar una entrada, resolver un
+    hallazgo de Salud, crear un usuario), anotados aquí.
+11. `[manual]` revisión de seguridad corta del cambio de la política del navegador y de cómo se sirve `web/dist/`.
+
+## Alcance
+- Todo el panel (`web/`), cómo lo sirve el servidor, las páginas que escribe el servidor, `docs/04` y ADR-015.
+
+## Fuera de alcance
+- Cambiar Preact o htm, o pasar a otro framework.
+- Las acciones nuevas de Salud (SC-2026-044) y las pantallas del ciclo con compuerta (SC-2026-045): se hacen después,
+  ya con estos componentes.
+- Un logo: se decidió seguir con la palabra.
+- Cambiar textos de ayuda o el orden del menú.
+
+## Para revisar
+Firmada el 2026-12-22 («sí», a firmarla con sus cinco recomendaciones): se implementa con las recomendaciones de abajo,
+en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administrador la aprueba antes del paso C; pasa a
+`main` con el OK del usuario, después del criterio 9.
+
+1. **Empaquetador**: hace falta una dependencia de desarrollo más para juntar y minificar el JavaScript.
+   **Recomendación**: esbuild (un solo ejecutable, sin configuración, el más usado para esto). Se revisa su procedencia
+   como pide SUP-003.
+2. **Iconos**: ¿dibujar los 30 que faltan o tomar los trazos de una colección abierta? **Recomendación**: copiar los
+   trazos de Lucide (licencia ISC, se anota) a `Icon.js`, sin sumar una dependencia: mismo estilo de línea que los de
+   hoy y calidad pareja.
+3. **Lo generado en el repositorio**: `web/dist/` se guarda en git, con una prueba que avisa si quedó viejo.
+   **Recomendación**: sí; la alternativa es compilar en el servidor, que exige instalar las dependencias de desarrollo
+   en producción.
+4. **Hoja de reinicio de Tailwind (Preflight)**: **Recomendación**: usarla; se reescribe todo, así que no hay estilos
+   viejos que proteger.
+5. **Orden de la migración**: átomos, moléculas, organismos, páginas, con la batería del panel al final de cada grupo.
+   Mientras dura, el panel real sigue con la versión anterior: nada pasa a `main` hasta el criterio 9.
+
+## Trazas
+- 2026-12-21: borrador. Decisiones 1 y 2 del usuario ese día. Origen: `analisis-pedido-2026-12-21.md` (secciones 3 y 7) y
+  los hallazgos H-22, H-25 y H-27 de `cumplimiento-WEB-ENG-STD-001.md`. El foco al cambiar de página va en SC-2026-043.
+- 2026-12-22: firmada con las cinco recomendaciones (esbuild con su procedencia revisada; los trazos de Lucide en
+  `Icon.js`, sin dependencia; `web/dist/` en git con una prueba que avisa si quedó viejo; Preflight; la migración por
+  capas, sin pasar a `main` hasta el criterio 9); pasa a `lista`. Las capturas del «antes», de las 27 páginas que recorre
+  `herramientas/capturas-ui.mjs` en claro y oscuro (sobre `main` = `8cbc81c`), están en
+  `base_conocimiento\capturas-panel\antes-042\`.
