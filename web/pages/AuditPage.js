@@ -53,7 +53,7 @@ const BAD_DAYS = '«Desde» es posterior a «Hasta».';
  * record of a row and an export in JSONL or CSV of what the filters select (SC-2026-032). By month, or, with a
  * reference, an entry or some days, in every month. The month, the selects and the days apply as soon as they
  * change; the texts, with «Filtrar» or Enter, which also brings the records written since.
- * `#/auditoria?referencia=<id>`, `?entrada=<ID>` or `?usuario=<usuario>` open it filtered.
+ * `/auditoria?referencia=<id>`, `?entrada=<ID>` or `?usuario=<usuario>` (a link of the panel) open it filtered.
  * @param {{ params: Record<string, string> }} props
  */
 export function AuditPage({ params }) {

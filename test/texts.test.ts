@@ -209,3 +209,10 @@ test('la huella de descifrar.mjs que da la guía de relevo es la del de este có
   assert.equal(written, actual);
   assert.ok(guide.includes(`(Get-FileHash descifrar.mjs -Algorithm SHA256).Hash -eq '${actual}'`), 'y el comando que la compara');
 });
+
+test('la documentación del panel nombra las páginas por su lugar en el menú, no por una dirección #/ (SC-2026-043)', async () => {
+  const text = await readFile(new URL('docs/04-panel-administracion.md', REPO), 'utf8');
+  const lines = text.split('\n').flatMap((line, index) => (line.includes('#/') ? [index + 1] : []));
+  assert.deepEqual(lines, [], 'la barra de direcciones muestra siempre …/admin/');
+  assert.match(text, /\| Sección \| En el menú \| Rol \|/);
+});

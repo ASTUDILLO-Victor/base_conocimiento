@@ -1,4 +1,5 @@
 // @ts-check
+import { PANEL_HREF, linkTo } from '../../core/router.js';
 import { html, useEffect, useRef } from '../../core/html.js';
 import { Icon } from '../atoms/Icon.js';
 import { Link } from '../atoms/Link.js';
@@ -120,7 +121,7 @@ export function AppShell({
                       index === crumbs.length - 1
                         ? html`<span aria-current="page">${crumb.label}</span>`
                         : crumb.to
-                          ? html`<a href=${`#${crumb.to}`}>${crumb.label}</a>`
+                          ? html`<a href=${PANEL_HREF} onClick=${linkTo(crumb.to)}>${crumb.label}</a>`
                           : html`<span>${crumb.label}</span>`
                     }
                   </li>`,

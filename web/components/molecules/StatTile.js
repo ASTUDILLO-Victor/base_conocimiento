@@ -1,4 +1,5 @@
 // @ts-check
+import { PANEL_HREF, linkTo } from '../../core/router.js';
 import { html } from '../../core/html.js';
 
 /**
@@ -18,5 +19,5 @@ export function StatTile({ label, value, hint, tone = 'neutral', to }) {
     <span class="kb-tile__value">${value}</span>
     ${hint ? html`<span class="kb-tile__hint">${hint}</span>` : null}`;
   const className = `kb-tile kb-tile--${tone}${value === 0 ? ' kb-tile--zero' : ''}`;
-  return to ? html`<a class=${className} href=${`#${to}`}>${content}</a>` : html`<div class=${className}>${content}</div>`;
+  return to ? html`<a class=${className} href=${PANEL_HREF} onClick=${linkTo(to)}>${content}</a>` : html`<div class=${className}>${content}</div>`;
 }

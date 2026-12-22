@@ -22,7 +22,8 @@ export function expireSession() {
   }
   setLeaveGuard(null);
   appStore.set({ session: null, signIn: { reason: 'expired', returnTo: currentPath(), user } });
-  navigate('/login');
+  // The login takes the place of the page in the history: signing in goes back there, and Back does not repeat it.
+  navigate('/login', { replace: true });
 }
 
 /** The token of a session opened with user and password (ADR-023), not a pasted personal token. */
@@ -41,14 +42,14 @@ export function isPasswordSession(session) {
 export function requirePasswordChange() {
   const session = appStore.get().session;
   if (session && !session.mustChange) appStore.set({ session: { ...session, mustChange: true } });
-  navigate('/cuenta');
+  navigate('/cuenta', { replace: true });
 }
 
 /** The server said the role of the session needs a second factor it does not have: it is set up before anything else. */
 export function requireSecondFactor() {
   const session = appStore.get().session;
   if (session && !session.mustEnroll) appStore.set({ session: { ...session, mustEnroll: true } });
-  navigate('/cuenta');
+  navigate('/cuenta', { replace: true });
 }
 
 /**

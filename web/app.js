@@ -5,12 +5,14 @@ import { ErrorBanner } from './components/molecules/ErrorBanner.js';
 import { ToastStack } from './components/molecules/ToastStack.js';
 import { askConfirmation, SessionConfirmation } from './components/organisms/SessionConfirmation.js';
 import { AppShell } from './components/templates/AppShell.js';
+import { PAGE_TITLE } from './components/templates/PageTemplate.js';
 import { api, setConfirmer, watchInteraction } from './core/api.js';
 import { ApiError, describeError } from './core/errors.js';
 import { roleLabel } from './core/format.js';
 import { entriesSearchPath, globalResults, searchesUsers } from './core/global-search.js';
 import { html, render, useEffect, useRef, useState } from './core/html.js';
 import { administersServer, hasRole } from './core/roles.js';
+import { focusPageTitle } from './core/focus.js';
 import { mayLeave, navigate, useRoute } from './core/router.js';
 import { expireSession, expiryNotice } from './core/session.js';
 import { navCounts, reviewerCounts, searchPath } from './core/shell.js';
@@ -86,10 +88,11 @@ function App() {
 
   useEffect(() => {
     if (restoring) return;
-    if (!session && path !== '/login') navigate('/login');
+    // Redirects take the place of the step on screen (SC-2026-043): Back does not bring them back.
+    if (!session && path !== '/login') navigate('/login', { replace: true });
     // A temporary password is changed, and the second factor a role needs is set up, before anything else (ADR-023).
-    else if ((session?.mustChange || session?.mustEnroll) && path !== '/cuenta') navigate('/cuenta');
-    else if (session && path === '/login') navigate(startPage(session.user));
+    else if ((session?.mustChange || session?.mustEnroll) && path !== '/cuenta') navigate('/cuenta', { replace: true });
+    else if (session && path === '/login') navigate(startPage(session.user), { replace: true });
   }, [restoring, session, path]);
 
   // What waits in Propuestas and Verificación, next to them in the navigation: the state of the vault is
@@ -124,11 +127,13 @@ function App() {
       document.removeEventListener('visibilitychange', again);
     };
   }, [admin, reviewer, status.reload, queue.reload, pending.reload]);
+  // On going to another page the focus goes to its title, which a screen reader announces (SC-2026-043).
   const shownPath = useRef(path);
   useEffect(() => {
     if (shownPath.current === path) return;
     shownPath.current = path;
     refreshCounts();
+    focusPageTitle(document, PAGE_TITLE);
   }, [path]);
 
   // The theme chosen in this browser, or the system's, which it follows while nothing is chosen (SC-2026-036).
@@ -180,7 +185,7 @@ function App() {
   const leave = () => {
     if (mayLeave()) signOut();
   };
-  // Keyed by the address: going to another user starts a fresh page, without the previous one's data or token.
+  // Keyed by the page: going to another user starts a fresh page, without the previous one's data or token.
   return html`<${AppShell}
       groups=${navGroups(role, wholeServer)}
       crumbs=${breadcrumbsFor(path, role, wholeServer)}

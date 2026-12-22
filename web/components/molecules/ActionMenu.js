@@ -1,4 +1,5 @@
 // @ts-check
+import { PANEL_HREF, linkTo } from '../../core/router.js';
 import { html, useEffect, useRef, useState } from '../../core/html.js';
 import { menuKey } from '../../core/menu.js';
 import { Icon } from '../atoms/Icon.js';
@@ -86,9 +87,12 @@ export function ActionMenu({ items, label = 'Más acciones', id }) {
               ? html`<a
                   role="menuitem"
                   class=${`kb-menu__item${item.danger ? ' kb-menu__item--danger' : ''}`}
-                  href=${`#${item.to}`}
+                  href=${PANEL_HREF}
                   tabindex="-1"
-                  onClick=${() => close(false)}
+                  onClick=${(/** @type {MouseEvent} */ event) => {
+                    close(false);
+                    linkTo(item.to ?? '/')(event);
+                  }}
                   >${item.label}</a
                 >`
               : html`<button

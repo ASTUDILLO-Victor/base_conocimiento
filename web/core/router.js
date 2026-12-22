@@ -1,19 +1,77 @@
 // @ts-check
 import { useEffect, useState } from './html.js';
 
-/** Routing by the hash of the URL (`#/usuarios/ana`): the server always serves the same page. */
+/**
+ * Routing without the address (SC-2026-043): the bar always shows the panel's own, `…/admin/`, whatever the page. The
+ * page lives here, in memory, and in the browser's history (`history.state.kb`), so that Back, Forward and F5 keep
+ * working; nothing of it, neither the page nor its filters nor an ID or a user, reaches the address, the browser's
+ * history list, a capture or a shared screen. An address that comes with a path after `#` (a link of before) is not
+ * opened: the panel starts at the home of the role.
+ */
+
+/** Where a session starts when the browser has no page of the panel to go back to: the login sends it to the home of the role. */
+const START = '/login';
+
+/** The page on screen. */
+let current = START;
 
 /** @type {(() => boolean) | null} */
 let leaveGuard = null;
 
+/** @type {Set<(path: string) => void>} */
+const listeners = new Set();
+
+/** The browser's history, when there is one: the tests load the panel's modules in Node, without it. */
+function browserHistory() {
+  return typeof history === 'undefined' ? undefined : history;
+}
+
+/** The panel's own address, without anything after `#`: what the bar always shows. */
+function panelAddress() {
+  return typeof location === 'undefined' ? '' : `${location.pathname}${location.search}`;
+}
+
+/** @param {unknown} state @returns {string | undefined} */
+function pageOf(state) {
+  const page = /** @type {{ kb?: unknown } | null} */ (state)?.kb;
+  return typeof page === 'string' && page.startsWith('/') ? page : undefined;
+}
+
+/**
+ * On loading the panel: the page the browser kept for this step of its history (F5, or coming back to the panel with
+ * Back), else the start; and the address without what came after `#`, so a link of before opens nothing.
+ */
+export function startFromHistory() {
+  const steps = browserHistory();
+  current = pageOf(steps?.state) ?? START;
+  steps?.replaceState({ kb: current }, '', panelAddress());
+}
+
+startFromHistory();
+
 /** @returns {string} */
 export function currentPath() {
-  return decodeURI(location.hash.replace(/^#/, '')) || '/';
+  return current;
 }
 
 /** @param {string} path */
-export function navigate(path) {
-  location.hash = path;
+function show(path) {
+  current = path;
+  for (const listener of listeners) listener(path);
+}
+
+/**
+ * Goes to `path`, as a new step of the history (Back returns), unless the page on screen holds something that would be
+ * lost and the person stays. `replace` takes the place of the step on screen: a redirect, which Back must not repeat.
+ * @param {string} path
+ * @param {{ replace?: boolean }} [options]
+ */
+export function navigate(path, options = {}) {
+  if (path === current) return;
+  if (!mayLeave()) return;
+  if (options.replace) browserHistory()?.replaceState({ kb: path }, '', panelAddress());
+  else browserHistory()?.pushState({ kb: path }, '', panelAddress());
+  show(path);
 }
 
 /**
@@ -24,6 +82,25 @@ export function navigate(path) {
  */
 export function navigateFrom(from, path) {
   if (currentPath() === from) navigate(path);
+}
+
+/**
+ * What every link of the panel writes in its `href` (SC-2026-043): the panel itself. A click goes to its page in this
+ * tab (`linkTo`); Ctrl + click or the middle button open the panel, at its start, in another one.
+ */
+export const PANEL_HREF = './';
+
+/**
+ * The click of a link to the page `to`: it goes there in this tab, as `navigate` does. With a key held or another button,
+ * the browser does what it does with a link, and opens the panel apart. Enter on a link is a click too.
+ * @param {string} to
+ */
+export function linkTo(to) {
+  return (/** @type {MouseEvent} */ event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate(to);
+  };
 }
 
 /**
@@ -39,13 +116,14 @@ export function withQuery(path, values) {
 }
 
 /**
- * Writes `path` with `values` as its query in the address, without reloading the page nor adding a step to the history:
- * the filters of a list, so it can be copied (SC-2026-027).
+ * Keeps `path` with `values` as its query in the step of the history on screen, without reloading nor adding a step:
+ * the filters of a list, which Back and F5 bring back (SC-2026-027). The address does not change (SC-2026-043).
  * @param {string} path
  * @param {Record<string, string | undefined>} values
  */
 export function replaceQuery(path, values) {
-  history.replaceState(null, '', `#${withQuery(path, values)}`);
+  current = withQuery(path, values);
+  browserHistory()?.replaceState({ kb: current }, '', panelAddress());
 }
 
 /**
@@ -72,24 +150,34 @@ export function mayLeave() {
   return leaveGuard === null || leaveGuard();
 }
 
-/** The current path, kept up to date with the browser unless the page on screen keeps it. */
+/**
+ * Follows the pages the panel goes to, with `navigate` and with the browser's Back and Forward, calling `onPage` with
+ * each. Back or Forward from a page that holds something that would be lost asks first; staying keeps the page on
+ * screen, in the step the browser moved to. Answers how to stop following.
+ * @param {(path: string) => void} onPage
+ */
+export function followHistory(onPage) {
+  const onHistory = (/** @type {PopStateEvent} */ event) => {
+    const next = pageOf(event.state) ?? START;
+    if (next === current) return;
+    if (!mayLeave()) {
+      browserHistory()?.replaceState({ kb: current }, '', panelAddress());
+      return;
+    }
+    show(next);
+  };
+  listeners.add(onPage);
+  addEventListener('popstate', onHistory);
+  return () => {
+    listeners.delete(onPage);
+    removeEventListener('popstate', onHistory);
+  };
+}
+
+/** The current path, kept up to date with `navigate` and with Back and Forward, unless the page on screen keeps it. */
 export function useRoute() {
   const [path, setPath] = useState(currentPath);
-  useEffect(() => {
-    let shown = location.hash;
-    const update = () => {
-      if (location.hash === shown) return;
-      if (!mayLeave()) {
-        // Back to the address on screen, without another entry in the history.
-        history.replaceState(null, '', shown || '#/');
-        return;
-      }
-      shown = location.hash;
-      setPath(currentPath());
-    };
-    addEventListener('hashchange', update);
-    return () => removeEventListener('hashchange', update);
-  }, []);
+  useEffect(() => followHistory(setPath), []);
   return path;
 }
 

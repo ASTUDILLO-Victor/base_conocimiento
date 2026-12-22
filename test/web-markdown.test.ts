@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CATALOG_TYPES, CHANGE_TYPES, ENTRY_TYPES, KNOWLEDGE_TYPES } from '../src/knowledge/types.ts';
 import { moduleViews, projectIndexBody } from '../src/knowledge/views.ts';
+import { destinationOf, type PanelRouter } from './fake-browser.ts';
 
 /**
  * The notes with their format in the panel (SC-2026-028): the Markdown converter of `web/core/markdown.js`, the nodes
@@ -45,6 +46,11 @@ function shownText(node: unknown): string {
 }
 
 const ofType = (root: unknown, type: string) => nodesOf(root).filter((node) => node.type === type);
+
+/** Where a link of a note goes in the panel: its click (SC-2026-043). */
+async function goesTo(link: VNode | undefined): Promise<string | undefined> {
+  return destinationOf(await webModule<PanelRouter>('core/router.js'), link);
+}
 
 async function render(text: string, known?: string[], viewLink?: (name: string) => string | undefined): Promise<VNode> {
   const { Markdown } = await webModule<{ Markdown(props: { text: string; known?: string[]; viewLink?: (name: string) => string | undefined }): VNode }>(
@@ -95,10 +101,10 @@ test('una tabla, una lista anidada, un bloque de código y un enlace interno sal
   const links = await render('Ver [[FIX-ERP-1]], [[FIX-ERP-2|la otra]], [[FIX-ERP-3 nombre-del-archivo]] y [[un nombre libre]].', ['FIX-ERP-1', 'FIX-ERP-3']);
   const anchors = ofType(links, 'a');
   assert.deepEqual(
-    anchors.map((node) => [node.props['href'], shownText(node)]),
+    await Promise.all(anchors.map(async (node) => [node.props['href'], shownText(node), await goesTo(node)])),
     [
-      ['#/entradas/FIX-ERP-1', 'FIX-ERP-1'],
-      ['#/entradas/FIX-ERP-3', 'FIX-ERP-3 nombre-del-archivo'],
+      ['./', 'FIX-ERP-1', '/entradas/FIX-ERP-1'],
+      ['./', 'FIX-ERP-3 nombre-del-archivo', '/entradas/FIX-ERP-3'],
     ],
     'un enlace interno lleva a la página de su entrada, también por el nombre del archivo, que empieza con el ID',
   );
@@ -110,8 +116,8 @@ test('una tabla, una lista anidada, un bloque de código y un enlace interno sal
   assert.ok(shownText(links).includes('un nombre libre'), 'un enlace que no nombra un ID queda como su texto');
   const unchecked = await render('[[FIX-ERP-2|la otra]]');
   assert.equal(
-    ofType(unchecked, 'a')[0]?.props['href'],
-    '#/entradas/FIX-ERP-2',
+    await goesTo(ofType(unchecked, 'a')[0]),
+    '/entradas/FIX-ERP-2',
     'sin la lista de las que existen (una propuesta, la vista previa), ninguno se marca roto',
   );
 
@@ -264,7 +270,8 @@ test('cada vista de Obsidian que escribe el servidor, y las de los índices viej
 
   const shown = await render(Object.values(moduleViews('erp', 'Proyectos/erp/Modulos/cxc', module.id))[0] ?? '', [], (name) => viewPath(name, module));
   const [link] = ofType(shown, 'a');
-  assert.equal(link?.props['href'], `#/entradas?proyecto=ERP&modulo=${module.id}&tipo=opcion`);
+  assert.equal(link?.props['href'], './', 'la dirección no lleva la lista (SC-2026-043)');
+  assert.equal(await goesTo(link), `/entradas?proyecto=ERP&modulo=${module.id}&tipo=opcion`);
   assert.ok(shownText(shown).includes('Vista de Obsidian «Opciones»'), 'dice qué vista era');
   assert.equal(ofType(shown, 'pre').length, 0, 'ya no se ve como código');
   const unknown = await render('```base\nviews:\n  - type: table\n    name: Contribuciones\n```', [], () => undefined);

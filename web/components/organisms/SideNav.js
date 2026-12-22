@@ -1,4 +1,5 @@
 // @ts-check
+import { PANEL_HREF, linkTo } from '../../core/router.js';
 import { html } from '../../core/html.js';
 import { initials } from '../../core/shell.js';
 import { Button } from '../atoms/Button.js';
@@ -46,7 +47,8 @@ export function SideNav({ idPrefix, groups, counts = {}, isCurrent, userName, us
               return html`<li key=${item.path}>
                 <a
                   class="kb-shell__link"
-                  href=${`#${item.path}`}
+                  href=${PANEL_HREF}
+                  onClick=${linkTo(item.path)}
                   aria-current=${isCurrent(item.path) ? 'page' : undefined}
                   aria-label=${count ? `${item.label}, ${count.text}` : undefined}
                 >

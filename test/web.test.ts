@@ -17,6 +17,7 @@ import { getSection, replaceSection } from '../src/knowledge/note.ts';
 import { PROCESS_STATES as SERVER_PROCESS_STATES } from '../src/builder/supervisor.ts';
 import { CREDENTIAL_STATES as SERVER_CREDENTIAL_STATES } from '../src/graph/credentials.ts';
 import { GRAPH_STATES as SERVER_GRAPH_STATES } from '../src/service/graph-panel.ts';
+import { installBrowser } from './fake-browser.ts';
 import { ADMIN, createFixture, type Fixture } from './helpers.ts';
 import { sampleModel } from './schema-models.ts';
 
@@ -86,6 +87,19 @@ interface HealthCheck {
   kind: 'problem' | 'warning' | 'pending';
   count: number;
   findings: Array<{ refs?: string[]; paths?: string[]; detail?: string }>;
+}
+
+interface RouterModule {
+  PANEL_HREF: string;
+  startFromHistory(): void;
+  currentPath(): string;
+  navigate(path: string, options?: { replace?: boolean }): void;
+  navigateFrom(from: string, path: string): void;
+  replaceQuery(path: string, values: Record<string, string | undefined>): void;
+  followHistory(onPage: (path: string) => void): () => void;
+  linkTo(to: string): (event: MouseEvent) => void;
+  setLeaveGuard(guard: (() => boolean) | null): void;
+  mayLeave(): boolean;
 }
 
 let modules: string[];
@@ -524,18 +538,106 @@ test('los componentes del sistema de diseño: los estados llevan punto y texto, 
 });
 
 test('la respuesta de un formulario no saca de su página a quien ya se fue a otra', async () => {
-  const { navigateFrom } = await webModule<{ navigateFrom(from: string, path: string): void }>('core/router.js');
-  const saved = (globalThis as { location?: unknown }).location;
-  const location = { hash: '#/proyectos/PRB/modulos/nuevo' };
-  Object.assign(globalThis, { location });
+  const router = await webModule<RouterModule>('core/router.js');
+  const browser = installBrowser();
   try {
-    navigateFrom('/proyectos/PRB/modulos/nuevo', '/entradas/MOD-PRB-CXC');
-    assert.equal(location.hash, '/entradas/MOD-PRB-CXC', 'sigue en el formulario: abre lo que creó');
-    location.hash = '#/documentos';
-    navigateFrom('/proyectos/PRB/modulos/nuevo', '/entradas/MOD-PRB-CXP');
-    assert.equal(location.hash, '#/documentos', 'se fue a Documentos mientras se creaba: ahí se queda');
+    router.startFromHistory();
+    router.navigate('/proyectos/PRB/modulos/nuevo');
+    router.navigateFrom('/proyectos/PRB/modulos/nuevo', '/entradas/MOD-PRB-CXC');
+    assert.equal(router.currentPath(), '/entradas/MOD-PRB-CXC', 'sigue en el formulario: abre lo que creó');
+    router.navigate('/documentos');
+    router.navigateFrom('/proyectos/PRB/modulos/nuevo', '/entradas/MOD-PRB-CXP');
+    assert.equal(router.currentPath(), '/documentos', 'se fue a Documentos mientras se creaba: ahí se queda');
   } finally {
-    Object.assign(globalThis, { location: saved });
+    browser.restore();
+  }
+});
+
+test('la dirección del panel no cambia al navegar; Atrás, Adelante y F5 siguen, con los filtros de cada página (SC-2026-043)', async () => {
+  const router = await webModule<RouterModule>('core/router.js');
+  const { homeFor } = await webModule<{ homeFor(role: string): string }>('routes.js');
+  const browser = installBrowser('/admin/');
+  const seen: string[] = [];
+  try {
+    router.startFromHistory();
+    assert.equal(router.currentPath(), '/login', 'una pestaña nueva empieza en el ingreso, que lleva al inicio del rol');
+    const stop = router.followHistory((page) => seen.push(page));
+    router.navigate('/entradas');
+    router.replaceQuery('/entradas', { proyecto: 'ERP', estado: '' });
+    router.navigate('/entradas/FIX-ERP-20990101-NADA');
+    router.navigate('/usuarios/ana');
+    assert.equal(browser.address(), '/admin/', 'ni la página, ni los filtros, ni el ID, ni el usuario llegan a la dirección');
+    assert.equal(browser.steps(), 4, 'cada página es un paso del historial');
+    assert.equal(router.currentPath(), '/usuarios/ana');
+
+    browser.back();
+    assert.equal(router.currentPath(), '/entradas/FIX-ERP-20990101-NADA');
+    browser.back();
+    assert.equal(router.currentPath(), '/entradas?proyecto=ERP', 'Atrás vuelve a la lista con sus filtros');
+    browser.forward();
+    assert.equal(router.currentPath(), '/entradas/FIX-ERP-20990101-NADA', 'y Adelante también');
+    assert.equal(browser.address(), '/admin/');
+
+    router.startFromHistory();
+    assert.equal(router.currentPath(), '/entradas/FIX-ERP-20990101-NADA', 'recargar (F5) se queda en la página');
+    router.navigate('/documentos', { replace: true });
+    assert.equal(browser.steps(), 4, 'una redirección toma el lugar del paso en pantalla');
+
+    router.setLeaveGuard(() => false);
+    browser.back();
+    assert.equal(router.currentPath(), '/documentos', 'la guardia de salida frena también el Atrás');
+    assert.deepEqual(browser.state(), { kb: '/documentos' }, 'y el paso al que se movió el navegador muestra la página que sigue');
+    router.navigate('/usuarios');
+    assert.equal(router.currentPath(), '/documentos', 'y frena un enlace');
+    router.setLeaveGuard(null);
+    stop();
+    router.navigate('/usuarios');
+    assert.deepEqual(seen, [
+      '/entradas',
+      '/entradas/FIX-ERP-20990101-NADA',
+      '/usuarios/ana',
+      '/entradas/FIX-ERP-20990101-NADA',
+      '/entradas?proyecto=ERP',
+      '/entradas/FIX-ERP-20990101-NADA',
+      '/documentos',
+    ]);
+  } finally {
+    router.setLeaveGuard(null);
+    browser.restore();
+  }
+
+  const old = installBrowser('/admin/#/usuarios/ana');
+  try {
+    router.startFromHistory();
+    assert.equal(router.currentPath(), '/login', 'una dirección de antes no abre su página: el ingreso lleva al inicio del rol');
+    assert.equal(old.address(), '/admin/', 'y queda sin #');
+    assert.equal(homeFor('admin'), '/');
+  } finally {
+    old.restore();
+  }
+});
+
+test('un enlace del panel va a su página con un clic en esta pestaña; con una tecla o el botón del medio, el navegador abre el panel aparte (SC-2026-043)', async () => {
+  const router = await webModule<RouterModule>('core/router.js');
+  const browser = installBrowser();
+  const click = (init: Record<string, unknown>) => {
+    let prevented = false;
+    const event = { button: 0, defaultPrevented: false, ...init, preventDefault: () => (prevented = true) };
+    router.linkTo('/propuestas')(event as unknown as MouseEvent);
+    return prevented;
+  };
+  try {
+    router.startFromHistory();
+    assert.equal(router.PANEL_HREF, './', 'el href de todo enlace es el panel mismo');
+    for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { defaultPrevented: true }]) {
+      assert.equal(click(init), false, JSON.stringify(init));
+      assert.equal(router.currentPath(), '/login', JSON.stringify(init));
+    }
+    assert.equal(click({}), true, 'un clic (o Enter) queda en esta pestaña');
+    assert.equal(router.currentPath(), '/propuestas');
+    assert.equal(browser.address(), '/admin/');
+  } finally {
+    browser.restore();
   }
 });
 
@@ -1970,21 +2072,24 @@ interface DraftsModule {
 
 test('si el token deja de valer, la sesión termina sin preguntar antes de salir de la página, y la misma persona vuelve a donde estaba con lo escrito', async () => {
   const { api } = await webModule<{ api: { get(path: string): Promise<unknown> } }>('core/api.js');
-  const { mayLeave, setLeaveGuard } = await webModule<{ mayLeave(): boolean; setLeaveGuard(guard: (() => boolean) | null): void }>('core/router.js');
+  const { currentPath, mayLeave, navigate, setLeaveGuard, startFromHistory } = await webModule<RouterModule>('core/router.js');
   const { appStore } = await webModule<PanelStore>('core/state.js');
   const drafts = await webModule<DraftsModule>('hooks/useDraft.js');
   const { signOut } = await webModule<{ signOut(): void }>('hooks/useSession.js');
   const { returnFor } = await webModule<{ returnFor(user: { user: string; role: string }, signIn: SignIn | null): string | undefined }>('routes.js');
-  const saved = { fetch: globalThis.fetch, location: (globalThis as { location?: unknown }).location };
+  const saved = { fetch: globalThis.fetch };
   globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, error: { code: 'UNAUTHORIZED' } }), { status: 401 });
-  Object.assign(globalThis, { location: { hash: '#/documentos/nuevo' } });
+  const browser = installBrowser();
+  startFromHistory();
+  navigate('/documentos/nuevo');
   try {
     appStore.set({ session: { token: 'kb_viejo', user: { user: 'jefa', role: 'admin' } } });
     setLeaveGuard(() => false);
     drafts.keepDraft('modulo-nuevo:ERP', { codigo: 'CXC' });
     await assert.rejects(api.get('/me'), { status: 401 });
     assert.equal(mayLeave(), true, 'la página que pedía confirmación ya no la pide');
-    assert.equal((globalThis as unknown as { location: { hash: string } }).location.hash, '/login');
+    assert.equal(currentPath(), '/login');
+    assert.deepEqual([browser.address(), browser.steps()], ['/admin/', 2], 'el ingreso toma el lugar de la página en el historial, sin cambiar la dirección');
     assert.equal(appStore.get().session, null);
     const ended = appStore.get().signIn;
     assert.deepEqual(ended, { reason: 'expired', returnTo: '/documentos/nuevo', user: 'jefa' });
@@ -2002,12 +2107,16 @@ test('si el token deja de valer, la sesión termina sin preguntar antes de salir
       'si el token guardado falló al recargar la pestaña, no se sabe de quién era: vuelve quien alcance la página, con su query',
     );
 
+    navigate('/documentos');
+    setLeaveGuard(() => false);
     signOut();
+    assert.equal(currentPath(), '/login', '«Salir» ya preguntó: la guardia de la página no lo frena');
+    assert.equal(mayLeave(), true);
     assert.equal(appStore.get().signIn, null, '«Salir» no deja a dónde volver');
     assert.equal(drafts.draftOr('modulo-nuevo:ERP', 'nada'), 'nada', 'ni lo escrito');
   } finally {
     globalThis.fetch = saved.fetch;
-    Object.assign(globalThis, { location: saved.location });
+    browser.restore();
     setLeaveGuard(null);
     appStore.set({ session: null, signIn: null });
     drafts.discardDrafts();
@@ -3437,7 +3546,7 @@ test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseñ
     'DELETE /api/admin/session': () => Response.json({ ok: true, data: { cerrada: true } }),
   };
   const sent: Array<{ call: string; authorization: string | null; body: unknown }> = [];
-  const saved = { fetch: globalThis.fetch, location: (globalThis as { location?: unknown }).location };
+  const saved = { fetch: globalThis.fetch };
   globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const call = `${init?.method ?? 'GET'} ${String(input)}`;
     sent.push({ call, authorization: new Headers(init?.headers).get('authorization'), body: init?.body ? JSON.parse(String(init.body)) : undefined });
@@ -3445,7 +3554,9 @@ test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseñ
     if (!reply) throw new TypeError('sin servidor');
     return reply();
   };
-  Object.assign(globalThis, { location: { hash: '#/login' } });
+  const router = await webModule<RouterModule>('core/router.js');
+  const browser = installBrowser();
+  router.startFromHistory();
   try {
     assert.equal(await session.signInMode(), 'contrasena');
     assert.equal(sent.at(-1)?.authorization, null, 'preguntar cómo se entra no manda token');
@@ -3458,7 +3569,8 @@ test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseñ
 
     appStore.set({ session: { token: 'kbp_temporal', user: jefa } });
     await assert.rejects(api.get('/users'), { code: 'PASSWORD_CHANGE_REQUIRED' });
-    assert.equal((globalThis as unknown as { location: { hash: string } }).location.hash, '/cuenta', 'el servidor pide cambiarla: va a Mi cuenta');
+    assert.equal(router.currentPath(), '/cuenta', 'el servidor pide cambiarla: va a Mi cuenta');
+    assert.equal(browser.steps(), 1, 'en lugar del paso en pantalla: Atrás no vuelve a lo que la pidió');
     assert.equal((appStore.get().session as { mustChange?: boolean }).mustChange, true);
 
     await assert.rejects(session.changePassword('equivocada', 'una frase nueva'), {
@@ -3478,8 +3590,10 @@ test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseñ
     replies['GET /api/admin/proposals'] = () =>
       Response.json({ ok: false, error: { code: 'SECOND_FACTOR_REQUIRED', message: 'Configure el segundo factor antes de seguir' } }, { status: 403 });
     appStore.set({ session: { token: 'kbp_propia', user: jefa } });
+    router.navigate('/propuestas');
     await assert.rejects(api.get('/proposals'), { code: 'SECOND_FACTOR_REQUIRED' });
-    assert.equal((globalThis as unknown as { location: { hash: string } }).location.hash, '/cuenta', 'sin el factor que su rol exige: a Mi cuenta');
+    assert.equal(router.currentPath(), '/cuenta', 'sin el factor que su rol exige: a Mi cuenta');
+    assert.equal(browser.steps(), 2, 'también en lugar del paso en pantalla');
     assert.equal((appStore.get().session as { mustEnroll?: boolean }).mustEnroll, true);
     replies['POST /api/admin/me/segundo-factor/confirmar'] = () =>
       Response.json({
@@ -3510,7 +3624,7 @@ test('con contraseña: el ingreso no manda token, la sesión kbp_ con contraseñ
     assert.ok(!navFor('admin').some((item) => item.path === '/cuenta'), 'Mi cuenta se abre desde el pie del menú, no desde la navegación');
   } finally {
     globalThis.fetch = saved.fetch;
-    Object.assign(globalThis, { location: saved.location });
+    browser.restore();
     appStore.set({ session: null, signIn: null });
   }
 });

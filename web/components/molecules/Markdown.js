@@ -1,4 +1,5 @@
 // @ts-check
+import { PANEL_HREF, linkTo } from '../../core/router.js';
 import { html } from '../../core/html.js';
 import { parseMarkdown } from '../../core/markdown.js';
 
@@ -39,7 +40,7 @@ function inline(parts, context) {
       case 'entry':
         if (!part.id) return part.label;
         return !context.exists || context.exists.has(part.id)
-          ? html`<a key=${index} class="kb-link" href=${`#/entradas/${part.id}`}>${part.label}</a>`
+          ? html`<a key=${index} class="kb-link" href=${PANEL_HREF} onClick=${linkTo(`/entradas/${part.id}`)}>${part.label}</a>`
           : html`<span key=${index} class="kb-markdown__broken" title=${`No hay una entrada ${part.id}`}>${part.label}<span class="kb-visually-hidden"> (enlace roto)</span></span>`;
       default:
         return null;
@@ -78,7 +79,7 @@ function node(block, index, context) {
       return html`<p key=${index} class="kb-markdown__view">
         ${
           to
-            ? html`Vista de Obsidian «${name}»: <a class="kb-link" href=${`#${to}`}>ver la lista en el panel</a>`
+            ? html`Vista de Obsidian «${name}»: <a class="kb-link" href=${PANEL_HREF} onClick=${linkTo(to)}>ver la lista en el panel</a>`
             : `Vista de Obsidian «${name}», que el panel no reproduce: «Ver el texto original» muestra cómo está escrita.`
         }
       </p>`;

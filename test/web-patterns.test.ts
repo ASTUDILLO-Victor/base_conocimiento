@@ -301,3 +301,26 @@ test('el texto que sigue en la línea de abajo no pierde su espacio: htm quita e
   }
   assert.deepEqual(glued, []);
 });
+
+test('el panel no lee ni escribe la página en la dirección: location.hash solo en el ruteo y ningún href con #/ (SC-2026-043)', async () => {
+  const files = (await readdir(WEB, { recursive: true })).map((file) => file.replaceAll('\\', '/')).filter((file) => file.endsWith('.js'));
+  assert.ok(files.length > 100, 'recorre todo web/');
+  const hash: string[] = [];
+  const hrefs: string[] = [];
+  const unrouted: string[] = [];
+  let links = 0;
+  for (const file of files) {
+    const text = await readFile(new URL(file, WEB), 'utf8');
+    if (file !== 'core/router.js' && text.includes('location.hash')) hash.push(file);
+    if (/href=(\$\{\s*`#|"#\/|'#\/)/.test(text)) hrefs.push(file);
+    // A link of the panel (the menu, the trail, «Más acciones», the search…) goes to its page with its own click.
+    for (const match of text.matchAll(/href=\$\{PANEL_HREF\}/g)) {
+      links++;
+      if (!/linkTo\(|\bgo\(/.test(text.slice(match.index, match.index + 400))) unrouted.push(`${file}:${text.slice(0, match.index).split('\n').length}`);
+    }
+  }
+  assert.deepEqual(hash, [], 'nadie fuera del ruteo mira la dirección');
+  assert.deepEqual(hrefs, [], 'ningún enlace pone la página en la dirección');
+  assert.ok(links >= 10, `los enlaces del panel: ${links}`);
+  assert.deepEqual(unrouted, [], 'todo enlace del panel va a su página con su clic');
+});

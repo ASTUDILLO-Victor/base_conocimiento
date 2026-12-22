@@ -1,4 +1,5 @@
 // @ts-check
+import { PANEL_HREF, linkTo } from '../../core/router.js';
 import { html } from '../../core/html.js';
 
 /**
@@ -8,7 +9,7 @@ import { html } from '../../core/html.js';
  * @param {{ to: string, title: string, id: string, detail?: string }} props
  */
 export function RowTitle({ to, title, id, detail }) {
-  return html`<a class="kb-row-link" href=${`#${to}`}><span class="kb-table__name">${title}</span> <code class="kb-table__meta">${id}</code></a>${
+  return html`<a class="kb-row-link" href=${PANEL_HREF} onClick=${linkTo(to)}><span class="kb-table__name">${title}</span> <code class="kb-table__meta">${id}</code></a>${
     detail ? html`<span class="kb-table__snippet">${detail}</span>` : null
   }`;
 }

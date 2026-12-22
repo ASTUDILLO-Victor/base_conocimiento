@@ -25,7 +25,7 @@ const DAY_MS = 86_400_000;
 export const MAX_DAYS = 365;
 /**
  * Names the system signs with (`RESERVED_USER_NAMES` in src/access/users.ts) and the page of the panel a
- * user's address would collide with (`#/usuarios/nuevo`): the server rejects them too.
+ * user's page would collide with (`/usuarios/nuevo`): the server rejects them too.
  */
 export const RESERVED_USER_NAMES = new Set(['servidor', 'administrador', 'desconocido', 'scheduler', 'nuevo']);
 

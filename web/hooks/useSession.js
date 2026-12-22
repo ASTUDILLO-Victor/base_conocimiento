@@ -1,6 +1,6 @@
 // @ts-check
 import { request } from '../core/api.js';
-import { navigate } from '../core/router.js';
+import { navigate, setLeaveGuard } from '../core/router.js';
 import { isPasswordSession } from '../core/session.js';
 import { appStore, TOKEN_KEY } from '../core/state.js';
 import { useStore } from '../core/store.js';
@@ -114,6 +114,8 @@ export function signOut() {
   withStorage((storage) => storage.removeItem(TOKEN_KEY));
   appStore.set({ session: null, signIn: null });
   discardDrafts();
+  // The session is over: nothing on the page can be kept, and «Salir» already asked (SC-2026-043).
+  setLeaveGuard(null);
   navigate('/login');
 }
 

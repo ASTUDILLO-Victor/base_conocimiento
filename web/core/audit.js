@@ -23,7 +23,7 @@ export const PAGE_SIZE = 50;
 /** @type {AuditFilters} */
 export const NO_FILTERS = { user: '', tool: '', result: '', client: '', request_id: '', entrada: '', direccion: '', desde: '', hasta: '' };
 
-/** The filters a link can open the page with (`#/auditoria?entrada=…`), by the name of the query of the page. */
+/** The filters a link can open the page with (`/auditoria?entrada=…`), by the name of the query of the page. */
 const LINKED = /** @type {const} */ ([
   ['usuario', 'user'],
   ['entrada', 'entrada'],
@@ -57,7 +57,7 @@ export function catalogOptions(items) {
 }
 
 /**
- * The filters a link opened the page with: `#/auditoria?entrada=FIX-…` or `?usuario=jperez`, the rest empty.
+ * The filters a link opened the page with: `/auditoria?entrada=FIX-…` or `?usuario=jperez`, the rest empty.
  * @param {Record<string, string>} params
  * @returns {AuditFilters}
  */

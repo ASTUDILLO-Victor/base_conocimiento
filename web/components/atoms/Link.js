@@ -1,4 +1,5 @@
 // @ts-check
+import { PANEL_HREF, linkTo } from '../../core/router.js';
 import { html } from '../../core/html.js';
 
 /**
@@ -7,5 +8,5 @@ import { html } from '../../core/html.js';
  * @param {{ to: string, variant?: 'text' | 'primary' | 'secondary', children: import('preact').ComponentChildren }} props
  */
 export function Link({ to, variant = 'text', children }) {
-  return html`<a class=${variant === 'text' ? 'kb-link' : `kb-button kb-button--${variant}`} href=${`#${to}`}>${children}</a>`;
+  return html`<a class=${variant === 'text' ? 'kb-link' : `kb-button kb-button--${variant}`} href=${PANEL_HREF} onClick=${linkTo(to)}>${children}</a>`;
 }

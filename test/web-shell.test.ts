@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { destinationOf, type PanelRouter } from './fake-browser.ts';
 
 /**
  * SC-2026-039: the frame of the panel. The navigation is the same beside the page and inside the menu panel of a
@@ -81,7 +82,9 @@ test('el menú lateral es el mismo al costado y en el panel de una pantalla ango
   (closeButton.props.onClick as () => void)();
   assert.equal(closed, 1);
 
-  const link = side.find((node) => node.props.href === '#/verificacion');
+  const link = side.find((node) => node.type === 'a' && shownText(node).startsWith('Verificación'));
+  assert.equal(link?.props.href, './', 'el enlace no lleva la página en la dirección (SC-2026-043)');
+  assert.equal(destinationOf(await load<PanelRouter>('core/router.js'), link), '/verificacion', 'un clic, o Enter, abre la página');
   assert.deepEqual([link?.props['aria-current'], link?.props['aria-label']], ['page', 'Verificación, 4 por verificar y 3 del catálogo']);
   assert.ok(shownText(expand(SideNav(props))).includes('Administrador, jefa'));
   assert.deepEqual(
@@ -130,4 +133,48 @@ test('bajo 1024 px la página va primero: el menú lateral se esconde detrás de
   assert.match(shell, /<dialog\s+class="kb-drawer"\s+id="kb-menu"/, 'el panel es un diálogo modal: Escape y el foco los da el navegador');
   assert.match(shell, /useEffect\(closeMenu, \[current\]\)/, 'ir a otra página lo cierra');
   assert.match(shell, /onClose=\$\{\(\) => opener\.current\?\.focus\(\)\}/, 'y el foco vuelve a «Menú»');
+});
+
+test('los enlaces del panel siguen siendo enlaces y van a su página con un clic o con Enter, sin ella en la dirección (SC-2026-043)', async () => {
+  const router = await load<PanelRouter>('core/router.js');
+  const { EntryRef } = await load<{ EntryRef(props: { id: string }): VNode }>('components/atoms/EntryRef.js');
+  const { Link } = await load<{ Link(props: { to: string; variant?: string; children: unknown }): VNode }>('components/atoms/Link.js');
+  const { RowTitle } = await load<{ RowTitle(props: { to: string; title: string; id: string }): VNode }>('components/molecules/RowTitle.js');
+  const { StatTile } = await load<{ StatTile(props: { label: string; value: number; to?: string }): VNode }>('components/molecules/StatTile.js');
+  const links: Array<[VNode, string]> = [
+    [EntryRef({ id: 'FIX-ERP-20990101-NADA' }), '/entradas/FIX-ERP-20990101-NADA'],
+    [Link({ to: '/usuarios/nuevo', variant: 'primary', children: 'Nuevo usuario' }), '/usuarios/nuevo'],
+    [nodesOf(RowTitle({ to: '/usuarios/ana', title: 'Ana', id: 'ana' })).find((node) => node.type === 'a') as VNode, '/usuarios/ana'],
+    [StatTile({ label: 'Propuestas', value: 3, to: '/propuestas' }), '/propuestas'],
+  ];
+  for (const [link, page] of links) {
+    assert.deepEqual([link.type, link.props.href], ['a', './'], `${page}: un <a> con href, que Tab alcanza y el lector anuncia como enlace`);
+    assert.equal(destinationOf(router, link), page);
+  }
+});
+
+test('al cambiar de página el foco pasa a su título, que el lector de pantalla anuncia (SC-2026-043, H-25)', async () => {
+  const { focusPageTitle } = await load<{ focusPageTitle(doc: { getElementById(id: string): { focus(): void } | null }, id: string): boolean }>(
+    'core/focus.js',
+  );
+  const { PAGE_TITLE } = await load<{ PAGE_TITLE: string }>('components/templates/PageTemplate.js');
+  const { Heading } = await load<{ Heading(props: { id?: string; focusable?: boolean; children: unknown }): VNode }>('components/atoms/Heading.js');
+  const focused: string[] = [];
+  const page = { getElementById: (id: string) => (id === PAGE_TITLE ? { focus: () => focused.push(id) } : null) };
+  assert.equal(focusPageTitle(page, PAGE_TITLE), true);
+  assert.deepEqual(focused, [PAGE_TITLE]);
+  assert.equal(focusPageTitle({ getElementById: () => null }, PAGE_TITLE), false, 'sin título, el foco queda donde estaba');
+  const title = Heading({ id: PAGE_TITLE, focusable: true, children: 'Usuarios' });
+  assert.deepEqual([title.props.id, title.props.tabindex], [PAGE_TITLE, '-1'], 'el título toma el foco sin sumarse al orden de Tab');
+
+  const { readFile } = await import('node:fs/promises');
+  const template = await readFile(new URL('components/templates/PageTemplate.js', WEB), 'utf8');
+  assert.match(template, /<\$\{Heading\} id=\$\{PAGE_TITLE\} focusable>\$\{title\}<\/\/>/, 'toda página lleva su título con ese id');
+  assert.match(template, /useTitle\(title\);/, 'y la pestaña del navegador sigue diciendo la página');
+  const app = await readFile(new URL('app.js', WEB), 'utf8');
+  assert.match(
+    app,
+    /if \(shownPath\.current === path\) return;\n\s*shownPath\.current = path;\n\s*refreshCounts\(\);\n\s*focusPageTitle\(document, PAGE_TITLE\);\n\s*\}, \[path\]\);/,
+    'cada vez que cambia la página, no al cargar',
+  );
 });

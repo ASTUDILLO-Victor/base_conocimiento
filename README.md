@@ -551,7 +551,7 @@ constructor por carpeta de espejos. Entra con el token de la cuenta de servicio 
 o del administrador de credenciales de la cuenta que lo corre, y nunca aparece en los registros ni en el estado.
 `kb constructor --una-vez` mira todos los repositorios una vez y termina.
 
-**Desde el panel** (SC-2026-006, SC-2026-013): Sistema → Grafos (`#/grafos`) muestra a un revisor o más los grafos de
+**Desde el panel** (SC-2026-006, SC-2026-013): Sistema → Grafos muestra a un revisor o más los grafos de
 los proyectos que ve, con su estado (al día, en cola, construyéndose desde hace cuánto y cuánto tardó la última vez,
 fallido con su error, sin enviar), y el constructor: su último informe, qué construye y qué espera en su cola (y por
 qué), si GitLab le responde (nunca la credencial), el disco, cómo trabaja y sus últimos trabajos. El administrador

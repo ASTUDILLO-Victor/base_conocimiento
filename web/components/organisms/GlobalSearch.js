@@ -1,4 +1,5 @@
 // @ts-check
+import { PANEL_HREF } from '../../core/router.js';
 import { describeError } from '../../core/errors.js';
 import { plural } from '../../core/format.js';
 import { canSearch, isSearchShortcut, MIN_SEARCH, searchKey } from '../../core/global-search.js';
@@ -163,7 +164,7 @@ export function GlobalSearch({ find, onGo, allPath }) {
               aria-selected=${index === active ? 'true' : 'false'}
               class=${index === active ? 'kb-palette__result kb-palette__result--active' : 'kb-palette__result'}
             >
-              <a class="kb-palette__link" href=${`#${result.path}`} tabindex="-1" onClick=${(/** @type {Event} */ event) => {
+              <a class="kb-palette__link" href=${PANEL_HREF} tabindex="-1" onClick=${(/** @type {Event} */ event) => {
                 event.preventDefault();
                 go(result.path);
               }} onMouseEnter=${() => setActive(index)}>
