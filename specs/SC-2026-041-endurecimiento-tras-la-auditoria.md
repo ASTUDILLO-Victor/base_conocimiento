@@ -2,7 +2,7 @@
 id: SC-2026-041-endurecimiento-tras-la-auditoria
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-21
@@ -184,3 +184,59 @@ Firmada el 2026-12-21 («sí, firmo la 041 con las cinco»): se implementa con l
 - 2026-12-21: borrador. Origen: `cumplimiento-WEB-ENG-STD-001.md`, hallazgos H-03, H-05, H-06, H-07, H-09, H-10, H-15 a
   H-19, H-22 (la compresión), H-23, H-24 y H-26. Decisión 7 del usuario ese día: las dos herramientas salen del MCP.
 - 2026-12-21: firmada con las cinco recomendaciones; pasa a `lista`.
+- 2026-12-21: paso A en `etapa-7`: `0dfd789` (A1–A6), `881de42` (una prueba de http usaba un ID sin la forma de un ID, que
+  desde A4 rechaza el esquema) y `d768a01` (la lista de usuarios filtra solo por alcance: la condición del propio registro
+  sobraba, como mostró la única mutación sobreviviente). Pruebas dirigidas en verde (133 en 10 archivos, MySQL incluido) y
+  mutaciones 45/45 (`herramientas/mutaciones-sc041-a.json`).
+- Precisiones de la implementación:
+  - A3: además de lo listado, el informe de Salud (lee todo el vault y abre sus reparaciones) es del administrador de todos
+    los proyectos; el panel no le muestra a uno limitado Auditoría, Salud ni Servidor, y su Inicio no pide el informe.
+    Sincronizar, recargar el índice, las credenciales de GitLab, el constructor, los clientes de OAuth y los avisos de
+    seguridad no cambian: van a la revisión de seguridad corta (criterio 10).
+  - A4: también los documentos por ID (descarga, versiones, versión nueva) responden 404 a otro proyecto.
+  - A5: la purga conserva los fallos de una cuenta desde su último ingreso, que sostienen su bloqueo; la marca de un nombre
+    que no es cuenta es `#` y 63 dígitos de un HMAC con `clave.key` (`intento:` + nombre); cada purga deja `purgar_cuentas`
+    con sus conteos. Se hace al arrancar y cada 24 h.
+  - B1: los patrones de JWT y de URL con credenciales pasan a código (una pasada), porque con expresiones regulares seguían
+    siendo cuadráticos; una prueba los compara con las expresiones de antes sobre 8.000 textos al azar (600.000 en la
+    verificación manual: ninguna diferencia).
+  - B3: el corte lo anota el git del vault, también cuando lo atrapa la comprobación del vault; código nuevo `GIT_TIMEOUT`
+    (503) para el commit y las lecturas. La prueba encontró dos huecos que ya estaban: `log`, `head`, `deletedPaths` e
+    `isCommit` tomaban cualquier fallo como «nada» (un historial vacío en vez de un error), y un commit que no terminaba
+    dejaba sus rutas preparadas en el índice, con lo que el siguiente commit fallaba; ahora el corte pasa y el commit que
+    falla saca sus rutas del índice. El panel espera 30 s, salvo el asistente de grafos (75 s y 11 minutos, lo que el
+    servidor espera al constructor) y Salud «Actualizar», sincronizar y recargar (5 minutos).
+  - B6: el plan del constructor y el asistente se limitan a los servidores permitidos, leídos en cada pedido (en caliente);
+    el constructor gestionado sigue además limitado al alcance de cada credencial.
+  - B7: SDK de MCP 2.6.0, `mysql2` 3.27.0 y `preact` 11.3.0; `npm audit fix` dentro de los rangos subió `hono` a 4.13.27,
+    `@hono/node-server` a 2.1.13 y `cross-spawn` (de desarrollo) a 7.1.2. `npm run audit` incluye `npm audit signatures`
+    (firma del registro de cada paquete). Las guías instalan con `npm ci --omit=dev`; la prueba de humo se corre desde la
+    carpeta de desarrollo del administrador, que tiene el cliente de MCP.
+  - B8: sin dependencia nueva (el paquete `compression` trae `debug` 2 con un `ms` que `npm audit` marca): `zlib` de Node
+    comprime lo que va por `res.send` y los archivos del panel, que se guardan comprimidos en memoria por versión en disco.
+  - B9: escribe el registro el servidor de `kb serve` (no cada app de las pruebas); la ruta va como su patrón.
+  - Verificación: la batería del paso A se cortó por lenta (competía con las pruebas de B en la misma máquina); se corre una
+    sola batería completa sobre A y B.
+- 2026-12-21: paso B en `450a321`; mutaciones 44/47 (`herramientas/mutaciones-sc041-b.json`): las tres sobrevivientes eran
+  dos bordes del detector sin prueba (ahora con casos fijos) y un chequeo redundante de `Accept-Encoding` (quitado).
+- 2026-12-21: revisión de seguridad corta (criterio 10), por un revisor independiente sobre `550853d..450a321`: ningún
+  hallazgo crítico ni alto; cuatro medios y siete bajos. Resueltos en el código: M1 y M2 (A3 había quedado corto: avisos de
+  seguridad, sesiones recientes, uso del kit, configuración y estado del servidor, credenciales de GitLab, clientes de OAuth,
+  el constructor, sincronizar y recargar pasan a exigir un administrador de todos los proyectos, y el panel no se los pide
+  a uno limitado); B1 (el acceso se comprueba antes de decir que un ID está repetido, y un enlace a una entrada ajena dice
+  lo mismo que uno a una que no existe); B2 (`inflate: false`, como el SDK); B3 (sin ruta que responda, el registro guarda
+  solo los dos primeros tramos del camino); B5 (el pedido entero en 5 minutos, no 15). Quedan anotados: M3 (fijar
+  `graphs.allowedRepoHosts` en el servidor real); B4 (un `git` cortado en Windows puede dejar procesos hijos: pasa a
+  `mejoras-pendientes.md`); B6 (los fallos de una cuenta desde su último ingreso se guardan mientras sostengan su bloqueo,
+  como pide A5); B7 (durante un lote asíncrono, una lectura ve los enlaces de antes un instante). M4 (restaurar una
+  versión bajaba la restricción sin propuesta): decisión del usuario el 2026-12-21 («la 1, conservá la restricción al
+  restaurar»): restaurar trae el contenido de la versión y conserva la confidencialidad y las banderas de hoy (las de la
+  última versión, si la entrada fue eliminada); bajarlas sigue siendo de una propuesta `marcar_restringida`.
+- 2026-12-22: los arreglos de la revisión, en `91e0805`; al probarlos aparecieron dos cosas más, también arregladas: un
+  cuerpo comprimido terminaba en un 500 (ahora 415) y faltaba una prueba del enlace a una entrada ajena. Batería completa
+  de A y B sobre el árbol de trabajo: 789/791, y las dos que fallaron eran el MySQL de pruebas, en otra máquina, que no
+  respondió en ese momento; con el MySQL de vuelta, `restaurar`, `proposals`, `entries`, `documents` y `admin-api`
+  (los que tocan restaurar, cambiado después) 103/103, y `http`, `mcp-tools` y `texts` 39/39. Tipos y lint en 0.
+  Mutaciones de los arreglos 18/18 (`herramientas/mutaciones-sc041-c.json`). Criterios 1 a 10 cumplidos (el 10, la
+  revisión de seguridad corta, con sus arreglos); falta el 11, manual, en el servidor real después de pasar a `main` y
+  reiniciar.

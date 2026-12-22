@@ -161,3 +161,11 @@ recomendaciones de abajo, en la rama `etapa-7`; pasa a `main` con el OK del usua
   (Sistema → Servidor → Respaldo) o con esa clave en el archivo.
 - Falta el criterio 8 (manual, en el servidor real después de pasar a `main` y reiniciar) y la revisión de seguridad
   corta de la recomendación 4.
+- 2026-12-21, criterio 8, en el servidor real reiniciado con `e3398b3`: al volver después de su hora (13:00), el servidor
+  hizo solo el respaldo del día, `kb-respaldo-20261221-1541` (programado, en verde, 16,5 s; en lugar de «Respaldar ahora»,
+  el mismo camino); la huella de su `descifrar.mjs` es `e44428a7…92fb`, la del código y la de `docs/06-relevo.md`. La
+  prueba de restauración se hizo por consola, a pedido del usuario («pruébalo»): `kb restaurar` sobre carpetas nuevas
+  coincide en los 19 controles (commit, 1808 commits, entradas por tipo, 2639 registros de auditoría con la cadena
+  íntegra, código `e3398b3`) y `kb validar` de la copia sale sin enlaces rotos, duplicados ni problemas de carga; la copia
+  se borró. Es la misma comprobación que «Probar la restauración», sin su registro en el historial del panel. Sigue
+  pendiente la revisión de seguridad corta (recomendación 4).
