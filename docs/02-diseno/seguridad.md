@@ -147,6 +147,15 @@ registrado).
   carpeta rechaza el respaldo antes de escribir nada, firmado o no. Quedan fuera, por ahora, un `scrypt` más caro
   (pide un formato de archivo nuevo), que respaldar y probar exijan un administrador de todos los proyectos, y quitar
   del manifiesto en claro las rutas y el nombre del equipo.
+- **Respaldo, tras la revisión de la 040** (SC-2026-048, 2026-12-22): un respaldo es propio solo si está firmado con la
+  clave, su carpeta lleva el nombre del `creado` de su manifiesto y no repite el `id` de otro: una copia de uno real con
+  otro nombre no saca a los reales de la poda, y se avisa como ajena. Un `git` del servidor no hereda ninguna variable
+  `KB_*`, escrita como se escriba (Windows lee `kb_respaldo_clave` como `KB_RESPALDO_CLAVE`); el del constructor recibe
+  por nombre solo la cuenta de un constructor aparte, que lee su ayudante de credenciales. Una copia en claro que no se
+  pudo borrar se dice en la consola y en el registro del respaldo o de la prueba; cada copia lleva una marca desde que
+  se crea y el barrido (al arrancar y antes de cada respaldo diario) borra solo carpetas con esa marca. Mirar el
+  destino tiene tope: un manifiesto de más de 1 MiB es ajeno sin leerse, la poda verifica a lo sumo 200 carpetas y
+  avisa del resto, y verificar no guarda la clave derivada de una sal ajena.
 - **Hallazgo previo, fuera de alcance**: hay secretos en texto plano en `.mcp.json` de varios repos,
   `~/.claude.json` y `npm_token.txt`. Recomendación: moverlos y rotarlos.
 

@@ -483,6 +483,8 @@ El servidor es un punto único: **el respaldo fuera del servidor es obligatorio*
 
 En la pestaña **Respaldo**: «Hora del respaldo diario» 13:00, «Respaldos a conservar» 30 y **Programar** (pide el código del segundo factor). El servidor respalda a esa hora; si estaba apagado, al arrancar ese mismo día. Después, **Respaldar ahora** para el primero: la fila aparece con su resultado, tamaño y duración, y en la carpeta queda `kb-respaldo-AAAAMMDD-HHMM\` con `vault.bundle.enc`, `codigo.bundle.enc`, `config\*.enc`, `auditoria\*.enc`, `descifrar.mjs` y `manifiesto.json` (en claro y firmado; no tiene secretos). Inicio avisa si el último respaldo falló, si el último correcto tiene más de 26 horas o si falta la clave. La pestaña muestra también la **huella de `descifrar.mjs`**: guárdela junto con la clave, porque ese archivo va en claro y sin firma, y antes de ejecutarlo en otra máquina se compara con ella (`06-relevo.md`, sección 4).
 
+**La carpeta temporal de la cuenta del servicio debe ser solo suya** (la de su perfil, `%TEMP%`, ya lo es): ahí se arma la copia en claro, con los usuarios y `clave.key`, antes de cifrarla. Se borra al terminar; si no se puede borrar (un antivirus que retiene un archivo), el registro del respaldo lo avisa con la carpeta, para borrarla a mano, y el servidor barre las que queden de más de una hora al arrancar y antes de cada respaldo diario.
+
 La tarea de Windows «KB respaldo» de las versiones anteriores ya no hace falta. Si existe, quitarla cuando la pestaña muestre un respaldo correcto (PowerShell como administrador): `Unregister-ScheduledTask -TaskName 'KB respaldo' -Confirm:$false`.
 
 A mano, por consola, sigue el comando (en una ventana con `KB_RESPALDO_CLAVE`; sin ella termina sin escribir nada):

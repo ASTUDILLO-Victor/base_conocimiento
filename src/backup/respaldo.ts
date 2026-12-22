@@ -52,6 +52,17 @@ const FOLDER_NAME = /^kb-respaldo-\d{8}-\d{4}(?:-\d+)?$/;
  * process that died.
  */
 export const STAGING_PREFIX = { backup: 'kb-respaldo-', test: 'kb-prueba-respaldo-', restore: 'kb-restaurar-' } as const;
+/** The name `mkdtemp` gives a clear copy: one of those prefixes and six letters or digits, nothing else (SC-2026-048). */
+const STAGING_NAME = new RegExp(`^(${Object.values(STAGING_PREFIX).join('|')})[A-Za-z0-9]{6}$`);
+/**
+ * The file a clear copy holds from its first moment (SC-2026-048): the name alone does not tell it from a folder someone
+ * called `kb-respaldo-manual` (six letters too), and a sweep removes no folder without it.
+ */
+const CLEAR_COPY_MARK = '.kb-copia-en-claro';
+/** A manifest heavier than this is not one a backup writes (a few kilobytes): it is another's, and is not read (SC-2026-048). */
+export const MAX_MANIFEST_BYTES = 1_048_576;
+/** The folders a pruning checks at most, the newest by name (SC-2026-048): each one costs a derivation of the key. */
+export const MAX_CHECKED_FOLDERS = 200;
 /** A clear copy older than this was left by a process that died: a backup takes under a minute. */
 const STALE_STAGING_MS = 60 * 60_000;
 const AUDIT_FILE = /^\d{4}-\d{2}\.jsonl$/;
@@ -118,6 +129,8 @@ export interface BackupOptions {
   /** Where `KB_DB_PASSWORD` is read when the users live in the database; the process's by default. */
   env?: NodeJS.ProcessEnv;
   now?: Date;
+  /** How the clear copy is removed at the end; `rm` by default. The tests make it fail. */
+  removeFolder?: (folder: string) => Promise<void>;
 }
 
 export interface BackupResult {
@@ -127,14 +140,58 @@ export interface BackupResult {
   bytes: number;
   /** Older backups removed to honor `keep`. */
   removed: string[];
-  /** Folders of the destination named like a backup but not signed with this passphrase: never counted nor removed. */
+  /**
+   * Folders of the destination named like a backup that are not one of ours: not signed with this passphrase, not
+   * named after their manifest, or a copy of another (SC-2026-048). Never counted nor removed.
+   */
   foreign: string[];
+  /** Folders named like a backup that the pruning did not check, past `MAX_CHECKED_FOLDERS`: left alone. */
+  unchecked: string[];
+  /** Where the clear copy stayed, when it could not be removed: someone has to remove it (SC-2026-048). */
+  leftover?: string;
 }
 
 /** What the record of a backup says about the folders its pruning left alone, if any (SC-2026-040). */
 export function foreignNotice(foreign: string[]): string | undefined {
   if (!foreign.length) return undefined;
-  return `${foreign.length} carpeta(s) del destino con nombre de respaldo no están firmadas con esta clave y no se tocan: ${foreign.join(', ')}`;
+  return `${foreign.length} carpeta(s) del destino con nombre de respaldo no son respaldos de esta clave (sin su firma, con otro nombre que el de su manifiesto o copia de otro) y no se tocan: ${foreign.join(', ')}`;
+}
+
+/** What the record says when the pruning left folders unchecked (SC-2026-048). */
+export function uncheckedNotice(unchecked: string[]): string | undefined {
+  if (!unchecked.length) return undefined;
+  return `${unchecked.length} carpeta(s) del destino con nombre de respaldo no se revisaron: la poda mira a lo sumo ${MAX_CHECKED_FOLDERS} por respaldo, las más nuevas; revise el destino`;
+}
+
+/** What the record says when the clear copy could not be removed (SC-2026-048). */
+export function leftoverNotice(folder: string): string {
+  return `quedó una copia en claro (con los usuarios y clave.key) en ${folder}: bórrela a mano`;
+}
+
+/**
+ * Removes a clear copy; when it cannot (an antivirus holds a file, a permission), it says so in the console and answers
+ * the folder, instead of leaving the users and `clave.key` in clear without anyone knowing (SC-2026-048).
+ */
+export async function removeClearCopy(folder: string, remove = removeTree): Promise<string | undefined> {
+  try {
+    await remove(folder);
+    return undefined;
+  } catch (error) {
+    console.error(`[kb] ${leftoverNotice(folder)} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message})`);
+    return folder;
+  }
+}
+
+function removeTree(folder: string): Promise<void> {
+  return rm(folder, { recursive: true, force: true, maxRetries: 3 });
+}
+
+/** A fresh folder in `tmpdir` for a clear copy (`prefix`: one of `STAGING_PREFIX`), marked as one, so that a sweep knows it. */
+export async function clearCopyFolder(tmpdir: string, prefix: (typeof STAGING_PREFIX)[keyof typeof STAGING_PREFIX]): Promise<string> {
+  await mkdir(tmpdir, { recursive: true });
+  const folder = await mkdtemp(path.join(tmpdir, prefix));
+  await writeFile(path.join(folder, CLEAR_COPY_MARK), '', 'utf8');
+  return folder;
 }
 
 export class BackupError extends Error {}
@@ -175,63 +232,99 @@ async function newFolder(destination: string, now: Date): Promise<string> {
   throw new BackupError(`Ya hay demasiados respaldos de este minuto en ${destination}`);
 }
 
-/** Whether `folder` holds a backup whose manifest is signed with this passphrase (version 2); anything else is not one of ours. */
-async function signedWith(folder: string, cipher: BackupCipher): Promise<boolean> {
+/**
+ * The manifest of `folder` when it is signed with this passphrase (version 2); anything else is not one of ours. A
+ * manifest heavier than a backup writes is not read (SC-2026-048).
+ */
+async function signedManifest(folder: string, cipher: BackupCipher): Promise<BackupManifest | undefined> {
   try {
-    const manifest = JSON.parse(await readFile(path.join(folder, MANIFEST_FILE), 'utf8')) as BackupManifest;
+    const file = path.join(folder, MANIFEST_FILE);
+    if ((await stat(file)).size > MAX_MANIFEST_BYTES) return undefined;
+    const manifest = JSON.parse(await readFile(file, 'utf8')) as BackupManifest;
     const { firma } = manifest;
-    if (manifest.version !== 2 || typeof firma?.sal !== 'string' || typeof firma.hmac !== 'string') return false;
-    return await cipher.verify(manifestText(manifest), Buffer.from(firma.sal, 'base64'), firma.hmac);
+    if (manifest.version !== 2 || typeof firma?.sal !== 'string' || typeof firma.hmac !== 'string') return undefined;
+    return (await cipher.verify(manifestText(manifest), Buffer.from(firma.sal, 'base64'), firma.hmac)) ? manifest : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
 /**
- * Removes the oldest backups of `destination` so that `keep` remain; the one just made always stays. Only folders
- * signed with this passphrase count and go (SC-2026-040): a folder that only bears the name of a backup, or one made
- * with another passphrase, is left alone and returned in `foreign`, so a stranger with write access to the
- * destination cannot push the real backups out.
+ * Whether `name` is the folder of a backup made at `creado`: its minute (in this machine's time, as it was named),
+ * with `-2`, `-3`… when that minute already had one. The signature covers `creado`, not the folder's name.
  */
-async function prune(destination: string, current: string, keep: number, cipher: BackupCipher): Promise<{ removed: string[]; foreign: string[] }> {
-  const names = (await readdir(destination, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory() && FOLDER_NAME.test(entry.name))
+function namedAfter(name: string, creado: unknown): boolean {
+  const made = typeof creado === 'string' ? new Date(creado) : undefined;
+  if (made === undefined || Number.isNaN(made.getTime())) return false;
+  const base = `${FOLDER_PREFIX}${stamp(made)}`;
+  return name === base || (name.startsWith(`${base}-`) && /^\d+$/.test(name.slice(base.length + 1)));
+}
+
+/**
+ * Removes the oldest backups of `destination` so that `keep` remain; the one just made always stays. Only our own
+ * count and go: signed with this passphrase (SC-2026-040), named after the `creado` of their manifest, and each
+ * backup once (SC-2026-048); they are ordered by that `creado`, not by their names. A folder that only bears the name
+ * of a backup, one made with another passphrase, or a copy of a real one under another name, is left alone and
+ * returned in `foreign`: a stranger with write access to the destination cannot push the real backups out. Past
+ * `MAX_CHECKED_FOLDERS`, the older names are not checked, and are returned in `unchecked`.
+ */
+async function prune(
+  destination: string,
+  current: { folder: string; manifest: BackupManifest },
+  keep: number,
+  cipher: BackupCipher,
+): Promise<{ removed: string[]; foreign: string[]; unchecked: string[] }> {
+  const currentName = path.basename(current.folder);
+  const others = (await readdir(destination, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory() && FOLDER_NAME.test(entry.name) && entry.name !== currentName)
     .map((entry) => entry.name)
     .sort()
     .reverse();
-  const own: string[] = [];
   const foreign: string[] = [];
-  for (const name of names) {
-    const folder = path.join(destination, name);
-    if (folder === current || (await signedWith(folder, cipher))) own.push(name);
+  const signed: Array<{ name: string; manifest: BackupManifest }> = [];
+  for (const name of others.slice(0, MAX_CHECKED_FOLDERS)) {
+    const manifest = await signedManifest(path.join(destination, name), cipher);
+    if (manifest !== undefined && namedAfter(name, manifest.creado)) signed.push({ name, manifest });
     else foreign.push(name);
   }
+  // A backup counts once: of the folders that hold the same one, the first name of its minute is the original.
+  const seen = new Set([current.manifest.id]);
+  const own = [{ name: currentName, made: Date.parse(current.manifest.creado) }];
+  for (const { name, manifest } of signed.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    if (seen.has(manifest.id)) {
+      foreign.push(name);
+      continue;
+    }
+    seen.add(manifest.id);
+    own.push({ name, made: Date.parse(manifest.creado) });
+  }
+  own.sort((a, b) => b.made - a.made || (a.name < b.name ? 1 : -1));
   const removed: string[] = [];
-  for (const name of own.slice(keep)) {
-    if (path.join(destination, name) === current) continue;
+  for (const { name } of own.slice(keep)) {
+    if (name === currentName) continue;
     await rm(path.join(destination, name), { recursive: true, force: true, maxRetries: 3 });
     removed.push(name);
   }
-  return { removed, foreign };
+  return { removed, foreign: foreign.sort().reverse(), unchecked: others.slice(MAX_CHECKED_FOLDERS) };
 }
 
 /**
  * Removes from `tmpdir` the clear copies older than an hour that a backup, a test or a restore left when its process
- * died (SC-2026-040); younger ones may belong to a run in progress, here or in another console. A backup folder itself
- * (`kb-respaldo-AAAAMMDD-HHMM`) is never one of them, even in a destination that is the temporary folder. Returns the
- * names removed. File times are the machine's, so `now` is the real clock.
+ * died (SC-2026-040); younger ones may belong to a run in progress, here or in another console. Only folders named as
+ * `mkdtemp` names them and holding the mark of a clear copy (SC-2026-048): a backup folder (`kb-respaldo-AAAAMMDD-HHMM`)
+ * or a folder someone named `kb-respaldo-manual` is never one of them. One that cannot be removed is said in the
+ * console and the sweep goes on. Returns the names removed. File times are the machine's, so `now` is the real clock.
  */
-export async function sweepStaging(tmpdir: string, now = Date.now()): Promise<string[]> {
+export async function sweepStaging(tmpdir: string, now = Date.now(), remove = removeTree): Promise<string[]> {
   const entries = await readdir(tmpdir, { withFileTypes: true }).catch(() => []);
   const removed: string[] = [];
   for (const entry of entries) {
-    if (!entry.isDirectory() || FOLDER_NAME.test(entry.name)) continue;
-    if (!Object.values(STAGING_PREFIX).some((prefix) => entry.name.startsWith(prefix))) continue;
+    if (!entry.isDirectory() || !STAGING_NAME.test(entry.name)) continue;
     const folder = path.join(tmpdir, entry.name);
+    if (!(await exists(path.join(folder, CLEAR_COPY_MARK)))) continue;
     const info = await stat(folder).catch(() => undefined);
     if (!info || now - info.mtimeMs <= STALE_STAGING_MS) continue;
-    await rm(folder, { recursive: true, force: true, maxRetries: 3 });
-    removed.push(entry.name);
+    if ((await removeClearCopy(folder, remove)) === undefined) removed.push(entry.name);
   }
   return removed;
 }
@@ -270,6 +363,7 @@ export async function createBackup({
   tmpdir = os.tmpdir(),
   env = process.env,
   now = new Date(),
+  removeFolder = removeTree,
 }: BackupOptions): Promise<BackupResult> {
   if (!passphrase) throw new BackupError(NO_PASSPHRASE);
   if (shortPassphrase(passphrase)) throw new BackupError(SHORT_PASSPHRASE);
@@ -288,9 +382,9 @@ export async function createBackup({
   await mkdir(target, { recursive: true });
   const folder = await newFolder(target, now);
   let staging: string | undefined;
+  let result: BackupResult;
   try {
-    await mkdir(tmpdir, { recursive: true });
-    staging = await mkdtemp(path.join(tmpdir, STAGING_PREFIX.backup));
+    staging = await clearCopyFolder(tmpdir, STAGING_PREFIX.backup);
     await git.bundle(path.join(staging, BUNDLE_FILE));
     const [commit, rama, commits, tree, pending] = await Promise.all([git.head(), git.branch(), git.commitCount(), git.listTree(), git.changedPaths()]);
 
@@ -405,13 +499,14 @@ export async function createBackup({
       firma: { sal: salt.toString('base64'), hmac: await cipher.sign(manifestText(unsigned), salt) },
     };
     await writeFile(path.join(folder, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-    const { removed, foreign } = keep === undefined ? { removed: [], foreign: [] } : await prune(target, folder, keep, cipher);
-    return { folder, manifest, bytes: archivos.reduce((total, file) => total + file.bytes, 0), removed, foreign };
+    const pruned = keep === undefined ? { removed: [], foreign: [], unchecked: [] } : await prune(target, { folder, manifest }, keep, cipher);
+    result = { folder, manifest, bytes: archivos.reduce((total, file) => total + file.bytes, 0), ...pruned };
   } catch (error) {
     // A backup cut short would look like a good one to whoever restores it.
     await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+    if (staging !== undefined) await removeClearCopy(staging, removeFolder);
     throw error;
-  } finally {
-    if (staging !== undefined) await rm(staging, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
   }
+  const leftover = staging === undefined ? undefined : await removeClearCopy(staging, removeFolder);
+  return leftover === undefined ? result : { ...result, leftover };
 }

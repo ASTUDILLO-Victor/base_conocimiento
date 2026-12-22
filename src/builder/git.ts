@@ -71,6 +71,13 @@ const REMOTE_MS = 2 * 60_000;
 const FETCH_MS = 30 * 60_000;
 const LOCAL_MS = 5 * 60_000;
 /** What git leaves alone in a mirror: the graph graphify writes and the ignore file the builder writes. */
+/** The account a builder run apart gets from its environment (SC-2026-015), by name: the only variables of the server a git needs. */
+const BUILDER_ACCOUNT = ['KB_GITLAB_TOKEN', 'KB_GITLAB_USUARIO'] as const;
+
+function accountOfTheBuilder(): NodeJS.ProcessEnv {
+  return Object.fromEntries(BUILDER_ACCOUNT.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
+}
+
 const KEPT = ['graphify-out/', '.graphifyignore'];
 
 function credentialArgs(env: NodeJS.ProcessEnv): string[] {
@@ -92,7 +99,8 @@ function credentialArgs(env: NodeJS.ProcessEnv): string[] {
  */
 export async function git(args: string[], options: RunOptions & { url?: string }): Promise<string> {
   const { url, ...rest } = options;
-  const inherited = { ...withoutServerSecrets(process.env), ...rest.env };
+  // No variable of the server reaches git (SC-2026-048) but the account of a builder run apart, which the helper reads.
+  const inherited = { ...withoutServerSecrets(process.env), ...accountOfTheBuilder(), ...rest.env };
   const env = {
     ...inherited,
     ...credentialEnv(url),
@@ -100,7 +108,7 @@ export async function git(args: string[], options: RunOptions & { url?: string }
     GIT_TERMINAL_PROMPT: '0',
     GCM_INTERACTIVE: 'never',
   };
-  return run(gitProgram(env), [...credentialArgs(env), ...args], { ...rest, env });
+  return run(gitProgram({ ...process.env, ...rest.env }), [...credentialArgs(env), ...args], { ...rest, env });
 }
 
 async function exists(target: string): Promise<boolean> {

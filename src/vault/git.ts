@@ -7,16 +7,16 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 const MAX_INLINE_PATHSPEC = 6000;
 /**
- * The server's secrets, which no git needs (SC-2026-040): a server started by hand has them in its environment (the
- * passphrase of the backup and the password of the accounts' database), and every git it runs would inherit them.
+ * The prefix of the server's own variables (SC-2026-040, SC-2026-048): a server started by hand has its secrets among
+ * them (the passphrase of the backup, the password of the accounts' database, a token), and every git it runs, with
+ * its hooks and its credential helpers, would inherit them. None goes to a git, whatever its case: Windows reads
+ * `kb_respaldo_clave` as `KB_RESPALDO_CLAVE`, and a copy of the environment keeps the case it was written in.
  */
-const WITHHELD_FROM_GIT = ['KB_RESPALDO_CLAVE', 'KB_DB_PASSWORD'];
+const SERVER_VARIABLES = 'KB_';
 
-/** `env` without the server's secrets: what a git child of the server gets. */
+/** `env` without the server's own variables (`KB_*`, in any case): what a git child of the server inherits. What a git needs of them is passed by name. */
 export function withoutServerSecrets(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const kept = { ...env };
-  for (const name of WITHHELD_FROM_GIT) delete kept[name];
-  return kept;
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !name.toUpperCase().startsWith(SERVER_VARIABLES)));
 }
 /** An `index.lock` older than this was left by a git that died; a younger one is another git at work. */
 const STALE_LOCK_MS = 60_000;

@@ -11,7 +11,7 @@ import { accountsOf, migrateUsers, oauthOf, openUserStore } from '../access/open
 import { UserStore, type NewUser } from '../access/users.ts';
 import { PASSPHRASE_VARIABLE, passphraseFromEnvironment, shortPassphrase } from '../backup/cifrado.ts';
 import { CODE_DIR, type CodeVersion, codeVersion } from '../backup/codigo.ts';
-import { createBackup, DECRYPTOR_FILE, decryptorSha256, foreignNotice, NO_PASSPHRASE, SHORT_PASSPHRASE } from '../backup/respaldo.ts';
+import { createBackup, DECRYPTOR_FILE, decryptorSha256, foreignNotice, NO_PASSPHRASE, SHORT_PASSPHRASE, uncheckedNotice } from '../backup/respaldo.ts';
 import { DEFAULT_MIRRORS, GraphBuilder } from '../builder/builder.ts';
 import { graphifyProgram } from '../builder/graphify.ts';
 import { runManagedBuilder } from '../builder/managed.ts';
@@ -884,7 +884,7 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     }
     // The code this server runs travels with its vault, unless another folder (the one it is developed in) is named.
     const codeDir = values.fuentes ? path.resolve(values.fuentes) : CODE_DIR;
-    const { folder, manifest, bytes, removed, foreign } = await createBackup({ config, destination: subcommand, keep, passphrase, codeDir });
+    const { folder, manifest, bytes, removed, foreign, unchecked } = await createBackup({ config, destination: subcommand, keep, passphrase, codeDir });
     if (manifest.pendientes_sin_confirmar) {
       console.error(`[kb] ${manifest.pendientes_sin_confirmar} archivo(s) editados a mano sin confirmar: el respaldo lleva solo lo confirmado`);
     }
@@ -894,8 +894,7 @@ y después, dentro de Claude Code: /mcp → kb → Authenticate`,
     for (const skipped of manifest.auditoria.saltadas) console.error(`[kb] AVISO: auditoría ${skipped} es una línea cortada o ilegible`);
     for (const problem of manifest.problemas) console.error(`[kb] PROBLEMA: ${problem}`);
     if (removed.length) console.error(`[kb] respaldos anteriores eliminados: ${removed.join(', ')}`);
-    const untouched = foreignNotice(foreign);
-    if (untouched) console.error(`[kb] AVISO: ${untouched}`);
+    for (const notice of [foreignNotice(foreign), uncheckedNotice(unchecked)]) if (notice) console.error(`[kb] AVISO: ${notice}`);
     const entries = Object.values(manifest.entradas).reduce((total, count) => total + count, 0);
     const size = `${(bytes / 1_048_576).toFixed(1).replace('.', ',')} MB`;
     const code = manifest.codigo ? `código ${manifest.codigo.commits} commits (${manifest.codigo.commit.slice(0, 8)})` : 'sin el código';

@@ -63,9 +63,10 @@ export interface ServiceDeps {
   /**
    * The backup the server makes itself (SC-2026-025): its passphrase, only in memory (from the supervisor, or from
    * KB_RESPALDO_CLAVE when started by hand); the environment where the password of the accounts' database is read for
-   * their export; the folder of the server's code, which travels too; where the copy is assembled before encrypting.
+   * their export; the folder of the server's code, which travels too; where the copy is assembled before encrypting;
+   * and how that clear copy is removed, which the tests make fail (SC-2026-048).
    */
-  backups?: { passphrase?: string; env?: NodeJS.ProcessEnv; codeDir?: string; tmpdir?: string };
+  backups?: { passphrase?: string; env?: NodeJS.ProcessEnv; codeDir?: string; tmpdir?: string; removeFolder?: (folder: string) => Promise<void> };
 }
 
 /** Serializes the vault writes: one at a time, in arrival order, failures included. */

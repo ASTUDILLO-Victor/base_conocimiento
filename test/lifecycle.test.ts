@@ -149,6 +149,8 @@ test('al arrancar, el servidor borra las copias en claro de más de una hora que
   for (const [name] of folders) {
     await mkdir(path.join(tmpdir, name, 'config'), { recursive: true });
     await writeFile(path.join(tmpdir, name, 'config', 'clave.key'), 'en claro');
+    // The mark every clear copy holds (SC-2026-048); the names still decide which ones are copies.
+    await writeFile(path.join(tmpdir, name, '.kb-copia-en-claro'), '');
   }
   for (const [name, when] of folders) await utimes(path.join(tmpdir, name), when, when);
   await writeFile(path.join(tmpdir, 'kb-respaldo-suelto'), 'un archivo, no una carpeta');

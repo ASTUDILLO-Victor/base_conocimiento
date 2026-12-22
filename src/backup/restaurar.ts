@@ -1,4 +1,4 @@
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { AuditLog } from '../access/audit.ts';
@@ -18,7 +18,9 @@ import {
   countEntries,
   GRAPH_CONFIG_IN_CONFIG,
   MANIFEST_FILE,
+  clearCopyFolder,
   manifestText,
+  removeClearCopy,
   STAGING_PREFIX,
   USERS_IN_BACKUP,
 } from './respaldo.ts';
@@ -317,8 +319,7 @@ export async function restoreBackup({
     for (const [what, folder] of targets) claimed.push(await claim(folder, what));
     let clear = bare ? undefined : from;
     if (manifest?.cifrado) {
-      await mkdir(tmpdir, { recursive: true });
-      staging = await mkdtemp(path.join(tmpdir, STAGING_PREFIX.restore));
+      staging = await clearCopyFolder(tmpdir, STAGING_PREFIX.restore);
       await decryptInto(from, manifest, passphrase!, staging);
       clear = staging;
     }
@@ -376,6 +377,7 @@ export async function restoreBackup({
     for (const folder of claimed.reverse()) await release(folder);
     throw error;
   } finally {
-    if (staging !== undefined) await rm(staging, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+    // The clear copy of the restore: if it cannot go, the console says where it stayed (SC-2026-048).
+    if (staging !== undefined) await removeClearCopy(staging);
   }
 }

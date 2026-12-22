@@ -196,12 +196,18 @@ test('deletedPaths() lista los commits que borraron archivos, del más nuevo al 
   }
 });
 
-test('los git del servidor, el del vault y el del constructor, no reciben la clave del respaldo ni la de la base de cuentas (SC-2026-040, criterio 3)', async () => {
+test('los git del servidor, el del vault y el del constructor, no heredan ninguna variable KB_*, escrita como se escriba; el del constructor recibe por nombre la cuenta de un constructor aparte (SC-2026-040, criterio 3; SC-2026-048, criterio 2)', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kb-git-entorno-'));
-  const names = ['KB_RESPALDO_CLAVE', 'KB_DB_PASSWORD', 'KB_PRUEBA_VISIBLE', 'KB_PRUEBA_SALIDA'];
+  const secrets = {
+    kb_respaldo_clave: 'la clave del respaldo',
+    Kb_Db_Password: 'la de la base',
+    KB_TOKEN: 'kb_un-token',
+    KB_GITLAB_TOKEN: 'glpat-del-entorno',
+  };
+  const names = ['KB_RESPALDO_CLAVE', 'KB_DB_PASSWORD', ...Object.keys(secrets), 'PRUEBA_VISIBLE', 'PRUEBA_SALIDA'];
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   // biome-ignore lint/suspicious/noTemplateCurlyInString: shell syntax, expanded by the hook's shell, not by JavaScript.
-  const show = '"${KB_RESPALDO_CLAVE-ausente}|${KB_DB_PASSWORD-ausente}|${KB_PRUEBA_VISIBLE-ausente}"';
+  const show = '"${kb_respaldo_clave-ausente}|${Kb_Db_Password-ausente}|${KB_TOKEN-ausente}|${KB_GITLAB_TOKEN-ausente}|${PRUEBA_VISIBLE-ausente}"';
   try {
     const vault = path.join(root, 'vault');
     await mkdir(vault);
@@ -210,16 +216,19 @@ test('los git del servidor, el del vault y el del constructor, no reciben la cla
     // A hook that writes what its git got: `post-commit` runs even with --no-verify.
     const hooks = path.join(root, 'hooks');
     await mkdir(hooks);
-    await writeFile(path.join(hooks, 'post-commit'), `#!/bin/sh\nprintf '%s' ${show} > "$KB_PRUEBA_SALIDA"\n`, { mode: 0o755 });
+    await writeFile(path.join(hooks, 'post-commit'), `#!/bin/sh\nprintf '%s' ${show} > "$PRUEBA_SALIDA"\n`, { mode: 0o755 });
     await run('git', ['config', 'core.hooksPath', hooks.replaceAll('\\', '/')], { cwd: vault, windowsHide: true });
     const out = path.join(root, 'entorno.txt');
-    Object.assign(process.env, { KB_RESPALDO_CLAVE: 'la clave del respaldo', KB_DB_PASSWORD: 'la de la base', KB_PRUEBA_VISIBLE: 'si', KB_PRUEBA_SALIDA: out });
+    // In Windows a variable has one name whatever its case: the ones of this console go first, so the test's keep the
+    // case they are written in, as in a server started with `$env:kb_respaldo_clave`.
+    for (const name of ['KB_RESPALDO_CLAVE', 'KB_DB_PASSWORD', ...Object.keys(secrets)]) delete process.env[name];
+    Object.assign(process.env, secrets, { PRUEBA_VISIBLE: 'si', PRUEBA_SALIDA: out });
     await writeFile(path.join(vault, 'nota.md'), '# Nota\n', 'utf8');
     await git.commitPaths(['nota.md'], 'una nota', { name: 'Ana', email: 'ana@test.local' });
-    assert.equal(await readFile(out, 'utf8'), 'ausente|ausente|si', 'el del vault');
+    assert.equal(await readFile(out, 'utf8'), 'ausente|ausente|ausente|ausente|si', 'el del vault, ninguna');
 
     const seen = await builderGit(['-c', `alias.entorno=!printf '%s' ${show}`, 'entorno'], { cwd: vault, timeoutMs: 30_000 });
-    assert.equal(seen.trim(), 'ausente|ausente|si', 'el del constructor');
+    assert.equal(seen.trim(), 'ausente|ausente|ausente|glpat-del-entorno|si', 'el del constructor, solo la cuenta que su ayudante lee');
   } finally {
     for (const name of names) {
       if (saved[name] === undefined) delete process.env[name];

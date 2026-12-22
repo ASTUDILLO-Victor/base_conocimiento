@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { appendFile, copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { appendFile, copyFile, cp, mkdir, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { ANCHORS_FILE, AuditLog } from '../src/access/audit.ts';
 import { SecretBox } from '../src/access/crypto-box.ts';
-import { BackupCipher, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE } from '../src/backup/cifrado.ts';
+import { BackupCipher, ENCRYPTED_SUFFIX, PASSPHRASE_VARIABLE, signatureSalt } from '../src/backup/cifrado.ts';
 import { codeVersion } from '../src/backup/codigo.ts';
 import {
   BUNDLE_FILE,
@@ -16,10 +16,14 @@ import {
   countEntries,
   createBackup,
   DECRYPTOR_FILE,
+  leftoverNotice,
   MANIFEST_FILE,
+  MAX_CHECKED_FOLDERS,
   manifestText,
   NO_PASSPHRASE,
   SHORT_PASSPHRASE,
+  sweepStaging,
+  uncheckedNotice,
 } from '../src/backup/respaldo.ts';
 import { RestoreError, restoreBackup } from '../src/backup/restaurar.ts';
 import type { KbConfig } from '../src/config.ts';
@@ -929,7 +933,7 @@ test('la poda cuenta y borra solo los respaldos firmados con la clave: una carpe
     await service.backupsIdle();
     const [made] = (await service.backupStatus(ADMIN)).respaldos;
     assert.deepEqual(made?.avisos, [
-      '1 carpeta(s) del destino con nombre de respaldo no están firmadas con esta clave y no se tocan: kb-respaldo-99991231-2359',
+      '1 carpeta(s) del destino con nombre de respaldo no son respaldos de esta clave (sin su firma, con otro nombre que el de su manifiesto o copia de otro) y no se tocan: kb-respaldo-99991231-2359',
     ]);
   } finally {
     await fx.cleanup();
@@ -999,6 +1003,130 @@ test('un respaldo que no puede anotar su resultado lo dice en la consola del ser
       said.some(([first]) => first === '[kb] el respaldo no pudo anotar su resultado:'),
       JSON.stringify(said.map(([first]) => first)),
     );
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('la poda no cae con copias de un respaldo genuino: con nombres futuros o con otro número del mismo minuto son ajenas, no cuentan y se nombran (SC-2026-048, criterio 1)', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const tmpdir = path.join(fx.root, 'tmp');
+    const destination = path.join(fx.root, 'respaldos');
+    const at = (day: number) => new Date(2026, 11, day, 13, 0);
+    const made = [];
+    for (const day of [1, 2, 3]) made.push(await createBackup({ config: fx.config, destination, passphrase: KEY, tmpdir, now: at(day) }));
+    const newest = made.at(-1);
+    assert.ok(newest);
+    // Someone who can write in the destination copies the newest real one under names that sort first, and once more
+    // within its own minute: each copy is still signed with the passphrase.
+    const copies = ['kb-respaldo-29991231-2359', 'kb-respaldo-29991231-2359-2', 'kb-respaldo-29991230-0000', 'kb-respaldo-20261203-1300-2'];
+    for (const name of copies) await cp(newest.folder, path.join(destination, name), { recursive: true });
+    const next = await createBackup({ config: fx.config, destination, passphrase: KEY, tmpdir, now: at(4), keep: 3 });
+    assert.deepEqual(next.removed, ['kb-respaldo-20261201-1300'], 'sale el más viejo de los reales, y ninguno más');
+    assert.deepEqual(next.foreign, [...copies].sort().reverse(), 'las copias son ajenas: ni cuentan ni se borran');
+    assert.deepEqual(
+      (await readdir(destination)).sort(),
+      [...copies, 'kb-respaldo-20261202-1300', 'kb-respaldo-20261203-1300', 'kb-respaldo-20261204-1300'].sort(),
+    );
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('la copia en claro que no se pudo borrar sale en el registro del respaldo y en el de la prueba, y en la consola; el respaldo diario barre las viejas y deja las que no son suyas (SC-2026-048, criterio 3)', async (t) => {
+  const fx = await fixtureWithContent();
+  try {
+    const config: KbConfig = { ...fx.config, backup: { dir: path.join(fx.root, 'respaldos-del-servidor'), keep: 30, time: '00:00' } };
+    const tmpdir = path.join(fx.root, 'temporales-del-servidor');
+    const busy = Object.assign(new Error('un antivirus retiene un archivo'), { code: 'EBUSY' });
+    const held = async () => {
+      throw busy;
+    };
+    const stuck = await openService(fx, { config, backups: { passphrase: KEY, tmpdir, removeFolder: held } });
+    const said: string[] = [];
+    t.mock.method(console, 'error', (...args: unknown[]) => void said.push(String(args[0])));
+    await stuck.startBackup(ADMIN);
+    await stuck.backupsIdle();
+    const [made] = (await stuck.backupStatus(ADMIN)).respaldos;
+    assert.equal(made?.resultado, 'ok', 'el respaldo se hizo igual');
+    const [left] = (await readdir(tmpdir)).filter((name) => name.startsWith('kb-respaldo-'));
+    assert.ok(left, 'la copia en claro quedó');
+    assert.deepEqual(made?.avisos, [leftoverNotice(path.join(tmpdir, left))], 'y el registro dice dónde');
+    assert.ok(
+      said.some((line) => line.includes(path.join(tmpdir, left))),
+      'y la consola también',
+    );
+    await stuck.testBackup(ADMIN, made.id);
+    await stuck.backupsIdle();
+    const tested = (await stuck.backupStatus(ADMIN)).respaldos[0]?.prueba;
+    const [testLeft] = (await readdir(tmpdir)).filter((name) => name.startsWith('kb-prueba-respaldo-'));
+    assert.ok(testLeft);
+    assert.deepEqual([tested?.resultado, tested?.avisos], ['ok', [leftoverNotice(path.join(tmpdir, testLeft))]], 'la prueba también lo dice');
+
+    // The next daily backup sweeps the copies older than an hour; a folder someone named like them (six letters after
+    // the prefix, as `mkdtemp` would) is not one of them: it lacks the mark.
+    const hoursAgo = new Date(Date.now() - 2 * 3_600_000);
+    await mkdir(path.join(tmpdir, 'kb-respaldo-manual'));
+    await writeFile(path.join(tmpdir, 'kb-respaldo-manual', 'notas.txt'), 'algo de alguien');
+    for (const name of [left, testLeft, 'kb-respaldo-manual']) await utimes(path.join(tmpdir, name), hoursAgo, hoursAgo);
+    const service = await openService(fx, { config, backups: { passphrase: KEY, tmpdir } });
+    assert.equal((await service.tickBackups())?.resultado, 'ok');
+    assert.deepEqual(await readdir(tmpdir), ['kb-respaldo-manual'], 'barrió las dos copias viejas y dejó la que no es suya');
+
+    // One that cannot be removed does not stop the sweep.
+    const other = path.join(fx.root, 'otro-temporal');
+    for (const name of ['kb-respaldo-aaaaaa', 'kb-respaldo-bbbbbb']) {
+      await mkdir(path.join(other, name), { recursive: true });
+      await writeFile(path.join(other, name, '.kb-copia-en-claro'), '');
+      await utimes(path.join(other, name), hoursAgo, hoursAgo);
+    }
+    const firstHeld = async (folder: string) => {
+      if (folder.endsWith('aaaaaa')) throw busy;
+      await rm(folder, { recursive: true });
+    };
+    assert.deepEqual(await sweepStaging(other, Date.now(), firstHeld), ['kb-respaldo-bbbbbb']);
+    assert.ok(
+      said.some((line) => line.includes(path.join(other, 'kb-respaldo-aaaaaa'))),
+      'y dice cuál quedó',
+    );
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('mirar el destino tiene tope: un manifiesto de más de 1 MiB es ajeno, la poda revisa a lo sumo 200 carpetas y avisa del resto, y verificar no guarda claves de sales ajenas (SC-2026-048, criterio 4)', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const tmpdir = path.join(fx.root, 'tmp');
+    const destination = path.join(fx.root, 'respaldos');
+    const at = (day: number) => new Date(2026, 11, day, 13, 0);
+    const heavy = await createBackup({ config: fx.config, destination, passphrase: KEY, tmpdir, now: at(1) });
+    // Still a good manifest, signed: only blank space after it, which JSON ignores.
+    await appendFile(path.join(heavy.folder, MANIFEST_FILE), ' '.repeat(2 * 1_048_576));
+    const next = await createBackup({ config: fx.config, destination, passphrase: KEY, tmpdir, now: at(2), keep: 1 });
+    assert.deepEqual([next.removed, next.foreign], [[], ['kb-respaldo-20261201-1300']], 'el pesado es ajeno: ni cuenta ni se borra');
+
+    // 250 folders with the name of a backup, newer than the real ones.
+    for (let index = 0; index < 250; index++) await mkdir(path.join(destination, `kb-respaldo-20270101-${String(index).padStart(4, '0')}`));
+    const crowded = await createBackup({ config: fx.config, destination, passphrase: KEY, tmpdir, now: at(3), keep: 1 });
+    assert.equal(MAX_CHECKED_FOLDERS, 200);
+    assert.equal(crowded.foreign.length, 200, 'revisa las 200 de nombre más nuevo');
+    assert.equal(crowded.unchecked.length, 52, 'y deja sin revisar las otras 50 y los dos reales');
+    assert.ok(crowded.unchecked.includes('kb-respaldo-20261202-1300'));
+    assert.deepEqual(crowded.removed, [], 'lo que no revisó no se borra');
+    assert.equal(
+      uncheckedNotice(crowded.unchecked),
+      '52 carpeta(s) del destino con nombre de respaldo no se revisaron: la poda mira a lo sumo 200 por respaldo, las más nuevas; revise el destino',
+    );
+
+    const cipher = new BackupCipher(KEY);
+    for (let attempt = 0; attempt < 3; attempt++) assert.equal(await cipher.verify('un manifiesto', randomBytes(16), '00'.repeat(32)), false);
+    assert.equal(cipher.keptKeys, 0, 'tres sales ajenas, ninguna clave guardada');
+    const salt = signatureSalt();
+    const signature = await cipher.sign('un manifiesto', salt);
+    assert.equal(await cipher.verify('un manifiesto', salt, signature), true);
+    assert.equal(cipher.keptKeys, 1, 'la de su propia firma, sí');
   } finally {
     await fx.cleanup();
   }

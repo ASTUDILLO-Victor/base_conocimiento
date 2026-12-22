@@ -393,7 +393,7 @@ test('respaldo copia el vault, el código del servidor, la configuración y la a
   assert.match(kept.stderr, /respaldos anteriores eliminados: kb-respaldo-\d{8}-\d{4}/);
   assert.match(
     kept.stderr,
-    /AVISO: 1 carpeta\(s\) del destino con nombre de respaldo no están firmadas con esta clave y no se tocan: kb-respaldo-99991231-2359/,
+    /AVISO: 1 carpeta\(s\) del destino con nombre de respaldo no son respaldos de esta clave \(sin su firma, con otro nombre que el de su manifiesto o copia de otro\) y no se tocan: kb-respaldo-99991231-2359/,
   );
   assert.equal((await readdir(destination)).length, 2, 'quedan el más nuevo y la carpeta ajena');
 

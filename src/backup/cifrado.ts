@@ -210,18 +210,31 @@ export class BackupCipher {
    * manifest, its list of files or their hashes, and sign it again.
    */
   async sign(content: string, salt: Buffer): Promise<string> {
-    const signing = createHmac('sha256', await this.keyFor(salt))
-      .update(SIGNING_PURPOSE)
-      .digest();
-    return createHmac('sha256', signing).update(content, 'utf8').digest('hex');
+    return signatureWith(await this.keyFor(salt), content);
   }
 
-  /** Whether `signature` is the one of `content` under this passphrase; compared in constant time. */
+  /**
+   * Whether `signature` is the one of `content` under this passphrase; compared in constant time. The key of a salt it
+   * does not know yet is derived and dropped (SC-2026-048): the manifests of a destination may come from anyone, and
+   * keeping a key per salt would let a folder full of them fill the memory.
+   */
   async verify(content: string, salt: Buffer, signature: string): Promise<boolean> {
-    const expected = Buffer.from(await this.sign(content, salt), 'hex');
+    const key = await (this.keys.get(salt.toString('hex')) ?? deriveKey(this.passphrase, salt));
+    const expected = Buffer.from(signatureWith(key, content), 'hex');
     const given = Buffer.from(signature, 'hex');
     return given.length === expected.length && timingSafeEqual(given, expected);
   }
+
+  /** How many derived keys it keeps: the fresh one and one per salt it decrypted or signed with, never one it only verified. */
+  get keptKeys(): number {
+    return this.keys.size;
+  }
+}
+
+/** HMAC-SHA256 of `content` under the signing key that `key` gives: kept apart from the one that encrypts. */
+function signatureWith(key: Buffer, content: string): string {
+  const signing = createHmac('sha256', key).update(SIGNING_PURPOSE).digest();
+  return createHmac('sha256', signing).update(content, 'utf8').digest('hex');
 }
 
 /** What the signing key is for: the same passphrase and salt never give the key that encrypts. */

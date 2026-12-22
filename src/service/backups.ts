@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { AuditLog } from '../access/audit.ts';
@@ -7,7 +7,19 @@ import { UserStore } from '../access/users.ts';
 import { isInside } from '../backup/archivos.ts';
 import { MIN_PASSPHRASE_LENGTH, shortPassphrase } from '../backup/cifrado.ts';
 import type { BackupRecord, BackupTest } from '../backup/historial.ts';
-import { createBackup, decryptorSha256, foreignNotice, NO_PASSPHRASE, SHORT_PASSPHRASE, STAGING_PREFIX, sweepStaging } from '../backup/respaldo.ts';
+import {
+  clearCopyFolder,
+  createBackup,
+  decryptorSha256,
+  foreignNotice,
+  leftoverNotice,
+  NO_PASSPHRASE,
+  removeClearCopy,
+  SHORT_PASSPHRASE,
+  STAGING_PREFIX,
+  sweepStaging,
+  uncheckedNotice,
+} from '../backup/respaldo.ts';
 import { restoreBackup } from '../backup/restaurar.ts';
 import { readConfigFile, resolveConfig } from '../config.ts';
 import { isoDate } from '../knowledge/ids.ts';
@@ -170,10 +182,14 @@ async function runBackup(ctx: ServiceContext, origin: 'programado' | 'pedido', b
       ...(options.codeDir ? { codeDir: options.codeDir } : {}),
       ...(options.tmpdir ? { tmpdir: options.tmpdir } : {}),
       ...(options.env ? { env: options.env } : {}),
+      ...(options.removeFolder ? { removeFolder: options.removeFolder } : {}),
       now: started,
     });
-    const foreign = foreignNotice(result.foreign);
-    const avisos = [...result.manifest.problemas, ...(foreign ? [foreign] : [])];
+    const avisos = [
+      ...result.manifest.problemas,
+      ...[foreignNotice(result.foreign), uncheckedNotice(result.unchecked)].filter((notice) => notice !== undefined),
+      ...(result.leftover ? [leftoverNotice(result.leftover)] : []),
+    ];
     entry = {
       id: path.basename(result.folder),
       en: started.toISOString(),
@@ -293,8 +309,7 @@ async function runTest(ctx: ServiceContext, entry: BackupRecord, by: { user: str
   let root: string | undefined;
   let result: BackupTest;
   try {
-    await mkdir(tmpdir, { recursive: true });
-    root = await mkdtemp(path.join(tmpdir, STAGING_PREFIX.test));
+    root = await clearCopyFolder(tmpdir, STAGING_PREFIX.test);
     const restored = await restoreBackup({
       source: entry.carpeta ?? '',
       vaultDir: path.join(root, 'vault'),
@@ -326,9 +341,10 @@ async function runTest(ctx: ServiceContext, entry: BackupRecord, by: { user: str
     };
   } catch (error) {
     result = { en: now(ctx).toISOString(), resultado: 'fallo', problemas: [(error as Error).message], por: by.user };
-  } finally {
-    if (root !== undefined) await rm(root, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
   }
+  // The restored copy holds the users and `clave.key` in clear: if it stays, the test says where (SC-2026-048).
+  const leftover = root === undefined ? undefined : await removeClearCopy(root, ctx.deps.backups?.removeFolder);
+  if (leftover !== undefined) result = { ...result, avisos: [...(result.avisos ?? []), leftoverNotice(leftover)] };
   await ctx.backups.history.setTest(entry.id, result);
   await auditEnd(ctx, 'probar_respaldo', by, entry.id, result.resultado === 'fallo', { notas: result.notas ?? 0, commits: result.commits ?? 0 });
   return result;
@@ -373,16 +389,22 @@ export async function tickBackups(ctx: ServiceContext): Promise<BackupRecord | u
   if (clock < time || ctx.backups.history.lastScheduledDay() === day) return undefined;
   return launch(ctx, 'respaldo', async () => {
     await ctx.backups.history.markScheduled(day);
+    // A server that is not restarted sweeps every day too (SC-2026-048), with its turn taken: no run of its own is cut.
+    const swept = await sweepBackupLeftovers(ctx).catch((error: unknown) => {
+      console.error('[kb] barrer las copias temporales de los respaldos:', error);
+      return [];
+    });
+    if (swept.length) console.error(`[kb] copias temporales de respaldos borradas: ${swept.join(', ')}`);
     return runBackup(ctx, 'programado', { user: SCHEDULER, role: 'admin' });
   });
 }
 
 /**
- * At start (SC-2026-040): the clear copies a backup, a test or a restore left in the temporary folder when its
- * process died, older than an hour. Returns the names removed.
+ * At start (SC-2026-040) and before each daily backup (SC-2026-048): the clear copies a backup, a test or a restore
+ * left in the temporary folder when its process died, older than an hour. Returns the names removed.
  */
 export function sweepBackupLeftovers(ctx: ServiceContext): Promise<string[]> {
-  return sweepStaging(ctx.deps.backups?.tmpdir ?? os.tmpdir());
+  return sweepStaging(ctx.deps.backups?.tmpdir ?? os.tmpdir(), Date.now(), ctx.deps.backups?.removeFolder);
 }
 
 /** Resolves once no backup or test runs: a test waits for the one it started. */
