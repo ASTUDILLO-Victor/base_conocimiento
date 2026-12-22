@@ -2,7 +2,7 @@
 id: SC-2026-048-respaldo-tras-su-revision
 tipo: cambio
 clase: seguridad
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-22
@@ -117,3 +117,25 @@ en la rama `etapa-7`; pasa a `main` con el OK del usuario.
 ## Trazas
 - 2026-12-22: borrador, desde la revisión de seguridad corta de SC-2026-040 (SEC-1 confirmado leyendo el código).
 - 2026-12-22: firmada con las dos recomendaciones (todas las `KB_*`; tope de 200 carpetas); pasa a `lista`.
+- 2026-12-22: implementada en `etapa-7` (`b11e52a`, `5b8f330`, `a69296a`). Precisiones:
+  - **La premisa de la recomendación 1 era inexacta**: el constructor sí usa variables `KB_*`. `KB_GIT` elige el
+    programa (lo lee nuestro código del entorno del proceso, no el git) y el ayudante de credenciales de un constructor
+    corrido aparte lee `KB_GITLAB_TOKEN` y `KB_GITLAB_USUARIO`. Queda así: ningún git hereda una `KB_*`; esas dos de la
+    cuenta se le pasan al git del constructor por su nombre, como las demás cosas que necesita. La decisión no cambia.
+  - **La forma del nombre no alcanzaba para el barrido**: `kb-respaldo-manual` tiene la forma de un nombre de
+    `mkdtemp` («manual» son seis letras) y la primera prueba la borró. Toda copia en claro (respaldo, prueba y
+    restauración) nace con la marca `.kb-copia-en-claro` (`clearCopyFolder`), y el barrido toma solo las carpetas con
+    la forma **y** la marca. Uno que no se pudo borrar no detiene el barrido.
+  - La restauración también suelta su copia en claro con `removeClearCopy`: si no se puede borrar, lo dice la consola.
+  - El nombre de la carpeta y `creado` se comparan en la hora local, la misma con que se nombra la carpeta.
+  - Mutaciones (`herramientas/mutaciones-sc048.json`, 24 filas): 23/24 sobre `5b8f330`. La sobreviviente (sin la
+    comprobación del nombre) no era equivalente: las copias de la prueba tenían nombres futuros, y la regla de «el
+    primer nombre del minuto gana» ya las dejaba fuera. Una copia con un nombre pasado pasaba por la original. La
+    prueba suma esa copia (`a69296a`) y la mutación muere (1/1). Quedaron fuera dos mutantes que parecen equivalentes:
+    ordenar los propios por nombre en lugar de por `creado` (con el nombre atado a `creado`, el orden es el mismo
+    salvo dentro de un minuto) y empezar `seen` sin el `id` del respaldo recién hecho.
+  - Tipos, lint y batería (`npm run check` por partes, concurrencia 2): 799/799 sobre `5b8f330`; `a69296a` solo
+    cambia esa prueba, que pasa.
+  - La guía de instalación (párrafo de la carpeta temporal de la cuenta del servicio) y `docs/02-diseno/seguridad.md`;
+    PDF regenerados.
+  - Falta el criterio 6, manual, en el servidor real después de pasar a `main` y reiniciar.
