@@ -2,7 +2,7 @@
 id: SC-2026-043-url-fija
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-21
@@ -111,3 +111,35 @@ rama `etapa-7`; pasa a `main` con el OK del usuario.
 - 2026-12-21: borrador. Decisión 3 del usuario ese día: URL fija, estricta. Suma el foco al cambiar de página, del
   hallazgo H-25 de `cumplimiento-WEB-ENG-STD-001.md`, porque lo gobierna el mismo archivo.
 - 2026-12-22: firmada con las dos recomendaciones; pasa a `lista`.
+- 2026-12-22: implementada en `etapa-7` (`f38c6dd`, `477caff`, `fe56d7e`, `2c2a3f2`). Precisiones:
+  - La página vive en `history.state`: `kb`, la página, y `step`, su lugar en el historial. `startFromHistory()` al
+    cargar (F5 se queda; una dirección con `#` abre el ingreso, que lleva al inicio del rol, y queda sin `#`);
+    `navigate(path, { replace })`; `followHistory(onPage)`, sin Preact, debajo de `useRoute()`; `linkTo(to)` y
+    `PANEL_HREF = './'` en los diez enlaces del panel (menú, migas, «Más acciones», buscador, `Link`, `EntryRef`,
+    `RowTitle`, `StatTile` y los dos de las notas). Ctrl + clic abre `…/admin/` en otra pestaña, que empieza en el ingreso.
+  - Las redirecciones (sin sesión al ingreso; contraseña temporal o segundo factor a Mi cuenta; el ingreso al inicio o
+    a la página guardada; la sesión vencida al ingreso) toman el lugar del paso en pantalla: Atrás no las repite.
+  - «Salir» suelta la guardia antes de ir al ingreso: ya preguntó (con `#` preguntaba dos veces).
+  - **Un defecto que ya tenía la versión con `#`**, encontrado por el recorrido con navegador: al cancelar un Atrás, el
+    panel reescribía el paso al que había ido el navegador, y el Atrás siguiente salteaba una página. Ahora deshace el
+    movimiento (`history.go`, con el `step` de cada paso); también tras saltar varios pasos con el menú de Atrás.
+  - Los filtros que vuelven con Atrás y F5 son los de Entradas y Documentos, las dos listas que los guardaban
+    (SC-2026-027); la cola de Verificación toma el del enlace que la abre, como antes, no el elegido en la página.
+  - El foco: `focusPageTitle` (`web/core/focus.js`) en el efecto de App al cambiar de página, no al cargar; todas las
+    páginas del menú muestran su título desde el primer render.
+  - La documentación: la tabla de secciones pasa a «En el menú»; los pasos 8f, 9 y 13 del recorrido manual cambian (la
+    barra sigue en `…/admin/`); el README sin `#/grafos`. Los ADR y las specs anteriores quedan como registro.
+  - Las pruebas: `test/fake-browser.ts` (la dirección, el historial con su estado, Atrás, Adelante, `go` y `popstate`);
+    el criterio 1 en `web.test.ts` (tres pruebas nuevas y tres reescritas), el 2 en `web-shell` y `web-markdown`, el 3
+    en `web-patterns` (además: todo `href=${PANEL_HREF}` va con su clic), el 4 en `texts.test.ts`.
+  - Mutaciones (`herramientas/mutaciones-sc043*.json`): 39/40 sobre `f38c6dd`; la sobreviviente (`replace` como `push`)
+    la mata la prueba reforzada, y 15/15 sobre `2c2a3f2` para la lógica de los pasos. Que `app.js` reemplace el paso en
+    sus redirecciones no tiene prueba que lo mate (App no se renderiza en Node); lo cubre el recorrido.
+  - Recorrido con navegador (Edge, `herramientas/recorrido-043.mjs`): 11/11 en dos corridas seguidas con el código de
+    `2c2a3f2`: cinco páginas por el menú con la barra fija y el foco en el título, Atrás y Adelante, Entradas con
+    «Buscar» lleno tras Atrás y F5, F5 en Usuarios, una dirección con `#/usuarios` que abre Inicio, Enter sobre un
+    enlace, Ctrl + clic, y la guardia con Atrás. Una corrida anterior, sobre `f38c6dd`, tuvo una falla suelta en el paso
+    de «Buscar» (Atrás llegó a Inicio) que no se repitió en tres corridas más; queda sin explicar.
+  - Tipos, lint y batería: 796/796 sobre `2c2a3f2` (concurrencia 2).
+  - Herramientas fuera del repo: `humo-ui.mjs` y `capturas-ui.mjs` abren las páginas por `#/…`: hay que adaptarlas.
+  - Falta el criterio 6, manual, en el servidor real después de pasar a `main` y reiniciar.

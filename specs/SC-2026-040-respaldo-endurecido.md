@@ -2,7 +2,7 @@
 id: SC-2026-040-respaldo-endurecido
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-17
@@ -169,3 +169,11 @@ recomendaciones de abajo, en la rama `etapa-7`; pasa a `main` con el OK del usua
   íntegra, código `e3398b3`) y `kb validar` de la copia sale sin enlaces rotos, duplicados ni problemas de carga; la copia
   se borró. Es la misma comprobación que «Probar la restauración», sin su registro en el historial del panel. Sigue
   pendiente la revisión de seguridad corta (recomendación 4).
+- 2026-12-22, revisión de seguridad corta (recomendación 4), de un revisor independiente sobre `10399fa..e6f0809` leído
+  contra el código de `etapa-7`: **aprobación condicional**, sin hallazgos críticos ni altos. Un medio (SEC-1: una copia
+  de un respaldo genuino con un nombre «futuro» saca a los reales de la poda, porque la firma no ata el nombre de la
+  carpeta; confirmado leyendo el código) y tres bajos (SEC-2: `kb_respaldo_clave` en minúsculas llega a git; SEC-3: la
+  copia en claro que no se pudo borrar queda sin aviso y el barrido es solo al arrancar; SEC-4: mirar el destino no
+  tiene tope). Revisado y correcto: el largo y la normalización de la clave, la firma (HMAC con clave propia y
+  comparación en tiempo constante), las rutas del manifiesto al restaurar, los enlaces y uniones en el barrido y la poda,
+  la huella de `descifrar.mjs` y el cifrado. Los arreglos van en SC-2026-048, firmada ese día. Pasa a `verificada`.
