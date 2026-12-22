@@ -2,7 +2,7 @@
 id: SC-2026-048-respaldo-tras-su-revision
 tipo: cambio
 clase: seguridad
-estado: en-implementacion
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-22
@@ -139,3 +139,6 @@ en la rama `etapa-7`; pasa a `main` con el OK del usuario.
   - La guía de instalación (párrafo de la carpeta temporal de la cuenta del servicio) y `docs/02-diseno/seguridad.md`;
     PDF regenerados.
   - Falta el criterio 6, manual, en el servidor real después de pasar a `main` y reiniciar.
+- 2026-12-22: criterio 6 en el servidor real, con `main` = `93e481c` y el servidor reiniciado: «Respaldar ahora» hizo
+  `kb-respaldo-20261222-1413` con resultado `ok` y sin avisos, y «Probar la restauración» de ese respaldo salió `ok`
+  (`kb-servidor\respaldos.json`); no quedó ninguna copia en claro en el temporal. Pasa a `verificada`.
