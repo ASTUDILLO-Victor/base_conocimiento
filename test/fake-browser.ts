@@ -16,6 +16,8 @@ export interface FakeBrowser {
   steps(): number;
   /** The state of the step on screen. */
   state(): unknown;
+  /** Every move through the history, by Back, Forward or `go`, in steps: -1 is one back. */
+  moves(): number[];
   back(): void;
   forward(): void;
   /** Puts back the globals the test replaced. */
@@ -54,12 +56,14 @@ export function installBrowser(start = '/admin/'): FakeBrowser {
   const events = new EventTarget();
   const entries: Step[] = [{ state: null, url: new URL(start, 'https://kb.test').href }];
   let index = 0;
+  const moved: number[] = [];
   const here = () => new URL(entries[index]?.url ?? 'https://kb.test/');
   const write = (state: unknown, address: string | URL | null | undefined) => ({
     state: structuredClone(state),
     url: address === undefined || address === null ? here().href : new URL(address, here()).href,
   });
   const move = (by: number) => {
+    moved.push(by);
     const next = index + by;
     if (next < 0 || next >= entries.length) return;
     index = next;
@@ -110,6 +114,7 @@ export function installBrowser(start = '/admin/'): FakeBrowser {
     },
     steps: () => entries.length,
     state: () => structuredClone(entries[index]?.state),
+    moves: () => [...moved],
     back: () => move(-1),
     forward: () => move(1),
     restore: () => {

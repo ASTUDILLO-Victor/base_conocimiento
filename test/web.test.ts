@@ -587,13 +587,19 @@ test('la dirección del panel no cambia al navegar; Atrás, Adelante y F5 siguen
     browser.back();
     assert.equal(router.currentPath(), '/documentos', 'la guardia de salida frena también el Atrás');
     assert.deepEqual(browser.state(), { kb: '/documentos', step: 2 }, 'y el navegador vuelve al paso en pantalla');
+    assert.deepEqual(browser.moves().slice(-2), [-1, 1], 'deshaciendo el paso que dio: uno adelante');
     router.navigate('/usuarios');
     assert.equal(router.currentPath(), '/documentos', 'y frena un enlace');
     router.setLeaveGuard(null);
     browser.back();
     assert.equal(router.currentPath(), '/entradas?proyecto=ERP', 'sin la guardia, Atrás vuelve una sola página, no dos');
-    stop();
     router.navigate('/usuarios');
+    router.setLeaveGuard(() => false);
+    browser.back();
+    assert.deepEqual([browser.state(), browser.moves().slice(-2)], [{ kb: '/usuarios', step: 2 }, [-1, 1]], 'el panel sabe en qué paso quedó tras cada Atrás');
+    router.setLeaveGuard(null);
+    stop();
+    router.navigate('/documentos');
     assert.deepEqual(seen, [
       '/entradas',
       '/entradas/FIX-ERP-20990101-NADA',
@@ -603,6 +609,7 @@ test('la dirección del panel no cambia al navegar; Atrás, Adelante y F5 siguen
       '/entradas/FIX-ERP-20990101-NADA',
       '/documentos',
       '/entradas?proyecto=ERP',
+      '/usuarios',
     ]);
   } finally {
     router.setLeaveGuard(null);
@@ -617,6 +624,23 @@ test('la dirección del panel no cambia al navegar; Atrás, Adelante y F5 siguen
     assert.equal(homeFor('admin'), '/');
   } finally {
     old.restore();
+  }
+
+  const stepless = installBrowser();
+  const unfollow = router.followHistory(() => undefined);
+  try {
+    router.startFromHistory();
+    // A step written without its place, as a panel of before wrote them.
+    (globalThis as unknown as { history: History }).history.replaceState({ kb: '/entradas' }, '', '/admin/');
+    router.navigate('/documentos');
+    router.setLeaveGuard(() => false);
+    stepless.back();
+    assert.equal(router.currentPath(), '/documentos');
+    assert.deepEqual(stepless.state(), { kb: '/documentos', step: 1 }, 'un paso sin su lugar pasa a mostrar la página en pantalla');
+  } finally {
+    unfollow();
+    router.setLeaveGuard(null);
+    stepless.restore();
   }
 });
 
