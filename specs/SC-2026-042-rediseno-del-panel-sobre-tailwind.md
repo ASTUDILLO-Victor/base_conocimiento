@@ -171,3 +171,13 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   capas, sin pasar a `main` hasta el criterio 9); pasa a `lista`. Las capturas del «antes», de las 27 páginas que recorre
   `herramientas/capturas-ui.mjs` en claro y oscuro (sobre `main` = `8cbc81c`), están en
   `base_conocimiento\capturas-panel\antes-042\`.
+- 2026-12-22: **paso 0 aprobado** (criterio 1: «sí, apruebo la dirección»). La propuesta está en
+  `base_conocimiento\propuesta-042\` (`LEAME.md`, el tema en `src\input.css`, las pantallas en `src\`, y capturas de Inicio,
+  Entradas, una entrada y un muestrario, en claro y oscuro, a 1440 y 390 px). Lo aprobado: un color por familia de entrada
+  (fix naranja, funcionalidad magenta, decisión violeta, conocimiento cian, catálogo azul marino, documento gris) que se
+  repite en el icono, la insignia y el lomo de la fila; los estados con otros colores y el verde solo para lo verificado;
+  iconos de Lucide en el contenido; la tendencia de cada número de Inicio y las barras por semana en SVG; ilustraciones de
+  trazo simple (la base como biblioteca); el saludo «Hola, …» en Inicio; Inicio con lo que pide acción en superficie y lo
+  de consulta plano, y el servidor en una línea de estado; Entradas con las familias como filtro de tipo y una sola barra;
+  la entrada con su cabecera del color de su familia y la verificación a la derecha. El tema se arma con papeles que
+  cambian con `data-theme` (`@theme inline`), como hoy.
