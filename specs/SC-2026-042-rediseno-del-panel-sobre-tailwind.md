@@ -181,3 +181,12 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   de consulta plano, y el servidor en una línea de estado; Entradas con las familias como filtro de tipo y una sola barra;
   la entrada con su cabecera del color de su familia y la verificación a la derecha. El tema se arma con papeles que
   cambian con `data-theme` (`@theme inline`), como hoy.
+- 2026-12-22: **paso A** en `etapa-7` (`c36fe67`). `tailwindcss` y `@tailwindcss/cli` 4.3.5, exactas, revisadas como
+  piden SUP-003 y SUP-007 (en ADR-015, «Dependencias de desarrollo del panel»: 34 paquetes de licencias permisivas salvo
+  `lightningcss`, MPL-2.0; el script de instalación de `@parcel/watcher` no se ejecuta y no hace falta). `npm run
+  build:web` (`scripts/build-web.mjs`) compila `web/styles/panel.css` en `web/dist/estilos.css`, minificado; la hoja lee
+  solo las fuentes del panel (`source(none)` y un `@source` por carpeta). `web/dist/` se guarda en git (`.gitignore` lo
+  exceptúa de `dist/`) y Biome no lo revisa; Biome lee la sintaxis de Tailwind. `test/web-build.test.ts` (criterio 2):
+  `web/dist/` es lo que sale de las fuentes de hoy y la hoja pesa menos de 60 KB (hoy 5,9 KB: todavía nadie la usa; el
+  panel la carga en el paso C). Mutaciones (`herramientas/mutaciones-sc042a.json`) 6/6; las pruebas del panel y de cómo
+  se sirve, 157/157.
