@@ -72,12 +72,14 @@ const LOGGED_PATH = 200;
 
 /**
  * The route a line of the log names: the pattern of the route that answered, after the part of the path that led to its
- * router (`/api/admin` + `/entries/:id`), so no ID, user or name of a file reaches the log; the path when no route
- * answered. The prefix comes from the path itself: after an error, Express has already moved `baseUrl` to the handler's.
+ * router (`/api/admin` + `/entries/:id`), so no ID, user or name of a file reaches the log; the first two parts of the
+ * path when no route answered. The prefix comes from the path itself: after an error, Express has already moved
+ * `baseUrl` to the handler's.
  */
 export function loggedRoute(pathOnly: string, pattern: unknown): string {
-  if (typeof pattern !== 'string') return pathOnly;
   const parts = pathOnly.split('/');
+  // No route answered (a refused token, a path that does not exist): its first two parts only, never a name or an ID.
+  if (typeof pattern !== 'string') return parts.length > 3 ? `${parts.slice(0, 3).join('/')}/…` : pathOnly;
   const own = pattern.split('/').filter(Boolean).length;
   const prefix = parts.slice(0, Math.max(1, parts.length - own)).join('/');
   return pattern === '/' ? pathOnly : `${prefix}${pattern}`;
@@ -106,9 +108,8 @@ const COMPRESSIBLE = /^(text\/|application\/(json|javascript|x-ndjson|xml)\b|ima
 /** Below this, compressing gains less than it costs. */
 export const COMPRESS_FROM_BYTES = 1024;
 
-/** The encoding the client takes, br before gzip; none when it says nothing or takes neither. */
+/** The encoding the client takes, br before gzip; none when it says nothing (then only identity) or takes neither. */
 export function acceptedEncoding(req: Request): 'br' | 'gzip' | undefined {
-  if (!req.headers['accept-encoding']) return undefined;
   const best = req.acceptsEncodings('br', 'gzip');
   return best === 'br' || best === 'gzip' ? best : undefined;
 }
@@ -170,6 +171,11 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   }
   if (status === 400) {
     res.status(400).json(rpcError(-32700, 'El cuerpo de la solicitud no es JSON válido'));
+    return;
+  }
+  // A compressed body, or one in a character set other than UTF-8 (SC-2026-041): refused as such, not as an internal error.
+  if (status === 415) {
+    res.status(415).json(rpcError(-32600, 'El cuerpo de la solicitud no puede venir comprimido ni en otra codificación que UTF-8'));
     return;
   }
   console.error('[kb-mcp] error HTTP:', error);

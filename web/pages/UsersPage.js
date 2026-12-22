@@ -13,6 +13,7 @@ import { isPasswordSession } from '../core/session.js';
 import { filterByKit, withKitUsage } from '../core/kit.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
+import { administersServer } from '../core/roles.js';
 import { useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
@@ -36,8 +37,11 @@ const NO_OAUTH =
 export function UsersPage() {
   /** @type {import('../hooks/useApi.js').ApiState<PanelUser[]>} */
   const users = useApi('/users');
+  const session = useSession();
+  // The use of the kit and the OAuth clients are of the whole server (SC-2026-041).
+  const wholeServer = administersServer(session?.user);
   /** @type {import('../hooks/useApi.js').ApiState<import('../core/kit.js').KitUsage>} */
-  const kit = useApi('/kit');
+  const kit = useApi(wholeServer ? '/kit' : null);
   const [showRevoked, setShowRevoked] = useState(false);
   const [idle, setIdle] = useState(false);
   const [outdated, setOutdated] = useState(false);
@@ -45,9 +49,9 @@ export function UsersPage() {
   const revoked = all.filter((user) => !user.active).length;
   const shown = filterByKit(showRevoked ? all : all.filter((user) => user.active), { idle, outdated });
   const days = kit.data?.dias_sin_actividad ?? 14;
-  const accounts = isPasswordSession(useSession());
+  const accounts = isPasswordSession(session);
   /** @type {import('../hooks/useApi.js').ApiState<OAuthClient[]>} */
-  const clients = useApi(accounts ? '/oauth/clients' : null);
+  const clients = useApi(accounts && wholeServer ? '/oauth/clients' : null);
   const [registered, setRegistered] = useState(/** @type {RegisteredClient | null} */ (null));
   const [removing, setRemoving] = useState(/** @type {OAuthClient | null} */ (null));
   const register = useSubmit(async (/** @type {string} */ nombre, /** @type {number} */ puerto) => {

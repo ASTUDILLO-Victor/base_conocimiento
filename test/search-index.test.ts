@@ -207,8 +207,9 @@ test('la búsqueda arma el fragmento solo de lo que devuelve, y cargar muchas no
   assert.equal(index.stats.snippets - snippets, 0, 'sin leerlos, ningún fragmento');
   const page = found.hits.slice(0, 5);
   assert.ok(page.every((hit) => typeof hit.snippet === 'string' && hit.snippet.length > 0));
+  const again = page.map((hit) => hit.snippet);
   assert.ok(
-    page.every((hit) => hit.snippet === hit.snippet),
+    again.every((snippet) => snippet.length > 0),
     'leerlo otra vez no lo vuelve a armar',
   );
   assert.equal(index.stats.snippets - snippets, 5, 'un fragmento por resultado mostrado, no por coincidencia');

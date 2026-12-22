@@ -12,7 +12,7 @@ import {
   type StoredCredential,
   suggestedScope,
 } from '../graph/credentials.ts';
-import { now, requireRole, type ServiceContext } from './context.ts';
+import { now, type ServiceContext, requireWholeServer } from './context.ts';
 import { KbError } from './errors.ts';
 import { requireConfirmation } from './high-risk.ts';
 import { normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
@@ -149,7 +149,7 @@ function shown(credential: StoredCredential, today: string) {
  */
 export function listCredentials(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'ver_credenciales_gitlab', 'audited', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const [data, state, repos] = await Promise.all([credentialsFile(ctx).read(), ctx.builderState.read(), reposToReach(ctx, actor)]);
     const today = isoDate(now(ctx));
     const covered = new Map<string, string[]>();
@@ -171,7 +171,7 @@ export function listCredentials(ctx: ServiceContext, actor: Actor) {
 /** Loads the credential of a scope; another one for the same scope is a conflict: replace that one instead. */
 export function addCredential(ctx: ServiceContext, actor: Actor, input: NewCredentialInput) {
   return trackOperation(ctx, actor, 'cargar_credencial_gitlab', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const confirmed = requireConfirmation(ctx, actor);
     const scope = checkScope(input.alcance);
     const token = checkToken(input.token);
@@ -198,7 +198,7 @@ export function addCredential(ctx: ServiceContext, actor: Actor, input: NewCrede
 /** Replaces the user, the token, the note or the expiry of a credential; what is not given stays. */
 export function replaceCredential(ctx: ServiceContext, actor: Actor, id: string, change: CredentialChange) {
   return trackOperation(ctx, actor, 'reemplazar_credencial_gitlab', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const confirmed = requireConfirmation(ctx, actor);
     if (Object.values(change).every((value) => value === undefined)) {
       throw new KbError('INVALID_ARGUMENT', 'Indique qué cambia: el usuario, el token, la nota o el vencimiento');
@@ -232,7 +232,7 @@ export function replaceCredential(ctx: ServiceContext, actor: Actor, id: string,
 /** Removes a credential: the builder the server runs does not reach its repositories until another covers them (SC-2026-015). */
 export function removeCredential(ctx: ServiceContext, actor: Actor, id: string) {
   return trackOperation(ctx, actor, 'quitar_credencial_gitlab', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const confirmed = requireConfirmation(ctx, actor);
     const removed = await credentialsFile(ctx).update((data) => {
       const found = data.credenciales.find((one) => one.id === id);

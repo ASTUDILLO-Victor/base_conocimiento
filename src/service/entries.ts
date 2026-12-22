@@ -4,7 +4,7 @@ import { documentFilePath, namesOwnAttachment } from '../knowledge/documents.ts'
 import { EVIDENCE_FIELDS, EVIDENCED_TYPES, isChangeOfMind, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
 import { codeSlug, MODULE_CODE, projectCodeFromId, recordId, slugify } from '../knowledge/ids.ts';
 import { appendToSection, getSection, linkTarget, listSections, normalizeTitle, replaceSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
-import { isProtectedField, isRestrictionField } from '../knowledge/sensitivity.ts';
+import { isProtectedField, isRestrictionField, keepRestriction } from '../knowledge/sensitivity.ts';
 import { TABLE_GENERATED_FIELDS, TABLE_GENERATED_SECTIONS } from '../knowledge/tables.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { REVIEWED_TYPES, reviewDate } from '../knowledge/freshness.ts';
@@ -1089,9 +1089,16 @@ export function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedN
             throw new KbError('INVALID_ARGUMENT', `El campo "${campo}" es una lista de enlaces a entradas`, undefined, 'usar_relacion');
           }
           frontmatter[campo] = valor.map((value) => {
+            // One of a project the user does not have reads as one that does not exist (SC-2026-041): the same text.
+            const missing = () => new KbError('NOT_FOUND', `No existe la entrada enlazada en "${campo}": ${value}`);
             const id = ctx.deps.index.resolveLink(linkTarget(value) ?? value);
-            if (!id) throw new KbError('NOT_FOUND', `No existe la entrada enlazada en "${campo}": ${value}`);
-            return campo === 'tablas' ? tableLink(ctx, actor, frontmatter['tipo'], projectCodeOf(frontmatter), id) : linkTo(ctx, actor, id);
+            if (!id) throw missing();
+            try {
+              return campo === 'tablas' ? tableLink(ctx, actor, frontmatter['tipo'], projectCodeOf(frontmatter), id) : linkTo(ctx, actor, id);
+            } catch (error) {
+              if (error instanceof KbError && error.code === 'NOT_FOUND') throw missing();
+              throw error;
+            }
           });
           break;
         }
@@ -1286,6 +1293,8 @@ async function restoreLiveEntry(ctx: ServiceContext, actor: Actor, entry: Entry,
     }
     const restored = parseStoredNote(entry.id, old);
     if (restored.frontmatter['id'] !== entry.id) throw new KbError('INVALID_ARGUMENT', 'La versión indicada corresponde a otra entrada');
+    // Its content comes back; the restriction stays the one it has today (SC-2026-041).
+    keepRestriction(restored.frontmatter, parseStoredNote(entry.id, raw).frontmatter);
     // The verdict a restored version carries was given at another time: a reviewer checks it again (ADR-020).
     resetVerification(restored.frontmatter);
     touch(ctx, actor, restored.frontmatter);
@@ -1311,14 +1320,6 @@ async function restoreDeletedEntry(ctx: ServiceContext, actor: Actor, deletion: 
     throw new KbError('INVALID_ARGUMENT', `${input.commit} no es un commit del historial`);
   }
   const result = await ctx.mutex.run(async () => {
-    if ((await ctx.deps.repo.read(deletion.path)) !== undefined) {
-      throw new KbError(
-        'WRITE_FAILED',
-        `La ruta ${deletion.path} ya está ocupada por otro archivo; la entrada eliminada no se restaura encima`,
-        undefined,
-        'avisar_administrador',
-      );
-    }
     let old: string;
     try {
       old = await ctx.deps.git.show(commit, deletion.path);
@@ -1327,7 +1328,19 @@ async function restoreDeletedEntry(ctx: ServiceContext, actor: Actor, deletion: 
     }
     const restored = parseStoredNote(input.id, old);
     if (restored.frontmatter['id'] !== input.id) throw new KbError('INVALID_ARGUMENT', 'La versión indicada corresponde a otra entrada');
+    // Access before anything that names its path (SC-2026-041).
     requireEntryProject(actor, input.id, projectOf(input.id, restored));
+    if ((await ctx.deps.repo.read(deletion.path)) !== undefined) {
+      throw new KbError(
+        'WRITE_FAILED',
+        `La ruta ${deletion.path} ya está ocupada por otro archivo; la entrada eliminada no se restaura encima`,
+        undefined,
+        'avisar_administrador',
+      );
+    }
+    // Its content comes back; the restriction stays the one of its last version (SC-2026-041).
+    const last = commit === deletion.parent ? restored : parseStoredNote(input.id, await ctx.deps.git.show(deletion.parent, deletion.path));
+    keepRestriction(restored.frontmatter, last.frontmatter);
     resetVerification(restored.frontmatter);
     touch(ctx, actor, restored.frontmatter);
     assertValid(ctx, deletion.path, restored);

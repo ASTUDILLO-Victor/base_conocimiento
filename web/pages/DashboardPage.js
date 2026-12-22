@@ -45,17 +45,19 @@ export function DashboardPage() {
   const session = useSession();
   /** @type {import('../hooks/useApi.js').ApiState<VaultReport>} */
   const status = useApi('/status');
-  // The report of Salud is of the whole server: an administrator of some projects does not get it (SC-2026-041).
+  // The report of Salud, the security notices, the recent sessions, a sync and a reload asked by hand are of the whole
+  // server: an administrator of some projects does not get them (SC-2026-041).
+  const wholeServer = administersServer(session?.user);
   /** @type {import('../hooks/useApi.js').ApiState<HealthData>} */
-  const health = useApi(administersServer(session?.user) ? '/health' : null);
+  const health = useApi(wholeServer ? '/health' : null);
   /** @type {import('../hooks/useApi.js').ApiState<GraphsData>} */
   const graphs = useApi('/graphs');
   /** @type {import('../hooks/useApi.js').ApiState<BuilderData>} */
   const builder = useApi('/graphs/builder');
   /** @type {import('../hooks/useApi.js').ApiState<{ avisos: import('../components/organisms/SecurityNotices.js').SecurityNotice[], sin_segundo_factor?: import('../components/organisms/SecurityNotices.js').MissingSecondFactor[] }>} */
-  const notices = useApi('/avisos-seguridad');
+  const notices = useApi(wholeServer ? '/avisos-seguridad' : null);
   /** @type {import('../hooks/useApi.js').ApiState<{ sesiones: import('../components/organisms/RecentSessions.js').RecentSession[] }>} */
-  const sessions = useApi('/sessions/recent');
+  const sessions = useApi(wholeServer ? '/sessions/recent' : null);
   /** @type {import('../hooks/useApi.js').ApiState<{ total: number }>} */
   const review = useApi('/verification/review?limit=1');
   // A failed reload drops the data of `useApi`: the last report stays on screen under the error.
@@ -132,7 +134,7 @@ export function DashboardPage() {
                 tokens=${report.tokens_por_vencer ?? []}
                 files=${report.archivos_sin_commit ?? []}
                 syncing=${sync.busy}
-                onSync=${sync.run}
+                onSync=${wholeServer ? sync.run : undefined}
               />`
             : status.loading
               ? html`<div class="kb-card"><${Spinner} label="Cargando lo que espera" /></div>`
@@ -177,14 +179,18 @@ export function DashboardPage() {
             />`
           : null
       }
-      <div class="kb-maintenance">
-        <${Button} variant="secondary" busy=${sync.busy} disabled=${reload.busy} onClick=${sync.run}>Sincronizar<//>
-        <p class="kb-muted">Confirma ya las ediciones hechas en el servidor (Obsidian), sin esperar el período de calma.</p>
-        <${Button} variant="secondary" busy=${reload.busy} disabled=${sync.busy} onClick=${reload.run}>Recargar<//>
-        <p class="kb-muted">Vuelve a leer todos los archivos del vault, como al reiniciar el servidor.</p>
-      </div>
+      ${
+        wholeServer
+          ? html`<div class="kb-maintenance">
+              <${Button} variant="secondary" busy=${sync.busy} disabled=${reload.busy} onClick=${sync.run}>Sincronizar<//>
+              <p class="kb-muted">Confirma ya las ediciones hechas en el servidor (Obsidian), sin esperar el período de calma.</p>
+              <${Button} variant="secondary" busy=${reload.busy} disabled=${sync.busy} onClick=${reload.run}>Recargar<//>
+              <p class="kb-muted">Vuelve a leer todos los archivos del vault, como al reiniciar el servidor.</p>
+            </div>`
+          : null
+      }
     </section>
     <${DashboardGraphs} graphs=${graphs} builder=${builder} now=${Date.now()} />
-    <${RecentSessions} sessions=${sessions.data?.sesiones ?? []} />
+    ${wholeServer ? html`<${RecentSessions} sessions=${sessions.data?.sesiones ?? []} />` : null}
   <//>`;
 }

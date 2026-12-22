@@ -652,7 +652,7 @@ test('un administrador limitado a ERP que edita a un usuario de todos los proyec
   assert.equal(own.status, 201, JSON.stringify(own.body));
 });
 
-test('un administrador limitado a ERP recibe 403 en auditoría, respaldos, reinicio, secretos y Salud, y ve solo a los usuarios de ERP (SC-2026-041)', async () => {
+test('un administrador limitado a ERP recibe 403 en auditoría, respaldos, reinicio, secretos, Salud y lo demás del servidor, y ve solo a los usuarios de ERP (SC-2026-041)', async () => {
   const limited = await users.create({
     user: 'admin-erp2',
     name: 'Otra admin de ERP',
@@ -686,6 +686,19 @@ test('un administrador limitado a ERP recibe 403 en auditoría, respaldos, reini
     ['POST', '/api/admin/health/refresh'],
     ['GET', '/api/admin/health/notes?ruta=10-Proyectos/x.md'],
     ['POST', '/api/admin/health/repairs', { tipo: 'vault_bloqueado' }],
+    // What the security review found still open to it (M1 and M2): the server's notices, sessions, configuration and
+    // state, the use of the kit, the GitLab credentials, the OAuth clients, the builder, a sync and a reload.
+    ['GET', '/api/admin/avisos-seguridad'],
+    ['GET', '/api/admin/sessions/recent'],
+    ['GET', '/api/admin/kit'],
+    ['GET', '/api/admin/server'],
+    ['GET', '/api/admin/server/config'],
+    ['GET', '/api/admin/graphs/credentials'],
+    ['GET', '/api/admin/oauth/clients'],
+    ['POST', '/api/admin/graphs/builder/process', { accion: 'encender' }],
+    ['PUT', '/api/admin/graphs/config/constructor', {}],
+    ['POST', '/api/admin/vault/sync'],
+    ['POST', '/api/admin/vault/reload'],
   ];
   for (const [method, url, json] of serverOperations) {
     const answer = await call(method, url, { token: limited, ...(json === undefined ? {} : { json }) });

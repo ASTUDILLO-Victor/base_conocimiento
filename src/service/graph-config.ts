@@ -13,7 +13,7 @@ import {
 } from '../graph/config.ts';
 import { OVERLAY_REPO } from '../graph/manifest.ts';
 import type { Entry } from '../knowledge/types.ts';
-import { projectOrThrow, requireRole, type ServiceContext } from './context.ts';
+import { projectOrThrow, requireRole, type ServiceContext, requireWholeServer } from './context.ts';
 import { KbError } from './errors.ts';
 import { mainBranchOf } from './graph-queries.ts';
 import { checkBranch, repoKeyOf } from './graphs.ts';
@@ -159,7 +159,7 @@ export const INSTALLATION_VALUES = ['espejos', 'graphify'] as const;
 /** Changes the values of the builder that are given; the rest stay. */
 export function configureGraphBuilder(ctx: ServiceContext, actor: Actor, input: BuilderInput) {
   return trackOperation(ctx, actor, 'configurar_grafos', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const fixed = INSTALLATION_VALUES.filter((key) => input[key] !== undefined);
     if (fixed.length) {
       throw new KbError('INVALID_ARGUMENT', `${fixed.join(' y ')}: los fija la instalación del servidor en grafos/config.json; el panel solo los muestra`, {

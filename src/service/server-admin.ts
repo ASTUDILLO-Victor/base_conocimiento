@@ -2,7 +2,7 @@ import type { Actor } from '../access/roles.ts';
 import { MIN_PASSPHRASE_LENGTH, shortPassphrase } from '../backup/cifrado.ts';
 import type { CodeVersion } from '../backup/codigo.ts';
 import { isSecretName, type Restart, SECRET_NAMES, type SecretName } from '../supervisor/protocol.ts';
-import { requirePerson, requireRole, requireWholeServer, type ServiceContext } from './context.ts';
+import { requirePerson, requireWholeServer, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { requireConfirmation } from './high-risk.ts';
 import { withRequest } from './request-context.ts';
@@ -48,7 +48,7 @@ function supervisorOf(ctx: ServiceContext) {
 
 export function serverStatus(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'ver_servidor', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const link = ctx.deps.supervisor;
     const state = link ? await link.status().catch(() => undefined) : undefined;
     const value: ServerView = {

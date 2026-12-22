@@ -33,8 +33,8 @@ function leadingCount(task) {
  *   tokens: Array<{ user: string, name: string, expires: string }>,
  *   files: string[],
  *   syncing: boolean,
- *   onSync: () => void,
- * }} props
+ *   onSync?: (() => void) | undefined,
+ * }} props `onSync` only for whoever administers the whole server (SC-2026-041): without it, the task has no button.
  */
 export function AttentionList({ tasks, tokens, files, syncing, onSync }) {
   return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-atencion">
@@ -50,7 +50,9 @@ export function AttentionList({ tasks, tokens, files, syncing, onSync }) {
                     ${
                       task.to
                         ? html`<${Link} to=${task.to} variant="secondary">${task.action}<//>`
-                        : html`<${Button} variant="secondary" busy=${syncing} onClick=${onSync}>${task.action}<//>`
+                        : onSync
+                          ? html`<${Button} variant="secondary" busy=${syncing} onClick=${onSync}>${task.action}<//>`
+                          : null
                     }
                   </div>
                   ${

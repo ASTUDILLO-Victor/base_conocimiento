@@ -284,6 +284,21 @@ test('un usuario de otro proyecto recibe, por cada herramienta y cada ruta por I
     assert.equal(ofAnother?.code, 'NOT_FOUND', `${name}: ${JSON.stringify(ofAnother)}`);
     assert.deepEqual([ofAnother.code, ofAnother.message.replace(real, 'ID')], [ofNone?.code, ofNone?.message.replace(missing, 'ID')], name);
   }
+  // A link written into a field of its own entry: one to an entry of ERP reads as one to an entry that does not exist.
+  const own = (await outsider.callTool({ name: 'get_entry', arguments: { id: foreign.id } })) as {
+    structuredContent: Envelope & { data?: { version: string } };
+  };
+  const linkTo = (target: string) => ({
+    id: foreign.id,
+    expected_version: own.structuredContent.data!.version,
+    operaciones: [{ op: 'set_field', campo: 'relacionados', valor: [target] }],
+  });
+  const [linkAnother, linkNone] = [await errorOf('update_entry', linkTo(real)), await errorOf('update_entry', linkTo(missing))];
+  assert.deepEqual(
+    [linkAnother?.code, linkAnother?.message.replace(real, 'ID')],
+    [linkNone?.code, linkNone?.message.replace(missing, 'ID')],
+    'un enlace a una entrada ajena dice lo mismo que a una que no existe',
+  );
   // A schema error carries no structured content: the service never saw it.
   const malformed = await outsider.callTool({ name: 'get_entry', arguments: { id: 'FIX/../ERP-secreto' } });
   assert.deepEqual([malformed.isError, malformed.structuredContent], [true, undefined], 'un ID con otra forma se rechaza antes del servicio');

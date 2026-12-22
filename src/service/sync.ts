@@ -3,7 +3,7 @@ import type { GitProblem } from '../vault/git.ts';
 import { serializeNote } from '../knowledge/note.ts';
 import { VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import { isEntryPath, readNote, type LoadProblem } from '../vault/repository.ts';
-import { now, parseStoredNote, requireRole, type ServiceContext } from './context.ts';
+import { now, parseStoredNote, type ServiceContext, requireWholeServer } from './context.ts';
 import { KbError } from './errors.ts';
 import { status } from './health.ts';
 import { withRequest, type RequestContext } from './request-context.ts';
@@ -263,7 +263,7 @@ async function commitManualChanges(ctx: ServiceContext, changed: string[], reque
  */
 export function syncNow(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'sincronizar', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const committed = await syncManualChanges(ctx);
     const commit = committed.length ? ctx.state.head : undefined;
     return { value: { confirmados: committed, commit }, commit };
@@ -273,7 +273,7 @@ export function syncNow(ctx: ServiceContext, actor: Actor) {
 /** Reads every file of the vault again, as a restart would, under the write lock. */
 export function reloadIndex(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'recargar_indice', 'audited', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     await ctx.mutex.run(() => reload(ctx));
     return { value: status(ctx) };
   });

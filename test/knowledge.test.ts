@@ -195,6 +195,11 @@ test('el detector de secretos encuentra lo mismo que antes en JWT y en URL con c
     ['eyJhbGciOiJIUzI1NiJ9.corto.c2lnbmF0dXJh', false],
     ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbmEifQ.abcd', false],
     ['a.eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbmEifQ.c2lnbmF0dXJh', true],
+    // The edges of each segment: 10 after eyJ, 10 in the second, 5 in the third.
+    [`eyJ${'a'.repeat(10)}.${'b'.repeat(10)}.${'c'.repeat(5)}`, true],
+    [`eyJ${'a'.repeat(9)}.${'b'.repeat(10)}.${'c'.repeat(5)}`, false],
+    [`eyJ${'a'.repeat(10)}.${'b'.repeat(9)}.${'c'.repeat(5)}`, false],
+    [`eyJ${'a'.repeat(10)}.${'b'.repeat(10)}.${'c'.repeat(4)}`, false],
   ] as const) {
     assert.equal(found(text, 'jwt'), expected, text);
     assert.equal(OLD_JWT.test(text), expected, `el patrón de antes: ${text}`);
@@ -207,6 +212,8 @@ test('el detector de secretos encuentra lo mismo que antes en JWT y en URL con c
     ['https://gitlab.viamatica.com/murano1/erp.git', false],
     ['ftp://usuario:ab@servidor', false],
     ['ftp://usuario@servidor', false],
+    ['ftp://:clave@servidor', false],
+    ['ftp://u:abc@servidor', true],
     ['x+y.z-w://a:b:c@d', true],
   ] as const) {
     assert.equal(found(text, 'url_con_credenciales'), expected, text);

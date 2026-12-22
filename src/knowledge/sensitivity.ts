@@ -17,6 +17,18 @@ export function isRestrictionField(field: string): boolean {
   return field === 'confidencialidad' || (COMPLIANCE_FLAGS as readonly string[]).includes(field);
 }
 
+/**
+ * Restoring a version brings back its content, and keeps the restriction the entry has today (SC-2026-041, decision of
+ * the user on finding M4 of the security review): `restored` takes the confidentiality and the compliance flags of
+ * `current`, so a version from before a restriction does not lift it. Changing them is a proposal's.
+ */
+export function keepRestriction(restored: Record<string, unknown>, current: Record<string, unknown>): void {
+  for (const field of ['confidencialidad', ...COMPLIANCE_FLAGS]) {
+    if (current[field] === undefined) delete restored[field];
+    else restored[field] = current[field];
+  }
+}
+
 export interface Sensitivity {
   sensitive: boolean;
   reasons: string[];

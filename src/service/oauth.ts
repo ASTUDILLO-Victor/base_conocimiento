@@ -4,7 +4,7 @@ import type { NextTokens } from '../access/mysql-oauth.ts';
 import { type Actor, secondFactorRequired } from '../access/roles.ts';
 import type { PublicUser } from '../access/users.ts';
 import { accountsOf, activeUser, attemptAudit, checkCredentials, type SignInInput } from './accounts.ts';
-import { now, requireRole, type ServiceContext } from './context.ts';
+import { now, type ServiceContext, requireWholeServer } from './context.ts';
 import { KbError } from './errors.ts';
 import { requireConfirmation } from './high-risk.ts';
 import type { OAuthPort } from './ports.ts';
@@ -520,7 +520,7 @@ export interface ClientSummary {
 /** The clients that may ask for tokens, the oldest first. */
 export function listClients(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'listar_clientes', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const clients = await oauthOf(ctx).oauth.clients();
     const value: ClientSummary[] = clients.map((client) => ({
       client_id: client.id,
@@ -544,7 +544,7 @@ const CALLBACK_PORTS = { min: 1024, max: 65_535 };
  */
 export function registerManualClient(ctx: ServiceContext, actor: Actor, input: { name: string; port: number }) {
   return trackOperation(ctx, actor, 'registrar_cliente', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const { oauth } = oauthOf(ctx);
     // From the panel, with a confirmed session (SC-2026-026): a client gets tokens for whoever signs in through it.
     const confirmed = requireConfirmation(ctx, actor);
@@ -571,7 +571,7 @@ export function registerManualClient(ctx: ServiceContext, actor: Actor, input: {
 /** The administrator removes a client: its pending requests go, and every token it got stops working now. */
 export function removeOAuthClient(ctx: ServiceContext, actor: Actor, clientId: string) {
   return trackOperation(ctx, actor, 'quitar_cliente', 'write', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const { oauth } = oauthOf(ctx);
     const confirmed = requireConfirmation(ctx, actor);
     if (!(await oauth.removeClient(clientId, now(ctx)))) throw new KbError('NOT_FOUND', `No hay un cliente ${clientId}`);

@@ -3,7 +3,7 @@ import { isoDate } from '../knowledge/ids.ts';
 import { KNOWLEDGE_TYPES } from '../knowledge/types.ts';
 import { compareVersions, KIT_VERSION, kitFiles, kitVersionOf, SERVER_FILE, KIT_FOLDER } from '../kit/kit.ts';
 import { zip } from '../kit/zip.ts';
-import { now, requireRole, type ServiceContext } from './context.ts';
+import { now, type ServiceContext, requireWholeServer } from './context.ts';
 import { KbError } from './errors.ts';
 import { oauthEnabled } from './oauth.ts';
 import { trackOperation } from './tracking.ts';
@@ -92,7 +92,7 @@ export async function peopleWithoutKit(ctx: ServiceContext): Promise<number> {
  */
 export function kitUsage(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'ver_uso_kit', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     await ctx.deps.users.refresh();
     const activity = await ctx.kitActivity.all();
     const at = now(ctx);

@@ -440,6 +440,16 @@ test('restringir y cambiar campos se proponen y se aplican al aprobarlos, cada u
   const unchanged = await fx.service.get(dev, { id: note.id });
   assert.equal(unchanged.version, after.version, 'la nota no cambió');
   assert.deepEqual([unchanged.frontmatter['confidencialidad'], unchanged.frontmatter['datos_personales']], ['restringida', true]);
+  // Restoring the version from before the restriction brings back its content, not a lower restriction (SC-2026-041, M4).
+  const restored = await fx.service.restore(ADMIN, {
+    id: note.id,
+    commit: note.commit!,
+    expected_version: unchanged.version,
+    motivo: 'Volver a la primera versión.',
+  });
+  assert.match(restored.commit ?? '', /^[0-9a-f]{40}$/);
+  const back = await fx.service.get(dev, { id: note.id });
+  assert.deepEqual([back.frontmatter['confidencialidad'], back.frontmatter['datos_personales']], ['restringida', true], 'la restricción de hoy queda');
   await assert.rejects(
     fx.service.propose(dev, {
       id: note.id,

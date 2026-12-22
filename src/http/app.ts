@@ -95,7 +95,8 @@ export function createHttpApp(
   app.use(hostHeaderValidation(allowedHosts));
   // Checked for every bind, not only loopback: a browser page must never reach the server cross-site.
   app.use(originValidation([...new Set([...(config.allowedOrigins ?? config.allowedHosts), ...panelNames])]));
-  app.use(express.json({ limit: String(config.limits.maxRequestBytes) }));
+  // As the SDK's app: a compressed body is refused, so the limit is always on what travels (SC-2026-041).
+  app.use(express.json({ limit: String(config.limits.maxRequestBytes), inflate: false }));
 
   // A personal token is refused from `auth.personalTokensUntil`, on every channel that takes one (ADR-023).
   const verifier = withPersonalTokenCut(service, createTokenVerifier(users));
@@ -143,11 +144,12 @@ function tlsOptions(config: KbConfig) {
 
 /**
  * The times of the server, set on purpose and not left to Node's defaults (SC-2026-041): the headers of a request in
- * 30 s (a client that sends them a byte at a time does not keep a connection), a whole request in 15 minutes (the
- * largest upload, a code graph of 200 MB, from a slow network), and an idle connection kept 65 s, longer than a proxy
- * in front keeps its own. The answers that go on, as the event streams of MCP, are not cut.
+ * 30 s (a client that sends them a byte at a time does not keep a connection), a whole request in 5 minutes (the
+ * largest upload, a code graph of 200 MB, needs less than 1 MB/s; a body read before the token is checked is not held
+ * longer), and an idle connection kept 65 s, longer than a proxy in front keeps its own. The answers that go on, as the
+ * event streams of MCP, are not cut.
  */
-export const SERVER_TIMEOUTS = { headersTimeout: 30_000, requestTimeout: 15 * 60_000, keepAliveTimeout: 65_000 } as const;
+export const SERVER_TIMEOUTS = { headersTimeout: 30_000, requestTimeout: 5 * 60_000, keepAliveTimeout: 65_000 } as const;
 
 function withTimeouts<T extends Server>(server: T): T {
   server.headersTimeout = SERVER_TIMEOUTS.headersTimeout;

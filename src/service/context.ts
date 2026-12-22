@@ -243,12 +243,13 @@ export function requireEntryProject(actor: Actor, id: string, code: string | und
 }
 
 export function entryOrThrow(ctx: ServiceContext, actor: Actor, id: string): Entry {
+  const entry = ctx.deps.index.get(id);
+  if (!entry) throw entryNotFound(id);
+  // Access before anything that says the ID exists, as an ID in two files does (SC-2026-041).
+  requireEntryProject(actor, id, entry.projectCode);
   if (ctx.deps.index.duplicates().some((duplicate) => duplicate.id === id)) {
     throw new KbError('AMBIGUOUS_ID', `El ID ${id} aparece en más de un archivo; un administrador debe resolverlo`, undefined, 'avisar_administrador');
   }
-  const entry = ctx.deps.index.get(id);
-  if (!entry) throw entryNotFound(id);
-  requireEntryProject(actor, id, entry.projectCode);
   return entry;
 }
 

@@ -3,7 +3,7 @@ import * as z from 'zod/v4';
 import { panelOnNetwork } from '../access/networks.ts';
 import { type Actor, type Role, secondFactorRequired } from '../access/roles.ts';
 import { JsonFile } from '../graph/json-file.ts';
-import { now, requireRole, type ServiceContext } from './context.ts';
+import { now, type ServiceContext, requireWholeServer } from './context.ts';
 import { trackOperation } from './tracking.ts';
 
 /**
@@ -78,7 +78,7 @@ export async function secondFactorGaps(ctx: ServiceContext): Promise<Array<{ usu
 /** The notices of the last week, the newest first, and who still needs a second factor: the administrator's. */
 export function securityNotices(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'ver_avisos_seguridad', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const { avisos } = await noticesFile(ctx).read();
     await ctx.deps.users.refresh();
     return { value: { avisos: lastWeek(avisos, now(ctx)).reverse(), sin_segundo_factor: await secondFactorGaps(ctx) } };
@@ -91,7 +91,7 @@ export function securityNotices(ctx: ServiceContext, actor: Actor) {
  */
 export function recentSessions(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'ver_sesiones_recientes', 'read', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const accounts = ctx.deps.accounts;
     if (!accounts) return { value: { sesiones: [] } };
     await ctx.deps.users.refresh();

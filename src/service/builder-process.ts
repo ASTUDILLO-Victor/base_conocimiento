@@ -8,7 +8,7 @@ import { BuilderLockedError, type BuilderSettings, BuilderSupervisor, type Proce
 import { builderStatus } from '../graph/builder-state.ts';
 import type { BuilderConfig } from '../graph/config.ts';
 import { managedBuilderActor } from './builder-actor.ts';
-import { requireRole, type ServiceContext } from './context.ts';
+import { requireRole, type ServiceContext, requireWholeServer } from './context.ts';
 import { KbError } from './errors.ts';
 import { graphPlan, reportBuilderStatus } from './graph-builder.ts';
 import { unsealedCredentials } from './graph-credentials.ts';
@@ -102,7 +102,7 @@ export function builderProcess(ctx: ServiceContext, actor: Actor, supervisor: Bu
  */
 export function builderProcessAction(ctx: ServiceContext, actor: Actor, supervisor: BuilderSupervisor, action: ProcessAction) {
   return trackOperation(ctx, actor, `${action}_constructor`, 'write', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const settings = builderSettingsOf((await ctx.graphConfig.read()).constructor);
     if (action === 'detener') {
       await turn(ctx, false);

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { request, type IncomingHttpHeaders, type Server } from 'node:http';
-import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import { brotliDecompressSync, gunzipSync, gzipSync } from 'node:zlib';
 import { get as httpsGet } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -795,6 +795,12 @@ test('ninguna respuesta lleva X-Powered-By; un Host o un Origin no permitidos re
   const missing = answers[2][1].bytes.toString('utf8');
   assert.doesNotMatch(missing, /Express|Cannot GET|<html/i, 'no nombra a Express');
   assert.equal((JSON.parse(missing) as { error: { code: string } }).error.code, 'NOT_FOUND');
+  // A compressed body is refused, as the SDK's app does: the limit is always on what travels.
+  const packed = await raw(url, {
+    headers: { 'content-encoding': 'gzip', authorization: `Bearer ${tokens['lector']}` },
+    body: gzipSync(Buffer.from('{"jsonrpc":"2.0","id":1,"method":"ping"}')).toString('latin1'),
+  });
+  assert.equal(packed.status, 415, packed.body);
 });
 
 test('las respuestas de texto de más de 1 KB van con br o gzip si el cliente los acepta, con Vary; las chicas, /mcp y quien no los pide, no; cada pedido deja una línea en el registro (SC-2026-041)', async () => {
@@ -835,6 +841,13 @@ test('las respuestas de texto de más de 1 KB van con br o gzip si el cliente lo
       lines.some((text) => / GET \/api\/admin\/entries\/:id 404 /.test(text)),
       `un error se registra con la misma ruta: ${lines.join(' | ')}`,
     );
+    // Refused before a route answered: the first two parts of the path, not the user it names.
+    assert.equal((await fetchRaw(base, '/api/admin/users/ana.perez/cuenta')).status, 401);
+    assert.ok(
+      lines.some((text) => / GET \/api\/admin\/… 401 /.test(text)),
+      lines.join(' | '),
+    );
+    assert.ok(!lines.some((text) => text.includes('ana.perez')), 'el nombre no entra al registro');
     const line = lines.find((text) => text.includes('/api/admin/entries/:id'));
     assert.match(line ?? '', /^\d{4}-\d\d-\d\dT\S+Z GET \/api\/admin\/entries\/:id 200 \d+ ms [0-9a-f-]{36}$/, lines.join(' | '));
     assert.ok(
@@ -850,14 +863,14 @@ test('las respuestas de texto de más de 1 KB van con br o gzip si el cliente lo
   }
 });
 
-test('el servidor y el panel fijan sus plazos a propósito: cabeceras en 30 s, un pedido entero en 15 minutos y la conexión quieta 65 s (SC-2026-041)', async () => {
+test('el servidor y el panel fijan sus plazos a propósito: cabeceras en 30 s, un pedido entero en 5 minutos y la conexión quieta 65 s (SC-2026-041)', async () => {
   const config = { ...fx.config, port: 0, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
   const app = createHttpApp(fx.service, users, config);
   const servers = [listen(app, config), listenPanel(app, { ...config, admin: { ...config.admin, host: '127.0.0.1', port: 0 }, port: 1 })];
   try {
     for (const one of servers) {
       assert.ok(one);
-      assert.deepEqual([one.headersTimeout, one.requestTimeout, one.keepAliveTimeout], [30_000, 15 * 60_000, 65_000]);
+      assert.deepEqual([one.headersTimeout, one.requestTimeout, one.keepAliveTimeout], [30_000, 5 * 60_000, 65_000]);
     }
   } finally {
     await Promise.all(servers.map((one) => new Promise<void>((resolve) => (one ? one.close(() => resolve()) : resolve()))));

@@ -13,7 +13,7 @@ import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
 import { builderValues, REFRESH_MS, shouldRefresh, shouldRefreshProcess, toBuilderBody } from '../core/graphs.js';
 import { html, useCallback } from '../core/html.js';
-import { hasRole } from '../core/roles.js';
+import { administersServer, hasRole } from '../core/roles.js';
 import { useApi } from '../hooks/useApi.js';
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js';
 import { useBuilderProcessActions } from '../hooks/useBuilderProcessActions.js';
@@ -40,6 +40,8 @@ import { helpFor } from '../core/help.js';
 export function GraphsPage() {
   const session = useSession();
   const admin = hasRole(session?.user.role ?? '', 'admin');
+  // The builder, how it works and the GitLab credentials are of the whole server (SC-2026-041).
+  const wholeServer = administersServer(session?.user);
   /** @type {import('../hooks/useApi.js').ApiState<GraphsData>} */
   const graphs = useApi('/graphs');
   /** @type {import('../hooks/useApi.js').ApiState<BuilderData>} */
@@ -47,7 +49,7 @@ export function GraphsPage() {
   /** @type {import('../hooks/useApi.js').ApiState<ProcessData>} */
   const builderProcess = useApi('/graphs/builder/process');
   /** @type {import('../hooks/useApi.js').ApiState<CredentialsData>} */
-  const credentials = useApi(admin ? '/graphs/credentials' : null);
+  const credentials = useApi(wholeServer ? '/graphs/credentials' : null);
   const reload = useCallback(() => {
     graphs.reload();
     builder.reload();
@@ -102,7 +104,7 @@ export function GraphsPage() {
               process=${builderProcess.data}
               now=${now}
               busy=${processActions.busy}
-              onAction=${admin ? processActions.act : undefined}
+              onAction=${wholeServer ? processActions.act : undefined}
             />`
           : builderProcess.loading
             ? html`<${Spinner} label="Cargando el proceso del constructor" />`
@@ -120,7 +122,7 @@ export function GraphsPage() {
             : null
       }
       ${
-        admin && builder.data
+        wholeServer && builder.data
           ? html`<${Heading} level=${3}>Cómo trabaja<//>
               <${BuilderSettingsForm}
                 key=${JSON.stringify(builder.data.constructor)}
@@ -133,7 +135,7 @@ export function GraphsPage() {
       }
     </section>
     ${
-      admin
+      wholeServer
         ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="grafos-credenciales">
             <${Heading} level=${2} id="grafos-credenciales">Credenciales de GitLab<//>
             ${credentials.error ? html`<${ErrorBanner} ...${credentials.error} onRetry=${credentials.reload} />` : null}
@@ -154,7 +156,7 @@ export function GraphsPage() {
         : null
     }
     ${admin ? actions.dialog : null}
-    ${admin ? processActions.dialog : null}
-    ${admin ? credentialActions.dialog : null}
+    ${wholeServer ? processActions.dialog : null}
+    ${wholeServer ? credentialActions.dialog : null}
   <//>`;
 }

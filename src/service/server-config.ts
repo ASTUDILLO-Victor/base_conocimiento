@@ -22,7 +22,7 @@ import {
 } from '../config.ts';
 import { whenFree } from '../graph/json-file.ts';
 import { checkCertificate, MAX_CERTIFICATE_BYTES, readCertificate, runningCertificate } from './certificate.ts';
-import { now, requireRole, requireWholeServer, type ServiceContext } from './context.ts';
+import { now, requireWholeServer, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { requireConfirmation } from './high-risk.ts';
 import { trackOperation } from './tracking.ts';
@@ -134,7 +134,7 @@ async function peopleWithoutPassword(ctx: ServiceContext): Promise<number | unde
 /** Sistema → Servidor → Configuración: every key, the ones waiting for a restart and the certificate (the administrator). */
 export function serverConfig(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'ver_configuracion', 'audited', async () => {
-    requireRole(actor, 'admin');
+    requireWholeServer(actor);
     const running = ctx.deps.config;
     const { raw } = await readCurrent(configFile(running));
     const file = resolved(raw, running);
