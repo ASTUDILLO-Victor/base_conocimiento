@@ -1008,7 +1008,7 @@ test('un respaldo que no puede anotar su resultado lo dice en la consola del ser
   }
 });
 
-test('la poda no cae con copias de un respaldo genuino: con nombres futuros o con otro número del mismo minuto son ajenas, no cuentan y se nombran (SC-2026-048, criterio 1)', async () => {
+test('la poda no cae con copias de un respaldo genuino: con nombres futuros, pasados o con otro número del mismo minuto son ajenas, no cuentan y se nombran (SC-2026-048, criterio 1)', async () => {
   const fx = await fixtureWithContent();
   try {
     const tmpdir = path.join(fx.root, 'tmp');
@@ -1018,9 +1018,16 @@ test('la poda no cae con copias de un respaldo genuino: con nombres futuros o co
     for (const day of [1, 2, 3]) made.push(await createBackup({ config: fx.config, destination, passphrase: KEY, tmpdir, now: at(day) }));
     const newest = made.at(-1);
     assert.ok(newest);
-    // Someone who can write in the destination copies the newest real one under names that sort first, and once more
-    // within its own minute: each copy is still signed with the passphrase.
-    const copies = ['kb-respaldo-29991231-2359', 'kb-respaldo-29991231-2359-2', 'kb-respaldo-29991230-0000', 'kb-respaldo-20261203-1300-2'];
+    // Someone who can write in the destination copies the newest real one under names that sort first, under one that
+    // sorts before the original (it would pass for the original), and once more within its own minute: each copy is
+    // still signed with the passphrase.
+    const copies = [
+      'kb-respaldo-29991231-2359',
+      'kb-respaldo-29991231-2359-2',
+      'kb-respaldo-29991230-0000',
+      'kb-respaldo-20000101-0000',
+      'kb-respaldo-20261203-1300-2',
+    ];
     for (const name of copies) await cp(newest.folder, path.join(destination, name), { recursive: true });
     const next = await createBackup({ config: fx.config, destination, passphrase: KEY, tmpdir, now: at(4), keep: 3 });
     assert.deepEqual(next.removed, ['kb-respaldo-20261201-1300'], 'sale el más viejo de los reales, y ninguno más');
