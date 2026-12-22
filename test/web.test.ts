@@ -642,6 +642,25 @@ test('la dirección del panel no cambia al navegar; Atrás, Adelante y F5 siguen
     router.setLeaveGuard(null);
     stepless.restore();
   }
+
+  const jump = installBrowser();
+  const unfollowJump = router.followHistory(() => undefined);
+  try {
+    router.startFromHistory();
+    router.navigate('/entradas');
+    router.navigate('/documentos');
+    router.navigate('/entradas');
+    // The menu of Back jumps two steps at once, to the same page.
+    (globalThis as unknown as { history: History }).history.go(-2);
+    assert.equal(router.currentPath(), '/entradas');
+    router.setLeaveGuard(() => false);
+    jump.back();
+    assert.deepEqual(jump.moves().slice(-2), [-1, 1], 'el panel sabe que quedó en el primer paso de Entradas, no en el último');
+  } finally {
+    unfollowJump();
+    router.setLeaveGuard(null);
+    jump.restore();
+  }
 });
 
 test('un enlace del panel va a su página con un clic en esta pestaña; con una tecla o el botón del medio, el navegador abre el panel aparte (SC-2026-043)', async () => {
