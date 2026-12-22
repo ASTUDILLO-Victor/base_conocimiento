@@ -1119,6 +1119,15 @@ test('mirar el destino tiene tope: un manifiesto de más de 1 MiB es ajeno, la p
       uncheckedNotice(crowded.unchecked),
       '52 carpeta(s) del destino con nombre de respaldo no se revisaron: la poda mira a lo sumo 200 por respaldo, las más nuevas; revise el destino',
     );
+    // The server says so in the record of the backup: the 52, and the one just made.
+    const service = await openService(fx, { config: { ...fx.config, backup: { dir: destination, keep: 1 } }, backups: { passphrase: KEY, tmpdir } });
+    await service.startBackup(ADMIN);
+    await service.backupsIdle();
+    const [recorded] = (await service.backupStatus(ADMIN)).respaldos;
+    assert.ok(
+      recorded?.avisos?.some((notice) => notice.startsWith('53 carpeta(s) del destino con nombre de respaldo no se revisaron')),
+      JSON.stringify(recorded?.avisos?.map((notice) => notice.slice(0, 80))),
+    );
 
     const cipher = new BackupCipher(KEY);
     for (let attempt = 0; attempt < 3; attempt++) assert.equal(await cipher.verify('un manifiesto', randomBytes(16), '00'.repeat(32)), false);
