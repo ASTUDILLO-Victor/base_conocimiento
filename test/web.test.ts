@@ -586,10 +586,12 @@ test('la dirección del panel no cambia al navegar; Atrás, Adelante y F5 siguen
     router.setLeaveGuard(() => false);
     browser.back();
     assert.equal(router.currentPath(), '/documentos', 'la guardia de salida frena también el Atrás');
-    assert.deepEqual(browser.state(), { kb: '/documentos' }, 'y el paso al que se movió el navegador muestra la página que sigue');
+    assert.deepEqual(browser.state(), { kb: '/documentos', step: 2 }, 'y el navegador vuelve al paso en pantalla');
     router.navigate('/usuarios');
     assert.equal(router.currentPath(), '/documentos', 'y frena un enlace');
     router.setLeaveGuard(null);
+    browser.back();
+    assert.equal(router.currentPath(), '/entradas?proyecto=ERP', 'sin la guardia, Atrás vuelve una sola página, no dos');
     stop();
     router.navigate('/usuarios');
     assert.deepEqual(seen, [
@@ -600,6 +602,7 @@ test('la dirección del panel no cambia al navegar; Atrás, Adelante y F5 siguen
       '/entradas?proyecto=ERP',
       '/entradas/FIX-ERP-20990101-NADA',
       '/documentos',
+      '/entradas?proyecto=ERP',
     ]);
   } finally {
     router.setLeaveGuard(null);

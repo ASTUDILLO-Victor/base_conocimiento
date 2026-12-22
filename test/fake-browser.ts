@@ -97,6 +97,7 @@ export function installBrowser(start = '/admin/'): FakeBrowser {
       },
       back: () => move(-1),
       forward: () => move(1),
+      go: (delta: number) => move(delta),
     },
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
