@@ -2,7 +2,7 @@
 id: SC-2026-043-url-fija
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-21
@@ -143,3 +143,6 @@ rama `etapa-7`; pasa a `main` con el OK del usuario.
   - Tipos, lint y batería: 796/796 sobre `2c2a3f2` (concurrencia 2).
   - Herramientas fuera del repo: `humo-ui.mjs` y `capturas-ui.mjs` abren las páginas por `#/…`: hay que adaptarlas.
   - Falta el criterio 6, manual, en el servidor real después de pasar a `main` y reiniciar.
+- 2026-12-22: criterio 6 en el servidor real, con `main` = `93e481c` y el servidor reiniciado (el panel sirve el ruteo
+  nuevo): el administrador recorrió cinco páginas con la barra fija en `…/admin/`, Atrás, Adelante y F5, y una dirección
+  vieja con `#/usuarios` abrió Inicio. Pasa a `verificada`.
