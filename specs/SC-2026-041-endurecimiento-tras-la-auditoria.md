@@ -2,11 +2,11 @@
 id: SC-2026-041-endurecimiento-tras-la-auditoria
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-21
-actualizada: 2026-12-21
+actualizada: 2026-12-22
 programa: Etapa 8 — pedido del 21/12 (auditoría contra WEB-ENG-STD-001)
 paso: A (permisos y datos) y B (servidor); cada uno con su commit y su batería
 horas: 36
@@ -240,3 +240,9 @@ Firmada el 2026-12-21 («sí, firmo la 041 con las cinco»): se implementa con l
   Mutaciones de los arreglos 18/18 (`herramientas/mutaciones-sc041-c.json`). Criterios 1 a 10 cumplidos (el 10, la
   revisión de seguridad corta, con sus arreglos); falta el 11, manual, en el servidor real después de pasar a `main` y
   reiniciar.
+- 2026-12-22: `main` = `d7fdc63` (avance directo, con el OK del usuario; `npm ci --omit=dev` en `kb-mcp`, `npm run audit` en
+  verde) y el servidor real reiniciado por el usuario. Criterio 11 cumplido: `curl` sin `X-Powered-By` en 200, 403 por
+  `Host` (con `nosniff`) y el 404 en JSON; el Claude Code del administrador, reconectado, lista 12 herramientas, sin
+  `restore_version` ni `audit_vault`; un estilo del panel de 52.733 bytes llega con br en 10.418, con `Vary`; y el registro
+  de cada pedido con sus milisegundos se ve en la ventana del servidor (lo confirmó el usuario). Sistema → Servidor
+  muestra el registro solo con el supervisor, que en el servidor real aún no está instalado. Pasa a `verificada`.
