@@ -246,3 +246,7 @@ Firmada el 2026-12-21 («sí, firmo la 041 con las cinco»): se implementa con l
   `restore_version` ni `audit_vault`; un estilo del panel de 52.733 bytes llega con br en 10.418, con `Vary`; y el registro
   de cada pedido con sus milisegundos se ve en la ventana del servidor (lo confirmó el usuario). Sistema → Servidor
   muestra el registro solo con el supervisor, que en el servidor real aún no está instalado. Pasa a `verificada`.
+- 2026-12-22: M3 hecho. El administrador fijó `graphs.allowedRepoHosts = ["gitlab.viamatica.com"]` desde Sistema → Servidor →
+  Configuración, aplicada al guardar y auditada (`cambiar_configuracion`, de `null` a la lista). Las tres credenciales cargadas
+  son de ese servidor: el constructor hace lo mismo que antes, pero ya no hablaría con otro GitLab aunque se cargara su
+  credencial.
