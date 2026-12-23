@@ -120,32 +120,35 @@
 
   /* ------------------------------------------------------------ semantic */
   /* The frame: the side navigation and the brand blocks; the same in both themes. */
+  --kb-nav: var(--kb-navy-900);
+  --kb-nav-raised: var(--kb-navy-800);
   --kb-nav-active: var(--kb-navy-700);
-  --kb-on-navy: var(--kb-white);
-  --kb-on-navy-muted: var(--kb-navy-300);
+  --kb-nav-ink: var(--kb-white);
+  --kb-nav-ink-muted: var(--kb-navy-300);
 
-  --kb-bg: var(--kb-slate-25); /* surface-page */
-  --kb-surface: var(--kb-white); /* surface-card */
-  --kb-sunken: var(--kb-slate-50); /* surface-sunken: table headers, tracks */
-  --kb-border: var(--kb-slate-100); /* line */
+  /* Each one is named by its role, as in the design system: surface-page is --kb-page, surface-card is --kb-surface. */
+  --kb-page: var(--kb-slate-25);
+  --kb-surface: var(--kb-white);
+  --kb-sunken: var(--kb-slate-50); /* table headers, tracks */
+  --kb-line: var(--kb-slate-100);
   /* The edge of a field, the only thing that shows where it is: 3:1 against the surface and the page (WCAG 1.4.11). */
-  --kb-control-border: var(--kb-slate-400); /* line-control */
-  --kb-text: var(--kb-slate-900); /* ink */
-  --kb-muted: var(--kb-slate-600); /* ink-muted */
-  --kb-subtle: var(--kb-slate-500); /* ink-subtle: metadata, placeholders */
-  --kb-accent: var(--kb-blue-600); /* the primary action, links, focus */
-  --kb-accent-hover: var(--kb-blue-700);
-  --kb-accent-text: var(--kb-white);
-  --kb-accent-soft: var(--kb-blue-50); /* selection, info badge */
-  --kb-cyan: var(--kb-cyan-500); /* fills only, never text on white */
-  --kb-cyan-ink: var(--kb-cyan-700); /* text in the cyan tone */
+  --kb-line-control: var(--kb-slate-400);
+  --kb-ink: var(--kb-slate-900);
+  --kb-ink-muted: var(--kb-slate-600);
+  --kb-ink-subtle: var(--kb-slate-500); /* metadata, placeholders */
+  --kb-action: var(--kb-blue-600); /* the primary action, links, focus */
+  --kb-action-strong: var(--kb-blue-700);
+  --kb-on-action: var(--kb-white);
+  --kb-action-tint: var(--kb-blue-50); /* selection, info badge */
+  --kb-accent: var(--kb-cyan-500); /* fills only, never text on white */
+  --kb-accent-ink: var(--kb-cyan-700); /* text in the cyan tone */
   --kb-orange: var(--kb-orange-500); /* the notification dot; fills only */
   --kb-danger: var(--kb-red-600);
-  --kb-danger-soft: var(--kb-red-50);
+  --kb-danger-tint: var(--kb-red-50);
   --kb-ok: var(--kb-green-700);
-  --kb-ok-soft: var(--kb-green-50);
+  --kb-ok-tint: var(--kb-green-50);
   --kb-warn: var(--kb-amber-700);
-  --kb-warn-soft: var(--kb-amber-50);
+  --kb-warn-tint: var(--kb-amber-50);
   --kb-focus: var(--kb-blue-600);
   --kb-backdrop: rgb(10 30 70 / 55%);
 
@@ -167,28 +170,28 @@
 
 :root[data-tema="oscuro"] {
   color-scheme: dark;
-  --kb-bg: var(--kb-night-950);
+  --kb-page: var(--kb-night-950);
   --kb-surface: var(--kb-night-900);
   --kb-sunken: var(--kb-night-925);
-  --kb-border: var(--kb-night-800);
-  --kb-control-border: var(--kb-night-500);
-  --kb-text: var(--kb-night-50);
-  --kb-muted: var(--kb-night-300);
-  --kb-subtle: var(--kb-night-400);
-  --kb-accent: var(--kb-blue-300);
-  --kb-accent-hover: var(--kb-blue-200);
+  --kb-line: var(--kb-night-800);
+  --kb-line-control: var(--kb-night-500);
+  --kb-ink: var(--kb-night-50);
+  --kb-ink-muted: var(--kb-night-300);
+  --kb-ink-subtle: var(--kb-night-400);
+  --kb-action: var(--kb-blue-300);
+  --kb-action-strong: var(--kb-blue-200);
   /* The light blue of the dark theme takes dark text: white on it does not reach 4.5:1. */
-  --kb-accent-text: var(--kb-navy-900);
-  --kb-accent-soft: var(--kb-blue-950);
-  --kb-cyan: var(--kb-cyan-300);
-  --kb-cyan-ink: var(--kb-cyan-200);
+  --kb-on-action: var(--kb-navy-900);
+  --kb-action-tint: var(--kb-blue-950);
+  --kb-accent: var(--kb-cyan-300);
+  --kb-accent-ink: var(--kb-cyan-200);
   --kb-orange: var(--kb-orange-300);
   --kb-danger: var(--kb-red-300);
-  --kb-danger-soft: var(--kb-red-950);
+  --kb-danger-tint: var(--kb-red-950);
   --kb-ok: var(--kb-green-300);
-  --kb-ok-soft: var(--kb-green-950);
+  --kb-ok-tint: var(--kb-green-950);
   --kb-warn: var(--kb-amber-300);
-  --kb-warn-soft: var(--kb-amber-950);
+  --kb-warn-tint: var(--kb-amber-950);
   --kb-focus: var(--kb-blue-300);
   --kb-backdrop: rgb(0 0 0 / 65%);
   --kb-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);

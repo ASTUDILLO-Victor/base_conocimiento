@@ -49,34 +49,34 @@ function contrast(a: string, b: string): number {
 
 /** Text on the backgrounds it is put on: 4.5:1 (WCAG 1.4.3). */
 const TEXT: Array<[string, string]> = [
-  ['text', 'bg'],
-  ['text', 'surface'],
-  ['text', 'sunken'],
-  ['text', 'accent-soft'],
-  ['muted', 'bg'],
-  ['muted', 'surface'],
-  ['muted', 'sunken'],
+  ['ink', 'page'],
+  ['ink', 'surface'],
+  ['ink', 'sunken'],
+  ['ink', 'action-tint'],
+  ['ink-muted', 'page'],
+  ['ink-muted', 'surface'],
+  ['ink-muted', 'sunken'],
   // ink-subtle never goes on surface-sunken: there it stays at 4.47:1 in the light theme.
-  ['subtle', 'bg'],
-  ['subtle', 'surface'],
-  ['accent', 'bg'],
-  ['accent', 'surface'],
-  ['accent', 'accent-soft'],
-  ['accent-hover', 'surface'],
-  ['accent-text', 'accent'],
-  ['accent-text', 'accent-hover'],
-  ['cyan-ink', 'surface'],
+  ['ink-subtle', 'page'],
+  ['ink-subtle', 'surface'],
+  ['action', 'page'],
+  ['action', 'surface'],
+  ['action', 'action-tint'],
+  ['action-strong', 'surface'],
+  ['on-action', 'action'],
+  ['on-action', 'action-strong'],
+  ['accent-ink', 'surface'],
   ['danger', 'surface'],
-  ['danger', 'danger-soft'],
+  ['danger', 'danger-tint'],
   ['ok', 'surface'],
-  ['ok', 'ok-soft'],
+  ['ok', 'ok-tint'],
   ['warn', 'surface'],
-  ['warn', 'warn-soft'],
-  ['on-navy', 'navy-900'],
-  ['on-navy', 'navy-800'],
-  ['on-navy', 'nav-active'],
-  ['on-navy-muted', 'navy-900'],
-  ['on-navy-muted', 'navy-800'],
+  ['warn', 'warn-tint'],
+  ['nav-ink', 'nav'],
+  ['nav-ink', 'nav-raised'],
+  ['nav-ink', 'nav-active'],
+  ['nav-ink-muted', 'nav'],
+  ['nav-ink-muted', 'nav-raised'],
 ];
 
 /**
@@ -84,11 +84,11 @@ const TEXT: Array<[string, string]> = [
  * against the page, line-control stays at 2.91:1 in the light theme.
  */
 const NON_TEXT: Array<[string, string]> = [
-  ['control-border', 'surface'],
-  ['focus', 'bg'],
+  ['line-control', 'surface'],
+  ['focus', 'page'],
   ['focus', 'surface'],
-  ['cyan', 'navy-900'],
-  ['cyan', 'nav-active'],
+  ['accent', 'nav'],
+  ['accent', 'nav-active'],
 ];
 
 test('los colores del panel: cada texto llega a 4,5:1 y cada borde de control a 3:1, en tema claro y oscuro', async () => {

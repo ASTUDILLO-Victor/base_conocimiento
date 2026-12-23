@@ -159,7 +159,7 @@ paleta, tipografía, escala de 4 px, radios, componentes y la pantalla de Proyec
 los datos del ejemplo: muestra solo lo que la base de conocimiento sabe (ver «Lo que no se tomó», abajo).
 
 - **Colores**: todos en `web/styles/tokens.css`, en tres capas (SC-2026-039): los primitivos (los hex de la
-  marca), los semánticos (`--kb-bg`, `--kb-text`, `--kb-accent`…, los únicos que usan los componentes) y los de
+  marca), los semánticos (`--kb-page`, `--kb-ink`, `--kb-action`…, los únicos que usan los componentes) y los de
   componente (alto de los controles y de las filas, ancho de los formularios). Tema claro y oscuro: el oscuro cambia
   solo los semánticos. Un color tiene un solo significado: el azul es la acción principal y los enlaces; el verde,
   solo lo verificado; el ámbar, lo que espera; el rojo, lo que falla o se borra. La barra superior tiene

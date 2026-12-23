@@ -23,19 +23,19 @@ body {
 }
 
 body {
-  background: var(--kb-bg);
-  color: var(--kb-text);
+  background: var(--kb-page);
+  color: var(--kb-ink);
   font-family: var(--kb-font);
   font-size: var(--kb-size-md);
   line-height: var(--kb-leading-md);
 }
 
 a {
-  color: var(--kb-accent);
+  color: var(--kb-action);
 }
 
 a:hover {
-  color: var(--kb-accent-hover);
+  color: var(--kb-action-strong);
 }
 
 code {
