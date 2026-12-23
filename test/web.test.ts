@@ -460,24 +460,21 @@ function nodesOf(node: unknown): VNode[] {
 test('los componentes del sistema de diseño: los estados llevan punto y texto, las pestañas su contador y el botón de una fila es chico', async () => {
   const { Badge } = await webModule<{ Badge(props: { tone?: string; dot?: boolean; children: unknown }): VNode }>('components/atoms/Badge.js');
   const state = Badge({ tone: 'ok', dot: true, children: 'Activo' });
-  assert.equal(state.props.class, 'kb-badge kb-badge--ok');
-  const dots = nodesOf(state).filter((node) => node.props.class === 'kb-badge__dot');
+  assert.match(String(state.props.class), /(^| )bg-ok-tint text-ok($| )/, 'el tono de lo verificado');
+  const isDot = (node: VNode) => / rounded-pill bg-current($| )/.test(String(node.props.class ?? ''));
+  const dots = nodesOf(state).filter(isDot);
   assert.deepEqual(
     dots.map((dot) => dot.props['aria-hidden']),
     ['true'],
     'un punto, que el lector de pantalla salta: el estado lo dice el texto',
   );
-  assert.equal(
-    nodesOf(Badge({ tone: 'info', children: 'ERP' })).filter((node) => node.props.class === 'kb-badge__dot').length,
-    0,
-    'una etiqueta que no es un estado va sin punto',
-  );
+  assert.equal(nodesOf(Badge({ tone: 'info', children: 'ERP' })).filter(isDot).length, 0, 'una etiqueta que no es un estado va sin punto');
 
   const { QrCode } = await webModule<{ QrCode(props: { side: number; path: string; label: string }): VNode }>('components/atoms/QrCode.js');
   const qr = QrCode({ side: 29, path: 'M4 4h7v1h-7z', label: 'Código QR para agregar KB Viamatica (jefa) a la aplicación' });
   assert.deepEqual(
     [qr.type, qr.props.class, qr.props.viewBox, qr.props.role, qr.props['aria-label']],
-    ['svg', 'kb-qr', '0 0 29 29', 'img', 'Código QR para agregar KB Viamatica (jefa) a la aplicación'],
+    ['svg', 'block h-auto w-56 max-w-full rounded-control', '0 0 29 29', 'img', 'Código QR para agregar KB Viamatica (jefa) a la aplicación'],
   );
   assert.deepEqual(
     nodesOf(qr)
@@ -532,9 +529,17 @@ test('los componentes del sistema de diseño: los estados llevan punto y texto, 
     'el contador va solo en la pestaña que lo trae',
   );
 
-  const { Button } = await webModule<{ Button(props: { variant?: string; size?: string; children: unknown }): VNode }>('components/atoms/Button.js');
-  assert.equal(Button({ variant: 'secondary', size: 'sm', children: 'Verificada' }).props.class, 'kb-button kb-button--secondary kb-button--sm');
-  assert.equal(Button({ children: 'Guardar' }).props.class, 'kb-button kb-button--primary');
+  const { Button, buttonClass } = await webModule<{
+    Button(props: { variant?: string; size?: string; children: unknown }): VNode;
+    buttonClass(variant: string, size?: string): string;
+  }>('components/atoms/Button.js');
+  const small = String(Button({ variant: 'secondary', size: 'sm', children: 'Verificada' }).props.class);
+  assert.equal(small, buttonClass('secondary', 'sm'));
+  assert.match(small, /(^| )min-h-control-sm( |$)/, 'el de una fila mide 32 px');
+  assert.match(small, /(^| )border-line-control bg-surface text-ink( |$)/, 'secundario');
+  const main = String(Button({ children: 'Guardar' }).props.class);
+  assert.match(main, /(^| )min-h-control( |$)/);
+  assert.match(main, /(^| )bg-action text-on-action( |$)/, 'principal, por omisión');
 });
 
 test('la respuesta de un formulario no saca de su página a quien ya se fue a otra', async () => {

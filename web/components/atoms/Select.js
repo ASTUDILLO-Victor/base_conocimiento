@@ -1,5 +1,6 @@
 // @ts-check
 import { html } from '../../core/html.js';
+import { FIELD } from './Input.js';
 
 /**
  * @param {{
@@ -15,7 +16,7 @@ import { html } from '../../core/html.js';
 export function Select({ id, value, onChange, options, invalid = false, describedBy, disabled = false }) {
   return html`<select
     id=${id}
-    class="kb-input kb-select"
+    class=${`${FIELD} min-h-control cursor-pointer`}
     value=${value}
     onChange=${(/** @type {Event & { currentTarget: HTMLSelectElement }} */ event) => onChange(event.currentTarget.value)}
     aria-invalid=${invalid ? 'true' : undefined}

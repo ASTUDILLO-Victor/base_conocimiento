@@ -83,6 +83,13 @@ test('el tema de Tailwind es tokens.css: cada utilidad toma el token del mismo n
     const primitive = /^[a-z]+-\d+$/.test(name) || name === 'white';
     if (!primitive && /^(#[0-9a-f]{6}|rgb\()/.test(value) && !colors.has(name)) wrong.push(`--kb-${name} no tiene un --color-${name} en el tema`);
   }
+  // text-* is both a color and a size of type, shadow-* both a color and a shadow: one name for each.
+  const named = (prefix: string) =>
+    new Set(mapped.flatMap(([variable]) => (variable.startsWith(prefix) && !variable.includes('--') ? [variable.slice(prefix.length)] : [])));
+  for (const name of named('color-')) {
+    if (named('text-').has(name)) wrong.push(`text-${name} es a la vez un color y un tamaño de letra`);
+    if (named('shadow-').has(name)) wrong.push(`shadow-${name} es a la vez un color y una sombra`);
+  }
   assert.deepEqual(wrong, []);
 });
 

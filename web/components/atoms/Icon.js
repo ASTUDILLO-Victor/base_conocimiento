@@ -41,7 +41,7 @@ const SHAPES = {
  */
 export function Icon({ name, size = 18 }) {
   return html`<svg
-    class="kb-icon"
+    class="flex-none"
     width=${size}
     height=${size}
     viewBox="0 0 24 24"

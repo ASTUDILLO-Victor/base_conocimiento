@@ -47,3 +47,12 @@ code {
   outline: 2px solid var(--kb-focus);
   outline-offset: 2px;
 }
+
+/* The controls take the font of the text around them, as Preflight does (SC-2026-042): the components set only what
+   differs from it. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}

@@ -91,9 +91,9 @@ test('cada estado que admite el esquema tiene su nombre y su tono; el verde qued
 
   const { StatusBadge } = await load<{ StatusBadge(props: { value: unknown }): unknown }>('components/atoms/StatusBadge.js');
   const badge = nodesOf(expand(StatusBadge({ value: 'en-analisis' })));
-  assert.equal(badge[0]?.props.class, 'kb-badge kb-badge--warn');
+  assert.match(String(badge[0]?.props.class ?? ''), /(^| )bg-warn-tint text-warn($| )/, 'en análisis espera: ámbar');
   assert.equal(shownText(badge[0]), 'En análisis');
-  assert.equal(badge.filter((node) => node.props.class === 'kb-badge__dot').length, 1, 'un estado lleva punto y palabra');
+  assert.equal(badge.filter((node) => / rounded-pill bg-current($| )/.test(String(node.props.class ?? ''))).length, 1, 'un estado lleva punto y palabra');
   assert.equal(StatusBadge({ value: undefined }), '—');
 
   const { EntryTable } = await load<{ EntryTable(props: { entries: unknown[] }): VNode }>('components/organisms/EntryTable.js');

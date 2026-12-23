@@ -7,7 +7,7 @@ import { html } from '../../core/html.js';
  * @param {{ side: number, path: string, label: string }} props
  */
 export function QrCode({ side, path, label }) {
-  return html`<svg class="kb-qr" viewBox=${`0 0 ${side} ${side}`} role="img" aria-label=${label} shape-rendering="crispEdges">
+  return html`<svg class="block h-auto w-56 max-w-full rounded-control" viewBox=${`0 0 ${side} ${side}`} role="img" aria-label=${label} shape-rendering="crispEdges">
     <rect width=${side} height=${side} fill="#ffffff" />
     <path d=${path} fill="#000000" />
   </svg>`;

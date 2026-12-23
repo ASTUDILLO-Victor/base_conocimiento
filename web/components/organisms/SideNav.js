@@ -69,8 +69,8 @@ export function SideNav({ idPrefix, groups, counts = {}, isCurrent, userName, us
         <span class="kb-shell__name">${userName}</span>
         <span class="kb-shell__role">${roleName}, ${userId}</span>
       </span>
-      ${onAccount ? html`<${Button} variant="ghost" onClick=${onAccount}>Mi cuenta<//>` : null}
-      <${Button} variant="ghost" onClick=${onSignOut}>Salir<//>
+      ${onAccount ? html`<${Button} variant="nav" onClick=${onAccount}>Mi cuenta<//>` : null}
+      <${Button} variant="nav" onClick=${onSignOut}>Salir<//>
     </div>
   </div>`;
 }

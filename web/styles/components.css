@@ -867,10 +867,10 @@
 
 /* title-1 for the page, title-2 for a card, title-3 inside it. */
 .kb-heading--1 {
-  font-size: var(--kb-size-page);
+  font-size: var(--kb-size-title-page);
   font-weight: 650;
   letter-spacing: var(--kb-tracking-title);
-  line-height: var(--kb-leading-page);
+  line-height: var(--kb-leading-title-page);
 }
 
 /* On a phone the title of a page keeps to the size of title-1: a long one would fill the screen. */
@@ -2286,8 +2286,10 @@ a.kb-button {
 }
 
 /* A button or an option alone in its place goes at the foot, beside the fields, not by their labels. */
-.kb-filters > .kb-button,
-.kb-filters > .kb-check {
+/* By element while the filters wait for their migration (SC-2026-042): the button and the checkbox already have none
+   of these classes. */
+.kb-filters > button,
+.kb-filters > label:has(> input[type="checkbox"]) {
   align-self: end;
   min-height: var(--kb-control-height);
 }
@@ -2440,11 +2442,5 @@ a.kb-button {
 @media (prefers-reduced-motion: reduce) {
   .kb-spinner {
     animation-duration: 3s;
-  }
-
-  /* What moves in answer to an action changes at once. */
-  :root {
-    --kb-duration-fast: 0ms;
-    --kb-duration: 0ms;
   }
 }

@@ -7,9 +7,12 @@ import { html } from '../../core/html.js';
  * @param {{ id: string, label: string, value: number, max: number, text: string }} props
  */
 export function ProgressBar({ id, label, value, max, text }) {
-  return html`<div class="kb-progress">
-    <label class="kb-field__label" for=${id}>${label}</label>
-    <progress id=${id} class="kb-progress__bar" value=${value} max=${max || 1}>${text}</progress>
-    <span class="kb-progress__text" aria-hidden="true">${text}</span>
+  return html`<div class="grid grid-cols-[1fr_max-content] items-center gap-x-3 gap-y-1">
+    <label class="col-span-full text-sm font-semibold" for=${id}>${label}</label>
+    <progress
+      id=${id}
+      class="h-1.5 w-full appearance-none overflow-hidden rounded-pill border-0 bg-sunken [&::-moz-progress-bar]:rounded-pill [&::-moz-progress-bar]:bg-action [&::-webkit-progress-bar]:rounded-pill [&::-webkit-progress-bar]:bg-sunken [&::-webkit-progress-value]:rounded-pill [&::-webkit-progress-value]:bg-action"
+      value=${value} max=${max || 1}>${text}</progress>
+    <span class="text-sm/5 text-ink-muted" aria-hidden="true">${text}</span>
   </div>`;
 }

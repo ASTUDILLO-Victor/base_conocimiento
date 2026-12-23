@@ -2,6 +2,13 @@
 import { html, useEffect, useRef } from '../../core/html.js';
 
 /**
+ * The look of a field, shared by Select and Textarea (each with its own height): its edge shows where it is (3:1), darker under the pointer and red
+ * when what it holds is wrong.
+ */
+export const FIELD =
+  'w-full rounded-control border border-line-control bg-surface px-3 py-2 text-ink transition-[border-color] placeholder:text-ink-subtle placeholder:opacity-100 not-disabled:hover:border-ink-muted aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-70';
+
+/**
  * A text field. `autofocus` puts the focus in it when it appears: the attribute alone only works when
  * the browser loads the page, not when the panel shows another one.
  * @param {{
@@ -44,7 +51,7 @@ export function Input({
   return html`<input
     id=${id}
     ref=${field}
-    class="kb-input"
+    class=${`${FIELD} min-h-control`}
     type=${type}
     value=${value}
     onInput=${(/** @type {Event & { currentTarget: HTMLInputElement }} */ event) => onInput(event.currentTarget.value)}

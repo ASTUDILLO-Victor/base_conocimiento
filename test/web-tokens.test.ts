@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
+
+/** web/styles/tokens.css without its comments. */
+async function tokensCss(): Promise<string> {
+  return (await readFile(new URL('../web/styles/tokens.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+/** The bodies of the `:root` of the light theme and of the dark one, outside every @media (each holds a `:root` of its own). */
+function themeBlocks(css: string): string[] {
+  const outside = css.replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g, '');
+  return [...outside.matchAll(/:root(?:\[data-tema="oscuro"\])?\s*\{([^}]*)\}/g)].map((block) => block[1] ?? '');
+}
 
 /**
  * The colors of the panel (web/styles/tokens.css), read as the browser reads them: the light theme in
@@ -8,8 +19,7 @@ import test from 'node:test';
  * panel, or the system's).
  */
 async function themes(): Promise<{ light: Map<string, string>; dark: Map<string, string> }> {
-  const css = (await readFile(new URL('../web/styles/tokens.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const blocks = [...css.matchAll(/:root(?:\[data-tema="oscuro"\])?\s*\{([^}]*)\}/g)].map((block) => block[1] ?? '');
+  const blocks = themeBlocks(await tokensCss());
   assert.equal(blocks.length, 2, 'tokens.css lleva un :root claro y otro oscuro');
   const read = (block: string) => new Map([...block.matchAll(/--kb-([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1] ?? '', (m[2] ?? '').trim()]));
   const light = read(blocks[0] ?? '');
@@ -127,12 +137,22 @@ test('los colores del panel: cada texto llega a 4,5:1 y cada borde de control a 
 });
 
 test('el tema oscuro solo cambia colores que el claro ya define', async () => {
-  const css = (await readFile(new URL('../web/styles/tokens.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const [light = '', dark = ''] = [...css.matchAll(/:root(?:\[data-tema="oscuro"\])?\s*\{([^}]*)\}/g)].map((block) => block[1] ?? '');
+  const [light = '', dark = ''] = themeBlocks(await tokensCss());
   const names = (block: string) => [...block.matchAll(/--kb-([a-z0-9-]+):/g)].map((m) => m[1]);
   const lightNames = new Set(names(light));
   assert.deepEqual(
     names(dark).filter((name) => !lightNames.has(name)),
     [],
   );
+});
+
+test('con movimiento reducido, lo que se mueve al actuar cambia de una vez: tokens.css pone las duraciones en 0, fuera de toda capa (SC-2026-042)', async () => {
+  const reduced = /@media \(prefers-reduced-motion: reduce\) \{\s*:root \{([^}]*)\}\s*\}/.exec(await tokensCss())?.[1] ?? '';
+  assert.match(reduced, /--kb-duration-fast: 0ms;/);
+  assert.match(reduced, /--kb-duration: 0ms;/);
+  // panel.css puts the other sheets in a layer: a :root of theirs would lose against the tokens, which have none.
+  const styles = new URL('../web/styles/', import.meta.url);
+  for (const file of (await readdir(styles)).filter((name) => name.endsWith('.css') && name !== 'tokens.css')) {
+    assert.doesNotMatch(await readFile(new URL(file, styles), 'utf8'), /:root/, file);
+  }
 });

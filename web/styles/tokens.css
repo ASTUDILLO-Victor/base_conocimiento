@@ -105,7 +105,7 @@
   --kb-size-body-lg: 1rem; /* 16 / 26: long text to read */
   --kb-size-lg: 1.125rem; /* title-2 18 / 26, 600 */
   --kb-size-xl: 1.5rem; /* title-1 24 / 32, 700 */
-  --kb-size-page: 1.75rem; /* the title of a page: 28 / 34, 650 */
+  --kb-size-title-page: 1.75rem; /* the title of a page: 28 / 34, 650 */
   --kb-size-metric: 1.75rem; /* 28 / 34, 700, tabular figures */
   --kb-size-display: 2rem; /* 32 / 40, 700 */
   --kb-leading-overline: 1rem;
@@ -116,7 +116,7 @@
   --kb-leading-body-lg: 1.625rem;
   --kb-leading-lg: 1.625rem;
   --kb-leading-xl: 2rem;
-  --kb-leading-page: 2.125rem;
+  --kb-leading-title-page: 2.125rem;
   --kb-leading-metric: 2.125rem;
   --kb-leading-display: 2.5rem;
   --kb-tracking-overline: 0.08em;
@@ -281,4 +281,12 @@
   --kb-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
   --kb-shadow-md: 0 8px 24px rgb(0 0 0 / 50%), 0 1px 3px rgb(0 0 0 / 40%);
   --kb-shadow-lg: 0 16px 40px rgb(0 0 0 / 55%);
+}
+
+/* What moves in answer to an action changes at once. Here, outside every layer, so nothing in a layer undoes it. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --kb-duration-fast: 0ms;
+    --kb-duration: 0ms;
+  }
 }

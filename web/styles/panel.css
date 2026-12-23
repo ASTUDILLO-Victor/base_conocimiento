@@ -105,8 +105,8 @@
   --text-lg--line-height: var(--kb-leading-lg);
   --text-xl: var(--kb-size-xl);
   --text-xl--line-height: var(--kb-leading-xl);
-  --text-page: var(--kb-size-page);
-  --text-page--line-height: var(--kb-leading-page);
+  --text-title-page: var(--kb-size-title-page);
+  --text-title-page--line-height: var(--kb-leading-title-page);
   --text-metric: var(--kb-size-metric);
   --text-metric--line-height: var(--kb-leading-metric);
   --text-display: var(--kb-size-display);
@@ -119,6 +119,7 @@
   --radius-control: var(--kb-radius-control);
   --radius-card: var(--kb-radius-card);
   --radius-modal: var(--kb-radius-modal);
+  --radius-pill: var(--kb-radius-pill);
 
   --shadow-*: initial;
   --shadow-sm: var(--kb-shadow-sm);
@@ -138,4 +139,12 @@
   --ease-standard: var(--kb-ease);
   --default-transition-duration: var(--kb-duration-fast);
   --default-transition-timing-function: var(--kb-ease);
+
+  /* What is loading turns; with reduced motion, slower (motion-reduce:). */
+  --animate-spinner: kb-spin 0.8s linear infinite;
+  @keyframes kb-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 }
