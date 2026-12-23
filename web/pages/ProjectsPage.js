@@ -68,7 +68,7 @@ export function ProjectsPage() {
                     <${Icon} name="buscar" />
                     <input
                       id="proyectos-filtro"
-                      class="flex-1 min-w-0 border-0 [outline:none] bg-transparent text-ink placeholder:text-ink-subtle placeholder:opacity-100"
+                      class="flex-1 min-w-0 border-0 px-0.5 py-px [outline:none] bg-transparent text-ink placeholder:text-ink-subtle placeholder:opacity-100"
                       type="search"
                       value=${filter.text}
                       onInput=${(/** @type {Event} */ event) => setFilter({ ...filter, text: /** @type {HTMLInputElement} */ (event.currentTarget).value })}

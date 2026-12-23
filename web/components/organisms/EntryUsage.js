@@ -17,7 +17,7 @@ export function EntryUsage({ reads, lastRead, reports = [] }) {
     <p>${reads ? `Leída ${plural(reads, 'vez', 'veces')}; la última, el ${formatDate(lastRead)}.` : 'Nadie la leyó todavía por MCP ni por el panel.'}</p>
     ${
       reports.length
-        ? html`<ul class="grid gap-3 [:where(&>*)]:my-0">
+        ? html`<ul class="grid list-disc gap-3 pl-10 [:where(&>*)]:my-0">
             ${reports.map(
               (report) => html`<li>
                 <${Badge} tone=${report.resultado === 'util' ? 'ok' : report.atendido ? 'neutral' : 'warn'} dot=${true}>${RESULTS[report.resultado]}<//>

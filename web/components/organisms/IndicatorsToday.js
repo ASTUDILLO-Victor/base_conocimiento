@@ -33,7 +33,7 @@ export function IndicatorsToday({ today }) {
       {
         label: 'Las más leídas',
         value: uso.mas_leidas.length
-          ? html`<ol class="grid gap-3 [:where(&>*)]:my-0">${uso.mas_leidas.map((entry) => html`<li>${entry.titulo} (${entry.id}): ${entry.lecturas}</li>`)}</ol>`
+          ? html`<ol class="grid list-decimal gap-3 pl-10 [:where(&>*)]:my-0">${uso.mas_leidas.map((entry) => html`<li>${entry.titulo} (${entry.id}): ${entry.lecturas}</li>`)}</ol>`
           : 'Todavía nadie leyó por MCP o por el panel',
       },
     ])}

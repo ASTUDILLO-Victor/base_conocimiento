@@ -70,7 +70,7 @@ export function AuditRecordDetail({ record, catalog, onClose }) {
       ? [
           {
             label: 'Cambios',
-            value: html`<ul>
+            value: html`<ul class="my-[1em] list-disc pl-10">
               ${record.cambios.map(
                 (change) =>
                   html`<li key=${change.clave}><code>${change.clave}</code>: ${JSON.stringify(change.antes)} → ${JSON.stringify(change.despues)}</li>`,

@@ -32,7 +32,7 @@ export function KitInstall({ info, hostsLine, busy = false, failure = null, onDo
     }
     ${
       info && ready
-        ? html`<ol class="grid gap-3 [:where(&>*)]:my-0">
+        ? html`<ol class="grid list-decimal gap-3 pl-10 [:where(&>*)]:my-0">
             ${kitSteps(info.modo).map((step) => html`<li>${step}</li>`)}
           </ol>`
         : null

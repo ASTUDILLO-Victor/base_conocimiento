@@ -35,7 +35,7 @@ export function PageTemplate({ title, description, badges, meta, help, actions, 
         ${description ? html`<p class="max-w-measure m-0 text-ink-muted">${description}</p>` : null}
         ${
           help?.length
-            ? html`<details class="mt-2 text-ink-muted text-sm [&_ol]:grid [&_ol]:gap-1 [&>summary]:w-fit [&_ol]:max-w-192 [&_ol]:mt-2 [&_ol]:mx-0 [&_ol]:mb-0 [&>summary:focus-visible]:[outline:2px_solid_var(--kb-focus)] [&>summary:focus-visible]:[outline-offset:2px] [&>summary]:text-action [&>summary]:font-semibold [&>summary]:cursor-pointer [&_ol]:[padding-inline-start:var(--kb-space-6)]">
+            ? html`<details class="mt-2 text-ink-muted text-sm [&_ol]:grid [&_ol]:list-decimal [&_ol]:gap-1 [&>summary]:w-fit [&_ol]:max-w-192 [&_ol]:mt-2 [&_ol]:mx-0 [&_ol]:mb-0 [&>summary:focus-visible]:[outline:2px_solid_var(--kb-focus)] [&>summary:focus-visible]:[outline-offset:2px] [&>summary]:text-action [&>summary]:font-semibold [&>summary]:cursor-pointer [&_ol]:[padding-inline-start:var(--kb-space-6)]">
                 <summary>¿Cómo funciona esta sección?</summary>
                 <ol>
                   ${help.map((step) => html`<li key=${step}>${step}</li>`)}

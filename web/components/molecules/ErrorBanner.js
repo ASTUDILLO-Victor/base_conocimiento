@@ -19,7 +19,7 @@ export function ErrorBanner({ title, detail, problems, requestId, onRetry, actio
   return html`<div class="py-3 px-4 rounded-control border border-danger bg-danger-tint [&_p]:m-0" role="alert">
     <p class="font-semibold">${title}</p>
     ${detail ? html`<p class="mt-1 text-(length:--kb-size-sm)">${detail}</p>` : null}
-    ${problems?.length ? html`<ul class="mt-1 mx-0 mb-0 pl-6 text-(length:--kb-size-sm)">${problems.map((problem) => html`<li key=${problem}>${problem}</li>`)}</ul>` : null}
+    ${problems?.length ? html`<ul class="mt-1 mb-0 list-disc pl-6 text-(length:--kb-size-sm)">${problems.map((problem) => html`<li key=${problem}>${problem}</li>`)}</ul>` : null}
     ${requestId ? html`<p class="mt-1 text-(length:--kb-size-sm)">Referencia: <code>${requestId}</code></p>` : null}
     ${
       onRetry || action

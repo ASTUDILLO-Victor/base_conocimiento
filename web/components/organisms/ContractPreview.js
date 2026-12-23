@@ -45,14 +45,14 @@ export function ContractPreview({ preview, loading, now }) {
     ${
       vista.ausentes.length
         ? html`<p class="text-ink-muted">Nombrados por las variables o el gateway, sin grafo en el proyecto: quedan como nodos de reemplazo.</p>
-            <ul>${vista.ausentes.map((service) => html`<li key=${service}><code>${service}</code></li>`)}</ul>`
+            <ul class="list-disc pl-10">${vista.ausentes.map((service) => html`<li key=${service}><code>${service}</code></li>`)}</ul>`
         : html`<p class="text-ink-muted">Ninguno.</p>`
     }
     <${Heading} level=${3}>Variables usadas sin declarar<//>
     ${
       vista.sin_declarar.length
         ? html`<p class="text-ink-muted">El código las usa y el archivo de variables de su repositorio no las declara: la llamada falla en ejecución.</p>
-            <ul>
+            <ul class="list-disc pl-10">
               ${vista.sin_declarar.map(
                 (gap) =>
                   html`<li key=${`${gap.repo}:${gap.variable}`}><code>${gap.variable}</code> en ${gap.repo}, <code>${gap.archivo}</code> línea ${gap.linea}</li>`,
@@ -64,7 +64,7 @@ export function ContractPreview({ preview, loading, now }) {
     ${
       vista.anclas_faltantes.length
         ? html`<p class="text-ink-muted">Archivos que el grafo de su repositorio no tiene: las aristas que los necesitan quedan fuera.</p>
-            <ul>
+            <ul class="list-disc pl-10">
               ${vista.anclas_faltantes.map(
                 (anchor) =>
                   html`<li key=${`${anchor.repo}:${anchor.archivo}:${anchor.para}`}>

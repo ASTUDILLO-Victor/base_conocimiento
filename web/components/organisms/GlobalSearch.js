@@ -142,7 +142,7 @@ export function GlobalSearch({ find, onGo, allPath }) {
           <input
             ref=${field}
             id="kb-buscar"
-            class="flex-1 min-w-0 border-0 [outline:none] bg-transparent text-ink placeholder:text-ink-subtle placeholder:opacity-100"
+            class="flex-1 min-w-0 border-0 px-0.5 py-px [outline:none] bg-transparent text-ink placeholder:text-ink-subtle placeholder:opacity-100"
             type="search"
             role="combobox"
             aria-autocomplete="list"

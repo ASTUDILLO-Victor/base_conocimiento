@@ -12,7 +12,7 @@ export function ServerNotices({ problems, warnings }) {
     problems.length
       ? html`<div class="py-3 px-4 rounded-control border border-danger bg-danger-tint [&_p]:m-0" role="alert">
           <p class="font-semibold">${problems.length === 1 ? 'El servidor tiene un problema' : `El servidor tiene ${problems.length} problemas`}</p>
-          <ul class="mt-1 mx-0 mb-0 pl-6 text-(length:--kb-size-sm)">
+          <ul class="mt-1 mb-0 list-disc pl-6 text-(length:--kb-size-sm)">
             ${problems.map((problem) => html`<li key=${problem}>${problem}</li>`)}
           </ul>
         </div>`
@@ -22,7 +22,7 @@ export function ServerNotices({ problems, warnings }) {
     warnings.length
       ? html`<div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="status">
           <p class="font-semibold">Avisos del servidor</p>
-          <ul class="mt-1 mx-0 mb-0 pl-6 text-(length:--kb-size-sm)">
+          <ul class="mt-1 mb-0 list-disc pl-6 text-(length:--kb-size-sm)">
             ${warnings.map((warning) => html`<li key=${warning}>${warning}</li>`)}
           </ul>
         </div>`

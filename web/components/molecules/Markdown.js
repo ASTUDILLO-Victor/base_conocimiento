@@ -123,5 +123,5 @@ function node(block, index, context) {
 export function Markdown({ text, known, viewLink = () => undefined }) {
   /** @type {Context} */
   const context = { exists: known ? new Set(known) : undefined, viewLink };
-  return html`<div class="grid gap-3 max-w-measure wrap-anywhere leading-[1.6] [&_ul]:grid [&_ul]:gap-1 [&_ol]:grid [&_ol]:gap-1 [&_hr]:w-full [:where(&>*)]:m-0 [&_ul]:m-0 [&_ul]:pl-6 [&_ol]:m-0 [&_ol]:pl-6 [&_code]:py-0 [&_code]:px-1 [&_code]:rounded-badge [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-t-line [&_code]:bg-sunken [&_code]:font-mono [&_code]:text-[0.92em]">${blocksOf(text).map((block, index) => node(block, index, context))}</div>`;
+  return html`<div class="grid gap-3 max-w-measure wrap-anywhere leading-[1.6] [&_ul]:grid [&_ul]:gap-1 [&_ol]:grid [&_ol]:gap-1 [&_hr]:w-full [:where(&>*)]:m-0 [&_ul]:m-0 [&_ul]:pl-6 [&_ol]:m-0 [&_ol]:pl-6 [&_ul]:list-disc [&_ol]:list-decimal [&_:is(ul,ol)_ul]:list-[circle] [&_:is(ul,ol)_:is(ul,ol)_ul]:list-[square] [&_h2]:text-[1.5em] [&_h3]:text-[1.17em] [&_h5]:text-[0.83em] [&_h6]:text-[0.67em] [&_:is(h2,h3,h4,h5,h6)]:font-bold [&_code]:py-0 [&_code]:px-1 [&_code]:rounded-badge [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-t-line [&_code]:bg-sunken [&_code]:font-mono [&_code]:text-[0.92em]">${blocksOf(text).map((block, index) => node(block, index, context))}</div>`;
 }

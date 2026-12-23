@@ -3,11 +3,12 @@
  * the panel's own sources are read for classes, never the rest of the repository; a class must be written whole there
  * (never put together from parts) for Tailwind to see it.
  *
- * Tailwind goes in its parts. The components take utilities written whole in their own files: there is no sheet of
- * components (SC-2026-042, paso C).
+ * Tailwind goes in its parts, with its reset (Preflight). The components take utilities written whole in their own
+ * files: there is no sheet of components (SC-2026-042, paso C).
  */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "./tokens.css";
 @import "./base.css" layer(base);

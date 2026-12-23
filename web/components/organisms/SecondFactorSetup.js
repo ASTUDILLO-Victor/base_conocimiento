@@ -52,7 +52,7 @@ export function SecondFactorSetup({ required, setup, busy, failure, onStart, onC
 
   return html`<form class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" onSubmit=${submit} aria-labelledby="segundo-factor-titulo">
     <${Heading} level=${2} id="segundo-factor-titulo">Verificación en dos pasos<//>
-    <ol class="grid gap-2 m-0 pl-6">
+    <ol class="m-0 grid list-decimal gap-2 pl-6">
       <li>Instale en su teléfono Google Authenticator o Microsoft Authenticator.</li>
       <li>En la aplicación, toque «+» y escanee este código QR.</li>
       <li>Escriba el código de 6 números que muestra la aplicación.</li>

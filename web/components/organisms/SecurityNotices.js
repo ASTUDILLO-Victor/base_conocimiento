@@ -17,7 +17,7 @@ export function SecurityNotices({ notices, missing = [] }) {
     ${
       notices.length
         ? html`<p class="font-semibold">Avisos de seguridad de la última semana</p>
-            <ul class="mt-1 text-(length:--kb-size-sm)">
+            <ul class="mt-1 mb-[1em] list-disc pl-10 text-(length:--kb-size-sm)">
               ${notices.map((notice) => html`<li key=${`${notice.en}-${notice.texto}`}>${notice.texto}, ${formatDateTime(notice.en)}</li>`)}
             </ul>`
         : null

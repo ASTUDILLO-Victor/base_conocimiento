@@ -10,15 +10,12 @@
   src: url("../fonts/plus-jakarta-sans-latin-wght.woff2") format("woff2");
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
+/*
+ * Preflight, Tailwind's reset, goes before this sheet in the same layer (panel.css): it takes the margins and the
+ * borders away, and the controls take the font around them. What follows is what the panel puts on top of it.
+ */
 html,
 body {
-  margin: 0;
   min-height: 100%;
 }
 
@@ -30,8 +27,10 @@ body {
   line-height: var(--kb-leading-md);
 }
 
+/* A link is blue and underlined, as in the browser: Preflight leaves it as the text around it. */
 a {
   color: var(--kb-action);
+  text-decoration: underline;
 }
 
 a:hover {
@@ -46,13 +45,4 @@ code {
 :focus-visible {
   outline: 2px solid var(--kb-focus);
   outline-offset: 2px;
-}
-
-/* The controls take the font of the text around them, as Preflight does (SC-2026-042): the components set only what
-   differs from it. */
-button,
-input,
-select,
-textarea {
-  font: inherit;
 }
