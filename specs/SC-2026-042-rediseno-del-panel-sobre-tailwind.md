@@ -190,3 +190,19 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   `web/dist/` es lo que sale de las fuentes de hoy y la hoja pesa menos de 60 KB (hoy 5,9 KB: todavía nadie la usa; el
   panel la carga en el paso C). Mutaciones (`herramientas/mutaciones-sc042a.json`) 6/6; las pruebas del panel y de cómo
   se sirve, 157/157.
+- 2026-12-23: **paso B** en `etapa-7`, en dos commits. `cc1e0bb`: los tokens semánticos toman el nombre de su papel
+  (`--kb-bg` pasa a `--kb-page`, `--kb-text` a `--kb-ink`, `--kb-accent` a `--kb-action`, `--kb-cyan` a `--kb-accent`…) y
+  el marco, sus propios papeles (`--kb-nav`, `--kb-nav-raised`) en vez de primitivos de la marca; sin cambiar ningún
+  color: las 1.252 referencias de las hojas de componentes dan el mismo valor en los dos temas. Hacía falta porque
+  `accent` era el azul de la acción y en la propuesta es el cian. `0baadcf`: `web/styles/panel.css` importa
+  `tokens.css` y le da a cada token una clase con su mismo nombre (`@theme inline`: `bg-page` es `var(--kb-page)`), así
+  la clase sigue al tema claro u oscuro; `dark:` sigue a `data-tema`, como los tokens. La paleta, la escala de texto, los
+  radios y las sombras propios de Tailwind se vacían: una clase de fuera del sistema no se genera. Entra la paleta
+  aprobada en el paso 0: un color por familia de entrada (tinta, fondo y lomo), los estados «info» y «neutro», la línea
+  fuerte (bordes de botones secundarios), el marco más oscuro que la página en el tema oscuro, el ámbar y el rojo más
+  oscuros, y un gris de metadatos que también se lee sobre el fondo hundido. Pruebas: los 32 pares de contraste de hoy
+  más el gris sobre el fondo hundido y 28 de familias y estados (el lomo repite lo que dicen el icono y la insignia: no
+  tiene mínimo); el tema toma cada token por su nombre y todo color del sistema tiene su clase; con el tema se generan
+  las clases del sistema y no las de la paleta de Tailwind. El panel de hoy, que sigue con `components.css`, se ve
+  igual salvo esos colores (54 capturas). Mutaciones (`herramientas/mutaciones-sc042b.json`) 18/18 sobre `0baadcf`; la
+  batería completa (tipos, Biome y pruebas) 803/803 sobre `7f9405d` (los tipos estrictos de la prueba nueva).
