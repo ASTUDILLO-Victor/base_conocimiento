@@ -169,7 +169,7 @@ los datos del ejemplo: muestra solo lo que la base de conocimiento sabe (ver «L
   las clases de la paleta propia de Tailwind no se generan. La barra superior tiene
   **«Tema»**, tres botones de ícono (SC-2026-039): del sistema, claro u oscuro (SC-2026-036). La elección queda en el navegador
   (`localStorage` `kb-tema`); sin ella, rige la del sistema operativo y el panel la sigue si cambia.
-  `web/theme.js`, cargado antes que `tokens.css`, pone `<html data-tema>` antes de pintar: el tema oscuro
+  `web/theme.js`, cargado antes que la hoja de estilos (`web/dist/estilos.css`), pone `<html data-tema>` antes de pintar: el tema oscuro
   rige con `data-tema="oscuro"`.
   Los hex del PDF son provisionales: cuando lleguen los oficiales, se cambian solo en ese archivo.
   `test/web-tokens.test.ts` comprueba el contraste en los dos temas.

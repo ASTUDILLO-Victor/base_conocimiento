@@ -32,7 +32,8 @@ test('web/dist/ es lo que produce npm run build:web con las fuentes de hoy, y la
 
 test('la hoja del panel solo toma clases de las fuentes del panel: lo que se escribe fuera de web/ no la cambia (SC-2026-042)', async () => {
   const input = await readFile(path.join(root, 'web/styles/panel.css'), 'utf8');
-  assert.match(input, /@import "tailwindcss" source\(none\);/, 'sin source(none), Tailwind lee todo el repositorio');
+  assert.match(input, /@import "tailwindcss\/utilities\.css" layer\(utilities\) source\(none\);/, 'sin source(none), Tailwind lee todo el repositorio');
+  assert.doesNotMatch(input, /@import "tailwindcss"/, 'el import entero de Tailwind lee todo el repositorio');
   const sources = [...input.matchAll(/@source "\.\.\/([^"]+)";/g)].map((match) => match[1]);
   assert.deepEqual(sources.sort(), ['app.js', 'components', 'core', 'hooks', 'index.html', 'pages', 'routes.js', 'theme.js']);
 });

@@ -2,9 +2,17 @@
  * The stylesheet of the panel built with Tailwind (SC-2026-042): `npm run build:web` compiles it into web/dist/. Only
  * the panel's own sources are read for classes, never the rest of the repository; a class must be written whole there
  * (never put together from parts) for Tailwind to see it.
+ *
+ * Tailwind goes in its parts. While the panel moves to utilities (paso C), the sheet of components of before goes in the
+ * layer `components`, under the utilities, and Preflight waits until that sheet is gone: so what changes on screen in
+ * the meantime is the migration's own doing.
  */
-@import "tailwindcss" source(none);
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "./tokens.css";
+@import "./base.css" layer(base);
+@import "./components.css" layer(components);
 
 @source "../app.js";
 @source "../routes.js";
