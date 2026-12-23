@@ -64,7 +64,7 @@ test('el tema de Tailwind es tokens.css: cada utilidad toma el token del mismo n
   const theme = /@theme inline \{([^}]*)\}/.exec(input.replace(/\/\*[\s\S]*?\*\//g, ''))?.[1];
   assert.ok(theme, 'panel.css tiene un @theme inline: el valor de cada clase es el token, que cambia con el tema');
   const tokens = await lightTokens();
-  const mapped = [...theme.matchAll(/--([a-z0-9-]+):\s*var\(--kb-([a-z0-9-]+)\);/g)].map((m) => [m[1] ?? '', m[2] ?? '']);
+  const mapped = [...theme.matchAll(/--([a-z0-9-]+):\s*var\(--kb-([a-z0-9-]+)\);/g)].map((m): [string, string] => [m[1] ?? '', m[2] ?? '']);
   assert.ok(mapped.length > 60, `se esperaba el tema entero, hay ${mapped.length} variables`);
   const wrong: string[] = [];
   for (const [variable, token] of mapped) {
