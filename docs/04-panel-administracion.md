@@ -166,7 +166,8 @@ los datos del ejemplo: muestra solo lo que la base de conocimiento sabe (ver «L
   suyo (SC-2026-042): corrección naranja, funcionalidad magenta, decisión violeta, conocimiento cian, catálogo azul
   marino y documento gris, con su tinta, su fondo y su lomo. Los tokens son también el tema de Tailwind:
   `web/styles/panel.css` da a cada uno una clase con su mismo nombre (`bg-page`, `text-ink`, `rounded-card`), y
-  las clases de la paleta propia de Tailwind no se generan. La barra superior tiene
+  las clases de la paleta propia de Tailwind no se generan. Cada componente lleva sus clases escritas enteras en su
+  propio archivo (SC-2026-042): no hay hoja de componentes. La barra superior tiene
   **«Tema»**, tres botones de ícono (SC-2026-039): del sistema, claro u oscuro (SC-2026-036). La elección queda en el navegador
   (`localStorage` `kb-tema`); sin ella, rige la del sistema operativo y el panel la sigue si cambia.
   `web/theme.js`, cargado antes que la hoja de estilos (`web/dist/estilos.css`), pone `<html data-tema>` antes de pintar: el tema oscuro
@@ -427,7 +428,7 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
 | `src/http/app.ts` | La aplicación HTTP: `/healthz`, `/mcp` y, si el panel está encendido, `/api/admin` y `/admin`; el listener propio del panel y las direcciones que anuncia `kb serve` |
 | `src/http/auth.ts`, `middleware.ts`, `errors.ts` | Token y actor por canal, revisores y administradores en el panel y los demás solo en su cuenta (`requirePanelAccess`); límites, cabeceras, listener del panel y contexto de solicitud; errores de la API con su estado HTTP |
 | `src/http/admin/` | `router.ts` (una ruta por caso de uso), `schemas.ts` (zod de cuerpos y queries) y `static.ts` (páginas, CSP y Preact y htm desde `node_modules`) |
-| `web/` | El frontend, sin build: `index.html` con el import map, `app.js` (sesión y marco), `routes.js` (la tabla de rutas con el rol de cada una, que también arma el menú del rol y dice dónde empieza su sesión), `core/` (`html.js` es el único que importa Preact y htm; `api.js`, `router.js`, `errors.js`, `roles.js` (los roles en el orden del servidor), `session.js` (el fin de la sesión por un 401 y el aviso del vencimiento del propio token) y las reglas de cada tema), `hooks/` (`useDraft` conserva lo escrito en un formulario si la sesión termina), `components/` (átomos, moléculas, organismos y plantillas: reciben datos por props y no llaman a la API), `pages/` (los contenedores: con `app.js`, lo único que pide datos o cambios a la API, con `core/api.js` o con los hooks `useApi`, `useUpload` y `useSession`), `styles/` (`tokens.css` lleva los colores, la tipografía y los espacios del sistema de diseño de Viamatica) y `fonts/` (Plus Jakarta Sans, con su licencia OFL) |
+| `web/` | El frontend, con los módulos sin empaquetar y una sola hoja de estilos compilada con Tailwind (`npm run build:web` escribe `dist/estilos.css`, que se guarda en el repositorio: el servidor no compila nada): `index.html` con el import map, `app.js` (sesión y marco), `routes.js` (la tabla de rutas con el rol de cada una, que también arma el menú del rol y dice dónde empieza su sesión), `core/` (`html.js` es el único que importa Preact y htm; `api.js`, `router.js`, `errors.js`, `roles.js` (los roles en el orden del servidor), `session.js` (el fin de la sesión por un 401 y el aviso del vencimiento del propio token) y las reglas de cada tema), `hooks/` (`useDraft` conserva lo escrito en un formulario si la sesión termina), `components/` (átomos, moléculas, organismos y plantillas: reciben datos por props y no llaman a la API), `pages/` (los contenedores: con `app.js`, lo único que pide datos o cambios a la API, con `core/api.js` o con los hooks `useApi`, `useUpload` y `useSession`), `styles/` (`tokens.css` lleva los colores, la tipografía y los espacios del sistema de diseño de Viamatica; `panel.css` los hace el tema de Tailwind; `base.css`, la fuente y lo que va sobre Preflight) y `fonts/` (Plus Jakarta Sans, con su licencia OFL) |
 
 - El frontend se escribe en JavaScript con `// @ts-check` y JSDoc; `npm run typecheck` lo revisa con
   `tsconfig.web.json`.
@@ -453,7 +454,10 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   que envía);
   `test/web-tokens.test.ts` (2: con los colores de `styles/tokens.css`, cada texto llega a 4,5:1
   sobre su fondo y cada borde de control a 3:1, en tema claro y oscuro; el oscuro solo cambia
-  colores del claro).
+  colores del claro);
+  `test/web-build.test.ts` (`web/dist/` es lo que compila `npm run build:web` y pesa hasta 60 KB; el tema toma cada
+  token por su nombre y solo se generan las clases del sistema);
+  `test/web-classes.test.ts` (cada clase escrita entera, sin estilos en línea ni HTML armado como texto).
 
 ## 8. Limitaciones conocidas
 
