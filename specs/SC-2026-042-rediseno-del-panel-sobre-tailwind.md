@@ -206,3 +206,22 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   las clases del sistema y no las de la paleta de Tailwind. El panel de hoy, que sigue con `components.css`, se ve
   igual salvo esos colores (54 capturas). Mutaciones (`herramientas/mutaciones-sc042b.json`) 18/18 sobre `0baadcf`; la
   batería completa (tipos, Biome y pruebas) 803/803 sobre `7f9405d` (los tipos estrictos de la prueba nueva).
+- 2026-12-23: **paso C** en `etapa-7`. `003c5d7`: el panel carga solo `web/dist/estilos.css`; Tailwind va por partes y,
+  mientras dura la migración, la hoja de antes en la capa `components`, debajo de las utilidades. `d0e2c4d`: los catorce
+  átomos, con mapas de clases enteras (`BADGE_TONES`, `buttonClass`, `FIELD`, `SPINNER`); un átomo no tiene margen
+  exterior (`Heading` recibe `class` para el espacio donde va); el botón del menú marino es la variante `nav`; el tamaño
+  del título de página es `title-page` (como `page` chocaba con el color `page`, y una prueba rechaza ahora un tamaño de
+  letra con nombre de color); la reducción de movimiento de los tokens pasa a `tokens.css`, fuera de toda capa. `8dd1458`:
+  moléculas, organismos, plantillas y páginas, traducidos clase por clase desde `components.css` y fusionados como su
+  cascada (`herramientas/traducir-css.mjs`, `migrar-clases.mjs` y `mapa-ajustes.json` con lo decidido a mano); lo que
+  dependía de dónde estaba un componente pasó al componente (grupos y `peer`, variantes del contenedor, mapas donde una
+  clase se armaba al ejecutar); lo que una tabla dice de sus celdas y el reseteo de márgenes de una pila valen cero
+  (`:where`), así la clase del hijo gana como antes; `components.css` se borró. `e99a3bf`: `test/web-classes.test.ts`
+  (criterio 4). `2cf299a`: Preflight, debajo de `base.css`; lo que dependía del navegador lo dice ahora (los marcadores y
+  el relleno de las listas que los tenían, los tamaños de los títulos de una nota, el relleno de los dos buscadores).
+  `3bbbcb9`: README y `docs/04`. Verificación con una red nueva (`herramientas/estilos-ui.mjs` y `comparar-estilos.mjs`):
+  el estilo calculado de cada elemento de 68 páginas (34 en claro y en oscuro), antes del paso C y después. Sin Preflight
+  da igual en los 21.889 elementos; con Preflight ningún elemento cambia de tamaño, y lo que difiere no se dibuja (el
+  relleno de controles de tamaño fijo, el aspecto nativo de los botones, un icono que ya era elemento flexible, un título
+  solo para lectores de pantalla). La hoja pesa 50 KB. Mutaciones (`herramientas/mutaciones-sc042c.json`) 16/16 sobre
+  `3bbbcb9`; la batería completa (tipos, Biome y pruebas) 805/805.
