@@ -162,7 +162,11 @@ los datos del ejemplo: muestra solo lo que la base de conocimiento sabe (ver «L
   marca), los semánticos (`--kb-page`, `--kb-ink`, `--kb-action`…, los únicos que usan los componentes) y los de
   componente (alto de los controles y de las filas, ancho de los formularios). Tema claro y oscuro: el oscuro cambia
   solo los semánticos. Un color tiene un solo significado: el azul es la acción principal y los enlaces; el verde,
-  solo lo verificado; el ámbar, lo que espera; el rojo, lo que falla o se borra. La barra superior tiene
+  solo lo verificado; el ámbar, lo que espera; el rojo, lo que falla o se borra. Cada familia de entrada tiene el
+  suyo (SC-2026-042): corrección naranja, funcionalidad magenta, decisión violeta, conocimiento cian, catálogo azul
+  marino y documento gris, con su tinta, su fondo y su lomo. Los tokens son también el tema de Tailwind:
+  `web/styles/panel.css` da a cada uno una clase con su mismo nombre (`bg-page`, `text-ink`, `rounded-card`), y
+  las clases de la paleta propia de Tailwind no se generan. La barra superior tiene
   **«Tema»**, tres botones de ícono (SC-2026-039): del sistema, claro u oscuro (SC-2026-036). La elección queda en el navegador
   (`localStorage` `kb-tema`); sin ella, rige la del sistema operativo y el panel la sigue si cambia.
   `web/theme.js`, cargado antes que `tokens.css`, pone `<html data-tema>` antes de pintar: el tema oscuro

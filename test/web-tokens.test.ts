@@ -56,9 +56,9 @@ const TEXT: Array<[string, string]> = [
   ['ink-muted', 'page'],
   ['ink-muted', 'surface'],
   ['ink-muted', 'sunken'],
-  // ink-subtle never goes on surface-sunken: there it stays at 4.47:1 in the light theme.
   ['ink-subtle', 'page'],
   ['ink-subtle', 'surface'],
+  ['ink-subtle', 'sunken'],
   ['action', 'page'],
   ['action', 'surface'],
   ['action', 'action-tint'],
@@ -77,6 +77,22 @@ const TEXT: Array<[string, string]> = [
   ['nav-ink', 'nav-active'],
   ['nav-ink-muted', 'nav'],
   ['nav-ink-muted', 'nav-raised'],
+  // SC-2026-042: the states that had no color of their own, and the ink of each family of entries, in its badge (on its
+  // tint) and in a row or a card. The spine of a family repeats what its icon and its badge say: it has no minimum.
+  ...['info', 'neutral'].flatMap(
+    (state): Array<[string, string]> => [
+      [state, `${state}-tint`],
+      [state, 'surface'],
+    ],
+  ),
+  ...['fix', 'feat', 'dec', 'know', 'cat', 'doc'].flatMap(
+    (family): Array<[string, string]> => [
+      [family, `${family}-tint`],
+      [family, 'surface'],
+      [family, 'page'],
+      [family, 'sunken'],
+    ],
+  ),
 ];
 
 /**

@@ -4,6 +4,8 @@
  * (SC-2026-039): the primitives are the raw values of the brand; the semantic tokens say what a value is
  * for, and they are the only ones the components use for color; the component tokens size the parts that
  * repeat. The official colors, when they arrive, change only the primitives.
+ * They are also the theme of Tailwind (SC-2026-042): web/styles/panel.css gives each token a utility by the same name
+ * (bg-page is var(--kb-page), rounded-card is var(--kb-radius-card)).
  * test/web-tokens.test.ts checks the contrast of every text and control border, in both themes.
  * The dark theme is in force when <html data-tema="oscuro">: web/theme.js puts it before the first paint, from the
  * choice of this browser or, without one, from the system's (SC-2026-036). It changes only semantic tokens.
@@ -13,39 +15,67 @@
 
   /* ------------------------------------------------------------ primitives */
   /* Brand: navy for the frame, blue for the action, cyan as a mark (never text on white). */
+  --kb-navy-950: #070f1f;
   --kb-navy-900: #0a1e46;
   --kb-navy-800: #13306b;
   --kb-navy-700: #1c3a78;
-  --kb-navy-300: #a9b8d6;
+  --kb-navy-500: #3b62b0;
+  --kb-navy-200: #c9d4ea;
+  --kb-navy-50: #e8eef9;
   --kb-blue-50: #eaf1fd;
+  --kb-blue-100: #a9c1ff;
   --kb-blue-200: #93b5ff;
   --kb-blue-300: #6e9bff;
   --kb-blue-600: #1652c8;
   --kb-blue-700: #0f3f9e;
   --kb-blue-950: #16264a;
+  --kb-cyan-50: #e2f5fa;
   --kb-cyan-200: #6fd6f0;
   --kb-cyan-300: #22c1e8;
   --kb-cyan-500: #00a3cc;
   --kb-cyan-700: #006f8a;
+  --kb-cyan-950: #0c2e38;
+  /* The hues of the families of entries (SC-2026-042): orange, magenta and violet, beside the cyan and the navy. */
+  --kb-orange-50: #fdeee4;
+  --kb-orange-200: #ffa877;
   --kb-orange-300: #ff9a45;
   --kb-orange-500: #f07f1a;
+  --kb-orange-700: #b84a12;
+  --kb-orange-950: #3a1e10;
+  --kb-magenta-50: #fbeaf4;
+  --kb-magenta-200: #f29ad0;
+  --kb-magenta-300: #e66db8;
+  --kb-magenta-500: #d54fa3;
+  --kb-magenta-700: #a3367a;
+  --kb-magenta-950: #36152a;
+  --kb-violet-50: #efebfd;
+  --kb-violet-200: #bcadff;
+  --kb-violet-300: #9a85ff;
+  --kb-violet-500: #7c62e8;
+  --kb-violet-700: #5b3fc4;
+  --kb-violet-950: #241c4a;
   /* Neutrals of the light theme: slate, from the page to the ink. */
   --kb-white: #ffffff;
   --kb-slate-25: #f4f6fa;
   --kb-slate-50: #edf1f7;
   --kb-slate-100: #dde3ec;
+  --kb-slate-200: #c3cddc;
   --kb-slate-400: #8592a8;
-  --kb-slate-500: #626f87;
+  --kb-slate-500: #5d6a82;
   --kb-slate-600: #4f5d75;
   --kb-slate-900: #0f1b33;
   /* Neutrals of the dark theme: night blue, from the page to the ink. */
   --kb-night-950: #0b1220;
   --kb-night-925: #0e1626;
   --kb-night-900: #111a2c;
+  --kb-night-850: #1e2738;
   --kb-night-800: #24314a;
+  --kb-night-700: #34425e;
   --kb-night-500: #6b7891;
   --kb-night-400: #8290a8;
+  --kb-night-350: #95a2b9;
   --kb-night-300: #a6b2c7;
+  --kb-night-200: #b8c2d3;
   --kb-night-50: #e8edf6;
   /* States: green only for what is verified, amber for what waits, red for what fails or is deleted. */
   --kb-green-50: #e5f5ec;
@@ -54,11 +84,11 @@
   --kb-green-950: #10301f;
   --kb-amber-50: #fdf2de;
   --kb-amber-300: #f2b44c;
-  --kb-amber-700: #a15c00;
+  --kb-amber-800: #8f5200;
   --kb-amber-950: #33260c;
   --kb-red-50: #fce9e7;
-  --kb-red-300: #ff7b72;
-  --kb-red-600: #c2312a;
+  --kb-red-200: #ff8b82;
+  --kb-red-700: #b42a24;
   --kb-red-950: #3a1513;
 
   /* Plus Jakarta Sans, served from web/fonts (SIL Open Font License 1.1); Segoe UI while it loads. Monospace only for
@@ -94,7 +124,7 @@
   /* A long text keeps lines a reader can follow. */
   --kb-measure: 72ch;
 
-  /* Spacing on a 4 px scale. */
+  /* Spacing on a 4 px scale: the same as Tailwind's (p-1 is --kb-space-1). */
   --kb-space-1: 0.25rem;
   --kb-space-2: 0.5rem;
   --kb-space-3: 0.75rem;
@@ -119,18 +149,20 @@
   --kb-ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* ------------------------------------------------------------ semantic */
-  /* The frame: the side navigation and the brand blocks; the same in both themes. */
+  /* The frame: the side navigation and the brand blocks. */
   --kb-nav: var(--kb-navy-900);
   --kb-nav-raised: var(--kb-navy-800);
   --kb-nav-active: var(--kb-navy-700);
   --kb-nav-ink: var(--kb-white);
-  --kb-nav-ink-muted: var(--kb-navy-300);
+  --kb-nav-ink-muted: var(--kb-navy-200);
 
   /* Each one is named by its role, as in the design system: surface-page is --kb-page, surface-card is --kb-surface. */
   --kb-page: var(--kb-slate-25);
   --kb-surface: var(--kb-white);
   --kb-sunken: var(--kb-slate-50); /* table headers, tracks */
   --kb-line: var(--kb-slate-100);
+  /* The edge of a secondary button, or of what the pointer is over: never the only sign of where a field is. */
+  --kb-line-strong: var(--kb-slate-200);
   /* The edge of a field, the only thing that shows where it is: 3:1 against the surface and the page (WCAG 1.4.11). */
   --kb-line-control: var(--kb-slate-400);
   --kb-ink: var(--kb-slate-900);
@@ -139,18 +171,44 @@
   --kb-action: var(--kb-blue-600); /* the primary action, links, focus */
   --kb-action-strong: var(--kb-blue-700);
   --kb-on-action: var(--kb-white);
-  --kb-action-tint: var(--kb-blue-50); /* selection, info badge */
+  --kb-action-tint: var(--kb-blue-50); /* selection */
   --kb-accent: var(--kb-cyan-500); /* fills only, never text on white */
   --kb-accent-ink: var(--kb-cyan-700); /* text in the cyan tone */
-  --kb-orange: var(--kb-orange-500); /* the notification dot; fills only */
-  --kb-danger: var(--kb-red-600);
-  --kb-danger-tint: var(--kb-red-50);
-  --kb-ok: var(--kb-green-700);
-  --kb-ok-tint: var(--kb-green-50);
-  --kb-warn: var(--kb-amber-700);
-  --kb-warn-tint: var(--kb-amber-50);
   --kb-focus: var(--kb-blue-600);
   --kb-backdrop: rgb(10 30 70 / 55%);
+
+  /* States: the color, and the tint behind it in a badge or a notice. */
+  --kb-ok: var(--kb-green-700);
+  --kb-ok-tint: var(--kb-green-50);
+  --kb-warn: var(--kb-amber-800);
+  --kb-warn-tint: var(--kb-amber-50);
+  --kb-danger: var(--kb-red-700);
+  --kb-danger-tint: var(--kb-red-50);
+  --kb-info: var(--kb-blue-600);
+  --kb-info-tint: var(--kb-blue-50);
+  --kb-neutral: var(--kb-slate-600);
+  --kb-neutral-tint: var(--kb-slate-50);
+
+  /* The families of entries (SC-2026-042): the ink of the icon and the badge, the tint behind them, and the spine of
+     the row. The spine repeats what the icon and the badge already say, so it has no contrast to keep. */
+  --kb-fix: var(--kb-orange-700);
+  --kb-fix-tint: var(--kb-orange-50);
+  --kb-fix-spine: var(--kb-orange-500);
+  --kb-feat: var(--kb-magenta-700);
+  --kb-feat-tint: var(--kb-magenta-50);
+  --kb-feat-spine: var(--kb-magenta-500);
+  --kb-dec: var(--kb-violet-700);
+  --kb-dec-tint: var(--kb-violet-50);
+  --kb-dec-spine: var(--kb-violet-500);
+  --kb-know: var(--kb-cyan-700);
+  --kb-know-tint: var(--kb-cyan-50);
+  --kb-know-spine: var(--kb-cyan-500);
+  --kb-cat: var(--kb-navy-700);
+  --kb-cat-tint: var(--kb-navy-50);
+  --kb-cat-spine: var(--kb-navy-500);
+  --kb-doc: var(--kb-slate-600);
+  --kb-doc-tint: var(--kb-slate-50);
+  --kb-doc-spine: var(--kb-slate-400);
 
   /* Two elevations: nothing at rest; what floats (menus, dialogs, notices) casts a shadow. */
   --kb-shadow-sm: 0 1px 2px rgb(15 27 51 / 6%);
@@ -170,14 +228,19 @@
 
 :root[data-tema="oscuro"] {
   color-scheme: dark;
+  /* The frame goes darker than the page, so the page keeps the light. */
+  --kb-nav: var(--kb-navy-950);
+  --kb-nav-raised: var(--kb-blue-950);
+  --kb-nav-ink-muted: var(--kb-night-300);
   --kb-page: var(--kb-night-950);
   --kb-surface: var(--kb-night-900);
   --kb-sunken: var(--kb-night-925);
   --kb-line: var(--kb-night-800);
+  --kb-line-strong: var(--kb-night-700);
   --kb-line-control: var(--kb-night-500);
   --kb-ink: var(--kb-night-50);
   --kb-ink-muted: var(--kb-night-300);
-  --kb-ink-subtle: var(--kb-night-400);
+  --kb-ink-subtle: var(--kb-night-350);
   --kb-action: var(--kb-blue-300);
   --kb-action-strong: var(--kb-blue-200);
   /* The light blue of the dark theme takes dark text: white on it does not reach 4.5:1. */
@@ -185,15 +248,36 @@
   --kb-action-tint: var(--kb-blue-950);
   --kb-accent: var(--kb-cyan-300);
   --kb-accent-ink: var(--kb-cyan-200);
-  --kb-orange: var(--kb-orange-300);
-  --kb-danger: var(--kb-red-300);
-  --kb-danger-tint: var(--kb-red-950);
+  --kb-focus: var(--kb-blue-300);
+  --kb-backdrop: rgb(0 0 0 / 65%);
   --kb-ok: var(--kb-green-300);
   --kb-ok-tint: var(--kb-green-950);
   --kb-warn: var(--kb-amber-300);
   --kb-warn-tint: var(--kb-amber-950);
-  --kb-focus: var(--kb-blue-300);
-  --kb-backdrop: rgb(0 0 0 / 65%);
+  --kb-danger: var(--kb-red-200);
+  --kb-danger-tint: var(--kb-red-950);
+  --kb-info: var(--kb-blue-200);
+  --kb-info-tint: var(--kb-blue-950);
+  --kb-neutral: var(--kb-night-300);
+  --kb-neutral-tint: var(--kb-night-850);
+  --kb-fix: var(--kb-orange-200);
+  --kb-fix-tint: var(--kb-orange-950);
+  --kb-fix-spine: var(--kb-orange-300);
+  --kb-feat: var(--kb-magenta-200);
+  --kb-feat-tint: var(--kb-magenta-950);
+  --kb-feat-spine: var(--kb-magenta-300);
+  --kb-dec: var(--kb-violet-200);
+  --kb-dec-tint: var(--kb-violet-950);
+  --kb-dec-spine: var(--kb-violet-300);
+  --kb-know: var(--kb-cyan-200);
+  --kb-know-tint: var(--kb-cyan-950);
+  --kb-know-spine: var(--kb-cyan-300);
+  --kb-cat: var(--kb-blue-100);
+  --kb-cat-tint: var(--kb-blue-950);
+  --kb-cat-spine: var(--kb-blue-300);
+  --kb-doc: var(--kb-night-200);
+  --kb-doc-tint: var(--kb-night-850);
+  --kb-doc-spine: var(--kb-night-400);
   --kb-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
   --kb-shadow-md: 0 8px 24px rgb(0 0 0 / 50%), 0 1px 3px rgb(0 0 0 / 40%);
   --kb-shadow-lg: 0 16px 40px rgb(0 0 0 / 55%);

@@ -105,7 +105,10 @@ test('el script de arranque decide el tema igual que el interruptor, antes de pi
 test('la paleta oscura rige solo con data-tema="oscuro": la preferencia del sistema pasa por theme.js', async () => {
   const css = await readFile(new URL('styles/tokens.css', WEB), 'utf8');
   assert.match(css, /:root\[data-tema="oscuro"\] \{\s*color-scheme: dark;/);
-  for (const file of ['styles/tokens.css', 'styles/base.css', 'styles/components.css']) {
+  // Tailwind's dark: variant follows the same switch (SC-2026-042), not the system's preference.
+  const panel = await readFile(new URL('styles/panel.css', WEB), 'utf8');
+  assert.match(panel, /@custom-variant dark \(&:where\(\[data-tema="oscuro"\], \[data-tema="oscuro"\] \*\)\);/);
+  for (const file of ['styles/tokens.css', 'styles/base.css', 'styles/components.css', 'styles/panel.css']) {
     assert.doesNotMatch(await readFile(new URL(file, WEB), 'utf8'), /prefers-color-scheme/, file);
   }
 });
