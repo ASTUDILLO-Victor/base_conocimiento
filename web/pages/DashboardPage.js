@@ -125,8 +125,8 @@ export function DashboardPage() {
     ${health.error ? html`<${ErrorBanner} ...${health.error} onRetry=${health.reload} />` : null}
     ${report ? html`<${ServerNotices} problems=${report.problemas} warnings=${report.avisos} />` : null}
     <${SecurityNotices} notices=${notices.data?.avisos ?? []} missing=${notices.data?.sin_segundo_factor ?? []} />
-    <div class="kb-dashboard">
-      <div class="kb-stack">
+    <div class="items-start grid gap-6 grid-cols-[minmax(0,2fr)_minmax(min(20rem,100%),1fr)] @max-[52rem]:grid-cols-[minmax(0,1fr)]">
+      <div class="grid gap-6 [:where(&>*)]:my-0">
         ${
           report
             ? html`<${AttentionList}
@@ -137,16 +137,16 @@ export function DashboardPage() {
                 onSync=${wholeServer ? sync.run : undefined}
               />`
             : status.loading
-              ? html`<div class="kb-card"><${Spinner} label="Cargando lo que espera" /></div>`
+              ? html`<div class="p-6 border border-line rounded-card bg-surface"><${Spinner} label="Cargando lo que espera" /></div>`
               : null
         }
-        ${health.loading && !health.data ? html`<div class="kb-card"><${Spinner} label="Revisando la salud del vault" /></div>` : null}
+        ${health.loading && !health.data ? html`<div class="p-6 border border-line rounded-card bg-surface"><${Spinner} label="Revisando la salud del vault" /></div>` : null}
       </div>
-      <div class="kb-stack kb-dashboard__side">
+      <div class="grid gap-6 [:where(&>*)]:my-0 *:p-5 [&_dl]:text-sm">
         <${QuietChecks} checks=${quiet} />
         ${
           user
-            ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-sesion">
+            ? html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="inicio-sesion">
                 <${Heading} level=${2} id="inicio-sesion">Su sesión<//>
                 <${KeyValueList}
                   items=${[
@@ -163,16 +163,16 @@ export function DashboardPage() {
       </div>
     </div>
     ${report ? html`<${VaultOverview} report=${report} />` : null}
-    <section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-servidor">
+    <section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="inicio-servidor">
       <${Heading} level=${2} id="inicio-servidor">Servidor<//>
       ${
         report
           ? html`<${KeyValueList}
               items=${[
-                { label: 'Carpeta del vault', value: html`<code class="kb-path">${report.vault_dir}</code>` },
-                { label: 'Commit servido', value: html`<code class="kb-path">${report.served_commit}</code>` },
+                { label: 'Carpeta del vault', value: html`<code class="wrap-anywhere">${report.vault_dir}</code>` },
+                { label: 'Commit servido', value: html`<code class="wrap-anywhere">${report.served_commit}</code>` },
                 { label: 'Código del servidor', value: codeSummary(report.codigo) },
-                ...(report.codigo ? [{ label: 'Carpeta del código', value: html`<code class="kb-path">${report.codigo.carpeta}</code>` }] : []),
+                ...(report.codigo ? [{ label: 'Carpeta del código', value: html`<code class="wrap-anywhere">${report.codigo.carpeta}</code>` }] : []),
                 { label: 'Servidor iniciado', value: formatDateTime(report.iniciado) },
                 { label: 'Última revisión de ediciones', value: formatDateTime(report.ultima_sincronizacion) },
               ]}
@@ -181,11 +181,11 @@ export function DashboardPage() {
       }
       ${
         wholeServer
-          ? html`<div class="kb-maintenance">
+          ? html`<div class="items-center grid gap-y-3 gap-x-4 grid-cols-[max-content_1fr] [&_p]:m-0">
               <${Button} variant="secondary" busy=${sync.busy} disabled=${reload.busy} onClick=${sync.run}>Sincronizar<//>
-              <p class="kb-muted">Confirma ya las ediciones hechas en el servidor (Obsidian), sin esperar el período de calma.</p>
+              <p class="text-ink-muted">Confirma ya las ediciones hechas en el servidor (Obsidian), sin esperar el período de calma.</p>
               <${Button} variant="secondary" busy=${reload.busy} disabled=${sync.busy} onClick=${reload.run}>Recargar<//>
-              <p class="kb-muted">Vuelve a leer todos los archivos del vault, como al reiniciar el servidor.</p>
+              <p class="text-ink-muted">Vuelve a leer todos los archivos del vault, como al reiniciar el servidor.</p>
             </div>`
           : null
       }

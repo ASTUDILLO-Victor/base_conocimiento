@@ -21,13 +21,15 @@ import { Markdown } from '../molecules/Markdown.js';
  */
 export function EntryBody({ body, title, truncated, raw, onRaw, known, viewLink }) {
   const reading = title === undefined ? { text: body, empty: [] } : readingBody(body, title);
-  return html`${truncated ? html`<p class="kb-banner kb-banner--warn">La nota supera el millón de caracteres: aquí se ve el comienzo, y no se edita desde el panel.</p>` : null}
-    <div class="kb-body-toggle"><${Checkbox} id="entrada-original" checked=${raw} onChange=${onRaw} label="Ver el texto original" /></div>
+  return html`${truncated ? html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">La nota supera el millón de caracteres: aquí se ve el comienzo, y no se edita desde el panel.</p>` : null}
+    <div class="flex justify-end"><${Checkbox} id="entrada-original" checked=${raw} onChange=${onRaw} label="Ver el texto original" /></div>
     ${
       raw
-        ? html`<pre class="kb-body">${body}</pre>`
+        ? html`<pre class="m-0 p-4 wrap-anywhere border border-line rounded-control bg-surface font-mono text-(length:--kb-size-sm) whitespace-pre-wrap">${body}</pre>`
         : html`${Markdown({ text: reading.text, known, viewLink })}${
-            reading.empty.length ? html`<p class="kb-body-missing">Sin completar: ${reading.empty.join(', ')}.</p>` : null
+            reading.empty.length
+              ? html`<p class="max-w-measure mt-6 mx-0 mb-0 pt-3 [border-top:1px_dashed_var(--kb-line)] text-ink-muted text-sm">Sin completar: ${reading.empty.join(', ')}.</p>`
+              : null
           }`
     }`;
 }

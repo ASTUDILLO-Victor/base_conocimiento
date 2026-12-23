@@ -2,10 +2,19 @@
 import { PANEL_HREF, linkTo } from '../../core/router.js';
 import { html, useEffect, useRef, useState } from '../../core/html.js';
 import { menuKey } from '../../core/menu.js';
+import { buttonClass } from '../atoms/Button.js';
 import { Icon } from '../atoms/Icon.js';
 
 /** The width the menu needs to its left (its 15 rem and a margin), in CSS pixels. */
 const MENU_ROOM = 264;
+
+/** The list under the button: toward the left of the button, or from its left edge when there is no room there. */
+const LIST =
+  'absolute top-[calc(100%+var(--kb-space-1))] z-20 m-0 grid min-w-60 list-none gap-0.5 rounded-control border border-line bg-surface p-1 shadow-md [&[hidden]]:hidden';
+/** An action of the list; the one that deletes or cannot be undone is red. */
+const ITEM =
+  'block w-full cursor-pointer rounded-[calc(var(--kb-radius-control)-4px)] border-0 bg-transparent px-3 py-2 text-start no-underline hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus';
+const ITEM_TONE = { plain: `${ITEM} text-ink`, danger: `${ITEM} text-danger` };
 
 /**
  * @typedef {{ key: string, label: string, onSelect?: () => void, to?: string, danger?: boolean }} MenuItem
@@ -61,10 +70,10 @@ export function ActionMenu({ items, label = 'Más acciones', id }) {
   };
 
   if (!items.length) return null;
-  return html`<div class="kb-menu">
+  return html`<div class="relative inline-flex">
     <button
       type="button"
-      class="kb-button kb-button--secondary kb-menu__button"
+      class=${buttonClass('secondary')}
       aria-haspopup="menu"
       aria-expanded=${open ? 'true' : 'false'}
       aria-controls=${id}
@@ -78,7 +87,7 @@ export function ActionMenu({ items, label = 'Más acciones', id }) {
       <span>${label}</span>
     </button>
     <ul
-      class=${`kb-menu__list${fromStart ? ' kb-menu__list--start' : ''}`}
+      class=${fromStart ? `${LIST} start-0` : `${LIST} end-0`}
       role="menu" id=${id} aria-label=${label} hidden=${!open} ref=${list} onKeyDown=${onKeyDown}>
       ${items.map(
         (item) => html`<li key=${item.key} role="none">
@@ -86,7 +95,7 @@ export function ActionMenu({ items, label = 'Más acciones', id }) {
             item.to
               ? html`<a
                   role="menuitem"
-                  class=${`kb-menu__item${item.danger ? ' kb-menu__item--danger' : ''}`}
+                  class=${item.danger ? ITEM_TONE.danger : ITEM_TONE.plain}
                   href=${PANEL_HREF}
                   tabindex="-1"
                   onClick=${(/** @type {MouseEvent} */ event) => {
@@ -98,7 +107,7 @@ export function ActionMenu({ items, label = 'Más acciones', id }) {
               : html`<button
                   type="button"
                   role="menuitem"
-                  class=${`kb-menu__item${item.danger ? ' kb-menu__item--danger' : ''}`}
+                  class=${item.danger ? ITEM_TONE.danger : ITEM_TONE.plain}
                   tabindex="-1"
                   onClick=${() => choose(item)}
                 >

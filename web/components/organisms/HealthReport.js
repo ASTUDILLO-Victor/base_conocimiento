@@ -26,13 +26,13 @@ const GROUPS = /** @type {Array<{ kind: HealthKind, title: string }>} */ ([
 export function HealthReport({ report, onAction }) {
   const checks = healthChecks(report);
   const problems = problemCount(report);
-  return html`<div class="kb-stack">
-    <p class=${problems ? 'kb-summary kb-summary--danger' : 'kb-summary kb-summary--ok'}>
+  return html`<div class="grid gap-6 [:where(&>*)]:my-0">
+    <p class=${problems ? 'py-3 px-4 rounded-control bg-danger-tint font-semibold text-danger' : 'py-3 px-4 rounded-control bg-ok-tint font-semibold text-ok'}>
       ${problems ? plural(problems, 'problema', 'problemas') : 'Sin problemas'} en ${plural(report.entradas, 'entrada revisada', 'entradas revisadas')}.
       ${report.calculado_en ? ` Revisado el ${formatDateTime(report.calculado_en)}.` : ''}
     </p>
     ${GROUPS.map(
-      (group) => html`<section key=${group.kind} class="kb-stack" aria-labelledby=${`salud-${group.kind}`}>
+      (group) => html`<section key=${group.kind} class="grid gap-6 [:where(&>*)]:my-0" aria-labelledby=${`salud-${group.kind}`}>
         <${Heading} level=${2} id=${`salud-${group.kind}`}>${group.title}<//>
         ${checks.filter((check) => check.kind === group.kind).map((check) => html`<${HealthCheckResult} key=${check.key} check=${check} onAction=${onAction} />`)}
       </section>`,

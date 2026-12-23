@@ -811,15 +811,15 @@ test('las respuestas de texto de más de 1 KB van con br o gzip si el cliente lo
   try {
     const base = `http://127.0.0.1:${(panelServer.address() as AddressInfo).port}`;
     const jefa = await users.create({ user: 'jefa-zip', name: 'Jefa Zip', email: 'jefa-zip@test.local', role: 'admin', projects: ['*'], validDays: 30 });
-    const css = await readFile(new URL('../web/styles/components.css', import.meta.url), 'utf8');
+    const css = await readFile(new URL('../web/dist/estilos.css', import.meta.url), 'utf8');
     const decoders = { br: brotliDecompressSync, gzip: gunzipSync } as const;
     for (const encoding of ['br', 'gzip'] as const) {
-      const style = await fetchRaw(base, '/admin/styles/components.css', { 'accept-encoding': encoding });
+      const style = await fetchRaw(base, '/admin/dist/estilos.css', { 'accept-encoding': encoding });
       assert.deepEqual([style.status, style.headers['content-encoding']], [200, encoding], `el estilo con ${encoding}`);
       assert.match(String(style.headers['vary']), /Accept-Encoding/i);
       assert.ok(style.bytes.length < css.length / 3, 'pesa mucho menos');
       assert.equal(decoders[encoding](style.bytes).toString('utf8'), css, 'y es el mismo archivo');
-      const again = await fetchRaw(base, '/admin/styles/components.css', { 'accept-encoding': encoding, 'if-none-match': String(style.headers['etag']) });
+      const again = await fetchRaw(base, '/admin/dist/estilos.css', { 'accept-encoding': encoding, 'if-none-match': String(style.headers['etag']) });
       assert.equal(again.status, 304, 'con su ETag, sin cambios: 304');
 
       const list = await fetchRaw(base, '/api/admin/server/config', { 'accept-encoding': encoding, authorization: `Bearer ${jefa}` });
@@ -827,7 +827,7 @@ test('las respuestas de texto de más de 1 KB van con br o gzip si el cliente lo
       assert.match(String(list.headers['vary']), /Accept-Encoding/i);
       assert.equal((JSON.parse(decoders[encoding](list.bytes).toString('utf8')) as { ok: boolean }).ok, true);
     }
-    const plain = await fetchRaw(base, '/admin/styles/components.css');
+    const plain = await fetchRaw(base, '/admin/dist/estilos.css');
     assert.deepEqual([plain.headers['content-encoding'], plain.bytes.toString('utf8')], [undefined, css], 'sin Accept-Encoding, como está');
     const small = await fetchRaw(base, '/healthz', { 'accept-encoding': 'gzip, br' });
     assert.equal(small.headers['content-encoding'], undefined, 'menos de 1 KB, sin comprimir');

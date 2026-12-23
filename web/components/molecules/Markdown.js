@@ -36,12 +36,12 @@ function inline(parts, context) {
       case 'break':
         return html`<br key=${index} />`;
       case 'link':
-        return html`<a key=${index} class="kb-link" href=${part.href} target="_blank" rel="noopener noreferrer">${inline(part.children, context)}</a>`;
+        return html`<a key=${index} class="text-action hover:text-action-strong" href=${part.href} target="_blank" rel="noopener noreferrer">${inline(part.children, context)}</a>`;
       case 'entry':
         if (!part.id) return part.label;
         return !context.exists || context.exists.has(part.id)
-          ? html`<a key=${index} class="kb-link" href=${PANEL_HREF} onClick=${linkTo(`/entradas/${part.id}`)}>${part.label}</a>`
-          : html`<span key=${index} class="kb-markdown__broken" title=${`No hay una entrada ${part.id}`}>${part.label}<span class="kb-visually-hidden"> (enlace roto)</span></span>`;
+          ? html`<a key=${index} class="text-action hover:text-action-strong" href=${PANEL_HREF} onClick=${linkTo(`/entradas/${part.id}`)}>${part.label}</a>`
+          : html`<span key=${index} class="text-danger underline decoration-wavy cursor-help" title=${`No hay una entrada ${part.id}`}>${part.label}<span class="sr-only"> (enlace roto)</span></span>`;
       default:
         return null;
     }
@@ -58,8 +58,10 @@ function item(blocks, context) {
   return blocks.map((block, index) => (block.kind === 'paragraph' && paragraphs === 1 ? inline(block.children, context) : node(block, index, context)));
 }
 
+/** Where the text of a column of a table goes, as its line of dashes says; to the left when it says nothing. */
+const ALIGN = { left: 'text-left', center: 'text-center', right: 'text-right' };
 /** @param {import('../../core/markdown.js').Align} align */
-const alignClass = (align) => (align ? `kb-markdown__${align}` : undefined);
+const alignClass = (align) => (align ? ALIGN[align] : ALIGN.left);
 
 /** @param {Block} block @param {number} index @param {Context} context @returns {Children} */
 function node(block, index, context) {
@@ -67,32 +69,32 @@ function node(block, index, context) {
     case 'heading': {
       // The page has its title: the headings of the note go one level under it.
       const tag = `h${Math.min(6, block.level + 1)}`;
-      return html`<${tag} key=${index} class="kb-markdown__heading">${inline(block.children, context)}<//>`;
+      return html`<${tag} key=${index} class="mt-2">${inline(block.children, context)}<//>`;
     }
     case 'paragraph':
       return html`<p key=${index}>${inline(block.children, context)}</p>`;
     case 'code':
-      return html`<pre key=${index} class="kb-markdown__code"><code>${block.text}</code></pre>`;
+      return html`<pre key=${index} class="py-3 px-4 overflow-x-auto border border-line rounded-control bg-sunken [&_code]:p-0 [&_code]:[background:none] [&_code]:text-(length:--kb-size-sm) [&_code]:whitespace-pre"><code>${block.text}</code></pre>`;
     case 'view': {
       const to = context.viewLink(block.name);
       const name = block.name || 'sin nombre';
-      return html`<p key=${index} class="kb-markdown__view">
+      return html`<p key=${index} class="py-3 px-4 rounded-control bg-action-tint">
         ${
           to
-            ? html`Vista de Obsidian «${name}»: <a class="kb-link" href=${PANEL_HREF} onClick=${linkTo(to)}>ver la lista en el panel</a>`
+            ? html`Vista de Obsidian «${name}»: <a class="text-action hover:text-action-strong" href=${PANEL_HREF} onClick=${linkTo(to)}>ver la lista en el panel</a>`
             : `Vista de Obsidian «${name}», que el panel no reproduce: «Ver el texto original» muestra cómo está escrita.`
         }
       </p>`;
     }
     case 'quote':
-      return html`<blockquote key=${index} class="kb-markdown__quote">${block.children.map((child, at) => node(child, at, context))}</blockquote>`;
+      return html`<blockquote key=${index} class="grid gap-2 pl-4 border-l-3 border-l-line text-ink-muted [:where(&>*)]:m-0">${block.children.map((child, at) => node(child, at, context))}</blockquote>`;
     case 'list': {
       const items = block.items.map((blocks, at) => html`<li key=${at}>${item(blocks, context)}</li>`);
       return block.ordered ? html`<ol key=${index} start=${block.start}>${items}</ol>` : html`<ul key=${index}>${items}</ul>`;
     }
     case 'table':
-      return html`<div key=${index} class="kb-markdown__table">
-        <table class="kb-table">
+      return html`<div key=${index} class="overflow-x-auto border border-line rounded-control">
+        <table class="w-full border-collapse text-md [:where(&)_td]:h-row [:where(&)_th]:p-3 [:where(&)_td]:p-3 [:where(&)_th]:py-2 [:where(&)_th]:border-b [:where(&)_th]:border-b-line [:where(&)_td]:border-b [:where(&)_td]:border-b-line [:where(&)_tbody_tr:last-child_td]:border-b-0 [:where(&)_th]:bg-sunken [:where(&)_tbody_tr:hover]:bg-page [:where(&)_th]:text-ink-muted [:where(&)_th]:text-(length:--kb-size-sm) [:where(&)_th]:leading-(--kb-leading-caption) [:where(&)_th]:font-semibold [:where(&)_th]:whitespace-nowrap [:where(&)_th]:align-middle [:where(&)_td]:align-middle">
           <thead>
             <tr>${block.head.map((cell, column) => html`<th key=${column} class=${alignClass(block.align[column] ?? '')}>${inline(cell, context)}</th>`)}</tr>
           </thead>
@@ -121,5 +123,5 @@ function node(block, index, context) {
 export function Markdown({ text, known, viewLink = () => undefined }) {
   /** @type {Context} */
   const context = { exists: known ? new Set(known) : undefined, viewLink };
-  return html`<div class="kb-markdown">${blocksOf(text).map((block, index) => node(block, index, context))}</div>`;
+  return html`<div class="grid gap-3 max-w-measure wrap-anywhere leading-[1.6] [&_ul]:grid [&_ul]:gap-1 [&_ol]:grid [&_ol]:gap-1 [&_hr]:w-full [:where(&>*)]:m-0 [&_ul]:m-0 [&_ul]:pl-6 [&_ol]:m-0 [&_ol]:pl-6 [&_code]:py-0 [&_code]:px-1 [&_code]:rounded-badge [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-t-line [&_code]:bg-sunken [&_code]:font-mono [&_code]:text-[0.92em]">${blocksOf(text).map((block, index) => node(block, index, context))}</div>`;
 }

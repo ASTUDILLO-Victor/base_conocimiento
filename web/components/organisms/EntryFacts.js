@@ -18,7 +18,7 @@ function linkValue(value) {
   const id = linkedId(value);
   if (!id) return String(value);
   const alias = linkAlias(value);
-  return html`<${EntryRef} id=${id} />${alias && alias !== id ? html` <span class="kb-muted">${alias}</span>` : null}`;
+  return html`<${EntryRef} id=${id} />${alias && alias !== id ? html` <span class="text-ink-muted">${alias}</span>` : null}`;
 }
 
 /**
@@ -36,7 +36,8 @@ export function fieldValue(name, value) {
   if (isWikilink(value)) return linkValue(value);
   if (Array.isArray(value)) {
     if (!value.length) return '—';
-    if (value.every(isWikilink)) return html`<span class="kb-refs">${value.map((item) => html`<span key=${String(item)}>${linkValue(item)}</span>`)}</span>`;
+    if (value.every(isWikilink))
+      return html`<span class="flex flex-wrap gap-y-1 gap-x-2">${value.map((item) => html`<span key=${String(item)}>${linkValue(item)}</span>`)}</span>`;
     return value.map(String).join(', ');
   }
   if (typeof value === 'boolean') return value ? 'Sí' : 'No';
@@ -52,7 +53,7 @@ export function fieldValue(name, value) {
  */
 function commitsValue(value, repository) {
   if (!Array.isArray(value) || !value.length) return fieldValue('commits', value);
-  return html`<span class="kb-refs">${value.map((sha) => {
+  return html`<span class="flex flex-wrap gap-y-1 gap-x-2">${value.map((sha) => {
     const url = commitUrl(repository, String(sha));
     const code = html`<code>${String(sha)}</code>`;
     return html`<span key=${String(sha)}>${url ? html`<a href=${url} target="_blank" rel="noopener noreferrer">${code}</a>` : code}</span>`;
@@ -68,7 +69,7 @@ export function EntryFacts({ frontmatter, path, repository }) {
   const items = Object.entries(frontmatter)
     .filter(([name]) => !NOT_LISTED.has(name))
     .map(([name, value]) => ({ label: fieldLabel(name), value: name === 'commits' ? commitsValue(value, repository) : fieldValue(name, value) }));
-  return html`<div class="kb-card">
-    <${KeyValueList} items=${[...items, { label: 'Archivo', value: html`<code class="kb-path">${path}</code>` }]} />
+  return html`<div class="p-6 border border-line rounded-card bg-surface">
+    <${KeyValueList} items=${[...items, { label: 'Archivo', value: html`<code class="wrap-anywhere">${path}</code>` }]} />
   </div>`;
 }

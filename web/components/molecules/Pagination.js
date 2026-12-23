@@ -37,8 +37,8 @@ export function offsetWithin(offset, limit, total) {
  */
 export function Pagination({ offset, limit, total, busy = false, onChange }) {
   const { from, to, previous, next } = pageRange(offset, limit, total);
-  return html`<nav class="kb-pagination" aria-label="Páginas" aria-busy=${busy ? 'true' : undefined}>
-    <p class="kb-pagination__status">${from}–${to} de ${total}</p>
+  return html`<nav class="items-center flex flex-wrap gap-2" aria-label="Páginas" aria-busy=${busy ? 'true' : undefined}>
+    <p class="mt-0 mr-[auto] mb-0 ml-0 text-ink-muted text-(length:--kb-size-sm)">${from}–${to} de ${total}</p>
     <${Button} variant="secondary" disabled=${previous === undefined} onClick=${() => onChange(previous ?? 0)}>Anterior<//>
     <${Button} variant="secondary" disabled=${next === undefined} onClick=${() => onChange(next ?? offset)}>Siguiente<//>
   </nav>`;

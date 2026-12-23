@@ -117,7 +117,7 @@ export function UserForm({
     ? `El token venció el ${formatDateTime(expires)}. Para devolverle el acceso, renuévelo: se emite un token nuevo.`
     : `Ahora vence el ${formatDateTime(expires)}. Si cambia la fecha, deja de funcionar al terminar ese día.`;
 
-  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-5 max-w-form p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     ${
       mode === 'create'
@@ -182,8 +182,8 @@ export function UserForm({
         disabled=${self}
       />
     <//>
-    <fieldset class="kb-field kb-fieldset">
-      <legend class="kb-field__label">Proyectos</legend>
+    <fieldset class="grid gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0">
+      <legend class="text-sm font-semibold">Proyectos</legend>
       <${Checkbox}
         id="user-proyectos"
         checked=${values.todos}
@@ -195,7 +195,7 @@ export function UserForm({
         values.todos
           ? null
           : codes.length
-            ? html`<div class="kb-checks">
+            ? html`<div class="grid gap-1 pl-6">
                 ${codes.map(
                   (code) => html`<${Checkbox}
                     key=${code}
@@ -207,9 +207,9 @@ export function UserForm({
                   />`,
                 )}
               </div>`
-            : html`<p class="kb-field__hint">No hay proyectos registrados en el vault.</p>`
+            : html`<p class="m-0 wrap-anywhere text-ink-muted text-sm">No hay proyectos registrados en el vault.</p>`
       }
-      ${errors.proyectos ? html`<p id="user-proyectos-error" class="kb-field__error">${errors.proyectos}</p>` : null}
+      ${errors.proyectos ? html`<p id="user-proyectos-error" class="m-0 text-danger text-sm">${errors.proyectos}</p>` : null}
     </fieldset>
     ${
       mode === 'create' && accounts && !service
@@ -265,7 +265,7 @@ export function UserForm({
             />
           <//>`
     }
-    <div class="kb-actions">
+    <div class="items-center flex flex-wrap gap-2">
       <${Button} type="submit" busy=${busy}>${mode === 'create' ? 'Crear usuario' : 'Guardar cambios'}<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

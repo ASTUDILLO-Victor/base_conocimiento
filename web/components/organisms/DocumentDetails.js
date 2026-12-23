@@ -24,10 +24,10 @@ export function DocumentDetails({ entry }) {
   const { frontmatter } = entry;
   const summary = sectionText(entry, 'Resumen');
   const notes = sectionText(entry, 'Notas de versión');
-  return html`<div class="kb-card">
+  return html`<div class="p-6 border border-line rounded-card bg-surface">
       <${KeyValueList}
         items=${[
-          { label: 'Archivo', value: html`<span class="kb-path">${attachmentName(String(frontmatter['archivo'] ?? ''))}</span>` },
+          { label: 'Archivo', value: html`<span class="wrap-anywhere">${attachmentName(String(frontmatter['archivo'] ?? ''))}</span>` },
           { label: 'Formato', value: fieldValue('formato', frontmatter['formato']) },
           { label: 'Versión', value: fieldValue('version', frontmatter['version']) },
           { label: 'Tamaño', value: formatBytes(frontmatter['tamano_bytes']) },
@@ -38,16 +38,16 @@ export function DocumentDetails({ entry }) {
             label: 'Actualizado',
             value: html`${fieldValue('actualizado', frontmatter['actualizado'])} ${fieldValue('actualizado_por', frontmatter['actualizado_por'])}`,
           },
-          { label: 'SHA-256', value: html`<code class="kb-path">${String(frontmatter['sha256'] ?? '—')}</code>` },
+          { label: 'SHA-256', value: html`<code class="wrap-anywhere">${String(frontmatter['sha256'] ?? '—')}</code>` },
         ]}
       />
     </div>
-    <section class="kb-stack kb-stack--tight" aria-labelledby="documento-resumen">
+    <section class="grid gap-3 [:where(&>*)]:my-0" aria-labelledby="documento-resumen">
       <${Heading} level=${2} id="documento-resumen">Resumen<//>
-      ${summary ? html`<pre class="kb-body">${summary}</pre>` : html`<p class="kb-muted">Sin resumen. Agréguelo desde la ficha.</p>`}
+      ${summary ? html`<pre class="m-0 p-4 wrap-anywhere border border-line rounded-control bg-surface font-mono text-(length:--kb-size-sm) whitespace-pre-wrap">${summary}</pre>` : html`<p class="text-ink-muted">Sin resumen. Agréguelo desde la ficha.</p>`}
     </section>
-    <section class="kb-stack kb-stack--tight" aria-labelledby="documento-versiones">
+    <section class="grid gap-3 [:where(&>*)]:my-0" aria-labelledby="documento-versiones">
       <${Heading} level=${2} id="documento-versiones">Notas de versión<//>
-      ${notes ? html`<pre class="kb-body">${notes}</pre>` : html`<p class="kb-muted">Sin notas.</p>`}
+      ${notes ? html`<pre class="m-0 p-4 wrap-anywhere border border-line rounded-control bg-surface font-mono text-(length:--kb-size-sm) whitespace-pre-wrap">${notes}</pre>` : html`<p class="text-ink-muted">Sin notas.</p>`}
     </section>`;
 }

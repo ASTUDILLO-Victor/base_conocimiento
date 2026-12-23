@@ -29,7 +29,7 @@ export function IndicatorsPage() {
   const actions = admin ? html`<${Link} to=${`/indicadores/informe?mes=${previousMonth(new Date())}`} variant="secondary">Informe del mes<//>` : null;
   return html`<${PageTemplate}
     help=${helpFor('/indicadores')} title="Indicadores" actions=${actions}>
-    <div class="kb-actions">
+    <div class="items-center flex flex-wrap gap-2">
       <${Field} id="indicadores-desde" label="Desde"><${Input} id="indicadores-desde" type="date" value=${desde} onInput=${setDesde} /><//>
       <${Field} id="indicadores-hasta" label="Hasta"><${Input} id="indicadores-hasta" type="date" value=${hasta} onInput=${setHasta} /><//>
       <${Field} id="indicadores-proyecto" label="Proyecto" hint="Vacío: todos los que usted ve">

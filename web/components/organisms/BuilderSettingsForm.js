@@ -78,9 +78,9 @@ export function BuilderSettingsForm({ initial, busy, error, onSubmit }) {
     else onSubmit(values);
   };
 
-  return html`<form class="kb-card kb-form kb-form--wide" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-5 max-w-none p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
-    <div class="kb-grid">
+    <div class="items-start grid gap-6 grid-cols-[repeat(auto-fit,minmax(min(22rem,100%),1fr))]">
       ${FIELDS.map(({ field, label, hint, type, min, max }) => {
         const id = `constructor-${field}`;
         return html`<${Field} key=${field} id=${id} label=${label} hint=${hint} error=${errors[field]}>
@@ -100,7 +100,7 @@ export function BuilderSettingsForm({ initial, busy, error, onSubmit }) {
         <//>`;
       })}
     </div>
-    <div class="kb-actions kb-actions--end">
+    <div class="items-center flex flex-wrap gap-2 justify-end">
       <${Button} type="submit" busy=${busy}>Guardar<//>
     </div>
   </form>`;

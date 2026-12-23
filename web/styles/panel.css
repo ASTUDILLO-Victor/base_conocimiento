@@ -3,16 +3,14 @@
  * the panel's own sources are read for classes, never the rest of the repository; a class must be written whole there
  * (never put together from parts) for Tailwind to see it.
  *
- * Tailwind goes in its parts. While the panel moves to utilities (paso C), the sheet of components of before goes in the
- * layer `components`, under the utilities, and Preflight waits until that sheet is gone: so what changes on screen in
- * the meantime is the migration's own doing.
+ * Tailwind goes in its parts. The components take utilities written whole in their own files: there is no sheet of
+ * components (SC-2026-042, paso C).
  */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "./tokens.css";
 @import "./base.css" layer(base);
-@import "./components.css" layer(components);
 
 @source "../app.js";
 @source "../routes.js";
@@ -145,6 +143,14 @@
   @keyframes kb-spin {
     to {
       transform: rotate(360deg);
+    }
+  }
+
+  /* The menu panel of a narrow screen comes in from the left edge (its duration is 0 with reduced motion). */
+  --animate-drawer-in: kb-drawer-in var(--kb-duration) var(--kb-ease);
+  @keyframes kb-drawer-in {
+    from {
+      transform: translateX(-100%);
     }
   }
 }

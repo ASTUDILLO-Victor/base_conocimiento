@@ -79,7 +79,7 @@ export function ModuleForm({
   const describedBy = (field, hint = false) =>
     [hint ? `modulo-${field}-hint` : '', errors[field] ? `modulo-${field}-error` : ''].filter(Boolean).join(' ') || undefined;
 
-  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-5 max-w-form p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     <${SimilarEntries} label="Entradas parecidas" items=${similar} />
     <${Field}
@@ -159,7 +159,7 @@ export function ModuleForm({
         describedBy=${describedBy('rama_principal', true)}
       />
     <//>
-    <div class="kb-actions">
+    <div class="items-center flex flex-wrap gap-2">
       <${Button} type="submit" busy=${busy}>Crear módulo<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

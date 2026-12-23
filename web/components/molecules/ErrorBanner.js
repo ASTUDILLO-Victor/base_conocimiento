@@ -16,14 +16,14 @@ import { Button } from '../atoms/Button.js';
  * }} props
  */
 export function ErrorBanner({ title, detail, problems, requestId, onRetry, action }) {
-  return html`<div class="kb-banner kb-banner--error" role="alert">
-    <p class="kb-banner__title">${title}</p>
-    ${detail ? html`<p class="kb-banner__detail">${detail}</p>` : null}
-    ${problems?.length ? html`<ul class="kb-banner__list">${problems.map((problem) => html`<li key=${problem}>${problem}</li>`)}</ul>` : null}
-    ${requestId ? html`<p class="kb-banner__reference">Referencia: <code>${requestId}</code></p>` : null}
+  return html`<div class="py-3 px-4 rounded-control border border-danger bg-danger-tint [&_p]:m-0" role="alert">
+    <p class="font-semibold">${title}</p>
+    ${detail ? html`<p class="mt-1 text-(length:--kb-size-sm)">${detail}</p>` : null}
+    ${problems?.length ? html`<ul class="mt-1 mx-0 mb-0 pl-6 text-(length:--kb-size-sm)">${problems.map((problem) => html`<li key=${problem}>${problem}</li>`)}</ul>` : null}
+    ${requestId ? html`<p class="mt-1 text-(length:--kb-size-sm)">Referencia: <code>${requestId}</code></p>` : null}
     ${
       onRetry || action
-        ? html`<div class="kb-banner__actions">
+        ? html`<div class="mt-3">
             ${action ? html`<${Button} variant="secondary" onClick=${action.onClick}>${action.label}<//>` : null}
             ${onRetry ? html`<${Button} variant="secondary" onClick=${onRetry}>Reintentar<//>` : null}
           </div>`

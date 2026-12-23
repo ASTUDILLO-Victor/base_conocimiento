@@ -7,6 +7,10 @@ import { html, useEffect, useRef, useState } from '../../core/html.js';
 import { Button } from '../atoms/Button.js';
 import { Icon } from '../atoms/Icon.js';
 
+/** A result of the list; the one the arrows are on is tinted and marked on its left edge. */
+const RESULT_LINK = 'grid gap-0.5 rounded-control px-3 py-2 text-ink no-underline';
+const RESULT = { plain: RESULT_LINK, active: `${RESULT_LINK} bg-action-tint [box-shadow:inset_3px_0_0_var(--kb-action)]` };
+
 /** How long the search waits after the last key before asking the server. */
 const PAUSE_MS = 250;
 
@@ -124,21 +128,21 @@ export function GlobalSearch({ find, onGo, allPath }) {
           ? `${plural(results.length, 'resultado', 'resultados')}: las flechas eligen uno y Enter lo abre.`
           : `Nada coincide con «${text.trim()}». Pruebe con otras palabras, o con los filtros de Entradas.`;
 
-  return html`<button ref=${opener} type="button" class="kb-shell__search kb-shell__search--trigger" aria-haspopup="dialog" onClick=${() => setOpen(true)}>
+  return html`<button ref=${opener} type="button" class="items-center flex gap-2 h-10 max-w-104 w-full py-0 px-3 border border-line-control rounded-control bg-surface text-ink-subtle text-start cursor-pointer focus-within:[outline:2px_solid_var(--kb-focus)] focus-within:[outline-offset:2px] hover:border-ink-muted focus-visible:[outline:2px_solid_var(--kb-focus)] focus-visible:[outline-offset:2px]" aria-haspopup="dialog" onClick=${() => setOpen(true)}>
       <${Icon} name="buscar" />
-      <span class="kb-shell__search-text">Buscar en la base</span>
-      <kbd class="kb-kbd">Ctrl K</kbd>
+      <span class="flex-1 min-w-0 overflow-hidden text-ink-subtle text-ellipsis whitespace-nowrap">Buscar en la base</span>
+      <kbd class="py-0 px-2 border border-line rounded-badge bg-sunken text-ink-muted font-sans text-caption whitespace-nowrap max-[36rem]:hidden">Ctrl K</kbd>
     </button>
-    <dialog ref=${dialog} class="kb-dialog kb-palette" aria-labelledby="kb-buscar-titulo" onCancel=${cancel} onClick=${onBackdrop}>
-      <div class="kb-dialog__body">
-        <h2 id="kb-buscar-titulo" class="kb-visually-hidden">Buscar en la base</h2>
-        <div class="kb-search kb-palette__field">
+    <dialog ref=${dialog} class="max-w-128 w-[calc(100%_-_2_*_var(--kb-space-4))] p-6 border border-line rounded-modal bg-surface text-ink shadow-lg [&:modal]:m-[auto] [&::backdrop]:bg-backdrop" aria-labelledby="kb-buscar-titulo" onCancel=${cancel} onClick=${onBackdrop}>
+      <div class="grid gap-4 [&>p]:m-0">
+        <h2 id="kb-buscar-titulo" class="sr-only">Buscar en la base</h2>
+        <div class="items-center flex gap-2 h-10 w-full max-w-none py-0 px-3 border border-line-control rounded-control bg-surface text-ink-subtle focus-within:[outline:2px_solid_var(--kb-focus)] focus-within:[outline-offset:2px]">
           <${Icon} name="buscar" />
-          <label class="kb-visually-hidden" for="kb-buscar">Entradas, proyectos, módulos, documentos o usuarios</label>
+          <label class="sr-only" for="kb-buscar">Entradas, proyectos, módulos, documentos o usuarios</label>
           <input
             ref=${field}
             id="kb-buscar"
-            class="kb-search__input"
+            class="flex-1 min-w-0 border-0 [outline:none] bg-transparent text-ink placeholder:text-ink-subtle placeholder:opacity-100"
             type="search"
             role="combobox"
             aria-autocomplete="list"
@@ -154,27 +158,26 @@ export function GlobalSearch({ find, onGo, allPath }) {
             autocomplete="off"
           />
         </div>
-        <p id="kb-buscar-estado" class="kb-muted" aria-live="polite">${state}</p>
-        <ul id="kb-buscar-resultados" class="kb-palette__results" role="listbox" aria-label="Resultados">
+        <p id="kb-buscar-estado" class="text-ink-muted" aria-live="polite">${state}</p>
+        <ul id="kb-buscar-resultados" class="grid gap-1 max-h-[50vh] m-0 p-0 list-none overflow-y-auto [&:empty]:hidden" role="listbox" aria-label="Resultados">
           ${results.map(
             (result, index) => html`<li
               key=${`${result.kind}-${result.id}`}
               id=${`kb-buscar-${index}`}
               role="option"
               aria-selected=${index === active ? 'true' : 'false'}
-              class=${index === active ? 'kb-palette__result kb-palette__result--active' : 'kb-palette__result'}
             >
-              <a class="kb-palette__link" href=${PANEL_HREF} tabindex="-1" onClick=${(/** @type {Event} */ event) => {
+              <a class=${index === active ? RESULT.active : RESULT.plain} href=${PANEL_HREF} tabindex="-1" onClick=${(/** @type {Event} */ event) => {
                 event.preventDefault();
                 go(result.path);
               }} onMouseEnter=${() => setActive(index)}>
-                <span class="kb-palette__title">${result.title}</span>
-                <span class="kb-palette__detail">${result.detail}</span>
+                <span class="wrap-anywhere font-semibold">${result.title}</span>
+                <span class="wrap-anywhere text-ink-muted text-sm">${result.detail}</span>
               </a>
             </li>`,
           )}
         </ul>
-        <div class="kb-actions kb-actions--end">
+        <div class="items-center flex flex-wrap gap-2 justify-end">
           <${Button} variant="ghost" onClick=${close}>Cerrar<//>
           <${Button} variant="secondary" disabled=${!canSearch(text)} onClick=${() => go(allPath(text))}>Ver todos en Entradas<//>
         </div>

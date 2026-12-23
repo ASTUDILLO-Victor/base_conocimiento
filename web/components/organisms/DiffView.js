@@ -2,6 +2,16 @@
 import { html } from '../../core/html.js';
 import { EmptyState } from '../molecules/EmptyState.js';
 
+/** A line of the change: what was added on green, what was taken out on red, the place of each piece in blue. */
+const LINE_BOX = 'block px-4 whitespace-pre-wrap';
+const LINE = {
+  same: LINE_BOX,
+  meta: `${LINE_BOX} text-ink-muted`,
+  hunk: `${LINE_BOX} bg-action-tint text-action`,
+  add: `${LINE_BOX} bg-ok-tint`,
+  del: `${LINE_BOX} bg-danger-tint`,
+};
+
 /** @typedef {'meta' | 'hunk' | 'add' | 'del' | 'same'} DiffLineKind */
 
 /**
@@ -37,12 +47,12 @@ export function diffLines(diff) {
  * @param {{ title: string, diff: string, truncated: boolean }} props
  */
 export function DiffView({ title, diff, truncated }) {
-  return html`<figure class="kb-diff">
-    <figcaption class="kb-diff__title">${title}</figcaption>
-    ${truncated ? html`<p class="kb-banner kb-banner--warn">El cambio es muy grande: se muestra solo el comienzo.</p>` : null}
+  return html`<figure class="grid gap-2 m-0">
+    <figcaption class="font-semibold">${title}</figcaption>
+    ${truncated ? html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">El cambio es muy grande: se muestra solo el comienzo.</p>` : null}
     ${
       diff.trim()
-        ? html`<pre class="kb-diff__text">${diffLines(diff).map((line, index) => html`<span key=${index} class=${`kb-diff__line kb-diff__line--${line.kind}`}>${line.text || ' '}</span>`)}</pre>`
+        ? html`<pre class="m-0 py-2 px-0 overflow-x-auto border border-line rounded-control bg-surface font-mono text-(length:--kb-size-sm)">${diffLines(diff).map((line, index) => html`<span key=${index} class=${LINE[line.kind]}>${line.text || ' '}</span>`)}</pre>`
         : html`<${EmptyState} title="No hay diferencias en esta nota entre esas versiones." />`
     }
   </figure>`;

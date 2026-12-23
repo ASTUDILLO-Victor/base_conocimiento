@@ -58,7 +58,7 @@ export function DocumentVersionForm({ current, limits, progress, failure, onSubm
 
   /** @param {keyof DocumentErrors} field */
   const describedBy = (field) => [`version-${field}-hint`, errors[field] ? `version-${field}-error` : ''].filter(Boolean).join(' ');
-  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-5 max-w-form p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
     <${FileDrop}
       id="version-archivo"
       label="Archivo de la nueva versión"
@@ -103,7 +103,7 @@ export function DocumentVersionForm({ current, limits, progress, failure, onSubm
       />
     <//>
     <${UploadStatus} id="version-progreso" progress=${progress} failure=${failure} />
-    <div class="kb-actions">
+    <div class="items-center flex flex-wrap gap-2">
       <${Button} type="submit" busy=${busy}>Subir la nueva versión<//>
       <${Button} variant="secondary" disabled=${delivered} onClick=${busy ? onAbort : onCancel}>${busy ? 'Cancelar el envío' : 'Cancelar'}<//>
     </div>

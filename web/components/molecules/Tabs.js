@@ -26,24 +26,24 @@ export function Tabs({ id, label, tabs, current, onChange, children }) {
     onChange(next.key);
     document.getElementById(tabId(next.key))?.focus();
   };
-  return html`<div class="kb-tabs">
-    <div class="kb-tabs__list" role="tablist" aria-label=${label} onKeyDown=${keyDown}>
+  return html`<div class="grid gap-4">
+    <div class="flex flex-wrap gap-1 border-b border-b-line" role="tablist" aria-label=${label} onKeyDown=${keyDown}>
       ${tabs.map(
         (tab) => html`<button
           key=${tab.key}
           type="button"
           role="tab"
           id=${tabId(tab.key)}
-          class="kb-tab"
+          class="group/tab items-center inline-flex gap-2 min-h-10 -mb-px py-2 px-3 border-0 border-b-2 border-b-transparent [background:none] text-ink-muted font-semibold cursor-pointer aria-selected:border-b-action hover:text-ink aria-selected:text-action"
           aria-selected=${tab.key === current ? 'true' : 'false'}
           aria-controls=${`${id}-panel`}
           tabindex=${tab.key === current ? '0' : '-1'}
           onClick=${() => onChange(tab.key)}
         >
-          ${tab.label}${tab.count === undefined ? null : html` <span class="kb-tab__count">${tab.count}</span>`}
+          ${tab.label}${tab.count === undefined ? null : html` <span class="py-[2px] px-2 rounded-badge bg-sunken text-ink-muted text-caption tabular-nums font-medium group-aria-selected/tab:bg-action-tint group-aria-selected/tab:text-action">${tab.count}</span>`}
         </button>`,
       )}
     </div>
-    <div id=${`${id}-panel`} class="kb-stack" role="tabpanel" aria-labelledby=${tabId(current)} tabindex="0">${children}</div>
+    <div id=${`${id}-panel`} class="grid gap-6 [:where(&>*)]:my-0" role="tabpanel" aria-labelledby=${tabId(current)} tabindex="0">${children}</div>
   </div>`;
 }

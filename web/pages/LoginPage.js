@@ -79,18 +79,18 @@ export function LoginPage() {
         <${Input} id="token" type="password" value=${token} onInput=${setToken} autocomplete="off" describedBy="token-hint" required autofocus />
       <//>`;
 
-  return html`<main class="kb-login">
-    <p class="kb-login__brand">
-      <span class="kb-login__brand-name">Viamatica</span>
-      <span class="kb-login__product">Base de conocimiento</span>
+  return html`<main class="content-center grid gap-6 justify-items-center min-h-[100vh] p-4 bg-nav">
+    <p class="grid m-0 text-center">
+      <span class="text-nav-ink text-display font-bold">Viamatica</span>
+      <span class="text-nav-ink-muted text-md">Base de conocimiento</span>
     </p>
-    <form class="kb-card kb-login__card" onSubmit=${submit}>
+    <form class="grid gap-4 max-w-112 w-full p-6 border border-line rounded-card bg-surface shadow-lg" onSubmit=${submit}>
       <${Heading}>Panel de administración<//>
       ${
         ended?.reason === 'expired' && !error
-          ? html`<div class="kb-banner kb-banner--warn" role="status">
-              <p class="kb-banner__title">La sesión terminó</p>
-              <p class="kb-banner__detail">
+          ? html`<div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="status">
+              <p class="font-semibold">La sesión terminó</p>
+              <p class="mt-1 text-(length:--kb-size-sm)">
                 ${withPassword ? 'La sesión venció o se cerró.' : 'El token venció, fue renovado o fue revocado.'} Ingrese de nuevo para volver a donde
                 estaba, con lo que había escrito.
               </p>

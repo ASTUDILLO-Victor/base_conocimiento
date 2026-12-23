@@ -522,7 +522,7 @@ test('los componentes del sistema de diseño: los estados llevan punto y texto, 
     onChange: () => {},
     children: null,
   });
-  const counts = nodesOf(tabs).filter((node) => node.props.class === 'kb-tab__count');
+  const counts = nodesOf(tabs).filter((node) => / group-aria-selected\/tab:bg-action-tint( |$)/.test(String(node.props.class ?? '')));
   assert.deepEqual(
     counts.map((count) => count.props.children),
     [5],
@@ -2212,7 +2212,7 @@ test('Inicio muestra quién no tiene el segundo factor con el panel en la red, y
   });
   assert.ok(banner, 'sin avisos de la semana igual se muestra');
   assert.equal(nodesOf(banner).filter((node) => node.type === 'li').length, 0);
-  const detail = nodesOf(banner).find((node) => node.type === 'p' && node.props.class === 'kb-banner__detail');
+  const detail = nodesOf(banner).find((node) => node.type === 'p' && JSON.stringify(node.props.children).includes('mcardenas'));
   assert.match(JSON.stringify(detail?.props.children), /mcardenas \(Revisor\), lperez \(Administrador\)/);
 
   const { RecentSessions } = await webModule<{ RecentSessions(props: { sessions: Recent[] }): VNode | null }>('components/organisms/RecentSessions.js');
@@ -4037,7 +4037,7 @@ test('los defectos del panel de SC-2026-038: «Reintentar» en Contratos vuelve 
   assert.equal(part(quiet, Pagination)?.props.busy, false);
 
   const busy = EntryResults({ ...props, loading: true })!;
-  assert.match(String(busy.props.class), /(^| )kb-results( |$)/);
+  assert.match(String(busy.props.class), /(^| )group\/results( |$)/, 'las filas y el vacío se atenúan por el grupo de los resultados');
   assert.deepEqual(
     [busy.props['aria-busy'], count(busy)],
     ['true', LOADING_ENTRIES],
@@ -4046,10 +4046,12 @@ test('los defectos del panel de SC-2026-038: «Reintentar» en Contratos vuelve 
   assert.match(LOADING_ENTRIES, /^Cargando/);
   assert.deepEqual(part(busy, EntryTable)?.props.entries, entries, 'las filas anteriores siguen a la vista, atenuadas');
   assert.equal(part(busy, Pagination)?.props.busy, true);
-  assert.match(
-    await source('styles/components.css'),
-    /\.kb-results\[aria-busy="true"\] \.kb-table-wrap,\s*\.kb-results\[aria-busy="true"\] \.kb-empty \{[^}]*opacity:/,
-  );
+  // The table and the empty state dim inside the busy results (SC-2026-042: by the group of the results, not by a rule).
+  const { DataTable } = await webModule<{ DataTable(props: Record<string, unknown>): VNode }>('components/organisms/DataTable.js');
+  const frame = DataTable({ caption: 'Entradas', columns: [], rows: [{}], rowKey: () => 'a', empty: 'Nada' });
+  assert.match(String(frame.props.class), /(^| )group-aria-busy\/results:opacity-60( |$)/);
+  const { EmptyState } = await webModule<{ EmptyState(props: { title: string }): VNode }>('components/molecules/EmptyState.js');
+  assert.match(String(EmptyState({ title: 'Nada' }).props.class), /(^| )group-aria-busy\/results:opacity-60( |$)/);
 
   const found = EntryResults({ ...props, searching: true, data: { total: 1, results: entries } })!;
   assert.equal(count(found), plural(1, 'resultado', 'resultados'));

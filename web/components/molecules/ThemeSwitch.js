@@ -10,12 +10,12 @@ import { Icon } from '../atoms/Icon.js';
  * @param {{ value: import('../../core/theme.js').ThemeChoice, onChange: (choice: import('../../core/theme.js').ThemeChoice) => void }} props
  */
 export function ThemeSwitch({ value, onChange }) {
-  return html`<div class="kb-theme" role="group" aria-label="Tema">
+  return html`<div class="inline-flex flex-none gap-[2px] p-[2px] border border-line rounded-control bg-sunken [margin-inline-start:auto]" role="group" aria-label="Tema">
     ${THEME_CHOICES.map(
       (choice) => html`<button
         key=${choice.value}
         type="button"
-        class="kb-theme__option"
+        class="items-center inline-flex justify-center h-8.5 w-9 border-0 rounded-[calc(var(--kb-radius-control)_-_2px)] bg-transparent text-ink-muted cursor-pointer transition-[background-color,color] aria-pressed:bg-surface hover:text-ink aria-pressed:text-ink aria-pressed:shadow-sm"
         aria-pressed=${value === choice.value ? 'true' : 'false'}
         aria-label=${choice.label}
         title=${choice.label}

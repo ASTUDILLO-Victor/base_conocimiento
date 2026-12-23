@@ -167,16 +167,16 @@ export function ContractRulesForm({ values, detected, errors, busy, error, onCha
     <//>`;
   };
 
-  return html`<form class="kb-card kb-form kb-form--wide" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-5 max-w-none p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     ${groupsOf(detected).map(
-      (group) => html`<fieldset key=${group.key} class="kb-field kb-fieldset">
-        <legend class="kb-field__label">${group.title}</legend>
-        ${group.note ? html`<p class="kb-muted">${group.note}</p>` : null}
+      (group) => html`<fieldset key=${group.key} class="grid gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0">
+        <legend class="text-sm font-semibold">${group.title}</legend>
+        ${group.note ? html`<p class="text-ink-muted">${group.note}</p>` : null}
         ${group.fields.map(control)}
       </fieldset>`,
     )}
-    <div class="kb-actions kb-actions--end">
+    <div class="items-center flex flex-wrap gap-2 justify-end">
       <${Button} type="submit" busy=${busy}>Guardar las reglas<//>
     </div>
   </form>`;

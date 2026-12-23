@@ -66,7 +66,7 @@ test('una tabla, una lista anidada, un bloque de código y un enlace interno sal
   assert.deepEqual(ofType(cells, 'th').map(shownText), ['Código', 'Detalle']);
   assert.deepEqual(
     ofType(cells, 'th').map((node) => node.props['class']),
-    ['kb-markdown__left', 'kb-markdown__right'],
+    ['text-left', 'text-right'],
     'la alineación de cada columna, con clases: la política de contenido no deja poner estilos en línea',
   );
   const rows = ofType(cells, 'tr').slice(1);
@@ -108,7 +108,7 @@ test('una tabla, una lista anidada, un bloque de código y un enlace interno sal
     ],
     'un enlace interno lleva a la página de su entrada, también por el nombre del archivo, que empieza con el ID',
   );
-  const brokenOnes = nodesOf(links).filter((node) => node.props['class'] === 'kb-markdown__broken');
+  const brokenOnes = nodesOf(links).filter((node) => String(node.props['title'] ?? '').startsWith('No hay una entrada'));
   assert.equal(brokenOnes.length, 1, 'solo el que nombra un ID que no existe: un nombre libre no se marca');
   const [broken] = brokenOnes;
   assert.ok(broken, 'el enlace a una entrada que no existe se marca como roto');
@@ -124,7 +124,7 @@ test('una tabla, una lista anidada, un bloque de código y un enlace interno sal
   const heading = await render('# Título\n\n### Detalle');
   assert.deepEqual(
     nodesOf(heading)
-      .filter((node) => node.props['class'] === 'kb-markdown__heading')
+      .filter((node) => typeof node.type === 'string' && /^h[1-6]$/.test(node.type))
       .map((node) => node.type),
     ['h2', 'h4'],
     'los títulos de la nota quedan un nivel debajo del título de la página',

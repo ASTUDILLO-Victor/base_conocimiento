@@ -82,19 +82,19 @@ export function DeletedEntriesPage({ params = {} }) {
 
   const rows = first.data ? [...first.data.results, ...pages.rows] : [];
   return html`<${PageTemplate} title="Entradas eliminadas">
-    <p class="kb-muted">
+    <p class="text-ink-muted">
       Lo que se eliminó de la base, de lo más reciente a lo más antiguo, con quién lo eliminó, cuándo y el motivo de la propuesta que lo hizo. ${
         admin ? 'Restaurar devuelve la entrada como estaba antes de eliminarse; un documento vuelve con su archivo.' : 'Restaurar lo hace el administrador.'
       }
     </p>
-    <div class="kb-card kb-filters">
+    <div class="items-start grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))] p-6 border border-line rounded-card bg-surface [&>button]:self-end [&>label:has(>_input[type='checkbox'])]:self-end [&>button]:min-h-control [&>label:has(>_input[type='checkbox'])]:min-h-control [&>div:has(>button)]:col-span-full [&_div:has(>label:first-child)]:min-w-0">
       <${Field} id="eliminadas-proyecto" label="Proyecto">
         <${Select} id="eliminadas-proyecto" value=${project} onChange=${setProject} options=${projectOptions(projects.data, 'Todos')} />
       <//>
     </div>
     ${first.error ? html`<${ErrorBanner} ...${first.error} onRetry=${first.reload} />` : null}
     ${first.data ? html`<${DeletedEntriesTable} rows=${rows} onRestore=${admin ? openRestore : undefined} />` : first.loading ? html`<${Spinner} label="Cargando lo eliminado" />` : null}
-    ${pages.next ? html`<div class="kb-actions"><${Button} variant="secondary" busy=${more.busy} onClick=${() => more.run()}>Ver más<//></div>` : null}
+    ${pages.next ? html`<div class="items-center flex flex-wrap gap-2"><${Button} variant="secondary" busy=${more.busy} onClick=${() => more.run()}>Ver más<//></div>` : null}
     <${ConfirmDialog}
       id="restaurar-eliminada"
       open=${restoring !== null}

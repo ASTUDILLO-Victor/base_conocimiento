@@ -72,7 +72,7 @@ export function UsersPage() {
     ${kit.error ? html`<${ErrorBanner} ...${kit.error} onRetry=${kit.reload} />` : null}
     ${
       users.data
-        ? html`<div class="kb-actions">
+        ? html`<div class="items-center flex flex-wrap gap-2">
               ${revoked ? html`<${Checkbox} id="ver-revocados" checked=${showRevoked} onChange=${setShowRevoked} label=${`Mostrar los revocados (${revoked})`} />` : null}
               <${Checkbox} id="sin-actividad" checked=${idle} onChange=${setIdle} label=${`Sin actividad en ${days} días`} />
               <${Checkbox} id="kit-desactualizado" checked=${outdated} onChange=${setOutdated} label="Kit desactualizado" />

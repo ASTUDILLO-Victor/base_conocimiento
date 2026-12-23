@@ -165,14 +165,14 @@ function App() {
 
   const notices = html`<${ToastStack} toasts=${toasts} onDismiss=${dismissToast} />`;
   if (restoring && restoreError) {
-    return html`<main class="kb-login">
-      <div class="kb-card kb-login__card">
+    return html`<main class="content-center grid gap-6 justify-items-center min-h-[100vh] p-4 bg-nav">
+      <div class="grid gap-4 max-w-112 w-full p-6 border border-line rounded-card bg-surface shadow-lg">
         <${ErrorBanner} ...${restoreError} onRetry=${restore} />
         <${Button} variant="secondary" onClick=${otherToken}>Ingresar con otro token<//>
       </div>
     </main>`;
   }
-  if (restoring) return html`<main class="kb-center"><${Spinner} label="Verificando la sesión" /></main>`;
+  if (restoring) return html`<main class="grid place-items-center min-h-[100vh]"><${Spinner} label="Verificando la sesión" /></main>`;
   if (!session) return html`<${LoginPage} />${notices}`;
 
   // The menu and the pages follow the role of the session: a reviewer sees only what is theirs (ADR-018), and an

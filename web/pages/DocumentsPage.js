@@ -123,7 +123,7 @@ export function DocumentsPage({ params = {} }) {
   const register = html`<${Link} to=${withQuery('/documentos/nuevo', { proyecto: filters.proyecto, modulo: filters.modulo })} variant="primary">Registrar documento<//>`;
   return html`<${PageTemplate}
     help=${helpFor('/documentos')} title="Documentos" actions=${register}>
-    <form class="kb-card kb-filters" role="search" aria-label="Buscar documentos" onSubmit=${submit}>
+    <form class="items-start grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))] p-6 border border-line rounded-card bg-surface [&>button]:self-end [&>label:has(>_input[type='checkbox'])]:self-end [&>button]:min-h-control [&>label:has(>_input[type='checkbox'])]:min-h-control [&>div:has(>button)]:col-span-full [&_div:has(>label:first-child)]:min-w-0" role="search" aria-label="Buscar documentos" onSubmit=${submit}>
       <${Field} id="documentos-q" label="Buscar" hint="Palabras del título, del nombre del archivo o del resumen.">
         <${Input}
           id="documentos-q"
@@ -156,7 +156,7 @@ export function DocumentsPage({ params = {} }) {
       <${Field} id="documentos-orden" label="Orden">
         <${Select} id="documentos-orden" value=${filters.orden} onChange=${(/** @type {string} */ orden) => apply({ ...filters, orden })} options=${DOCUMENT_ORDERS} />
       <//>
-      <div class="kb-actions">
+      <div class="items-center flex flex-wrap gap-2">
         <${Button} type="submit">Buscar<//>
         <${Button} variant="secondary" disabled=${!Object.values(filters).some(Boolean) && !typed} onClick=${clear}>Quitar los filtros<//>
       </div>
@@ -166,7 +166,7 @@ export function DocumentsPage({ params = {} }) {
     ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}
     ${
       list.data
-        ? html`<p class="kb-muted" aria-live="polite">${plural(list.data.total, 'documento', 'documentos')}</p>
+        ? html`<p class="text-ink-muted" aria-live="polite">${plural(list.data.total, 'documento', 'documentos')}</p>
             <${DocumentTable} documents=${list.data.documentos} />
             ${
               list.data.total > PAGE_SIZE

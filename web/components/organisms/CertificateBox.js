@@ -37,9 +37,9 @@ export function CertificateBox({ current, next, file, error, busy, now, onFile, 
     if (!busy && file) onSubmit();
   };
   if (!current) {
-    return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="config-certificado">
+    return html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="config-certificado">
       <${Heading} level=${2} id="config-certificado">Certificado TLS<//>
-      <p class="kb-muted">El servidor no usa TLS: el certificado se configura al instalarlo (guía 1).</p>
+      <p class="text-ink-muted">El servidor no usa TLS: el certificado se configura al instalarlo (guía 1).</p>
     </section>`;
   }
   const items = [
@@ -47,10 +47,10 @@ export function CertificateBox({ current, next, file, error, busy, now, onFile, 
     { label: 'Emitido para', value: current.sujeto },
     ...(next ? [{ label: 'Al reiniciar', value: `Toma el certificado nuevo, que vence el ${formatDate(next.vence)}` }] : []),
   ];
-  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="config-certificado">
+  return html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="config-certificado">
     <${Heading} level=${2} id="config-certificado">Certificado TLS<//>
     <${KeyValueList} items=${items} />
-    <form class="kb-form kb-stack kb-stack--tight" onSubmit=${submit} noValidate>
+    <form class="grid gap-5 max-w-form [:where(&>*)]:my-0" onSubmit=${submit} noValidate>
       <${FileDrop}
         id="config-certificado-archivo"
         label="Certificado nuevo"
@@ -61,7 +61,7 @@ export function CertificateBox({ current, next, file, error, busy, now, onFile, 
         error=${error}
         disabled=${busy}
       />
-      <div class="kb-actions">
+      <div class="items-center flex flex-wrap gap-2">
         <${Button} type="submit" variant="secondary" busy=${busy} disabled=${!file}>Cambiar el certificado<//>
       </div>
     </form>

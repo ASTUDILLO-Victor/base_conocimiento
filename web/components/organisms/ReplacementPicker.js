@@ -25,7 +25,7 @@ import { EntryPicker } from '../molecules/EntryPicker.js';
  * }} props
  */
 export function ReplacementPicker({ id, query, results, selected, exclude, busy, invalid = false, describedBy, onQuery, onSearch, onPick }) {
-  return html`<div class="kb-stack kb-stack--tight">
+  return html`<div class="grid gap-3 [:where(&>*)]:my-0">
     ${
       // Called, not mounted: it keeps no state, and what it shows is part of this picker.
       EntryPicker({
@@ -48,7 +48,7 @@ export function ReplacementPicker({ id, query, results, selected, exclude, busy,
             La reemplaza: <${EntryRef} id=${selected} />
             <${Button} variant="ghost" size="sm" onClick=${() => onPick('')}>Quitar<//>
           </p>`
-        : html`<p class="kb-muted">Ninguna entrada la reemplaza todavía: búsquela por su título o su ID, o déjelo así.</p>`
+        : html`<p class="text-ink-muted">Ninguna entrada la reemplaza todavía: búsquela por su título o su ID, o déjelo así.</p>`
     }
   </div>`;
 }

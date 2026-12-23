@@ -35,13 +35,13 @@ export function evidenceBadge(evidence) {
  */
 export function EvidenceBox({ evidence, busy = false, failure = null, onCheck }) {
   if (!evidence) return null;
-  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="entrada-evidencia">
-    <h2 id="entrada-evidencia" class="kb-heading kb-heading--2">Evidencia</h2>
+  return html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="entrada-evidencia">
+    <h2 id="entrada-evidencia" class="m-0 text-lg font-semibold">Evidencia</h2>
     <p>${evidenceBadge(evidence)}${evidence.comprobada_en ? ` Comprobada el ${formatDate(evidence.comprobada_en)}.` : ''}</p>
     ${evidence.faltan?.length ? html`<p>No están en la rama: ${evidence.faltan.map((commit) => html`<code>${commit}</code> `)}</p>` : null}
-    ${evidence.motivo ? html`<p class="kb-muted">${evidence.motivo}</p>` : null}
-    ${evidence.estado === 'no-encontrada' ? html`<p class="kb-muted">Así no se verifica: devuélvala a su autor para que corrija la rama o los commits.</p>` : null}
+    ${evidence.motivo ? html`<p class="text-ink-muted">${evidence.motivo}</p>` : null}
+    ${evidence.estado === 'no-encontrada' ? html`<p class="text-ink-muted">Así no se verifica: devuélvala a su autor para que corrija la rama o los commits.</p>` : null}
     ${failure ? html`<${ErrorBanner} ...${failure} />` : null}
-    <div class="kb-actions"><${Button} variant="secondary" busy=${busy} onClick=${onCheck}>Comprobar ahora<//></div>
+    <div class="items-center flex flex-wrap gap-2"><${Button} variant="secondary" busy=${busy} onClick=${onCheck}>Comprobar ahora<//></div>
   </section>`;
 }

@@ -25,7 +25,7 @@ export function UploadStatus({ id, progress, failure }) {
   return html`<${ErrorBanner} ...${failure.error} />
     ${
       failure.similar.length
-        ? html`<ul class="kb-ref-list" aria-label="Documentos con el mismo archivo">
+        ? html`<ul class="grid gap-1 m-0 p-0 list-none" aria-label="Documentos con el mismo archivo">
             ${failure.similar.map((item) => html`<li key=${item.id}><${Link} to=${`/documentos/${item.id}`}><code>${item.id}</code><//> ${item.titulo}</li>`)}
           </ul>`
         : null

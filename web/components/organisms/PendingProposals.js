@@ -9,9 +9,9 @@ import { Link } from '../atoms/Link.js';
  */
 export function PendingProposals({ ids }) {
   if (!ids.length) return null;
-  return html`<div class="kb-banner kb-banner--warn" role="note">
-    <p class="kb-banner__title">${ids.length === 1 ? 'Esta entrada tiene una propuesta pendiente' : `Esta entrada tiene ${ids.length} propuestas pendientes`}</p>
-    <p class="kb-banner__detail">
+  return html`<div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="note">
+    <p class="font-semibold">${ids.length === 1 ? 'Esta entrada tiene una propuesta pendiente' : `Esta entrada tiene ${ids.length} propuestas pendientes`}</p>
+    <p class="mt-1 text-(length:--kb-size-sm)">
       ${ids.map((id, index) => html`${index ? ', ' : ''}<${Link} key=${id} to=${`/propuestas/${id}`}>${id}<//>`)}. Al aprobarse, se aplica sobre la
       versión de ese momento.
     </p>

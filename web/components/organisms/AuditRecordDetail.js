@@ -47,7 +47,9 @@ export function AuditRecordDetail({ record, catalog, onClose }) {
     { label: 'Dirección de origen', value: record.address ? html`<code>${record.address}</code>` : 'sin dirección (consola, servidor o registro anterior)' },
     {
       label: 'Entradas',
-      value: record.ids.length ? html`<span class="kb-refs">${record.ids.map((id) => html`<${EntryRef} key=${id} id=${id} />`)}</span>` : '—',
+      value: record.ids.length
+        ? html`<span class="flex flex-wrap gap-y-1 gap-x-2">${record.ids.map((id) => html`<${EntryRef} key=${id} id=${id} />`)}</span>`
+        : '—',
     },
     { label: 'Commit del vault', value: record.commit ? html`<code>${record.commit}</code>` : '—' },
     { label: 'Versión que servía', value: record.served ? html`<code>${record.served}</code>` : '—' },
@@ -80,9 +82,9 @@ export function AuditRecordDetail({ record, catalog, onClose }) {
     { label: 'Huella', value: html`<code>${record.hash}</code> ${record.v === 2 ? '(con clave)' : '(SHA-256, sin clave)'}` },
     { label: 'Huella anterior', value: html`<code>${record.prev}</code>` },
   ];
-  return html`<section class="kb-card kb-stack" aria-labelledby="auditoria-detalle">
+  return html`<section class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="auditoria-detalle">
     <${Heading} level=${3} id="auditoria-detalle">Registro del ${formatTimestamp(record.ts)}<//>
     <${KeyValueList} items=${items} />
-    <div class="kb-actions"><${Button} variant="secondary" onClick=${onClose}>Cerrar<//></div>
+    <div class="items-center flex flex-wrap gap-2"><${Button} variant="secondary" onClick=${onClose}>Cerrar<//></div>
   </section>`;
 }

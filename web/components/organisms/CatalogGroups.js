@@ -39,28 +39,28 @@ export function sampleLine(group, opened, ready) {
  */
 export function CatalogGroups({ groups, seen, opening, preview = null, accepting, onOpen, onAccept }) {
   if (!groups.length) return html`<${EmptyState} title="No hay catálogo esperando aceptación." />`;
-  return html`<div class="kb-stack">
+  return html`<div class="grid gap-6 [:where(&>*)]:my-0">
     ${groups.map((group, index) => {
       const ready = sampleSeen(group, seen);
       const opened = group.muestra.filter((one) => seen.includes(one.id)).length;
       const heading = `catalogo-grupo-${index}`;
-      return html`<section class="kb-card kb-stack kb-stack--tight" key=${group.grupo} aria-labelledby=${heading}>
+      return html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" key=${group.grupo} aria-labelledby=${heading}>
         <${Heading} level=${3} id=${heading}>${groupPlace(group)} · ${group.autor || 'sin autor'} · ${formatDay(group.dia)}<//>
-        <p class="kb-muted">
+        <p class="text-ink-muted">
           ${sampleLine(group, opened, ready)}
         </p>
-        <ul class="kb-ref-list">
+        <ul class="grid gap-1 m-0 p-0 list-none">
           ${group.muestra.map(
             (one) => html`<li key=${one.id}>
               <${Button} variant="ghost" size="sm" busy=${opening === one.id} onClick=${() => onOpen(one.id)}>
                 ${seen.includes(one.id) ? 'Abierta' : 'Abrir'}
               <//>
-              ${one.titulo} <span class="kb-muted">${one.id}</span>
-              ${preview?.id === one.id ? html`<pre class="kb-body" tabindex="0" aria-label=${`Contenido de ${one.id}`}>${preview.cuerpo}</pre>` : null}
+              ${one.titulo} <span class="text-ink-muted">${one.id}</span>
+              ${preview?.id === one.id ? html`<pre class="m-0 p-4 wrap-anywhere border border-line rounded-control bg-surface font-mono text-(length:--kb-size-sm) whitespace-pre-wrap" tabindex="0" aria-label=${`Contenido de ${one.id}`}>${preview.cuerpo}</pre>` : null}
             </li>`,
           )}
         </ul>
-        <div class="kb-actions">
+        <div class="items-center flex flex-wrap gap-2">
           <${Button} busy=${accepting === group.grupo} disabled=${!ready} onClick=${() => onAccept(group)}>Aceptar el grupo<//>
         </div>
       </section>`;

@@ -133,7 +133,7 @@ export function EntriesPage({ params = {} }) {
     [problems[name] ? `entradas-${name}-error` : '', hint ? 'entradas-nota' : ''].filter(Boolean).join(' ') || undefined;
   return html`<${PageTemplate}
     help=${helpFor('/entradas')} title="Entradas" actions=${actions}>
-    <form class="kb-card kb-filters" role="search" aria-label="Buscar entradas" onSubmit=${submit}>
+    <form class="items-start grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))] p-6 border border-line rounded-card bg-surface [&>button]:self-end [&>label:has(>_input[type='checkbox'])]:self-end [&>button]:min-h-control [&>label:has(>_input[type='checkbox'])]:min-h-control [&>div:has(>button)]:col-span-full [&_div:has(>label:first-child)]:min-w-0" role="search" aria-label="Buscar entradas" onSubmit=${submit}>
       <${Field} id="entradas-q" label="Buscar" error=${problems['q']} wide>
         <${Input}
           id="entradas-q"
@@ -177,7 +177,7 @@ export function EntriesPage({ params = {} }) {
           disabled=${!filters.proyecto}
         />
       <//>
-      <div class="kb-filters__pair kb-field--wide">
+      <div class="grid gap-2 @min-[34rem]:[grid-column:span_2]">
         <${Field} id="entradas-tipo" label="Tipo">
           <${Select}
             id="entradas-tipo"
@@ -240,13 +240,13 @@ export function EntriesPage({ params = {} }) {
           disabled=${searching}
         />
       <//>
-      <div class="kb-actions">
+      <div class="items-center flex flex-wrap gap-2">
         <${Button} type="submit">Buscar<//>
         <${Button} variant="secondary" disabled=${!hasFilters(filters) && !typed.q && !typed.etiqueta && !typed.desde} onClick=${clear}>Quitar los filtros<//>
       </div>
-      <details class="kb-help kb-filters__note">
+      <details class="col-span-full m-0 text-ink-muted text-sm [&_ol]:grid [&_ol]:gap-1 [&>summary]:w-fit [&_ol]:max-w-192 [&_p]:max-w-measure [&_ol]:mt-2 [&_ol]:mx-0 [&_ol]:mb-0 [&_p]:mt-2 [&_p]:mx-0 [&_p]:mb-0 [&>summary:focus-visible]:[outline:2px_solid_var(--kb-focus)] [&>summary:focus-visible]:[outline-offset:2px] [&>summary]:text-action [&>summary]:font-semibold [&>summary]:cursor-pointer [&_ol]:[padding-inline-start:var(--kb-space-6)]">
         <summary>Cómo se ordena la lista</summary>
-        <p id="entradas-nota" class="kb-note">
+        <p id="entradas-nota" class="text-(length:--kb-size-sm)">
           Con texto, primero van las entradas que tienen todas las palabras, por relevancia y confianza: lo verificado sube; lo devuelto, el catálogo y las tablas sin descripción bajan. La búsqueda no filtra por verificación ni por fecha, ni cambia de orden. Sin texto, el orden es el elegido. «Pendientes» cuenta lo mismo que la cola de verificación. La dirección de la página lleva los filtros: cópiela para compartir la lista.
         </p>
       </details>

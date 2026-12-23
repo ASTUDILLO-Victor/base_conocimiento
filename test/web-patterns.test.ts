@@ -161,7 +161,12 @@ test('el recorrido de una entrada sigue su estado y su veredicto (SC-2026-039)',
     ],
     'lo que es cada paso también se dice con palabras',
   );
-  assert.match(String(items[3]?.props.class), /kb-trail__step--current kb-trail__step--ok/);
+  assert.match(String(items[3]?.props.class), /(^| )font-semibold text-ok( |$)/, 'el paso actual dice su tono: verificado, en verde');
+  assert.match(
+    String(nodesOf(items[3]).find((node) => node.props['aria-hidden'] === 'true')?.props.class),
+    /(^| )size-5 border-ok bg-ok( |$)/,
+    'y su marca es el sello verde, más grande',
+  );
 });
 
 test('«Más acciones» responde al teclado de un menú: flechas que dan la vuelta, Inicio, Fin, Escape y Tab (SC-2026-039)', async () => {
@@ -198,7 +203,7 @@ test('una tabla pone las cantidades a la derecha (SC-2026-039)', async () => {
   const cells = nodesOf(table).filter((node) => node.type === 'th' || node.type === 'td');
   assert.deepEqual(
     cells.map((cell) => cell.props.class),
-    [undefined, 'kb-nowrap', 'kb-nowrap kb-num', undefined, 'kb-nowrap', 'kb-nowrap kb-num'],
+    [undefined, 'whitespace-nowrap', 'whitespace-nowrap tabular-nums text-end', undefined, 'whitespace-nowrap', 'whitespace-nowrap tabular-nums text-end'],
   );
 });
 

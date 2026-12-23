@@ -13,13 +13,13 @@ import { Link } from '../atoms/Link.js';
  */
 export function RecentSessions({ sessions }) {
   if (!sessions.length) return null;
-  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-sesiones">
+  return html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="inicio-sesiones">
     <${Heading} level=${2} id="inicio-sesiones">Sesiones del panel de las últimas 24 horas<//>
-    <ul class="kb-ref-list">
+    <ul class="grid gap-1 m-0 p-0 list-none">
       ${sessions.map(
         (session) => html`<li key=${`${session.desde}-${session.usuario}-${session.direccion}`}>
           <${Link} to=${`/usuarios/${session.usuario}`}>${session.usuario}<//> · ${roleLabel(session.rol)} · desde${' '}
-          <code class="kb-path">${session.direccion || 'dirección desconocida'}</code> · ${formatDateTime(session.desde)}
+          <code class="wrap-anywhere">${session.direccion || 'dirección desconocida'}</code> · ${formatDateTime(session.desde)}
         </li>`,
       )}
     </ul>

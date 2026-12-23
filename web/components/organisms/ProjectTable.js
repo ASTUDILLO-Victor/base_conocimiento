@@ -19,7 +19,8 @@ const COLUMNS = [
   {
     key: 'proyecto',
     label: 'Proyecto',
-    render: (row) => html`<span class="kb-table__name">${row.titulo}</span><span class="kb-table__meta">${projectLine(row)}</span>`,
+    render: (row) =>
+      html`<span class="block font-semibold">${row.titulo}</span><span class="block text-ink-muted text-(length:--kb-size-sm)">${projectLine(row)}</span>`,
   },
   { key: 'modulos', label: 'Módulos', nowrap: true, render: (row) => row.modulos ?? '—' },
   { key: 'documentos', label: 'Documentos', nowrap: true, render: (row) => row.documentos ?? '—' },
@@ -29,7 +30,7 @@ const COLUMNS = [
     key: 'ver',
     label: 'Acciones',
     nowrap: true,
-    render: (row) => html`<${Link} to=${`/proyectos/${row.codigo}`}>Ver<span class="kb-visually-hidden"> ${row.titulo}</span><//>`,
+    render: (row) => html`<${Link} to=${`/proyectos/${row.codigo}`}>Ver<span class="sr-only"> ${row.titulo}</span><//>`,
   },
 ];
 

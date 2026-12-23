@@ -63,7 +63,7 @@ export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_E
   /** @param {keyof ProjectValues} field */
   const onInput = (field) => (/** @type {string} */ value) => change(field, value);
 
-  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-5 max-w-form p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     <${Field} id="proyecto-codigo" label="Código" hint="De 2 a 8 letras o números. Empieza cada ID del proyecto: no se puede cambiar después." error=${errors.codigo}>
       <${Input}
@@ -155,7 +155,7 @@ export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_E
         describedBy=${describedBy('familia', true)}
       />
     <//>
-    <div class="kb-actions">
+    <div class="items-center flex flex-wrap gap-2">
       <${Button} type="submit" busy=${busy}>Crear proyecto<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

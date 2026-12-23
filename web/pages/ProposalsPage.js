@@ -53,7 +53,7 @@ export function ProposalsPage() {
 
   return html`<${PageTemplate}
     help=${helpFor('/propuestas')} title="Propuestas">
-    <div class="kb-card kb-filters" role="group" aria-label="Filtrar las propuestas">
+    <div class="items-start grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))] p-6 border border-line rounded-card bg-surface [&>button]:self-end [&>label:has(>_input[type='checkbox'])]:self-end [&>button]:min-h-control [&>label:has(>_input[type='checkbox'])]:min-h-control [&>div:has(>button)]:col-span-full [&_div:has(>label:first-child)]:min-w-0" role="group" aria-label="Filtrar las propuestas">
       <${Field} id="propuestas-estado" label="Estado">
         <${Select} id="propuestas-estado" value=${filters.estado} onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })} options=${STATES} />
       <//>
@@ -70,7 +70,7 @@ export function ProposalsPage() {
     ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}
     ${
       list.data
-        ? html`<p class="kb-muted" aria-live="polite">${plural(list.data.total, 'propuesta', 'propuestas')}</p>
+        ? html`<p class="text-ink-muted" aria-live="polite">${plural(list.data.total, 'propuesta', 'propuestas')}</p>
             <${ProposalTable} proposals=${list.data.propuestas} />
             ${
               list.data.total > PAGE_SIZE

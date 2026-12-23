@@ -110,9 +110,9 @@ export function ProposalDetailPage({ params }) {
       : null;
     let decision = null;
     if (open && own) {
-      decision = html`<div class="kb-banner kb-banner--warn" role="note">
-        <p class="kb-banner__title">Requiere otro revisor</p>
-        <p class="kb-banner__detail">
+      decision = html`<div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="note">
+        <p class="font-semibold">Requiere otro revisor</p>
+        <p class="mt-1 text-(length:--kb-size-sm)">
           Usted hizo esta propuesta, y nadie aprueba ni rechaza las suyas. Debe revisarla otra persona con rol de revisor o de administrador, que entra a
           este panel con su propio token.
         </p>
@@ -127,8 +127,8 @@ export function ProposalDetailPage({ params }) {
     }
     // An entry that is gone is expected once a deletion was approved; otherwise it is a problem to show.
     const targetError = target.error && open ? html`<${ErrorBanner} ...${target.error} onRetry=${target.reload} />` : null;
-    const targetGone = target.error && !open ? html`<p class="kb-muted">La entrada ya no está en el vault.</p>` : null;
-    content = html`<p class="kb-muted"><code>${data.id}</code></p>
+    const targetGone = target.error && !open ? html`<p class="text-ink-muted">La entrada ya no está en el vault.</p>` : null;
+    content = html`<p class="text-ink-muted"><code>${data.id}</code></p>
       ${targetError}${targetGone}${outdated}
       <${ProposalDetails} proposal=${data} target=${target.data} />
       ${decision}`;

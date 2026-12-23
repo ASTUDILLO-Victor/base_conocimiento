@@ -73,12 +73,12 @@ export function GraphsPage() {
     description="Los grafos que consultan los agentes por el MCP kb-grafos, y el constructor que los mantiene al día desde GitLab."
     actions=${html`<${Button} variant="secondary" busy=${graphs.loading || builder.loading} onClick=${reload}>Actualizar<//>`}
   >
-    <section class="kb-card kb-stack kb-stack--tight" aria-labelledby="grafos-lista">
+    <section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="grafos-lista">
       <${Heading} level=${2} id="grafos-lista">Grafos<//>
       ${graphs.error ? html`<${ErrorBanner} ...${graphs.error} onRetry=${graphs.reload} />` : null}
       ${
         graphs.data
-          ? html`<p class="kb-muted">
+          ? html`<p class="text-ink-muted">
                 Un grafo sin enviar en más de ${graphs.data.dias_aviso} días avisa: su constructor puede haberse detenido. Los repositorios activos sin grafo
                 aparecen también.
               </p>
@@ -95,7 +95,7 @@ export function GraphsPage() {
             : null
       }
     </section>
-    <section class="kb-card kb-stack kb-stack--tight" aria-labelledby="grafos-constructor">
+    <section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="grafos-constructor">
       <${Heading} level=${2} id="grafos-constructor">Constructor<//>
       ${builderProcess.error ? html`<${ErrorBanner} ...${builderProcess.error} onRetry=${builderProcess.reload} />` : null}
       ${
@@ -136,7 +136,7 @@ export function GraphsPage() {
     </section>
     ${
       wholeServer
-        ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="grafos-credenciales">
+        ? html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="grafos-credenciales">
             <${Heading} level=${2} id="grafos-credenciales">Credenciales de GitLab<//>
             ${credentials.error ? html`<${ErrorBanner} ...${credentials.error} onRetry=${credentials.reload} />` : null}
             ${

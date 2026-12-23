@@ -83,8 +83,8 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
     { value: '', label: values.proyecto ? (modules ? 'Ninguno: es del proyecto' : 'Cargando los módulos…') : 'Elija primero el proyecto' },
     ...(modules ?? []).map((module) => ({ value: module.id, label: `${module.codigo_modulo ?? module.id} · ${module.titulo}` })),
   ];
-  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
-    ${restored && !file ? html`<p class="kb-banner kb-banner--warn" role="note">Se recuperó lo que había escrito. Vuelva a elegir el archivo: el navegador no lo conserva.</p>` : null}
+  return html`<form class="grid gap-5 max-w-form p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
+    ${restored && !file ? html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="note">Se recuperó lo que había escrito. Vuelva a elegir el archivo: el navegador no lo conserva.</p>` : null}
     <${FileDrop}
       id="documento-archivo"
       label="Archivo"
@@ -143,7 +143,7 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
         disabled=${busy}
       />
     <//>
-    <div class="kb-filters">
+    <div class="items-start grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))] [&>button]:self-end [&>label:has(>_input[type='checkbox'])]:self-end [&>button]:min-h-control [&>label:has(>_input[type='checkbox'])]:min-h-control [&>div:has(>button)]:col-span-full [&_div:has(>label:first-child)]:min-w-0">
       <${Field} id="documento-version" label="Versión" error=${errors.version}>
         <${Input}
           id="documento-version"
@@ -169,7 +169,7 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
       <//>
     </div>
     <${UploadStatus} id="documento-progreso" progress=${progress} failure=${failure} />
-    <div class="kb-actions">
+    <div class="items-center flex flex-wrap gap-2">
       <${Button} type="submit" busy=${busy}>Registrar documento<//>
       <${Button} variant="secondary" disabled=${delivered} onClick=${busy ? onAbort : onCancel}>${busy ? 'Cancelar el envío' : 'Cancelar'}<//>
     </div>

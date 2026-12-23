@@ -30,7 +30,7 @@ function sectionText(proposal, title) {
 
 /** Links to entries by ID. @param {string[]} ids */
 function refs(ids) {
-  return html`<span class="kb-refs">${ids.map((id) => html`<span key=${id}><${EntryRef} id=${id} /></span>`)}</span>`;
+  return html`<span class="flex flex-wrap gap-y-1 gap-x-2">${ids.map((id) => html`<span key=${id}><${EntryRef} id=${id} /></span>`)}</span>`;
 }
 
 /**
@@ -42,7 +42,7 @@ function refs(ids) {
 function ProposedEntry({ proposal }) {
   const entry = proposedEntry(proposal.body);
   if (!entry) {
-    return html`<p class="kb-banner kb-banner--warn">La propuesta no trae la entrada a crear: el servidor no podrá aplicarla.</p>`;
+    return html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">La propuesta no trae la entrada a crear: el servidor no podrá aplicarla.</p>`;
   }
   const items = [
     { label: 'Tipo', value: typeLabel(entry.tipo) },
@@ -54,14 +54,14 @@ function ProposedEntry({ proposal }) {
     ...(entry.relacionados?.length ? [{ label: 'Relacionados', value: refs(entry.relacionados) }] : []),
     ...Object.entries(entry.campos ?? {}).map(([name, value]) => ({ label: fieldLabel(name), value: fieldValue(name, value) })),
   ];
-  return html`<div class="kb-card"><${KeyValueList} items=${items} /></div>
+  return html`<div class="p-6 border border-line rounded-card bg-surface"><${KeyValueList} items=${items} /></div>
     ${Object.entries(entry.secciones ?? {}).map(
-      ([title, text]) => html`<section class="kb-stack kb-stack--tight" key=${title}>
+      ([title, text]) => html`<section class="grid gap-3 [:where(&>*)]:my-0" key=${title}>
         <${Heading} level=${3}>${title}<//>
         ${Markdown({ text })}
       </section>`,
     )}
-    <p class="kb-muted">Al aprobarla, la entrada se crea a nombre de quien la propuso, con verificación pendiente; el ID y las fechas se asignan en ese momento.</p>`;
+    <p class="text-ink-muted">Al aprobarla, la entrada se crea a nombre de quien la propuso, con verificación pendiente; el ID y las fechas se asignan en ese momento.</p>`;
 }
 
 /**
@@ -79,16 +79,16 @@ export function ProposedChange({ proposal, target }) {
     // The panel reads a proposal whole up to a million characters (SC-2026-028): past that, the proposed block may be
     // incomplete or missing, while the server applies the whole file. Showing it would misstate what approving does.
     if (proposal.truncated) {
-      return html`<p class="kb-banner kb-banner--warn">
-        La propuesta supera el millón de caracteres y no se muestra aquí. Su archivo en el vault es <code class="kb-path">${proposal.ruta}</code>.
+      return html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">
+        La propuesta supera el millón de caracteres y no se muestra aquí. Su archivo en el vault es <code class="wrap-anywhere">${proposal.ruta}</code>.
       </p>`;
     }
     const content = proposedContent(proposal.body);
     if (content === undefined) {
-      return html`<p class="kb-banner kb-banner--warn">La propuesta no trae el bloque con el contenido propuesto: el servidor no podrá aplicarla.</p>`;
+      return html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">La propuesta no trae el bloque con el contenido propuesto: el servidor no podrá aplicarla.</p>`;
     }
     // How the note reads once approved, with its format (SC-2026-028), under what changes.
-    const result = html`<section class="kb-stack kb-stack--tight"><${Heading} level=${3}>Cómo queda<//>${Markdown({ text: content })}</section>`;
+    const result = html`<section class="grid gap-3 [:where(&>*)]:my-0"><${Heading} level=${3}>Cómo queda<//>${Markdown({ text: content })}</section>`;
     // A body the API cut (over a million characters) would show as removed what is only missing here.
     return target && !target.truncated
       ? html`<${DiffView} title="El contenido de la entrada, del actual al propuesto" diff=${lineDiff(target.body, content)} truncated=${false} />${result}`
@@ -96,7 +96,7 @@ export function ProposedChange({ proposal, target }) {
   }
   if (kind === 'renombrar' || kind === 'mover') {
     const rename = kind === 'renombrar';
-    return html`<div class="kb-card">
+    return html`<div class="p-6 border border-line rounded-card bg-surface">
       <${KeyValueList}
         items=${
           rename
@@ -114,14 +114,14 @@ export function ProposedChange({ proposal, target }) {
         }
       />
     </div>
-    ${rename ? html`<p class="kb-muted">El archivo conserva su nombre, que empieza con el ID; el título anterior queda como alias.</p>` : null}`;
+    ${rename ? html`<p class="text-ink-muted">El archivo conserva su nombre, que empieza con el ID; el título anterior queda como alias.</p>` : null}`;
   }
   if (kind === 'eliminar') {
     const incoming = target?.links.in ?? [];
-    return html`<p class="kb-banner kb-banner--warn">Al aprobarla, la entrada se borra del vault; si es un documento, también su archivo. El historial de git conserva los dos.</p>
+    return html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">Al aprobarla, la entrada se borra del vault; si es un documento, también su archivo. El historial de git conserva los dos.</p>
       ${
         incoming.length
-          ? html`<p class="kb-banner kb-banner--warn">
+          ? html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">
                 ${incoming.length === 1 ? 'Una entrada enlaza' : `${incoming.length} entradas enlazan`} a esta: al eliminarla, sus enlaces quedan rotos. Una
                 propuesta de archivar la retira sin romperlos.
               </p>
@@ -130,12 +130,12 @@ export function ProposedChange({ proposal, target }) {
       }`;
   }
   if (kind === 'archivar') {
-    return html`<div class="kb-card">
+    return html`<div class="p-6 border border-line rounded-card bg-surface">
         <${KeyValueList}
           items=${[...(target ? [{ label: 'Estado actual', value: fieldValue('estado', target.frontmatter['estado']) }] : []), { label: 'Estado nuevo', value: 'archivado' }]}
         />
       </div>
-      <p class="kb-muted">
+      <p class="text-ink-muted">
         Al aprobarla, la entrada sale de las búsquedas y de las listas por omisión; sigue en el vault, en el panel y en el historial, y «Volver a esta
         versión» la recupera.
       </p>`;
@@ -143,15 +143,15 @@ export function ProposedChange({ proposal, target }) {
   if (kind === 'cambiar_campos') {
     const operations = proposedOperations(proposal.body);
     if (!operations) {
-      return html`<p class="kb-banner kb-banner--warn">La propuesta no trae los cambios de campos: el servidor no podrá aplicarla.</p>`;
+      return html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">La propuesta no trae los cambios de campos: el servidor no podrá aplicarla.</p>`;
     }
     return html`<${FieldChanges} rows=${operationRows(operations, target?.frontmatter)} caption="Cambios de campos propuestos" />
-      <p class="kb-muted">Al aprobarla se aplican sobre la versión de la entrada de ese momento, con las mismas reglas que al editarla.</p>`;
+      <p class="text-ink-muted">Al aprobarla se aplican sobre la versión de la entrada de ese momento, con las mismas reglas que al editarla.</p>`;
   }
   if (kind === 'retirar' || kind === 'reactivar') {
     const retire = kind === 'retirar';
     const replacement = frontmatter['reemplazo'];
-    return html`<div class="kb-card">
+    return html`<div class="p-6 border border-line rounded-card bg-surface">
         <${KeyValueList}
           items=${[
             ...(target ? [{ label: 'Estado actual', value: fieldValue('estado', target.frontmatter['estado']) }] : []),
@@ -162,7 +162,7 @@ export function ProposedChange({ proposal, target }) {
           ]}
         />
       </div>
-      <p class="kb-muted">
+      <p class="text-ink-muted">
         ${
           retire
             ? 'Al aprobarla, la entrada sale de las búsquedas y de las listas; quien la pida por su ID lee cuál la reemplaza, y esa la nombra en «Reemplaza a».'
@@ -178,7 +178,7 @@ export function ProposedChange({ proposal, target }) {
             .map((flag) => flag.label)
             .join(', ')
         : 'Ninguna';
-    return html`<div class="kb-card">
+    return html`<div class="p-6 border border-line rounded-card bg-surface">
       <${KeyValueList}
         items=${[
           ...(target ? [{ label: 'Confidencialidad actual', value: fieldValue('confidencialidad', target.frontmatter['confidencialidad']) }] : []),
@@ -189,8 +189,8 @@ export function ProposedChange({ proposal, target }) {
       />
     </div>`;
   }
-  return html`<pre class="kb-body">${sectionText(proposal, 'Cambio propuesto') || '—'}</pre>
-    <p class="kb-muted">Una propuesta de este tipo, de antes, no se aplica sola: aprobarla deja constancia de la decisión.</p>`;
+  return html`<pre class="m-0 p-4 wrap-anywhere border border-line rounded-control bg-surface font-mono text-(length:--kb-size-sm) whitespace-pre-wrap">${sectionText(proposal, 'Cambio propuesto') || '—'}</pre>
+    <p class="text-ink-muted">Una propuesta de este tipo, de antes, no se aplica sola: aprobarla deja constancia de la decisión.</p>`;
 }
 
 /**
@@ -204,8 +204,8 @@ export function ProposalDetails({ proposal, target }) {
   const open = frontmatter['estado_propuesta'] === 'pendiente';
   let entry = html`—`;
   if (typeof frontmatter['entrada'] === 'string') entry = html`<${EntryRef} id=${frontmatter['entrada']} />`;
-  else if (frontmatter['tipo_cambio'] === 'crear') entry = html`<span class="kb-muted">${open ? 'Se crea al aprobarla' : 'No se creó'}</span>`;
-  return html`<div class="kb-card">
+  else if (frontmatter['tipo_cambio'] === 'crear') entry = html`<span class="text-ink-muted">${open ? 'Se crea al aprobarla' : 'No se creó'}</span>`;
+  return html`<div class="p-6 border border-line rounded-card bg-surface">
       <${KeyValueList}
         items=${[
           { label: 'Cambio', value: changeLabel(frontmatter['tipo_cambio']) },
@@ -222,19 +222,19 @@ export function ProposalDetails({ proposal, target }) {
         ]}
       />
     </div>
-    <section class="kb-stack kb-stack--tight" aria-labelledby="propuesta-motivo">
+    <section class="grid gap-3 [:where(&>*)]:my-0" aria-labelledby="propuesta-motivo">
       <${Heading} level=${2} id="propuesta-motivo">Motivo<//>
-      <pre class="kb-body">${sectionText(proposal, 'Motivo') || '—'}</pre>
+      <pre class="m-0 p-4 wrap-anywhere border border-line rounded-control bg-surface font-mono text-(length:--kb-size-sm) whitespace-pre-wrap">${sectionText(proposal, 'Motivo') || '—'}</pre>
     </section>
-    <section class="kb-stack kb-stack--tight" aria-labelledby="propuesta-cambio">
+    <section class="grid gap-3 [:where(&>*)]:my-0" aria-labelledby="propuesta-cambio">
       <${Heading} level=${2} id="propuesta-cambio">Cambio propuesto<//>
       <${ProposedChange} proposal=${proposal} target=${open ? target : undefined} />
     </section>
     ${
       resolution
-        ? html`<section class="kb-stack kb-stack--tight" aria-labelledby="propuesta-resolucion">
+        ? html`<section class="grid gap-3 [:where(&>*)]:my-0" aria-labelledby="propuesta-resolucion">
             <${Heading} level=${2} id="propuesta-resolucion">Resolución<//>
-            <pre class="kb-body">${resolution}</pre>
+            <pre class="m-0 p-4 wrap-anywhere border border-line rounded-control bg-surface font-mono text-(length:--kb-size-sm) whitespace-pre-wrap">${resolution}</pre>
           </section>`
         : null
     }`;

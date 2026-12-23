@@ -48,13 +48,13 @@ export function ProjectsPage() {
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     ${
       projects.data
-        ? html`<div class="kb-tiles kb-tiles--four">
+        ? html`<div class="grid gap-0 grid-cols-[repeat(2,minmax(0,1fr))] overflow-hidden border border-line rounded-card bg-surface has-[>*:only-child]:grid-cols-[minmax(12rem,max-content)] @min-[51rem]:grid-cols-[repeat(4,minmax(0,1fr))] @max-[25rem]:grid-cols-[1fr] has-[>*:only-child]:w-fit">
               <${StatTile} label="Proyectos" value=${totals.proyectos} />
               <${StatTile} label="Módulos" value=${totals.modulos} />
               <${StatTile} label="Documentos" value=${totals.documentos} />
               <${StatTile} label="Por verificar" value=${totals.pendientes} tone=${totals.pendientes ? 'warn' : 'ok'} to="/verificacion" />
             </div>
-            <div class="kb-card kb-listing">
+            <div class="p-0 border border-line rounded-card bg-surface [&_[role='tabpanel']]:gap-0 [&_:has(>[role=tablist])]:gap-0 [&_[role=tablist]]:px-5 [&_[role=tablist]]:pt-2 [&_[role=tablist]]:pb-0 [&_:has(>table)]:rounded-none [&_:has(>table)]:border-0 [&_:has(>table)]:border-t [&_:has(>table)]:shadow-none">
               <${Tabs}
                 id="proyectos"
                 label="Proyectos según su verificación"
@@ -62,13 +62,13 @@ export function ProjectsPage() {
                 current=${filter.tab}
                 onChange=${(/** @type {string} */ tab) => setFilter({ ...filter, tab: /** @type {ProjectTab} */ (tab) })}
               >
-                <div class="kb-listing__tools">
-                  <div class="kb-search">
-                    <label class="kb-visually-hidden" for="proyectos-filtro">Filtrar por nombre o código</label>
+                <div class="py-4 px-5">
+                  <div class="items-center flex gap-2 h-10 max-w-80 w-full py-0 px-3 border border-line-control rounded-control bg-surface text-ink-subtle focus-within:[outline:2px_solid_var(--kb-focus)] focus-within:[outline-offset:2px]">
+                    <label class="sr-only" for="proyectos-filtro">Filtrar por nombre o código</label>
                     <${Icon} name="buscar" />
                     <input
                       id="proyectos-filtro"
-                      class="kb-search__input"
+                      class="flex-1 min-w-0 border-0 [outline:none] bg-transparent text-ink placeholder:text-ink-subtle placeholder:opacity-100"
                       type="search"
                       value=${filter.text}
                       onInput=${(/** @type {Event} */ event) => setFilter({ ...filter, text: /** @type {HTMLInputElement} */ (event.currentTarget).value })}
@@ -79,7 +79,7 @@ export function ProjectsPage() {
                   </div>
                 </div>
                 <${ProjectTable} projects=${shown} empty=${emptyText(all, filter)} />
-                <p class="kb-listing__footer" aria-live="polite">Mostrando ${shown.length} de ${plural(all.length, 'proyecto', 'proyectos')}</p>
+                <p class="m-0 py-3 px-5 border-t border-t-line text-ink-muted text-(length:--kb-size-sm)" aria-live="polite">Mostrando ${shown.length} de ${plural(all.length, 'proyecto', 'proyectos')}</p>
               <//>
             </div>`
         : projects.loading

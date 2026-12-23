@@ -24,18 +24,18 @@ export const PAGE_TITLE = 'pagina-titulo';
  */
 export function PageTemplate({ title, description, badges, meta, help, actions, children }) {
   useTitle(title);
-  return html`<section class="kb-page">
-    <header class="kb-page__header">
-      <div class="kb-page__heading">
-        <div class="kb-page__title-row">
+  return html`<section class="max-w-288 [container-type:inline-size]">
+    <header class="items-start flex flex-wrap gap-4 justify-between mb-8">
+      <div class="grid [flex:1_1_36rem] gap-2 min-w-0">
+        <div class="items-center flex flex-wrap gap-y-2 gap-x-3">
           <${Heading} id=${PAGE_TITLE} focusable>${title}<//>
-          ${badges ? html`<span class="kb-page__badges">${badges}</span>` : null}
+          ${badges ? html`<span class="items-center inline-flex flex-wrap gap-2">${badges}</span>` : null}
         </div>
-        ${meta ? html`<div class="kb-page__meta">${meta}</div>` : null}
-        ${description ? html`<p class="kb-page__description">${description}</p>` : null}
+        ${meta ? html`<div class="items-center flex flex-wrap gap-y-2 gap-x-4 text-ink-muted text-sm">${meta}</div>` : null}
+        ${description ? html`<p class="max-w-measure m-0 text-ink-muted">${description}</p>` : null}
         ${
           help?.length
-            ? html`<details class="kb-help">
+            ? html`<details class="mt-2 text-ink-muted text-sm [&_ol]:grid [&_ol]:gap-1 [&>summary]:w-fit [&_ol]:max-w-192 [&_ol]:mt-2 [&_ol]:mx-0 [&_ol]:mb-0 [&>summary:focus-visible]:[outline:2px_solid_var(--kb-focus)] [&>summary:focus-visible]:[outline-offset:2px] [&>summary]:text-action [&>summary]:font-semibold [&>summary]:cursor-pointer [&_ol]:[padding-inline-start:var(--kb-space-6)]">
                 <summary>¿Cómo funciona esta sección?</summary>
                 <ol>
                   ${help.map((step) => html`<li key=${step}>${step}</li>`)}
@@ -44,8 +44,8 @@ export function PageTemplate({ title, description, badges, meta, help, actions, 
             : null
         }
       </div>
-      ${actions ? html`<div class="kb-actions kb-page__actions">${actions}</div>` : null}
+      ${actions ? html`<div class="flex-none items-center flex flex-wrap gap-2 max-w-full">${actions}</div>` : null}
     </header>
-    <div class="kb-stack">${children}</div>
+    <div class="grid gap-6 [:where(&>*)]:my-0">${children}</div>
   </section>`;
 }
