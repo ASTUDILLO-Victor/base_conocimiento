@@ -226,3 +226,23 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   relleno de controles de tamaño fijo, el aspecto nativo de los botones, un icono que ya era elemento flexible, un título
   solo para lectores de pantalla). La hoja pesa 50 KB. Mutaciones (`herramientas/mutaciones-sc042c.json`) 16/16 sobre
   `3bbbcb9`; la batería completa (tipos, Biome y pruebas) 805/805.
+- 2026-12-24: **el rediseño recibido** (2026-12-23, «Rediseño del panel (1).zip»: el panel rehecho por el diseñador,
+  empaquetado con esbuild y con su hoja compilada) reemplaza la propuesta del paso 0. Sin fuentes sin empaquetar, se
+  reconstruyó del paquete (`herramientas/reconstruir-modulos.mjs`): de sus 235 módulos, los 181 que no cambió quedan
+  como los nuestros, con sus comentarios; a los 54 que sí cambió se les aplicaron solo sus cambios, y los 10 nuevos se
+  escribieron tipados con nuestros nombres (`core/preferences.js`, `core/new-data.js`, `NewMark`, `BrandMark`,
+  `Combobox`, `Charts`, `Illustrations`, `FilingCabinet`, `ProjectPicker`). `1bbb9bc`: el rediseño sobre nuestros
+  módulos, con su tema (tokens en español, tres paletas, el color de cada sección, Marcellus para los títulos), el menú
+  que se pliega y los proyectos fijados, «Crear», el buscador que también lleva a las secciones y los gráficos de Inicio
+  e Indicadores; los datos que agrega y el servidor no guarda (SC-2026-049) no se envían: «—» donde van y sus campos
+  deshabilitados. `d7254bc`: su hoja de componentes era la salida compilada de Tailwind; cada clase se lee de vuelta
+  como las utilidades que la producen y se comprueba compilándolas (`herramientas/descompilar-css.mjs`: 263 clases, 0
+  diferencias); las reglas de un contexto van con grupos, `peer` y variantes, y lo que un componente sabe lo dice con un
+  atributo propio; sin estilos en línea (`core/style-steps.js`); `components.css` se borró. La migración entera se
+  rehace con `herramientas/migracion-rediseno.sh`. Verificación con la red de estilos contra el panel con su hoja: 68
+  páginas, 24.700 elementos, sin diferencias salvo el foco con teclado, que ahora se ve (en su hoja no se dibujaba). El
+  contraste de su paleta llega a 4,5:1 y 3:1 en las tres paletas, en claro y oscuro. La hoja pesa 98,6 KB (18 KB con
+  gzip): el administrador subió el tope a 100 KB el 2026-12-24. Pruebas del panel llevadas al rediseño y nuevas para su
+  lógica (`test/web-redesign.test.ts`). Mutaciones (`herramientas/mutaciones-sc042-rediseno.json`) 17/17 sobre
+  `4962767`; la batería completa 756/806: las 50 que faltan son las de MySQL, que no respondía (`172.16.1.172`), y no
+  cambió nada de `src/` desde el paso C (805/805): se repiten cuando vuelva.
