@@ -91,9 +91,10 @@ test('cada estado que admite el esquema tiene su nombre y su tono; el verde qued
 
   const { StatusBadge } = await load<{ StatusBadge(props: { value: unknown }): unknown }>('components/atoms/StatusBadge.js');
   const badge = nodesOf(expand(StatusBadge({ value: 'en-analisis' })));
-  assert.match(String(badge[0]?.props.class ?? ''), /(^| )bg-warn-tint text-warn($| )/, 'en análisis espera: ámbar');
+  assert.match(String(badge[0]?.props.class ?? ''), /(^| )bg-aviso-tenue( |$)/, 'en análisis espera: ámbar');
+  assert.match(String(badge[0]?.props.class ?? ''), /(^| )text-aviso( |$)/, 'en análisis espera: ámbar');
   assert.equal(shownText(badge[0]), 'En análisis');
-  assert.equal(badge.filter((node) => / rounded-pill bg-current($| )/.test(String(node.props.class ?? ''))).length, 1, 'un estado lleva punto y palabra');
+  assert.equal(badge.filter((node) => / rounded-full bg-current( |$)/.test(String(node.props.class ?? ''))).length, 1, 'un estado lleva punto y palabra');
   assert.equal(StatusBadge({ value: undefined }), '—');
 
   const { EntryTable } = await load<{ EntryTable(props: { entries: unknown[] }): VNode }>('components/organisms/EntryTable.js');
@@ -162,11 +163,11 @@ test('el recorrido de una entrada sigue su estado y su veredicto (SC-2026-039)',
     'lo que es cada paso también se dice con palabras',
   );
   assert.match(String(items[3]?.props.class), /(^| )font-semibold text-ok( |$)/, 'el paso actual dice su tono: verificado, en verde');
-  assert.match(
-    String(nodesOf(items[3]).find((node) => node.props['aria-hidden'] === 'true')?.props.class),
-    /(^| )size-5 border-ok bg-ok( |$)/,
-    'y su marca es el sello verde, más grande',
-  );
+  // The mark of the step the entry is on takes the tone of that step (SC-2026-042: by its group, the step itself).
+  const mark = String(nodesOf(items[3]).find((node) => node.props['aria-hidden'] === 'true')?.props.class);
+  for (const look of ['bg-ok', 'border-ok', 'w-4', 'h-4']) {
+    assert.ok(mark.split(' ').includes(`group-[[aria-current=step]]/trail-step-ok:${look}`), `y su marca es el sello verde, más grande: ${look}`);
+  }
 });
 
 test('«Más acciones» responde al teclado de un menú: flechas que dan la vuelta, Inicio, Fin, Escape y Tab (SC-2026-039)', async () => {
@@ -201,10 +202,12 @@ test('una tabla pone las cantidades a la derecha (SC-2026-039)', async () => {
     empty: 'Sin usuarios.',
   });
   const cells = nodesOf(table).filter((node) => node.type === 'th' || node.type === 'td');
-  assert.deepEqual(
-    cells.map((cell) => cell.props.class),
-    [undefined, 'whitespace-nowrap', 'whitespace-nowrap tabular-nums text-end', undefined, 'whitespace-nowrap', 'whitespace-nowrap tabular-nums text-end'],
-  );
+  // Inside its table (SC-2026-042: the group of the table, as heavy as the rule of its cells), a quantity goes right.
+  const look = (cell: VNode) => {
+    const classes = String(cell.props.class ?? '').split(' ');
+    return [classes.includes('whitespace-nowrap') ? 'nowrap' : '', classes.some((one) => one.endsWith('/table:text-end')) ? 'end' : ''].filter(Boolean).join(' ');
+  };
+  assert.deepEqual(cells.map(look), ['', 'nowrap', 'nowrap end', '', 'nowrap', 'nowrap end']);
 });
 
 test('una entrada se lee sin repetir su título y con las secciones vacías juntas en una línea (SC-2026-039)', async () => {

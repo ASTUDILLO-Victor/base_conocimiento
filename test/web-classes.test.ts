@@ -22,8 +22,11 @@ const ROOTS =
 const UTILITY = new RegExp(`${ROOTS}(?:\\$\\{|['"\`]\\s*\\+)`);
 /** A template that holds utilities: in it, no interpolation touches a letter, a digit or a dash. */
 const HOLDS_UTILITIES = /(?<![\w-])(?:flex|grid|block|hidden|m-0|p-0|text-[a-z]|bg-[a-z]|border|rounded-|gap-\d|px-\d|py-\d|font-[a-z]|w-\d|h-\d)/;
-/** The kb- words of the panel that are not classes: a key of the browser, an id, a header, a name of the product. */
-const NOT_A_CLASS = /^kb-(?:tema|borrador|buscar|menu|kit|mcp|grafos)\b/;
+/**
+ * The kb- words of the panel that are not classes: a key of the browser (the theme, a draft, the projects pinned to the
+ * menu, the folded menu), an id, a header, a name of the product.
+ */
+const NOT_A_CLASS = /^kb-(?:tema|borrador|buscar|menu|kit|mcp|grafos|fijados|plegado)\b/;
 
 test('cada clase del panel está escrita entera, y no hay estilos en línea ni HTML armado como texto (SC-2026-042, criterio 4)', async () => {
   const problems: string[] = [];

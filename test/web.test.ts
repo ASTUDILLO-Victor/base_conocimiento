@@ -460,8 +460,9 @@ function nodesOf(node: unknown): VNode[] {
 test('los componentes del sistema de diseño: los estados llevan punto y texto, las pestañas su contador y el botón de una fila es chico', async () => {
   const { Badge } = await webModule<{ Badge(props: { tone?: string; dot?: boolean; children: unknown }): VNode }>('components/atoms/Badge.js');
   const state = Badge({ tone: 'ok', dot: true, children: 'Activo' });
-  assert.match(String(state.props.class), /(^| )bg-ok-tint text-ok($| )/, 'el tono de lo verificado');
-  const isDot = (node: VNode) => / rounded-pill bg-current($| )/.test(String(node.props.class ?? ''));
+  assert.match(String(state.props.class), /(^| )bg-ok-tenue( |$)/, 'el tono de lo verificado');
+  assert.match(String(state.props.class), /(^| )text-ok( |$)/, 'el tono de lo verificado');
+  const isDot = (node: VNode) => / rounded-full bg-current( |$)/.test(String(node.props.class ?? ''));
   const dots = nodesOf(state).filter(isDot);
   assert.deepEqual(
     dots.map((dot) => dot.props['aria-hidden']),
@@ -474,7 +475,7 @@ test('los componentes del sistema de diseño: los estados llevan punto y texto, 
   const qr = QrCode({ side: 29, path: 'M4 4h7v1h-7z', label: 'Código QR para agregar KB Viamatica (jefa) a la aplicación' });
   assert.deepEqual(
     [qr.type, qr.props.class, qr.props.viewBox, qr.props.role, qr.props['aria-label']],
-    ['svg', 'block h-auto w-56 max-w-full rounded-control', '0 0 29 29', 'img', 'Código QR para agregar KB Viamatica (jefa) a la aplicación'],
+    ['svg', 'block h-auto w-44 max-w-full rounded-lg', '0 0 29 29', 'img', 'Código QR para agregar KB Viamatica (jefa) a la aplicación'],
   );
   assert.deepEqual(
     nodesOf(qr)
@@ -522,24 +523,22 @@ test('los componentes del sistema de diseño: los estados llevan punto y texto, 
     onChange: () => {},
     children: null,
   });
-  const counts = nodesOf(tabs).filter((node) => / group-aria-selected\/tab:bg-action-tint( |$)/.test(String(node.props.class ?? '')));
+  const counts = nodesOf(tabs).filter((node) => /(^| )group-\[\[aria-selected=true\]\]\/tab:bg-accion-tenue( |$)/.test(String(node.props.class ?? '')));
   assert.deepEqual(
     counts.map((count) => count.props.children),
     [5],
     'el contador va solo en la pestaña que lo trae',
   );
 
-  const { Button, buttonClass } = await webModule<{
-    Button(props: { variant?: string; size?: string; children: unknown }): VNode;
-    buttonClass(variant: string, size?: string): string;
-  }>('components/atoms/Button.js');
+  const { Button } = await webModule<{ Button(props: { variant?: string; size?: string; children: unknown }): VNode }>('components/atoms/Button.js');
+  // SC-2026-042: the sizes and the looks of the redesign (28 px in a row of a table, 34 px elsewhere).
+  const has = (classes: string, ...wanted: string[]) => wanted.every((one) => classes.split(' ').includes(one));
   const small = String(Button({ variant: 'secondary', size: 'sm', children: 'Verificada' }).props.class);
-  assert.equal(small, buttonClass('secondary', 'sm'));
-  assert.match(small, /(^| )min-h-control-sm( |$)/, 'el de una fila mide 32 px');
-  assert.match(small, /(^| )border-line-control bg-surface text-ink( |$)/, 'secundario');
+  assert.ok(has(small, 'min-h-7'), 'el de una fila es chico');
+  assert.ok(has(small, 'border-control/45', 'bg-superficie'), 'secundario');
   const main = String(Button({ children: 'Guardar' }).props.class);
-  assert.match(main, /(^| )min-h-control( |$)/);
-  assert.match(main, /(^| )bg-action text-on-action( |$)/, 'principal, por omisión');
+  assert.ok(has(main, 'min-h-8.5'));
+  assert.ok(has(main, 'bg-accion', 'text-accion-texto'), 'principal, por omisión');
 });
 
 test('la respuesta de un formulario no saca de su página a quien ya se fue a otra', async () => {
@@ -4049,9 +4048,9 @@ test('los defectos del panel de SC-2026-038: «Reintentar» en Contratos vuelve 
   // The table and the empty state dim inside the busy results (SC-2026-042: by the group of the results, not by a rule).
   const { DataTable } = await webModule<{ DataTable(props: Record<string, unknown>): VNode }>('components/organisms/DataTable.js');
   const frame = DataTable({ caption: 'Entradas', columns: [], rows: [{}], rowKey: () => 'a', empty: 'Nada' });
-  assert.match(String(frame.props.class), /(^| )group-aria-busy\/results:opacity-60( |$)/);
+  assert.match(String(frame.props.class), /(^| )group-\[\[aria-busy=true\]\]\/results:opacity-60( |$)/);
   const { EmptyState } = await webModule<{ EmptyState(props: { title: string }): VNode }>('components/molecules/EmptyState.js');
-  assert.match(String(EmptyState({ title: 'Nada' }).props.class), /(^| )group-aria-busy\/results:opacity-60( |$)/);
+  assert.match(String(EmptyState({ title: 'Nada' }).props.class), /(^| )group-\[\[aria-busy=true\]\]\/results:opacity-60( |$)/);
 
   const found = EntryResults({ ...props, searching: true, data: { total: 1, results: entries } })!;
   assert.equal(count(found), plural(1, 'resultado', 'resultados'));

@@ -65,7 +65,8 @@ test('una tabla, una lista anidada, un bloque de código y un enlace interno sal
   assert.ok(cells, 'una tabla');
   assert.deepEqual(ofType(cells, 'th').map(shownText), ['Código', 'Detalle']);
   assert.deepEqual(
-    ofType(cells, 'th').map((node) => node.props['class']),
+    // The alignment goes in the table of the text (SC-2026-042: group-[&]/markdown-table:text-left).
+    ofType(cells, 'th').map((node) => /(?:^|:)(text-(?:left|center|right))(?: |$)/.exec(String(node.props['class'] ?? ''))?.[1]),
     ['text-left', 'text-right'],
     'la alineación de cada columna, con clases: la política de contenido no deja poner estilos en línea',
   );
