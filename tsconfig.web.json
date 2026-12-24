@@ -15,5 +15,6 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["web/**/*.js"]
+  "include": ["web/**/*.js"],
+  "exclude": ["web/dist/**"]
 }
