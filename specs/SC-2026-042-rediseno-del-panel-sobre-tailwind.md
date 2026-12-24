@@ -252,3 +252,17 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   prototipo trae y el paso E corrige: el hueco bajo «Semana a semana» en Inicio (D1), el valor largo partido en una
   columna angosta en Indicadores (D6), Grafos sin pestañas (D7), el texto cortado de las listas «Módulo» y «Orden» en
   Documentos, y la tabla de Auditoría que se desliza de costado cuando los usuarios son largos.
+- 2026-12-24: **paso E** (D1 a D9), sobre el rediseño recibido, por decisión del administrador del 2026-12-24
+  («aplicá el paso E como dice la spec»), aunque se aparta de su prototipo en esas partes. `8843196`: Inicio en dos
+  columnas sin nada debajo (D1), las fichas de grafos una bajo la otra al costado (D2) y el servidor en una línea al
+  pie con «Ver el servidor» (D3; también al pie con una sola columna); el vault, «Sincronizar» y «Recargar» pasan a
+  Servidor → Estado. Entradas y Verificación filtran desde una barra y lo demás va en «Más filtros», abierto si la
+  lista llega filtrada por algo de ahí (D4): a 1440 × 900 se ven 10 filas de Entradas (eran 7), y a 1024 × 900, 8.
+  Salud muestra enteras solo las comprobaciones que encontraron algo; las que están en cero van juntas en «Todo en
+  orden» (D5). Las cifras de Indicadores toman el ancho de su texto y la etiqueta cede (D6). Grafos en pestañas, y
+  `?pestana=` abre una desde las fichas de Inicio y el asistente (D7). Cada parte de las tres pestañas de Servidor es
+  una tarjeta (D8). El botón principal deshabilitado conserva su borde y su texto sobre fondo hundido (D9). Además,
+  los filtros de Documentos ya no cortan su texto y la referencia de Auditoría se parte en dos renglones para que
+  «Ver» quede a la vista. Ayudas, docs/04 y guía 2 al día. Pruebas nuevas en `test/web-distribution.test.ts` (7);
+  el panel y lo que lo sirve, 156/156; mutaciones (`herramientas/mutaciones-sc042-pasoE.json`) 15/15. La hoja pesa
+  99,1 KB. Revisado a ojo a 1440 y 1024 px, en claro.
