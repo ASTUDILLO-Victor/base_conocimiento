@@ -281,3 +281,15 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   `tokens.css`): criterios 5 y 6. El panel 162/162; cuentas, OAuth y sesión 57/57; mutaciones
   (`herramientas/mutaciones-sc042-pasoF.json`) 15/15. Hoja 99,7 KB. Falta el criterio 10 (teclado y lector de
   pantalla, a mano).
+- 2026-12-24: **paso G**. `75f6215`: `npm run build:web` también junta el panel con Preact y htm en un archivo
+  minificado (esbuild 0.28.2, exacta, revisada en ADR-015 como pide SUP-003: firmas del registro verificadas, sin
+  dependencias salvo su ejecutable por plataforma, su script de instalación sin ejecutar y sin hacer falta), minifica
+  `theme.js` y escribe `web/dist/index.html`, la página que sirve el servidor. Cada archivo construido lleva en el
+  nombre los primeros diez dígitos del SHA-256 de su contenido y sale con `public, max-age=31536000, immutable`; lo
+  demás, `index.html` primero, con `no-cache`. Sin el mapa de módulos la página no tiene nada en línea: la CSP queda
+  en `script-src 'self'`, sin hash. `web/index.html` queda como fuente, y el servidor la usa si falta el build. El
+  build vacía `web/dist` antes y se repite igual. El panel pesa 654 KB minificado en un archivo (eran 1.098 KB en 234
+  archivos). Pruebas: `web-build` compara todo `web/dist` con un build nuevo y revisa lo que carga `index.html`;
+  `admin-api` revisa la CSP y la caché de la página construida y de un archivo con huella (criterio 7); las de textos y
+  del panel no leen lo construido, que sale de las fuentes que ya leen. Servidor y panel 221/221; mutaciones
+  (`herramientas/mutaciones-sc042-pasoG.json`) 6/6.
