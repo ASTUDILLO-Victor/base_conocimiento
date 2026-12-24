@@ -356,3 +356,5 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   - En las 93 paradas el foco se ve (salvo al pasar el último control, cuando sale a la barra del navegador) y ninguna
     cae en algo oculto. Falta la parte del lector de pantalla
     (Narrador o NVDA), que es del administrador.
+- 2026-12-24: el administrador da por aprobados los criterios 9 y 10 y el paso a `main` («OK», «para todo»), con el
+  servidor detenido y después de la batería de `8abdc86`.
