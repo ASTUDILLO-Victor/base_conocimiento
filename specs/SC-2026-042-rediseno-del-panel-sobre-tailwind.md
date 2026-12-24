@@ -109,7 +109,8 @@ navegador sigue sin admitir nada en línea ni de terceros.
 - GET /admin/<archivo con huella>              # Cache-Control: public, max-age=31536000, immutable
 - Content-Security-Policy del panel: script-src 'self'; style-src 'self' (sin el hash del mapa de importación)
 - Presupuesto del panel (lo comprueba una prueba): hasta 6 pedidos para abrir; JavaScript ≤ 350 KB minificado;
-  estilos ≤ 60 KB
+  estilos ≤ 100 KB (eran 60 KB; el administrador lo subió el 2026-12-24: el rediseño recibido ya pesaba unos 95 KB,
+  18 KB con gzip)
 - Sin cambios en la API.
 ```
 

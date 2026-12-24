@@ -8,8 +8,11 @@ import { test } from 'node:test';
 
 const root = path.resolve(import.meta.dirname, '..');
 
-/** The panel's budget (SC-2026-042): its stylesheet weighs at most 60 KB. */
-const MAX_STYLES_BYTES = 60 * 1024;
+/**
+ * The panel's budget (SC-2026-042): its stylesheet weighs at most 100 KB. It was 60 KB until the redesign received on
+ * 2026-12-23, which already weighed about 95 KB (18 KB with gzip); the administrator raised it on 2026-12-24.
+ */
+const MAX_STYLES_BYTES = 100 * 1024;
 
 /** What `npm run build:web` makes from today's sources, in a folder of its own. */
 async function buildNow(): Promise<{ folder: string; styles: string }> {

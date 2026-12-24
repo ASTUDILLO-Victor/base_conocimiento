@@ -455,7 +455,7 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   `test/web-tokens.test.ts` (2: con los colores de `styles/tokens.css`, cada texto llega a 4,5:1
   sobre su fondo y cada borde de control a 3:1, en tema claro y oscuro; el oscuro solo cambia
   colores del claro);
-  `test/web-build.test.ts` (`web/dist/` es lo que compila `npm run build:web` y pesa hasta 60 KB; el tema toma cada
+  `test/web-build.test.ts` (`web/dist/` es lo que compila `npm run build:web` y pesa hasta 100 KB; el tema toma cada
   token por su nombre y solo se generan las clases del sistema);
   `test/web-classes.test.ts` (cada clase escrita entera, sin estilos en línea ni HTML armado como texto).
 
