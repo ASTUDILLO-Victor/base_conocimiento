@@ -64,6 +64,11 @@ pantalla. Por ADR-014, la CLI, el MCP y el panel llaman a los mismos casos de us
    componentes y Proyectos con los datos que la kb tiene; tema oscuro automático; imperativo formal):
    los colores y espacios viven en `web/styles/tokens.css` y la fuente en `web/fonts/`. El detalle,
    en [`docs/04`](../../04-panel-administracion.md) §3.1._
+   _Desde SC-2026-042 (2026-12-24), el aspecto es el rediseño recibido el 2026-12-23: sus tokens en español con tres
+   paletas y el color de cada sección, Marcellus para los títulos, el menú que se pliega y los proyectos fijados en el
+   navegador, «Crear» y el buscador que también lleva a las secciones. Sus componentes son utilidades de Tailwind en
+   el marcado, traducidas de su hoja compilada y comprobadas elemento por elemento contra ella; sin estilos en línea.
+   Los datos que el rediseño agrega y el servidor no guarda esperan a SC-2026-049._
 5. **Cabeceras**: en `/admin/*`, una CSP estricta (`default-src 'none'`, `script-src 'self'` más el
    hash del import map, sin `unsafe-inline`), `nosniff`, `Referrer-Policy: no-referrer` y
    `frame-ancestors 'none'`. El contenido de las notas se muestra como texto, nunca como HTML.

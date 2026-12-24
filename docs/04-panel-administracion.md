@@ -152,81 +152,78 @@ manuales que confirmó.
 Si el administrador sale de la página mientras se crea un proyecto o un módulo, el aviso de lo creado
 aparece igual, pero el panel no lo lleva de vuelta a lo creado.
 
-### 3.1 Aspecto: el sistema de diseño de Viamatica
+### 3.1 Aspecto: el rediseño del panel
 
-El panel sigue el PDF «Sistema de diseño Viamatica — Admin de Proyectos» (Fase M, 2026-11-09 y 10):
-paleta, tipografía, escala de 4 px, radios, componentes y la pantalla de Proyectos. Toma el estilo, no
-los datos del ejemplo: muestra solo lo que la base de conocimiento sabe (ver «Lo que no se tomó», abajo).
+El panel sigue el rediseño recibido el 2026-12-23 (SC-2026-042), sobre el sistema de diseño de Viamatica de la Fase M:
+su paleta, sus letras, su marco y sus componentes. Muestra solo lo que la base de conocimiento sabe; lo que el
+rediseño agrega y el servidor todavía no guarda espera a SC-2026-049 (ver «Datos que todavía no se guardan», abajo).
 
-- **Colores**: todos en `web/styles/tokens.css`, en tres capas (SC-2026-039): los primitivos (los hex de la
-  marca), los semánticos (`--kb-page`, `--kb-ink`, `--kb-action`…, los únicos que usan los componentes) y los de
-  componente (alto de los controles y de las filas, ancho de los formularios). Tema claro y oscuro: el oscuro cambia
-  solo los semánticos. Un color tiene un solo significado: el azul es la acción principal y los enlaces; el verde,
-  solo lo verificado; el ámbar, lo que espera; el rojo, lo que falla o se borra. Cada familia de entrada tiene el
-  suyo (SC-2026-042): corrección naranja, funcionalidad magenta, decisión violeta, conocimiento cian, catálogo azul
-  marino y documento gris, con su tinta, su fondo y su lomo. Los tokens son también el tema de Tailwind:
-  `web/styles/panel.css` da a cada uno una clase con su mismo nombre (`bg-page`, `text-ink`, `rounded-card`), y
-  las clases de la paleta propia de Tailwind no se generan. Cada componente lleva sus clases escritas enteras en su
-  propio archivo (SC-2026-042): no hay hoja de componentes. La barra superior tiene
-  **«Tema»**, tres botones de ícono (SC-2026-039): del sistema, claro u oscuro (SC-2026-036). La elección queda en el navegador
-  (`localStorage` `kb-tema`); sin ella, rige la del sistema operativo y el panel la sigue si cambia.
-  `web/theme.js`, cargado antes que la hoja de estilos (`web/dist/estilos.css`), pone `<html data-tema>` antes de pintar: el tema oscuro
-  rige con `data-tema="oscuro"`.
-  Los hex del PDF son provisionales: cuando lleguen los oficiales, se cambian solo en ese archivo.
-  `test/web-tokens.test.ts` comprueba el contraste en los dos temas.
-- **Tipografía**: Plus Jakarta Sans, alojada en `web/fonts/` con su licencia OFL (`font-src 'self'`,
-  §6); sin ella, el panel usa Segoe UI. La fuente aparece recién al reiniciar `kb serve`, porque la
-  CSP la manda el servidor.
-- **Marco**: la barra lateral marina agrupa las secciones (Inicio; Gestión: Proyectos, Documentos y
-  Entradas; Revisión: Propuestas y Verificación; Sistema: Usuarios, Auditoría y Salud), con quien
-  inició la sesión y «Salir» al pie. Junto a Propuestas y Verificación muestra cuántas esperan, cada
-  minuto y al cambiar de página: al administrador, de `/status`; al revisor (SC-2026-036), de la cola
-  (`/verification/queue`) y de las propuestas pendientes de otros (`/proposals`); en Verificación, el
-  conocimiento por verificar y, aparte y más tenue, el catálogo por aceptar. **La barra superior busca en
-  toda la base** (SC-2026-036): «Buscar en la base» o **Ctrl K** (⌘ K) abre el buscador desde cualquier
-  página; busca entradas, proyectos, módulos y documentos con la búsqueda del servidor y, para el
-  administrador, también usuarios (leídos una vez por sesión: leerlos queda en la auditoría). Las flechas
-  eligen un resultado, Enter lo abre (un proyecto, un documento o un usuario en su propia página),
-  Escape cierra y «Ver todos en Entradas» lleva a Entradas con ese texto en «Buscar». Cada página lleva arriba sus
-  migas (Inicio › Gestión › Proyectos › ERP), que salen de la tabla de rutas: la última es la página
-  misma, sin enlace, y las demás llevan a las páginas de las que cuelga. Debajo, el título, una
-  descripción si la página la tiene, **«¿Cómo funciona esta sección?»** en cada sección del menú (sus
-  pasos, en `web/core/help.js`; SC-2026-036), y las acciones a la derecha (la principal, al final). Desde
-  SC-2026-039, junto al título van las insignias de lo que es la página (el tipo y el estado de una entrada, el
-  estado de un proyecto) y, debajo, su identificador y su recorrido. Cada página tiene **una sola acción
-  principal**, en azul; las frecuentes van al lado y las raras o las que quitan algo, en **«Más acciones»** (un
-  menú con teclado: las flechas recorren, Inicio y Fin van a los extremos, Escape cierra y devuelve el foco).
-  En una entrada: «Editar secciones» es la principal («Editar campos», si la nota no tiene secciones que se
-  editen aquí); «Proponer un cambio» y «Editar campos», al lado; «Validar», «Ver en la auditoría» y «Retirar esta
-  entrada», en «Más acciones».
-- **Componentes**: botones de 40 px (32 px en una fila de tabla), con un solo botón principal por
-  vista; indicadores como máximo cuatro por fila, en una franja con separadores, con el tono en un punto
-  de la esquina (lo que espera o falla) y los ceros atenuados; los estados (verificación, propuesta, usuario,
-  proyecto y, desde SC-2026-039, el de cada entrada: «Reportado», «En análisis», «Resuelto», «Vigente»…) llevan
-  un punto y el texto, nunca solo el color; pestañas con su contador; tablas con la cabecera en tipo oración,
-  filas de 48 px, las cantidades a la derecha y una sombra en el borde que todavía tiene columnas para ver. Las
-  superficies no llevan sombra en reposo: solo lo que flota (menús, diálogos, avisos). En las
-  listas de entradas, documentos, módulos y propuestas, la primera columna lleva el título con el ID
-  debajo, los dos en un mismo enlace a su página; la cola de Verificación no repite la columna
-  «Verificación». Proyectos reúne pestañas, filtro, tabla y conteo en una sola tarjeta.
-- **Voz**: imperativo formal («Ingrese», «Elija»), como los mensajes del servidor que el panel
-  muestra; el PDF tutea, y se mantuvo el imperativo para no mezclar voces (`test/texts.test.ts` lo
-  exige en `web/`).
-- **Una entrada** (SC-2026-039): el contenido a la izquierda, con renglones de 72 caracteres como máximo y
-  sin repetir el título; las secciones todavía vacías se juntan en una línea («Sin completar: …»); a la derecha,
-  Verificación, Evidencia y Uso. Bajo 62rem de ancho de página, una columna: primero el contenido. El recorrido
-  del estado (reportado → en análisis → resuelto → verificado, o propuesta → aceptada en una decisión) va bajo
-  el título: lo hecho en tinta, el paso actual marcado y la verificación como sello verde al final.
-- **Pantallas angostas**: bajo 1024 px (SC-2026-039) la barra lateral se esconde y la página queda primero:
-  **«Menú»**, al comienzo de la barra superior, abre la navegación como panel modal (Escape, el fondo o
-  «Cerrar el menú» lo cierran; ir a otra página también, y el foco vuelve a «Menú»). La barra superior queda
-  fija al desplazar. Las tablas se desplazan de lado dentro de su recuadro y ninguna página queda más ancha
-  que la ventana (el paso 4b del humo lo comprueba con `HUMO_ANCHO=390`).
-- **Lo que no se tomó**: el avance, el responsable, el cliente, el equipo, la fecha de entrega y los
-  estados de un gestor de proyectos (en curso, en riesgo, atrasado), la vista tablero, «Exportar» en
-  Proyectos y la campana de notificaciones: la base de conocimiento no tiene esos datos, y el PDF
-  aclara que los suyos son ficticios. El logo es una marca de texto («Viamatica · Base de
-  conocimiento») hasta que llegue el SVG oficial.
+- **Colores**: todos en `web/styles/tokens.css` (`--fondo`, `--superficie`, `--tinta`, `--suave`, `--linea`,
+  `--marca`, `--ok`, `--aviso`, `--error`…). Hay tres paletas (Medianoche, la del panel; Borgoña y Bosque quedan
+  definidas, sin un control que las elija) y el tema oscuro de cada una. Cada sección tiene su color
+  (`data-seccion`): la acción, los enlaces y los acentos de una página toman el de su sección. Un color tiene un solo
+  significado: el verde, lo verificado; el ámbar, lo que espera; el rojo, lo que falla o se borra. Los tokens son el
+  tema de Tailwind: `web/styles/panel.css` da a cada color una clase con su mismo nombre (`bg-fondo`, `text-tinta`),
+  y de la paleta propia de Tailwind solo queda el blanco. Cada componente lleva sus clases escritas enteras en su
+  propio archivo: no hay hoja de componentes, ni estilos en línea (la política de contenido no los deja); un valor que
+  cambia al ejecutar (el alto de una barra, el orden de una animación) toma una clase de `web/core/style-steps.js`.
+  La barra superior tiene **«Tema»**, tres botones de ícono (SC-2026-039): del sistema, claro u oscuro (SC-2026-036).
+  La elección queda en el navegador (`localStorage` `kb-tema`); sin ella, rige la del sistema operativo y el panel la
+  sigue si cambia. `web/theme.js`, cargado antes que la hoja de estilos (`web/dist/estilos.css`), pone
+  `<html data-tema>` antes de pintar: el tema oscuro rige con `data-tema="oscuro"`. `test/web-tokens.test.ts`
+  comprueba el contraste de los pares que el panel usa en las tres paletas, en claro y en oscuro.
+- **Tipografía**: Plus Jakarta Sans para el texto y Marcellus para los títulos, alojadas en `web/fonts/` con su
+  licencia OFL (`font-src 'self'`, §6); sin ellas, el panel usa Segoe UI y Georgia. Las fuentes aparecen recién al
+  reiniciar `kb serve`, porque la CSP la manda el servidor.
+- **Marco**: el menú marino agrupa las secciones (Inicio; Gestión: Proyectos, Documentos y Entradas; Revisión:
+  Propuestas y Verificación; Sistema: Usuarios, Auditoría, Salud, Grafos, Indicadores y Servidor) bajo la marca
+  («Base de conocimiento · Administración»), con quien inició la sesión y «Salir» al pie. Junto a Propuestas y
+  Verificación muestra cuántas esperan, cada minuto y al cambiar de página: al administrador, de `/status`; al revisor
+  (SC-2026-036), de la cola (`/verification/queue`) y de las propuestas pendientes de otros (`/proposals`). El botón
+  de su cabecera **pliega el menú** a sus íconos, y desde la tabla de Proyectos se **fija un proyecto** en el menú
+  (muestra seis; el navegador guarda hasta doce, `localStorage` `kb-plegado` y `kb-fijados`). **La barra superior
+  busca o lleva**: «Buscar o ir a…» o **Ctrl K** (⌘ K) abre el buscador desde cualquier página. Sin escribir nada,
+  ofrece los proyectos fijados, las secciones y los formularios de «Crear»; al escribir, busca entradas, proyectos,
+  módulos y documentos con la búsqueda del servidor y, para el administrador, también usuarios (leídos una vez por
+  sesión: leerlos queda en la auditoría). Las flechas eligen, Enter abre lo marcado (el primero, de entrada), Escape
+  cierra y «Ver todos en Entradas» lleva a Entradas con ese texto. Al lado, **«Crear»** abre los formularios que el
+  rol alcanza (entrada, documento, proyecto, usuario). Las migas (Inicio › Gestión › Proyectos › ERP) van en la barra
+  superior: la última es la página misma, sin enlace. Cada página lleva arriba el ícono de su sección sobre un
+  grabado, el título, una descripción si la tiene, **«¿Cómo funciona esta sección?»** en cada sección del menú (sus
+  pasos, en `web/core/help.js`; SC-2026-036) y las acciones a la derecha (la principal, al final). Inicio saluda a
+  quien entra y lleva un dibujo. Desde SC-2026-039, junto al título van las insignias de lo que es la página y, debajo,
+  su identificador y su recorrido. Cada página tiene **una sola acción principal**; las frecuentes van al lado y las
+  raras o las que quitan algo, en **«Más acciones»** (un menú con teclado: las flechas recorren, Inicio y Fin van a los
+  extremos, Escape cierra y devuelve el foco). En una entrada: «Editar secciones» es la principal («Editar campos», si
+  la nota no tiene secciones que se editen aquí); «Proponer un cambio» y «Editar campos», al lado; «Validar», «Ver en
+  la auditoría» y «Retirar esta entrada», en «Más acciones». Después de un veredicto, la entrada ofrece **la siguiente
+  por verificar** (la más vieja de la cola que no sea propia).
+- **Componentes**: botones de 34 px (28 px en una fila de tabla); indicadores con su ícono y el color de su sección,
+  con el tono en un punto de la esquina (lo que espera o falla) y los ceros atenuados; gráficos de barras por semana y
+  anillos en Inicio e Indicadores, dichos también en palabras para los lectores de pantalla; los estados llevan un
+  punto y el texto, nunca solo el color; pestañas con su contador. En las tablas, la primera columna lleva una marca
+  (las iniciales de una persona, el código de un proyecto, el ícono del tipo de una entrada), el título y el ID debajo,
+  los dos en un mismo enlace; las cantidades van a la derecha, y las de usuarios y proyectos se ordenan desde su
+  cabecera y muestran 25 filas por página. Una elección entre muchas opciones (13 o más: proyectos, módulos, personas)
+  se escribe para acotar la lista. Las superficies llevan una sombra suave; lo que flota (menús, diálogos, avisos), una
+  más alta.
+- **Voz**: imperativo formal («Ingrese», «Elija»), como los mensajes del servidor que el panel muestra
+  (`test/texts.test.ts` lo exige en `web/`).
+- **Una entrada** (SC-2026-039): el contenido a la izquierda, sin repetir el título; las secciones todavía vacías se
+  juntan en una línea («Sin completar: …»); a la derecha, Verificación, Evidencia y Uso, desde 45rem de ancho de
+  página. El recorrido del estado (reportado → en análisis → resuelto → verificado, o propuesta → aceptada en una
+  decisión) va bajo el título: lo hecho en tinta, el paso actual marcado con su tono y la verificación como sello verde.
+- **Pantallas angostas**: bajo 960 px la barra lateral se esconde y la página queda primero: **«Menú»**, al comienzo
+  de la barra superior, abre la navegación como panel modal (Escape, el fondo o «Cerrar el menú» lo cierran; ir a otra
+  página también, y el foco vuelve a «Menú»). La barra superior queda fija al desplazar. Las tablas se desplazan de lado
+  dentro de su recuadro y ninguna página queda más ancha que la ventana (el paso 4b del humo lo comprueba con
+  `HUMO_ANCHO=390`).
+- **El foco con teclado** se ve siempre: un contorno del color de la acción (en la hoja recibida no se dibujaba).
+- **Datos que todavía no se guardan** (SC-2026-049): el rediseño agrega datos de la persona (teléfono, cargo, área, a
+  quién responde por su acceso, vínculo, solicitud), del proyecto (responsable, área, criticidad, etapa, en uso desde)
+  y del documento (clase, quién puede verlo, quién lo mantiene al día, cuándo revisarlo). Hasta que el servidor los
+  guarde, el panel muestra «—» donde van y sus campos aparecen deshabilitados, con una nota por sección: nadie escribe
+  lo que se perdería. Los filtros por área y criticidad están, deshabilitados.
 
 ## 4. Reglas que se ven en el panel
 
@@ -452,11 +449,12 @@ de los datos en la query; el límite de esa ruta es `maxDocumentBytes`, y el del
   envían los formularios de repositorios y de reglas, y que el revisor no tenga botones en Grafos; del
   asistente, qué no deja pasar en cada paso, cuándo aparece el paso de contratos y que la API acepte lo
   que envía);
-  `test/web-tokens.test.ts` (2: con los colores de `styles/tokens.css`, cada texto llega a 4,5:1
-  sobre su fondo y cada borde de control a 3:1, en tema claro y oscuro; el oscuro solo cambia
-  colores del claro);
-  `test/web-build.test.ts` (`web/dist/` es lo que compila `npm run build:web` y pesa hasta 100 KB; el tema toma cada
-  token por su nombre y solo se generan las clases del sistema);
+  `test/web-tokens.test.ts` (3: con los colores de `styles/tokens.css`, cada texto que el panel muestra llega a 4,5:1
+  sobre su fondo y cada borde de control a 3:1, en las tres paletas, en claro y en oscuro; el oscuro y las paletas
+  solo cambian colores del claro; la reducción de movimiento va en `tokens.css`, fuera de toda capa);
+  `test/web-build.test.ts` (`web/dist/` es lo que compila `npm run build:web` y pesa hasta 100 KB; cada color del tema
+  toma el token de su mismo nombre, ningún nombre es a la vez color y tamaño de letra, y de la paleta de Tailwind solo
+  queda el blanco);
   `test/web-classes.test.ts` (cada clase escrita entera, sin estilos en línea ni HTML armado como texto).
 
 ## 8. Limitaciones conocidas

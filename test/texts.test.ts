@@ -96,6 +96,7 @@ const REVIEWED = new Set([
     'más',
     'podrá',
     'qué',
+    'recibirá',
     'será',
     'sí',
     'través',
@@ -122,6 +123,9 @@ const REVIEWED = new Set([
     'las',
     'modelo',
     'paralelo',
+    // The redesign (SC-2026-042): the veil behind a dialog (a color of its theme) and the icon of twin entries.
+    'velo',
+    'gemelas',
     'reinstala',
     'señala',
     'verificables',
@@ -136,6 +140,7 @@ const REVIEWED = new Set([
   // extension graphify reads (src/builder/preview.ts); `refname`, a field of git's formats (src/vault/git.ts).
   ...[
     'scala',
+    'surname',
     'basename',
     'came',
     'datetime',
