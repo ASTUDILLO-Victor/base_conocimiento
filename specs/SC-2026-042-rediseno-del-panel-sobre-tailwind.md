@@ -246,3 +246,9 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   lógica (`test/web-redesign.test.ts`). Mutaciones (`herramientas/mutaciones-sc042-rediseno.json`) 17/17 sobre
   `4962767`; la batería completa 756/806: las 50 que faltan son las de MySQL, que no respondía (`172.16.1.172`), y no
   cambió nada de `src/` desde el paso C (805/805): se repiten cuando vuelva.
+- 2026-12-24: **comparación con el prototipo del diseñador** (sus capturas, `rediseno-042-capturas`): las doce
+  secciones, en claro y en cuatro de ellas también en oscuro, tienen la misma distribución, los mismos componentes y
+  los mismos colores; lo que cambia son los datos de prueba y los campos de la SC-2026-049, deshabilitados. Lo que el
+  prototipo trae y el paso E corrige: el hueco bajo «Semana a semana» en Inicio (D1), el valor largo partido en una
+  columna angosta en Indicadores (D6), Grafos sin pestañas (D7), el texto cortado de las listas «Módulo» y «Orden» en
+  Documentos, y la tabla de Auditoría que se desliza de costado cuando los usuarios son largos.
