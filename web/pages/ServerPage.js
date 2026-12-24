@@ -9,6 +9,7 @@ import { CertificateBox } from '../components/organisms/CertificateBox.js';
 import { ConfigKeys } from '../components/organisms/ConfigKeys.js';
 import { SecretForm } from '../components/organisms/SecretForm.js';
 import { ServerStatus } from '../components/organisms/ServerStatus.js';
+import { VaultMaintenance } from '../components/organisms/VaultMaintenance.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
 import { formatDate } from '../core/format.js';
@@ -18,6 +19,7 @@ import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
+import { useVaultActions } from '../hooks/useVaultActions.js';
 import { ServerBackupTab } from './ServerBackupTab.js';
 import { helpFor } from '../core/help.js';
 
@@ -37,6 +39,8 @@ const TABS = [
  * server answers again. A server started by hand says so, with both actions off. The tab «Configuración»
  * (SC-2026-024) shows every key of `kb.config.json` and changes them, one at a time, and the TLS certificate; what
  * waits for a restart says so, next to «Reiniciar». The tab «Respaldo» (SC-2026-025) is the backup the server makes itself.
+ * «Estado» also holds the vault the server serves, with «Sincronizar» and «Recargar», which were a block of Inicio; every
+ * part of it is a card (SC-2026-042, D3 and D8).
  */
 export function ServerPage() {
   const [tab, setTab] = useState('estado');
@@ -44,6 +48,9 @@ export function ServerPage() {
   const server = useApi('/server');
   /** @type {import('../hooks/useApi.js').ApiState<ServerConfigView>} */
   const config = useApi(tab === 'configuracion' ? '/server/config' : null);
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').VaultReport>} */
+  const status = useApi(tab === 'estado' ? '/status' : null);
+  const vault = useVaultActions(status.reload);
   const view = server.data;
   const [asking, setAsking] = useState(/** @type {'reiniciar' | string | null} */ (null));
   const [restarting, setRestarting] = useState(false);
@@ -164,7 +171,20 @@ export function ServerPage() {
     }
       ${view.aviso ? html`<p class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="note">${view.aviso}</p>` : null}
       <${ServerStatus} view=${view} />
-      <section class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="servidor-secretos">
+      ${status.error ? html`<${ErrorBanner} ...${status.error} onRetry=${status.reload} />` : null}
+      ${
+        status.data
+          ? html`<${VaultMaintenance}
+              report=${status.data}
+              syncing=${vault.sync.busy}
+              reloading=${vault.reload.busy}
+              onSync=${vault.sync.run}
+              onReload=${vault.reload.run}
+              disabled=${restarting}
+            />`
+          : null
+      }
+      <section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="servidor-secretos">
         <${Heading} level=${2} id="servidor-secretos">Secretos de arranque<//>
         <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Se reemplazan, nunca se leen: el supervisor los guarda sellados para su cuenta de Windows y reinicia el servidor con ellos.</p>
         ${SECRET_FIELDS.map(
@@ -237,6 +257,7 @@ export function ServerPage() {
       onClick=${() => {
         server.reload();
         config.reload();
+        status.reload();
       }}
       >Actualizar<//
     >`;

@@ -86,14 +86,15 @@ export function AttentionList({ tasks, tokens, files, syncing, onSync }) {
   </section>`;
 }
 /**
- * «Todo en orden» of Inicio (SC-2026-036): the checks at zero, together, so they do not take the place of the work.
- * @param {{ checks: import('../../core/dashboard.js').QuietCheck[] }} props
+ * «Todo en orden» (SC-2026-036): the checks at zero, together, so they do not take the place of the work. Inicio's,
+ * and Salud's under its own id (SC-2026-042, D5).
+ * @param {{ checks: import('../../core/dashboard.js').QuietCheck[], id?: string, lead?: string }} props
  */
-export function QuietChecks({ checks }) {
+export function QuietChecks({ checks, id = 'inicio-en-orden', lead = 'Estas comprobaciones no necesitan nada.' }) {
   if (!checks.length) return null;
-  return html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="inicio-en-orden">
-    <${Heading} level=${2} id="inicio-en-orden">Todo en orden<//>
-    <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Estas comprobaciones no necesitan nada.</p>
+  return html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby=${id}>
+    <${Heading} level=${2} id=${id}>Todo en orden<//>
+    <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${lead}</p>
     <ul class="grid gap-1 p-0 list-none [grid-template-columns:repeat(auto-fill,_minmax(min(14rem,_100%),_1fr))] group-[&]/dashboard-side:grid-cols-1 group-[&]/dashboard-side:text-nota">
       ${checks.map((check) => html`<li key=${check.key} class="relative pl-5 text-suave [&::before]:absolute [&::before]:left-0.5 [&::before]:[content:var(--texto-visto)] [&::before]:font-bold [&::before]:text-ok">${check.text}</li>`)}
     </ul>

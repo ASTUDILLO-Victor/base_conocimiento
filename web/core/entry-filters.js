@@ -137,3 +137,12 @@ export function filtersFromQuery(params) {
 export function filterProblems(filters) {
   return filters.desde && !DAY.test(filters.desde) ? { desde: 'Escriba la fecha como AAAA-MM-DD.' } : {};
 }
+
+/**
+ * Whether «Más filtros» opens (SC-2026-042, D4): the bar shows the text, the project, the type and the state, and the
+ * rest waits closed unless one of them is set, so a list that arrives filtered shows by what.
+ * @param {EntryFilters} filters
+ */
+export function moreFiltersSet(filters) {
+  return Boolean(filters.modulo || filters.excluir || filters.familia || filters.verificacion || filters.etiqueta || filters.desde || filters.orden);
+}

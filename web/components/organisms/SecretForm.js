@@ -7,7 +7,8 @@ import { Field } from '../molecules/Field.js';
 
 /**
  * One secret the server starts with (SC-2026-023), to replace: the field is empty and stays so, since the current value
- * is never shown, by any route. Without a supervisor there is nobody to keep it, and the button says so.
+ * is never shown, by any route. Without a supervisor there is nobody to keep it, and the button says so. It goes inside
+ * the card «Secretos de arranque», under a line (SC-2026-042, D8).
  * @param {{
  *   field: { name: string, label: string, hint: string },
  *   value: string,
@@ -24,7 +25,7 @@ export function SecretForm({ field, value, error, busy, disabled, onInput, onSub
     event.preventDefault();
     if (!busy && !disabled) onSubmit();
   };
-  return html`<form class="grid gap-4 max-w-3xl p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-4 max-w-3xl pt-4 border-t border-linea @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
     <${Field} id=${id} label=${field.label} hint=${field.hint} error=${error}>
       <${Input}
         id=${id}

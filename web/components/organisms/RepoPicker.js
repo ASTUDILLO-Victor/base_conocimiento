@@ -53,7 +53,7 @@ export function RepoPicker({ rows, busy, builderOn, onChange, onProbe }) {
             probe
               ? html`<span><${Badge} tone=${probe.tone} dot>${probe.label}<//>${
                   row.probe?.estado === 'sin_credencial' || row.probe?.estado === 'rechazada'
-                    ? html` <${Link} to="/grafos">Cargar o reemplazar la credencial<//>`
+                    ? html` <${Link} to="/grafos?pestana=credenciales">Cargar o reemplazar la credencial<//>`
                     : null
                 }</span>
                 ${row.probe?.mensaje && row.probe.estado !== 'responde' ? html`<span class="block text-nota text-tenue">${row.probe.mensaje}</span>` : null}`

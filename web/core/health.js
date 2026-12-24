@@ -299,6 +299,18 @@ export function serverChecks(report) {
   ];
 }
 
+/**
+ * The checks that found something, shown whole, and those at zero, which go together in «Todo en orden» (SC-2026-042,
+ * D5): a vault with nothing to fix fits in a short list instead of eighteen cards. A count without findings to list
+ * (the entries that wait for verification) also found something.
+ * @param {HealthCheck[]} checks
+ * @returns {{ found: HealthCheck[], clean: HealthCheck[] }}
+ */
+export function splitChecks(checks) {
+  const found = checks.filter((check) => check.count > 0 || check.findings.length > 0);
+  return { found, clean: checks.filter((check) => !found.includes(check)) };
+}
+
 /** How many problems the report found; warnings and pending work do not count, as in `kb validar`. @param {HealthData} report */
 export function problemCount(report) {
   return healthChecks(report)

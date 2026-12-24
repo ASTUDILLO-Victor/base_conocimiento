@@ -3,6 +3,7 @@ import { Button } from '../components/atoms/Button.js';
 import { Heading } from '../components/atoms/Heading.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
+import { Tabs } from '../components/molecules/Tabs.js';
 import { BuilderJobs } from '../components/organisms/BuilderJobs.js';
 import { BuilderProcess } from '../components/organisms/BuilderProcess.js';
 import { BuilderSettingsForm } from '../components/organisms/BuilderSettingsForm.js';
@@ -11,8 +12,8 @@ import { GitlabCredentials } from '../components/organisms/GitlabCredentials.js'
 import { GraphsOverview } from '../components/organisms/GraphsOverview.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
-import { builderValues, REFRESH_MS, shouldRefresh, shouldRefreshProcess, toBuilderBody } from '../core/graphs.js';
-import { html, useCallback } from '../core/html.js';
+import { builderValues, graphTabs, REFRESH_MS, shouldRefresh, shouldRefreshProcess, toBuilderBody } from '../core/graphs.js';
+import { html, useCallback, useState } from '../core/html.js';
 import { administersServer, hasRole } from '../core/roles.js';
 import { useApi } from '../hooks/useApi.js';
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js';
@@ -35,13 +36,17 @@ import { helpFor } from '../core/help.js';
  * The code graphs of every project the person sees, and the builder that keeps them (SC-2026-006). A
  * reviewer reads; the administrator also updates, rebuilds and removes, turns on, stops or starts again the
  * builder the server runs (SC-2026-010), and sets how it works (SC-2026-013). While something waits or is being
- * built, or the builder runs, the page asks again every 15 s, and stops when nothing is left.
+ * built, or the builder runs, the page asks again every 15 s, and stops when nothing is left. In tabs, as Servidor
+ * (SC-2026-042, D7): the graphs, the builder and the GitLab credentials; `?pestana=` opens one.
+ * @param {{ params?: Record<string, string> }} props
  */
-export function GraphsPage() {
+export function GraphsPage({ params = {} }) {
   const session = useSession();
   const admin = hasRole(session?.user.role ?? '', 'admin');
   // The builder, how it works and the GitLab credentials are of the whole server (SC-2026-041).
   const wholeServer = administersServer(session?.user);
+  const { tabs, opening } = graphTabs(wholeServer, params.pestana);
+  const [tab, setTab] = useState(opening);
   /** @type {import('../hooks/useApi.js').ApiState<GraphsData>} */
   const graphs = useApi('/graphs');
   /** @type {import('../hooks/useApi.js').ApiState<BuilderData>} */
@@ -73,7 +78,10 @@ export function GraphsPage() {
     description="Los grafos que consultan los agentes por el MCP kb-grafos, y el constructor que los mantiene al día desde GitLab."
     actions=${html`<${Button} variant="secondary" busy=${graphs.loading || builder.loading} onClick=${reload}>Actualizar<//>`}
   >
-    <section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="grafos-lista">
+    <${Tabs} id="grafos" label="Partes de los grafos" tabs=${tabs} current=${tab} onChange=${setTab}>
+    ${
+      tab === 'grafos'
+        ? html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="grafos-lista">
       <${Heading} level=${2} id="grafos-lista">Grafos<//>
       ${graphs.error ? html`<${ErrorBanner} ...${graphs.error} onRetry=${graphs.reload} />` : null}
       ${
@@ -94,8 +102,12 @@ export function GraphsPage() {
             ? html`<${Spinner} label="Cargando los grafos" />`
             : null
       }
-    </section>
-    <section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="grafos-constructor">
+    </section>`
+        : null
+    }
+    ${
+      tab === 'constructor'
+        ? html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="grafos-constructor">
       <${Heading} level=${2} id="grafos-constructor">Constructor<//>
       ${builderProcess.error ? html`<${ErrorBanner} ...${builderProcess.error} onRetry=${builderProcess.reload} />` : null}
       ${
@@ -133,9 +145,11 @@ export function GraphsPage() {
               />`
           : null
       }
-    </section>
+    </section>`
+        : null
+    }
     ${
-      wholeServer
+      wholeServer && tab === 'credenciales'
         ? html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="grafos-credenciales">
             <${Heading} level=${2} id="grafos-credenciales">Credenciales de GitLab<//>
             ${credentials.error ? html`<${ErrorBanner} ...${credentials.error} onRetry=${credentials.reload} />` : null}
@@ -155,6 +169,7 @@ export function GraphsPage() {
           </section>`
         : null
     }
+    <//>
     ${admin ? actions.dialog : null}
     ${wholeServer ? processActions.dialog : null}
     ${wholeServer ? credentialActions.dialog : null}

@@ -14,6 +14,7 @@ import {
   filterProblems,
   filtersFromQuery,
   filtersQuery,
+  moreFiltersSet,
   NO_FILTERS,
   ORDERS,
   PAGE_SIZE,
@@ -156,38 +157,39 @@ export function EntriesPage({ params = {} }) {
           options=${projectOptions(projects.data, 'Todos')}
         />
       <//>
-      <${Field} id="entradas-modulo" label="Módulo">
+      <${Field} id="entradas-tipo" label="Tipo" wide>
         <${Select}
-          id="entradas-modulo"
-          value=${filters.modulo}
-          onChange=${(/** @type {string} */ modulo) => apply({ ...filters, modulo })}
-          options=${moduleOptions}
-          disabled=${!filters.proyecto}
+          id="entradas-tipo"
+          value=${filters.tipo}
+          onChange=${(/** @type {string} */ tipo) => apply({ ...filters, tipo, excluir: tipo && tipo !== ALL_TYPES ? filters.excluir : '' })}
+          options=${[...typeOptions(config.data?.tipos, 'Todos menos las tablas del mapa'), WITH_TABLES, ...TYPE_GROUPS]}
         />
       <//>
-      <div class="grid gap-1.5 @min-[28rem]:group-[&]/filters:[grid-column:span_2_/_span_2]">
-        <${Field} id="entradas-tipo" label="Tipo">
-          <${Select}
-            id="entradas-tipo"
-            value=${filters.tipo}
-            onChange=${(/** @type {string} */ tipo) => apply({ ...filters, tipo, excluir: tipo && tipo !== ALL_TYPES ? filters.excluir : '' })}
-            options=${[...typeOptions(config.data?.tipos, 'Todos menos las tablas del mapa'), WITH_TABLES, ...TYPE_GROUPS]}
-          />
-        <//>
-        <${Checkbox}
-          id="entradas-excluir"
-          checked=${filters.excluir === '1'}
-          disabled=${!filters.tipo || filters.tipo === ALL_TYPES}
-          onChange=${(/** @type {boolean} */ leaveOut) => apply({ ...filters, excluir: leaveOut ? '1' : '' })}
-          label="Todos menos este tipo"
-        />
-      </div>
       <${Field} id="entradas-estado" label="Estado">
         <${Select} id="entradas-estado" value=${filters.estado} onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })} options=${STATE_OPTIONS} />
       <//>
-      <details class="[grid-column:1_/_-1] [&>div]:grid [&>div]:items-start [&>div]:gap-3 [&>summary]:w-fit [&>div]:mt-3 [&>summary]:text-nota [&>summary]:font-medium [&>summary]:text-accion [&>div]:animate-cae [&>div]:[grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))]" open=${Boolean(filters.familia || filters.etiqueta || filters.desde || filters.verificacion || filters.orden)}>
-        <summary>Más filtros: familia, verificación, etiqueta, fecha y orden</summary>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-3 [grid-column:1_/_-1]">
+      <details class="open:basis-full [&>div]:grid [&>div]:items-start [&>div]:gap-3 [&>summary]:w-fit [&>div]:mt-3 [&>summary]:text-nota [&>summary]:font-medium [&>summary]:text-accion [&>div]:animate-cae [&>div]:[grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))]" open=${moreFiltersSet(filters)}>
+        <summary>Más filtros: módulo, familia, verificación, etiqueta, fecha y orden</summary>
         <div>
+          <${Field} id="entradas-modulo" label="Módulo">
+            <${Select}
+              id="entradas-modulo"
+              value=${filters.modulo}
+              onChange=${(/** @type {string} */ modulo) => apply({ ...filters, modulo })}
+              options=${moduleOptions}
+              disabled=${!filters.proyecto}
+            />
+          <//>
+          <div class="flex items-center min-h-8.5 self-end">
+            <${Checkbox}
+              id="entradas-excluir"
+              checked=${filters.excluir === '1'}
+              disabled=${!filters.tipo || filters.tipo === ALL_TYPES}
+              onChange=${(/** @type {boolean} */ leaveOut) => apply({ ...filters, excluir: leaveOut ? '1' : '' })}
+              label="Todos menos el tipo elegido"
+            />
+          </div>
           ${
             families.length
               ? html`<${Field} id="entradas-familia" label="Familia" hint="Todos los proyectos de la familia, como los forks de un mismo producto.">
@@ -246,16 +248,17 @@ export function EntriesPage({ params = {} }) {
           <//>
         </div>
       </details>
-      <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
-        <${Button} type="submit">Buscar<//>
-        <${Button} variant="secondary" disabled=${!hasFilters(filters) && !typed.q && !typed.etiqueta && !typed.desde} onClick=${clear}>Quitar los filtros<//>
-      </div>
-      <details class="text-nota text-suave [grid-column:1_/_-1] [&_ol]:grid [&_ol]:gap-1 [&>summary]:w-fit [&_ol]:max-w-3xl [&_p]:mt-1.5 [&_ol]:mt-1.5 [&_ol]:pl-5 [&_ol]:list-decimal group-[:not([data-portada])]/page-header:[&>summary]:text-accion-2 group-[&]/page-header-portada:text-white group-[&]/page-header-portada:[&>summary]:text-white [&>summary]:font-medium [&>summary]:text-accion [&_p]:[max-width:72ch] [&_ol]:animate-cae">
+      <details class="open:basis-full text-nota text-suave [&_ol]:grid [&_ol]:gap-1 [&>summary]:w-fit [&_ol]:max-w-3xl [&_p]:mt-1.5 [&_ol]:mt-1.5 [&_ol]:pl-5 [&_ol]:list-decimal group-[:not([data-portada])]/page-header:[&>summary]:text-accion-2 group-[&]/page-header-portada:text-white group-[&]/page-header-portada:[&>summary]:text-white [&>summary]:font-medium [&>summary]:text-accion [&_p]:[max-width:72ch] [&_ol]:animate-cae">
         <summary>Cómo se ordena la lista</summary>
         <p id="entradas-nota" class="text-nota">
           Con texto, primero van las entradas que tienen todas las palabras, por relevancia y confianza: lo verificado sube; lo devuelto, el catálogo y las tablas sin descripción bajan. La búsqueda no filtra por verificación ni por fecha, ni cambia de orden. Sin texto, el orden es el elegido. «Pendientes» cuenta lo mismo que la cola de verificación. La dirección de la página lleva los filtros: cópiela para compartir la lista.
         </p>
       </details>
+      <span class="flex flex-wrap items-center gap-2 ml-auto">
+        <${Button} type="submit">Buscar<//>
+        <${Button} variant="secondary" disabled=${!hasFilters(filters) && !typed.q && !typed.etiqueta && !typed.desde} onClick=${clear}>Quitar los filtros<//>
+      </span>
+      </div>
     </form>
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     ${config.error ? html`<${ErrorBanner} ...${config.error} onRetry=${config.reload} />` : null}

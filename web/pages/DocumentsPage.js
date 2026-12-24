@@ -117,7 +117,7 @@ export function DocumentsPage({ params = {} }) {
   // While another project's modules arrive, the previous ones are not offered: they belong elsewhere.
   const shownModules = filters.proyecto && !modules.loading ? (modules.data ?? []) : [];
   const moduleOptions = [
-    { value: '', label: filters.proyecto ? (modules.loading ? 'Cargando los módulos…' : 'Todos') : 'Elija primero el proyecto' },
+    { value: '', label: filters.proyecto ? (modules.loading ? 'Cargando los módulos…' : 'Todos') : 'Elija un proyecto' },
     ...shownModules.map((module) => ({ value: module.id, label: `${module.codigo_modulo ?? module.id} · ${module.titulo}` })),
   ];
   const register = html`<${Link} to=${withQuery('/documentos/nuevo', { proyecto: filters.proyecto, modulo: filters.modulo })} variant="primary">Registrar documento<//>`;
@@ -153,7 +153,7 @@ export function DocumentsPage({ params = {} }) {
           disabled=${!filters.proyecto || modules.loading}
         />
       <//>
-      <${Field} id="documentos-orden" label="Orden">
+      <${Field} id="documentos-orden" label="Orden" wide>
         <${Select} id="documentos-orden" value=${filters.orden} onChange=${(/** @type {string} */ orden) => apply({ ...filters, orden })} options=${DOCUMENT_ORDERS} />
       <//>
       <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">

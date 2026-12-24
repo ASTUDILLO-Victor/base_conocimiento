@@ -41,7 +41,12 @@ function columns(catalog, onOpen) {
     },
     { key: 'address', label: 'Dirección', nowrap: true, render: (record) => (record.address ? html`<code>${record.address}</code>` : '—') },
     { key: 'client', label: 'Canal', nowrap: true, render: (record) => labelOf(catalog?.canales, record.client) },
-    { key: 'request', label: 'Referencia', nowrap: true, render: (record) => (record.request_id ? html`<code>${record.request_id}</code>` : '—') },
+    // The reference wraps in two lines at most, so «Ver» stays on screen with long user names (SC-2026-042).
+    {
+      key: 'request',
+      label: 'Referencia',
+      render: (record) => (record.request_id ? html`<code class="inline-block min-w-36 wrap-anywhere">${record.request_id}</code>` : '—'),
+    },
     {
       key: 'open',
       label: 'Registro',

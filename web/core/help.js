@@ -12,6 +12,7 @@ export const SECTION_HELP = {
     '«Todo en orden» junta las comprobaciones que están en cero: ahí no hay nada que hacer.',
     'Si editó notas en el servidor con Obsidian, «Sincronizar» las confirma sin esperar el período de calma.',
     'El estado se renueva solo cada minuto; «Actualizar» lo pide de nuevo junto con el informe de salud.',
+    'Al pie, una línea dice desde cuándo corre el servidor y con qué código; su vault y su mantenimiento están en Sistema → Servidor.',
   ],
   '/proyectos': [
     'Use las pestañas para ver todos los proyectos, los que tienen entradas por verificar o los que están al día.',
@@ -24,7 +25,7 @@ export const SECTION_HELP = {
     '«Registrar documento» sube un archivo nuevo; una versión nueva se sube desde la página del documento.',
   ],
   '/entradas': [
-    'Escriba en el buscador para ordenar por relevancia, o filtre por proyecto, módulo, tipo, estado y verificación.',
+    'Escriba en el buscador para ordenar por relevancia, o filtre por proyecto, tipo y estado; «Más filtros» tiene el módulo, la familia, la verificación, la etiqueta, la fecha y el orden.',
     'Abra una entrada para leerla, editar sus campos o sus secciones, o proponer un cambio sensible.',
     '«Nueva entrada» registra un fix, una funcionalidad, una decisión o un conocimiento; «Eliminadas» muestra la papelera.',
   ],
@@ -50,14 +51,14 @@ export const SECTION_HELP = {
     '«Referencia» busca en todos los meses el código que muestra un aviso de error; «Exportar» baja lo filtrado en JSONL o en CSV.',
   ],
   '/salud': [
-    'Arriba, lo que el servidor dice de sí mismo; debajo, el informe del vault, con la fecha en que se hizo.',
+    'Arriba, el resumen del informe y la fecha en que se hizo; debajo, solo las comprobaciones que encontraron algo, y al final, en «Todo en orden», las que están en cero.',
     'Cada hallazgo trae su acción ahí mismo: corregir una nota, conservar un ID, registrar un adjunto, relacionar dos entradas que se parecen o liberar el vault.',
     '«Revisar de nuevo» rehace el informe al momento; si no, se rehace solo cuando cambia el vault.',
   ],
   '/grafos': [
-    'Cada repositorio activo muestra su grafo de código, con la rama, el commit y los días que tiene.',
+    'En «Grafos», cada repositorio activo muestra su grafo de código, con la rama, el commit y los días que tiene.',
     '«Constructor» dice si el proceso que arma los grafos está encendido, su último informe y sus trabajos.',
-    'Aquí se cargan las credenciales de GitLab y se agrega un repositorio nuevo con su asistente.',
+    'En «Credenciales» se cargan las credenciales de GitLab; un repositorio nuevo se agrega desde su proyecto, con «Configurar paso a paso».',
   ],
   '/indicadores': [
     'Arriba, cómo está la base hoy: las colas y su espera, lo verificado, lo leído y quién tiene el kit al día.',
@@ -65,7 +66,7 @@ export const SECTION_HELP = {
     'Filtre por proyecto o por fechas; el administrador arma desde aquí el «Informe del mes».',
   ],
   '/servidor': [
-    '«Estado» dice cómo corre el servidor y permite reiniciarlo o cambiar los secretos con que arranca.',
+    '«Estado» dice cómo corre el servidor y permite reiniciarlo, confirmar ya las ediciones del vault («Sincronizar»), volver a leerlo («Recargar») y cambiar los secretos con que arranca.',
     '«Configuración» cambia las claves del servidor; las que se aplican al reiniciar lo dicen al guardarlas.',
     '«Respaldo» programa la copia diaria, la hace al momento y prueba que se pueda restaurar.',
   ],

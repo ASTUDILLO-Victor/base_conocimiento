@@ -3812,7 +3812,7 @@ test('los grafos en el panel: cada estado con su palabra y su tono, cuándo se r
       ['grafos', '/grafos', 'neutral'],
       ['sin_enviar', '/salud', 'warn'],
       ['fallidos', '/grafos', 'danger'],
-      ['sin_latido', '/grafos', 'danger'],
+      ['sin_latido', '/grafos?pestana=constructor', 'danger'],
     ],
     'cada aviso, a su pantalla',
   );
@@ -4104,7 +4104,8 @@ test('Inicio dice de qué commit corre el servidor, y si su carpeta tenía archi
   // The report of the server carries it as the panel reads it: this server, started by the test, was not told.
   const report = (await callApi('GET', '/status')).body.data as { codigo?: Code; served_commit: string };
   assert.equal(report.codigo, undefined);
-  assert.match(await source('pages/DashboardPage.js'), /label: 'Código del servidor', value: codeSummary\(report\.codigo\)/);
+  // Inicio says it in the line of the server at its foot (SC-2026-042, D3).
+  assert.match(await source('components/molecules/ServerLine.js'), /const code = codeSummary\(report\.codigo\)/);
 });
 
 test('en Grafos el revisor solo lee: sin las acciones no hay columna de acciones, y con ellas, actualizar y reconstruir van solo en un repositorio activo y borrar solo donde hay grafo', async () => {
@@ -4362,8 +4363,8 @@ test('las credenciales de GitLab en el panel: el formulario rechaza lo mismo que
     graphs.graphTiles(quiet, builder).map((tile) => [tile.key, tile.to, tile.tone]),
     [
       ['grafos', '/grafos', 'neutral'],
-      ['credenciales_rechazadas', '/grafos', 'danger'],
-      ['credenciales_por_vencer', '/grafos', 'warn'],
+      ['credenciales_rechazadas', '/grafos?pestana=credenciales', 'danger'],
+      ['credenciales_por_vencer', '/grafos?pestana=credenciales', 'warn'],
     ],
   );
 });

@@ -235,7 +235,7 @@ export function graphTiles(overview, builder, now = Date.now()) {
       label: 'Constructor sin latido',
       value: builder.latido ? ago(builder.latido, now) : 'nunca',
       detail: `sin informes en más de ${builder.minutos_sin_latido} min`,
-      to: '/grafos',
+      to: '/grafos?pestana=constructor',
       tone: 'danger',
     });
   }
@@ -245,7 +245,7 @@ export function graphTiles(overview, builder, now = Date.now()) {
       label: 'Credenciales de GitLab rechazadas',
       value: String(builder.credenciales.rechazadas),
       detail: 'reemplace su token en Grafos',
-      to: '/grafos',
+      to: '/grafos?pestana=credenciales',
       tone: 'danger',
     });
   }
@@ -255,11 +255,28 @@ export function graphTiles(overview, builder, now = Date.now()) {
       label: 'Credenciales de GitLab por vencer',
       value: String(builder.credenciales.por_vencer),
       detail: 'vencen en 14 días o menos',
-      to: '/grafos',
+      to: '/grafos?pestana=credenciales',
       tone: 'warn',
     });
   }
   return tiles;
+}
+
+/**
+ * The tabs of Sistema → Grafos (SC-2026-042, D7), as in Servidor: the graphs, the builder and, for whoever administers
+ * the whole server, the GitLab credentials. `requested` (`?pestana=` of a link, such as a tile of Inicio) opens its tab
+ * when the person has it; otherwise, the graphs.
+ * @param {boolean} wholeServer
+ * @param {string} [requested]
+ * @returns {{ tabs: Array<{ key: string, label: string }>, opening: string }}
+ */
+export function graphTabs(wholeServer, requested = '') {
+  const tabs = [
+    { key: 'grafos', label: 'Grafos' },
+    { key: 'constructor', label: 'Constructor' },
+    ...(wholeServer ? [{ key: 'credenciales', label: 'Credenciales' }] : []),
+  ];
+  return { tabs, opening: tabs.some((tab) => tab.key === requested) ? requested : 'grafos' };
 }
 
 /** What GitLab did with a credential of the panel in the last cycle that used it (SC-2026-011). */

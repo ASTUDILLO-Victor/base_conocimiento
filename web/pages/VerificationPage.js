@@ -155,12 +155,6 @@ export function VerificationPage({ params = {} }) {
       <${Field} id="verificacion-proyecto" label="Proyecto">
         <${Select} id="verificacion-proyecto" value=${filters.proyecto} onChange=${set('proyecto')} options=${projectOptions(projects.data, 'Todos')} />
       <//>
-      <${Field} id="verificacion-modulo" label="Módulo" hint="Su ID, como MOD-ERP-CXC.">
-        <${Input} id="verificacion-modulo" value=${filters.modulo} onInput=${set('modulo')} />
-      <//>
-      <${Field} id="verificacion-autor" label="Autor">
-        <${Input} id="verificacion-autor" value=${filters.autor} onInput=${set('autor')} />
-      <//>
       <${Field} id="verificacion-tipo" label="Tipo">
         <${Select} id="verificacion-tipo" value=${filters.tipo} onChange=${set('tipo')} options=${typeOptions(KNOWLEDGE_TYPES, 'Todos')} />
       <//>
@@ -172,14 +166,25 @@ export function VerificationPage({ params = {} }) {
           options=${[{ value: '', label: 'Todos' }, ...QUEUE_STATES.map((value) => ({ value, label: value }))]}
         />
       <//>
-      <${Field} id="verificacion-espera" label="En espera">
-        <${Select}
-          id="verificacion-espera"
-          value=${filters.espera}
-          onChange=${set('espera')}
-          options=${[{ value: '', label: 'Cualquiera' }, ...WAIT_STEPS.map((days) => ({ value: String(days), label: `Más de ${days} días` }))]}
-        />
-      <//>
+      <details class="[grid-column:1_/_-1] [&>div]:grid [&>div]:items-start [&>div]:gap-3 [&>summary]:w-fit [&>div]:mt-3 [&>summary]:text-nota [&>summary]:font-medium [&>summary]:text-accion [&>div]:animate-cae [&>div]:[grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))]" open=${Boolean(filters.modulo || filters.autor || filters.espera)}>
+        <summary>Más filtros: módulo, autor y espera</summary>
+        <div>
+          <${Field} id="verificacion-modulo" label="Módulo" hint="Su ID, como MOD-ERP-CXC.">
+            <${Input} id="verificacion-modulo" value=${filters.modulo} onInput=${set('modulo')} />
+          <//>
+          <${Field} id="verificacion-autor" label="Autor">
+            <${Input} id="verificacion-autor" value=${filters.autor} onInput=${set('autor')} />
+          <//>
+          <${Field} id="verificacion-espera" label="En espera">
+            <${Select}
+              id="verificacion-espera"
+              value=${filters.espera}
+              onChange=${set('espera')}
+              options=${[{ value: '', label: 'Cualquiera' }, ...WAIT_STEPS.map((days) => ({ value: String(days), label: `Más de ${days} días` }))]}
+            />
+          <//>
+        </div>
+      </details>
     </div>
     ${knowledge.error ? html`<${ErrorBanner} ...${knowledge.error} onRetry=${knowledge.reload} />` : null}
     ${
