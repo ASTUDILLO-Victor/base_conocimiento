@@ -145,3 +145,23 @@ test('la plantilla empieza por «Saltar al contenido», que lleva el foco al tí
   }
   assert.deepEqual([prevented, focused], [true, [PAGE_TITLE]]);
 });
+
+test('el foco con teclado se ve siempre: nada apaga el contorno salvo un campo cuyo recuadro lo dibuja por él (SC-2026-042, paso F)', async () => {
+  const hidden: string[] = [];
+  for (const { file, text } of await sources()) {
+    for (const m of text.matchAll(/class="([^"]*)"/g)) {
+      const classes = (m[1] ?? '').split(/\s+/);
+      const index = m.index ?? 0;
+      if (classes.includes('outline-none')) {
+        // Only the field inside a box that shows the focus around it (the searches of Proyectos, Usuarios and Ctrl K).
+        const before = text.slice(Math.max(0, index - 1200), index);
+        const isField = /<input\s[^>]*$/.test(text.slice(Math.max(0, index - 300), index));
+        if (!isField || !/focus-within:(outline-2|border-accion)/.test(before)) hidden.push(`${file}: ${classes.slice(0, 4).join(' ')}`);
+      }
+      if (classes.includes('focus-within:outline-none') && !classes.includes('focus-within:border-accion')) {
+        hidden.push(`${file}: un recuadro que apaga su contorno sin otra marca`);
+      }
+    }
+  }
+  assert.deepEqual(hidden, []);
+});
