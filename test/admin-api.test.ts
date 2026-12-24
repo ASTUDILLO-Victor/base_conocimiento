@@ -596,6 +596,19 @@ test('con el panel construido, /admin/ sirve web/dist/index.html sin nada en lí
       const answer = await call('GET', other, { token: null, base });
       assert.deepEqual([answer.status, answer.headers.get('cache-control')], [200, 'no-cache'], `${other}: sin huella, pregunta`);
     }
+    // Criterion 11: a name with the shape of a hash that is not there (the new page asking for a file in the middle of
+    // an update) is a 404 that asks again, not one the browser keeps a year.
+    const missing = await call('GET', '/admin/dist/app-0000000000.js', { token: null, base });
+    assert.equal(missing.status, 404);
+    assert.doesNotMatch(missing.headers.get('cache-control') ?? '', /immutable|max-age=31536000/, 'un 404 no se guarda un año');
+    // And a hashed file sent compressed (more than 1 KB, SC-2026-041) keeps its year too.
+    await writeFile(path.join(built, 'dist', 'estilos-abcdef0123.css'), `a{color:red}\n`.repeat(200));
+    const packed = await fetch(`${base}/admin/dist/estilos-abcdef0123.css`, { headers: { 'accept-encoding': 'gzip' } });
+    await packed.arrayBuffer();
+    assert.deepEqual(
+      [packed.status, packed.headers.get('content-encoding'), packed.headers.get('cache-control')],
+      [200, 'gzip', 'public, max-age=31536000, immutable'],
+    );
   } finally {
     await rm(built, { recursive: true, force: true });
   }

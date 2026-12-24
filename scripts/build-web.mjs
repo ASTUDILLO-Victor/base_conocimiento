@@ -4,10 +4,11 @@
 // browser keep it without asking again. What is built is kept in the repository, so the server serves fixed files and
 // installing it never compiles; test/web-build.test.ts fails when web/dist/ is not what this script makes from today's
 // sources.
-// Usage: node scripts/build-web.mjs [--out <folder>]   (web/dist by default; the folder is emptied first)
+// Usage: node scripts/build-web.mjs [--out <folder>]   (web/dist by default; the folder is emptied first, so it must be
+// new, empty or hold only what a build writes: anything else and the script stops without deleting a thing)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as esbuild from 'esbuild';
@@ -16,8 +17,29 @@ const root = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 const tailwind = path.join(path.dirname(require.resolve('@tailwindcss/cli/package.json')), 'dist/index.mjs');
 
-const at = process.argv.indexOf('--out');
-const out = at > 0 ? path.resolve(process.argv[at + 1] ?? '') : path.join(root, 'web/dist');
+/** What a build writes: index.html and files named `name-<hash>.ext`. */
+const BUILT = /^(?:index\.html|[a-z]+-[0-9a-f]{10}\.(?:js|css))$/;
+
+/**
+ * The folder to write, emptied first. A slip (`--out` with nothing after it, `--out .`, the repository's root) must not
+ * delete anything: a folder is emptied only if it holds nothing but what a build writes.
+ */
+function outFolder(argv) {
+  const at = argv.indexOf('--out');
+  if (at < 0) return path.join(root, 'web/dist');
+  const value = argv[at + 1];
+  if (!value || value.startsWith('--')) throw new Error('--out necesita la carpeta donde escribir el panel construido');
+  return path.resolve(value);
+}
+
+const out = outFolder(process.argv);
+if (existsSync(out)) {
+  const foreign = readdirSync(out, { withFileTypes: true }).filter((entry) => !entry.isFile() || !BUILT.test(entry.name));
+  if (foreign.length > 0) {
+    const names = foreign.map((entry) => entry.name).slice(0, 3);
+    throw new Error(`${out} tiene archivos que no son de un build (${names.join(', ')}): no se vacía; elija una carpeta nueva o vacía`);
+  }
+}
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 

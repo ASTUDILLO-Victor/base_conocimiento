@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -34,6 +34,24 @@ test('web/dist/ es lo que produce npm run build:web con las fuentes de hoy, y la
     const styles = [...kept].find(([name]) => /^estilos-[0-9a-f]{10}\.css$/.test(name))?.[1];
     assert.ok(styles, 'la hoja de estilos, con su huella');
     assert.ok(styles.length <= MAX_STYLES_BYTES, `la hoja pesa ${styles.length} bytes, más que ${MAX_STYLES_BYTES}`);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('npm run build:web no borra nada por un descuido con --out: sin carpeta, o una con archivos que no son de un build (SC-2026-042, criterio 11)', async () => {
+  // Run from inside the folder: before the fix, `--out` with nothing after it emptied the current folder.
+  const folder = await mkdtemp(path.join(tmpdir(), 'kb-web-out-'));
+  try {
+    await writeFile(path.join(folder, 'notas.txt'), 'lo mío');
+    for (const args of [['--out'], ['--out', '--minify'], ['--out', folder], ['--out', '.']]) {
+      assert.throws(
+        () => execFileSync(process.execPath, [path.join(root, 'scripts/build-web.mjs'), ...args], { cwd: folder, stdio: 'pipe' }),
+        (error: { stderr?: Buffer }) => /--out necesita|no son de un build/.test(String(error.stderr)),
+        `${args.join(' ')}: se niega`,
+      );
+    }
+    assert.deepEqual(await readdir(folder), ['notas.txt'], 'la carpeta queda como estaba');
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

@@ -123,15 +123,23 @@ para compilar: ninguna llega al servidor instalado ni al navegador, salvo el CSS
 
 - **`tailwindcss` y `@tailwindcss/cli` 4.3.5** (publicadas el 2026-11-06), de Tailwind Labs, en
   `github.com/tailwindlabs/tailwindcss`, con publicación continua y tres mantenedores del equipo. Licencia MIT. Versión
-  exacta en `package.json` y lock con `integrity` (SUP-004). Traen 34 paquetes: todos con licencias permisivas (MIT, ISC,
+  exacta en `package.json` y lock con `integrity` (SUP-004). Traen 34 paquetes en una máquina Windows x64 (65 entradas en
+  el lock, con las de las otras plataformas, que no se bajan): todos con licencias permisivas (MIT, ISC,
   BSD-3-Clause, Apache-2.0, BlueOak-1.0.0, 0BSD) salvo `lightningcss` 1.33.0, MPL-2.0, que obliga solo a quien distribuya
-  sus fuentes modificadas, no al CSS que produce. El único con script de instalación es `@parcel/watcher` 2.6.0: npm lo
-  deja sin ejecutar y no hace falta, porque llega compilado y solo se usa en el modo de vigilancia, que el panel no usa.
-  `npm audit` no encuentra vulnerabilidades.
+  sus fuentes modificadas, no al CSS que produce. El único con script de instalación es `@parcel/watcher` 2.6.0: corre
+  en la instalación de desarrollo (`npm ci` sin `--omit=dev`; el `.npmrc` del proyecto no lo impide) y no hace falta,
+  porque llega compilado y solo se usa en el modo de vigilancia, que el panel no usa. `npm audit` no encuentra
+  vulnerabilidades.
 - **`esbuild` 0.28.2** (publicada el 2026-08-08, más de cuatro meses antes de sumarla, el 2026-12-24), de Evan Wallace,
   en `github.com/evanw/esbuild`, con publicación continua. Licencia MIT. Versión exacta en `package.json` y lock con
   `integrity` (SUP-004). No trae dependencias: solo su ejecutable, en un paquete por plataforma (`@esbuild/win32-x64` en
   esta máquina; los otros 25 quedan en el lock como opcionales y no se bajan). `npm audit signatures` verifica la firma
-  del registro de `esbuild` y de `@esbuild/win32-x64`. Su script de instalación (`node install.js`) npm lo deja sin
-  ejecutar y no hace falta: la API encuentra el ejecutable en el paquete de su plataforma. `npm audit` no encuentra
-  vulnerabilidades. Lo que produce lleva al final los comentarios de licencia de lo que junta (`legalComments: 'eof'`).
+  del registro de `esbuild` y de `@esbuild/win32-x64`. Su script de instalación (`node install.js`) también corre en la
+  instalación de desarrollo: comprueba el ejecutable del paquete de su plataforma y no va a la red si ese paquete está.
+  No hace falta (la API encuentra el ejecutable por su cuenta), así que `npm ci --ignore-scripts` también sirve. `npm
+  audit` no encuentra vulnerabilidades. Lo que produce lleva al final los comentarios de licencia de lo que junta
+  (`legalComments: 'eof'`).
+- **Al actualizarlas**: el servidor se instala con `npm ci --omit=dev` (Guías 1 y 3) y sirve `web/dist/` ya construido,
+  así que `npm run audit` (también `--omit=dev`) no las mira. Al actualizar una de estas herramientas, Preact o htm, se
+  corre `npm audit` completo, se rehace `web/dist/` y se repite esta revisión (revisión de seguridad del 2026-12-24,
+  criterio 11 de SC-2026-042).

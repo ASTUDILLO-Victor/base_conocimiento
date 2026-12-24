@@ -298,3 +298,27 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   responder), en 58 min. Quedan los criterios manuales 9 (recorrido de las 32 páginas), 10 (teclado y lector de
   pantalla) y 11 (revisión de seguridad de la CSP y de cómo se sirve `web/dist/`), y el paso a `main` con el OK del
   administrador.
+- 2026-12-24: **criterio 11**, revisión de seguridad corta (agente de seguridad, solo lectura, sobre
+  `git diff 625967d 66e020d`). Aprobación condicional, sin hallazgos altos ni medios, y los tres que pedían cambio,
+  arreglados:
+  - **SEC-1 (baja)**: `npm run build:web -- --out` sin carpeta vaciaba la carpeta actual (desde la raíz, el repositorio
+    entero). Ahora `--out` exige una carpeta, y el build solo vacía una nueva, vacía o con lo que escribe un build
+    (`index.html` y archivos con huella); si no, se detiene sin borrar nada. Prueba nueva en `web-build`.
+  - **SEC-2 (baja)**: el «un año, `immutable`» se ponía por el nombre antes de saber si el archivo existía, así que un
+    404 con forma de archivo con huella (la página nueva pidiendo un archivo que todavía no está, en medio de una
+    actualización) quedaba guardado un año. Ahora sale `no-cache` y el año se pone solo al enviar de verdad un archivo
+    con huella, comprimido o no. La prueba del criterio 7 suma el 404 y el archivo comprimido.
+  - **SEC-3 (informativa)**: ADR-015 decía que npm no ejecuta los scripts de instalación de esbuild y de
+    `@parcel/watcher`, y sí los ejecuta en la instalación de desarrollo (el `.npmrc` no lo impide); corregido, con lo
+    que hay que repetir al actualizar estas herramientas (`npm audit` completo, rehacer `web/dist/`, esta revisión).
+    El paso G de arriba repite ese error.
+  - Sin cambio: **SEC-4** (`public` en lo que va detrás de `panelGate`: es código del panel, sin datos, y el contrato
+    dice `public`) y **SEC-5** (seis paquetes sin `integrity` en el lock: dependencias empaquetadas de una plataforma
+    `wasm32` que no se instala aquí).
+  - Revisado y en orden: la CSP del panel queda más estricta que en `main` (`script-src 'self'` sin hash) y la de las
+    páginas del servidor igual salvo el hash de su estilo, que se calcula sobre los mismos bytes que se envían, sin
+    nada del usuario adentro. Lo variable de esas páginas pasa por `escapeHtml` (también el nombre del cliente OAuth).
+    `/admin` no deja salir de `web/` (`..`, archivos ocultos, `\0`) ni lista carpetas, y `web/dist/` no expone nada
+    nuevo (sin `.map` ni rutas locales). Los archivos estáticos se sirven sin token, detrás de `panelGate`, igual que
+    en `main`. esbuild y Tailwind están fijados en su versión exacta, con `integrity` y del registro de npm, y no llegan
+    al servidor (`npm ci --omit=dev` en las Guías 1 y 3).

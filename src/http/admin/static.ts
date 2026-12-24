@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import express, { type RequestHandler, Router } from 'express';
+import express, { type RequestHandler, type Response, Router } from 'express';
 import { acceptedEncoding, COMPRESS_FROM_BYTES, compressed } from '../middleware.ts';
 
 /**
@@ -72,12 +72,15 @@ const TEXT_TYPES: Record<string, string> = {
   '.map': 'application/json; charset=utf-8',
 };
 
+/** What sets the headers of a file that is really sent, with its path on disk. */
+type OnSend = (res: Response, file: string) => void;
+
 /**
  * The panel's text files (scripts, styles, drawings) compressed with br or gzip when the client takes one and they pass
  * 1 KB (SC-2026-041): 1 MB of scripts and styles goes in a fraction. Only a file inside `root`, with no part of its path
  * starting with a dot (no `..`, no hidden file): anything else goes on to `express.static`, which decides as always.
  */
-function compressedFiles(root: string): RequestHandler {
+function compressedFiles(root: string, onSend?: OnSend): RequestHandler {
   const base = path.resolve(root);
   return async (req, res, next) => {
     const encoding = req.method === 'GET' || req.method === 'HEAD' ? acceptedEncoding(req) : undefined;
@@ -106,6 +109,7 @@ function compressedFiles(root: string): RequestHandler {
       packed = { mtime: info.mtimeMs, bytes: compressed(await readFile(file), encoding) };
       packedFiles.set(key, packed);
     }
+    onSend?.(res, file);
     res.vary('Accept-Encoding').set('Content-Encoding', encoding).type(type).send(packed.bytes);
   };
 }
@@ -113,8 +117,14 @@ function compressedFiles(root: string): RequestHandler {
 export function createAdminStatic(webDir: string): Router {
   const router = Router();
   const files = { index: false, dotfiles: 'deny', etag: true } as const;
-  router.use((req, res, next) => {
-    res.set({ 'Content-Security-Policy': panelCsp(), 'X-Frame-Options': 'DENY', 'Cache-Control': HASHED_FILE.test(req.path) ? FOREVER : 'no-cache' });
+  const base = path.resolve(webDir);
+  // A year only for a file of the build that is really sent: a 404 with the shape of its name (the new page asking
+  // for a file not there yet, in the middle of an update) asks again next time instead of staying broken a year.
+  const forever: OnSend = (res, file) => {
+    if (HASHED_FILE.test(`/${path.relative(base, file).split(path.sep).join('/')}`)) res.set('Cache-Control', FOREVER);
+  };
+  router.use((_req, res, next) => {
+    res.set({ 'Content-Security-Policy': panelCsp(), 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-cache' });
     next();
   });
   router.get('/', async (req, res, next) => {
@@ -136,6 +146,6 @@ export function createAdminStatic(webDir: string): Router {
     const dir = packageDir(name);
     if (dir) router.use(`/vendor/${name}`, compressedFiles(dir), express.static(dir, files));
   }
-  router.use(compressedFiles(webDir), express.static(webDir, files));
+  router.use(compressedFiles(webDir, forever), express.static(webDir, { ...files, setHeaders: forever }));
   return router;
 }
