@@ -293,3 +293,8 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   `admin-api` revisa la CSP y la caché de la página construida y de un archivo con huella (criterio 7); las de textos y
   del panel no leen lo construido, que sale de las fuentes que ya leen. Servidor y panel 221/221; mutaciones
   (`herramientas/mutaciones-sc042-pasoG.json`) 6/6.
+- 2026-12-24: **criterio 8**. `npm run check` sobre `e18d12f`: tipos y lint en 0 (el chequeo de tipos del panel ya no
+  lee `web/dist`, lo construido) y la batería completa 830/830, con las 50 de MySQL (el equipo de pruebas volvió a
+  responder), en 58 min. Quedan los criterios manuales 9 (recorrido de las 32 páginas), 10 (teclado y lector de
+  pantalla) y 11 (revisión de seguridad de la CSP y de cómo se sirve `web/dist/`), y el paso a `main` con el OK del
+  administrador.
