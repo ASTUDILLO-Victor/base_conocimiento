@@ -38,58 +38,30 @@ test('la hoja del panel solo toma clases de las fuentes del panel: lo que se esc
   assert.deepEqual(sources.sort(), ['app.js', 'components', 'core', 'hooks', 'index.html', 'pages', 'routes.js', 'theme.js']);
 });
 
-/** The tokens of the light theme of web/styles/tokens.css (the first `:root`), with their references followed. */
-async function lightTokens(): Promise<Map<string, string>> {
+/** The names the light theme of web/styles/tokens.css defines: its `:root`, and `:root, [data-seccion]` (the colors of action). */
+async function lightTokenNames(): Promise<Set<string>> {
   const css = (await readFile(path.join(root, 'web/styles/tokens.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const block = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-  const raw = new Map([...block.matchAll(/--kb-([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1] ?? '', (m[2] ?? '').trim()]));
-  const follow = (value: string): string => {
-    const reference = /^var\(--kb-([a-z0-9-]+)\)$/.exec(value);
-    return reference ? follow(raw.get(reference[1] ?? '') ?? '') : value;
-  };
-  return new Map([...raw].map(([name, value]) => [name, follow(value)]));
+  const blocks = [...css.matchAll(/(?<=^|\})\s*:root(?:,\s*\[data-seccion\])?\s*\{([^}]*)\}/g)].map((m) => m[1] ?? '');
+  return new Set(blocks.flatMap((block) => [...block.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1] ?? '')));
 }
 
-/** The token each namespace of the theme takes, by the same name: --color-ink is --kb-ink, --text-md is --kb-size-md. */
-const SAME_NAME: Array<[RegExp, (name: string) => string]> = [
-  [/^color-(.+)$/, (name) => name],
-  [/^text-(.+)--line-height$/, (name) => `leading-${name}`],
-  [/^text-(.+)$/, (name) => `size-${name}`],
-  [/^tracking-(.+)$/, (name) => `tracking-${name}`],
-  [/^radius-(.+)$/, (name) => `radius-${name}`],
-  [/^shadow-(.+)$/, (name) => `shadow-${name}`],
-];
-
-test('el tema de Tailwind es tokens.css: cada utilidad toma el token del mismo nombre, y cada color del sistema tiene la suya (SC-2026-042, paso B)', async () => {
-  const input = await readFile(path.join(root, 'web/styles/panel.css'), 'utf8');
-  const theme = /@theme inline \{([^}]*)\}/.exec(input.replace(/\/\*[\s\S]*?\*\//g, ''))?.[1];
-  assert.ok(theme, 'panel.css tiene un @theme inline: el valor de cada clase es el token, que cambia con el tema');
-  const tokens = await lightTokens();
-  const mapped = [...theme.matchAll(/--([a-z0-9-]+):\s*var\(--kb-([a-z0-9-]+)\);/g)].map((m): [string, string] => [m[1] ?? '', m[2] ?? '']);
-  assert.ok(mapped.length > 60, `se esperaba el tema entero, hay ${mapped.length} variables`);
+test('el tema de Tailwind es tokens.css: cada color del sistema toma el token del mismo nombre, y ningún nombre es dos cosas (SC-2026-042)', async () => {
+  const input = (await readFile(path.join(root, 'web/styles/panel.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const theme = /@theme inline \{([^}]*)\}/.exec(input)?.[1];
+  assert.ok(theme, 'panel.css tiene un @theme inline: el valor de cada clase es el token, que cambia con la paleta y el tema');
+  assert.match(input, /@theme \{\s*--color-\*: initial;\s*--color-white: #fff;\s*\}/, 'de la paleta de Tailwind queda solo el blanco');
+  const tokens = await lightTokenNames();
+  const colors = [...theme.matchAll(/--color-([a-z0-9-]+):\s*var\(--([a-z0-9-]+)\);/g)].map((m): [string, string] => [m[1] ?? '', m[2] ?? '']);
+  assert.ok(colors.length > 25, `se esperaban los colores del sistema, hay ${colors.length}`);
   const wrong: string[] = [];
-  for (const [variable, token] of mapped) {
-    if (!tokens.has(token)) wrong.push(`--${variable} toma --kb-${token}, que tokens.css no define`);
-    for (const [shape, expected] of SAME_NAME) {
-      const name = shape.exec(variable)?.[1];
-      if (name === undefined) continue;
-      if (token !== expected(name)) wrong.push(`--${variable} toma --kb-${token}, no --kb-${expected(name)}`);
-      break;
-    }
+  for (const [name, token] of colors) {
+    if (name !== token) wrong.push(`--color-${name} toma --${token}: van con el mismo nombre`);
+    if (!tokens.has(token)) wrong.push(`--color-${name} toma --${token}, que el tema claro de tokens.css no define`);
   }
-  // Every semantic color (what is not a primitive like navy-900) can be used as a class.
-  const colors = new Set(mapped.filter(([variable]) => variable.startsWith('color-')).map(([, token]) => token));
-  for (const [name, value] of tokens) {
-    const primitive = /^[a-z]+-\d+$/.test(name) || name === 'white';
-    if (!primitive && /^(#[0-9a-f]{6}|rgb\()/.test(value) && !colors.has(name)) wrong.push(`--kb-${name} no tiene un --color-${name} en el tema`);
-  }
-  // text-* is both a color and a size of type, shadow-* both a color and a shadow: one name for each.
-  const named = (prefix: string) =>
-    new Set(mapped.flatMap(([variable]) => (variable.startsWith(prefix) && !variable.includes('--') ? [variable.slice(prefix.length)] : [])));
-  for (const name of named('color-')) {
-    if (named('text-').has(name)) wrong.push(`text-${name} es a la vez un color y un tamaño de letra`);
-    if (named('shadow-').has(name)) wrong.push(`shadow-${name} es a la vez un color y una sombra`);
-  }
+  // text-* is both a color and a size of type: one name for each (a size named like a color takes its place). A shadow
+  // may share a color's name (shadow-suave): Tailwind reads --shadow-* first, and the panel colors no shadow.
+  const sizes = new Set([...theme.matchAll(/--text-([a-z0-9-]+?)(?:--[a-z-]+)?:/g)].map((m) => m[1] ?? ''));
+  for (const [name] of colors) if (sizes.has(name)) wrong.push(`text-${name} es a la vez un color y un tamaño de letra`);
   assert.deepEqual(wrong, []);
 });
 
@@ -105,18 +77,17 @@ function compileWith(classes: string[]): string {
   });
 }
 
-test('con el tema, Tailwind arma las clases del sistema y no las de su paleta, y dark: sigue al interruptor del panel (SC-2026-042, paso B)', () => {
-  const outside = ['bg-red-500', 'bg-white', 'text-2xl', 'rounded-lg', 'shadow-xl'];
-  const css = compileWith(['bg-page', 'text-ink', 'border-fix-spine', 'text-md', 'rounded-card', 'shadow-md', 'h-control', 'dark:bg-surface', ...outside]);
+test('con el tema, Tailwind arma las clases del sistema y no los colores de su paleta, y dark: sigue al interruptor del panel (SC-2026-042)', () => {
+  const outside = ['bg-red-500', 'text-blue-600', 'border-gray-200'];
+  const css = compileWith(['bg-fondo', 'text-tinta', 'border-linea', 'text-nota', 'shadow-suave', 'text-white', 'dark:bg-superficie', ...outside]);
   for (const [rule, shape] of [
-    ['bg-page', /\.bg-page \{\s*background-color: var\(--kb-page\);/],
-    ['text-ink', /\.text-ink \{\s*color: var\(--kb-ink\);/],
-    ['border-fix-spine', /\.border-fix-spine \{\s*border-color: var\(--kb-fix-spine\);/],
-    ['text-md', /\.text-md \{\s*font-size: var\(--kb-size-md\);\s*line-height: var\(--tw-leading, var\(--kb-leading-md\)\);/],
-    ['rounded-card', /\.rounded-card \{\s*border-radius: var\(--kb-radius-card\);/],
-    ['shadow-md', /\.shadow-md \{\s*--tw-shadow: var\(--kb-shadow-md\);/],
-    ['h-control', /\.h-control \{\s*height: var\(--kb-control-height\);/],
-    ['dark:bg-surface', /\.dark\\:bg-surface:where\(\[data-tema="oscuro"\], \[data-tema="oscuro"\] \*\) \{\s*background-color: var\(--kb-surface\);/],
+    ['bg-fondo', /\.bg-fondo \{\s*background-color: var\(--fondo\);/],
+    ['text-tinta', /\.text-tinta \{\s*color: var\(--tinta\);/],
+    ['border-linea', /\.border-linea \{\s*border-color: var\(--linea\);/],
+    ['text-nota', /\.text-nota \{\s*font-size: 0\.75rem;\s*line-height: var\(--tw-leading, 1\.0625rem\);/],
+    ['shadow-suave', /\.shadow-suave \{\s*--tw-shadow: var\(--sombra\);/],
+    ['text-white', /\.text-white \{\s*color: var\(--color-white\);/],
+    ['dark:bg-superficie', /\.dark\\:bg-superficie:where\(\[data-tema="oscuro"\], \[data-tema="oscuro"\] \*\) \{\s*background-color: var\(--superficie\);/],
   ] as const) {
     assert.match(css, shape, rule);
   }

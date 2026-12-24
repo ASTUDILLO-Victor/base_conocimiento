@@ -29,6 +29,12 @@
  * The theme is tokens.css: each utility takes the token of the same name, and `inline` writes the token itself in the
  * class (bg-superficie is var(--superficie)), so a utility follows the palette, the theme and the section on screen.
  */
+/* Only the colors of the system: none of Tailwind's palette but white, which the sheet of the redesign names. */
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+}
+
 @theme inline {
   --font-sans: var(--font);
   --font-mono: var(--mono);

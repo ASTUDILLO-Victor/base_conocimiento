@@ -7,40 +7,38 @@ async function tokensCss(): Promise<string> {
   return (await readFile(new URL('../web/styles/tokens.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
-/** The bodies of the `:root` of the light theme and of the dark one, outside every @media (each holds a `:root` of its own). */
-function themeBlocks(css: string): string[] {
+/**
+ * The blocks of tokens.css by their selector, outside every @media: `:root` (the light theme of the default palette,
+ * Medianoche), `:root[data-color="borgona"]` and `…="bosque"` (the other palettes), `:root[data-tema="oscuro"]` (the
+ * dark theme) and `:root[data-tema="oscuro"][data-color="…"]` (the dark theme of another palette). SC-2026-042.
+ */
+function blocks(css: string): Map<string, Map<string, string>> {
   const outside = css.replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g, '');
-  return [...outside.matchAll(/:root(?:\[data-tema="oscuro"\])?\s*\{([^}]*)\}/g)].map((block) => block[1] ?? '');
+  const found = new Map<string, Map<string, string>>();
+  // Only the blocks whose selector is :root alone (with its attributes): `:root, [data-seccion]` sets the colors of
+  // action of each section, not a theme.
+  for (const m of outside.matchAll(/(?<=^|\})\s*(:root[^{,]*?)\s*\{([^}]*)\}/g)) {
+    const selector = (m[1] ?? '').trim();
+    const tokens = found.get(selector) ?? new Map<string, string>();
+    for (const t of (m[2] ?? '').matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) tokens.set(t[1] ?? '', (t[2] ?? '').trim());
+    found.set(selector, tokens);
+  }
+  return found;
 }
 
-/**
- * The colors of the panel (web/styles/tokens.css), read as the browser reads them: the light theme in
- * the first `:root`, the dark one overriding it under `:root[data-tema="oscuro"]` (SC-2026-036: chosen in the
- * panel, or the system's).
- */
-async function themes(): Promise<{ light: Map<string, string>; dark: Map<string, string> }> {
-  const blocks = themeBlocks(await tokensCss());
-  assert.equal(blocks.length, 2, 'tokens.css lleva un :root claro y otro oscuro');
-  const read = (block: string) => new Map([...block.matchAll(/--kb-([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1] ?? '', (m[2] ?? '').trim()]));
-  const light = read(blocks[0] ?? '');
-  return { light: resolved(light), dark: resolved(new Map([...light, ...read(blocks[1] ?? '')])) };
-}
-
-/**
- * The value each token takes, with its references followed (SC-2026-039: a semantic token is `var(--kb-<primitive>)`).
- * The dark theme reassigns the semantic tokens; the primitives they point to are the same in both themes.
- */
-function resolved(tokens: Map<string, string>): Map<string, string> {
-  const follow = (name: string, seen: string[]): string => {
-    const value = tokens.get(name) ?? '';
-    const reference = /^var\(--kb-([a-z0-9-]+)\)$/.exec(value);
-    if (!reference) return value;
-    const target = reference[1] ?? '';
-    assert.ok(!seen.includes(target), `--kb-${name} se refiere a sí mismo: ${[...seen, target].join(' → ')}`);
-    assert.ok(tokens.has(target), `--kb-${name} se refiere a --kb-${target}, que no está definido`);
-    return follow(target, [...seen, target]);
-  };
-  return new Map([...tokens.keys()].map((name) => [name, follow(name, [name])]));
+/** The six themes the panel can show, each as the browser reads it: every block that applies, in order. */
+async function themes(): Promise<Map<string, Map<string, string>>> {
+  const all = blocks(await tokensCss());
+  const of = (selector: string) => all.get(selector) ?? new Map<string, string>();
+  assert.ok(all.has(':root') && all.has(':root[data-tema="oscuro"]'), 'tokens.css lleva el tema claro y el oscuro');
+  const result = new Map<string, Map<string, string>>();
+  for (const palette of ['medianoche', 'borgona', 'bosque']) {
+    const own = palette === 'medianoche' ? [] : [of(`:root[data-color="${palette}"]`)];
+    const ownDark = palette === 'medianoche' ? [] : [of(`:root[data-tema="oscuro"][data-color="${palette}"]`)];
+    result.set(`${palette} claro`, new Map([...of(':root'), ...own.flatMap((block) => [...block])]));
+    result.set(`${palette} oscuro`, new Map([...of(':root'), ...own.flatMap((block) => [...block]), ...of(':root[data-tema="oscuro"]'), ...ownDark.flatMap((block) => [...block])]));
+  }
+  return result;
 }
 
 /** WCAG 2.x relative luminance of a #rrggbb color. */
@@ -57,99 +55,70 @@ function contrast(a: string, b: string): number {
   return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
 }
 
-/** Text on the backgrounds it is put on: 4.5:1 (WCAG 1.4.3). */
-const TEXT: Array<[string, string]> = [
-  ['ink', 'page'],
-  ['ink', 'surface'],
-  ['ink', 'sunken'],
-  ['ink', 'action-tint'],
-  ['ink-muted', 'page'],
-  ['ink-muted', 'surface'],
-  ['ink-muted', 'sunken'],
-  ['ink-subtle', 'page'],
-  ['ink-subtle', 'surface'],
-  ['ink-subtle', 'sunken'],
-  ['action', 'page'],
-  ['action', 'surface'],
-  ['action', 'action-tint'],
-  ['action-strong', 'surface'],
-  ['on-action', 'action'],
-  ['on-action', 'action-strong'],
-  ['accent-ink', 'surface'],
-  ['danger', 'surface'],
-  ['danger', 'danger-tint'],
-  ['ok', 'surface'],
-  ['ok', 'ok-tint'],
-  ['warn', 'surface'],
-  ['warn', 'warn-tint'],
-  ['nav-ink', 'nav'],
-  ['nav-ink', 'nav-raised'],
-  ['nav-ink', 'nav-active'],
-  ['nav-ink-muted', 'nav'],
-  ['nav-ink-muted', 'nav-raised'],
-  // SC-2026-042: the states that had no color of their own, and the ink of each family of entries, in its badge (on its
-  // tint) and in a row or a card. The spine of a family repeats what its icon and its badge say: it has no minimum.
-  ...['info', 'neutral'].flatMap(
-    (state): Array<[string, string]> => [
-      [state, `${state}-tint`],
-      [state, 'surface'],
-    ],
-  ),
-  ...['fix', 'feat', 'dec', 'know', 'cat', 'doc'].flatMap(
-    (family): Array<[string, string]> => [
-      [family, `${family}-tint`],
-      [family, 'surface'],
-      [family, 'page'],
-      [family, 'sunken'],
-    ],
-  ),
-];
-
 /**
- * What shows where a control is, against what surrounds it: 3:1 (WCAG 1.4.11). Fields go on cards:
- * against the page, line-control stays at 2.91:1 in the light theme.
+ * Text on the backgrounds it is put on: 4.5:1 (WCAG 1.4.3). The colors of action are mixed from the color of each
+ * section (color-mix): they are measured on the page itself, not here.
  */
-const NON_TEXT: Array<[string, string]> = [
-  ['line-control', 'surface'],
-  ['focus', 'page'],
-  ['focus', 'surface'],
-  ['accent', 'nav'],
-  ['accent', 'nav-active'],
+const TEXT: Array<[string, string]> = [
+  ...['tinta', 'suave', 'tenue'].flatMap((ink): Array<[string, string]> => [
+    [ink, 'fondo'],
+    [ink, 'superficie'],
+    [ink, 'hundido'],
+  ]),
+  ['ok', 'superficie'],
+  ['ok', 'ok-tenue'],
+  ['aviso', 'superficie'],
+  ['aviso', 'aviso-tenue'],
+  ['error', 'superficie'],
+  ['error', 'error-tenue'],
+  // The counter of the menu (on marca) and the main button of Inicio (on sol); «Nuevo» goes in aviso on marca-tenue.
+  ['marca-tinta', 'marca'],
+  ['marca-tinta', 'sol'],
+  ['aviso', 'marca-tenue'],
+  ['nav-texto', 'menu-1'],
+  ['nav-texto', 'menu-2'],
+  ['nav-fuerte', 'menu-1'],
+  ['nav-fuerte', 'menu-2'],
 ];
 
-test('los colores del panel: cada texto llega a 4,5:1 y cada borde de control a 3:1, en tema claro y oscuro', async () => {
+/** What shows where a control is, against what surrounds it: 3:1 (WCAG 1.4.11). */
+const NON_TEXT: Array<[string, string]> = [['control', 'superficie']];
+
+test('los colores del panel: cada texto llega a 4,5:1 y cada borde de control a 3:1, en las tres paletas, en tema claro y oscuro', async () => {
   const failures: string[] = [];
-  for (const [name, theme] of Object.entries(await themes())) {
+  for (const [name, theme] of await themes()) {
     for (const [pairs, minimum] of [
       [TEXT, 4.5],
       [NON_TEXT, 3],
     ] as const) {
       for (const [front, back] of pairs) {
         const [a, b] = [theme.get(front), theme.get(back)];
-        assert.match(a ?? '', /^#[0-9a-f]{6}$/, `${name}: --kb-${front} no es un color #rrggbb`);
-        assert.match(b ?? '', /^#[0-9a-f]{6}$/, `${name}: --kb-${back} no es un color #rrggbb`);
+        assert.match(a ?? '', /^#[0-9a-f]{6}$/, `${name}: --${front} no es un color #rrggbb`);
+        assert.match(b ?? '', /^#[0-9a-f]{6}$/, `${name}: --${back} no es un color #rrggbb`);
         const ratio = contrast(a ?? '', b ?? '');
-        if (ratio < minimum) failures.push(`${name}: --kb-${front} sobre --kb-${back} da ${ratio.toFixed(2)}:1 (mínimo ${minimum}:1)`);
+        if (ratio < minimum) failures.push(`${name}: --${front} sobre --${back} da ${ratio.toFixed(2)}:1 (mínimo ${minimum}:1)`);
       }
     }
   }
   assert.deepEqual(failures, []);
 });
 
-test('el tema oscuro solo cambia colores que el claro ya define', async () => {
-  const [light = '', dark = ''] = themeBlocks(await tokensCss());
-  const names = (block: string) => [...block.matchAll(/--kb-([a-z0-9-]+):/g)].map((m) => m[1]);
-  const lightNames = new Set(names(light));
-  assert.deepEqual(
-    names(dark).filter((name) => !lightNames.has(name)),
-    [],
-  );
+test('el tema oscuro y las paletas solo cambian colores que el tema claro ya define', async () => {
+  const all = blocks(await tokensCss());
+  const light = new Set(all.get(':root')?.keys() ?? []);
+  const strays = [...all]
+    .filter(([selector]) => selector !== ':root')
+    .flatMap(([selector, tokens]) => [...tokens.keys()].filter((name) => !light.has(name)).map((name) => `${selector}: --${name}`));
+  assert.deepEqual(strays, []);
 });
 
-test('con movimiento reducido, lo que se mueve al actuar cambia de una vez: tokens.css pone las duraciones en 0, fuera de toda capa (SC-2026-042)', async () => {
-  const reduced = /@media \(prefers-reduced-motion: reduce\) \{\s*:root \{([^}]*)\}\s*\}/.exec(await tokensCss())?.[1] ?? '';
-  assert.match(reduced, /--kb-duration-fast: 0ms;/);
-  assert.match(reduced, /--kb-duration: 0ms;/);
+test('con movimiento reducido, lo que se mueve cambia de una vez: tokens.css lleva la regla, fuera de toda capa (SC-2026-042)', async () => {
+  const css = await tokensCss();
+  const reduced = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?\})\s*\}/.exec(css)?.[1] ?? '';
+  assert.match(reduced, /\*,\s*\*::before,\s*\*::after\s*\{/);
+  assert.match(reduced, /animation-duration: 0\.01ms !important;/);
+  assert.match(reduced, /transition-duration: 0\.01ms !important;/);
+  assert.doesNotMatch(css, /@layer/, 'tokens.css va fuera de toda capa: su !important es la última palabra');
   // panel.css puts the other sheets in a layer: a :root of theirs would lose against the tokens, which have none.
   const styles = new URL('../web/styles/', import.meta.url);
   for (const file of (await readdir(styles)).filter((name) => name.endsWith('.css') && name !== 'tokens.css')) {
