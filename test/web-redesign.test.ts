@@ -126,6 +126,20 @@ test('una elección entre muchas se escribe: quedan las opciones con cada palabr
   assert.equal(select(13), Combobox, 'desde 13, se escribe para acotar');
 });
 
+test('una tabla se ordena desde su cabecera: el texto como lo ordena una persona, los números por su valor, y al revés (SC-2026-042)', async () => {
+  const { compareBy } = await load<{ compareBy<T>(by: (row: T) => string | number, down: boolean): (a: T, b: T) => number }>(
+    'components/organisms/DataTable.js',
+  );
+  const names = ['Proyecto 10', 'Árbol', 'proyecto 9', 'Base'];
+  assert.deepEqual(
+    [...names].sort(compareBy((name: string) => name, false)),
+    ['Árbol', 'Base', 'proyecto 9', 'Proyecto 10'],
+    'sin tildes ni mayúsculas, y 9 antes que 10',
+  );
+  assert.deepEqual([...names].sort(compareBy((name: string) => name, true)), ['Proyecto 10', 'proyecto 9', 'Base', 'Árbol'], 'de la última a la primera');
+  assert.deepEqual([3, 25, 100].sort(compareBy((n: number) => n, true)), [100, 25, 3], 'los números, por su valor');
+});
+
 test('lo que la política no deja como estilo va como clase escrita entera: el orden de una fila y el alto de una barra (SC-2026-042)', async () => {
   const { orderClass, heightClass } = await load<{ orderClass(index: number): string; heightClass(percent: number): string }>('core/style-steps.js');
   assert.equal(orderClass(0), '[--orden:0]');

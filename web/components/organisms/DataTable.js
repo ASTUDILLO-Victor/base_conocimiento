@@ -27,7 +27,7 @@ import { Pagination } from '../molecules/Pagination.js';
  * @param {boolean} down
  * @returns {(a: T, b: T) => number}
  */
-function compareBy(by, down) {
+export function compareBy(by, down) {
   return (a, b) => {
     const [one, two] = [by(a), by(b)];
     const order = typeof one === 'string' ? one.localeCompare(String(two), 'es', { numeric: true }) : one - Number(two);
