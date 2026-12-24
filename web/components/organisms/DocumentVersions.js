@@ -27,7 +27,7 @@ export function DocumentVersions({ versions, downloading, onDownload, onRestore 
     { key: 'version', label: 'Versión', nowrap: true, render: ({ version, index }) => (index === 0 ? `${version.version} (vigente)` : version.version) },
     { key: 'fecha', label: 'Fecha', nowrap: true, render: ({ version }) => formatDateTime(version.fecha) },
     { key: 'por', label: 'Por', nowrap: true, render: ({ version }) => version.por },
-    { key: 'archivo', label: 'Archivo', render: ({ version }) => html`<span class="wrap-anywhere">${version.archivo}</span>` },
+    { key: 'archivo', label: 'Archivo', render: ({ version }) => html`<span class="inline-block min-w-36 wrap-anywhere">${version.archivo}</span>` },
     { key: 'tamano', label: 'Tamaño', nowrap: true, render: ({ version }) => formatBytes(version.tamano_bytes) },
     { key: 'nota', label: 'Nota de la versión', render: ({ version }) => version.nota ?? '—' },
     { key: 'commit', label: 'Commit', nowrap: true, render: ({ version }) => html`<code>${shortSha(version.commit)}</code>` },

@@ -233,3 +233,18 @@ test('cada parte de Servidor va en una tarjeta, y un botón principal deshabilit
   assert.match(looks, /(^| )disabled:bg-hundido( |$)/);
   assert.match(looks, /(^| )disabled:border-control\/45( |$)/);
 });
+
+test('a 1024 px un nombre de archivo no se parte en medio de una palabra, y las migas muestran la página de arriba y la actual sin cortarla (SC-2026-042, criterio 9)', async () => {
+  for (const file of ['components/organisms/DocumentTable.js', 'components/organisms/DocumentVersions.js']) {
+    const cell = /key: 'archivo'[^\n]*<span class="([^"]*)">/.exec(await source(file))?.[1] ?? '';
+    assert.equal(cell, 'inline-block min-w-36 wrap-anywhere', `${file}: el archivo con un ancho mínimo, como la referencia de Auditoría`);
+  }
+  const shell = await source('components/templates/AppShell.js');
+  const bars = [...shell.matchAll(/class="(flex-1 min-w-0 max-\[59\.99rem\][^"]*)"/g)].map((m) => m[1] ?? '');
+  assert.equal(bars.length, 2, 'las migas y su lugar vacío, con la misma clase');
+  for (const bar of bars) {
+    assert.match(bar, /(^| )max-\[79\.99rem\]:\[&_li:not\(:nth-last-child\(-n\+2\)\)\]:hidden( |$)/, 'hasta 80rem, solo las dos últimas');
+    assert.match(bar, /(^| )max-\[79\.99rem\]:\[&_li:nth-last-child\(2\)::before\]:hidden( |$)/, 'sin la barra delante de la primera que queda');
+    assert.match(bar, /(^| )max-\[59\.99rem\]:\[&_li:not\(:last-child\)\]:hidden( |$)/, 'debajo de 60rem, solo la actual, como estaba');
+  }
+});

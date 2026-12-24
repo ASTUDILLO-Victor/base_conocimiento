@@ -20,7 +20,8 @@ const COLUMNS = [
     render: (row) => html`<${RowTitle} mark=${html`<${TypeMark} type=${'documento'} />`} to=${`/documentos/${row.id}`} title=${row.titulo} id=${row.id} />`,
   },
   { key: 'proyecto', label: 'Proyecto', nowrap: true, render: (row) => row.proyecto ?? '—' },
-  { key: 'archivo', label: 'Archivo', render: (row) => html`<span class="wrap-anywhere">${attachmentName(row.archivo)}</span>` },
+  // A minimum width, as the reference of Auditoría: a short name no longer breaks in the middle of a word.
+  { key: 'archivo', label: 'Archivo', render: (row) => html`<span class="inline-block min-w-36 wrap-anywhere">${attachmentName(row.archivo)}</span>` },
   { key: 'version', label: 'Versión', nowrap: true, render: (row) => row.version_documento ?? '—' },
   { key: 'tamano', label: 'Tamaño', nowrap: true, render: (row) => formatBytes(row.tamano_bytes) },
   { key: 'fecha', label: 'Fecha del documento', nowrap: true, render: (row) => formatDay(row.fecha_documento) },
