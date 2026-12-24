@@ -322,3 +322,37 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
     nuevo (sin `.map` ni rutas locales). Los archivos estáticos se sirven sin token, detrás de `panelGate`, igual que
     en `main`. esbuild y Tailwind están fijados en su versión exacta, con `integrity` y del registro de npm, y no llegan
     al servidor (`npm ci --omit=dev` en las Guías 1 y 3).
+  - `789341a`; pruebas 42/42; mutaciones (`herramientas/mutaciones-sc042-criterio11.json`) 5/5 y las del paso G otra
+    vez 6/6 sobre el código nuevo.
+- 2026-12-24: **criterio 9, preparado para el administrador**. `herramientas/recorrido-042.mjs` toma las 34 pantallas
+  (las 32 páginas, el ingreso y la paleta de Ctrl K) en claro y oscuro a 1440, 1024 y 360 px, en `main` (antes) y en
+  `etapa-7` (después), sobre la misma copia del vault de prueba: 204 capturas de cada lado en
+  `base_conocimiento\capturas-2026-12-24-sc042\`, con `index.html` para verlas lado a lado
+  (`herramientas/visor-recorrido.mjs`). Además mide lo que se puede medir del criterio: la página más ancha que la
+  ventana, lo que pasa el borde (fuera de lo que se desliza a propósito), el texto que su caja corta y las palabras
+  partidas en medio. Antes: 2 páginas más anchas que la ventana, 2 con algo pasando el borde, 26 con palabras partidas.
+  El primer recorrido del después encontró dos cosas a 1024 px, arregladas en `8b47126` (prueba en
+  `web-distribution`, mutaciones `herramientas/mutaciones-sc042-criterio9.json` 4/4): el nombre de un archivo partido
+  en medio de una palabra en Documentos y en las versiones («manua / l-cxc- / v2.pdf»; ahora con ancho mínimo, como la
+  referencia de Auditoría) y la miga actual cortada junto al buscador («Nuevo …»; hasta 80rem las migas muestran la
+  página de arriba y la actual). Después del arreglo: ninguna página más ancha que la ventana, nada pasa el borde,
+  ningún error de consola. Queda: el nombre del usuario de prueba («Administrador de estilos», 24 letras) cortado con
+  «…» en la barra lateral, como lo dibuja el rediseño (el nombre entero está en «Mi cuenta»); a 360 px, la miga de un
+  ID largo cortada con «…» (el título de la página lo dice entero); y a 360 px, hashes y rutas partidos donde no tienen
+  dónde partirse. Falta que el administrador mire el visor y apruebe.
+- 2026-12-24: **criterio 10, la parte de teclado**. `herramientas/teclado-042.mjs` hace los cinco flujos solo con
+  teclado sobre una copia del vault de prueba (con un adjunto sin ficha sembrado para que Salud tenga qué reparar) y
+  anota cada parada del Tab (`capturas-2026-12-24-sc042\teclado.json`):
+  - **Ingresar**: Tab al token, Tab a «Ingresar», Enter; el foco pasa al título de Inicio.
+  - **Buscar**: Ctrl K abre la paleta con el foco en el campo, flecha abajo marca una opción y la anuncia
+    (`aria-activedescendant`), Enter abre la página con el foco en su título.
+  - **Verificar una entrada**: del menú a «Verificación», Enter en una entrada, flecha abajo en «Veredicto», la nota,
+    «Dar el veredicto» (queda deshabilitado hasta tener veredicto y nota, así que el Tab no lo encuentra antes) y el
+    aviso «Entrada verificada».
+  - **Resolver un hallazgo de Salud**: del menú a «Salud», «Revisar de nuevo», «Registrarlo como documento» y el aviso
+    «Reparado: acta-suelta.pdf es el documento DOC-PRB-…».
+  - **Crear un usuario**: «Crear» → «Nuevo usuario» con el foco en «Nombre»; cada envío incompleto lleva el foco a lo
+    que falta (el rol, después los proyectos), y al crearlo el foco queda en el token emitido para copiarlo.
+  - En las 93 paradas el foco se ve (salvo al pasar el último control, cuando sale a la barra del navegador) y ninguna
+    cae en algo oculto. Falta la parte del lector de pantalla
+    (Narrador o NVDA), que es del administrador.
