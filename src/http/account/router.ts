@@ -7,7 +7,7 @@ import { KbError } from '../../service/errors.ts';
 import type { KnowledgeService } from '../../service/knowledge-service.ts';
 import { reportDatabaseFailure } from '../errors.ts';
 import { rateLimit } from '../middleware.ts';
-import { escapeHtml, pageHeaders, problem, sendPage } from './pages.ts';
+import { escapeHtml, fieldAria, pageHeaders, problem, sendPage } from './pages.ts';
 
 /** Requests per minute and address to these pages: a person types a password, a script guesses. */
 const PAGE_REQUESTS_PER_MINUTE = 20;
@@ -19,14 +19,14 @@ const send = sendPage;
 
 /** The form, with the code of the link kept in it and, after a refused attempt, why. */
 function form(code: string, minLength: number, refusal?: string): string {
-  const field = (id: string, label: string) =>
-    `<label for="${id}">${label}</label>\n<input id="${id}" name="${id}" type="password" autocomplete="new-password" required minlength="${minLength}" maxlength="1024">`;
+  const field = (id: string, label: string, hintId?: string) =>
+    `<label for="${id}">${label}</label>\n<input id="${id}" name="${id}" type="password" autocomplete="new-password" required minlength="${minLength}" maxlength="1024"${fieldAria(Boolean(refusal), hintId)}>`;
   return `${refusal ? problem(refusal) : ''}
 <p>Escriba la contraseña con la que va a entrar desde ahora. Al guardarla, este enlace deja de servir.</p>
 <form method="post" action="${RESET_PATH}">
 <input type="hidden" name="codigo" value="${escapeHtml(code)}">
-${field('nueva', 'Contraseña nueva')}
-<p class="hint">Al menos ${minLength} caracteres, sin su nombre de usuario. Una frase de varias palabras es más fácil de recordar y más segura.</p>
+${field('nueva', 'Contraseña nueva', 'nueva-pista')}
+<p id="nueva-pista" class="hint">Al menos ${minLength} caracteres, sin su nombre de usuario. Una frase de varias palabras es más fácil de recordar y más segura.</p>
 ${field('repetida', 'Repita la contraseña nueva')}
 <button type="submit">Guardar la contraseña</button>
 </form>`;

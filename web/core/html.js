@@ -5,3 +5,4 @@
  */
 export { html, render } from 'htm/preact';
 export { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
+export { cloneElement, toChildArray } from 'preact';

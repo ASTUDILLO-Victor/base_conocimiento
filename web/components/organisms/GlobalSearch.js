@@ -116,6 +116,11 @@ export function GlobalSearch({ find, onGo, allPath, shortcuts = NONE }) {
     };
   }, [text, open]);
 
+  // The marked option stays in sight while the arrows move it down a long list (SC-2026-042, step F).
+  useEffect(() => {
+    if (open) document.getElementById(`kb-buscar-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, open]);
+
   const close = () => {
     giveBack.current = true;
     setOpen(false);
@@ -160,7 +165,7 @@ export function GlobalSearch({ find, onGo, allPath, shortcuts = NONE }) {
     <dialog ref=${dialog} class="group/palette max-w-xl p-0 overflow-hidden border rounded-xl border-linea bg-superficie text-tinta shadow-alta [width:calc(100%_-_2rem)] [&:modal]:m-auto backdrop:bg-velo open:animate-cae backdrop:animate-[aparece_0.18s_var(--ease-suave)_both]" aria-labelledby="kb-buscar-titulo" onCancel=${cancel} onClick=${onBackdrop}>
       <div class="group/dialog-body grid gap-3.5 group-[&]/palette:gap-0">
         <h2 id="kb-buscar-titulo" class="sr-only">Buscar en la base</h2>
-        <div class="flex items-center gap-2 w-full h-11 max-w-none px-4 border-0 border-b rounded-none border-linea bg-superficie text-tenue text-lectura shadow-suave transition-colors group-[&]/listing-tools:max-w-72 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accion hover:border-control focus-within:outline-none">
+        <div class="flex items-center gap-2 w-full h-11 max-w-none px-4 border-0 border-b rounded-none border-linea bg-superficie text-tenue text-lectura shadow-suave transition-colors group-[&]/listing-tools:max-w-72 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accion hover:border-control focus-within:outline-none focus-within:border-accion">
           <${Icon} name="buscar" />
           <label class="sr-only" for="kb-buscar">Entradas, proyectos, módulos, documentos o usuarios</label>
           <input

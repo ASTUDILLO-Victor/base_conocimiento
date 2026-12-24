@@ -205,7 +205,9 @@ test('una tabla pone las cantidades a la derecha (SC-2026-039)', async () => {
   // Inside its table (SC-2026-042: the group of the table, as heavy as the rule of its cells), a quantity goes right.
   const look = (cell: VNode) => {
     const classes = String(cell.props.class ?? '').split(' ');
-    return [classes.includes('whitespace-nowrap') ? 'nowrap' : '', classes.some((one) => one.endsWith('/table:text-end')) ? 'end' : ''].filter(Boolean).join(' ');
+    return [classes.includes('whitespace-nowrap') ? 'nowrap' : '', classes.some((one) => one.endsWith('/table:text-end')) ? 'end' : '']
+      .filter(Boolean)
+      .join(' ');
   };
   assert.deepEqual(cells.map(look), ['', 'nowrap', 'nowrap end', '', 'nowrap', 'nowrap end']);
 });
@@ -321,10 +323,12 @@ test('el panel no lee ni escribe la página en la dirección: location.hash solo
     const text = await readFile(new URL(file, WEB), 'utf8');
     if (file !== 'core/router.js' && text.includes('location.hash')) hash.push(file);
     if (/href=(\$\{\s*`#|"#\/|'#\/)/.test(text)) hrefs.push(file);
-    // A link of the panel (the menu, the trail, «Más acciones», the search…) goes to its page with its own click.
+    // A link of the panel (the menu, the trail, «Más acciones», the search…) goes to its page with its own click;
+    // «Saltar al contenido» stays on the page and takes the focus to its title (SC-2026-042, step F).
     for (const match of text.matchAll(/href=\$\{PANEL_HREF\}/g)) {
       links++;
-      if (!/linkTo\(|\bgo\(/.test(text.slice(match.index, match.index + 400))) unrouted.push(`${file}:${text.slice(0, match.index).split('\n').length}`);
+      if (!/linkTo\(|\bgo\(|skipToContent\}/.test(text.slice(match.index, match.index + 400)))
+        unrouted.push(`${file}:${text.slice(0, match.index).split('\n').length}`);
     }
   }
   assert.deepEqual(hash, [], 'nadie fuera del ruteo mira la dirección');

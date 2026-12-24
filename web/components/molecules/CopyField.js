@@ -38,7 +38,7 @@ export function CopyField({ id, label, value, autofocus = false }) {
       <input
         id=${id}
         ref=${input}
-        class="min-h-8.5 w-full px-2.5 py-1 border rounded-lg border-control/70 bg-superficie text-tinta text-nota font-mono transition-colors group-[&]/listing-tools:w-auto group-[&]/listing-tools:max-w-56 hover:border-control aria-invalid:border-error disabled:bg-hundido placeholder:text-tenue disabled:cursor-not-allowed disabled:opacity-70"
+        class="min-h-8.5 w-full px-2.5 py-1 border rounded-lg border-control bg-superficie text-tinta text-nota font-mono transition-colors group-[&]/listing-tools:w-auto group-[&]/listing-tools:max-w-56 hover:border-tenue aria-invalid:border-error disabled:bg-hundido placeholder:text-tenue disabled:cursor-not-allowed disabled:opacity-70"
         value=${value}
         readOnly
         spellcheck=${false}

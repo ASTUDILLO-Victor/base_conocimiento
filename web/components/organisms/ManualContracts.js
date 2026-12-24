@@ -54,11 +54,18 @@ function NodePicker({ id, label, code, repos, value, error, onChange }) {
         }}
       />
       <label class="sr-only" for=${`${id}-buscar`}>${label}: nombre del nodo</label>
-      <${Input} id=${`${id}-buscar`} value=${text} onInput=${setText} placeholder="Nombre de una clase, función o archivo" />
+      <${Input}
+        id=${`${id}-buscar`}
+        value=${text}
+        onInput=${setText}
+        placeholder="Nombre de una clase, función o archivo"
+        invalid=${Boolean(error)}
+        describedBy=${error ? `${id}-error` : undefined}
+      />
       <${Button} variant="secondary" size="sm" busy=${busy} disabled=${!text.trim()} onClick=${search}>Buscar<//>
     </div>
     ${value ? html`<p>Elegido: <code>${value.repo}::${value.nodo}</code>${value.label ? html` <span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">(${value.label})</span>` : null}</p>` : null}
-    ${error ? html`<p class="text-nota font-medium text-error animate-cae">${error}</p>` : null}
+    ${error ? html`<p id=${`${id}-error`} class="text-nota font-medium text-error animate-cae">${error}</p>` : null}
     ${problem ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${problem}</p>` : null}
     ${
       found.length

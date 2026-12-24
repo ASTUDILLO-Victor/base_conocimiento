@@ -5,7 +5,7 @@ import { DatabaseError } from '../../access/db.ts';
 import { KbError } from '../../service/errors.ts';
 import type { KnowledgeService } from '../../service/knowledge-service.ts';
 import { GRAPHS_MCP_PATH, OAuthFailure } from '../../service/oauth.ts';
-import { escapeHtml, pageCsp, pageHeaders, problem, sendPage } from '../account/pages.ts';
+import { escapeHtml, fieldAria, pageCsp, pageHeaders, problem, sendPage } from '../account/pages.ts';
 import { reportDatabaseFailure } from '../errors.ts';
 import { rateLimit } from '../middleware.ts';
 
@@ -64,17 +64,18 @@ function oauthJson(work: (req: Request, res: Response) => Promise<void>): Reques
 
 /** The sign-in form of request `solicitud`, with what the person typed (never the password) and, after a refusal, why. */
 function signInForm(solicitud: string, cliente: string, typed: { usuario?: string; refusal?: string } = {}): string {
+  const refused = Boolean(typed.refusal);
   return `${typed.refusal ? problem(typed.refusal) : ''}
 <p><strong>${escapeHtml(cliente)}</strong> pide entrar a la base de conocimiento con su usuario. Siga solo si acaba de pedir conectar desde Claude Code en este equipo.</p>
 <form method="post" action="${AUTHORIZE_PATH}">
 <input type="hidden" name="solicitud" value="${escapeHtml(solicitud)}">
 <label for="usuario">Usuario</label>
-<input id="usuario" name="usuario" autocomplete="username" required maxlength="64" value="${escapeHtml(typed.usuario ?? '')}">
+<input id="usuario" name="usuario" autocomplete="username" required maxlength="64" value="${escapeHtml(typed.usuario ?? '')}"${fieldAria(refused)}>
 <label for="contrasena">Contraseña</label>
-<input id="contrasena" name="contrasena" type="password" autocomplete="current-password" required maxlength="1024">
+<input id="contrasena" name="contrasena" type="password" autocomplete="current-password" required maxlength="1024"${fieldAria(refused)}>
 <label for="codigo">Código de verificación</label>
-<input id="codigo" name="codigo" autocomplete="one-time-code" maxlength="32">
-<p class="hint">Solo si tiene segundo factor: el código de su aplicación o uno de sus códigos de respaldo.</p>
+<input id="codigo" name="codigo" autocomplete="one-time-code" maxlength="32"${fieldAria(refused, 'codigo-pista')}>
+<p id="codigo-pista" class="hint">Solo si tiene segundo factor: el código de su aplicación o uno de sus códigos de respaldo.</p>
 <button type="submit" name="accion" value="conectar">Conectar</button>
 <button type="submit" name="accion" value="cancelar" class="secondary" formnovalidate>Cancelar</button>
 </form>`;

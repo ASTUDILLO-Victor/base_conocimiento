@@ -44,6 +44,6 @@ export function Tabs({ id, label, tabs, current, onChange, children }) {
         </button>`,
       )}
     </div>
-    <div id=${`${id}-panel`} class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 outline-none animate-[aparece_0.18s_var(--ease-suave)_both]" role="tabpanel" aria-labelledby=${tabId(current)} tabindex="0">${children}</div>
+    <div id=${`${id}-panel`} class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 animate-[aparece_0.18s_var(--ease-suave)_both]" role="tabpanel" aria-labelledby=${tabId(current)} tabindex="0">${children}</div>
   </div>`;
 }

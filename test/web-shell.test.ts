@@ -101,7 +101,10 @@ test('el menú lateral es el mismo al costado y en el panel de una pantalla ango
   assert.ok(unfold, 'plegado, el botón ofrece mostrar los nombres');
   (unfold.props.onClick as () => void)();
   assert.equal(folds, 1);
-  assert.ok(folded.some((node) => node.type === 'a' && node.props.title === 'Sistema contable'), 'el proyecto fijado va en el menú');
+  assert.ok(
+    folded.some((node) => node.type === 'a' && node.props.title === 'Sistema contable'),
+    'el proyecto fijado va en el menú',
+  );
 });
 
 test('el tema se elige con tres botones de ícono con su nombre; el elegido queda presionado (SC-2026-039)', async () => {

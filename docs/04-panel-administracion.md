@@ -218,7 +218,16 @@ rediseño agrega y el servidor todavía no guarda espera a SC-2026-049 (ver «Da
   página también, y el foco vuelve a «Menú»). La barra superior queda fija al desplazar. Las tablas se desplazan de lado
   dentro de su recuadro y ninguna página queda más ancha que la ventana (el paso 4b del humo lo comprueba con
   `HUMO_ANCHO=390`).
-- **El foco con teclado** se ve siempre: un contorno del color de la acción (en la hoja recibida no se dibujaba).
+- **El foco con teclado** se ve siempre: un contorno del color de la acción (en la hoja recibida no se dibujaba),
+  también en el panel de unas pestañas y, en el buscador de Ctrl K, como la línea de su campo; la opción marcada no
+  queda fuera de la lista.
+- **Accesibilidad** (SC-2026-042, paso F): la primera parada de Tab es **«Saltar al contenido»**, que lleva el foco al
+  título de la página, como al ir a otra. Cada campo con un error lo tiene asociado: `Field` le pasa a su control
+  `aria-invalid` y `aria-describedby` con su pista y su error (`test/web-a11y.test.ts` recorre los formularios). El
+  borde de un campo es `--control` entero, a 3:1 sobre la superficie y sobre el fondo, y el tema elegido lleva ese
+  borde; `test/web-tokens.test.ts` mide esos pares. Las páginas que escribe el servidor (elegir una contraseña nueva,
+  conectar Claude Code por OAuth) llevan los colores, las letras y las formas del panel, en claro y en oscuro, con los
+  colores de `tokens.css` (una prueba los compara), y su problema queda asociado a sus campos.
 - **Datos que todavía no se guardan** (SC-2026-049): el rediseño agrega datos de la persona (teléfono, cargo, área, a
   quién responde por su acceso, vínculo, solicitud), del proyecto (responsable, área, criticidad, etapa, en uso desde)
   y del documento (clase, quién puede verlo, quién lo mantiene al día, cuándo revisarlo). Hasta que el servidor los

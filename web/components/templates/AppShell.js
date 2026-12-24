@@ -1,4 +1,5 @@
 // @ts-check
+import { focusPageTitle } from '../../core/focus.js';
 import { html, useEffect, useRef } from '../../core/html.js';
 import { preferences, toggleFolded } from '../../core/preferences.js';
 import { PANEL_HREF, linkTo } from '../../core/router.js';
@@ -9,6 +10,17 @@ import { ActionMenu } from '../molecules/ActionMenu.js';
 import { ThemeSwitch } from '../molecules/ThemeSwitch.js';
 import { GlobalSearch } from '../organisms/GlobalSearch.js';
 import { SideNav } from '../organisms/SideNav.js';
+import { PAGE_TITLE } from './PageTemplate.js';
+
+/**
+ * «Saltar al contenido» (SC-2026-042, step F): the first stop of Tab, out of sight until it has the focus; it takes the
+ * focus to the title of the page, past the menu and the top bar, as going to another page does.
+ * @param {MouseEvent} event
+ */
+export function skipToContent(event) {
+  event.preventDefault();
+  focusPageTitle(document, PAGE_TITLE);
+}
 
 /**
  * The frame of every page behind the session: the navy navigation with its groups, what waits in each section and
@@ -92,6 +104,7 @@ export function AppShell({
     ...creates.map((one) => ({ group: 'Crear', ...one })),
   ];
   return html`<div class="grid min-h-dvh [grid-template:'side_topbar'_3.25rem_'side_notice'_auto_'side_main'_1fr_/_14.25rem_minmax(0,_1fr)] print:block [&[data-menu=plegado]]:[grid-template-columns:4.5rem_minmax(0,_1fr)] max-[59.99rem]:[grid-template:'topbar'_3.25rem_'notice'_auto_'main'_1fr_/_minmax(0,_1fr)] max-[59.99rem]:[&[data-menu=plegado]]:[grid-template:'topbar'_3.25rem_'notice'_auto_'main'_1fr_/_minmax(0,_1fr)]" data-menu=${folded ? 'plegado' : undefined}>
+    <a href=${PANEL_HREF} class="fixed top-3 left-3 z-50 px-3 py-2 rounded-lg bg-superficie font-semibold text-accion shadow-alta -translate-y-24 focus:translate-y-0 print:hidden" onClick=${skipToContent}>Saltar al contenido</a>
     <aside class="sticky top-2.5 m-2.5 mr-0 overflow-y-auto rounded-xl [background:linear-gradient(175deg,_var(--menu-2),_var(--menu-1)_70%)] shadow-alta [height:calc(100dvh_-_1.25rem)] [grid-area:side] max-[59.99rem]:hidden print:hidden!">${nav('nav', undefined)}</aside>
     <dialog
       class="h-dvh max-w-none m-0 p-0 overflow-y-auto border-0 [border-top-right-radius:var(--radius-xl)] [border-bottom-right-radius:var(--radius-xl)] [background:linear-gradient(170deg,_var(--menu-2),_var(--menu-1)_62%)] [max-height:none] [width:min(16rem,_86vw)] backdrop:bg-velo open:animate-[cajon_0.22s_var(--ease-suave)_both]"
