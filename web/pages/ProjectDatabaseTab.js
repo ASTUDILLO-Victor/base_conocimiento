@@ -66,12 +66,12 @@ export function ProjectDatabaseTab({ code, admin }) {
     { value: '', label: 'Todos' },
     ...(list.data?.prefijos ?? []).map((group) => ({ value: group.prefijo, label: `${group.prefijo} (${group.tablas})` })),
   ];
-  return html`<div class="grid gap-6 [:where(&>*)]:my-0">
+  return html`<div class="kb-stack">
     ${summary.error ? html`<${ErrorBanner} ...${summary.error} onRetry=${summary.reload} />` : null}
     ${data ? html`<${MapSummary} summary=${data} />` : summary.loading ? html`<${Spinner} label="Cargando el mapa de la base de datos" />` : null}
     ${
       hasMap
-        ? html`<form class="items-start grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))] p-6 border border-line rounded-card bg-surface [&>button]:self-end [&>label:has(>_input[type='checkbox'])]:self-end [&>button]:min-h-control [&>label:has(>_input[type='checkbox'])]:min-h-control [&>div:has(>button)]:col-span-full [&_div:has(>label:first-child)]:min-w-0" role="search" aria-label="Buscar tablas" onSubmit=${submit}>
+        ? html`<form class="kb-card kb-filters" role="search" aria-label="Buscar tablas" onSubmit=${submit}>
               <${Field} id="bd-q" label="Nombre">
                 <${Input} id="bd-q" type="search" value=${typed} onInput=${setTyped} placeholder="vts_turno" maxLength=${100} autocomplete="off" />
               <//>
@@ -84,16 +84,16 @@ export function ProjectDatabaseTab({ code, admin }) {
                 onChange=${(/** @type {boolean} */ sinDescripcion) => apply({ ...filters, sinDescripcion })}
                 label="Solo las que no tienen descripción"
               />
-              <div class="items-center flex flex-wrap gap-2"><${Button} type="submit">Buscar<//></div>
+              <div class="kb-actions"><${Button} type="submit">Buscar<//></div>
             </form>
-            <p class="text-ink-muted text-(length:--kb-size-sm)">
+            <p class="kb-muted kb-note">
               Primero van las tablas que alguna entrada nombra, porque describirlas ayuda a las búsquedas. La descripción y las notas se
               escriben en la página de cada tabla; sus columnas, claves y relaciones vienen de la base y se actualizan al importar.
             </p>
             ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}
             ${
               list.data
-                ? html`<p class="text-ink-muted" aria-live="polite">${plural(list.data.total, 'tabla', 'tablas')}</p>
+                ? html`<p class="kb-muted" aria-live="polite">${plural(list.data.total, 'tabla', 'tablas')}</p>
                     <${DatabaseTables} tables=${list.data.tablas} />
                     ${
                       list.data.total > TABLES_PAGE
@@ -116,7 +116,7 @@ export function ProjectDatabaseTab({ code, admin }) {
  */
 export function MapSummary({ summary }) {
   if (!summary.tablas) {
-    return html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="bd-sin-mapa">
+    return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="bd-sin-mapa">
       <${Heading} level=${2} id="bd-sin-mapa">Este proyecto todavía no tiene el mapa de su base de datos<//>
       <p>
         Quien tenga acceso de solo lectura a la base de desarrollo lo extrae en su máquina con <code>kb bd extraer</code> (la contraseña va
@@ -125,7 +125,7 @@ export function MapSummary({ summary }) {
       </p>
     </section>`;
   }
-  return html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="bd-resumen">
+  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="bd-resumen">
     <${Heading} level=${2} id="bd-resumen">Mapa de la base de datos<//>
     <${KeyValueList}
       items=${[
@@ -176,9 +176,9 @@ function SchemaImportForm({ code, current, onImported }) {
     setPreview(null);
     onImported();
   };
-  return html`<section class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="bd-importar">
+  return html`<section class="kb-card kb-stack" aria-labelledby="bd-importar">
     <${Heading} level=${2} id="bd-importar">Importar una extracción<//>
-    <p class="text-ink-muted">
+    <p class="kb-muted">
       Suba el archivo JSON que escribe <code>kb bd extraer</code>. Primero se ve qué cambiaría; al importar, todo va en un solo commit, y
       la descripción y las notas que escribieron las personas se conservan.
     </p>
@@ -213,7 +213,7 @@ function SchemaImportForm({ code, current, onImported }) {
     <//>
     <${UploadStatus} id="bd-progreso" progress=${upload.progress} failure=${upload.failure} />
     ${preview ? html`<${KeyValueList} items=${importLines(preview)} />` : null}
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} variant=${preview ? 'secondary' : 'primary'} busy=${upload.busy && !preview} disabled=${!file} onClick=${simulate}>Ver qué cambiaría<//>
       ${preview ? html`<${Button} busy=${upload.busy} onClick=${run}>Importar<//>` : null}
     </div>

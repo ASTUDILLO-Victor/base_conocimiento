@@ -223,13 +223,16 @@ function comparable(text) {
 }
 
 /**
- * The projects of a tab whose name or code holds the text of the filter.
+ * The projects of a tab, of the family chosen (any when none is), whose name, code or family holds the text of the filter.
  * @param {ProjectSummary[]} projects
- * @param {{ tab: ProjectTab, text: string }} filter
+ * @param {{ tab: ProjectTab, text: string, familia?: string }} filter
  */
-export function filterProjects(projects, { tab, text }) {
+export function filterProjects(projects, { tab, text, familia = '' }) {
   const wanted = comparable(text.trim());
   return projects.filter(
-    (project) => inTab(project, tab) && (!wanted || comparable(project.titulo).includes(wanted) || comparable(project.codigo).includes(wanted)),
+    (project) =>
+      inTab(project, tab) &&
+      (!familia || project.familia === familia) &&
+      (!wanted || comparable(`${project.titulo} ${project.codigo} ${project.familia ?? ''}`).includes(wanted)),
   );
 }

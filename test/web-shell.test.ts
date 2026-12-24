@@ -49,6 +49,9 @@ type NavProps = {
   onSignOut: () => void;
   onAccount?: () => void;
   onClose?: () => void;
+  folded?: boolean;
+  onFold?: () => void;
+  pinned?: Array<{ codigo: string; titulo: string; familia?: string }>;
 };
 
 test('el menú lateral es el mismo al costado y en el panel de una pantalla angosta, con sus ids propios (SC-2026-039)', async () => {
@@ -87,11 +90,18 @@ test('el menú lateral es el mismo al costado y en el panel de una pantalla ango
   assert.equal(destinationOf(await load<PanelRouter>('core/router.js'), link), '/verificacion', 'un clic, o Enter, abre la página');
   assert.deepEqual([link?.props['aria-current'], link?.props['aria-label']], ['page', 'Verificación, 4 por verificar y 3 del catálogo']);
   assert.ok(shownText(expand(SideNav(props))).includes('Administrador, jefa'));
-  assert.deepEqual(
-    side.filter((node) => node.type === 'button').map((node) => shownText(node)),
-    ['Salir'],
-    'sin sesión con contraseña, «Mi cuenta» no está',
-  );
+  const named = (nodes: VNode[]) => nodes.filter((node) => node.type === 'button').map((node) => String(node.props['aria-label'] ?? shownText(node)));
+  assert.deepEqual(named(side), ['Plegar el menú', 'Salir'], 'sin sesión con contraseña, «Mi cuenta» no está');
+  assert.ok(!named(panel).includes('Plegar el menú'), 'el panel de una pantalla angosta no se pliega: se cierra');
+
+  // Folded to its icons and with projects pinned (SC-2026-042): what the person chose comes from the shell.
+  let folds = 0;
+  const folded = nodesOf(expand(SideNav({ ...props, folded: true, onFold: () => folds++, pinned: [{ codigo: 'ERP', titulo: 'Sistema contable' }] })));
+  const unfold = folded.find((node) => node.props['aria-label'] === 'Mostrar los nombres del menú');
+  assert.ok(unfold, 'plegado, el botón ofrece mostrar los nombres');
+  (unfold.props.onClick as () => void)();
+  assert.equal(folds, 1);
+  assert.ok(folded.some((node) => node.type === 'a' && node.props.title === 'Sistema contable'), 'el proyecto fijado va en el menú');
 });
 
 test('el tema se elige con tres botones de ícono con su nombre; el elegido queda presionado (SC-2026-039)', async () => {

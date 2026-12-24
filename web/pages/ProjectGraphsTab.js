@@ -63,10 +63,10 @@ export function ProjectGraphsTab({ code, graphs, onOpenContracts }) {
   }
   const empty = !rows.some((row) => row.grafo);
 
-  return html`<section class="grid gap-3 [:where(&>*)]:my-0" aria-labelledby="proyecto-grafos">
-      <div class="items-center flex flex-wrap gap-2 justify-between">
+  return html`<section class="kb-stack kb-stack--tight" aria-labelledby="proyecto-grafos">
+      <div class="kb-actions kb-actions--between">
         <${Heading} level=${2} id="proyecto-grafos">Grafos del proyecto<//>
-        <div class="items-center flex flex-wrap gap-2">
+        <div class="kb-actions">
           <${Button} variant=${empty || halfway ? 'primary' : 'secondary'} onClick=${() => setWizard(true)}>Configurar paso a paso<//>
           ${
             hasActive
@@ -77,7 +77,7 @@ export function ProjectGraphsTab({ code, graphs, onOpenContracts }) {
       </div>
       ${
         halfway
-          ? html`<p class="text-(length:--kb-size-sm)">
+          ? html`<p class="kb-note">
               El asistente quedó en el paso ${halfway.paso} de ${WIZARD_STEPS.length}, «${halfway.label}»: «Configurar paso a paso» sigue desde ahí.
             </p>`
           : null
@@ -98,7 +98,7 @@ export function ProjectGraphsTab({ code, graphs, onOpenContracts }) {
           : html`<${Spinner} label="Cargando los grafos" />`
       }
     </section>
-    <section class="grid gap-3 [:where(&>*)]:my-0" aria-labelledby="proyecto-grafos-config">
+    <section class="kb-stack kb-stack--tight" aria-labelledby="proyecto-grafos-config">
       <${Heading} level=${2} id="proyecto-grafos-config">Qué grafica el constructor<//>
       ${config.error ? html`<${ErrorBanner} ...${config.error} onRetry=${config.reload} />` : null}
       ${

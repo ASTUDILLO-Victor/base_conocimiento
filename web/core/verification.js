@@ -150,7 +150,9 @@ export function rhythmLine(pending, weeks) {
   const full = weeks.slice(0, -1).slice(-RHYTHM_WEEKS);
   const rate = full.length ? full.reduce((sum, week) => sum + week.curacion.veredictos, 0) / full.length : 0;
   const parts = [`${plural(pending, 'entrada', 'entradas')} por verificar`, `${plural(thisWeek, 'veredicto', 'veredictos')} esta semana`];
-  if (pending > 0 && rate > 0) parts.push(`a este ritmo, unas ${plural(Math.ceil(pending / rate), 'semana', 'semanas')}`);
-  else if (pending > 0) parts.push('sin veredictos en las últimas semanas, no hay un plazo que estimar');
+  if (pending > 0 && rate > 0) {
+    const weeks = Math.ceil(pending / rate);
+    parts.push(weeks === 1 ? 'a este ritmo, alrededor de 1 semana' : `a este ritmo, unas ${weeks} semanas`);
+  } else if (pending > 0) parts.push('sin veredictos en las últimas semanas, no hay un plazo que estimar');
   return parts.join(' · ');
 }

@@ -118,6 +118,24 @@ export function navGroups(role, wholeServer = true) {
   return groups;
 }
 
+/** The forms the «+ Crear» button of the shell opens, by their address. */
+const CREATES = {
+  '/entradas/nueva': 'Nueva entrada',
+  '/documentos/nuevo': 'Registrar documento',
+  '/proyectos/nuevo': 'Nuevo proyecto',
+  '/usuarios/nuevo': 'Nuevo usuario',
+};
+
+/**
+ * What a role can create from the «+ Crear» button: the forms of `CREATES` it reaches.
+ * @param {string} role
+ * @param {boolean} [wholeServer]
+ * @returns {Array<{ path: string, label: string }>}
+ */
+export function createsFor(role, wholeServer = true) {
+  return Object.entries(CREATES).flatMap(([path, label]) => (resolveRoute(path, role, wholeServer) ? [{ path, label }] : []));
+}
+
 /**
  * The trail of the page at `path` for a role: Inicio (when the role reaches it), the group, the section
  * and each page under it down to this one, which goes last and without a link. Each part of the address

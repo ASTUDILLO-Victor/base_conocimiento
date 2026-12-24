@@ -34,6 +34,7 @@ function CredentialFields({ id, values, errors, replacing, suggestions, onChange
             label="Alcance (grupo de GitLab)"
             hint=${suggestions.length ? `Sin credencial todavía: ${suggestions.join(' · ')}` : 'Por ejemplo, https://gitlab.viamatica.com/murano1/muranov3-ia/'}
             error=${errors.alcance}
+            wide
           >
             <${Input}
               id=${`${id}-alcance`}
@@ -101,7 +102,7 @@ function CredentialForm({ id, initial, replacing, suggestions, busy, submitLabel
     if (Object.keys(found).length) return;
     if (await onSubmit(values)) setValues(replacing ? { ...values, token: '' } : { ...EMPTY_CREDENTIAL });
   };
-  return html`<form class="grid gap-5 max-w-form" onSubmit=${submit} noValidate>
+  return html`<form class="kb-form" onSubmit=${submit} noValidate>
     <${CredentialFields}
       id=${id}
       values=${values}
@@ -113,7 +114,7 @@ function CredentialForm({ id, initial, replacing, suggestions, busy, submitLabel
         setErrors({});
       }}
     />
-    <div class="items-center flex flex-wrap gap-2 justify-end">
+    <div class="kb-actions kb-actions--end">
       ${onCancel ? html`<${Button} variant="secondary" onClick=${onCancel}>Cancelar<//>` : null}
       <${Button} type="submit" busy=${busy}>${submitLabel}<//>
     </div>
@@ -122,10 +123,10 @@ function CredentialForm({ id, initial, replacing, suggestions, busy, submitLabel
 
 /** @param {GitlabCredential} credential */
 function expiry(credential) {
-  if (!credential.vence_en) return html`<span class="text-ink-muted">—</span>`;
+  if (!credential.vence_en) return html`<span class="kb-muted">—</span>`;
   const days = credential.dias_para_vencer ?? 0;
-  if (days < 0) return html`<${Badge} tone="danger" dot>Vencida<//> <span class="text-ink-muted">${credential.vence_en}</span>`;
-  if (days <= 14) return html`<${Badge} tone="warn" dot>En ${days} días<//> <span class="text-ink-muted">${credential.vence_en}</span>`;
+  if (days < 0) return html`<${Badge} tone="danger" dot>Vencida<//> <span class="kb-muted">${credential.vence_en}</span>`;
+  if (days <= 14) return html`<${Badge} tone="warn" dot>En ${days} días<//> <span class="kb-muted">${credential.vence_en}</span>`;
   return credential.vence_en;
 }
 
@@ -154,35 +155,35 @@ export function GitlabCredentials({ view, busy, onAdd, onReplace, onRemove }) {
       render: (credential) =>
         credential.repos.length
           ? html`<span title=${credential.repos.map(repositoryLabel).join('\n')}>${credential.repos.length}</span>`
-          : html`<span class="text-ink-muted">ninguno</span>`,
+          : html`<span class="kb-muted">ninguno</span>`,
     },
     {
       key: 'gitlab',
       label: 'GitLab',
       render: (credential) => {
         const state = credentialState(credential.gitlab?.estado);
-        return html`<${Badge} tone=${state.tone} dot>${state.label}<//>${credential.gitlab ? html` <span class="text-ink-muted">${formatDateTime(credential.gitlab.en)}</span>` : null}`;
+        return html`<${Badge} tone=${state.tone} dot>${state.label}<//>${credential.gitlab ? html` <span class="kb-muted">${formatDateTime(credential.gitlab.en)}</span>` : null}`;
       },
     },
     { key: 'vence', label: 'Vence', render: expiry },
     {
       key: 'cargada',
       label: 'Cargada',
-      render: (credential) => html`${credential.cargada_por} <span class="text-ink-muted">${formatDateTime(credential.cargada_en)}</span>`,
+      render: (credential) => html`${credential.cargada_por} <span class="kb-muted">${formatDateTime(credential.cargada_en)}</span>`,
     },
     {
       key: 'acciones',
       label: 'Acciones',
       nowrap: true,
       render: (credential) =>
-        html`<div class="flex flex-nowrap items-center gap-2">
+        html`<div class="kb-actions">
           <${Button} size="sm" variant="secondary" onClick=${() => setReplacing(credential.id)}>Reemplazar token<//>
           <${Button} size="sm" variant="danger" busy=${busy === credential.id} onClick=${() => onRemove(credential)}>Quitar<//>
         </div>`,
     },
   ];
-  return html`<div class="grid gap-3 [:where(&>*)]:my-0">
-    <p class="text-ink-muted">
+  return html`<div class="kb-stack kb-stack--tight">
+    <p class="kb-muted">
       ${
         view.modo === 'cuenta'
           ? 'Sin credenciales cargadas, el constructor entra a GitLab con la cuenta de Windows del servidor (su git y su administrador de credenciales). Con una o más, cada repositorio usa la de su grupo y uno sin credencial no se trae.'
@@ -198,7 +199,7 @@ export function GitlabCredentials({ view, busy, onAdd, onReplace, onRemove }) {
     />
     ${
       view.modo === 'panel' && view.sin_credencial.length
-        ? html`<div class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" role="note">
+        ? html`<div class="kb-card kb-stack kb-stack--tight" role="note">
             <${Badge} tone="danger" dot>${view.sin_credencial.length} sin credencial<//>
             <p>Estos repositorios no se traen de GitLab hasta que una credencial los cubra: ${view.sin_credencial.map(repositoryLabel).join(', ')}.</p>
           </div>`

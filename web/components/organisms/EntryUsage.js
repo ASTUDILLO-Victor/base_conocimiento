@@ -12,21 +12,21 @@ const RESULTS = { util: 'Útil', incorrecta: 'Incorrecta', desactualizada: 'Desa
  */
 export function EntryUsage({ reads, lastRead, reports = [] }) {
   if (reads === undefined) return null;
-  return html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="entrada-uso">
-    <h2 id="entrada-uso" class="m-0 text-lg font-semibold">Uso</h2>
+  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="entrada-uso">
+    <h2 id="entrada-uso" class="kb-heading kb-heading--2">Uso</h2>
     <p>${reads ? `Leída ${plural(reads, 'vez', 'veces')}; la última, el ${formatDate(lastRead)}.` : 'Nadie la leyó todavía por MCP ni por el panel.'}</p>
     ${
       reports.length
-        ? html`<ul class="grid list-disc gap-3 pl-10 [:where(&>*)]:my-0">
+        ? html`<ul class="kb-stack kb-stack--tight">
             ${reports.map(
               (report) => html`<li>
                 <${Badge} tone=${report.resultado === 'util' ? 'ok' : report.atendido ? 'neutral' : 'warn'} dot=${true}>${RESULTS[report.resultado]}<//>
                 ${' '}${report.por}, el ${formatDate(report.en)}${report.nota ? `: ${report.nota}` : ''}
-                ${report.atendido ? html`<span class="text-ink-muted"> (atendido por ${report.atendido.por})</span>` : null}
+                ${report.atendido ? html`<span class="kb-muted"> (atendido por ${report.atendido.por})</span>` : null}
               </li>`,
             )}
           </ul>`
-        : html`<p class="text-ink-muted">Sin reportes de quienes la usaron.</p>`
+        : html`<p class="kb-muted">Sin reportes de quienes la usaron.</p>`
     }
   </section>`;
 }

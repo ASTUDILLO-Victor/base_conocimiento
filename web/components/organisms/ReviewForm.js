@@ -27,9 +27,9 @@ export function ReviewForm({ draftKey, busy, warning, onDecide }) {
     if (found) focusLater('revision-comentario');
     else onDecide(decision, comment.trim());
   };
-  return html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="revision-titulo">
+  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="revision-titulo">
     <${Heading} level=${2} id="revision-titulo">Decisión<//>
-    ${warning ? html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">${warning}</p>` : null}
+    ${warning ? html`<p class="kb-banner kb-banner--warn">${warning}</p>` : null}
     <${Field} id="revision-comentario" label="Comentario" hint="Queda escrito en la propuesta, con su decisión." error=${problem}>
       <${Textarea}
         id="revision-comentario"
@@ -45,7 +45,7 @@ export function ReviewForm({ draftKey, busy, warning, onDecide }) {
         required
       />
     <//>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} busy=${busy} onClick=${() => decide('aprobar')}>Aprobar<//>
       <${Button} variant="danger" disabled=${busy} onClick=${() => decide('rechazar')}>Rechazar<//>
     </div>

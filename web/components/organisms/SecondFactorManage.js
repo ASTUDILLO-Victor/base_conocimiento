@@ -52,14 +52,14 @@ export function SecondFactorManage({ left, required, busy, failure, onSubmit }) 
     if (action && contrasena && codigo.trim()) onSubmit(action, contrasena, codigo.trim());
   };
 
-  return html`<section class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="segundo-factor-titulo">
+  return html`<section class="kb-card kb-stack" aria-labelledby="segundo-factor-titulo">
     <${Heading} level=${2} id="segundo-factor-titulo">Verificación en dos pasos<//>
     <p>Activa: el ingreso pide el código de su aplicación. ${backupCodesLeft(left)} sin usar.</p>
     ${
       action
-        ? html`<form class="grid gap-6 [:where(&>*)]:my-0" onSubmit=${submit}>
+        ? html`<form class="kb-stack" onSubmit=${submit}>
             <${Heading} level=${3}>${ACTIONS[action].label}<//>
-            <p class="text-ink-muted">
+            <p class="kb-muted">
               ${ACTIONS[action].note}${action === 'quitar' && required ? ' Su rol lo exige: el próximo ingreso le pide uno nuevo.' : ''}
             </p>
             ${failure ? html`<${ErrorBanner} ...${failure.error} />` : null}
@@ -78,14 +78,14 @@ export function SecondFactorManage({ left, required, busy, failure, onSubmit }) 
             <${Field} id="factor-codigo" label="Código de la aplicación o uno de respaldo" error=${fields['codigo'] ?? ''}>
               <${Input} id="factor-codigo" value=${codigo} onInput=${setCodigo} autocomplete="one-time-code" invalid=${Boolean(fields['codigo'])} required />
             <//>
-            <div class="items-center flex flex-wrap gap-2">
+            <div class="kb-actions">
               <${Button} type="submit" variant=${action === 'quitar' ? 'danger' : 'primary'} busy=${busy} disabled=${!contrasena || !codigo.trim()}>
                 ${ACTIONS[action].submit}
               <//>
               <${Button} variant="secondary" disabled=${busy} onClick=${() => choose(null)}>Cancelar<//>
             </div>
           </form>`
-        : html`<div class="items-center flex flex-wrap gap-2">
+        : html`<div class="kb-actions">
             <${Button} variant="secondary" onClick=${() => choose('codigos')}>${ACTIONS.codigos.label}<//>
             <${Button} variant="danger" onClick=${() => choose('quitar')}>${ACTIONS.quitar.label}<//>
           </div>`

@@ -1,10 +1,14 @@
 // @ts-check
+import { Monogram } from '../atoms/Avatar.js';
+import { Badge } from '../atoms/Badge.js';
+import { Icon } from '../atoms/Icon.js';
+import { RowTitle } from '../molecules/RowTitle.js';
+import { DataTable } from './DataTable.js';
 import { formatDay } from '../../core/format.js';
 import { html } from '../../core/html.js';
+import { preferences, togglePinned } from '../../core/preferences.js';
 import { pendingOf, projectLine } from '../../core/projects.js';
-import { Badge } from '../atoms/Badge.js';
-import { Link } from '../atoms/Link.js';
-import { DataTable } from './DataTable.js';
+import { useStore } from '../../core/store.js';
 
 /** @typedef {import('../../core/types.js').ProjectSummary} ProjectSummary */
 
@@ -14,26 +18,28 @@ function ProjectState({ project }) {
   return pending ? html`<${Badge} tone="warn" dot>${pending} por verificar<//>` : html`<${Badge} tone="ok" dot>Al día<//>`;
 }
 
+/** Pins the project to the side menu, or takes it away (SC-2026-042). @param {{ project: ProjectSummary }} props */
+function Pin({ project }) {
+  const on = useStore(preferences, (state) => state.pinned.some((one) => one.codigo === project.codigo));
+  return html`<button type="button" class="kb-pin" aria-pressed=${on ? 'true' : 'false'} aria-label=${`Fijar ${project.titulo} en el menú`} title=${on ? 'Quitar del menú' : 'Fijar en el menú'} onClick=${() => togglePinned(project)}><${Icon} name="fijar" /></button>`;
+}
+
 /** @type {Array<import('./DataTable.js').Column<ProjectSummary>>} */
 const COLUMNS = [
   {
     key: 'proyecto',
     label: 'Proyecto',
+    sort: (row) => row.titulo,
     render: (row) =>
-      html`<span class="block font-semibold">${row.titulo}</span><span class="block text-ink-muted text-(length:--kb-size-sm)">${projectLine(row)}</span>`,
+      html`<${RowTitle} to=${`/proyectos/${row.codigo}`} title=${row.titulo} id=${projectLine(row)} mark=${html`<${Monogram} code=${row.codigo} family=${row.familia} />`} />`,
   },
-  { key: 'modulos', label: 'Módulos', nowrap: true, render: (row) => row.modulos ?? '—' },
-  { key: 'documentos', label: 'Documentos', nowrap: true, render: (row) => row.documentos ?? '—' },
-  { key: 'estado', label: 'Estado', nowrap: true, render: (row) => html`<${ProjectState} project=${row} />` },
-  { key: 'actualizado', label: 'Actualizado', nowrap: true, render: (row) => formatDay(row.actualizado) },
-  {
-    key: 'ver',
-    label: 'Acciones',
-    nowrap: true,
-    render: (row) => html`<${Link} to=${`/proyectos/${row.codigo}`}>Ver<span class="sr-only"> ${row.titulo}</span><//>`,
-  },
+  { key: 'familia', label: 'Familia', nowrap: true, sort: (row) => row.familia ?? '', render: (row) => row.familia ?? '—' },
+  { key: 'modulos', label: 'Módulos', numeric: true, sort: (row) => row.modulos ?? 0, render: (row) => row.modulos ?? '—' },
+  { key: 'documentos', label: 'Documentos', numeric: true, sort: (row) => row.documentos ?? 0, render: (row) => row.documentos ?? '—' },
+  { key: 'estado', label: 'Estado', nowrap: true, sort: (row) => pendingOf(row), render: (row) => html`<${ProjectState} project=${row} />` },
+  { key: 'actualizado', label: 'Actualizado', nowrap: true, sort: (row) => row.actualizado ?? '', render: (row) => formatDay(row.actualizado) },
+  { key: 'fijar', label: 'Fijar', nowrap: true, render: (row) => html`<${Pin} project=${row} />` },
 ];
-
 /**
  * The projects of the vault: each one with its code and repository under its name, how much it holds,
  * whether a reviewer has checked all of it, and a link to its page.
@@ -45,6 +51,8 @@ export function ProjectTable({ projects, empty }) {
     columns=${COLUMNS}
     rows=${projects}
     rowKey=${(/** @type {ProjectSummary} */ row) => row.codigo}
+    pageSize=${25}
+    start=${{ key: 'actualizado', down: true }}
     empty=${empty}
   />`;
 }

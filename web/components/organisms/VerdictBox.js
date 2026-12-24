@@ -23,9 +23,9 @@ import { Field } from '../molecules/Field.js';
  */
 export function VerdictBox({ choice, note, busy = false, error, onChoice, onNote, onSubmit }) {
   const problem = verdictProblem(choice, note);
-  return html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="entrada-veredicto">
+  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="entrada-veredicto">
     <${Heading} level=${2} id="entrada-veredicto">Verificación<//>
-    <p class="text-ink-muted">Esta entrada espera el veredicto de un revisor. Diga qué comprobó: la nota queda en la entrada y en su historial.</p>
+    <p class="kb-muted">Esta entrada espera el veredicto de un revisor. Diga qué comprobó: la nota queda en la entrada y en su historial.</p>
     <${Field} id="veredicto-elegido" label="Veredicto">
       <${Select} id="veredicto-elegido" value=${choice} onChange=${onChoice} options=${[{ value: '', label: 'Elija uno' }, ...VERDICT_CHOICES]} />
     <//>
@@ -40,7 +40,7 @@ export function VerdictBox({ choice, note, busy = false, error, onChoice, onNote
         describedBy=${error ? 'veredicto-nota-hint veredicto-nota-error' : 'veredicto-nota-hint'}
       />
     <//>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} busy=${busy} disabled=${problem !== undefined} onClick=${onSubmit}>Dar el veredicto<//>
     </div>
   </section>`;

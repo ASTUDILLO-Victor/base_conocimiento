@@ -18,8 +18,8 @@ import { ErrorBanner } from '../molecules/ErrorBanner.js';
  */
 export function KitInstall({ info, hostsLine, busy = false, failure = null, onDownload }) {
   const ready = Boolean(info?.servidor);
-  return html`<section class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="kit-titulo">
-    <h2 id="kit-titulo" class="m-0 text-lg font-semibold">Instalar en mi PC</h2>
+  return html`<section class="kb-card kb-stack" aria-labelledby="kit-titulo">
+    <h2 id="kit-titulo" class="kb-heading kb-heading--2">Instalar en mi PC</h2>
     <p>
       El kit conecta Claude Code con la base: las skills /kb:contexto, /kb:cerrar y /kb:doc, y la conexión con el servidor.
       ${info ? html` Versión ${info.version}.` : null}
@@ -27,25 +27,25 @@ export function KitInstall({ info, hostsLine, busy = false, failure = null, onDo
     ${failure ? html`<${ErrorBanner} ...${failure} />` : null}
     ${
       info && !ready
-        ? html`<p class="text-ink-muted">Todavía no se puede descargar: falta la dirección del servidor en su configuración. Avísele al administrador.</p>`
+        ? html`<p class="kb-muted">Todavía no se puede descargar: falta la dirección del servidor en su configuración. Avísele al administrador.</p>`
         : null
     }
     ${
       info && ready
-        ? html`<ol class="grid list-decimal gap-3 pl-10 [:where(&>*)]:my-0">
+        ? html`<ol class="kb-stack kb-stack--tight">
             ${kitSteps(info.modo).map((step) => html`<li>${step}</li>`)}
           </ol>`
         : null
     }
     ${
       hostsLine
-        ? html`<p class="text-ink-muted">
+        ? html`<p class="kb-muted">
             Su PC todavía no encuentra el servidor por su nombre. Antes de instalar, agregue esta línea al archivo
             C:\\Windows\\System32\\drivers\\etc\\hosts (como administrador): <code>${hostsLine}</code>
           </p>`
         : null
     }
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} busy=${busy} disabled=${!ready} onClick=${onDownload}>${info ? `Descargar ${info.archivo}` : 'Descargar el kit'}<//>
     </div>
   </section>`;

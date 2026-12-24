@@ -1,10 +1,12 @@
 // @ts-check
+import { BrandMark } from '../components/atoms/BrandMark.js';
 import { Button } from '../components/atoms/Button.js';
 import { Heading } from '../components/atoms/Heading.js';
 import { Input } from '../components/atoms/Input.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
+import { FilingCabinet } from '../components/molecules/FilingCabinet.js';
 import { ApiError, describeError } from '../core/errors.js';
 import { html, useEffect, useState } from '../core/html.js';
 import { signIn, signInMode, signInWithPassword, useSignIn } from '../hooks/useSession.js';
@@ -79,18 +81,27 @@ export function LoginPage() {
         <${Input} id="token" type="password" value=${token} onInput=${setToken} autocomplete="off" describedBy="token-hint" required autofocus />
       <//>`;
 
-  return html`<main class="content-center grid gap-6 justify-items-center min-h-[100vh] p-4 bg-nav">
-    <p class="grid m-0 text-center">
-      <span class="text-nav-ink text-display font-bold">Viamatica</span>
-      <span class="text-nav-ink-muted text-md">Base de conocimiento</span>
-    </p>
-    <form class="grid gap-4 max-w-112 w-full p-6 border border-line rounded-card bg-surface shadow-lg" onSubmit=${submit}>
-      <${Heading}>Panel de administración<//>
+  // The redesign (SC-2026-042): what the base is beside its drawing, and the form on the other side.
+  return html`<main class="kb-login">
+    <div class="kb-login__lado">
+      <div class="kb-login__brand">
+        <p class="kb-login__brand-name"><${BrandMark} />Base de conocimiento</p>
+        <p class="kb-login__lema">Lo que el equipo sabe, revisado y a mano</p>
+        <p class="kb-login__product">Proyectos, decisiones y correcciones en un solo lugar, con el sello de quien las comprobó.</p>
+      </div>
+      <${FilingCabinet} />
+    </div>
+    <div class="kb-login__form">
+    <form class="kb-card kb-login__card" onSubmit=${submit}>
+      <div>
+        <${Heading}>${needsCode ? 'Confirme que es usted' : 'Panel de administración'}<//>
+        <p class="kb-muted">${needsCode ? 'Su cuenta pide un segundo paso.' : 'Ingrese con su usuario de la base.'}</p>
+      </div>
       ${
         ended?.reason === 'expired' && !error
-          ? html`<div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="status">
-              <p class="font-semibold">La sesión terminó</p>
-              <p class="mt-1 text-(length:--kb-size-sm)">
+          ? html`<div class="kb-banner kb-banner--warn" role="status">
+              <p class="kb-banner__title">La sesión terminó</p>
+              <p class="kb-banner__detail">
                 ${withPassword ? 'La sesión venció o se cerró.' : 'El token venció, fue renovado o fue revocado.'} Ingrese de nuevo para volver a donde
                 estaba, con lo que había escrito.
               </p>
@@ -101,5 +112,6 @@ export function LoginPage() {
       ${mode === null ? html`<${Spinner} label="Preparando el ingreso" />` : fields}
       <${Button} type="submit" busy=${busy} disabled=${mode === null || !ready}>Ingresar<//>
     </form>
+    </div>
   </main>`;
 }

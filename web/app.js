@@ -24,7 +24,7 @@ import { savedToken, signIn, signOut, useSession } from './hooks/useSession.js';
 import { dismissToast, useToasts } from './hooks/useToast.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { NotFoundPage } from './pages/NotFoundPage.js';
-import { breadcrumbsFor, homeFor, navGroups, resolveRoute, returnFor } from './routes.js';
+import { breadcrumbsFor, createsFor, homeFor, navGroups, resolveRoute, returnFor } from './routes.js';
 
 /** How often the side navigation asks again what waits in Propuestas and Verificación, as Inicio does. */
 const COUNTS_REFRESH_MS = 60_000;
@@ -165,14 +165,14 @@ function App() {
 
   const notices = html`<${ToastStack} toasts=${toasts} onDismiss=${dismissToast} />`;
   if (restoring && restoreError) {
-    return html`<main class="content-center grid gap-6 justify-items-center min-h-[100vh] p-4 bg-nav">
-      <div class="grid gap-4 max-w-112 w-full p-6 border border-line rounded-card bg-surface shadow-lg">
+    return html`<main class="kb-login">
+      <div class="kb-card kb-login__card">
         <${ErrorBanner} ...${restoreError} onRetry=${restore} />
         <${Button} variant="secondary" onClick=${otherToken}>Ingresar con otro token<//>
       </div>
     </main>`;
   }
-  if (restoring) return html`<main class="grid place-items-center min-h-[100vh]"><${Spinner} label="Verificando la sesión" /></main>`;
+  if (restoring) return html`<main class="kb-center"><${Spinner} label="Verificando la sesión" /></main>`;
   if (!session) return html`<${LoginPage} />${notices}`;
 
   // The menu and the pages follow the role of the session: a reviewer sees only what is theirs (ADR-018), and an
@@ -188,6 +188,7 @@ function App() {
   // Keyed by the page: going to another user starts a fresh page, without the previous one's data or token.
   return html`<${AppShell}
       groups=${navGroups(role, wholeServer)}
+      creates=${createsFor(role, wholeServer)}
       crumbs=${breadcrumbsFor(path, role, wholeServer)}
       counts=${admin ? navCounts(status.data) : reviewer ? reviewerCounts(queue.data, pending.data, session.user.user) : {}}
       current=${path}

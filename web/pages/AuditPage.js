@@ -113,7 +113,7 @@ export function AuditPage({ params }) {
     const found = events.data?.meses ?? [];
     const total = events.data?.total ?? 0;
     const what = hasFilters(filters) ? plural(total, 'registro', 'registros') : 'el mes';
-    records = html`<form class="items-start grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))] p-6 border border-line rounded-card bg-surface [&>button]:self-end [&>label:has(>_input[type='checkbox'])]:self-end [&>button]:min-h-control [&>label:has(>_input[type='checkbox'])]:min-h-control [&>div:has(>button)]:col-span-full [&_div:has(>label:first-child)]:min-w-0" role="search" aria-label="Filtrar los registros" onSubmit=${submit}>
+    records = html`<form class="kb-card kb-filters" role="search" aria-label="Filtrar los registros" onSubmit=${submit}>
         <${Field} id="auditoria-mes" label="Mes" hint=${searchesEveryMonth(draft) ? 'Con referencia, entrada o fechas se busca en todos los meses.' : undefined}>
           <${Select}
             id="auditoria-mes"
@@ -203,12 +203,12 @@ export function AuditPage({ params }) {
             autocomplete="off"
           />
         <//>
-        <div class="items-center flex flex-wrap gap-2">
+        <div class="kb-actions">
           <${Button} type="submit">Filtrar<//>
           <${Button} variant="secondary" disabled=${!hasFilters(filters) && !hasFilters(draft)} onClick=${() => apply(NO_FILTERS)}>Quitar los filtros<//>
         </div>
       </form>
-      <p id="auditoria-nota" class="text-ink-muted text-(length:--kb-size-sm)">
+      <p id="auditoria-nota" class="kb-muted kb-note">
         El usuario, la entrada, la dirección y la referencia se buscan por su valor exacto, como aparecen en el registro. La dirección se guarda en cada pedido
         desde el panel, la API y el MCP; los registros anteriores la tienen solo en los ingresos y los tokens rechazados.
         ${span ? ` Este mes va del ${formatDateTime(span.from)} al ${formatDateTime(span.to)}, hora local: la auditoría cuenta los meses en UTC.` : ''}
@@ -217,7 +217,7 @@ export function AuditPage({ params }) {
       ${events.error ? html`<${ErrorBanner} ...${events.error} onRetry=${events.reload} />` : null}
       ${
         events.data && total > 0
-          ? html`<div class="items-center flex flex-wrap gap-2">
+          ? html`<div class="kb-actions">
               <${Button} variant="secondary" busy=${exporter.busy} onClick=${() => exporter.run('jsonl')}>Exportar ${what} (JSONL)<//>
               <${Button} variant="secondary" busy=${exporter.busy} onClick=${() => exporter.run('csv')}>Exportar ${what} (CSV)<//>
             </div>`
@@ -244,7 +244,7 @@ export function AuditPage({ params }) {
       onExportBroken=${brokenExporter.run}
       exporting=${brokenExporter.busy}
     />
-    <section class="grid gap-6 [:where(&>*)]:my-0" aria-labelledby="auditoria-registros">
+    <section class="kb-stack" aria-labelledby="auditoria-registros">
       <${Heading} level=${2} id="auditoria-registros">Registros<//>
       ${months.error ? html`<${ErrorBanner} ...${months.error} onRetry=${months.reload} />` : null}
       ${catalog.error ? html`<${ErrorBanner} ...${catalog.error} onRetry=${catalog.reload} />` : null}

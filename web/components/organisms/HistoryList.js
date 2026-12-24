@@ -34,7 +34,7 @@ export function HistoryList({ commits, shown, onShowDiff, onRestore }) {
       key: 'actions',
       label: 'Acciones',
       nowrap: true,
-      render: ({ commit, index }) => html`<span class="flex flex-nowrap items-center gap-2">
+      render: ({ commit, index }) => html`<span class="kb-actions">
         ${
           onShowDiff && index < commits.length - 1
             ? html`<${Button} variant=${shown === commit.sha ? 'primary' : 'secondary'} onClick=${() => onShowDiff(index)}>Ver cambios<//>`

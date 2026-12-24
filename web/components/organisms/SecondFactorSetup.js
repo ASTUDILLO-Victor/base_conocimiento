@@ -34,7 +34,7 @@ export function SecondFactorSetup({ required, setup, busy, failure, onStart, onC
   };
 
   if (!setup) {
-    return html`<section class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="segundo-factor-titulo">
+    return html`<section class="kb-card kb-stack" aria-labelledby="segundo-factor-titulo">
       <${Heading} level=${2} id="segundo-factor-titulo">Verificación en dos pasos<//>
       <p>
         ${
@@ -44,26 +44,26 @@ export function SecondFactorSetup({ required, setup, busy, failure, onStart, onC
         }
       </p>
       ${failure ? html`<${ErrorBanner} ...${failure.error} />` : null}
-      <div class="items-center flex flex-wrap gap-2">
+      <div class="kb-actions">
         <${Button} busy=${busy} onClick=${onStart}>Configurar el segundo factor<//>
       </div>
     </section>`;
   }
 
-  return html`<form class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" onSubmit=${submit} aria-labelledby="segundo-factor-titulo">
+  return html`<form class="kb-card kb-stack" onSubmit=${submit} aria-labelledby="segundo-factor-titulo">
     <${Heading} level=${2} id="segundo-factor-titulo">Verificación en dos pasos<//>
-    <ol class="m-0 grid list-decimal gap-2 pl-6">
+    <ol class="kb-steps">
       <li>Instale en su teléfono Google Authenticator o Microsoft Authenticator.</li>
       <li>En la aplicación, toque «+» y escanee este código QR.</li>
       <li>Escriba el código de 6 números que muestra la aplicación.</li>
     </ol>
     <${QrCode} side=${setup.qr.lado} path=${setup.qr.trazo} label=${`Código QR para agregar ${setup.emisor} (${setup.cuenta}) a la aplicación`} />
-    <p class="text-ink-muted">
+    <p class="kb-muted">
       Si no puede escanearlo, elija «Ingresar una clave de configuración» (o «Introducir clave»): como nombre,${' '}
       <strong>${setup.emisor} (${setup.cuenta})</strong>; como clave, la de abajo; tipo «Basada en el tiempo».
     </p>
     <${CopyField} id="clave-segundo-factor" label="Clave de configuración" value=${setup.clave} autofocus />
-    <p class="text-ink-muted">Desde el teléfono, este enlace abre la aplicación con la cuenta ya cargada: <a href=${setup.enlace}>agregar a la aplicación</a>.</p>
+    <p class="kb-muted">Desde el teléfono, este enlace abre la aplicación con la cuenta ya cargada: <a href=${setup.enlace}>agregar a la aplicación</a>.</p>
     ${failure ? html`<${ErrorBanner} ...${failure.error} />` : null}
     <${Field} id="codigo-segundo-factor" label="Código de la aplicación" error=${failure?.fields['codigo'] ?? ''}>
       <${Input}
@@ -76,7 +76,7 @@ export function SecondFactorSetup({ required, setup, busy, failure, onStart, onC
         required
       />
     <//>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} type="submit" busy=${busy} disabled=${code.trim() === ''}>Confirmar<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onStart}>Generar otra clave<//>
     </div>

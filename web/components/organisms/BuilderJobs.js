@@ -26,8 +26,8 @@ export function BuilderJobs({ jobs }) {
       key: 'repositorio',
       label: 'Repositorio',
       render: (job) =>
-        html`<span class="block font-semibold">${job.proyecto} · ${job.repo}</span>
-          <span class="block text-ink-muted text-(length:--kb-size-sm)">${job.rama}${job.commit ? html` · <code>${shortSha(job.commit)}</code>` : null}</span>`,
+        html`<span class="kb-table__name">${job.proyecto} · ${job.repo}</span>
+          <span class="kb-table__meta">${job.rama}${job.commit ? html` · <code>${shortSha(job.commit)}</code>` : null}</span>`,
     },
     { key: 'origen', label: 'Origen', nowrap: true, render: (job) => ORIGINS[job.origen] ?? job.origen },
     {
@@ -35,8 +35,8 @@ export function BuilderJobs({ jobs }) {
       label: 'Resultado',
       render: (job) => {
         const result = RESULTS[job.resultado] ?? { label: job.resultado, tone: 'neutral' };
-        return html`<${Badge} tone=${result.tone} dot>${result.label}<//>${job.de_cero ? html`<span class="block text-ink-muted text-(length:--kb-size-sm)">de cero</span>` : null}
-          ${job.error ? html`<span class="block text-ink-muted text-(length:--kb-size-sm)">${job.error}</span>` : null}`;
+        return html`<${Badge} tone=${result.tone} dot>${result.label}<//>${job.de_cero ? html`<span class="kb-table__meta">de cero</span>` : null}
+          ${job.error ? html`<span class="kb-table__meta">${job.error}</span>` : null}`;
       },
     },
     { key: 'duracion', label: 'Duración', nowrap: true, render: (job) => `${(job.duracion_ms / 1000).toLocaleString('es', { maximumFractionDigits: 1 })} s` },

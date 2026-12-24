@@ -13,11 +13,11 @@ import { CopyField } from '../molecules/CopyField.js';
  * @param {{ user: PanelUser, password: string, self?: boolean, onDone: () => void }} props
  */
 export function PasswordReveal({ user, password, self = false, onDone }) {
-  return html`<div class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0">
+  return html`<div class="kb-card kb-stack">
     <${Heading} level=${2}>${self ? 'Su contraseña temporal' : `Contraseña temporal de ${user.name}`}<//>
-    <div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="alert">
-      <p class="font-semibold">Esta contraseña se muestra una sola vez</p>
-      <p class="mt-1 text-(length:--kb-size-sm)">
+    <div class="kb-banner kb-banner--warn" role="alert">
+      <p class="kb-banner__title">Esta contraseña se muestra una sola vez</p>
+      <p class="kb-banner__detail">
         ${
           self
             ? 'Su sesión se cerró: ingrese de nuevo con esta contraseña y elija una propia.'
@@ -26,7 +26,7 @@ export function PasswordReveal({ user, password, self = false, onDone }) {
       </p>
     </div>
     <${CopyField} id="contrasena-emitida" label=${self ? 'Su contraseña temporal' : `Contraseña temporal de ${user.user}`} value=${password} autofocus />
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} onClick=${onDone}>Ya la guardé<//>
     </div>
   </div>`;

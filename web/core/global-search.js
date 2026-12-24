@@ -6,7 +6,8 @@ import { hasRole } from './roles.js';
  * The search of the whole base from any page (SC-2026-036): entries, projects, modules and documents, which in the
  * vault are all entries, with the server's search (SC-2026-021); and, for the administrator, the users. Ctrl K (⌘ K)
  * opens it; the arrows go through the results and Enter opens the chosen one.
- * @typedef {{ kind: 'entrada' | 'usuario', id: string, title: string, detail: string, path: string }} SearchResult
+ * @typedef {{ kind: 'entrada' | 'usuario' | 'atajo', id: string, title: string, detail: string, path: string }} SearchResult
+ *   What the search offers: an entry or a user found, or (`atajo`) a section, a form or a pinned project to go to.
  * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string }} SearchedEntry
  * @typedef {{ user: string, name: string, role: string, active?: boolean }} SearchedUser
  */

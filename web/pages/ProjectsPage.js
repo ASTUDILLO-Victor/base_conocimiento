@@ -1,6 +1,8 @@
 // @ts-check
+import { Button } from '../components/atoms/Button.js';
 import { Icon } from '../components/atoms/Icon.js';
 import { Link } from '../components/atoms/Link.js';
+import { Select } from '../components/atoms/Select.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { StatTile } from '../components/molecules/StatTile.js';
@@ -9,7 +11,8 @@ import { ProjectTable } from '../components/organisms/ProjectTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { plural } from '../core/format.js';
 import { html } from '../core/html.js';
-import { filterProjects, projectTabs, projectTotals } from '../core/projects.js';
+import { AREAS, CRITICALITY } from '../core/new-data.js';
+import { filterProjects, projectFamilies, projectTabs, projectTotals } from '../core/projects.js';
 import { useApi } from '../hooks/useApi.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 import { helpFor } from '../core/help.js';
@@ -17,20 +20,21 @@ import { helpFor } from '../core/help.js';
 /**
  * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
  * @typedef {import('../core/projects.js').ProjectTab} ProjectTab
- * @typedef {{ tab: ProjectTab, text: string }} ProjectFilter
+ * @typedef {{ tab: ProjectTab, text: string, familia?: string }} ProjectFilter
  */
 
 /** What the table says when no project is left to show. @param {ProjectSummary[]} projects @param {ProjectFilter} filter */
 function emptyText(projects, filter) {
   if (!projects.length) return 'Todavía no hay proyectos registrados.';
-  if (filter.text.trim()) return 'Ningún proyecto de esta pestaña coincide con el filtro.';
+  if (filter.text.trim() || filter.familia) return 'Ningún proyecto de esta pestaña coincide con los filtros.';
   return filter.tab === 'pendientes' ? 'Ningún proyecto tiene entradas por verificar.' : 'Todos los proyectos tienen entradas por verificar.';
 }
 
 /**
  * The projects of the knowledge base: what they hold together, and the list by whether a reviewer has
- * checked all of each one, filtered by name or code. The tab and the filter stay while the tab of the
- * browser is open.
+ * checked all of each one, filtered by name, code or family. The tab and the filters stay while the tab of the
+ * browser is open. The redesign (SC-2026-042) also filters by area and criticality, data of SC-2026-049 the
+ * server does not keep yet: their choices are there, disabled.
  */
 export function ProjectsPage() {
   /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
@@ -39,6 +43,7 @@ export function ProjectsPage() {
   const all = projects.data ?? [];
   const totals = projectTotals(all);
   const shown = filterProjects(all, filter);
+  const narrowed = Boolean(filter.familia || filter.text);
   return html`<${PageTemplate}
     help=${helpFor('/proyectos')}
     title="Proyectos"
@@ -48,13 +53,13 @@ export function ProjectsPage() {
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     ${
       projects.data
-        ? html`<div class="grid gap-0 grid-cols-[repeat(2,minmax(0,1fr))] overflow-hidden border border-line rounded-card bg-surface has-[>*:only-child]:grid-cols-[minmax(12rem,max-content)] @min-[51rem]:grid-cols-[repeat(4,minmax(0,1fr))] @max-[25rem]:grid-cols-[1fr] has-[>*:only-child]:w-fit">
-              <${StatTile} label="Proyectos" value=${totals.proyectos} />
-              <${StatTile} label="Módulos" value=${totals.modulos} />
-              <${StatTile} label="Documentos" value=${totals.documentos} />
-              <${StatTile} label="Por verificar" value=${totals.pendientes} tone=${totals.pendientes ? 'warn' : 'ok'} to="/verificacion" />
+        ? html`<div class="kb-tiles kb-tiles--four kb-tiles--vivas">
+              <${StatTile} icon="proyectos" section="proyectos" label="Proyectos" value=${totals.proyectos} />
+              <${StatTile} icon="caja" section="grafos" label="Módulos" value=${totals.modulos} />
+              <${StatTile} icon="documentos" section="documentos" label="Documentos" value=${totals.documentos} />
+              <${StatTile} icon="verificacion" section="verificacion" label="Por verificar" value=${totals.pendientes} tone=${totals.pendientes ? 'warn' : 'ok'} to="/verificacion" />
             </div>
-            <div class="p-0 border border-line rounded-card bg-surface [&_[role='tabpanel']]:gap-0 [&_:has(>[role=tablist])]:gap-0 [&_[role=tablist]]:px-5 [&_[role=tablist]]:pt-2 [&_[role=tablist]]:pb-0 [&_:has(>table)]:rounded-none [&_:has(>table)]:border-0 [&_:has(>table)]:border-t [&_:has(>table)]:shadow-none">
+            <div class="kb-card kb-listing">
               <${Tabs}
                 id="proyectos"
                 label="Proyectos según su verificación"
@@ -62,24 +67,42 @@ export function ProjectsPage() {
                 current=${filter.tab}
                 onChange=${(/** @type {string} */ tab) => setFilter({ ...filter, tab: /** @type {ProjectTab} */ (tab) })}
               >
-                <div class="py-4 px-5">
-                  <div class="items-center flex gap-2 h-10 max-w-80 w-full py-0 px-3 border border-line-control rounded-control bg-surface text-ink-subtle focus-within:[outline:2px_solid_var(--kb-focus)] focus-within:[outline-offset:2px]">
-                    <label class="sr-only" for="proyectos-filtro">Filtrar por nombre o código</label>
+                <div class="kb-listing__tools">
+                  <div class="kb-search">
+                    <label class="kb-visually-hidden" for="proyectos-filtro">Filtrar por nombre, código o familia</label>
                     <${Icon} name="buscar" />
                     <input
                       id="proyectos-filtro"
-                      class="flex-1 min-w-0 border-0 px-0.5 py-px [outline:none] bg-transparent text-ink placeholder:text-ink-subtle placeholder:opacity-100"
+                      class="kb-search__input"
                       type="search"
                       value=${filter.text}
                       onInput=${(/** @type {Event} */ event) => setFilter({ ...filter, text: /** @type {HTMLInputElement} */ (event.currentTarget).value })}
-                      placeholder="Filtrar por nombre o código"
+                      placeholder="Nombre, código o familia"
                       maxlength="120"
                       autocomplete="off"
                     />
                   </div>
+                  <div>
+                    <label class="kb-visually-hidden" for="proyectos-familia">Todas las familias</label>
+                    <${Select}
+                      id="proyectos-familia"
+                      value=${filter.familia ?? ''}
+                      onChange=${(/** @type {string} */ familia) => setFilter({ ...filter, familia })}
+                      options=${[{ value: '', label: 'Todas las familias' }, ...projectFamilies(all).map((one) => ({ value: one, label: one }))]}
+                    />
+                  </div>
+                  <div>
+                    <label class="kb-visually-hidden" for="proyectos-area">Todas las áreas</label>
+                    <${Select} id="proyectos-area" value="" onChange=${() => {}} options=${[{ value: '', label: 'Todas las áreas' }, ...AREAS.map((one) => ({ value: one, label: one }))]} disabled />
+                  </div>
+                  <div>
+                    <label class="kb-visually-hidden" for="proyectos-criticidad">Cualquier criticidad</label>
+                    <${Select} id="proyectos-criticidad" value="" onChange=${() => {}} options=${[{ value: '', label: 'Cualquier criticidad' }, ...CRITICALITY.slice(1)]} disabled />
+                  </div>
+                  ${narrowed ? html`<${Button} variant="ghost" size="sm" onClick=${() => setFilter({ tab: filter.tab, text: '' })}>Quitar los filtros<//>` : null}
                 </div>
                 <${ProjectTable} projects=${shown} empty=${emptyText(all, filter)} />
-                <p class="m-0 py-3 px-5 border-t border-t-line text-ink-muted text-(length:--kb-size-sm)" aria-live="polite">Mostrando ${shown.length} de ${plural(all.length, 'proyecto', 'proyectos')}</p>
+                <p class="kb-listing__footer" aria-live="polite">Mostrando ${shown.length} de ${plural(all.length, 'proyecto', 'proyectos')}</p>
               <//>
             </div>`
         : projects.loading

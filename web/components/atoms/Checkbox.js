@@ -13,11 +13,10 @@ import { html } from '../../core/html.js';
  * }} props
  */
 export function Checkbox({ id, checked, onChange, label, describedBy, disabled = false }) {
-  return html`<label class="inline-flex cursor-pointer items-center gap-2" for=${id}>
+  return html`<label class="kb-check" for=${id}>
     <input
       id=${id}
       type="checkbox"
-      class="m-0 size-4 accent-action"
       checked=${checked}
       onChange=${(/** @type {Event & { currentTarget: HTMLInputElement }} */ event) => onChange(event.currentTarget.checked)}
       aria-describedby=${describedBy}

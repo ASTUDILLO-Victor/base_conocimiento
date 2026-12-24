@@ -15,6 +15,44 @@ import { fromDateInput, toDateInput } from './format.js';
  * @typedef {{ nombre?: string, email?: string, rol?: string, proyectos?: string[], vence?: string }} UserPatchBody
  */
 
+/**
+ * The user name a new person would usually get from their name: the first letter of the first name and the first
+ * surname (the next to last word when there are more than two), without accents nor signs. «Victor Astudillo» is
+ * `vastudillo`; a single word is itself.
+ * @param {string} name
+ */
+export function suggestUser(name) {
+  const words = name
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word) => word.replace(/[^a-z0-9]/g, ''))
+    .filter(Boolean);
+  if (words.length < 2) return words[0] ?? '';
+  return `${words[0]?.[0] ?? ''}${words.length > 2 ? words.at(-2) : words[1]}`;
+}
+
+/** A text as it is compared: without accents nor case. @param {string} text */
+function plain(text) {
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+}
+
+/**
+ * The users of the role chosen (any without one) whose user, name or email holds the text of the filter (SC-2026-042).
+ * @template {{ user: string, name: string, email: string, role: string }} U
+ * @param {U[]} users
+ * @param {{ text: string, role: string }} filter
+ * @returns {U[]}
+ */
+export function filterUsers(users, { text, role }) {
+  const wanted = plain(text.trim());
+  return users.filter((user) => (!role || user.role === role) && plain(`${user.user} ${user.name} ${user.email}`).includes(wanted));
+}
+
 export const USER_NAME = /^[a-z0-9][a-z0-9._-]{0,38}[a-z0-9]$/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what this rejects.
 const NOT_IN_NAMES = /[\u0000-\u001f<>]/;

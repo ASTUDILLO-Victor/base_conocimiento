@@ -3,8 +3,9 @@
  * the panel's own sources are read for classes, never the rest of the repository; a class must be written whole there
  * (never put together from parts) for Tailwind to see it.
  *
- * Tailwind goes in its parts, with its reset (Preflight). The components take utilities written whole in their own
- * files: there is no sheet of components (SC-2026-042, paso C).
+ * The design is the redesign of the panel received on 2026-12-23: its tokens (tokens.css: three palettes, the dark
+ * theme and a color for each section), its base and, while its components move to utilities, its sheet of components in
+ * the layer `components`, under the utilities.
  */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
@@ -12,6 +13,7 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "./tokens.css";
 @import "./base.css" layer(base);
+@import "./components.css" layer(components);
 
 @source "../app.js";
 @source "../routes.js";
@@ -22,136 +24,53 @@
 @source "../hooks";
 @source "../pages";
 
-/* The dark theme is the one of the tokens: web/theme.js puts data-tema="oscuro" on <html>. Colors need no dark:
-   variant, since their tokens change under it; it is for the little that changes otherwise. */
+/* The dark theme is the one of the tokens: web/theme.js puts data-tema="oscuro" on <html>. */
 @custom-variant dark (&:where([data-tema="oscuro"], [data-tema="oscuro"] *));
 
 /*
- * The theme is web/styles/tokens.css: each utility takes the token of the same name, and `inline` writes the token
- * itself in the class (bg-page is var(--kb-page)), so a utility follows the theme on screen. Tailwind's own palette,
- * type scale, radii and shadows are cleared: only the system's exist, and a class from outside it is not built.
+ * The theme is tokens.css: each utility takes the token of the same name, and `inline` writes the token itself in the
+ * class (bg-superficie is var(--superficie)), so a utility follows the palette, the theme and the section on screen.
  */
 @theme inline {
-  --color-*: initial;
-  --color-nav: var(--kb-nav);
-  --color-nav-raised: var(--kb-nav-raised);
-  --color-nav-active: var(--kb-nav-active);
-  --color-nav-ink: var(--kb-nav-ink);
-  --color-nav-ink-muted: var(--kb-nav-ink-muted);
-  --color-page: var(--kb-page);
-  --color-surface: var(--kb-surface);
-  --color-sunken: var(--kb-sunken);
-  --color-line: var(--kb-line);
-  --color-line-strong: var(--kb-line-strong);
-  --color-line-control: var(--kb-line-control);
-  --color-ink: var(--kb-ink);
-  --color-ink-muted: var(--kb-ink-muted);
-  --color-ink-subtle: var(--kb-ink-subtle);
-  --color-action: var(--kb-action);
-  --color-action-strong: var(--kb-action-strong);
-  --color-on-action: var(--kb-on-action);
-  --color-action-tint: var(--kb-action-tint);
-  --color-accent: var(--kb-accent);
-  --color-accent-ink: var(--kb-accent-ink);
-  --color-focus: var(--kb-focus);
-  --color-backdrop: var(--kb-backdrop);
-  --color-ok: var(--kb-ok);
-  --color-ok-tint: var(--kb-ok-tint);
-  --color-warn: var(--kb-warn);
-  --color-warn-tint: var(--kb-warn-tint);
-  --color-danger: var(--kb-danger);
-  --color-danger-tint: var(--kb-danger-tint);
-  --color-info: var(--kb-info);
-  --color-info-tint: var(--kb-info-tint);
-  --color-neutral: var(--kb-neutral);
-  --color-neutral-tint: var(--kb-neutral-tint);
-  --color-fix: var(--kb-fix);
-  --color-fix-tint: var(--kb-fix-tint);
-  --color-fix-spine: var(--kb-fix-spine);
-  --color-feat: var(--kb-feat);
-  --color-feat-tint: var(--kb-feat-tint);
-  --color-feat-spine: var(--kb-feat-spine);
-  --color-dec: var(--kb-dec);
-  --color-dec-tint: var(--kb-dec-tint);
-  --color-dec-spine: var(--kb-dec-spine);
-  --color-know: var(--kb-know);
-  --color-know-tint: var(--kb-know-tint);
-  --color-know-spine: var(--kb-know-spine);
-  --color-cat: var(--kb-cat);
-  --color-cat-tint: var(--kb-cat-tint);
-  --color-cat-spine: var(--kb-cat-spine);
-  --color-doc: var(--kb-doc);
-  --color-doc-tint: var(--kb-doc-tint);
-  --color-doc-spine: var(--kb-doc-spine);
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+  --font-titulo: var(--titulo);
 
-  --font-sans: var(--kb-font);
-  --font-mono: var(--kb-mono);
+  --color-fondo: var(--fondo);
+  --color-superficie: var(--superficie);
+  --color-hundido: var(--hundido);
+  --color-linea: var(--linea);
+  --color-control: var(--control);
+  --color-tinta: var(--tinta);
+  --color-suave: var(--suave);
+  --color-tenue: var(--tenue);
+  --color-accion: var(--accion);
+  --color-accion-2: var(--accion-2);
+  --color-accion-texto: var(--accion-texto);
+  --color-accion-tenue: var(--accion-tenue);
+  --color-marca: var(--marca);
+  --color-marca-tenue: var(--marca-tenue);
+  --color-marca-tinta: var(--marca-tinta);
+  --color-sol: var(--sol);
+  --color-marfil: var(--marfil);
+  --color-compa: var(--compa);
+  --color-ok: var(--ok);
+  --color-ok-tenue: var(--ok-tenue);
+  --color-aviso: var(--aviso);
+  --color-aviso-tenue: var(--aviso-tenue);
+  --color-error: var(--error);
+  --color-error-tenue: var(--error-tenue);
+  --color-menu-1: var(--menu-1);
+  --color-menu-2: var(--menu-2);
+  --color-nav-texto: var(--nav-texto);
+  --color-nav-fuerte: var(--nav-fuerte);
+  --color-velo: var(--velo);
 
-  --text-*: initial;
-  --text-overline: var(--kb-size-overline);
-  --text-overline--line-height: var(--kb-leading-overline);
-  --text-caption: var(--kb-size-caption);
-  --text-caption--line-height: var(--kb-leading-caption);
-  --text-sm: var(--kb-size-sm);
-  --text-sm--line-height: var(--kb-leading-sm);
-  --text-md: var(--kb-size-md);
-  --text-md--line-height: var(--kb-leading-md);
-  --text-title-3: var(--kb-size-title-3);
-  --text-title-3--line-height: var(--kb-leading-title-3);
-  --text-body-lg: var(--kb-size-body-lg);
-  --text-body-lg--line-height: var(--kb-leading-body-lg);
-  --text-lg: var(--kb-size-lg);
-  --text-lg--line-height: var(--kb-leading-lg);
-  --text-xl: var(--kb-size-xl);
-  --text-xl--line-height: var(--kb-leading-xl);
-  --text-title-page: var(--kb-size-title-page);
-  --text-title-page--line-height: var(--kb-leading-title-page);
-  --text-metric: var(--kb-size-metric);
-  --text-metric--line-height: var(--kb-leading-metric);
-  --text-display: var(--kb-size-display);
-  --text-display--line-height: var(--kb-leading-display);
-  --tracking-overline: var(--kb-tracking-overline);
-  --tracking-title: var(--kb-tracking-title);
+  --shadow-suave: var(--sombra);
+  --shadow-alta: var(--sombra-2);
 
-  --radius-*: initial;
-  --radius-badge: var(--kb-radius-badge);
-  --radius-control: var(--kb-radius-control);
-  --radius-card: var(--kb-radius-card);
-  --radius-modal: var(--kb-radius-modal);
-  --radius-pill: var(--kb-radius-pill);
-
-  --shadow-*: initial;
-  --shadow-sm: var(--kb-shadow-sm);
-  --shadow-md: var(--kb-shadow-md);
-  --shadow-lg: var(--kb-shadow-lg);
-
-  /* The spacing scale is Tailwind's own, in steps of 0.25rem like --kb-space-*; the parts that repeat have a name. */
-  --spacing-control: var(--kb-control-height);
-  --spacing-control-sm: var(--kb-control-height-sm);
-  --spacing-row: var(--kb-row-height);
-  --spacing-topbar: var(--kb-topbar-height);
-  --spacing-nav: var(--kb-nav-width);
-  --spacing-rail: var(--kb-rail-width);
-  --container-measure: var(--kb-measure);
-  --container-form: var(--kb-form-width);
-
-  --ease-standard: var(--kb-ease);
-  --default-transition-duration: var(--kb-duration-fast);
-  --default-transition-timing-function: var(--kb-ease);
-
-  /* What is loading turns; with reduced motion, slower (motion-reduce:). */
-  --animate-spinner: kb-spin 0.8s linear infinite;
-  @keyframes kb-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  /* The menu panel of a narrow screen comes in from the left edge (its duration is 0 with reduced motion). */
-  --animate-drawer-in: kb-drawer-in var(--kb-duration) var(--kb-ease);
-  @keyframes kb-drawer-in {
-    from {
-      transform: translateX(-100%);
-    }
-  }
+  --ease-suave: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --animate-entra: entra 0.22s var(--ease-suave) both;
+  --animate-salta: salta 0.4s var(--ease-suave);
+  --animate-cae: cae 0.18s var(--ease-suave) both;
 }

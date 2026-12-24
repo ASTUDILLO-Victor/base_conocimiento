@@ -9,7 +9,7 @@
  */
 
 /** An IPv4 address, the form a panel reached without DNS shows in the address bar. */
-const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+const IPV = /^\d{1,3}(\.\d{1,3}){3}$/;
 
 /**
  * The line the `hosts` file of a PC without DNS needs: when the panel was opened by the server's address
@@ -19,14 +19,14 @@ const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
  * @returns {string | undefined}
  */
 export function hostsLineFor(server, openedAt) {
-  if (!server || !IPV4.test(openedAt)) return undefined;
+  if (!server || !IPV.test(openedAt)) return undefined;
   let name;
   try {
     name = new URL(server).hostname;
   } catch {
     return undefined;
   }
-  return IPV4.test(name) ? undefined : `${openedAt} ${name}`;
+  return IPV.test(name) ? undefined : `${openedAt} ${name}`;
 }
 
 /**

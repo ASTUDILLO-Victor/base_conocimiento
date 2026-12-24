@@ -18,23 +18,23 @@ import { ErrorBanner } from '../molecules/ErrorBanner.js';
  */
 export function OwnSessions({ sessions, tokenExpires, busy, failure, onCloseOthers }) {
   const others = sessions.filter((session) => !session.actual).length;
-  return html`<section class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="sesiones-titulo">
+  return html`<section class="kb-card kb-stack" aria-labelledby="sesiones-titulo">
     <${Heading} level=${2} id="sesiones-titulo">Sesiones abiertas<//>
     ${failure ? html`<${ErrorBanner} ...${failure.error} />` : null}
-    <ul class="grid gap-1 m-0 p-0 list-none">
+    <ul class="kb-ref-list">
       ${sessions.map(
         (session) => html`<li key=${`${session.abierta}-${session.direccion}`}>
           ${session.actual ? html`<${Badge} tone="info">Esta sesión<//> ` : null}desde${' '}
-          <code class="wrap-anywhere">${session.direccion || 'dirección desconocida'}</code> · abierta el ${formatDateTime(session.abierta)} · vence el${' '}
+          <code class="kb-path">${session.direccion || 'dirección desconocida'}</code> · abierta el ${formatDateTime(session.abierta)} · vence el${' '}
           ${formatDateTime(session.vence)}
         </li>`,
       )}
     </ul>
-    <p class="text-ink-muted">
+    <p class="kb-muted">
       Cerrar las demás no cierra Claude Code: su ingreso no es una sesión del panel. Cambiar la contraseña cierra todo.
       ${tokenExpires ? ` Su token personal vence el ${formatDate(tokenExpires)}.` : ''}
     </p>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} variant="secondary" busy=${busy} disabled=${others === 0} onClick=${onCloseOthers}>
         ${others === 0 ? 'No hay otras sesiones' : `Cerrar las demás (${others})`}
       <//>

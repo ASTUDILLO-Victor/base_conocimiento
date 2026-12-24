@@ -1,21 +1,37 @@
 // @ts-check
+import { Avatar } from '../atoms/Avatar.js';
+import { RowTitle } from '../molecules/RowTitle.js';
+import { UserStatus } from '../molecules/UserStatus.js';
+import { DataTable } from './DataTable.js';
 import { accountRoleLabel, formatDate, projectsLabel } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { kitLabel } from '../../core/kit.js';
-import { Link } from '../atoms/Link.js';
-import { UserStatus } from '../molecules/UserStatus.js';
-import { DataTable } from './DataTable.js';
 
 /** @typedef {import('../../core/types.js').PanelUser & { kitUsage?: import('../../core/kit.js').KitUser }} UserRow */
 
 /** @type {Array<import('./DataTable.js').Column<UserRow>>} */
 const COLUMNS = [
-  { key: 'user', label: 'Usuario', nowrap: true, render: (user) => html`<${Link} to=${`/usuarios/${user.user}`}>${user.user}<//>` },
-  { key: 'name', label: 'Nombre', render: (user) => user.name },
-  { key: 'role', label: 'Rol', nowrap: true, render: (user) => accountRoleLabel(user) },
-  { key: 'projects', label: 'Proyectos', render: (user) => projectsLabel(user.projects) },
-  { key: 'expires', label: 'Vence', nowrap: true, render: (user) => formatDate(user.expires) },
+  {
+    key: 'user',
+    label: 'Usuario',
+    sort: (user) => user.name,
+    render: (user) =>
+      html`<${RowTitle} to=${`/usuarios/${user.user}`} title=${user.name} id=${user.user} mark=${html`<${Avatar} name=${user.name} user=${user.user} />`} />`,
+  },
+  // The area and the position of a person are SC-2026-049's: the server does not keep them yet.
+  { key: 'area', label: 'Área', render: () => '—' },
+  { key: 'role', label: 'Rol', sort: (user) => accountRoleLabel(user), render: (user) => accountRoleLabel(user) },
   { key: 'status', label: 'Estado', nowrap: true, render: (user) => html`<${UserStatus} user=${user} />` },
+  {
+    key: 'projects',
+    label: 'Proyectos',
+    nowrap: true,
+    render: (user) =>
+      user.projects.length > 2
+        ? html`${user.projects.slice(0, 2).join(', ')}<span class="kb-table__meta">y ${user.projects.length - 2} más</span>`
+        : projectsLabel(user.projects),
+  },
+  { key: 'expires', label: 'Vence', nowrap: true, sort: (user) => user.expires, render: (user) => formatDate(user.expires) },
 ];
 
 /**
@@ -31,14 +47,24 @@ function kitColumns(current) {
       key: 'actividad',
       label: 'Última actividad',
       nowrap: true,
+      sort: (user) => user.kitUsage?.ultima_actividad ?? '',
       render: (user) => (user.kitUsage?.ultima_actividad ? formatDate(user.kitUsage.ultima_actividad) : '—'),
     },
-    { key: 'entradas', label: 'Entradas (30 días)', numeric: true, render: (user) => String(user.kitUsage?.entradas_30d ?? 0) },
+    {
+      key: 'entradas',
+      label: 'Entradas, 30 días',
+      numeric: true,
+      sort: (user) => user.kitUsage?.entradas_30d ?? 0,
+      render: (user) => String(user.kitUsage?.entradas_30d ?? 0),
+    },
   ];
 }
 
-/** @param {{ users: UserRow[], kitVersion?: string }} props */
+/**
+ * The people with access, 25 a page, by name: with their kit when the server has one to compare with.
+ * @param {{ users: UserRow[], kitVersion?: string }} props
+ */
 export function UserTable({ users, kitVersion }) {
-  const columns = kitVersion ? [...COLUMNS.slice(0, -1), ...kitColumns(kitVersion), ...COLUMNS.slice(-1)] : COLUMNS;
-  return html`<${DataTable} caption="Usuarios" columns=${columns} rows=${users} rowKey=${(/** @type {UserRow} */ user) => user.user} empty="No hay usuarios que mostrar." />`;
+  const columns = kitVersion ? [...COLUMNS, ...kitColumns(kitVersion)] : COLUMNS;
+  return html`<${DataTable} caption="Usuarios" columns=${columns} rows=${users} rowKey=${(/** @type {UserRow} */ user) => user.user} pageSize=${25} start=${{ key: 'user' }} empty="Ningún usuario coincide con esos filtros." />`;
 }

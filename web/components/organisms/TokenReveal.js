@@ -16,25 +16,25 @@ import { CopyField } from '../molecules/CopyField.js';
  */
 export function TokenReveal({ user, token, self = false, sessionFollows = true, onDone }) {
   const label = `${self ? 'Su token' : `Token de ${user.user}`} (vence el ${formatDate(user.expires)})`;
-  return html`<div class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0">
+  return html`<div class="kb-card kb-stack">
     <${Heading} level=${2}>${self ? 'Su token nuevo' : `Token de ${user.name}`}<//>
-    <div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="alert">
-      <p class="font-semibold">Este token se muestra una sola vez</p>
+    <div class="kb-banner kb-banner--warn" role="alert">
+      <p class="kb-banner__title">Este token se muestra una sola vez</p>
       ${
         self
-          ? html`<p class="mt-1 text-(length:--kb-size-sm)">
+          ? html`<p class="kb-banner__detail">
               Guárdelo ahora: el anterior ya no funciona, tampoco en Claude Code.${sessionFollows ? ' El panel sigue con el nuevo solo mientras esta pestaña esté abierta.' : ''}
             </p>`
-          : html`<p class="mt-1 text-(length:--kb-size-sm)">
+          : html`<p class="kb-banner__detail">
               Cópielo ahora y entréguelo a ${user.name} por un canal privado. El servidor no guarda el token: si se pierde, hay que renovarlo.
             </p>`
       }
     </div>
     <${CopyField} id="token-emitido" label=${label} value=${token} autofocus />
-    <p class="text-ink-muted">
+    <p class="kb-muted">
       ${self ? 'Guárdelo' : 'La persona lo guarda'} en la variable de usuario <code>KB_TOKEN</code> de Windows, como explica la guía de instalación (Parte 2.3).
     </p>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} onClick=${onDone}>Ya lo guardé<//>
     </div>
   </div>`;

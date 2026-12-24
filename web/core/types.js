@@ -3,6 +3,8 @@
  * What the administration API answers in `data`, as the panel reads it. Types only: no page imports
  * this module at run time.
  *
+ * @typedef {'proyectos' | 'documentos' | 'entradas' | 'propuestas' | 'verificacion' | 'usuarios' | 'auditoria' | 'salud' | 'grafos' | 'indicadores' | 'servidor'} Section
+ *   A section of the panel, as `data-seccion` names it: it gives what is inside its own color (SC-2026-042, web/styles/tokens.css).
  * @typedef {{ user: string, name: string, email: string, role: string, projects: string[], created: string, expires: string, active: boolean, service?: boolean }} PanelUser
  * @typedef {{ usuario: PanelUser, token: string }} IssuedToken A user and its new token, which the server returns only once.
  * @typedef {{ usuario: PanelUser, token?: string, enlace?: string, vence?: string }} CreatedUser A new user and, once, its token, the link of its first sign-in or both (SC-2026-026).

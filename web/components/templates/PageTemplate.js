@@ -1,10 +1,28 @@
 // @ts-check
 import { html } from '../../core/html.js';
+import { currentPath } from '../../core/router.js';
 import { useTitle } from '../../hooks/useTitle.js';
 import { Heading } from '../atoms/Heading.js';
+import { Icon } from '../atoms/Icon.js';
+import { Engraving } from '../molecules/Illustrations.js';
 
 /** The id of the page's title, where a page moves the focus when the controls that had it disappear. */
 export const PAGE_TITLE = 'pagina-titulo';
+
+/** The sections whose own icon heads their pages (SC-2026-042); the account takes the people's, the rest Inicio's. @type {Set<string>} */
+const DRAWN = new Set([
+  'proyectos',
+  'documentos',
+  'entradas',
+  'propuestas',
+  'verificacion',
+  'usuarios',
+  'auditoria',
+  'salud',
+  'grafos',
+  'indicadores',
+  'servidor',
+]);
 
 /**
  * The layout of a page (the PageHeader of the design system): its title, with `badges` beside it (what the page is:
@@ -12,6 +30,8 @@ export const PAGE_TITLE = 'pagina-titulo';
  * «¿Cómo funciona esta sección?» with its steps on a section of the menu (SC-2026-036), the actions on the right
  * (the secondary first, the primary last; the rare ones in «Más acciones») and the content. The trail of the page goes
  * above, in the frame. The title also names the browser tab (the one effect of a template: it touches no data).
+ * The header carries the icon of its section over the rings of an engraving (SC-2026-042); `mark` takes the icon's
+ * place (the avatar of a person, the code of a project), and a `cover` drawing takes the place of both (Inicio).
  * @param {{
  *   title: string,
  *   description?: string,
@@ -19,23 +39,29 @@ export const PAGE_TITLE = 'pagina-titulo';
  *   meta?: import('preact').ComponentChildren,
  *   help?: string[],
  *   actions?: import('preact').ComponentChildren,
+ *   mark?: import('preact').ComponentChildren,
+ *   cover?: import('preact').ComponentChildren,
  *   children: import('preact').ComponentChildren,
  * }} props
  */
-export function PageTemplate({ title, description, badges, meta, help, actions, children }) {
+export function PageTemplate({ title, description, badges, meta, help, actions, mark, cover, children }) {
   useTitle(title);
-  return html`<section class="max-w-288 [container-type:inline-size]">
-    <header class="items-start flex flex-wrap gap-4 justify-between mb-8">
-      <div class="grid [flex:1_1_36rem] gap-2 min-w-0">
-        <div class="items-center flex flex-wrap gap-y-2 gap-x-3">
+  const section = currentPath().split('?')[0]?.split('/')[1] ?? '';
+  const icon = /** @type {import('../atoms/Icon.js').IconName} */ (DRAWN.has(section) ? section : section === 'cuenta' ? 'usuarios' : 'inicio');
+  return html`<section class="kb-page">
+    <header class=${cover ? 'kb-page__header kb-page__header--portada' : 'kb-page__header'}>
+      ${cover ? null : html`<span class="kb-page__adorno" aria-hidden="true"><${Engraving} /></span>`}
+      ${cover ? null : (mark ?? html`<span class="kb-page__icono" aria-hidden="true"><${Icon} name=${icon} size=${22} /></span>`)}
+      <div class="kb-page__heading">
+        <div class="kb-page__title-row">
           <${Heading} id=${PAGE_TITLE} focusable>${title}<//>
-          ${badges ? html`<span class="items-center inline-flex flex-wrap gap-2">${badges}</span>` : null}
+          ${badges ? html`<span class="kb-page__badges">${badges}</span>` : null}
         </div>
-        ${meta ? html`<div class="items-center flex flex-wrap gap-y-2 gap-x-4 text-ink-muted text-sm">${meta}</div>` : null}
-        ${description ? html`<p class="max-w-measure m-0 text-ink-muted">${description}</p>` : null}
+        ${meta ? html`<div class="kb-page__meta">${meta}</div>` : null}
+        ${description ? html`<p class="kb-page__description">${description}</p>` : null}
         ${
           help?.length
-            ? html`<details class="mt-2 text-ink-muted text-sm [&_ol]:grid [&_ol]:list-decimal [&_ol]:gap-1 [&>summary]:w-fit [&_ol]:max-w-192 [&_ol]:mt-2 [&_ol]:mx-0 [&_ol]:mb-0 [&>summary:focus-visible]:[outline:2px_solid_var(--kb-focus)] [&>summary:focus-visible]:[outline-offset:2px] [&>summary]:text-action [&>summary]:font-semibold [&>summary]:cursor-pointer [&_ol]:[padding-inline-start:var(--kb-space-6)]">
+            ? html`<details class="kb-help">
                 <summary>¿Cómo funciona esta sección?</summary>
                 <ol>
                   ${help.map((step) => html`<li key=${step}>${step}</li>`)}
@@ -44,8 +70,9 @@ export function PageTemplate({ title, description, badges, meta, help, actions, 
             : null
         }
       </div>
-      ${actions ? html`<div class="flex-none items-center flex flex-wrap gap-2 max-w-full">${actions}</div>` : null}
+      ${actions ? html`<div class="kb-actions kb-page__actions">${actions}</div>` : null}
+      ${cover ?? null}
     </header>
-    <div class="grid gap-6 [:where(&>*)]:my-0">${children}</div>
+    <div class="kb-stack">${children}</div>
   </section>`;
 }

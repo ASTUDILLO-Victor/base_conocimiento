@@ -27,8 +27,7 @@ function columns(catalog, onOpen) {
     {
       key: 'ids',
       label: 'Entradas',
-      render: (record) =>
-        record.ids.length ? html`<span class="flex flex-wrap gap-y-1 gap-x-2">${record.ids.map((id) => html`<${EntryRef} key=${id} id=${id} />`)}</span>` : '—',
+      render: (record) => (record.ids.length ? html`<span class="kb-refs">${record.ids.map((id) => html`<${EntryRef} key=${id} id=${id} />`)}</span>` : '—'),
     },
     {
       key: 'result',
@@ -47,7 +46,7 @@ function columns(catalog, onOpen) {
       label: 'Registro',
       nowrap: true,
       render: (record) =>
-        html`<${Button} variant="secondary" onClick=${() => onOpen(record)}>Ver<span class="sr-only"> el registro de ${formatTimestamp(record.ts)}</span><//>`,
+        html`<${Button} variant="secondary" onClick=${() => onOpen(record)}>Ver<span class="kb-visually-hidden"> el registro de ${formatTimestamp(record.ts)}</span><//>`,
     },
   ];
 }

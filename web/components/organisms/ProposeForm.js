@@ -146,18 +146,18 @@ export function ProposeForm({
       />
     <//>`;
   } else if (values.tipo === 'archivar') {
-    details = html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">
+    details = html`<p class="kb-banner kb-banner--warn">
       Estado actual: ${fieldValue('estado', state)}. Al aprobarla queda archivada: sale de las búsquedas y las listas, y sigue en el vault y en el panel.
     </p>`;
   } else if (values.tipo === 'eliminar') {
-    details = html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">Al aprobarla, la entrada se borra del vault; si es un documento, también su archivo. El historial de git conserva los dos.</p>
+    details = html`<p class="kb-banner kb-banner--warn">Al aprobarla, la entrada se borra del vault; si es un documento, también su archivo. El historial de git conserva los dos.</p>
       ${
         incoming.length
-          ? html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">
+          ? html`<p class="kb-banner kb-banner--warn">
                 ${incoming.length === 1 ? 'Una entrada enlaza' : `${incoming.length} entradas enlazan`} a esta: al eliminarla, sus enlaces quedan rotos. Archivarla la retira sin
                 romperlos.
               </p>
-              <p><span class="flex flex-wrap gap-y-1 gap-x-2">${incoming.map((id) => html`<span key=${id}><${EntryRef} id=${id} /></span>`)}</span></p>`
+              <p><span class="kb-refs">${incoming.map((id) => html`<span key=${id}><${EntryRef} id=${id} /></span>`)}</span></p>`
           : null
       }`;
   } else if (values.tipo === 'reemplazar_cuerpo') {
@@ -178,17 +178,17 @@ export function ProposeForm({
       />
     <//>`;
   } else if (values.tipo === 'cambiar_campos') {
-    details = html`<div class="grid gap-3 [:where(&>*)]:my-0" id=${controlId('operaciones')} tabindex="-1">
+    details = html`<div class="kb-stack kb-stack--tight" id=${controlId('operaciones')} tabindex="-1">
       ${
         values.operaciones.length
           ? html`<${FieldChanges} rows=${operationRows(values.operaciones, target.frontmatter)} caption="Cambios de campos propuestos" />`
           : null
       }
-      ${problem('operaciones') ? html`<p class="m-0 text-danger text-sm" id=${`${controlId('operaciones')}-error`}>${problem('operaciones')}</p>` : null}
-      <p class="text-ink-muted">Al aprobarla se aplican estos cambios sobre la versión de la entrada de ese momento.</p>
+      ${problem('operaciones') ? html`<p class="kb-field__error" id=${`${controlId('operaciones')}-error`}>${problem('operaciones')}</p>` : null}
+      <p class="kb-muted">Al aprobarla se aplican estos cambios sobre la versión de la entrada de ese momento.</p>
     </div>`;
   } else if (values.tipo === 'retirar') {
-    details = html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">
+    details = html`<p class="kb-banner kb-banner--warn">
         Al aprobarla, la entrada pasa a obsoleta: sale de las búsquedas y de las listas, y quien la pida por su ID lee cuál la reemplaza. Sigue en el
         vault y en el historial, y una propuesta de reactivar la devuelve.
       </p>
@@ -213,12 +213,12 @@ export function ProposeForm({
         />
       <//>`;
   } else if (values.tipo === 'reactivar') {
-    details = html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0">
+    details = html`<p class="kb-banner kb-banner--warn">
       Estado actual: ${fieldValue('estado', state)}. Al aprobarla vuelve a vigente: aparece otra vez en las búsquedas y las listas, y la entrada que la
       reemplazaba deja de nombrarla.
     </p>`;
   } else if (values.tipo === 'marcar_restringida') {
-    details = html`<fieldset class="min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0" aria-describedby=${describedBy('restringida')}>
+    details = html`<fieldset class="kb-fieldset" aria-describedby=${describedBy('restringida')}>
       <legend>Confidencialidad y cumplimiento</legend>
       <${Checkbox}
         id=${controlId('restringida')}
@@ -226,7 +226,7 @@ export function ProposeForm({
         onChange=${(/** @type {boolean} */ checked) => change('restringida', checked)}
         label="Restringida: sus lecturas quedan en la auditoría y cada cambio necesita una propuesta"
       />
-      <div class="grid gap-1 pl-6">
+      <div class="kb-checks">
         ${COMPLIANCE_FLAGS.map(
           (flag) => html`<${Checkbox}
             key=${flag.name}
@@ -238,15 +238,15 @@ export function ProposeForm({
           />`,
         )}
       </div>
-      ${problem('restringida') ? html`<p class="m-0 text-danger text-sm" id=${`${controlId('restringida')}-error`}>${problem('restringida')}</p>` : null}
+      ${problem('restringida') ? html`<p class="kb-field__error" id=${`${controlId('restringida')}-error`}>${problem('restringida')}</p>` : null}
     </fieldset>`;
   }
   // «Cambiar campos» needs the changes typed in the fields form: without them it is not offered.
   const offered = kinds.filter((kind) => kind !== 'cambiar_campos' || values.operaciones.length > 0 || values.tipo === 'cambiar_campos');
 
-  return html`<form class=${values.tipo === 'reemplazar_cuerpo' ? 'grid gap-5 max-w-none p-6 border border-line rounded-card bg-surface' : 'grid gap-5 max-w-form p-6 border border-line rounded-card bg-surface'} onSubmit=${submit} noValidate>
+  return html`<form class=${values.tipo === 'reemplazar_cuerpo' ? 'kb-card kb-form kb-form--wide' : 'kb-card kb-form'} onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
-    <p class="text-ink-muted">La entrada no cambia hasta que otro revisor o administrador apruebe la propuesta; al aprobarla, el cambio se aplica solo.</p>
+    <p class="kb-muted">La entrada no cambia hasta que otro revisor o administrador apruebe la propuesta; al aprobarla, el cambio se aplica solo.</p>
     <${Field} id=${controlId('tipo')} label="Tipo de cambio" error=${problem('tipo')}>
       <${Select}
         id=${controlId('tipo')}
@@ -269,7 +269,7 @@ export function ProposeForm({
         describedBy=${describedBy('motivo', true)}
       />
     <//>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} type="submit" busy=${busy}>Enviar la propuesta<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

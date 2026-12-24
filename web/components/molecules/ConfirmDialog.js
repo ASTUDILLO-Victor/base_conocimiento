@@ -40,12 +40,12 @@ export function ConfirmDialog({ id, open, title, description, confirmLabel, tone
     if (!busy) onConfirm();
   };
 
-  return html`<dialog id=${id} ref=${dialog} class="max-w-128 w-[calc(100%_-_2_*_var(--kb-space-4))] p-6 border border-line rounded-modal bg-surface text-ink shadow-lg [&:modal]:m-[auto] [&::backdrop]:bg-backdrop" aria-labelledby=${`${id}-title`} aria-describedby=${`${id}-description`} onCancel=${cancel}>
-    <form class="grid gap-4 [&>p]:m-0" onSubmit=${confirm} noValidate>
+  return html`<dialog id=${id} ref=${dialog} class="kb-dialog" aria-labelledby=${`${id}-title`} aria-describedby=${`${id}-description`} onCancel=${cancel}>
+    <form class="kb-dialog__body" onSubmit=${confirm} noValidate>
       <${Heading} level=${2} id=${`${id}-title`}>${title}<//>
       <p id=${`${id}-description`}>${description}</p>
       ${children}
-      <div class="items-center flex flex-wrap gap-2 justify-end">
+      <div class="kb-actions kb-actions--end">
         <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
         <${Button} type="submit" variant=${tone} busy=${busy}>${confirmLabel}<//>
       </div>

@@ -4,25 +4,28 @@ import { Heading } from '../components/atoms/Heading.js';
 import { Link } from '../components/atoms/Link.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
+import { HomeScene } from '../components/molecules/Illustrations.js';
+import { Ring, WeekBars } from '../components/molecules/Charts.js';
 import { KeyValueList } from '../components/molecules/KeyValueList.js';
 import { UserStatus } from '../components/molecules/UserStatus.js';
 import { AttentionList, QuietChecks } from '../components/organisms/AttentionList.js';
 import { DashboardGraphs } from '../components/organisms/DashboardGraphs.js';
+import { WEEK_SERIES, weekRow } from '../components/organisms/IndicatorsWeeks.js';
 import { RecentSessions } from '../components/organisms/RecentSessions.js';
 import { SecurityNotices } from '../components/organisms/SecurityNotices.js';
 import { ServerNotices } from '../components/organisms/ServerNotices.js';
 import { VaultOverview } from '../components/organisms/VaultOverview.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
-import { api, LONG_WAIT_MS } from '../core/api.js';
+import { LONG_WAIT_MS, api } from '../core/api.js';
 import { attention } from '../core/dashboard.js';
 import { codeSummary, formatDate, formatDateTime, plural, projectsLabel, roleLabel, shortSha } from '../core/format.js';
+import { helpFor } from '../core/help.js';
 import { html, useEffect, useState } from '../core/html.js';
 import { administersServer } from '../core/roles.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useSession } from '../hooks/useSession.js';
 import { showToast } from '../hooks/useToast.js';
-import { helpFor } from '../core/help.js';
 
 /**
  * @typedef {import('../core/types.js').VaultReport} VaultReport
@@ -34,8 +37,7 @@ import { helpFor } from '../core/help.js';
  */
 
 /** How often Inicio asks for the state of the vault again, while the tab is on screen. */
-const REFRESH_MS = 60_000;
-
+const REFRESH_MS = 6e4;
 /**
  * The start page (SC-2026-036): what the server reports about itself; «Requiere su atención», the work that waits in
  * the order to take it, and «Todo en orden», the checks at zero; the session at the side; and under them the vault in
@@ -43,25 +45,18 @@ const REFRESH_MS = 60_000;
  */
 export function DashboardPage() {
   const session = useSession();
-  /** @type {import('../hooks/useApi.js').ApiState<VaultReport>} */
   const status = useApi('/status');
-  // The report of Salud, the security notices, the recent sessions, a sync and a reload asked by hand are of the whole
-  // server: an administrator of some projects does not get them (SC-2026-041).
   const wholeServer = administersServer(session?.user);
-  /** @type {import('../hooks/useApi.js').ApiState<HealthData>} */
   const health = useApi(wholeServer ? '/health' : null);
-  /** @type {import('../hooks/useApi.js').ApiState<GraphsData>} */
   const graphs = useApi('/graphs');
-  /** @type {import('../hooks/useApi.js').ApiState<BuilderData>} */
   const builder = useApi('/graphs/builder');
-  /** @type {import('../hooks/useApi.js').ApiState<{ avisos: import('../components/organisms/SecurityNotices.js').SecurityNotice[], sin_segundo_factor?: import('../components/organisms/SecurityNotices.js').MissingSecondFactor[] }>} */
   const notices = useApi(wholeServer ? '/avisos-seguridad' : null);
-  /** @type {import('../hooks/useApi.js').ApiState<{ sesiones: import('../components/organisms/RecentSessions.js').RecentSession[] }>} */
   const sessions = useApi(wholeServer ? '/sessions/recent' : null);
-  /** @type {import('../hooks/useApi.js').ApiState<{ total: number }>} */
   const review = useApi('/verification/review?limit=1');
-  // A failed reload drops the data of `useApi`: the last report stays on screen under the error.
-  const [lastReport, setLastReport] = useState(/** @type {VaultReport | undefined} */ (undefined));
+  const [lastReport, setLastReport] = useState(
+    /** @type {VaultReport | undefined} */
+    (undefined),
+  );
   useEffect(() => {
     if (status.data) setLastReport(status.data);
   }, [status.data]);
@@ -74,9 +69,6 @@ export function DashboardPage() {
     sessions.reload();
     review.reload();
   };
-
-  // The state follows the server every minute while the tab is visible, and at once when it comes back
-  // to it. The health report reads every attachment again: it waits for «Actualizar».
   useEffect(() => {
     const again = () => {
       if (document.visibilityState === 'visible') status.reload();
@@ -88,9 +80,10 @@ export function DashboardPage() {
       document.removeEventListener('visibilitychange', again);
     };
   }, [status.reload]);
-
   const sync = useAction(async () => {
-    const result = /** @type {SyncResult} */ (await api.post('/vault/sync', {}, { timeoutMs: LONG_WAIT_MS }));
+    const result =
+      /** @type {SyncResult} */
+      (await api.post('/vault/sync', {}, { timeoutMs: LONG_WAIT_MS }));
     const count = result.confirmados.length;
     showToast(
       count
@@ -100,7 +93,9 @@ export function DashboardPage() {
     refresh();
   });
   const reload = useAction(async () => {
-    const result = /** @type {VaultStatus} */ (await api.post('/vault/reload', {}, { timeoutMs: LONG_WAIT_MS }));
+    const result =
+      /** @type {VaultStatus} */
+      (await api.post('/vault/reload', {}, { timeoutMs: LONG_WAIT_MS }));
     const notLoaded = result.problemas_de_carga.length;
     showToast({
       kind: 'ok',
@@ -109,24 +104,32 @@ export function DashboardPage() {
     });
     refresh();
   });
-
   const report = status.data ?? lastReport;
   const user = session?.user;
   const { tasks, quiet } = attention(report, health.data, review.data?.total);
-  // Busy only with the health report: the state reloads on its own every minute, without a click.
-  const actions = html`<${Button} variant="secondary" busy=${health.loading} onClick=${refresh}>Actualizar<//>`;
+  const first = tasks.find((task) => task.to);
+  const actions = html`${first ? html`<${Link} to=${first.to ?? '/'} variant="primary">Empezar por lo primero<//>` : null}
+    <${Button} variant="secondary" busy=${health.loading} onClick=${refresh}>Actualizar<//>`;
+  const measures = useApi('/indicators');
+  const hour = new Date().getHours();
+  const greeting = `${hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches'}, ${(user?.name ?? '').split(' ')[0]}`;
+  const waiting = tasks.length
+    ? `Hay ${plural(tasks.length, 'cosa', 'cosas')} por atender. ${first ? `Lo primero: ${first.text}.` : ''}`
+    : 'Todo está al día: nada espera a una persona.';
   return html`<${PageTemplate}
-    title="Inicio"
+    title=${greeting}
     help=${helpFor('/')}
-    description="Lo que espera a una persona, en el orden en que conviene atenderlo, y el estado de la base y del servidor."
+    description=${waiting}
+    cover=${html`<${HomeScene} />`}
     actions=${actions}
   >
     ${status.error ? html`<${ErrorBanner} ...${status.error} onRetry=${status.reload} />` : null}
     ${health.error ? html`<${ErrorBanner} ...${health.error} onRetry=${health.reload} />` : null}
     ${report ? html`<${ServerNotices} problems=${report.problemas} warnings=${report.avisos} />` : null}
     <${SecurityNotices} notices=${notices.data?.avisos ?? []} missing=${notices.data?.sin_segundo_factor ?? []} />
-    <div class="items-start grid gap-6 grid-cols-[minmax(0,2fr)_minmax(min(20rem,100%),1fr)] @max-[52rem]:grid-cols-[minmax(0,1fr)]">
-      <div class="grid gap-6 [:where(&>*)]:my-0">
+    ${report ? html`<${VaultOverview} report=${report} />` : null}
+    <div class="kb-dashboard">
+      <div class="kb-stack">
         ${
           report
             ? html`<${AttentionList}
@@ -137,16 +140,34 @@ export function DashboardPage() {
                 onSync=${wholeServer ? sync.run : undefined}
               />`
             : status.loading
-              ? html`<div class="p-6 border border-line rounded-card bg-surface"><${Spinner} label="Cargando lo que espera" /></div>`
+              ? html`<div class="kb-card"><${Spinner} label="Cargando lo que espera" /></div>`
               : null
         }
-        ${health.loading && !health.data ? html`<div class="p-6 border border-line rounded-card bg-surface"><${Spinner} label="Revisando la salud del vault" /></div>` : null}
+        ${
+          measures.data
+            ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-semanas">
+                <div class="kb-actions kb-actions--between"><${Heading} level=${2} id="inicio-semanas">Semana a semana<//><${Link} to="/indicadores">Ver los indicadores<//></div>
+                <${WeekBars} label="Semana a semana" series=${WEEK_SERIES} rows=${measures.data.semanas.map(weekRow)} />
+              </section>`
+            : null
+        }
+        ${health.loading && !health.data ? html`<div class="kb-card"><${Spinner} label="Revisando la salud del vault" /></div>` : null}
       </div>
-      <div class="grid gap-6 [:where(&>*)]:my-0 *:p-5 [&_dl]:text-sm">
+      <div class="kb-stack kb-dashboard__side">
+        ${
+          measures.data
+            ? html`<section class="kb-card" data-seccion="verificacion"><${Ring}
+                part=${measures.data.actual.confianza.verificadas}
+                total=${measures.data.actual.confianza.conocimiento}
+                label="Conocimiento verificado"
+                detail=${`${measures.data.actual.confianza.verificadas.toLocaleString('es-EC')} de ${measures.data.actual.confianza.conocimiento.toLocaleString('es-EC')} entradas tienen el sello de un revisor.`}
+              /></section>`
+            : null
+        }
         <${QuietChecks} checks=${quiet} />
         ${
           user
-            ? html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="inicio-sesion">
+            ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-sesion">
                 <${Heading} level=${2} id="inicio-sesion">Su sesión<//>
                 <${KeyValueList}
                   items=${[
@@ -162,17 +183,17 @@ export function DashboardPage() {
         }
       </div>
     </div>
-    ${report ? html`<${VaultOverview} report=${report} />` : null}
-    <section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="inicio-servidor">
+    <div class="kb-dashboard kb-dashboard--par">
+    <section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-servidor">
       <${Heading} level=${2} id="inicio-servidor">Servidor<//>
       ${
         report
           ? html`<${KeyValueList}
               items=${[
-                { label: 'Carpeta del vault', value: html`<code class="wrap-anywhere">${report.vault_dir}</code>` },
-                { label: 'Commit servido', value: html`<code class="wrap-anywhere">${report.served_commit}</code>` },
+                { label: 'Carpeta del vault', value: html`<code class="kb-path">${report.vault_dir}</code>` },
+                { label: 'Commit servido', value: html`<code class="kb-path">${report.served_commit}</code>` },
                 { label: 'Código del servidor', value: codeSummary(report.codigo) },
-                ...(report.codigo ? [{ label: 'Carpeta del código', value: html`<code class="wrap-anywhere">${report.codigo.carpeta}</code>` }] : []),
+                ...(report.codigo ? [{ label: 'Carpeta del código', value: html`<code class="kb-path">${report.codigo.carpeta}</code>` }] : []),
                 { label: 'Servidor iniciado', value: formatDateTime(report.iniciado) },
                 { label: 'Última revisión de ediciones', value: formatDateTime(report.ultima_sincronizacion) },
               ]}
@@ -181,16 +202,18 @@ export function DashboardPage() {
       }
       ${
         wholeServer
-          ? html`<div class="items-center grid gap-y-3 gap-x-4 grid-cols-[max-content_1fr] [&_p]:m-0">
+          ? html`<div class="kb-maintenance">
               <${Button} variant="secondary" busy=${sync.busy} disabled=${reload.busy} onClick=${sync.run}>Sincronizar<//>
-              <p class="text-ink-muted">Confirma ya las ediciones hechas en el servidor (Obsidian), sin esperar el período de calma.</p>
+              <p class="kb-muted">Confirma ya las ediciones hechas en el servidor (Obsidian), sin esperar el período de calma.</p>
               <${Button} variant="secondary" busy=${reload.busy} disabled=${sync.busy} onClick=${reload.run}>Recargar<//>
-              <p class="text-ink-muted">Vuelve a leer todos los archivos del vault, como al reiniciar el servidor.</p>
+              <p class="kb-muted">Vuelve a leer todos los archivos del vault, como al reiniciar el servidor.</p>
             </div>`
           : null
       }
     </section>
+    <div class="kb-stack kb-dashboard__side">
     <${DashboardGraphs} graphs=${graphs} builder=${builder} now=${Date.now()} />
     ${wholeServer ? html`<${RecentSessions} sessions=${sessions.data?.sesiones ?? []} />` : null}
+    </div></div>
   <//>`;
 }

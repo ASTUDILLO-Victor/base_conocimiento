@@ -1,11 +1,13 @@
 // @ts-check
 import { MAX_SUMMARY, titleFromFileName, validateDocument } from '../../core/documents.js';
 import { html, useState } from '../../core/html.js';
+import { CONFIDENTIALITY, DOCUMENT_KINDS, NOT_STORED_YET } from '../../core/new-data.js';
 import { projectOptions } from '../../core/options.js';
 import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { Button } from '../atoms/Button.js';
 import { Input } from '../atoms/Input.js';
+import { NewMark } from '../atoms/NewMark.js';
 import { Select } from '../atoms/Select.js';
 import { Textarea } from '../atoms/Textarea.js';
 import { Field } from '../molecules/Field.js';
@@ -83,8 +85,8 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
     { value: '', label: values.proyecto ? (modules ? 'Ninguno: es del proyecto' : 'Cargando los módulos…') : 'Elija primero el proyecto' },
     ...(modules ?? []).map((module) => ({ value: module.id, label: `${module.codigo_modulo ?? module.id} · ${module.titulo}` })),
   ];
-  return html`<form class="grid gap-5 max-w-form p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
-    ${restored && !file ? html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="note">Se recuperó lo que había escrito. Vuelva a elegir el archivo: el navegador no lo conserva.</p>` : null}
+  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
+    ${restored && !file ? html`<p class="kb-banner kb-banner--warn" role="note">Se recuperó lo que había escrito. Vuelva a elegir el archivo: el navegador no lo conserva.</p>` : null}
     <${FileDrop}
       id="documento-archivo"
       label="Archivo"
@@ -95,6 +97,7 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
       error=${errors.archivo}
       disabled=${busy}
     />
+    <div class="kb-form__row">
     <${Field} id="documento-proyecto" label="Proyecto" error=${errors.proyecto}>
       <${Select}
         id="documento-proyecto"
@@ -116,6 +119,7 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
         disabled=${busy || !values.proyecto || !modules}
       />
     <//>
+    </div>
     <${Field} id="documento-titulo" label="Título" error=${errors.titulo}>
       <${Input}
         id="documento-titulo"
@@ -143,7 +147,7 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
         disabled=${busy}
       />
     <//>
-    <div class="items-start grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))] [&>button]:self-end [&>label:has(>_input[type='checkbox'])]:self-end [&>button]:min-h-control [&>label:has(>_input[type='checkbox'])]:min-h-control [&>div:has(>button)]:col-span-full [&_div:has(>label:first-child)]:min-w-0">
+    <div class="kb-form__row">
       <${Field} id="documento-version" label="Versión" error=${errors.version}>
         <${Input}
           id="documento-version"
@@ -168,8 +172,23 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
         />
       <//>
     </div>
+    <p class="kb-field__hint">${NOT_STORED_YET}</p>
+    <div class="kb-form__row">
+      <${Field} id="documento-clase" label=${html`Clase<${NewMark} />`}>
+        <${Select} id="documento-clase" value="" onChange=${() => {}} options=${DOCUMENT_KINDS} disabled />
+      <//>
+      <${Field} id="documento-confidencialidad" label=${html`Quién puede verlo<${NewMark} />`}>
+        <${Select} id="documento-confidencialidad" value="interna" onChange=${() => {}} options=${CONFIDENTIALITY} disabled />
+      <//>
+      <${Field} id="documento-responsable" label=${html`Quién lo mantiene al día<${NewMark} />`}>
+        <${Select} id="documento-responsable" value="" onChange=${() => {}} options=${[{ value: '', label: 'Sin definir' }]} disabled />
+      <//>
+      <${Field} id="documento-revisar" label=${html`Revisar de nuevo el (opcional)<${NewMark} />`}>
+        <${Input} id="documento-revisar" type="date" value="" onInput=${() => {}} disabled />
+      <//>
+    </div>
     <${UploadStatus} id="documento-progreso" progress=${progress} failure=${failure} />
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} type="submit" busy=${busy}>Registrar documento<//>
       <${Button} variant="secondary" disabled=${delivered} onClick=${busy ? onAbort : onCancel}>${busy ? 'Cancelar el envío' : 'Cancelar'}<//>
     </div>

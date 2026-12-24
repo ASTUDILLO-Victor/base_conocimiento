@@ -1,19 +1,24 @@
 // @ts-check
-import { linkedId } from '../../core/entries.js';
-import { formatDay } from '../../core/format.js';
-import { html } from '../../core/html.js';
-import { changeLabel } from '../../core/proposals.js';
+import { TypeMark } from '../atoms/Avatar.js';
 import { EntryRef } from '../atoms/EntryRef.js';
 import { ProposalState } from '../molecules/ProposalState.js';
 import { RowTitle } from '../molecules/RowTitle.js';
 import { VerificationBadge } from '../molecules/VerificationBadge.js';
 import { DataTable } from './DataTable.js';
+import { linkedId } from '../../core/entries.js';
+import { formatDay } from '../../core/format.js';
+import { html } from '../../core/html.js';
+import { changeLabel } from '../../core/proposals.js';
 
 /** @typedef {import('../../core/types.js').ProposalSummary} ProposalSummary */
 
 /** @type {Array<import('./DataTable.js').Column<ProposalSummary>>} */
 const COLUMNS = [
-  { key: 'propuesta', label: 'Propuesta', render: (row) => html`<${RowTitle} to=${`/propuestas/${row.id}`} title=${row.titulo} id=${row.id} />` },
+  {
+    key: 'propuesta',
+    label: 'Propuesta',
+    render: (row) => html`<${RowTitle} mark=${html`<${TypeMark} type=${'propuesta'} />`} to=${`/propuestas/${row.id}`} title=${row.titulo} id=${row.id} />`,
+  },
   { key: 'cambio', label: 'Cambio', nowrap: true, render: (row) => changeLabel(row.tipo_cambio) },
   {
     key: 'entrada',
@@ -22,7 +27,7 @@ const COLUMNS = [
     // A proposal of creation has no entry until it is approved: its title says what it would create.
     render: (row) => {
       if (row.entrada) return html`<${EntryRef} id=${row.entrada} />`;
-      return row.titulo_propuesto ? html`<span class="text-ink-muted">${row.titulo_propuesto}</span>` : '—';
+      return row.titulo_propuesto ? html`<span class="kb-muted">${row.titulo_propuesto}</span>` : '—';
     },
   },
   // Whether its entry is verified (SC-2026-022): a proposal on a verified entry changes what a reviewer checked.
@@ -44,7 +49,6 @@ const COLUMNS = [
   { key: 'estado', label: 'Estado', nowrap: true, render: (row) => html`<${ProposalState} value=${row.estado_propuesta} />` },
   { key: 'actualizado', label: 'Actualizada', nowrap: true, render: (row) => formatDay(row.actualizado) },
 ];
-
 /** Proposals of change, each with a link to review it. @param {{ proposals: ProposalSummary[] }} props */
 export function ProposalTable({ proposals }) {
   return html`<${DataTable}

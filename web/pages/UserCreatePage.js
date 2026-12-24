@@ -51,7 +51,7 @@ function explain(error, failure) {
  * asks first. With the accounts in the database a person gets the link by default, and a service account may be created.
  */
 export function UserCreatePage() {
-  const form = useUserFormData();
+  const form = useUserFormData(true, { people: true });
   const accounts = isPasswordSession(useSession());
   const [issued, setIssued] = useState(/** @type {CreatedUser | null} */ (null));
   const create = useSubmit(async (/** @type {UserValues} */ values) => {
@@ -78,6 +78,7 @@ export function UserCreatePage() {
       draftKey="usuario-nuevo"
       roles=${form.roles}
       projects=${form.projects}
+      users=${form.users}
       busy=${create.busy}
       error=${create.failure?.error ?? null}
       fieldErrors=${create.failure?.fields}

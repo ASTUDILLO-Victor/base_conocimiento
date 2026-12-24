@@ -10,7 +10,7 @@ import { UserStatus } from '../molecules/UserStatus.js';
  * @param {{ tokens: Array<{ user: string, name: string, expires: string }> }} props
  */
 export function ExpiringTokens({ tokens }) {
-  return html`<ul class="grid gap-1 m-0 p-0 list-none">
+  return html`<ul class="kb-ref-list">
     ${tokens.map(
       (token) => html`<li key=${token.user}>
         <${Link} to=${`/usuarios/${token.user}`}>${token.user}<//> · ${token.name} · vence el ${formatDateTime(token.expires)} <${UserStatus} user=${{ active: true, expires: token.expires }} />

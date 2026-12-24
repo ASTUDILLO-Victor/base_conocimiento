@@ -1,8 +1,9 @@
 // @ts-check
-import { formatDateTime, roleLabel } from '../../core/format.js';
-import { html } from '../../core/html.js';
+import { Avatar } from '../atoms/Avatar.js';
 import { Heading } from '../atoms/Heading.js';
 import { Link } from '../atoms/Link.js';
+import { formatDateTime, roleLabel } from '../../core/format.js';
+import { html } from '../../core/html.js';
 
 /** @typedef {{ usuario: string, rol: string, direccion: string, desde: string }} RecentSession */
 
@@ -13,13 +14,12 @@ import { Link } from '../atoms/Link.js';
  */
 export function RecentSessions({ sessions }) {
   if (!sessions.length) return null;
-  return html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="inicio-sesiones">
-    <${Heading} level=${2} id="inicio-sesiones">Sesiones del panel de las últimas 24 horas<//>
-    <ul class="grid gap-1 m-0 p-0 list-none">
+  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-sesiones">
+    <${Heading} level=${2} id="inicio-sesiones">Sesiones de las últimas 24 horas<//>
+    <ul class="kb-ref-list kb-gente">
       ${sessions.map(
         (session) => html`<li key=${`${session.desde}-${session.usuario}-${session.direccion}`}>
-          <${Link} to=${`/usuarios/${session.usuario}`}>${session.usuario}<//> · ${roleLabel(session.rol)} · desde${' '}
-          <code class="wrap-anywhere">${session.direccion || 'dirección desconocida'}</code> · ${formatDateTime(session.desde)}
+          <${Avatar} name=${session.usuario} size="sm" /><span><${Link} to=${`/usuarios/${session.usuario}`}>${session.usuario}<//> (${roleLabel(session.rol)}) <span class="kb-table__meta">${formatDateTime(session.desde)}, desde <code class="kb-path">${session.direccion || 'dirección desconocida'}</code></span></span>
         </li>`,
       )}
     </ul>

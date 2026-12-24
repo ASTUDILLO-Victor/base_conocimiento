@@ -24,7 +24,7 @@ export function SecretForm({ field, value, error, busy, disabled, onInput, onSub
     event.preventDefault();
     if (!busy && !disabled) onSubmit();
   };
-  return html`<form class="grid gap-5 max-w-form p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
+  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
     <${Field} id=${id} label=${field.label} hint=${field.hint} error=${error}>
       <${Input}
         id=${id}
@@ -38,7 +38,7 @@ export function SecretForm({ field, value, error, busy, disabled, onInput, onSub
         disabled=${disabled}
       />
     <//>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} type="submit" variant="secondary" busy=${busy} disabled=${disabled}>Reemplazar y reiniciar<//>
     </div>
   </form>`;

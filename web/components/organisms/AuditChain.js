@@ -67,23 +67,23 @@ export function AuditChain({ result, error, checking, onVerify, onExportBroken, 
   if (result) state = chainTile(result);
   else if (error) state = html`<${ErrorBanner} ...${error} />`;
   const month = result && !result.ok ? brokenMonth(result.brokenAt) : undefined;
-  return html`<section class="items-start grid gap-6 grid-cols-[minmax(12rem,16rem)_1fr] p-6 border border-line rounded-card bg-surface [grid-template-areas:'state_text'] max-[48rem]:grid-cols-[1fr] max-[48rem]:[grid-template-areas:'text'_'state']" aria-labelledby="auditoria-cadena">
-    <div class="grid gap-3 [grid-area:text] [:where(&>*)]:my-0">
+  return html`<section class="kb-card kb-chain" aria-labelledby="auditoria-cadena">
+    <div class="kb-chain__text kb-stack kb-stack--tight">
       <${Heading} level=${2} id="auditoria-cadena">Integridad<//>
-      <p class="text-ink-muted">
+      <p class="kb-muted">
         Cada registro guarda la huella del anterior, firmada con una clave del servidor, y una vez por día se anota la última en un ancla que viaja en el respaldo:
         si alguien edita o borra una línea, o corta el final, la cadena se rompe en ese punto. Es la misma comprobación que <code>kb auditoria verificar</code>.
       </p>
       ${
         month && onExportBroken
-          ? html`<p class="text-ink-muted">La cadena rota no se repara: se conserva tal como está. Exporte el mes donde se rompe para investigarlo.</p>`
+          ? html`<p class="kb-muted">La cadena rota no se repara: se conserva tal como está. Exporte el mes donde se rompe para investigarlo.</p>`
           : null
       }
-      <div class="items-center flex flex-wrap gap-2">
+      <div class="kb-actions">
         <${Button} variant="secondary" busy=${checking} onClick=${onVerify}>Verificar de nuevo<//>
         ${month && onExportBroken ? html`<${Button} variant="secondary" busy=${exporting} onClick=${() => onExportBroken(month)}>Exportar el tramo afectado<//>` : null}
       </div>
     </div>
-    <div class="[grid-area:state]">${state}</div>
+    <div class="kb-chain__state">${state}</div>
   </section>`;
 }

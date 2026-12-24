@@ -126,12 +126,12 @@ function MissingFile({ id, onDone, onCancel }) {
     const result = /** @type {RepairResult | undefined} */ (await upload.send(missingFilePath(id), file));
     if (result) onDone(result);
   };
-  return html`<section class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="salud-subir">
+  return html`<section class="kb-card kb-stack" aria-labelledby="salud-subir">
     <${Heading} level=${2} id="salud-subir">El archivo de ${id}<//>
-    <p class="text-ink-muted">Se acepta solo el archivo que registró la ficha: su huella SHA-256 tiene que ser la misma. Para otro, use «Nueva versión» en el documento.</p>
+    <p class="kb-muted">Se acepta solo el archivo que registró la ficha: su huella SHA-256 tiene que ser la misma. Para otro, use «Nueva versión» en el documento.</p>
     <${FileDrop} id="salud-archivo" label="Archivo" file=${file} onChange=${setFile} disabled=${upload.busy} />
     <${UploadStatus} id="salud-progreso" progress=${upload.progress} failure=${upload.failure} />
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} busy=${upload.busy} disabled=${!file} onClick=${send}>Subir el archivo<//>
       <${Button} variant="secondary" onClick=${onCancel}>Cancelar<//>
     </div>
@@ -148,13 +148,13 @@ function BrokenNoteEditor({ note, onDone, onCancel }) {
   const save = useAction(async () => {
     onDone(/** @type {RepairResult} */ (await api.post(REPAIRS, { tipo: 'nota_que_no_carga', ruta: note.ruta, contenido: text })));
   });
-  return html`<section class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="salud-nota">
+  return html`<section class="kb-card kb-stack" aria-labelledby="salud-nota">
     <${Heading} level=${2} id="salud-nota">Corregir <code>${note.ruta}</code><//>
-    <p class="py-3 px-4 rounded-control border border-danger bg-danger-tint [&_p]:m-0" role="note">No carga: ${note.error}</p>
+    <p class="kb-banner kb-banner--error" role="note">No carga: ${note.error}</p>
     <${Field} id="salud-contenido" label="Texto de la nota" hint="Se guarda solo si carga y cumple las reglas del vault; pide confirmar la sesión con el código del segundo factor.">
       <${Textarea} id="salud-contenido" value=${text} onInput=${setText} rows=${18} describedBy="salud-contenido-hint" />
     <//>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} busy=${save.busy} onClick=${save.run}>Guardar<//>
       <${Button} variant="secondary" onClick=${onCancel}>Cancelar<//>
     </div>

@@ -1,13 +1,14 @@
 // @ts-check
-import { typeLabel } from '../../core/entries.js';
-import { formatDay, plural } from '../../core/format.js';
-import { html } from '../../core/html.js';
+import { TypeMark } from '../atoms/Avatar.js';
 import { Badge } from '../atoms/Badge.js';
 import { Link } from '../atoms/Link.js';
 import { StatusBadge } from '../atoms/StatusBadge.js';
 import { RowTitle } from '../molecules/RowTitle.js';
-import { evidenceBadge } from './EvidenceBox.js';
 import { DataTable } from './DataTable.js';
+import { evidenceBadge } from './EvidenceBox.js';
+import { typeLabel } from '../../core/entries.js';
+import { formatDay, plural } from '../../core/format.js';
+import { html } from '../../core/html.js';
 
 /**
  * @typedef {{ resultado: string, nota?: string, por: string, en: string }} QueueReport
@@ -25,7 +26,6 @@ export function reportedMark(reports) {
   const said = reports.map((report) => `${report.por} (${report.resultado}): ${report.nota ?? ''}`).join('\n');
   return html`<${Badge} tone="warn" dot=${true}><span title=${said}>Reportada</span><//>`;
 }
-
 /**
  * The mark of an entry with a proposal waiting (SC-2026-022), with the link to it: whoever verifies it knows a change on
  * it is pending.
@@ -35,14 +35,14 @@ export function pendingProposalMark(proposal) {
   if (!proposal) return null;
   return html`<${Badge} tone="info" dot=${true}><${Link} to=${`/propuestas/${proposal}`}>Propuesta pendiente<//><//>`;
 }
-
 /** @type {QueueColumn[]} */
 const COLUMNS = [
   {
     key: 'entrada',
     label: 'Entrada',
-    render: (row) =>
-      html`<${RowTitle} to=${`/entradas/${row.id}`} title=${row.titulo} id=${row.id} /> ${reportedMark(row.reportada)} ${evidenceBadge(row.evidencia)}
+    render: (
+      row,
+    ) => html`<${RowTitle} mark=${html`<${TypeMark} type=${row.tipo} />`} to=${`/entradas/${row.id}`} title=${row.titulo} id=${row.id} /> ${reportedMark(row.reportada)} ${evidenceBadge(row.evidencia)}
         ${pendingProposalMark(row.propuesta_pendiente)}`,
   },
   { key: 'tipo', label: 'Tipo', nowrap: true, render: (row) => typeLabel(row.tipo) },
@@ -57,7 +57,6 @@ const COLUMNS = [
     render: (row) => html`<span title=${`Desde el ${formatDay(row.creado)}`}>${plural(row.dias_en_espera, 'día', 'días')}</span>`,
   },
 ];
-
 /**
  * The knowledge that waits for a reviewer (SC-2026-018), the oldest first: who wrote it and how long it has waited.
  * The row offers no verdict: the reviewer opens the entry, reads it, and gives it there.

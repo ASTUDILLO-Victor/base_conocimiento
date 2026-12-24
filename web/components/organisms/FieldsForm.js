@@ -125,11 +125,11 @@ export function FieldsForm({ fields, draftKey, entryId, search = NO_SEARCH, busy
       const before = /** @type {string[]} */ (initial[field.name]);
       // What it had and what «Agregar un enlace» put in it; a single link shows the one it has now first.
       const all = field.kind === 'link' ? [...new Set([...kept, ...before])] : [...new Set([...before, ...kept])];
-      return html`<fieldset key=${field.name} class="grid gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0" aria-describedby=${`${id}-hint`}>
-        <legend class="text-sm font-semibold">${field.label}</legend>
+      return html`<fieldset key=${field.name} class="kb-field kb-fieldset" aria-describedby=${`${id}-hint`}>
+        <legend class="kb-field__label">${field.label}</legend>
         ${
           all.length
-            ? html`<div class="grid gap-1 pl-0">
+            ? html`<div class="kb-checks kb-checks--flat">
                 ${all.map(
                   (link, index) => html`<${Checkbox}
                     key=${link}
@@ -141,9 +141,9 @@ export function FieldsForm({ fields, draftKey, entryId, search = NO_SEARCH, busy
                   />`,
                 )}
               </div>`
-            : html`<p class="m-0 wrap-anywhere text-ink-muted text-sm">${field.kind === 'link' && field.value === 'desconocido' ? 'Desconocido.' : 'Sin enlaces.'}</p>`
+            : html`<p class="kb-field__hint">${field.kind === 'link' && field.value === 'desconocido' ? 'Desconocido.' : 'Sin enlaces.'}</p>`
         }
-        <p id=${`${id}-hint`} class="m-0 wrap-anywhere text-ink-muted text-sm">${HINTS.links}</p>
+        <p id=${`${id}-hint`} class="kb-field__hint">${HINTS.links}</p>
       </fieldset>`;
     }
     const text = /** @type {string} */ (draft);
@@ -179,15 +179,15 @@ export function FieldsForm({ fields, draftKey, entryId, search = NO_SEARCH, busy
     <//>`;
   };
 
-  return html`<form class="grid gap-5 max-w-form p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
+  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
-    <p class="text-ink-muted">
+    <p class="kb-muted">
       Un campo vacío se quita de la nota. Renombrar la entrada, moverla a otro módulo o archivarla se hace con «Proponer un cambio»: lo aprueba otro revisor o administrador.
     </p>
     ${fields.map(control)}
-    <fieldset class="grid gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0">
-      <legend class="text-sm font-semibold">Agregar un enlace</legend>
-      <div class="items-start grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))] [&>button]:self-end [&>label:has(>_input[type='checkbox'])]:self-end [&>button]:min-h-control [&>label:has(>_input[type='checkbox'])]:min-h-control [&>div:has(>button)]:col-span-full [&_div:has(>label:first-child)]:min-w-0">
+    <fieldset class="kb-field kb-fieldset">
+      <legend class="kb-field__label">Agregar un enlace</legend>
+      <div class="kb-filters">
         <${Field} id="enlace-campo" label="Campo">
           <${Select}
             id="enlace-campo"
@@ -216,7 +216,7 @@ export function FieldsForm({ fields, draftKey, entryId, search = NO_SEARCH, busy
       </div>
       ${
         relations.length
-          ? html`<ul class="grid gap-1 m-0 p-0 list-none" aria-label="Relaciones que se agregan">
+          ? html`<ul class="kb-ref-list" aria-label="Relaciones que se agregan">
               ${relations.map(
                 (added, index) => html`<li key=${`${added.campo}:${added.destino}`}>
                   ${fieldLabel(added.campo)}: <code>${added.destino}</code>
@@ -241,7 +241,7 @@ export function FieldsForm({ fields, draftKey, entryId, search = NO_SEARCH, busy
         describedBy=${describedBy('motivo', true)}
       />
     <//>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} type="submit" busy=${busy}>Guardar cambios<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

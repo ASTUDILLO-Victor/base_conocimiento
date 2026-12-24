@@ -6,7 +6,7 @@ import { html } from '../../core/html.js';
  * @param {{ files: string[] }} props
  */
 export function UncommittedFiles({ files }) {
-  return html`<ul class="grid gap-1 m-0 p-0 list-none">
-    ${files.map((file) => html`<li key=${file}><code class="wrap-anywhere">${file}</code></li>`)}
+  return html`<ul class="kb-ref-list">
+    ${files.map((file) => html`<li key=${file}><code class="kb-path">${file}</code></li>`)}
   </ul>`;
 }

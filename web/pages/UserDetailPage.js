@@ -1,4 +1,5 @@
 // @ts-check
+import { Avatar } from '../components/atoms/Avatar.js';
 import { Button } from '../components/atoms/Button.js';
 import { Input } from '../components/atoms/Input.js';
 import { Link } from '../components/atoms/Link.js';
@@ -271,7 +272,11 @@ export function UserDetailPage({ params }) {
         : inAudit
       : null;
 
-  return html`<${PageTemplate} title=${data ? (mode === 'edit' ? `Editar a ${data.name}` : data.name) : name} actions=${actions}>
+  return html`<${PageTemplate}
+    title=${data ? (mode === 'edit' ? `Editar a ${data.name}` : data.name) : name}
+    mark=${data ? html`<${Avatar} name=${data.name} user=${data.user} size="lg" />` : undefined}
+    actions=${actions}
+  >
     ${user.error ? html`<${ErrorBanner} ...${user.error} onRetry=${user.reload} />` : null}
     ${content}
     ${

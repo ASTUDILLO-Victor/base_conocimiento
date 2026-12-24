@@ -39,10 +39,10 @@ function NodePicker({ id, label, code, repos, value, error, onChange }) {
       setBusy(false);
     }
   };
-  return html`<fieldset class="grid gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0">
-    <legend class="text-sm font-semibold">${label}</legend>
-    <div class="items-center flex flex-wrap gap-2">
-      <label class="sr-only" for=${`${id}-repo`}>${label}: repositorio</label>
+  return html`<fieldset class="kb-field kb-fieldset">
+    <legend class="kb-field__label">${label}</legend>
+    <div class="kb-actions">
+      <label class="kb-visually-hidden" for=${`${id}-repo`}>${label}: repositorio</label>
       <${Select}
         id=${`${id}-repo`}
         value=${repo}
@@ -53,20 +53,20 @@ function NodePicker({ id, label, code, repos, value, error, onChange }) {
           onChange(undefined);
         }}
       />
-      <label class="sr-only" for=${`${id}-buscar`}>${label}: nombre del nodo</label>
+      <label class="kb-visually-hidden" for=${`${id}-buscar`}>${label}: nombre del nodo</label>
       <${Input} id=${`${id}-buscar`} value=${text} onInput=${setText} placeholder="Nombre de una clase, función o archivo" />
       <${Button} variant="secondary" size="sm" busy=${busy} disabled=${!text.trim()} onClick=${search}>Buscar<//>
     </div>
-    ${value ? html`<p>Elegido: <code>${value.repo}::${value.nodo}</code>${value.label ? html` <span class="text-ink-muted">(${value.label})</span>` : null}</p>` : null}
-    ${error ? html`<p class="m-0 text-danger text-sm">${error}</p>` : null}
-    ${problem ? html`<p class="text-ink-muted">${problem}</p>` : null}
+    ${value ? html`<p>Elegido: <code>${value.repo}::${value.nodo}</code>${value.label ? html` <span class="kb-muted">(${value.label})</span>` : null}</p>` : null}
+    ${error ? html`<p class="kb-field__error">${error}</p>` : null}
+    ${problem ? html`<p class="kb-muted">${problem}</p>` : null}
     ${
       found.length
-        ? html`<ul class="grid gap-1 m-0 p-0 list-none">
+        ? html`<ul class="kb-ref-list">
             ${found.map(
               (node) => html`<li key=${node.id}>
                 <${Button} variant="ghost" size="sm" onClick=${() => onChange({ repo, nodo: node.id, label: node.label })}>${node.label}<//>
-                <span class="block text-ink-muted text-(length:--kb-size-sm)">${node.archivo}${node.linea ? `:${node.linea.replace(/^L/, '')}` : ''}</span>
+                <span class="kb-table__meta">${node.archivo}${node.linea ? `:${node.linea.replace(/^L/, '')}` : ''}</span>
               </li>`,
             )}
           </ul>`
@@ -106,25 +106,25 @@ export function ManualContracts({ code, repos, manuales, onChange }) {
     setRound((value) => value + 1);
   };
   const options = Object.entries(RELATION_LABELS).map(([value, label]) => ({ value, label }));
-  return html`<div class="grid gap-3 [:where(&>*)]:my-0">
+  return html`<div class="kb-stack kb-stack--tight">
     ${
       manuales.length
-        ? html`<ul class="grid gap-1 m-0 p-0 list-none">
+        ? html`<ul class="kb-ref-list">
             ${manuales.map(
               (one, index) => html`<li key=${`${one.desde.repo}::${one.desde.nodo}->${one.hacia.repo}::${one.hacia.nodo}:${one.relacion}`}>
                 <code>${one.desde.repo}::${one.desde.nodo}</code> → <code>${one.hacia.repo}::${one.hacia.nodo}</code>
-                <span class="text-ink-muted"> (${RELATION_LABELS[one.relacion]}${one.nota ? `: ${one.nota}` : ''})</span>
+                <span class="kb-muted"> (${RELATION_LABELS[one.relacion]}${one.nota ? `: ${one.nota}` : ''})</span>
                 <${Button} variant="ghost" size="sm" onClick=${() => onChange(manuales.filter((_, at) => at !== index))}>Quitar<//>
               </li>`,
             )}
           </ul>`
-        : html`<p class="text-ink-muted">Todavía no hay contratos a mano.</p>`
+        : html`<p class="kb-muted">Todavía no hay contratos a mano.</p>`
     }
-    <div key=${round} class="items-start grid gap-6 grid-cols-[repeat(auto-fit,minmax(min(22rem,100%),1fr))]">
+    <div key=${round} class="kb-grid">
       <${NodePicker} id="contrato-desde" label="Desde" code=${code} repos=${repos} value=${desde} error=${problems['desde']} onChange=${setDesde} />
       <${NodePicker} id="contrato-hacia" label="Hacia" code=${code} repos=${repos} value=${hacia} error=${problems['hacia']} onChange=${setHacia} />
     </div>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Field} id="contrato-relacion" label="Relación" error=${problems['relacion']}>
         <${Select} id="contrato-relacion" value=${relacion} options=${options} onChange=${setRelacion} />
       <//>
@@ -132,7 +132,7 @@ export function ManualContracts({ code, repos, manuales, onChange }) {
         <${Input} id="contrato-nota" value=${nota} onInput=${setNota} maxLength=${200} placeholder="por ejemplo: cola de pedidos" />
       <//>
     </div>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} variant="secondary" onClick=${add}>Agregar el contrato<//>
     </div>
   </div>`;

@@ -52,8 +52,8 @@ export function GraphsOverview({ rows, now, showProject = true, busyKey, onUpdat
       key: 'repositorio',
       label: 'Repositorio',
       render: (row) =>
-        html`<span class="block font-semibold">${row.repo === '_contratos' ? 'Contratos entre repositorios' : row.repo}</span>
-          <span class="block text-ink-muted text-(length:--kb-size-sm)">${row.rama || 'rama por omisión'}</span>`,
+        html`<span class="kb-table__name">${row.repo === '_contratos' ? 'Contratos entre repositorios' : row.repo}</span>
+          <span class="kb-table__meta">${row.rama || 'rama por omisión'}</span>`,
     },
     {
       key: 'commit',
@@ -61,7 +61,7 @@ export function GraphsOverview({ rows, now, showProject = true, busyKey, onUpdat
       nowrap: true,
       render: (row) =>
         row.grafo
-          ? html`<code>${shortSha(row.grafo.commit)}</code>${row.grafo.fecha_commit ? html`<span class="block text-ink-muted text-(length:--kb-size-sm)">${formatDate(row.grafo.fecha_commit)}</span>` : null}`
+          ? html`<code>${shortSha(row.grafo.commit)}</code>${row.grafo.fecha_commit ? html`<span class="kb-table__meta">${formatDate(row.grafo.fecha_commit)}</span>` : null}`
           : '—',
     },
     { key: 'enviado', label: 'Enviado', nowrap: true, render: (row) => (row.grafo ? ago(row.grafo.enviado_en, now) : '—') },
@@ -72,7 +72,7 @@ export function GraphsOverview({ rows, now, showProject = true, busyKey, onUpdat
       render: (row) => {
         const { label, tone } = graphState(row.estado);
         const detail = stateDetail(row, now);
-        return html`<${Badge} tone=${tone} dot>${label}<//>${detail ? html`<span class="block text-ink-muted text-(length:--kb-size-sm)">${detail}</span>` : null}`;
+        return html`<${Badge} tone=${tone} dot>${label}<//>${detail ? html`<span class="kb-table__meta">${detail}</span>` : null}`;
       },
     },
   ];
@@ -86,7 +86,7 @@ export function GraphsOverview({ rows, now, showProject = true, busyKey, onUpdat
         const planned = row.activo && row.repo !== '_contratos';
         // An update waiting can still become a rebuild from scratch; a rebuild waiting covers both.
         const rebuilding = row.pedido !== undefined && row.pedido.modo !== 'actualizar';
-        return html`<div class="items-center flex flex-wrap gap-2">
+        return html`<div class="kb-actions">
           ${
             onUpdate && planned
               ? html`<${Button} size="sm" variant="secondary" busy=${busy} disabled=${Boolean(row.pedido)} onClick=${() => onUpdate(row)}>Actualizar<//>`

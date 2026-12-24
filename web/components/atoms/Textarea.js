@@ -1,6 +1,5 @@
 // @ts-check
 import { html, useEffect, useRef } from '../../core/html.js';
-import { FIELD } from './Input.js';
 
 /**
  * A text of several lines, such as the content of a section. `code` shows it in a fixed-width font,
@@ -39,7 +38,7 @@ export function Textarea({
   return html`<textarea
     id=${id}
     ref=${field}
-    class=${code ? `${FIELD} min-h-18 resize-y font-mono text-sm/5` : `${FIELD} min-h-18 resize-y`}
+    class=${code ? 'kb-input kb-textarea kb-textarea--code' : 'kb-input kb-textarea'}
     value=${value}
     onInput=${(/** @type {Event & { currentTarget: HTMLTextAreaElement }} */ event) => onInput(event.currentTarget.value)}
     rows=${rows}

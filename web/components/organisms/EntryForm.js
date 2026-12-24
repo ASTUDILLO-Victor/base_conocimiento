@@ -209,7 +209,7 @@ export function EntryForm({
       ${picker(name, chosen, (id) => change(name, [...chosen, id].join('\n')))}
       ${
         chosen.length
-          ? html`<ul class="grid gap-1 m-0 p-0 list-none" aria-label=${label}>
+          ? html`<ul class="kb-ref-list" aria-label=${label}>
               ${chosen.map(
                 (id) => html`<li key=${id}>
                   <code>${id}</code>
@@ -237,7 +237,7 @@ export function EntryForm({
   ];
   const written = (/** @type {string} */ name) => Boolean(values.secciones[name]?.trim());
 
-  return html`<form class="grid gap-5 max-w-form p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
+  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     <${SimilarEntries} label="Entradas parecidas" items=${similar} />
     ${
@@ -360,8 +360,8 @@ export function EntryForm({
     ${fields.map(control)}
     ${
       sections.length
-        ? html`<fieldset class="grid gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0">
-            <legend class="text-sm font-semibold">Secciones</legend>
+        ? html`<fieldset class="kb-field kb-fieldset">
+            <legend class="kb-field__label">Secciones</legend>
             <${Field} id="entrada-seccion" label="Sección" hint="Las que quedan vacías se completan después.">
               <${Select}
                 id="entrada-seccion"
@@ -389,7 +389,7 @@ export function EntryForm({
           </fieldset>`
         : null
     }
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} type="submit" busy=${busy}>Crear la entrada<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

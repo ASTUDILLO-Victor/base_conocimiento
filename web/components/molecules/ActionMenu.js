@@ -2,19 +2,10 @@
 import { PANEL_HREF, linkTo } from '../../core/router.js';
 import { html, useEffect, useRef, useState } from '../../core/html.js';
 import { menuKey } from '../../core/menu.js';
-import { buttonClass } from '../atoms/Button.js';
 import { Icon } from '../atoms/Icon.js';
 
 /** The width the menu needs to its left (its 15 rem and a margin), in CSS pixels. */
 const MENU_ROOM = 264;
-
-/** The list under the button: toward the left of the button, or from its left edge when there is no room there. */
-const LIST =
-  'absolute top-[calc(100%+var(--kb-space-1))] z-20 m-0 grid min-w-60 list-none gap-0.5 rounded-control border border-line bg-surface p-1 shadow-md [&[hidden]]:hidden';
-/** An action of the list; the one that deletes or cannot be undone is red. */
-const ITEM =
-  'block w-full cursor-pointer rounded-[calc(var(--kb-radius-control)-4px)] border-0 bg-transparent px-3 py-2 text-start no-underline hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus';
-const ITEM_TONE = { plain: `${ITEM} text-ink`, danger: `${ITEM} text-danger` };
 
 /**
  * @typedef {{ key: string, label: string, onSelect?: () => void, to?: string, danger?: boolean }} MenuItem
@@ -27,9 +18,11 @@ const ITEM_TONE = { plain: `${ITEM} text-ink`, danger: `${ITEM} text-danger` };
  * the main action stands out. The menu button pattern of WAI-ARIA: the button says whether the menu is open; opening
  * it puts the focus on the first item; the arrows, Home and End move; Escape closes and gives the focus back; Tab or a
  * click outside closes. No action is lost: each item is a button or a link with its own name.
- * @param {{ items: MenuItem[], label?: string, id: string }} props
+ * `icon` is the one of the button (SC-2026-042): «Crear» opens the forms that create, and on a narrow screen its button
+ * keeps only the icon, named by its label.
+ * @param {{ items: MenuItem[], label?: string, id: string, icon?: import('../atoms/Icon.js').IconName }} props
  */
-export function ActionMenu({ items, label = 'Más acciones', id }) {
+export function ActionMenu({ items, label = 'Más acciones', id, icon = 'mas' }) {
   const [open, setOpen] = useState(false);
   // Near the left edge (a phone), the menu grows to the right: aligned to the button's end, it would leave the screen.
   const [fromStart, setFromStart] = useState(false);
@@ -70,10 +63,11 @@ export function ActionMenu({ items, label = 'Más acciones', id }) {
   };
 
   if (!items.length) return null;
-  return html`<div class="relative inline-flex">
+  return html`<div class="kb-menu">
     <button
       type="button"
-      class=${buttonClass('secondary')}
+      class="kb-button kb-button--secondary kb-menu__button"
+      aria-label=${label}
       aria-haspopup="menu"
       aria-expanded=${open ? 'true' : 'false'}
       aria-controls=${id}
@@ -83,11 +77,11 @@ export function ActionMenu({ items, label = 'Más acciones', id }) {
         setOpen(!open);
       }}
     >
-      <${Icon} name="mas" size=${18} />
-      <span>${label}</span>
+      <${Icon} name=${icon} />
+      <span class=${icon === 'crear' ? 'kb-crear__texto' : undefined}>${label}</span>
     </button>
     <ul
-      class=${fromStart ? `${LIST} start-0` : `${LIST} end-0`}
+      class=${`kb-menu__list${fromStart ? ' kb-menu__list--start' : ''}`}
       role="menu" id=${id} aria-label=${label} hidden=${!open} ref=${list} onKeyDown=${onKeyDown}>
       ${items.map(
         (item) => html`<li key=${item.key} role="none">
@@ -95,7 +89,7 @@ export function ActionMenu({ items, label = 'Más acciones', id }) {
             item.to
               ? html`<a
                   role="menuitem"
-                  class=${item.danger ? ITEM_TONE.danger : ITEM_TONE.plain}
+                  class=${`kb-menu__item${item.danger ? ' kb-menu__item--danger' : ''}`}
                   href=${PANEL_HREF}
                   tabindex="-1"
                   onClick=${(/** @type {MouseEvent} */ event) => {
@@ -107,7 +101,7 @@ export function ActionMenu({ items, label = 'Más acciones', id }) {
               : html`<button
                   type="button"
                   role="menuitem"
-                  class=${item.danger ? ITEM_TONE.danger : ITEM_TONE.plain}
+                  class=${`kb-menu__item${item.danger ? ' kb-menu__item--danger' : ''}`}
                   tabindex="-1"
                   onClick=${() => choose(item)}
                 >

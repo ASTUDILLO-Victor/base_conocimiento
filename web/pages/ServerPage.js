@@ -153,20 +153,20 @@ export function ServerPage() {
   if (view) {
     state = html`${
       off
-        ? html`<div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="note">
-            <p class="font-semibold">Este servidor se lanzó a mano</p>
-            <p class="mt-1 text-(length:--kb-size-sm)">
+        ? html`<div class="kb-banner kb-banner--warn" role="note">
+            <p class="kb-banner__title">Este servidor se lanzó a mano</p>
+            <p class="kb-banner__detail">
               Sin su supervisor no se reinicia ni guarda secretos desde aquí: se apaga y se lanza en la consola de la máquina. Para que arranque con la
               máquina y se reinicie desde el panel, instálelo una vez con scripts\\instalar-servidor.ps1 (guía 1).
             </p>
           </div>`
         : null
     }
-      ${view.aviso ? html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="note">${view.aviso}</p>` : null}
+      ${view.aviso ? html`<p class="kb-banner kb-banner--warn" role="note">${view.aviso}</p>` : null}
       <${ServerStatus} view=${view} />
-      <section class="grid gap-3 [:where(&>*)]:my-0" aria-labelledby="servidor-secretos">
+      <section class="kb-stack kb-stack--tight" aria-labelledby="servidor-secretos">
         <${Heading} level=${2} id="servidor-secretos">Secretos de arranque<//>
-        <p class="text-ink-muted">Se reemplazan, nunca se leen: el supervisor los guarda sellados para su cuenta de Windows y reinicia el servidor con ellos.</p>
+        <p class="kb-muted">Se reemplazan, nunca se leen: el supervisor los guarda sellados para su cuenta de Windows y reinicia el servidor con ellos.</p>
         ${SECRET_FIELDS.map(
           (one) => html`<${SecretForm}
             key=${one.name}
@@ -191,9 +191,9 @@ export function ServerPage() {
   if (settings) {
     configuration = html`${
       pending.length
-        ? html`<div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="status">
-            <p class="font-semibold">${pending.length === 1 ? 'Un cambio espera un reinicio' : `${pending.length} cambios esperan un reinicio`}</p>
-            <p class="mt-1 text-(length:--kb-size-sm)">
+        ? html`<div class="kb-banner kb-banner--warn" role="status">
+            <p class="kb-banner__title">${pending.length === 1 ? 'Un cambio espera un reinicio' : `${pending.length} cambios esperan un reinicio`}</p>
+            <p class="kb-banner__detail">
               ${pending.join(', ')}. «Reiniciar» los aplica; si el servidor no arranca con ellos, su supervisor vuelve a la configuración anterior.
             </p>
           </div>`
@@ -250,7 +250,7 @@ export function ServerPage() {
   >
     ${
       restarting
-        ? html`<div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="status"><p class="font-semibold">El servidor está reiniciando</p><p class="mt-1 text-(length:--kb-size-sm)">La página vuelve sola cuando responda.</p></div>`
+        ? html`<div class="kb-banner kb-banner--warn" role="status"><p class="kb-banner__title">El servidor está reiniciando</p><p class="kb-banner__detail">La página vuelve sola cuando responda.</p></div>`
         : null
     }
     ${failure && !restarting ? html`<${ErrorBanner} ...${failure} onRetry=${tab === 'estado' ? server.reload : config.reload} />` : null}

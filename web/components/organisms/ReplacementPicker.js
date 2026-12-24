@@ -1,8 +1,8 @@
 // @ts-check
-import { html } from '../../core/html.js';
 import { Button } from '../atoms/Button.js';
 import { EntryRef } from '../atoms/EntryRef.js';
 import { EntryPicker } from '../molecules/EntryPicker.js';
+import { html } from '../../core/html.js';
 
 /** @typedef {import('../../core/types.js').SearchHit} SearchHit */
 
@@ -24,13 +24,13 @@ import { EntryPicker } from '../molecules/EntryPicker.js';
  *   onPick: (id: string) => void,
  * }} props
  */
-export function ReplacementPicker({ id, query, results, selected, exclude, busy, invalid = false, describedBy, onQuery, onSearch, onPick }) {
-  return html`<div class="grid gap-3 [:where(&>*)]:my-0">
+export function ReplacementPicker({ id, query: query2, results, selected, exclude, busy, invalid = false, describedBy, onQuery, onSearch, onPick }) {
+  return html`<div class="kb-stack kb-stack--tight">
     ${
       // Called, not mounted: it keeps no state, and what it shows is part of this picker.
       EntryPicker({
         id,
-        query,
+        query: query2,
         results,
         exclude: [exclude, selected].filter(Boolean),
         busy,
@@ -48,7 +48,7 @@ export function ReplacementPicker({ id, query, results, selected, exclude, busy,
             La reemplaza: <${EntryRef} id=${selected} />
             <${Button} variant="ghost" size="sm" onClick=${() => onPick('')}>Quitar<//>
           </p>`
-        : html`<p class="text-ink-muted">Ninguna entrada la reemplaza todavía: búsquela por su título o su ID, o déjelo así.</p>`
+        : html`<p class="kb-muted">Ninguna entrada la reemplaza todavía: búsquela por su título o su ID, o déjelo así.</p>`
     }
   </div>`;
 }

@@ -28,25 +28,25 @@ const PASSWORD = {
  */
 export function AccountCard({ status, self = false, busy = false, onTemporary, onReset, onUnlock, onRemoveFactor }) {
   const lock = status.bloqueo;
-  return html`<section class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby="cuenta-titulo">
+  return html`<section class="kb-card kb-stack" aria-labelledby="cuenta-titulo">
     <${Heading} level=${2} id="cuenta-titulo">Contraseña del panel<//>
     <p>${PASSWORD[status.contrasena]}</p>
     <p>${FACTOR[status.segundo_factor]}${status.segundo_factor === 'activo' ? ` ${backupCodesLeft(status.codigos_respaldo ?? 0)}.` : ''}${
       status.segundo_factor !== 'activo' && status.segundo_factor_obligatorio ? ' Su rol lo exige: lo configura al entrar.' : ''
     }</p>
-    ${status.fallos ? html`<p class="text-ink-muted">${plural(status.fallos, 'intento fallido', 'intentos fallidos')} desde el último ingreso.</p>` : null}
+    ${status.fallos ? html`<p class="kb-muted">${plural(status.fallos, 'intento fallido', 'intentos fallidos')} desde el último ingreso.</p>` : null}
     ${
       lock
-        ? html`<div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="status">
-            <p class="font-semibold">Cuenta bloqueada desde ${lock.direccion} por intentos fallidos</p>
-            <p class="mt-1 text-(length:--kb-size-sm)">
+        ? html`<div class="kb-banner kb-banner--warn" role="status">
+            <p class="kb-banner__title">Cuenta bloqueada desde ${lock.direccion} por intentos fallidos</p>
+            <p class="kb-banner__detail">
               ${lock.hasta ? `Desde esa dirección puede volver a intentar a partir de ${formatDateTime(lock.hasta)}.` : 'Desde esa dirección, solo un administrador puede desbloquearla.'}
               Desde otra entra igual.
             </p>
           </div>`
         : null
     }
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} variant="secondary" busy=${busy} onClick=${onReset}>Enlace para elegir contraseña<//>
       <${Button} variant="secondary" busy=${busy} onClick=${onTemporary}>Dar contraseña temporal<//>
       ${lock ? html`<${Button} variant="secondary" busy=${busy} onClick=${onUnlock}>Desbloquear<//>` : null}

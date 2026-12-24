@@ -1,6 +1,8 @@
 // @ts-check
 import { Checkbox } from '../components/atoms/Checkbox.js';
+import { Icon } from '../components/atoms/Icon.js';
 import { Link } from '../components/atoms/Link.js';
+import { Select } from '../components/atoms/Select.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ConfirmDialog } from '../components/molecules/ConfirmDialog.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
@@ -8,12 +10,16 @@ import { ConnectedApps } from '../components/organisms/ConnectedApps.js';
 import { UserTable } from '../components/organisms/UserTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
+import { plural, roleLabel } from '../core/format.js';
 import { html, useState } from '../core/html.js';
+import { AREAS } from '../core/new-data.js';
 import { isPasswordSession } from '../core/session.js';
 import { filterByKit, withKitUsage } from '../core/kit.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
-import { administersServer } from '../core/roles.js';
+import { administersServer, ROLE_LEVEL } from '../core/roles.js';
+import { filterUsers } from '../core/users.js';
+import { useRemembered } from '../hooks/useRemembered.js';
 import { useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
@@ -32,7 +38,9 @@ const NO_OAUTH =
 /**
  * The users of the knowledge base; the revoked ones are hidden unless asked for. Each one with their kit
  * of Claude Code and their last MCP activity (SC-2026-033), and filters for who does not use it. Under them, the
- * applications connected with OAuth: list, register by hand and remove (SC-2026-026).
+ * applications connected with OAuth: list, register by hand and remove (SC-2026-026). The redesign (SC-2026-042)
+ * filters them by name, user or email and by role, which stay while the tab of the browser is open; the filter by
+ * area waits for SC-2026-049, so its choice is there, disabled.
  */
 export function UsersPage() {
   /** @type {import('../hooks/useApi.js').ApiState<PanelUser[]>} */
@@ -45,9 +53,10 @@ export function UsersPage() {
   const [showRevoked, setShowRevoked] = useState(false);
   const [idle, setIdle] = useState(false);
   const [outdated, setOutdated] = useState(false);
+  const [find, setFind] = useRemembered('usuarios', { text: '', role: '' });
   const all = withKitUsage(users.data ?? [], kit.data);
   const revoked = all.filter((user) => !user.active).length;
-  const shown = filterByKit(showRevoked ? all : all.filter((user) => user.active), { idle, outdated });
+  const shown = filterUsers(filterByKit(showRevoked ? all : all.filter((user) => user.active), { idle, outdated }), find);
   const days = kit.data?.dias_sin_actividad ?? 14;
   const accounts = isPasswordSession(session);
   /** @type {import('../hooks/useApi.js').ApiState<OAuthClient[]>} */
@@ -72,12 +81,37 @@ export function UsersPage() {
     ${kit.error ? html`<${ErrorBanner} ...${kit.error} onRetry=${kit.reload} />` : null}
     ${
       users.data
-        ? html`<div class="items-center flex flex-wrap gap-2">
+        ? html`<div class="kb-card kb-listing">
+            <div class="kb-listing__tools">
+              <div class="kb-search">
+                <label class="kb-visually-hidden" for="usuarios-filtro">Filtrar por nombre, usuario o correo</label>
+                <${Icon} name="buscar" />
+                <input
+                  id="usuarios-filtro"
+                  class="kb-search__input"
+                  type="search"
+                  autocomplete="off"
+                  placeholder="Nombre, usuario o correo"
+                  value=${find.text}
+                  onInput=${(/** @type {Event} */ event) => setFind({ ...find, text: /** @type {HTMLInputElement} */ (event.currentTarget).value })}
+                />
+              </div>
+              <label class="kb-visually-hidden" for="usuarios-rol">Rol</label>
+              <${Select}
+                id="usuarios-rol"
+                value=${find.role}
+                onChange=${(/** @type {string} */ role) => setFind({ ...find, role })}
+                options=${[{ value: '', label: 'Todos los roles' }, ...Object.keys(ROLE_LEVEL).map((role) => ({ value: role, label: roleLabel(role) }))]}
+              />
+              <label class="kb-visually-hidden" for="usuarios-area">Área</label>
+              <${Select} id="usuarios-area" value="" onChange=${() => {}} options=${[{ value: '', label: 'Todas las áreas' }, ...AREAS.map((area) => ({ value: area, label: area }))]} disabled />
               ${revoked ? html`<${Checkbox} id="ver-revocados" checked=${showRevoked} onChange=${setShowRevoked} label=${`Mostrar los revocados (${revoked})`} />` : null}
               <${Checkbox} id="sin-actividad" checked=${idle} onChange=${setIdle} label=${`Sin actividad en ${days} días`} />
               <${Checkbox} id="kit-desactualizado" checked=${outdated} onChange=${setOutdated} label="Kit desactualizado" />
             </div>
-            <${UserTable} users=${shown} kitVersion=${kit.data?.version} />`
+            <${UserTable} users=${shown} kitVersion=${kit.data?.version} />
+            <p class="kb-listing__footer" aria-live="polite">${shown.length} de ${plural(all.length, 'usuario', 'usuarios')}</p>
+          </div>`
         : users.loading
           ? html`<${Spinner} label="Cargando los usuarios" />`
           : null

@@ -76,7 +76,8 @@ export function openingView(remembered, q, params = {}) {
  * Every entry the vault serves: a search by text, or the list with filters, in pages. The selects apply as soon as they
  * change; the text, the label and the day, with «Buscar» or Enter. The filters go in the address, which can be copied
  * (SC-2026-027), and stay while the tab is open. The search of the top bar arrives as `?q=`. While a filter loads, the
- * rows of the previous one show as busy.
+ * rows of the previous one show as busy. The filters used less go under «Más filtros» (SC-2026-042), open when one of
+ * them is set.
  * @param {{ params?: Record<string, string> }} props
  */
 export function EntriesPage({ params = {} }) {
@@ -133,7 +134,7 @@ export function EntriesPage({ params = {} }) {
     [problems[name] ? `entradas-${name}-error` : '', hint ? 'entradas-nota' : ''].filter(Boolean).join(' ') || undefined;
   return html`<${PageTemplate}
     help=${helpFor('/entradas')} title="Entradas" actions=${actions}>
-    <form class="items-start grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))] p-6 border border-line rounded-card bg-surface [&>button]:self-end [&>label:has(>_input[type='checkbox'])]:self-end [&>button]:min-h-control [&>label:has(>_input[type='checkbox'])]:min-h-control [&>div:has(>button)]:col-span-full [&_div:has(>label:first-child)]:min-w-0" role="search" aria-label="Buscar entradas" onSubmit=${submit}>
+    <form class="kb-card kb-filters" role="search" aria-label="Buscar entradas" onSubmit=${submit}>
       <${Field} id="entradas-q" label="Buscar" error=${problems['q']} wide>
         <${Input}
           id="entradas-q"
@@ -155,19 +156,6 @@ export function EntriesPage({ params = {} }) {
           options=${projectOptions(projects.data, 'Todos')}
         />
       <//>
-      ${
-        families.length
-          ? html`<${Field} id="entradas-familia" label="Familia" hint="Todos los proyectos de la familia, como los forks de un mismo producto.">
-              <${Select}
-                id="entradas-familia"
-                value=${filters.familia ?? ''}
-                onChange=${(/** @type {string} */ familia) => apply({ ...filters, familia, proyecto: '', modulo: '' })}
-                options=${[{ value: '', label: 'Todas' }, ...families.map((value) => ({ value, label: value }))]}
-                describedBy="entradas-familia-hint"
-              />
-            <//>`
-          : null
-      }
       <${Field} id="entradas-modulo" label="Módulo">
         <${Select}
           id="entradas-modulo"
@@ -177,7 +165,7 @@ export function EntriesPage({ params = {} }) {
           disabled=${!filters.proyecto}
         />
       <//>
-      <div class="grid gap-2 @min-[34rem]:[grid-column:span_2]">
+      <div class="kb-filters__pair kb-field--wide">
         <${Field} id="entradas-tipo" label="Tipo">
           <${Select}
             id="entradas-tipo"
@@ -197,56 +185,74 @@ export function EntriesPage({ params = {} }) {
       <${Field} id="entradas-estado" label="Estado">
         <${Select} id="entradas-estado" value=${filters.estado} onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })} options=${STATE_OPTIONS} />
       <//>
-      <${Field} id="entradas-etiqueta" label="Etiqueta" error=${problems['etiqueta']}>
-        <${Input}
-          id="entradas-etiqueta"
-          value=${typed.etiqueta}
-          onInput=${(/** @type {string} */ value) => type('etiqueta', value)}
-          placeholder="cobranza"
-          maxLength=${60}
-          autocomplete="off"
-        />
-      <//>
-      <${Field} id="entradas-verificacion" label="Verificación">
-        <${Select}
-          id="entradas-verificacion"
-          value=${searching ? '' : filters.verificacion}
-          onChange=${(/** @type {string} */ verificacion) => apply({ ...filters, verificacion })}
-          options=${VERIFICATION}
-          describedBy="entradas-nota"
-          disabled=${searching}
-        />
-      <//>
-      <${Field} id="entradas-desde" label="Actualizadas desde" error=${problems['desde']}>
-        <${Input}
-          id="entradas-desde"
-          value=${typed.desde}
-          onInput=${(/** @type {string} */ value) => type('desde', value)}
-          placeholder="AAAA-MM-DD"
-          maxLength=${10}
-          autocomplete="off"
-          invalid=${Boolean(problems['desde'])}
-          describedBy=${describedBy('desde', true)}
-          disabled=${searching}
-        />
-      <//>
-      <${Field} id="entradas-orden" label="Orden">
-        <${Select}
-          id="entradas-orden"
-          value=${searching ? '' : filters.orden}
-          onChange=${(/** @type {string} */ orden) => apply({ ...filters, orden })}
-          options=${ORDERS}
-          describedBy="entradas-nota"
-          disabled=${searching}
-        />
-      <//>
-      <div class="items-center flex flex-wrap gap-2">
+      <details class="kb-filters__mas" open=${Boolean(filters.familia || filters.etiqueta || filters.desde || filters.verificacion || filters.orden)}>
+        <summary>Más filtros: familia, verificación, etiqueta, fecha y orden</summary>
+        <div>
+          ${
+            families.length
+              ? html`<${Field} id="entradas-familia" label="Familia" hint="Todos los proyectos de la familia, como los forks de un mismo producto.">
+                  <${Select}
+                    id="entradas-familia"
+                    value=${filters.familia ?? ''}
+                    onChange=${(/** @type {string} */ familia) => apply({ ...filters, familia, proyecto: '', modulo: '' })}
+                    options=${[{ value: '', label: 'Todas' }, ...families.map((value) => ({ value, label: value }))]}
+                    describedBy="entradas-familia-hint"
+                  />
+                <//>`
+              : null
+          }
+          <${Field} id="entradas-verificacion" label="Verificación">
+            <${Select}
+              id="entradas-verificacion"
+              value=${searching ? '' : filters.verificacion}
+              onChange=${(/** @type {string} */ verificacion) => apply({ ...filters, verificacion })}
+              options=${VERIFICATION}
+              describedBy="entradas-nota"
+              disabled=${searching}
+            />
+          <//>
+          <${Field} id="entradas-etiqueta" label="Etiqueta" error=${problems['etiqueta']}>
+            <${Input}
+              id="entradas-etiqueta"
+              value=${typed.etiqueta}
+              onInput=${(/** @type {string} */ value) => type('etiqueta', value)}
+              placeholder="cobranza"
+              maxLength=${60}
+              autocomplete="off"
+            />
+          <//>
+          <${Field} id="entradas-desde" label="Actualizadas desde" error=${problems['desde']}>
+            <${Input}
+              id="entradas-desde"
+              value=${typed.desde}
+              onInput=${(/** @type {string} */ value) => type('desde', value)}
+              placeholder="AAAA-MM-DD"
+              maxLength=${10}
+              autocomplete="off"
+              invalid=${Boolean(problems['desde'])}
+              describedBy=${describedBy('desde', true)}
+              disabled=${searching}
+            />
+          <//>
+          <${Field} id="entradas-orden" label="Orden">
+            <${Select}
+              id="entradas-orden"
+              value=${searching ? '' : filters.orden}
+              onChange=${(/** @type {string} */ orden) => apply({ ...filters, orden })}
+              options=${ORDERS}
+              describedBy="entradas-nota"
+              disabled=${searching}
+            />
+          <//>
+        </div>
+      </details>
+      <div class="kb-actions">
         <${Button} type="submit">Buscar<//>
         <${Button} variant="secondary" disabled=${!hasFilters(filters) && !typed.q && !typed.etiqueta && !typed.desde} onClick=${clear}>Quitar los filtros<//>
       </div>
-      <details class="col-span-full m-0 text-ink-muted text-sm [&_ol]:grid [&_ol]:gap-1 [&>summary]:w-fit [&_ol]:max-w-192 [&_p]:max-w-measure [&_ol]:mt-2 [&_ol]:mx-0 [&_ol]:mb-0 [&_p]:mt-2 [&_p]:mx-0 [&_p]:mb-0 [&>summary:focus-visible]:[outline:2px_solid_var(--kb-focus)] [&>summary:focus-visible]:[outline-offset:2px] [&>summary]:text-action [&>summary]:font-semibold [&>summary]:cursor-pointer [&_ol]:[padding-inline-start:var(--kb-space-6)]">
+      <details class="kb-help kb-filters__note">
         <summary>Cómo se ordena la lista</summary>
-        <p id="entradas-nota" class="text-(length:--kb-size-sm)">
+        <p id="entradas-nota" class="kb-note">
           Con texto, primero van las entradas que tienen todas las palabras, por relevancia y confianza: lo verificado sube; lo devuelto, el catálogo y las tablas sin descripción bajan. La búsqueda no filtra por verificación ni por fecha, ni cambia de orden. Sin texto, el orden es el elegido. «Pendientes» cuenta lo mismo que la cola de verificación. La dirección de la página lleva los filtros: cópiela para compartir la lista.
         </p>
       </details>

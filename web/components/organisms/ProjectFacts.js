@@ -2,6 +2,7 @@
 import { html } from '../../core/html.js';
 import { EntryRef } from '../atoms/EntryRef.js';
 import { Heading } from '../atoms/Heading.js';
+import { NewMark } from '../atoms/NewMark.js';
 import { KeyValueList } from '../molecules/KeyValueList.js';
 import { EntryTable } from './EntryTable.js';
 import { fieldValue } from './EntryFacts.js';
@@ -11,7 +12,7 @@ import { fieldValue } from './EntryFacts.js';
 /** @param {unknown} value */
 function list(value) {
   return Array.isArray(value) && value.length
-    ? html`<ul class="grid gap-1 m-0 p-0 list-none">${value.map((item) => html`<li key=${String(item)}><code class="wrap-anywhere">${String(item)}</code></li>`)}</ul>`
+    ? html`<ul class="kb-ref-list">${value.map((item) => html`<li key=${String(item)}><code class="kb-path">${String(item)}</code></li>`)}</ul>`
     : '—';
 }
 
@@ -22,7 +23,7 @@ function list(value) {
  */
 export function ProjectFacts({ overview }) {
   const { frontmatter } = overview.ficha;
-  return html`<div class="p-6 border border-line rounded-card bg-surface">
+  return html`<div class="kb-card">
       <${KeyValueList}
         items=${[
           { label: 'Ficha', value: html`<${EntryRef} id=${overview.ficha.id} />` },
@@ -33,15 +34,19 @@ export function ProjectFacts({ overview }) {
           { label: 'Repositorios', value: list(frontmatter['repositorios']) },
           { label: 'Rama principal', value: fieldValue('rama_principal', frontmatter['rama_principal']) },
           { label: 'Responsables', value: fieldValue('responsables', frontmatter['responsables']) },
+          // What SC-2026-049 adds to a project: the server does not keep it yet.
+          { label: html`Área que lo usa<${NewMark} />`, value: '—' },
+          { label: html`Criticidad<${NewMark} />`, value: '—' },
+          { label: html`En uso desde<${NewMark} />`, value: '—' },
           { label: 'Por verificar', value: String(overview.pendientes_de_verificacion) },
         ]}
       />
     </div>
-    <section class="grid gap-3 [:where(&>*)]:my-0" aria-labelledby="proyecto-cambios">
+    <section class="kb-stack kb-stack--tight" aria-labelledby="proyecto-cambios">
       <${Heading} level=${2} id="proyecto-cambios">Cambios recientes<//>
       <${EntryTable} entries=${overview.cambios_recientes} caption="Cambios recientes" empty="Todavía no hay fixes ni funcionalidades." />
     </section>
-    <section class="grid gap-3 [:where(&>*)]:my-0" aria-labelledby="proyecto-decisiones">
+    <section class="kb-stack kb-stack--tight" aria-labelledby="proyecto-decisiones">
       <${Heading} level=${2} id="proyecto-decisiones">Decisiones vigentes<//>
       <${EntryTable} entries=${overview.decisiones_vigentes} caption="Decisiones vigentes" empty="Todavía no hay decisiones aceptadas." />
     </section>`;

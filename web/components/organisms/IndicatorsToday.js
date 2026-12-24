@@ -11,11 +11,11 @@ import { KeyValueList } from '../molecules/KeyValueList.js';
 export function IndicatorsToday({ today }) {
   const { adopcion, curacion, confianza, uso, cobertura } = today;
   const card = (/** @type {string} */ id, /** @type {string} */ title, /** @type {Array<{ label: string, value: any }>} */ items) =>
-    html`<section class="grid gap-3 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" aria-labelledby=${id}>
-      <h2 id=${id} class="m-0 text-lg font-semibold">${title}</h2>
+    html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby=${id}>
+      <h2 id=${id} class="kb-heading kb-heading--2">${title}</h2>
       <${KeyValueList} items=${items} />
     </section>`;
-  return html`<div class="items-start grid gap-6 grid-cols-[repeat(auto-fit,minmax(min(22rem,100%),1fr))]">
+  return html`<div class="kb-grid">
     ${card('hoy-adopcion', 'Adopción', [{ label: `Con el kit al día (${adopcion.kit})`, value: shareLabel(adopcion.con_kit_al_dia, adopcion.personas) }])}
     ${card('hoy-curacion', 'Curación', [
       { label: 'Conocimiento por verificar', value: String(curacion.cola_conocimiento) },
@@ -33,7 +33,7 @@ export function IndicatorsToday({ today }) {
       {
         label: 'Las más leídas',
         value: uso.mas_leidas.length
-          ? html`<ol class="grid list-decimal gap-3 pl-10 [:where(&>*)]:my-0">${uso.mas_leidas.map((entry) => html`<li>${entry.titulo} (${entry.id}): ${entry.lecturas}</li>`)}</ol>`
+          ? html`<ol class="kb-stack kb-stack--tight">${uso.mas_leidas.map((entry) => html`<li>${entry.titulo} (${entry.id}): ${entry.lecturas}</li>`)}</ol>`
           : 'Todavía nadie leyó por MCP o por el panel',
       },
     ])}

@@ -4628,7 +4628,8 @@ test('«Instalar en mi PC» y Usuarios: el kit con sus pasos y la línea de host
   const columns = UserTable({ users: [], kitVersion: '0.10.0' }).props['columns'] as Column[];
   assert.deepEqual(
     columns.map((column) => column.label),
-    ['Usuario', 'Nombre', 'Rol', 'Proyectos', 'Vence', 'Kit', 'Última actividad', 'Entradas (30 días)', 'Estado'],
+    // The redesign (SC-2026-042): the name goes in the first cell over the user, and the area (SC-2026-049) waits as «—».
+    ['Usuario', 'Área', 'Rol', 'Estado', 'Proyectos', 'Vence', 'Kit', 'Última actividad', 'Entradas, 30 días'],
   );
   const cell = (key: string, row: unknown) => shownText(columns.find((column) => column.key === key)?.render(row));
   const beto = rows[1];

@@ -71,12 +71,12 @@ export function SectionForm({ sections, draftKey, busy, error, onSubmit, onCance
     // A subsection under its section: the list of a select does not keep leading spaces.
     label: `${'— '.repeat(Math.max(0, section.level - 2))}${section.title}${changed.includes(section) ? ' (modificada)' : ''}`,
   }));
-  return html`<form class="grid gap-5 max-w-none p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
+  return html`<form class="kb-card kb-form kb-form--wide" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     <${Field} id="seccion-nombre" label="Sección" hint="Se guardan todas las secciones modificadas.">
       <${Select} id="seccion-nombre" value=${chosen} onChange=${setChosen} options=${options} describedBy="seccion-nombre-hint" />
     <//>
-    <div class="grid gap-4 min-[60rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div class="kb-editor">
     <${Field}
       id="seccion-contenido"
       label=${`Contenido de «${chosen}»`}
@@ -97,8 +97,8 @@ export function SectionForm({ sections, draftKey, busy, error, onSubmit, onCance
         describedBy=${['seccion-contenido-hint', problems.contenido ? 'seccion-contenido-error' : ''].filter(Boolean).join(' ')}
       />
     <//>
-    <section class="content-start grid gap-3 max-h-128 p-4 overflow-y-auto border border-line rounded-control bg-surface" aria-labelledby="seccion-vista-previa">
-      <p class="m-0 text-ink-muted text-(length:--kb-size-caption) font-semibold" id="seccion-vista-previa">Vista previa</p>
+    <section class="kb-editor__preview" aria-labelledby="seccion-vista-previa">
+      <p class="kb-editor__title" id="seccion-vista-previa">Vista previa</p>
       ${Markdown({ text: drafts[chosen] ?? '' })}
     </section>
     </div>
@@ -116,7 +116,7 @@ export function SectionForm({ sections, draftKey, busy, error, onSubmit, onCance
         describedBy=${['seccion-motivo-hint', problems.motivo ? 'seccion-motivo-error' : ''].filter(Boolean).join(' ')}
       />
     <//>
-    <div class="items-center flex flex-wrap gap-2">
+    <div class="kb-actions">
       <${Button} type="submit" busy=${busy}>Guardar cambios<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

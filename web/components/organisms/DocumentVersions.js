@@ -27,7 +27,7 @@ export function DocumentVersions({ versions, downloading, onDownload, onRestore 
     { key: 'version', label: 'Versión', nowrap: true, render: ({ version, index }) => (index === 0 ? `${version.version} (vigente)` : version.version) },
     { key: 'fecha', label: 'Fecha', nowrap: true, render: ({ version }) => formatDateTime(version.fecha) },
     { key: 'por', label: 'Por', nowrap: true, render: ({ version }) => version.por },
-    { key: 'archivo', label: 'Archivo', render: ({ version }) => html`<span class="wrap-anywhere">${version.archivo}</span>` },
+    { key: 'archivo', label: 'Archivo', render: ({ version }) => html`<span class="kb-path">${version.archivo}</span>` },
     { key: 'tamano', label: 'Tamaño', nowrap: true, render: ({ version }) => formatBytes(version.tamano_bytes) },
     { key: 'nota', label: 'Nota de la versión', render: ({ version }) => version.nota ?? '—' },
     { key: 'commit', label: 'Commit', nowrap: true, render: ({ version }) => html`<code>${shortSha(version.commit)}</code>` },
@@ -35,7 +35,7 @@ export function DocumentVersions({ versions, downloading, onDownload, onRestore 
       key: 'actions',
       label: 'Acciones',
       nowrap: true,
-      render: ({ version, index }) => html`<span class="flex flex-nowrap items-center gap-2">
+      render: ({ version, index }) => html`<span class="kb-actions">
         <${Button} variant="secondary" size="sm" busy=${downloading === version.commit} onClick=${() => onDownload(version)}>Descargar<//>
         ${onRestore && index > 0 ? html`<${Button} variant="secondary" size="sm" onClick=${() => onRestore(version)}>Volver a esta versión<//>` : null}
       </span>`,

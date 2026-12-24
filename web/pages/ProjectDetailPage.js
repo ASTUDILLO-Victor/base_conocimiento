@@ -1,4 +1,5 @@
 // @ts-check
+import { Monogram } from '../components/atoms/Avatar.js';
 import { Button } from '../components/atoms/Button.js';
 import { Link } from '../components/atoms/Link.js';
 import { Spinner } from '../components/atoms/Spinner.js';
@@ -91,21 +92,21 @@ export function ProjectDetailPage({ params }) {
   let panel = null;
   if (data && tab === 'ficha') panel = html`<${ProjectFacts} overview=${data} />`;
   if (tab === 'modulos') {
-    panel = html`<div class="items-center flex flex-wrap gap-2">
+    panel = html`<div class="kb-actions">
         ${admin ? html`<${Link} to=${`/proyectos/${code}/modulos/nuevo`} variant="secondary">Nuevo módulo<//>` : null}
         <${Link} to=${withQuery('/entradas/nueva', { proyecto: code })} variant="secondary">Nueva entrada<//>
       </div>
       ${part(modules, 'Cargando los módulos', (list) => html`<${ModuleTable} modules=${list} />`)}`;
   }
   if (tab === 'documentos') {
-    panel = html`${admin ? html`<div class="items-center flex flex-wrap gap-2"><${Link} to=${withQuery('/documentos/nuevo', { proyecto: code })} variant="secondary">Registrar documento<//></div>` : null}
+    panel = html`${admin ? html`<div class="kb-actions"><${Link} to=${withQuery('/documentos/nuevo', { proyecto: code })} variant="secondary">Registrar documento<//></div>` : null}
       ${part(
         documents,
         'Cargando los documentos',
         (list) => html`<${DocumentTable} documents=${list.documentos} empty="El proyecto todavía no tiene documentos." />
           ${
             list.total > DOCUMENTS_SIZE
-              ? html`<p class="text-ink-muted text-(length:--kb-size-sm)">
+              ? html`<p class="kb-muted kb-note">
                   Se muestran ${DOCUMENTS_SIZE} de ${list.total}: <${Link} to=${withQuery('/documentos', { proyecto: code })}>vea todos los del proyecto en Documentos<//>.
                 </p>`
               : null
@@ -119,12 +120,12 @@ export function ProjectDetailPage({ params }) {
   }
   if (tab === 'contratos' && tabs.includes(CONTRACTS_TAB)) panel = html`<${ProjectContractsTab} code=${code} />`;
   if (tab === 'historial') {
-    panel = html`<p class="text-ink-muted">Los commits que tocaron la carpeta del proyecto, del más reciente al más antiguo. Lo que cambió cada uno se ve en su entrada.</p>
+    panel = html`<p class="kb-muted">Los commits que tocaron la carpeta del proyecto, del más reciente al más antiguo. Lo que cambió cada uno se ve en su entrada.</p>
       ${part(
         history,
         'Cargando el historial',
         (result) => html`<${HistoryList} commits=${result.commits} />
-          ${history.hasMore ? html`<div class="items-center flex flex-wrap gap-2"><${Button} variant="secondary" busy=${history.busy} onClick=${() => history.more()}>Ver más<//></div>` : null}`,
+          ${history.hasMore ? html`<div class="kb-actions"><${Button} variant="secondary" busy=${history.busy} onClick=${() => history.more()}>Ver más<//></div>` : null}`,
       )}`;
   }
 
@@ -132,6 +133,7 @@ export function ProjectDetailPage({ params }) {
   return html`<${PageTemplate}
     title=${data ? `${data.ficha.titulo} (${code})` : code}
     badges=${data ? html`<${StatusBadge} value=${data.ficha.frontmatter['estado_proyecto']} />` : null}
+    mark=${data ? html`<${Monogram} code=${code} family=${String(data.ficha.frontmatter['familia'] ?? '')} size="lg" />` : undefined}
     actions=${actions}
   >
     ${overview.error ? html`<${ErrorBanner} ...${overview.error} onRetry=${overview.reload} />` : null}

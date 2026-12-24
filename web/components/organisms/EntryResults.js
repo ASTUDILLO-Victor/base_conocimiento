@@ -40,8 +40,8 @@ export function EntryResults({ data, loading, searching, offset, limit, onPage }
   if (!data) return loading ? html`<${Spinner} label="Cargando las entradas" />` : null;
   const rows = data.results ?? data.entries ?? [];
   const count = resultsCount(data.total, rows.length, searching);
-  return html`<div class="group/results grid gap-6 [:where(&>*)]:my-0" aria-busy=${loading ? 'true' : undefined}>
-    <p class="text-ink-muted" aria-live="polite">${loading ? LOADING_ENTRIES : count}</p>
+  return html`<div class="kb-results kb-stack" aria-busy=${loading ? 'true' : undefined}>
+    <p class="kb-muted" aria-live="polite">${loading ? LOADING_ENTRIES : count}</p>
     <${EntryTable} entries=${rows} confidence=${searching} />
     ${data.total > limit ? html`<${Pagination} offset=${offset} limit=${limit} total=${data.total} busy=${loading} onChange=${onPage} />` : null}
   </div>`;

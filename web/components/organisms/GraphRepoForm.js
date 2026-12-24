@@ -67,10 +67,10 @@ export function GraphRepoForm({ initial, initialRevision, interval, profiles, bu
   const options = Object.entries(PROFILE_LABELS).map(([value, label]) => ({ value, label }));
   const modes = Object.entries(REVISION_LABELS).map(([value, label]) => ({ value, label }));
 
-  return html`<form class="grid gap-5 max-w-none p-6 border border-line rounded-card bg-surface" onSubmit=${submit} noValidate>
+  return html`<form class="kb-card kb-form kb-form--wide" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
-    <fieldset class="grid gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0">
-      <legend class="text-sm font-semibold">Cuándo se revisa</legend>
+    <fieldset class="kb-field kb-fieldset">
+      <legend class="kb-field__label">Cuándo se revisa</legend>
       <${Field}
         id="grafo-revision-modo"
         label="Revisión"
@@ -105,14 +105,14 @@ export function GraphRepoForm({ initial, initialRevision, interval, profiles, bu
                 describedBy=${`grafo-revision-minutos-hint${revisionError ? ' grafo-revision-minutos-error' : ''}`}
               />
             <//>`
-          : html`<p class="text-ink-muted">El constructor no lo mira por su cuenta: solo cuando alguien aprieta «Actualizar» o «Reconstruir de cero».</p>`
+          : html`<p class="kb-muted">El constructor no lo mira por su cuenta: solo cuando alguien aprieta «Actualizar» o «Reconstruir de cero».</p>`
       }
     </fieldset>
     ${rows.map((row, index) => {
       const id = `grafo-${index}`;
       const lines = profiles[row.perfil] ?? [];
-      return html`<fieldset key=${row.repositorio} class="grid gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0">
-        <legend class="text-sm font-semibold">${repositoryLabel(row.repositorio)}</legend>
+      return html`<fieldset key=${row.repositorio} class="kb-field kb-fieldset">
+        <legend class="kb-field__label">${repositoryLabel(row.repositorio)}</legend>
         <${Checkbox}
           id=${`${id}-activo`}
           checked=${row.activo}
@@ -160,7 +160,7 @@ export function GraphRepoForm({ initial, initialRevision, interval, profiles, bu
         <//>
       </fieldset>`;
     })}
-    <div class="items-center flex flex-wrap gap-2 justify-end">
+    <div class="kb-actions kb-actions--end">
       <${Button} type="submit" busy=${busy}>Guardar<//>
     </div>
   </form>`;

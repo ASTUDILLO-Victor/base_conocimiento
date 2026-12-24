@@ -1,6 +1,8 @@
 // @ts-check
+import { TypeMark } from '../components/atoms/Avatar.js';
 import { Badge } from '../components/atoms/Badge.js';
 import { Button } from '../components/atoms/Button.js';
+import { Heading } from '../components/atoms/Heading.js';
 import { Link } from '../components/atoms/Link.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { StatusBadge } from '../components/atoms/StatusBadge.js';
@@ -169,9 +171,7 @@ function targetOf(entry) {
  */
 function reviewBanner(notice) {
   if (!notice) return null;
-  return notice.due
-    ? html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="note">${notice.text}</p>`
-    : html`<p class="text-ink-muted">${notice.text}</p>`;
+  return notice.due ? html`<p class="kb-banner kb-banner--warn" role="note">${notice.text}</p>` : html`<p class="kb-muted">${notice.text}</p>`;
 }
 
 /**
@@ -357,6 +357,9 @@ export function EntryDetailPage({ params }) {
   const [verdictChoice, setVerdictChoice] = useState('');
   const [verdictNote, setVerdictNote] = useState('');
   const [verdictError, setVerdictError] = useState(/** @type {string | undefined} */ (undefined));
+  // After a verdict, the next knowledge the reviewer may verify (not one of their own), to go on without the queue
+  // (SC-2026-042). Without it nothing is offered: the queue is still where it was.
+  const [nextInQueue, setNextInQueue] = useState(/** @type {{ id: string, titulo: string } | null} */ (null));
   const judge = useAction(async () => {
     if (!data) return;
     setVerdictError(undefined);
@@ -375,6 +378,10 @@ export function EntryDetailPage({ params }) {
     setVerdictChoice('');
     setVerdictNote('');
     refresh();
+    const queue = /** @type {{ results?: Array<{ id: string, titulo: string, autor?: string }> } | undefined} */ (
+      await api.get('/verification/queue?clase=conocimiento&limit=5').catch(() => undefined)
+    );
+    setNextInQueue(queue?.results?.find((one) => one.id !== data.id && one.autor !== session?.user.user) ?? null);
   });
 
   // «Comprobar ahora» (SC-2026-020): whether the commits it declares are on its branch, asked again to the builder.
@@ -462,10 +469,10 @@ export function EntryDetailPage({ params }) {
   // Read again on every render: «Descartarlos» changes `staleGone` to show the page without them.
   const stale = data ? draftsElsewhere(`entrada:${id}@`, `entrada:${id}@${data.version}`) : [];
   const staleNotice = stale.length
-    ? html`<section class="p-6 py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="note">
+    ? html`<section class="kb-card kb-banner kb-banner--warn" role="note">
         <p>Hay cambios sin guardar escritos sobre una versión anterior de esta entrada: la entrada cambió desde entonces. Compárelos con la actual y vuelva a hacerlos si hace falta.</p>
-        ${staleShown ? html`<pre class="m-0 p-4 wrap-anywhere border border-line rounded-control bg-surface font-mono text-(length:--kb-size-sm) whitespace-pre-wrap">${staleText(stale)}</pre>` : null}
-        <div class="items-center flex flex-wrap gap-2">
+        ${staleShown ? html`<pre class="kb-body">${staleText(stale)}</pre>` : null}
+        <div class="kb-actions">
           <${Button} variant="secondary" onClick=${() => setStaleShown(!staleShown)}>${staleShown ? 'Ocultar lo que había escrito' : 'Ver lo que había escrito'}<//>
           <${Button}
             variant="secondary"
@@ -489,7 +496,7 @@ export function EntryDetailPage({ params }) {
   if (data && shown === 'fields') {
     content = html`${conflictNotice}${
       fieldsAsProposal
-        ? html`<p class="text-ink-muted">Los cambios no se guardan aquí: al continuar, forman una propuesta que aprueba otro revisor o administrador.</p>`
+        ? html`<p class="kb-muted">Los cambios no se guardan aquí: al continuar, forman una propuesta que aprueba otro revisor o administrador.</p>`
         : null
     }
       <${FieldsForm}
@@ -552,7 +559,7 @@ export function EntryDetailPage({ params }) {
         ${
           history.data
             ? html`<${HistoryList} commits=${history.data.commits} shown=${diff?.sha} onShowDiff=${showDiff.run} onRestore=${admin ? openRestore : undefined} />
-                ${history.hasMore ? html`<div class="items-center flex flex-wrap gap-2"><${Button} variant="secondary" busy=${history.busy} onClick=${() => history.more()}>Ver más<//></div>` : null}`
+                ${history.hasMore ? html`<div class="kb-actions"><${Button} variant="secondary" busy=${history.busy} onClick=${() => history.more()}>Ver más<//></div>` : null}`
             : history.loading
               ? html`<${Spinner} label="Cargando el historial" />`
               : null
@@ -562,7 +569,7 @@ export function EntryDetailPage({ params }) {
     }
     content = html`${
       data.aviso
-        ? html`<p class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="note">
+        ? html`<p class="kb-banner kb-banner--warn" role="note">
               ${data.aviso}${data.reemplazada_por ? html` <${Link} to=${`/entradas/${data.reemplazada_por}`}>Abrir ${data.reemplazada_por}<//>` : null}
             </p>`
         : null
@@ -570,11 +577,20 @@ export function EntryDetailPage({ params }) {
       ${reviewBanner(reviewNotice(data))}
       <${PendingProposals} ids=${pendingIds} />
       ${validation ? html`<${ValidationReport} result=${validation} />` : null}
-      <div class="items-start grid gap-8 grid-cols-[minmax(0,1fr)] @min-[62rem]:grid-cols-[minmax(0,1fr)_var(--kb-rail-width)]">
-        <div class="grid gap-4 min-w-0">
+      <div class="kb-detail">
+        <div class="kb-detail__main">
           <${Tabs} id="entrada" label="Partes de la entrada" tabs=${type === 'modulo' ? MODULE_TABS : TABS} current=${tab} onChange=${setTab}>${panel}<//>
         </div>
-        <aside class="grid gap-4 min-w-0 *:p-5" aria-label="Verificación y uso">
+        <aside class="kb-detail__rail" aria-label="Verificación y uso">
+          ${
+            nextInQueue
+              ? html`<section class="kb-card kb-stack kb-stack--tight">
+                  <${Heading} level=${3}>Siguiente por verificar<//>
+                  <p>${nextInQueue.titulo}</p>
+                  <div><${Link} to=${`/entradas/${nextInQueue.id}`} variant="primary">Abrir la siguiente<//></div>
+                </section>`
+              : null
+          }
           ${
             awaitsVerdict(data.frontmatter, session?.user.role ?? '', data.revision_vencida === true)
               ? html`<${VerdictBox}
@@ -644,7 +660,7 @@ export function EntryDetailPage({ params }) {
       : null;
   const meta =
     data && shown === 'view'
-      ? html`<code class="text-ink-muted text-(length:--kb-size-sm)">${data.id}</code>
+      ? html`<code class="kb-page__id">${data.id}</code>
           <${LifecycleTrail} steps=${lifecycleSteps(data.frontmatter)} />
           ${because ? html`<span>No se edita aquí: ${because}.</span>` : null}`
       : null;
@@ -653,7 +669,7 @@ export function EntryDetailPage({ params }) {
   if (shown === 'view') heading = title;
   else if (shown === 'propose') heading = `Proponer un cambio en ${title}`;
   else if (shown === 'fields' && fieldsAsProposal) heading = `Proponer un cambio de campos en ${title}`;
-  return html`<${PageTemplate} title=${heading} badges=${badges} meta=${meta} actions=${actions}>
+  return html`<${PageTemplate} title=${heading} badges=${badges} meta=${meta} mark=${html`<${TypeMark} type=${type} size="lg" />`} actions=${actions}>
     ${entry.error ? html`<${ErrorBanner} ...${entry.error} onRetry=${entry.reload} />` : null}
     ${staleNotice}
     ${content}

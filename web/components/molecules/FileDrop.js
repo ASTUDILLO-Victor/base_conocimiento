@@ -1,6 +1,5 @@
 // @ts-check
 import { formatBytes } from '../../core/documents.js';
-import { buttonClass } from '../atoms/Button.js';
 import { html, useState } from '../../core/html.js';
 
 /**
@@ -35,15 +34,13 @@ export function FileDrop({ id, label, file, onChange, accept, hint, error, disab
     onChange(dropped);
   };
   const describedBy = [`${id}-chosen`, hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ');
-  // The edge says what goes on: red when the file is wrong, blue while one is dragged over it.
-  const edge = error ? 'border-danger' : over ? 'border-action bg-action-tint' : 'border-line-control';
-  const className = `relative flex flex-wrap items-center gap-x-4 gap-y-2 rounded-control border-2 border-dashed p-4 ${edge}`;
-  return html`<div class="grid gap-1">
-    <span class="text-sm font-semibold" id=${`${id}-label`}>${label}</span>
+  const className = ['kb-drop', over ? 'kb-drop--over' : '', error ? 'kb-drop--invalid' : ''].filter(Boolean).join(' ');
+  return html`<div class="kb-field">
+    <span class="kb-field__label" id=${`${id}-label`}>${label}</span>
     <div class=${className} onDragEnter=${enter} onDragOver=${enter} onDragLeave=${() => setOver(false)} onDrop=${drop}>
       <input
         id=${id}
-        class="peer/drop absolute h-px w-px opacity-0"
+        class="kb-drop__input"
         type="file"
         accept=${accept}
         aria-labelledby=${`${id}-label ${id}-button`}
@@ -52,12 +49,12 @@ export function FileDrop({ id, label, file, onChange, accept, hint, error, disab
         disabled=${disabled}
         onChange=${(/** @type {Event & { currentTarget: HTMLInputElement }} */ event) => onChange(event.currentTarget.files?.[0] ?? null)}
       />
-      <label id=${`${id}-button`} class=${`${buttonClass('secondary')} peer-focus-visible/drop:outline-2 peer-focus-visible/drop:outline-offset-2 peer-focus-visible/drop:outline-focus peer-disabled/drop:cursor-not-allowed peer-disabled/drop:opacity-60`} for=${id}>Elegir archivo</label>
-      <p id=${`${id}-chosen`} class="m-0 wrap-anywhere">
+      <label id=${`${id}-button`} class="kb-button kb-button--secondary kb-drop__button" for=${id}>Elegir archivo</label>
+      <p id=${`${id}-chosen`} class="kb-drop__chosen">
         ${file ? html`<strong>${file.name}</strong> · ${formatBytes(file.size)}` : 'Ningún archivo elegido. También puede arrastrarlo hasta aquí.'}
       </p>
     </div>
-    ${hint ? html`<p id=${`${id}-hint`} class="m-0 wrap-anywhere text-ink-muted text-sm">${hint}</p>` : null}
-    ${error ? html`<p id=${`${id}-error`} class="m-0 text-danger text-sm">${error}</p>` : null}
+    ${hint ? html`<p id=${`${id}-hint`} class="kb-field__hint">${hint}</p>` : null}
+    ${error ? html`<p id=${`${id}-error`} class="kb-field__error">${error}</p>` : null}
   </div>`;
 }

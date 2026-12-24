@@ -98,7 +98,7 @@ export function AccountPage() {
 
   if (!isPasswordSession(session)) {
     return html`<${PageTemplate} title="Mi cuenta">
-      <p class="text-ink-muted">Este servidor entra al panel con el token de cada persona: las contraseñas se usan cuando las cuentas viven en la base de datos.</p>
+      <p class="kb-muted">Este servidor entra al panel con el token de cada persona: las contraseñas se usan cuando las cuentas viven en la base de datos.</p>
       ${kit}
     <//>`;
   }
@@ -170,13 +170,13 @@ export function AccountPage() {
   return html`<${PageTemplate} title="Mi cuenta">
     ${
       session?.mustChange
-        ? html`<div class="py-3 px-4 rounded-control border border-warn bg-warn-tint [&_p]:m-0" role="status">
-            <p class="font-semibold">Su contraseña es temporal</p>
-            <p class="mt-1 text-(length:--kb-size-sm)">Elija una contraseña propia para seguir usando el panel.</p>
+        ? html`<div class="kb-banner kb-banner--warn" role="status">
+            <p class="kb-banner__title">Su contraseña es temporal</p>
+            <p class="kb-banner__detail">Elija una contraseña propia para seguir usando el panel.</p>
           </div>`
         : null
     }
-    <form class="grid gap-6 p-6 border border-line rounded-card bg-surface [:where(&>*)]:my-0" onSubmit=${submit}>
+    <form class="kb-card kb-stack" onSubmit=${submit}>
       <input type="text" name="usuario" autocomplete="username" value=${session?.user.user ?? ''} readOnly=${true} hidden=${true} />
       ${save.failure ? html`<${ErrorBanner} ...${save.failure.error} />` : null}
       <${Field} id="actual" label=${session?.mustChange ? 'Contraseña temporal' : 'Contraseña actual'} error=${fields['actual'] ?? ''}>
@@ -202,7 +202,7 @@ export function AccountPage() {
       <${Field} id="repetida" label="Repita la contraseña nueva" error=${mismatch}>
         <${Input} id="repetida" type="password" value=${repetida} onInput=${setRepetida} autocomplete="new-password" invalid=${Boolean(mismatch)} required />
       <//>
-      <div class="items-center flex flex-wrap gap-2">
+      <div class="kb-actions">
         <${Button} type="submit" busy=${save.busy} disabled=${actual === '' || nueva === '' || repetida === ''}>Cambiar la contraseña<//>
       </div>
     </form>
