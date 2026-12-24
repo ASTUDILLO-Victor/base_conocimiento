@@ -266,3 +266,18 @@ en la rama `etapa-7`; el paso 0 (la propuesta visual) va primero y el administra
   «Ver» quede a la vista. Ayudas, docs/04 y guía 2 al día. Pruebas nuevas en `test/web-distribution.test.ts` (7);
   el panel y lo que lo sirve, 156/156; mutaciones (`herramientas/mutaciones-sc042-pasoE.json`) 15/15. La hoja pesa
   99,1 KB. Revisado a ojo a 1440 y 1024 px, en claro.
+- 2026-12-24: **paso F** (hallazgos H-25 y H-27). `3f10683` y `c725501`: «Saltar al contenido», primera parada de
+  Tab, lleva el foco al título de la página (el foco al cambiar de página ya lo hacía SC-2026-043). `Field` le pasa a
+  su control `aria-invalid` y `aria-describedby` con su pista y su error, así que todo campo con error lo tiene
+  asociado aunque quien lo llame no lo pase (el diálogo del segundo factor pasaba solo la pista); también el selector
+  de nodos de Contratos. Los tres contrastes: el borde de los campos era `--control` al 70 % (lo traía el rediseño) y
+  daba 2,1–3,0:1 aunque la prueba, que medía el color solo, decía 3,3; ahora es entero (3,1–4,8:1 sobre fondo y
+  superficie); el tema elegido lleva ese borde (era 1,09:1 y queda en 3,06–4,65:1); y las páginas que escribe el
+  servidor (contraseña nueva, ingreso por OAuth) llevan los colores, las letras y las formas del panel, en claro y
+  oscuro, con el borde de campo a 3,3:1 (era 1,29:1) y su problema asociado a los campos. El foco se ve en el panel
+  de unas pestañas y en el campo de Ctrl K, y la opción marcada no queda fuera de la lista. Pruebas:
+  `test/web-a11y.test.ts` (5: los campos del panel —152— y de las páginas del servidor, el enlace, el foco visible) y
+  `test/web-tokens.test.ts` (los tres pares, lo que se dibuja, los colores de las páginas del servidor iguales a
+  `tokens.css`): criterios 5 y 6. El panel 162/162; cuentas, OAuth y sesión 57/57; mutaciones
+  (`herramientas/mutaciones-sc042-pasoF.json`) 15/15. Hoja 99,7 KB. Falta el criterio 10 (teclado y lector de
+  pantalla, a mano).
