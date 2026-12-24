@@ -588,6 +588,7 @@ GUIAS = [
     ('01-instalacion-servidor.md', 'Guia 1 - Instalacion de la base de conocimiento en un servidor.pdf'),
     ('02-configuracion-y-uso.md', 'Guia 2 - Configuracion y uso de la base de conocimiento.pdf'),
     ('03-paso-a-paso-servidor.md', 'Guia 3 - Paso a paso para poner la base de conocimiento en el servidor.pdf'),
+    ('04-acceso-desde-casa.md', 'Guia 4 - Usar la base de conocimiento desde cualquier red.pdf'),
 ]
 
 
