@@ -20,6 +20,18 @@ let release: (() => Promise<void>) | undefined;
 let database: Database;
 const NOW = new Date('2026-11-17T15:00:00.000Z');
 
+/**
+ * What the map keeps as the server writes it, and the server's version changes: MySQL 8.0.19 stopped showing the
+ * display width of integers (`int unsigned`; 5.7 says `int(10) unsigned`), and MySQL 8 reports a foreign key's
+ * action left unsaid as `NO ACTION` (5.7, `RESTRICT`: the same thing in InnoDB). The test database was 5.7.27 on the
+ * database server until 2026-12-24 and is 8.4 in Docker on the administrator's PC since then.
+ */
+function asTheServerWrites(engineVersion: string): { unsignedInt: string; unsaidAction: string } {
+  const [major = 0, minor = 0, patch = 0] = (/^(\d+)\.(\d+)\.(\d+)/.exec(engineVersion) ?? []).slice(1).map(Number);
+  const withWidth = major < 8 || (major === 8 && minor === 0 && patch < 19);
+  return { unsignedInt: withWidth ? 'int(10) unsigned' : 'int unsigned', unsaidAction: major < 8 ? 'RESTRICT' : 'NO ACTION' };
+}
+
 async function adminConnection() {
   const { config, password } = testDatabase();
   return mysql.createConnection({ host: config.host, port: config.port, database: config.database, user: config.user, password });
@@ -65,6 +77,7 @@ test('el extractor lee tablas, columnas, claves, índices, comentarios y vistas 
   const model = await extractSchema(database, schema, NOW);
   assert.equal(model.esquema, schema);
   assert.match(model.version_motor, /^\d+\.\d+/);
+  const { unsignedInt, unsaidAction } = asTheServerWrites(model.version_motor);
   assert.equal(model.rutinas, 0);
   const tables = model.tablas.filter((table) => table.clase === 'tabla');
   assert.equal(tables.length, 16, 'las 15 tablas de las cuentas y la de la prueba');
@@ -94,9 +107,9 @@ test('el extractor lee tablas, columnas, claves, índices, comentarios y vistas 
   assert.equal(detail?.comentario, 'Tabla de la prueba del mapa');
   assert.deepEqual(detail?.claves_primarias, ['usuario_id', 'proyecto_codigo', 'linea']);
   assert.deepEqual(detail?.columnas, [
-    { nombre: 'usuario_id', tipo: 'int(10) unsigned', nulo: false },
+    { nombre: 'usuario_id', tipo: unsignedInt, nulo: false },
     { nombre: 'proyecto_codigo', tipo: 'varchar(8)', nulo: false },
-    { nombre: 'linea', tipo: 'int(10) unsigned', nulo: false, comentario: 'Número de línea' },
+    { nombre: 'linea', tipo: unsignedInt, nulo: false, comentario: 'Número de línea' },
     { nombre: 'valor', tipo: 'decimal(14,2)', nulo: true, comentario: 'Debe positivo, haber negativo' },
   ]);
   assert.deepEqual(
@@ -111,14 +124,14 @@ test('el extractor lee tablas, columnas, claves, índices, comentarios y vistas 
       tabla_destino: 'usuario_proyecto',
       columnas_destino: ['usuario_id', 'proyecto_codigo'],
       al_borrar: 'CASCADE',
-      al_actualizar: 'RESTRICT',
+      al_actualizar: unsaidAction,
     },
   ]);
   assert.deepEqual(byName.get('zz_mapa_vista'), {
     nombre: 'zz_mapa_vista',
     clase: 'vista',
     columnas: [
-      { nombre: 'id', tipo: 'int(10) unsigned', nulo: false },
+      { nombre: 'id', tipo: unsignedInt, nulo: false },
       { nombre: 'nombre_usuario', tipo: 'varchar(64)', nulo: false },
     ],
     claves_primarias: [],
