@@ -28,7 +28,7 @@ const COLUMNS = [
     nowrap: true,
     render: (user) =>
       user.projects.length > 2
-        ? html`${user.projects.slice(0, 2).join(', ')}<span class="kb-table__meta">y ${user.projects.length - 2} más</span>`
+        ? html`${user.projects.slice(0, 2).join(', ')}<span class="block text-nota text-tenue">y ${user.projects.length - 2} más</span>`
         : projectsLabel(user.projects),
   },
   { key: 'expires', label: 'Vence', nowrap: true, sort: (user) => user.expires, render: (user) => formatDate(user.expires) },

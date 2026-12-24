@@ -21,7 +21,7 @@ function ProjectState({ project }) {
 /** Pins the project to the side menu, or takes it away (SC-2026-042). @param {{ project: ProjectSummary }} props */
 function Pin({ project }) {
   const on = useStore(preferences, (state) => state.pinned.some((one) => one.codigo === project.codigo));
-  return html`<button type="button" class="kb-pin" aria-pressed=${on ? 'true' : 'false'} aria-label=${`Fijar ${project.titulo} en el menú`} title=${on ? 'Quitar del menú' : 'Fijar en el menú'} onClick=${() => togglePinned(project)}><${Icon} name="fijar" /></button>`;
+  return html`<button type="button" class="inline-flex items-center justify-center w-7 h-7 border-0 rounded-lg bg-transparent text-tenue hover:bg-hundido hover:text-tinta aria-pressed:text-accion aria-pressed:[&_path]:fill-accion-tenue" aria-pressed=${on ? 'true' : 'false'} aria-label=${`Fijar ${project.titulo} en el menú`} title=${on ? 'Quitar del menú' : 'Fijar en el menú'} onClick=${() => togglePinned(project)}><${Icon} name="fijar" /></button>`;
 }
 
 /** @type {Array<import('./DataTable.js').Column<ProjectSummary>>} */

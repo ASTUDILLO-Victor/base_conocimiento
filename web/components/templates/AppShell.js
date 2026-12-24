@@ -82,7 +82,7 @@ export function AppShell({
       onSignOut=${onSignOut}
       onAccount=${onAccount}
       onClose=${onClose}
-      folded=${folded}
+      folded=${folded && !onClose}
       onFold=${toggleFolded}
       pinned=${pinned}
     />`;
@@ -91,10 +91,10 @@ export function AppShell({
     ...groups.flatMap((group) => group.items.map((item) => ({ group: 'Ir a', label: item.label, path: item.path }))),
     ...creates.map((one) => ({ group: 'Crear', ...one })),
   ];
-  return html`<div class="kb-shell" data-menu=${folded ? 'plegado' : undefined}>
-    <aside class="kb-shell__side">${nav('nav', undefined)}</aside>
+  return html`<div class="grid min-h-dvh [grid-template:'side_topbar'_3.25rem_'side_notice'_auto_'side_main'_1fr_/_14.25rem_minmax(0,_1fr)] print:block [&[data-menu=plegado]]:[grid-template-columns:4.5rem_minmax(0,_1fr)] max-[59.99rem]:[grid-template:'topbar'_3.25rem_'notice'_auto_'main'_1fr_/_minmax(0,_1fr)] max-[59.99rem]:[&[data-menu=plegado]]:[grid-template:'topbar'_3.25rem_'notice'_auto_'main'_1fr_/_minmax(0,_1fr)]" data-menu=${folded ? 'plegado' : undefined}>
+    <aside class="sticky top-2.5 m-2.5 mr-0 overflow-y-auto rounded-xl [background:linear-gradient(175deg,_var(--menu-2),_var(--menu-1)_70%)] shadow-alta [height:calc(100dvh_-_1.25rem)] [grid-area:side] max-[59.99rem]:hidden print:hidden!">${nav('nav', undefined)}</aside>
     <dialog
-      class="kb-drawer"
+      class="h-dvh max-w-none m-0 p-0 overflow-y-auto border-0 [border-top-right-radius:var(--radius-xl)] [border-bottom-right-radius:var(--radius-xl)] [background:linear-gradient(170deg,_var(--menu-2),_var(--menu-1)_62%)] [max-height:none] [width:min(16rem,_86vw)] backdrop:bg-velo open:animate-[cajon_0.22s_var(--ease-suave)_both]"
       id="kb-menu"
       aria-label="Menú"
       ref=${menu}
@@ -105,10 +105,10 @@ export function AppShell({
     >
       ${nav('menu', closeMenu)}
     </dialog>
-    <header class="kb-shell__topbar">
+    <header class="sticky top-0 z-20 flex items-center gap-2 px-5 bg-fondo/75 backdrop-blur-md [grid-area:topbar] max-[40rem]:gap-1.5 max-[59.99rem]:px-4 max-[40rem]:px-3 print:hidden!">
       <button
         type="button"
-        class="kb-shell__menu"
+        class="hidden items-center gap-2 min-h-8.5 px-2.5 border rounded-lg border-linea bg-transparent font-semibold shrink-0 max-[59.99rem]:inline-flex max-[40rem]:justify-center max-[40rem]:w-9 max-[40rem]:px-0 hover:bg-hundido"
         aria-label="Menú"
         aria-haspopup="dialog"
         aria-controls="kb-menu"
@@ -116,11 +116,11 @@ export function AppShell({
         onClick=${() => menu.current?.showModal()}
       >
         <${Icon} name="menu" size=${20} />
-        <span class="kb-shell__menu-label">Menú</span>
+        <span class="max-[40rem]:hidden">Menú</span>
       </button>
       ${
         crumbs.length
-          ? html`<nav class="kb-crumbs" aria-label="Migas">
+          ? html`<nav class="flex-1 min-w-0 max-[59.99rem]:[&_li:not(:last-child)]:hidden max-[59.99rem]:[&_li::before]:hidden [&_ol]:flex [&_ol]:items-center [&_ol]:gap-1.5 [&_li]:inline-flex [&_li]:items-center [&_li]:gap-1.5 [&_li]:last:[flex-shrink:1] [&_li+li::before]:[content:var(--texto-barra)] [&_li]:last:min-w-0 [&_ol]:p-0 [&_ol]:list-none [&_ol]:overflow-hidden [&_[aria-current=page]]:overflow-hidden [&_ol]:text-nota [&_ol]:whitespace-nowrap [&_li]:text-tenue [&_li+li::before]:text-linea [&_a]:text-suave [&_a]:no-underline [&_a]:hover:text-accion [&_a]:hover:underline [&_[aria-current=page]]:font-semibold [&_[aria-current=page]]:text-ellipsis [&_[aria-current=page]]:whitespace-nowrap [&_[aria-current=page]]:text-tinta [&_li]:shrink-0" aria-label="Migas">
               <ol>
                 ${crumbs.map(
                   (crumb, index) => html`<li key=${`${index}-${crumb.label}`}>
@@ -135,9 +135,9 @@ export function AppShell({
                 )}
               </ol>
             </nav>`
-          : html`<span class="kb-crumbs"></span>`
+          : html`<span class="flex-1 min-w-0 max-[59.99rem]:[&_li:not(:last-child)]:hidden max-[59.99rem]:[&_li::before]:hidden [&_ol]:flex [&_ol]:items-center [&_ol]:gap-1.5 [&_li]:inline-flex [&_li]:items-center [&_li]:gap-1.5 [&_li]:last:[flex-shrink:1] [&_li+li::before]:[content:var(--texto-barra)] [&_li]:last:min-w-0 [&_ol]:p-0 [&_ol]:list-none [&_ol]:overflow-hidden [&_[aria-current=page]]:overflow-hidden [&_ol]:text-nota [&_ol]:whitespace-nowrap [&_li]:text-tenue [&_li+li::before]:text-linea [&_a]:text-suave [&_a]:no-underline [&_a]:hover:text-accion [&_a]:hover:underline [&_[aria-current=page]]:font-semibold [&_[aria-current=page]]:text-ellipsis [&_[aria-current=page]]:whitespace-nowrap [&_[aria-current=page]]:text-tinta [&_li]:shrink-0"></span>`
       }
-      <div class="kb-shell__find" role="search" aria-label="Buscar en la base">
+      <div class="flex [flex-shrink:1] w-full max-w-68 min-w-9 ml-auto max-[40rem]:justify-center max-[40rem]:w-9 max-[40rem]:px-0" role="search" aria-label="Buscar en la base">
         <${GlobalSearch} find=${search.find} onGo=${search.onGo} allPath=${search.allPath} shortcuts=${shortcuts} />
       </div>
       <${ActionMenu} id="menu-crear" label="Crear" icon="crear" items=${creates.map((one) => ({ key: one.path, label: one.label, to: one.path }))} />
@@ -145,12 +145,12 @@ export function AppShell({
     </header>
     ${
       notice
-        ? html`<div class="kb-shell__notice kb-banner kb-banner--warn" role="status">
+        ? html`<div class="group/banner-warn py-2.5 px-5 border-t-0 border-x-0 rounded-none bg-aviso-tenue [grid-area:notice] max-[59.99rem]:px-4" role="status">
             <p>${notice.text}${notice.action ? html` <${Link} to=${notice.action.to}>${notice.action.label}<//>` : null}</p>
           </div>`
         : null
     }
-    <main class="kb-shell__main" data-seccion=${page.split('/')[1] || 'inicio'}>
+    <main class="min-w-0 px-5 pt-1.5 pb-10 [grid-area:main] max-[59.99rem]:px-4 max-[40rem]:px-3" data-seccion=${page.split('/')[1] || 'inicio'}>
       ${children}
     </main>
   </div>`;

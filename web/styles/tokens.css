@@ -188,3 +188,30 @@
   --accion-tenue: color-mix(in oklab, var(--s1) 32%, var(--superficie));
   --compa: color-mix(in oklab, var(--marca) 11%, var(--superficie));
 }
+
+/*
+ * With reduced motion, what moves changes at once (SC-2026-042): outside every layer, so its !important is the last
+ * word over the utilities of the layers too.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/*
+ * The texts a ::before or an ::after shows (SC-2026-042), here so a utility names them without quotes:
+ * [content:var(--texto-visto)] goes in any class, inside quotes of either kind. After the slash, what a screen reader
+ * says of it: nothing.
+ */
+:root {
+  --texto-vacio: "";
+  --texto-barra: "/" / "";
+  --texto-visto: "✓" / "";
+  --texto-alerta: "!" / "";
+}

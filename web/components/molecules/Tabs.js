@@ -26,24 +26,24 @@ export function Tabs({ id, label, tabs, current, onChange, children }) {
     onChange(next.key);
     document.getElementById(tabId(next.key))?.focus();
   };
-  return html`<div class="kb-tabs">
-    <div class="kb-tabs__list" role="tablist" aria-label=${label} onKeyDown=${keyDown}>
+  return html`<div class="grid gap-3.5 group-[&]/listing:gap-0">
+    <div class="flex gap-1 overflow-x-auto border-b border-linea [scrollbar-width:none] group-[&]/listing:px-3 group-[&]/listing:pt-1" role="tablist" aria-label=${label} onKeyDown=${keyDown}>
       ${tabs.map(
         (tab) => html`<button
           key=${tab.key}
           type="button"
           role="tab"
           id=${tabId(tab.key)}
-          class="kb-tab"
+          class="group/tab inline-flex items-center gap-1.5 min-h-8.5 px-2.5 border-0 border-b-2 border-transparent bg-transparent font-medium whitespace-nowrap text-suave transition-colors [margin-bottom:-1px] aria-selected:border-accion focus-visible:-outline-offset-2 hover:text-tinta aria-selected:font-semibold aria-selected:text-accion"
           aria-selected=${tab.key === current ? 'true' : 'false'}
           aria-controls=${`${id}-panel`}
           tabindex=${tab.key === current ? '0' : '-1'}
           onClick=${() => onChange(tab.key)}
         >
-          ${tab.label}${tab.count === undefined ? null : html` <span class="kb-tab__count">${tab.count}</span>`}
+          ${tab.label}${tab.count === undefined ? null : html` <span class="px-1.5 rounded-full bg-superficie text-nota font-normal tabular-nums text-suave group-[[aria-selected=true]]/tab:bg-accion-tenue group-[[aria-selected=true]]/tab:text-accion-2">${tab.count}</span>`}
         </button>`,
       )}
     </div>
-    <div id=${`${id}-panel`} class="kb-stack" role="tabpanel" aria-labelledby=${tabId(current)} tabindex="0">${children}</div>
+    <div id=${`${id}-panel`} class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 outline-none animate-[aparece_0.18s_var(--ease-suave)_both]" role="tabpanel" aria-labelledby=${tabId(current)} tabindex="0">${children}</div>
   </div>`;
 }

@@ -81,9 +81,9 @@ export function GraphWizard({ code, onClose, onOpenContracts }) {
   /** @type {import('../hooks/useApi.js').ApiState<WizardView>} */
   const view = useApi(`/graphs/wizard/${code}`);
   if (view.error) {
-    return html`<section class="kb-card kb-stack">
+    return html`<section class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none">
       <${ErrorBanner} ...${view.error} onRetry=${view.reload} />
-      <div class="kb-actions"><${Button} variant="ghost" onClick=${onClose}>Cerrar el asistente<//></div>
+      <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]"><${Button} variant="ghost" onClick=${onClose}>Cerrar el asistente<//></div>
     </section>`;
   }
   if (!view.data) return html`<${Spinner} label="Abriendo el asistente" />`;
@@ -267,8 +267,8 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
   };
   const revisionProblem = validateRevision(revision);
 
-  return html`<section class="kb-card kb-stack" aria-labelledby="asistente-titulo">
-    <div class="kb-actions kb-actions--between">
+  return html`<section class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="asistente-titulo">
+    <div class="group/actions flex flex-wrap items-center gap-2 justify-between group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Heading} level=${2} id="asistente-titulo">Configurar paso a paso<//>
       <${Button} variant="ghost" size="sm" onClick=${onClose}>Cerrar el asistente<//>
     </div>
@@ -276,7 +276,7 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
     ${
       builderOn
         ? null
-        : html`<p class="kb-note">
+        : html`<p class="text-nota">
             <${Badge} tone="warn" dot>Constructor apagado<//> El asistente le pregunta a GitLab a través del constructor: enciéndalo en${' '}
             <${Link} to="/grafos">Sistema → Grafos<//> para probar los repositorios, ver sus ramas y la vista previa.
           </p>`
@@ -299,8 +299,8 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
     }
     ${
       step === 4
-        ? html`<div class="kb-stack kb-stack--tight">
-            <ul class="kb-ref-list" aria-label="Lo que se guarda">
+        ? html`<div class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
+            <ul class="grid gap-1 p-0 list-none" aria-label="Lo que se guarda">
               ${rows
                 .filter((row) => row.marcado || row.configurado)
                 .map((row) => {
@@ -309,17 +309,17 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
                     <strong>${row.nombre}</strong>
                     ${
                       row.marcado
-                        ? html`<span class="kb-muted"> · rama ${row.rama} · perfil ${row.perfil} · ${extraExclusions(lines(row.excluir).length)}${
+                        ? html`<span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota"> · rama ${row.rama} · perfil ${row.perfil} · ${extraExclusions(lines(row.excluir).length)}${
                             row.preview ? ` · unos ${megabytes(row.preview.bytes_estimados)}` : ''
                           }</span>`
                         : null
                     }
-                    <span class="kb-table__meta">${changesOf(row, savedRepos.get(row.repositorio)).join(' · ')}</span>
-                    ${row.marcado ? html`<span class="kb-table__meta">${buildEstimate(last, row.preview?.entran)}</span>` : null}
+                    <span class="block text-nota text-tenue">${changesOf(row, savedRepos.get(row.repositorio)).join(' · ')}</span>
+                    ${row.marcado ? html`<span class="block text-nota text-tenue">${buildEstimate(last, row.preview?.entran)}</span>` : null}
                   </li>`;
                 })}
             </ul>
-            <div class="kb-grid">
+            <div class="group/grid grid items-start gap-4 [grid-template-columns:repeat(auto-fit,_minmax(min(19rem,_100%),_1fr))]">
               <${Field} id="asistente-revision" label="Cuándo se revisa" hint="Cada cierto tiempo, el constructor pregunta a GitLab y construye solo lo que cambió.">
                 <${Select}
                   id="asistente-revision"
@@ -362,7 +362,7 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
                 />
               <//>
             </div>
-            <div class="kb-actions">
+            <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
               <${Button} busy=${busy === 'guardar'} disabled=${Boolean(revisionProblem)} onClick=${save}>${saved ? 'Guardar de nuevo' : 'Guardar y construir'}<//>
             </div>
             ${
@@ -380,21 +380,21 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
     }
     ${
       step === 5
-        ? html`<div class="kb-stack kb-stack--tight">
-            <p class="kb-muted">
+        ? html`<div class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
+            <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">
               Las reglas automáticas unen los repositorios por las variables con la URL de cada servicio, las rutas del gateway y el proxy del
               front. Esto es lo que encuentran hoy, con lo último que leyó el constructor:
             </p>
             <${ContractPreview} preview=${contracts} loading=${busy === 'contratos'} now=${Date.now()} />
-            ${onOpenContracts ? html`<div class="kb-actions"><${Button} variant="ghost" size="sm" onClick=${onOpenContracts}>Editar las reglas en la pestaña Contratos<//></div>` : null}
+            ${onOpenContracts ? html`<div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]"><${Button} variant="ghost" size="sm" onClick=${onOpenContracts}>Editar las reglas en la pestaña Contratos<//></div>` : null}
             <${Heading} level=${3}>Contratos a mano<//>
-            <p class="kb-muted">Lo que las reglas no ven, como una cola, un evento o una tabla que dos repositorios usan, se declara aquí, entre nodos que existen en los grafos.</p>
+            <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Lo que las reglas no ven, como una cola, un evento o una tabla que dos repositorios usan, se declara aquí, entre nodos que existen en los grafos.</p>
             ${
               graphed.length
                 ? html`<${ManualContracts} code=${code} repos=${graphed} manuales=${manuales} onChange=${setManuales} />`
-                : html`<p class="kb-note">Los contratos a mano se declaran cuando los repositorios tienen su grafo: vuelva cuando termine la construcción.</p>`
+                : html`<p class="text-nota">Los contratos a mano se declaran cuando los repositorios tienen su grafo: vuelva cuando termine la construcción.</p>`
             }
-            <div class="kb-actions">
+            <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
               <${Button} busy=${busy === 'guardar-contratos'} onClick=${saveContracts}>Guardar los contratos y seguir<//>
             </div>
           </div>`
@@ -402,38 +402,38 @@ function WizardBody({ code, view, onClose, onOpenContracts }) {
     }
     ${
       step === 6
-        ? html`<div class="kb-stack kb-stack--tight">
+        ? html`<div class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
             <${Field} id="asistente-consulta" label="Una pregunta al grafo" hint="Nombres de clases, funciones o archivos del proyecto, como los usaría un agente.">
-              <div class="kb-actions">
+              <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
                 <${Input} id="asistente-consulta" value=${query} onInput=${setQuery} placeholder=${marked[0]?.nombre ?? ''} describedBy="asistente-consulta-hint" />
                 <${Button} variant="secondary" busy=${busy === 'consultar'} disabled=${query.trim().length < 2} onClick=${ask}>Consultar el grafo<//>
               </div>
             <//>
-            ${answer ? html`<pre class="kb-log"><code>${answer}</code></pre>` : null}
+            ${answer ? html`<pre class="max-h-80 overflow-y-auto"><code>${answer}</code></pre>` : null}
             ${
               graphed.length >= 2
                 ? html`<${Field} id="asistente-desde" label="Un camino entre dos repositorios" hint="Ids exactos (repositorio::nodo) o nombres; cruza por los contratos.">
-                      <div class="kb-actions">
+                      <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
                         <${Input} id="asistente-desde" value=${ends.source} onInput=${(/** @type {string} */ source) => setEnds((current) => ({ ...current, source }))} placeholder="desde" describedBy="asistente-desde-hint" />
-                        <label class="kb-visually-hidden" for="asistente-hacia">Hacia</label>
+                        <label class="sr-only" for="asistente-hacia">Hacia</label>
                         <${Input} id="asistente-hacia" value=${ends.target} onInput=${(/** @type {string} */ target) => setEnds((current) => ({ ...current, target }))} placeholder="hacia" />
                         <${Button} variant="secondary" busy=${busy === 'camino'} disabled=${!ends.source.trim() || !ends.target.trim()} onClick=${walk}>Buscar el camino<//>
                       </div>
                     <//>
-                    ${path ? html`<pre class="kb-log"><code>${path}</code></pre>` : null}`
+                    ${path ? html`<pre class="max-h-80 overflow-y-auto"><code>${path}</code></pre>` : null}`
                 : null
             }
             <p>En Claude Code, dentro de un repositorio del proyecto, el contexto de una tarea ya consulta este grafo (MCP kb-grafos):</p>
             <${CopyField} id="asistente-comando" label="Comando" value=${CLAUDE_COMMAND} />
-            <div class="kb-actions">
+            <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
               <${Button} busy=${busy === 'terminar'} onClick=${finish}>Terminar<//>
             </div>
           </div>`
         : null
     }
 
-    ${blocked ? html`<p class="kb-field__error" role="alert">${blocked}</p>` : null}
-    <div class="kb-actions kb-actions--between">
+    ${blocked ? html`<p class="text-nota font-medium text-error animate-cae" role="alert">${blocked}</p>` : null}
+    <div class="group/actions flex flex-wrap items-center gap-2 justify-between group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       ${step > 1 ? html`<${Button} variant="secondary" onClick=${() => open(before(step))}>Atrás<//>` : html`<span></span>`}
       ${step <= 3 || (step === 4 && saved) ? html`<${Button} onClick=${next}>Siguiente<//>` : null}
     </div>

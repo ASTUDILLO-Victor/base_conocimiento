@@ -7,5 +7,5 @@ import { html } from '../../core/html.js';
  * turns on to review what it adds. In the code it says which fields wait for that change.
  */
 export function NewMark() {
-  return html` <span class="kb-nuevo">Nuevo</span>`;
+  return html` <span class="hidden px-1.5 border rounded-full border-marca/60 bg-marca-tenue leading-4 font-medium text-[0.6875rem] text-aviso in-[:root[data-mejoras=si]]:inline-block">Nuevo</span>`;
 }

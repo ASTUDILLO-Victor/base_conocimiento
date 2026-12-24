@@ -63,10 +63,10 @@ export function ProjectGraphsTab({ code, graphs, onOpenContracts }) {
   }
   const empty = !rows.some((row) => row.grafo);
 
-  return html`<section class="kb-stack kb-stack--tight" aria-labelledby="proyecto-grafos">
-      <div class="kb-actions kb-actions--between">
+  return html`<section class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="proyecto-grafos">
+      <div class="group/actions flex flex-wrap items-center gap-2 justify-between group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
         <${Heading} level=${2} id="proyecto-grafos">Grafos del proyecto<//>
-        <div class="kb-actions">
+        <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
           <${Button} variant=${empty || halfway ? 'primary' : 'secondary'} onClick=${() => setWizard(true)}>Configurar paso a paso<//>
           ${
             hasActive
@@ -77,7 +77,7 @@ export function ProjectGraphsTab({ code, graphs, onOpenContracts }) {
       </div>
       ${
         halfway
-          ? html`<p class="kb-note">
+          ? html`<p class="text-nota">
               El asistente quedó en el paso ${halfway.paso} de ${WIZARD_STEPS.length}, «${halfway.label}»: «Configurar paso a paso» sigue desde ahí.
             </p>`
           : null
@@ -98,7 +98,7 @@ export function ProjectGraphsTab({ code, graphs, onOpenContracts }) {
           : html`<${Spinner} label="Cargando los grafos" />`
       }
     </section>
-    <section class="kb-stack kb-stack--tight" aria-labelledby="proyecto-grafos-config">
+    <section class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="proyecto-grafos-config">
       <${Heading} level=${2} id="proyecto-grafos-config">Qué grafica el constructor<//>
       ${config.error ? html`<${ErrorBanner} ...${config.error} onRetry=${config.reload} />` : null}
       ${

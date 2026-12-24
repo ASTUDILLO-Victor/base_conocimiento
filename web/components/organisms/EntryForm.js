@@ -209,7 +209,7 @@ export function EntryForm({
       ${picker(name, chosen, (id) => change(name, [...chosen, id].join('\n')))}
       ${
         chosen.length
-          ? html`<ul class="kb-ref-list" aria-label=${label}>
+          ? html`<ul class="grid gap-1 p-0 list-none" aria-label=${label}>
               ${chosen.map(
                 (id) => html`<li key=${id}>
                   <code>${id}</code>
@@ -237,7 +237,7 @@ export function EntryForm({
   ];
   const written = (/** @type {string} */ name) => Boolean(values.secciones[name]?.trim());
 
-  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-4 max-w-3xl p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     <${SimilarEntries} label="Entradas parecidas" items=${similar} />
     ${
@@ -360,8 +360,8 @@ export function EntryForm({
     ${fields.map(control)}
     ${
       sections.length
-        ? html`<fieldset class="kb-field kb-fieldset">
-            <legend class="kb-field__label">Secciones</legend>
+        ? html`<fieldset class="grid content-start gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0" data-campo data-grupo>
+            <legend class="text-nota font-semibold group-[&]/progress:[grid-column:1_/_-1]">Secciones</legend>
             <${Field} id="entrada-seccion" label="Sección" hint="Las que quedan vacías se completan después.">
               <${Select}
                 id="entrada-seccion"
@@ -389,7 +389,7 @@ export function EntryForm({
           </fieldset>`
         : null
     }
-    <div class="kb-actions">
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} type="submit" busy=${busy}>Crear la entrada<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

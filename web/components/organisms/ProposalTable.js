@@ -27,7 +27,9 @@ const COLUMNS = [
     // A proposal of creation has no entry until it is approved: its title says what it would create.
     render: (row) => {
       if (row.entrada) return html`<${EntryRef} id=${row.entrada} />`;
-      return row.titulo_propuesto ? html`<span class="kb-muted">${row.titulo_propuesto}</span>` : '—';
+      return row.titulo_propuesto
+        ? html`<span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${row.titulo_propuesto}</span>`
+        : '—';
     },
   },
   // Whether its entry is verified (SC-2026-022): a proposal on a verified entry changes what a reviewer checked.

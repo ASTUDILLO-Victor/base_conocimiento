@@ -67,10 +67,10 @@ export function GraphRepoForm({ initial, initialRevision, interval, profiles, bu
   const options = Object.entries(PROFILE_LABELS).map(([value, label]) => ({ value, label }));
   const modes = Object.entries(REVISION_LABELS).map(([value, label]) => ({ value, label }));
 
-  return html`<form class="kb-card kb-form kb-form--wide" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-4 max-w-none p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
-    <fieldset class="kb-field kb-fieldset">
-      <legend class="kb-field__label">Cuándo se revisa</legend>
+    <fieldset class="grid content-start gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0" data-campo data-grupo>
+      <legend class="text-nota font-semibold group-[&]/progress:[grid-column:1_/_-1]">Cuándo se revisa</legend>
       <${Field}
         id="grafo-revision-modo"
         label="Revisión"
@@ -105,14 +105,14 @@ export function GraphRepoForm({ initial, initialRevision, interval, profiles, bu
                 describedBy=${`grafo-revision-minutos-hint${revisionError ? ' grafo-revision-minutos-error' : ''}`}
               />
             <//>`
-          : html`<p class="kb-muted">El constructor no lo mira por su cuenta: solo cuando alguien aprieta «Actualizar» o «Reconstruir de cero».</p>`
+          : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">El constructor no lo mira por su cuenta: solo cuando alguien aprieta «Actualizar» o «Reconstruir de cero».</p>`
       }
     </fieldset>
     ${rows.map((row, index) => {
       const id = `grafo-${index}`;
       const lines = profiles[row.perfil] ?? [];
-      return html`<fieldset key=${row.repositorio} class="kb-field kb-fieldset">
-        <legend class="kb-field__label">${repositoryLabel(row.repositorio)}</legend>
+      return html`<fieldset key=${row.repositorio} class="grid content-start gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0" data-campo data-grupo>
+        <legend class="text-nota font-semibold group-[&]/progress:[grid-column:1_/_-1]">${repositoryLabel(row.repositorio)}</legend>
         <${Checkbox}
           id=${`${id}-activo`}
           checked=${row.activo}
@@ -160,7 +160,7 @@ export function GraphRepoForm({ initial, initialRevision, interval, profiles, bu
         <//>
       </fieldset>`;
     })}
-    <div class="kb-actions kb-actions--end">
+    <div class="group/actions flex flex-wrap items-center gap-2 justify-end group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} type="submit" busy=${busy}>Guardar<//>
     </div>
   </form>`;

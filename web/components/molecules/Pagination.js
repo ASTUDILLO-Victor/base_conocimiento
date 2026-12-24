@@ -38,14 +38,17 @@ export function Pagination({ offset, limit, total, busy = false, onChange }) {
   const last = Math.max(0, Math.ceil(total / limit) - 1);
   const page = Math.floor(offset / limit);
   const pages = [...new Set([0, page - 1, page, page + 1, last])].filter((one) => one >= 0 && one <= last);
-  return html`<nav class="kb-pagination" aria-label="Páginas" aria-busy=${busy ? 'true' : undefined}>
-    <p class="kb-pagination__status">${from} a ${to} de ${total.toLocaleString('es-EC')}</p>
+  return html`<nav class="flex flex-wrap items-center gap-1" aria-label="Páginas" aria-busy=${busy ? 'true' : undefined}>
+    <p class="mr-auto text-nota tabular-nums text-suave">${from} a ${to} de ${total.toLocaleString('es-EC')}</p>
     <${Button} variant="secondary" size="sm" disabled=${previous === undefined} onClick=${() => onChange(previous ?? 0)}>Anterior<//>
     ${pages.map(
-      (one, index) => html`${index && one - (pages[index - 1] ?? 0) > 1 ? html`<span class="kb-muted" aria-hidden="true">…</span>` : null}<button
+      (
+        one,
+        index,
+      ) => html`${index && one - (pages[index - 1] ?? 0) > 1 ? html`<span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota" aria-hidden="true">…</span>` : null}<button
           key=${one}
           type="button"
-          class="kb-pagination__page"
+          class="min-h-7.5 min-w-7.5 px-1.5 border-0 rounded-lg bg-transparent text-nota tabular-nums hover:bg-hundido aria-[current=page]:bg-accion-tenue aria-[current=page]:font-semibold aria-[current=page]:text-accion-2"
           aria-label=${`Página ${one + 1}`}
           aria-current=${one === page ? 'page' : undefined}
           onClick=${() => onChange(one * limit)}

@@ -29,7 +29,7 @@ export function IndicatorsPage() {
   const actions = admin ? html`<${Link} to=${`/indicadores/informe?mes=${previousMonth(new Date())}`} variant="secondary">Informe del mes<//>` : null;
   return html`<${PageTemplate}
     help=${helpFor('/indicadores')} title="Indicadores" actions=${actions}>
-    <div class="kb-actions">
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Field} id="indicadores-desde" label="Desde"><${Input} id="indicadores-desde" type="date" value=${desde} onInput=${setDesde} /><//>
       <${Field} id="indicadores-hasta" label="Hasta"><${Input} id="indicadores-hasta" type="date" value=${hasta} onInput=${setHasta} /><//>
       <${Field} id="indicadores-proyecto" label="Proyecto" hint="Vacío: todos los que usted ve">
@@ -39,7 +39,7 @@ export function IndicatorsPage() {
     ${data.error ? html`<${ErrorBanner} ...${data.error} onRetry=${data.reload} />` : null}
     ${
       data.data
-        ? html`<div class="kb-grid kb-grid--anillos">
+        ? html`<div class="group/grid grid items-start gap-2.5 [grid-template-columns:repeat(auto-fit,_minmax(min(12.5rem,_100%),_1fr))]">
               ${[
                 ['Conocimiento verificado', data.data.actual.confianza.verificadas, data.data.actual.confianza.conocimiento, 'verificacion'],
                 ['Personas con el kit al día', data.data.actual.adopcion.con_kit_al_dia, data.data.actual.adopcion.personas, 'usuarios'],
@@ -52,10 +52,10 @@ export function IndicatorsPage() {
                 ],
               ].map(
                 ([label, part, total, section]) =>
-                  html`<div key=${label} class="kb-card" data-seccion=${section}><${Ring} size=${78} part=${part} total=${total} label=${label} detail=${`${Number(part).toLocaleString('es-EC')} de ${Number(total).toLocaleString('es-EC')}`} /></div>`,
+                  html`<div key=${label} class="p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" data-seccion=${section}><${Ring} size=${78} part=${part} total=${total} label=${label} detail=${`${Number(part).toLocaleString('es-EC')} de ${Number(total).toLocaleString('es-EC')}`} /></div>`,
               )}
             </div>
-            <section class="kb-card kb-stack kb-stack--tight" aria-labelledby="indicadores-semanas"><h2 id="indicadores-semanas" class="kb-heading kb-heading--2">Semana a semana</h2><${WeekBars} label="Semana a semana" series=${WEEK_SERIES} rows=${data.data.semanas.map(weekRow)} /></section>
+            <section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="indicadores-semanas"><h2 id="indicadores-semanas" class="mt-0 mb-3 leading-6 font-titulo text-[1.0625rem] [text-wrap:balance] group-[&]/page-header:m-0 group-[&]/dialog-body:m-0 group-[&]/stack:m-0 group-[&]/actions:m-0 group-[&]/health-check:m-0 group-[&]/login-card:m-0 group-[&]/form-parte:m-0">Semana a semana</h2><${WeekBars} label="Semana a semana" series=${WEEK_SERIES} rows=${data.data.semanas.map(weekRow)} /></section>
             <${IndicatorsToday} today=${data.data.actual} /><${IndicatorsWeeks} weeks=${data.data.semanas} />`
         : data.loading
           ? html`<${Spinner} label="Midiendo la base" />`

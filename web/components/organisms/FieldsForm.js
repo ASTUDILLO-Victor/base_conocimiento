@@ -125,11 +125,11 @@ export function FieldsForm({ fields, draftKey, entryId, search = NO_SEARCH, busy
       const before = /** @type {string[]} */ (initial[field.name]);
       // What it had and what «Agregar un enlace» put in it; a single link shows the one it has now first.
       const all = field.kind === 'link' ? [...new Set([...kept, ...before])] : [...new Set([...before, ...kept])];
-      return html`<fieldset key=${field.name} class="kb-field kb-fieldset" aria-describedby=${`${id}-hint`}>
-        <legend class="kb-field__label">${field.label}</legend>
+      return html`<fieldset key=${field.name} class="grid content-start gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0" data-campo data-grupo aria-describedby=${`${id}-hint`}>
+        <legend class="text-nota font-semibold group-[&]/progress:[grid-column:1_/_-1]">${field.label}</legend>
         ${
           all.length
-            ? html`<div class="kb-checks kb-checks--flat">
+            ? html`<div class="grid gap-1 pl-0">
                 ${all.map(
                   (link, index) => html`<${Checkbox}
                     key=${link}
@@ -141,9 +141,9 @@ export function FieldsForm({ fields, draftKey, entryId, search = NO_SEARCH, busy
                   />`,
                 )}
               </div>`
-            : html`<p class="kb-field__hint">${field.kind === 'link' && field.value === 'desconocido' ? 'Desconocido.' : 'Sin enlaces.'}</p>`
+            : html`<p class="wrap-anywhere text-nota text-tenue">${field.kind === 'link' && field.value === 'desconocido' ? 'Desconocido.' : 'Sin enlaces.'}</p>`
         }
-        <p id=${`${id}-hint`} class="kb-field__hint">${HINTS.links}</p>
+        <p id=${`${id}-hint`} class="wrap-anywhere text-nota text-tenue">${HINTS.links}</p>
       </fieldset>`;
     }
     const text = /** @type {string} */ (draft);
@@ -179,15 +179,15 @@ export function FieldsForm({ fields, draftKey, entryId, search = NO_SEARCH, busy
     <//>`;
   };
 
-  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-4 max-w-3xl p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
-    <p class="kb-muted">
+    <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">
       Un campo vacío se quita de la nota. Renombrar la entrada, moverla a otro módulo o archivarla se hace con «Proponer un cambio»: lo aprueba otro revisor o administrador.
     </p>
     ${fields.map(control)}
-    <fieldset class="kb-field kb-fieldset">
-      <legend class="kb-field__label">Agregar un enlace</legend>
-      <div class="kb-filters">
+    <fieldset class="grid content-start gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0" data-campo data-grupo>
+      <legend class="text-nota font-semibold group-[&]/progress:[grid-column:1_/_-1]">Agregar un enlace</legend>
+      <div class="group/filters grid items-start gap-3 p-3.5 [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5">
         <${Field} id="enlace-campo" label="Campo">
           <${Select}
             id="enlace-campo"
@@ -216,7 +216,7 @@ export function FieldsForm({ fields, draftKey, entryId, search = NO_SEARCH, busy
       </div>
       ${
         relations.length
-          ? html`<ul class="kb-ref-list" aria-label="Relaciones que se agregan">
+          ? html`<ul class="grid gap-1 p-0 list-none" aria-label="Relaciones que se agregan">
               ${relations.map(
                 (added, index) => html`<li key=${`${added.campo}:${added.destino}`}>
                   ${fieldLabel(added.campo)}: <code>${added.destino}</code>
@@ -241,7 +241,7 @@ export function FieldsForm({ fields, draftKey, entryId, search = NO_SEARCH, busy
         describedBy=${describedBy('motivo', true)}
       />
     <//>
-    <div class="kb-actions">
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} type="submit" busy=${busy}>Guardar cambios<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

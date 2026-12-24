@@ -34,13 +34,13 @@ export function ServerStatus({ view }) {
         : 'No: este servidor se lanzó a mano',
     },
   ];
-  return html`<div class="kb-card"><${KeyValueList} items=${items} /></div>
-    <section class="kb-stack kb-stack--tight" aria-labelledby="servidor-reinicios">
+  return html`<div class="p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none"><${KeyValueList} items=${items} /></div>
+    <section class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="servidor-reinicios">
       <${Heading} level=${2} id="servidor-reinicios">Reinicios de los últimos 7 días<//>
       ${
         view.reinicios.length
-          ? html`<div class="kb-table-wrap">
-              <table class="kb-table">
+          ? html`<div class="relative overflow-x-auto border rounded-xl border-linea/70 [background:linear-gradient(to_right,_var(--superficie)_30%,_transparent)_left_/_2.5rem_100%_no-repeat_local,_linear-gradient(to_left,_var(--superficie)_30%,_transparent)_right_/_2.5rem_100%_no-repeat_local,_radial-gradient(farthest-side_at_0_50%,_var(--tinta),_transparent)_left_/_0.7rem_100%_no-repeat_scroll,_radial-gradient(farthest-side_at_100%_50%,_var(--tinta),_transparent)_right_/_0.7rem_100%_no-repeat_scroll,_var(--superficie)] shadow-suave group-[&]/listing:border-0 group-[&]/listing:border-t group-[&]/listing:rounded-none group-[&]/listing:border-linea supports-[color:color-mix(in_lab,_red,_red)]:[background:linear-gradient(to_right,_var(--superficie)_30%,_transparent)_left_/_2.5rem_100%_no-repeat_local,_linear-gradient(to_left,_var(--superficie)_30%,_transparent)_right_/_2.5rem_100%_no-repeat_local,_radial-gradient(farthest-side_at_0_50%,_color-mix(in_srgb,_var(--tinta)_20%,_transparent),_transparent)_left_/_0.7rem_100%_no-repeat_scroll,_radial-gradient(farthest-side_at_100%_50%,_color-mix(in_srgb,_var(--tinta)_20%,_transparent),_transparent)_right_/_0.7rem_100%_no-repeat_scroll,_var(--superficie)] group-[&]/listing:shadow-none group-[[aria-busy=true]]/results:[cursor:progress] group-[[aria-busy=true]]/results:opacity-60">
+              <table class="group/table w-full border-collapse [&_td]:h-11 [&_th]:px-2.5 [&_th]:first:pl-3.5 [&_th]:last:pr-3.5 [&_td]:px-2.5 [&_td]:first:pl-3.5 [&_td]:last:pr-3.5 [&_th]:py-2 [&_td]:py-1.5 [&_th]:border-b [&_th]:border-linea [&_td]:border-b [&_td]:border-linea [&_tbody_tr:last-child_td]:border-b-0 [&_th]:bg-hundido [&_tbody_tr]:hover:bg-accion-tenue/55 [&_th]:text-left [&_td]:text-left [&_th]:text-nota [&_th]:font-semibold [&_th]:whitespace-nowrap [&_th]:text-suave [&_th]:align-middle [&_td]:align-middle [&_tbody_tr]:transition-colors">
                 <thead>
                   <tr>
                     <th scope="col">Cuándo</th>
@@ -51,23 +51,23 @@ export function ServerStatus({ view }) {
                 <tbody>
                   ${[...view.reinicios].reverse().map(
                     (restart, index) => html`<tr key=${index}>
-                      <td class="kb-nowrap">${formatDateTime(restart.en)}</td>
-                      <td class="kb-nowrap">${restartLabel(restart.causa)}</td>
+                      <td class="whitespace-nowrap">${formatDateTime(restart.en)}</td>
+                      <td class="whitespace-nowrap">${restartLabel(restart.causa)}</td>
                       <td>${restart.detalle ?? '—'}</td>
                     </tr>`,
                   )}
                 </tbody>
               </table>
             </div>`
-          : html`<p class="kb-muted">${view.supervisado ? 'Ninguno.' : 'Sin supervisor no se anotan.'}</p>`
+          : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${view.supervisado ? 'Ninguno.' : 'Sin supervisor no se anotan.'}</p>`
       }
     </section>
-    <section class="kb-stack kb-stack--tight" aria-labelledby="servidor-registro">
+    <section class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="servidor-registro">
       <${Heading} level=${2} id="servidor-registro">Últimas líneas del registro<//>
       ${
         view.registro.length
-          ? html`<pre class="kb-body kb-log" tabindex="0">${view.registro.join('\n')}</pre>`
-          : html`<p class="kb-muted">${view.supervisado ? 'Todavía no hay líneas.' : 'Sin supervisor, el registro es la consola donde se lanzó.'}</p>`
+          ? html`<pre class="max-h-80 m-0 p-3.5 wrap-anywhere overflow-y-auto border rounded-lg border-linea bg-superficie text-nota font-mono whitespace-pre-wrap" tabindex="0">${view.registro.join('\n')}</pre>`
+          : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${view.supervisado ? 'Todavía no hay líneas.' : 'Sin supervisor, el registro es la consola donde se lanzó.'}</p>`
       }
     </section>`;
 }

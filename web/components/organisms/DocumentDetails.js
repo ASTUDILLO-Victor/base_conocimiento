@@ -25,10 +25,10 @@ export function DocumentDetails({ entry }) {
   const { frontmatter } = entry;
   const summary = sectionText(entry, 'Resumen');
   const notes = sectionText(entry, 'Notas de versión');
-  return html`<div class="kb-card">
+  return html`<div class="p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none">
       <${KeyValueList}
         items=${[
-          { label: 'Archivo', value: html`<span class="kb-path">${attachmentName(String(frontmatter['archivo'] ?? ''))}</span>` },
+          { label: 'Archivo', value: html`<span class="wrap-anywhere">${attachmentName(String(frontmatter['archivo'] ?? ''))}</span>` },
           { label: 'Formato', value: fieldValue('formato', frontmatter['formato']) },
           { label: 'Versión', value: fieldValue('version', frontmatter['version']) },
           { label: 'Tamaño', value: formatBytes(frontmatter['tamano_bytes']) },
@@ -44,16 +44,16 @@ export function DocumentDetails({ entry }) {
           { label: html`Quién puede verlo<${NewMark} />`, value: '—' },
           { label: html`Lo mantiene al día<${NewMark} />`, value: '—' },
           { label: html`Revisar de nuevo<${NewMark} />`, value: '—' },
-          { label: 'SHA-256', value: html`<code class="kb-path">${String(frontmatter['sha256'] ?? '—')}</code>` },
+          { label: 'SHA-256', value: html`<code class="wrap-anywhere">${String(frontmatter['sha256'] ?? '—')}</code>` },
         ]}
       />
     </div>
-    <section class="kb-stack kb-stack--tight" aria-labelledby="documento-resumen">
+    <section class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="documento-resumen">
       <${Heading} level=${2} id="documento-resumen">Resumen<//>
-      ${summary ? html`<pre class="kb-body">${summary}</pre>` : html`<p class="kb-muted">Sin resumen. Agréguelo desde la ficha.</p>`}
+      ${summary ? html`<pre class="m-0 p-3.5 wrap-anywhere border rounded-lg border-linea bg-superficie text-nota font-mono whitespace-pre-wrap">${summary}</pre>` : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Sin resumen. Agréguelo desde la ficha.</p>`}
     </section>
-    <section class="kb-stack kb-stack--tight" aria-labelledby="documento-versiones">
+    <section class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="documento-versiones">
       <${Heading} level=${2} id="documento-versiones">Notas de versión<//>
-      ${notes ? html`<pre class="kb-body">${notes}</pre>` : html`<p class="kb-muted">Sin notas.</p>`}
+      ${notes ? html`<pre class="m-0 p-3.5 wrap-anywhere border rounded-lg border-linea bg-superficie text-nota font-mono whitespace-pre-wrap">${notes}</pre>` : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Sin notas.</p>`}
     </section>`;
 }

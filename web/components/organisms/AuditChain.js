@@ -67,23 +67,23 @@ export function AuditChain({ result, error, checking, onVerify, onExportBroken, 
   if (result) state = chainTile(result);
   else if (error) state = html`<${ErrorBanner} ...${error} />`;
   const month = result && !result.ok ? brokenMonth(result.brokenAt) : undefined;
-  return html`<section class="kb-card kb-chain" aria-labelledby="auditoria-cadena">
-    <div class="kb-chain__text kb-stack kb-stack--tight">
+  return html`<section class="grid items-start gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template:'text'_'state'_/_1fr] group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[44rem]:[grid-template:'state_text'_/_minmax(11rem,_14rem)_1fr]" aria-labelledby="auditoria-cadena">
+    <div class="group/stack grid gap-2.5 text-nota [grid-area:text] [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
       <${Heading} level=${2} id="auditoria-cadena">Integridad<//>
-      <p class="kb-muted">
+      <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">
         Cada registro guarda la huella del anterior, firmada con una clave del servidor, y una vez por día se anota la última en un ancla que viaja en el respaldo:
         si alguien edita o borra una línea, o corta el final, la cadena se rompe en ese punto. Es la misma comprobación que <code>kb auditoria verificar</code>.
       </p>
       ${
         month && onExportBroken
-          ? html`<p class="kb-muted">La cadena rota no se repara: se conserva tal como está. Exporte el mes donde se rompe para investigarlo.</p>`
+          ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">La cadena rota no se repara: se conserva tal como está. Exporte el mes donde se rompe para investigarlo.</p>`
           : null
       }
-      <div class="kb-actions">
+      <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
         <${Button} variant="secondary" busy=${checking} onClick=${onVerify}>Verificar de nuevo<//>
         ${month && onExportBroken ? html`<${Button} variant="secondary" busy=${exporting} onClick=${() => onExportBroken(month)}>Exportar el tramo afectado<//>` : null}
       </div>
     </div>
-    <div class="kb-chain__state">${state}</div>
+    <div class="[grid-area:state]">${state}</div>
   </section>`;
 }

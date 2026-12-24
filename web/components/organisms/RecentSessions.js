@@ -14,12 +14,12 @@ import { html } from '../../core/html.js';
  */
 export function RecentSessions({ sessions }) {
   if (!sessions.length) return null;
-  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-sesiones">
+  return html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="inicio-sesiones">
     <${Heading} level=${2} id="inicio-sesiones">Sesiones de las últimas 24 horas<//>
-    <ul class="kb-ref-list kb-gente">
+    <ul class="grid gap-2.5 p-0 list-none [&_li]:flex [&_li]:items-center [&_li]:gap-2.5">
       ${sessions.map(
         (session) => html`<li key=${`${session.desde}-${session.usuario}-${session.direccion}`}>
-          <${Avatar} name=${session.usuario} size="sm" /><span><${Link} to=${`/usuarios/${session.usuario}`}>${session.usuario}<//> (${roleLabel(session.rol)}) <span class="kb-table__meta">${formatDateTime(session.desde)}, desde <code class="kb-path">${session.direccion || 'dirección desconocida'}</code></span></span>
+          <${Avatar} name=${session.usuario} size="sm" /><span><${Link} to=${`/usuarios/${session.usuario}`}>${session.usuario}<//> (${roleLabel(session.rol)}) <span class="block text-nota text-tenue">${formatDateTime(session.desde)}, desde <code class="wrap-anywhere">${session.direccion || 'dirección desconocida'}</code></span></span>
         </li>`,
       )}
     </ul>

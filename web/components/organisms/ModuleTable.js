@@ -16,8 +16,10 @@ const COLUMNS = [
     label: 'Repositorio',
     render: (row) =>
       row.repositorio || row.rama_principal
-        ? html`${row.repositorio ? html`<code class="kb-path">${repositoryLabel(row.repositorio)}</code>` : '—'}${
-            row.rama_principal ? html` <span class="kb-muted">${row.rama_principal}</span>` : null
+        ? html`${row.repositorio ? html`<code class="wrap-anywhere">${repositoryLabel(row.repositorio)}</code>` : '—'}${
+            row.rama_principal
+              ? html` <span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${row.rama_principal}</span>`
+              : null
           }`
         : '—',
   },

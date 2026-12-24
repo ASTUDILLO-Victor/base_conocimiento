@@ -167,16 +167,16 @@ export function ContractRulesForm({ values, detected, errors, busy, error, onCha
     <//>`;
   };
 
-  return html`<form class="kb-card kb-form kb-form--wide" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-4 max-w-none p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     ${groupsOf(detected).map(
-      (group) => html`<fieldset key=${group.key} class="kb-field kb-fieldset">
-        <legend class="kb-field__label">${group.title}</legend>
-        ${group.note ? html`<p class="kb-muted">${group.note}</p>` : null}
+      (group) => html`<fieldset key=${group.key} class="grid content-start gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0" data-campo data-grupo>
+        <legend class="text-nota font-semibold group-[&]/progress:[grid-column:1_/_-1]">${group.title}</legend>
+        ${group.note ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${group.note}</p>` : null}
         ${group.fields.map(control)}
       </fieldset>`,
     )}
-    <div class="kb-actions kb-actions--end">
+    <div class="group/actions flex flex-wrap items-center gap-2 justify-end group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} type="submit" busy=${busy}>Guardar las reglas<//>
     </div>
   </form>`;

@@ -16,14 +16,14 @@ import { Button } from '../atoms/Button.js';
  * }} props
  */
 export function ErrorBanner({ title, detail, problems, requestId, onRetry, action }) {
-  return html`<div class="kb-banner kb-banner--error" role="alert">
-    <p class="kb-banner__title">${title}</p>
-    ${detail ? html`<p class="kb-banner__detail">${detail}</p>` : null}
-    ${problems?.length ? html`<ul class="kb-banner__list">${problems.map((problem) => html`<li key=${problem}>${problem}</li>`)}</ul>` : null}
-    ${requestId ? html`<p class="kb-banner__reference">Referencia: <code>${requestId}</code></p>` : null}
+  return html`<div class="group/banner-error px-3.5 py-2.5 rounded-lg bg-error-tenue" role="alert">
+    <p class="font-semibold group-[&]/banner-error:text-error group-[&]/banner-warn:text-aviso">${title}</p>
+    ${detail ? html`<p class="mt-0.5 text-nota">${detail}</p>` : null}
+    ${problems?.length ? html`<ul class="mt-0.5 pl-5 list-disc text-nota">${problems.map((problem) => html`<li key=${problem}>${problem}</li>`)}</ul>` : null}
+    ${requestId ? html`<p class="mt-0.5 text-nota">Referencia: <code>${requestId}</code></p>` : null}
     ${
       onRetry || action
-        ? html`<div class="kb-banner__actions">
+        ? html`<div class="flex gap-2 mt-2.5">
             ${action ? html`<${Button} variant="secondary" onClick=${action.onClick}>${action.label}<//>` : null}
             ${onRetry ? html`<${Button} variant="secondary" onClick=${onRetry}>Reintentar<//>` : null}
           </div>`

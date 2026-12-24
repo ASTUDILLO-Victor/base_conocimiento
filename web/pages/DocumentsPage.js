@@ -123,7 +123,7 @@ export function DocumentsPage({ params = {} }) {
   const register = html`<${Link} to=${withQuery('/documentos/nuevo', { proyecto: filters.proyecto, modulo: filters.modulo })} variant="primary">Registrar documento<//>`;
   return html`<${PageTemplate}
     help=${helpFor('/documentos')} title="Documentos" actions=${register}>
-    <form class="kb-card kb-filters" role="search" aria-label="Buscar documentos" onSubmit=${submit}>
+    <form class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="search" aria-label="Buscar documentos" onSubmit=${submit}>
       <${Field} id="documentos-q" label="Buscar" hint="Palabras del título, del nombre del archivo o del resumen.">
         <${Input}
           id="documentos-q"
@@ -156,7 +156,7 @@ export function DocumentsPage({ params = {} }) {
       <${Field} id="documentos-orden" label="Orden">
         <${Select} id="documentos-orden" value=${filters.orden} onChange=${(/** @type {string} */ orden) => apply({ ...filters, orden })} options=${DOCUMENT_ORDERS} />
       <//>
-      <div class="kb-actions">
+      <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
         <${Button} type="submit">Buscar<//>
         <${Button} variant="secondary" disabled=${!Object.values(filters).some(Boolean) && !typed} onClick=${clear}>Quitar los filtros<//>
       </div>
@@ -166,7 +166,7 @@ export function DocumentsPage({ params = {} }) {
     ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}
     ${
       list.data
-        ? html`<p class="kb-muted" aria-live="polite">${plural(list.data.total, 'documento', 'documentos')}</p>
+        ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota" aria-live="polite">${plural(list.data.total, 'documento', 'documentos')}</p>
             <${DocumentTable} documents=${list.data.documentos} />
             ${
               list.data.total > PAGE_SIZE

@@ -24,7 +24,7 @@ export function MonthReportPage({ params }) {
     ${report.error ? html`<${ErrorBanner} ...${report.error} onRetry=${report.reload} />` : null}
     ${
       report.data
-        ? html`<p class="kb-muted">Del ${report.data.desde} al ${report.data.hasta}; generado el ${formatDateTime(report.data.generado)}. Lo de «hoy» es el estado de la base al generarlo.</p>
+        ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Del ${report.data.desde} al ${report.data.hasta}; generado el ${formatDateTime(report.data.generado)}. Lo de «hoy» es el estado de la base al generarlo.</p>
             <${IndicatorsToday} today=${report.data.actual} />
             <${IndicatorsWeeks} weeks=${report.data.semanas} />`
         : report.loading

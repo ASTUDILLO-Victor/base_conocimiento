@@ -37,7 +37,14 @@ function compareBy(by, down) {
 
 /** @param {{ nowrap?: boolean, numeric?: boolean }} column */
 function cellClass(column) {
-  return [column.nowrap ? 'kb-nowrap' : '', column.numeric ? 'kb-num' : ''].filter(Boolean).join(' ') || undefined;
+  return (
+    [
+      column.nowrap ? 'whitespace-nowrap' : '',
+      column.numeric ? '[&&]:group-[&]/table:tabular-nums [&&]:group-[&]/table:text-end @max-[34rem]:group-[&]/table-fichas:text-start' : '',
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined
+  );
 }
 
 /**
@@ -53,13 +60,13 @@ function TableView({ caption, columns, rows, rowKey, empty, order = { key: '' },
   /** @param {Column<T>} column */
   const heading = (column) =>
     sortable(column)
-      ? html`<button type="button" class="kb-sort" onClick=${() => onOrder?.({ key: column.key, down: order.key === column.key && !order.down })}>${column.label}<${Icon} name="abajo" size=${12} /></button>`
+      ? html`<button type="button" class="inline-flex items-center gap-1 -mx-1 px-1 py-0.5 border-0 [border-radius:0.25rem] bg-transparent font-semibold text-inherit hover:text-tinta in-[th[aria-sort=ascending]]:text-tinta in-[th[aria-sort=descending]]:text-tinta [&_svg]:transition-[transform,_opacity] [&_svg]:opacity-0 [&:hover_svg]:opacity-50 in-[th[aria-sort=ascending]]:[&_svg]:[rotate:180deg] in-[th[aria-sort=ascending]]:[&_svg]:opacity-100 in-[th[aria-sort=descending]]:[&_svg]:opacity-100" onClick=${() => onOrder?.({ key: column.key, down: order.key === column.key && !order.down })}>${column.label}<${Icon} name="abajo" size=${12} /></button>`
       : column.label;
   /** @param {Column<T>} column */
   const sortOf = (column) => (sortable(column) ? (order.key === column.key ? (order.down ? 'descending' : 'ascending') : 'none') : undefined);
-  return html`<div class="kb-table-wrap" role="region" aria-label=${caption} tabindex="0">
-    <table class="kb-table kb-table--fichas">
-      <caption class="kb-visually-hidden">${caption}</caption>
+  return html`<div class="relative overflow-x-auto border rounded-xl border-linea/70 [background:linear-gradient(to_right,_var(--superficie)_30%,_transparent)_left_/_2.5rem_100%_no-repeat_local,_linear-gradient(to_left,_var(--superficie)_30%,_transparent)_right_/_2.5rem_100%_no-repeat_local,_radial-gradient(farthest-side_at_0_50%,_var(--tinta),_transparent)_left_/_0.7rem_100%_no-repeat_scroll,_radial-gradient(farthest-side_at_100%_50%,_var(--tinta),_transparent)_right_/_0.7rem_100%_no-repeat_scroll,_var(--superficie)] shadow-suave group-[&]/listing:border-0 group-[&]/listing:border-t group-[&]/listing:rounded-none group-[&]/listing:border-linea supports-[color:color-mix(in_lab,_red,_red)]:[background:linear-gradient(to_right,_var(--superficie)_30%,_transparent)_left_/_2.5rem_100%_no-repeat_local,_linear-gradient(to_left,_var(--superficie)_30%,_transparent)_right_/_2.5rem_100%_no-repeat_local,_radial-gradient(farthest-side_at_0_50%,_color-mix(in_srgb,_var(--tinta)_20%,_transparent),_transparent)_left_/_0.7rem_100%_no-repeat_scroll,_radial-gradient(farthest-side_at_100%_50%,_color-mix(in_srgb,_var(--tinta)_20%,_transparent),_transparent)_right_/_0.7rem_100%_no-repeat_scroll,_var(--superficie)] group-[&]/listing:shadow-none group-[[aria-busy=true]]/results:[cursor:progress] group-[[aria-busy=true]]/results:opacity-60" role="region" aria-label=${caption} tabindex="0">
+    <table class="group/table-fichas group/table w-full border-collapse @max-[34rem]:[&_thead]:hidden @max-[34rem]:block @max-[34rem]:[&_tbody]:block @max-[34rem]:[&_tr]:grid @max-[34rem]:[&_tr]:gap-1 @max-[34rem]:[&_td]:flex @max-[34rem]:[&_td]:items-baseline @max-[34rem]:[&_td]:gap-2 @max-[34rem]:[&_td:not(:first-child)::before]:[content:attr(data-rotulo)] @max-[34rem]:[&_td]:h-auto @max-[34rem]:[&_td:not(:first-child)::before]:w-28 [&_td]:h-11 @max-[34rem]:[&_tr]:px-3 @max-[34rem]:[&_tr]:py-2.5 @max-[34rem]:[&_td]:p-0 [&_th]:px-2.5 [&_th]:first:pl-3.5 [&_th]:last:pr-3.5 [&_td]:px-2.5 [&_td]:first:pl-3.5 [&_td]:last:pr-3.5 [&_th]:py-2 [&_td]:py-1.5 @max-[34rem]:[&_tr]:border-b @max-[34rem]:[&_tr]:border-linea @max-[34rem]:[&_tr]:last:border-0 @max-[34rem]:[&_td]:border-0 [&_th]:border-b [&_th]:border-linea [&_td]:border-b [&_td]:border-linea [&_tbody_tr:last-child_td]:border-b-0 [&_th]:bg-hundido [&_tbody_tr]:hover:bg-accion-tenue/55 @max-[34rem]:[&_td]:whitespace-normal @max-[34rem]:[&_td:not(:first-child)::before]:text-nota @max-[34rem]:[&_td:not(:first-child)::before]:text-tenue [&_th]:text-left [&_td]:text-left [&_th]:text-nota [&_th]:font-semibold [&_th]:whitespace-nowrap [&_th]:text-suave @max-[34rem]:[&_td:not(:first-child)::before]:shrink-0 [&_th]:align-middle [&_td]:align-middle [&_tbody_tr]:transition-colors">
+      <caption class="sr-only">${caption}</caption>
       <thead>
         <tr>
           ${columns.map((column) => html`<th key=${column.key} scope="col" class=${cellClass(column)} aria-sort=${sortOf(column)}>${heading(column)}</th>`)}
@@ -91,7 +98,7 @@ function OrderedTable({ rows: all, pageSize, start, ...table }) {
   const from = offset < all.length ? offset : 0;
   const rows = pageSize ? sorted.slice(from, from + pageSize) : sorted;
   return html`<${TableView} ...${table} rows=${rows} order=${order} onOrder=${setOrder} />
-    ${pageSize && all.length > pageSize ? html`<div class="kb-listing__footer"><${Pagination} offset=${from} limit=${pageSize} total=${all.length} onChange=${setOffset} /></div>` : null}`;
+    ${pageSize && all.length > pageSize ? html`<div class="px-4 py-2 border-t border-linea text-nota text-suave"><${Pagination} offset=${from} limit=${pageSize} total=${all.length} onChange=${setOffset} /></div>` : null}`;
 }
 
 /**

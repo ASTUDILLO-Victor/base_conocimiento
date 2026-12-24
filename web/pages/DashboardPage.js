@@ -128,8 +128,8 @@ export function DashboardPage() {
     ${report ? html`<${ServerNotices} problems=${report.problemas} warnings=${report.avisos} />` : null}
     <${SecurityNotices} notices=${notices.data?.avisos ?? []} missing=${notices.data?.sin_segundo_factor ?? []} />
     ${report ? html`<${VaultOverview} report=${report} />` : null}
-    <div class="kb-dashboard">
-      <div class="kb-stack">
+    <div class="grid items-start gap-4 @min-[50rem]:[grid-template-columns:minmax(0,_1.9fr)_minmax(0,_1fr)]">
+      <div class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
         ${
           report
             ? html`<${AttentionList}
@@ -140,23 +140,23 @@ export function DashboardPage() {
                 onSync=${wholeServer ? sync.run : undefined}
               />`
             : status.loading
-              ? html`<div class="kb-card"><${Spinner} label="Cargando lo que espera" /></div>`
+              ? html`<div class="p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none"><${Spinner} label="Cargando lo que espera" /></div>`
               : null
         }
         ${
           measures.data
-            ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-semanas">
-                <div class="kb-actions kb-actions--between"><${Heading} level=${2} id="inicio-semanas">Semana a semana<//><${Link} to="/indicadores">Ver los indicadores<//></div>
+            ? html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="inicio-semanas">
+                <div class="group/actions flex flex-wrap items-center gap-2 justify-between group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]"><${Heading} level=${2} id="inicio-semanas">Semana a semana<//><${Link} to="/indicadores">Ver los indicadores<//></div>
                 <${WeekBars} label="Semana a semana" series=${WEEK_SERIES} rows=${measures.data.semanas.map(weekRow)} />
               </section>`
             : null
         }
-        ${health.loading && !health.data ? html`<div class="kb-card"><${Spinner} label="Revisando la salud del vault" /></div>` : null}
+        ${health.loading && !health.data ? html`<div class="p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none"><${Spinner} label="Revisando la salud del vault" /></div>` : null}
       </div>
-      <div class="kb-stack kb-dashboard__side">
+      <div class="group/dashboard-side group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
         ${
           measures.data
-            ? html`<section class="kb-card" data-seccion="verificacion"><${Ring}
+            ? html`<section class="p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" data-seccion="verificacion"><${Ring}
                 part=${measures.data.actual.confianza.verificadas}
                 total=${measures.data.actual.confianza.conocimiento}
                 label="Conocimiento verificado"
@@ -167,7 +167,7 @@ export function DashboardPage() {
         <${QuietChecks} checks=${quiet} />
         ${
           user
-            ? html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-sesion">
+            ? html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="inicio-sesion">
                 <${Heading} level=${2} id="inicio-sesion">Su sesión<//>
                 <${KeyValueList}
                   items=${[
@@ -183,17 +183,17 @@ export function DashboardPage() {
         }
       </div>
     </div>
-    <div class="kb-dashboard kb-dashboard--par">
-    <section class="kb-card kb-stack kb-stack--tight" aria-labelledby="inicio-servidor">
+    <div class="grid gap-4 items-stretch [:where(&>*)]:content-start @min-[50rem]:[grid-template-columns:minmax(0,_1.9fr)_minmax(0,_1fr)]">
+    <section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="inicio-servidor">
       <${Heading} level=${2} id="inicio-servidor">Servidor<//>
       ${
         report
           ? html`<${KeyValueList}
               items=${[
-                { label: 'Carpeta del vault', value: html`<code class="kb-path">${report.vault_dir}</code>` },
-                { label: 'Commit servido', value: html`<code class="kb-path">${report.served_commit}</code>` },
+                { label: 'Carpeta del vault', value: html`<code class="wrap-anywhere">${report.vault_dir}</code>` },
+                { label: 'Commit servido', value: html`<code class="wrap-anywhere">${report.served_commit}</code>` },
                 { label: 'Código del servidor', value: codeSummary(report.codigo) },
-                ...(report.codigo ? [{ label: 'Carpeta del código', value: html`<code class="kb-path">${report.codigo.carpeta}</code>` }] : []),
+                ...(report.codigo ? [{ label: 'Carpeta del código', value: html`<code class="wrap-anywhere">${report.codigo.carpeta}</code>` }] : []),
                 { label: 'Servidor iniciado', value: formatDateTime(report.iniciado) },
                 { label: 'Última revisión de ediciones', value: formatDateTime(report.ultima_sincronizacion) },
               ]}
@@ -202,16 +202,16 @@ export function DashboardPage() {
       }
       ${
         wholeServer
-          ? html`<div class="kb-maintenance">
+          ? html`<div class="grid items-center gap-x-3 gap-y-2 text-nota [grid-template-columns:max-content_minmax(0,_1fr)]">
               <${Button} variant="secondary" busy=${sync.busy} disabled=${reload.busy} onClick=${sync.run}>Sincronizar<//>
-              <p class="kb-muted">Confirma ya las ediciones hechas en el servidor (Obsidian), sin esperar el período de calma.</p>
+              <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Confirma ya las ediciones hechas en el servidor (Obsidian), sin esperar el período de calma.</p>
               <${Button} variant="secondary" busy=${reload.busy} disabled=${sync.busy} onClick=${reload.run}>Recargar<//>
-              <p class="kb-muted">Vuelve a leer todos los archivos del vault, como al reiniciar el servidor.</p>
+              <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Vuelve a leer todos los archivos del vault, como al reiniciar el servidor.</p>
             </div>`
           : null
       }
     </section>
-    <div class="kb-stack kb-dashboard__side">
+    <div class="group/dashboard-side group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
     <${DashboardGraphs} graphs=${graphs} builder=${builder} now=${Date.now()} />
     ${wholeServer ? html`<${RecentSessions} sessions=${sessions.data?.sesiones ?? []} />` : null}
     </div></div>

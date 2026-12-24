@@ -19,8 +19,8 @@ export function BranchPicker({ rows, loading, onChange }) {
   /** Every marked repository that has `rama` takes it. @param {string} rama */
   const everywhere = (rama) => onChange(rows.map((row) => (row.marcado && row.ramas?.ramas.includes(rama) ? { ...row, rama } : row)));
 
-  return html`<div class="kb-stack kb-stack--tight">
-    <p class="kb-muted">Las ramas salen de GitLab. Viene elegida development cuando el repositorio la tiene; si no, la que GitLab usa por omisión.</p>
+  return html`<div class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
+    <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Las ramas salen de GitLab. Viene elegida development cuando el repositorio la tiene; si no, la que GitLab usa por omisión.</p>
     ${loading ? html`<${Spinner} label="Preguntando las ramas a GitLab" />` : null}
     ${marked.map((row, index) => {
       const id = `asistente-rama-${index}`;
@@ -29,7 +29,7 @@ export function BranchPicker({ rows, loading, onChange }) {
         label: rama === row.ramas?.por_omision ? `${rama} (la de GitLab por omisión)` : rama,
       }));
       return html`<${Field} key=${row.repositorio} id=${id} label=${row.nombre} hint=${row.ramas ? `${row.ramas.ramas.length} ramas en GitLab` : 'Todavía sin ramas'}>
-        <div class="kb-actions">
+        <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
           <${Select}
             id=${id}
             value=${row.rama}

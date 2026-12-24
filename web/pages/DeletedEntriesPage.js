@@ -82,19 +82,19 @@ export function DeletedEntriesPage({ params = {} }) {
 
   const rows = first.data ? [...first.data.results, ...pages.rows] : [];
   return html`<${PageTemplate} title="Entradas eliminadas">
-    <p class="kb-muted">
+    <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">
       Lo que se eliminó de la base, de lo más reciente a lo más antiguo, con quién lo eliminó, cuándo y el motivo de la propuesta que lo hizo. ${
         admin ? 'Restaurar devuelve la entrada como estaba antes de eliminarse; un documento vuelve con su archivo.' : 'Restaurar lo hace el administrador.'
       }
     </p>
-    <div class="kb-card kb-filters">
+    <div class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none">
       <${Field} id="eliminadas-proyecto" label="Proyecto">
         <${Select} id="eliminadas-proyecto" value=${project} onChange=${setProject} options=${projectOptions(projects.data, 'Todos')} />
       <//>
     </div>
     ${first.error ? html`<${ErrorBanner} ...${first.error} onRetry=${first.reload} />` : null}
     ${first.data ? html`<${DeletedEntriesTable} rows=${rows} onRestore=${admin ? openRestore : undefined} />` : first.loading ? html`<${Spinner} label="Cargando lo eliminado" />` : null}
-    ${pages.next ? html`<div class="kb-actions"><${Button} variant="secondary" busy=${more.busy} onClick=${() => more.run()}>Ver más<//></div>` : null}
+    ${pages.next ? html`<div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]"><${Button} variant="secondary" busy=${more.busy} onClick=${() => more.run()}>Ver más<//></div>` : null}
     <${ConfirmDialog}
       id="restaurar-eliminada"
       open=${restoring !== null}

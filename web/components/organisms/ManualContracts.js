@@ -39,10 +39,10 @@ function NodePicker({ id, label, code, repos, value, error, onChange }) {
       setBusy(false);
     }
   };
-  return html`<fieldset class="kb-field kb-fieldset">
-    <legend class="kb-field__label">${label}</legend>
-    <div class="kb-actions">
-      <label class="kb-visually-hidden" for=${`${id}-repo`}>${label}: repositorio</label>
+  return html`<fieldset class="grid content-start gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0" data-campo data-grupo>
+    <legend class="text-nota font-semibold group-[&]/progress:[grid-column:1_/_-1]">${label}</legend>
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
+      <label class="sr-only" for=${`${id}-repo`}>${label}: repositorio</label>
       <${Select}
         id=${`${id}-repo`}
         value=${repo}
@@ -53,20 +53,20 @@ function NodePicker({ id, label, code, repos, value, error, onChange }) {
           onChange(undefined);
         }}
       />
-      <label class="kb-visually-hidden" for=${`${id}-buscar`}>${label}: nombre del nodo</label>
+      <label class="sr-only" for=${`${id}-buscar`}>${label}: nombre del nodo</label>
       <${Input} id=${`${id}-buscar`} value=${text} onInput=${setText} placeholder="Nombre de una clase, función o archivo" />
       <${Button} variant="secondary" size="sm" busy=${busy} disabled=${!text.trim()} onClick=${search}>Buscar<//>
     </div>
-    ${value ? html`<p>Elegido: <code>${value.repo}::${value.nodo}</code>${value.label ? html` <span class="kb-muted">(${value.label})</span>` : null}</p>` : null}
-    ${error ? html`<p class="kb-field__error">${error}</p>` : null}
-    ${problem ? html`<p class="kb-muted">${problem}</p>` : null}
+    ${value ? html`<p>Elegido: <code>${value.repo}::${value.nodo}</code>${value.label ? html` <span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">(${value.label})</span>` : null}</p>` : null}
+    ${error ? html`<p class="text-nota font-medium text-error animate-cae">${error}</p>` : null}
+    ${problem ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${problem}</p>` : null}
     ${
       found.length
-        ? html`<ul class="kb-ref-list">
+        ? html`<ul class="grid gap-1 p-0 list-none">
             ${found.map(
               (node) => html`<li key=${node.id}>
                 <${Button} variant="ghost" size="sm" onClick=${() => onChange({ repo, nodo: node.id, label: node.label })}>${node.label}<//>
-                <span class="kb-table__meta">${node.archivo}${node.linea ? `:${node.linea.replace(/^L/, '')}` : ''}</span>
+                <span class="block text-nota text-tenue">${node.archivo}${node.linea ? `:${node.linea.replace(/^L/, '')}` : ''}</span>
               </li>`,
             )}
           </ul>`
@@ -106,25 +106,25 @@ export function ManualContracts({ code, repos, manuales, onChange }) {
     setRound((value) => value + 1);
   };
   const options = Object.entries(RELATION_LABELS).map(([value, label]) => ({ value, label }));
-  return html`<div class="kb-stack kb-stack--tight">
+  return html`<div class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
     ${
       manuales.length
-        ? html`<ul class="kb-ref-list">
+        ? html`<ul class="grid gap-1 p-0 list-none">
             ${manuales.map(
               (one, index) => html`<li key=${`${one.desde.repo}::${one.desde.nodo}->${one.hacia.repo}::${one.hacia.nodo}:${one.relacion}`}>
                 <code>${one.desde.repo}::${one.desde.nodo}</code> → <code>${one.hacia.repo}::${one.hacia.nodo}</code>
-                <span class="kb-muted"> (${RELATION_LABELS[one.relacion]}${one.nota ? `: ${one.nota}` : ''})</span>
+                <span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota"> (${RELATION_LABELS[one.relacion]}${one.nota ? `: ${one.nota}` : ''})</span>
                 <${Button} variant="ghost" size="sm" onClick=${() => onChange(manuales.filter((_, at) => at !== index))}>Quitar<//>
               </li>`,
             )}
           </ul>`
-        : html`<p class="kb-muted">Todavía no hay contratos a mano.</p>`
+        : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Todavía no hay contratos a mano.</p>`
     }
-    <div key=${round} class="kb-grid">
+    <div key=${round} class="group/grid grid items-start gap-4 [grid-template-columns:repeat(auto-fit,_minmax(min(19rem,_100%),_1fr))]">
       <${NodePicker} id="contrato-desde" label="Desde" code=${code} repos=${repos} value=${desde} error=${problems['desde']} onChange=${setDesde} />
       <${NodePicker} id="contrato-hacia" label="Hacia" code=${code} repos=${repos} value=${hacia} error=${problems['hacia']} onChange=${setHacia} />
     </div>
-    <div class="kb-actions">
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Field} id="contrato-relacion" label="Relación" error=${problems['relacion']}>
         <${Select} id="contrato-relacion" value=${relacion} options=${options} onChange=${setRelacion} />
       <//>
@@ -132,7 +132,7 @@ export function ManualContracts({ code, repos, manuales, onChange }) {
         <${Input} id="contrato-nota" value=${nota} onInput=${setNota} maxLength=${200} placeholder="por ejemplo: cola de pedidos" />
       <//>
     </div>
-    <div class="kb-actions">
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} variant="secondary" onClick=${add}>Agregar el contrato<//>
     </div>
   </div>`;

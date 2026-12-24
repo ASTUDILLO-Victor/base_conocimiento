@@ -20,7 +20,7 @@ export function ProjectPicker({ id, projects, value, onChange, invalid = false, 
   const left = projects
     .filter((project) => !value.includes(project.codigo))
     .map((project) => ({ value: project.codigo, label: `${project.codigo} · ${project.titulo}` }));
-  return html`<div class="kb-stack kb-stack--tight">
+  return html`<div class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
     <${Combobox}
       id=${id}
       value=""
@@ -32,7 +32,7 @@ export function ProjectPicker({ id, projects, value, onChange, invalid = false, 
     />
     ${
       value.length
-        ? html`<ul class="kb-fichas" aria-label="Proyectos elegidos">
+        ? html`<ul class="flex flex-wrap gap-1.5 p-0 list-none [&_li]:inline-flex [&_li]:items-center [&_li]:gap-1 [&_button]:inline-flex [&_button]:items-center [&_button]:justify-center [&_button]:w-5 [&_button]:h-5 [&_li]:py-0.5 [&_li]:pr-1 [&_li]:pl-2.5 [&_li]:rounded-full [&_button]:border-0 [&_button]:rounded-full [&_li]:bg-accion-tenue [&_button]:bg-transparent [&_button]:hover:bg-superficie [&_li]:text-nota [&_li]:text-accion-2 [&_button]:text-inherit" aria-label="Proyectos elegidos">
             ${value.map(
               (code) => html`<li key=${code}>
                 ${code}${names.has(code) ? ` · ${names.get(code)}` : ''}

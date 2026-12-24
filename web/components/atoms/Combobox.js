@@ -94,10 +94,10 @@ export function Combobox({ id, value, onChange, options, invalid = false, descri
       setOpen(false);
     } else if (event.key === 'Tab') setOpen(false);
   };
-  return html`<div class="kb-combo" ref=${box}>
+  return html`<div class="relative" ref=${box}>
     <input
       id=${id}
-      class="kb-input kb-select"
+      class="min-h-8.5 w-full px-2.5 py-1 pr-7 border rounded-lg border-control/70 bg-superficie text-tinta transition-colors appearance-none [background-image:linear-gradient(45deg,_transparent_50%,_var(--tenue)_50%),_linear-gradient(-45deg,_transparent_50%,_var(--tenue)_50%)] [background-size:5px_5px] [background-position:right_15px_top_50%,_right_10px_top_50%] [background-repeat:no-repeat] group-[&]/listing-tools:w-auto group-[&]/listing-tools:max-w-56 hover:border-control aria-invalid:border-error disabled:bg-hundido placeholder:text-tenue disabled:cursor-not-allowed disabled:opacity-70"
       role="combobox"
       aria-expanded=${open ? 'true' : 'false'}
       aria-controls=${`${id}-lista`}
@@ -121,12 +121,12 @@ export function Combobox({ id, value, onChange, options, invalid = false, descri
     />
     ${
       open
-        ? html`<ul id=${`${id}-lista`} class="kb-combo__lista" role="listbox">
+        ? html`<ul id=${`${id}-lista`} class="absolute [inset-inline:0px] [top:calc(100%_+_4px)] z-30 max-h-64 min-w-60 p-1 list-none overflow-y-auto border rounded-lg border-linea bg-superficie shadow-alta animate-cae" role="listbox">
             ${list.map(
               (option, index) => html`<li
                 key=${option.value}
                 id=${`${id}-op-${index}`}
-                class="kb-combo__op"
+                class="px-2.5 py-1.5 rounded-lg cursor-pointer aria-selected:bg-accion-tenue"
                 role="option"
                 aria-selected=${index === marked ? 'true' : 'false'}
                 onMouseEnter=${() => setMarked(index)}
@@ -136,8 +136,8 @@ export function Combobox({ id, value, onChange, options, invalid = false, descri
                 ${option.label}
               </li>`,
             )}
-            ${found.length > SHOWN ? html`<li class="kb-combo__nota" role="presentation">y ${found.length - SHOWN} más: escriba para acotar</li>` : null}
-            ${list.length ? null : html`<li class="kb-combo__nota" role="presentation">Nada coincide</li>`}
+            ${found.length > SHOWN ? html`<li class="px-2.5 py-1.5 text-nota text-tenue" role="presentation">y ${found.length - SHOWN} más: escriba para acotar</li>` : null}
+            ${list.length ? null : html`<li class="px-2.5 py-1.5 text-nota text-tenue" role="presentation">Nada coincide</li>`}
           </ul>`
         : null
     }

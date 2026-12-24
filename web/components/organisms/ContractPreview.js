@@ -27,14 +27,14 @@ export function ContractPreview({ preview, loading, now }) {
   }
   const note = sourcesNote(preview.fuentes_cambian);
   const before = (/** @type {number | undefined} */ count) => (ultimo && count !== undefined ? `el constructor subió ${count}` : undefined);
-  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="contratos-vista" aria-busy=${loading ? 'true' : undefined}>
+  return html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="contratos-vista" aria-busy=${loading ? 'true' : undefined}>
     <${Heading} level=${2} id="contratos-vista">Vista previa<//>
     <p>
       ${preview.borrador ? html`<${Badge} tone="warn" dot>Sin guardar<//>` : html`<${Badge} tone="ok" dot>Reglas guardadas<//>`}
-      <span class="kb-muted"> Fuentes leídas por el constructor ${ago(preview.fuentes_en, now)}; grafos de ${vista.repos.join(', ') || 'ningún repositorio'}.</span>
+      <span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota"> Fuentes leídas por el constructor ${ago(preview.fuentes_en, now)}; grafos de ${vista.repos.join(', ') || 'ningún repositorio'}.</span>
     </p>
-    ${note ? html`<p class="kb-note">${note}</p>` : null}
-    <div class="kb-tiles">
+    ${note ? html`<p class="text-nota">${note}</p>` : null}
+    <div class="grid overflow-hidden border rounded-lg border-linea bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(max(10rem,_25%),_1fr))] [&:has(>_:only-child)]:w-fit [&:has(>_:only-child)]:[grid-template-columns:minmax(12rem,_max-content)]">
       <${StatTile} label="Llamadas entre servicios" value=${vista.aristas_por_tipo.HTTP_CALL} hint=${before(ultimo?.aristas_por_tipo.HTTP_CALL)} />
       <${StatTile} label="Rutas del gateway" value=${vista.aristas_por_tipo.GATEWAY_ROUTE} hint=${before(ultimo?.aristas_por_tipo.GATEWAY_ROUTE)} />
       <${StatTile} label="Proxy del front" value=${vista.aristas_por_tipo.DEV_PROXY} hint=${before(ultimo?.aristas_por_tipo.DEV_PROXY)} />
@@ -44,26 +44,26 @@ export function ContractPreview({ preview, loading, now }) {
     <${Heading} level=${3}>Servicios sin repositorio<//>
     ${
       vista.ausentes.length
-        ? html`<p class="kb-muted">Nombrados por las variables o el gateway, sin grafo en el proyecto: quedan como nodos de reemplazo.</p>
+        ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Nombrados por las variables o el gateway, sin grafo en el proyecto: quedan como nodos de reemplazo.</p>
             <ul>${vista.ausentes.map((service) => html`<li key=${service}><code>${service}</code></li>`)}</ul>`
-        : html`<p class="kb-muted">Ninguno.</p>`
+        : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Ninguno.</p>`
     }
     <${Heading} level=${3}>Variables usadas sin declarar<//>
     ${
       vista.sin_declarar.length
-        ? html`<p class="kb-muted">El código las usa y el archivo de variables de su repositorio no las declara: la llamada falla en ejecución.</p>
+        ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">El código las usa y el archivo de variables de su repositorio no las declara: la llamada falla en ejecución.</p>
             <ul>
               ${vista.sin_declarar.map(
                 (gap) =>
                   html`<li key=${`${gap.repo}:${gap.variable}`}><code>${gap.variable}</code> en ${gap.repo}, <code>${gap.archivo}</code> línea ${gap.linea}</li>`,
               )}
             </ul>`
-        : html`<p class="kb-muted">Ninguna.</p>`
+        : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Ninguna.</p>`
     }
     <${Heading} level=${3}>Anclas que faltan<//>
     ${
       vista.anclas_faltantes.length
-        ? html`<p class="kb-muted">Archivos que el grafo de su repositorio no tiene: las aristas que los necesitan quedan fuera.</p>
+        ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Archivos que el grafo de su repositorio no tiene: las aristas que los necesitan quedan fuera.</p>
             <ul>
               ${vista.anclas_faltantes.map(
                 (anchor) =>
@@ -72,7 +72,7 @@ export function ContractPreview({ preview, loading, now }) {
                   </li>`,
               )}
             </ul>`
-        : html`<p class="kb-muted">Ninguna.</p>`
+        : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Ninguna.</p>`
     }
   </section>`;
 }

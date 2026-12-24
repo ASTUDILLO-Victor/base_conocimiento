@@ -79,7 +79,7 @@ export function ModuleForm({
   const describedBy = (field, hint = false) =>
     [hint ? `modulo-${field}-hint` : '', errors[field] ? `modulo-${field}-error` : ''].filter(Boolean).join(' ') || undefined;
 
-  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-4 max-w-3xl p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     <${SimilarEntries} label="Entradas parecidas" items=${similar} />
     <${Field}
@@ -159,7 +159,7 @@ export function ModuleForm({
         describedBy=${describedBy('rama_principal', true)}
       />
     <//>
-    <div class="kb-actions">
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} type="submit" busy=${busy}>Crear módulo<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

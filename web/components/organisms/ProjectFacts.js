@@ -12,7 +12,7 @@ import { fieldValue } from './EntryFacts.js';
 /** @param {unknown} value */
 function list(value) {
   return Array.isArray(value) && value.length
-    ? html`<ul class="kb-ref-list">${value.map((item) => html`<li key=${String(item)}><code class="kb-path">${String(item)}</code></li>`)}</ul>`
+    ? html`<ul class="grid gap-1 p-0 list-none">${value.map((item) => html`<li key=${String(item)}><code class="wrap-anywhere">${String(item)}</code></li>`)}</ul>`
     : '—';
 }
 
@@ -23,7 +23,7 @@ function list(value) {
  */
 export function ProjectFacts({ overview }) {
   const { frontmatter } = overview.ficha;
-  return html`<div class="kb-card">
+  return html`<div class="p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none">
       <${KeyValueList}
         items=${[
           { label: 'Ficha', value: html`<${EntryRef} id=${overview.ficha.id} />` },
@@ -42,11 +42,11 @@ export function ProjectFacts({ overview }) {
         ]}
       />
     </div>
-    <section class="kb-stack kb-stack--tight" aria-labelledby="proyecto-cambios">
+    <section class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="proyecto-cambios">
       <${Heading} level=${2} id="proyecto-cambios">Cambios recientes<//>
       <${EntryTable} entries=${overview.cambios_recientes} caption="Cambios recientes" empty="Todavía no hay fixes ni funcionalidades." />
     </section>
-    <section class="kb-stack kb-stack--tight" aria-labelledby="proyecto-decisiones">
+    <section class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="proyecto-decisiones">
       <${Heading} level=${2} id="proyecto-decisiones">Decisiones vigentes<//>
       <${EntryTable} entries=${overview.decisiones_vigentes} caption="Decisiones vigentes" empty="Todavía no hay decisiones aceptadas." />
     </section>`;

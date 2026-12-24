@@ -10,9 +10,9 @@ import { html } from '../../core/html.js';
 export function ServerNotices({ problems, warnings }) {
   return html`${
     problems.length
-      ? html`<div class="kb-banner kb-banner--error" role="alert">
-          <p class="kb-banner__title">${problems.length === 1 ? 'El servidor tiene un problema' : `El servidor tiene ${problems.length} problemas`}</p>
-          <ul class="kb-banner__list">
+      ? html`<div class="group/banner-error px-3.5 py-2.5 rounded-lg bg-error-tenue" role="alert">
+          <p class="font-semibold group-[&]/banner-error:text-error group-[&]/banner-warn:text-aviso">${problems.length === 1 ? 'El servidor tiene un problema' : `El servidor tiene ${problems.length} problemas`}</p>
+          <ul class="mt-0.5 pl-5 list-disc text-nota">
             ${problems.map((problem) => html`<li key=${problem}>${problem}</li>`)}
           </ul>
         </div>`
@@ -20,9 +20,9 @@ export function ServerNotices({ problems, warnings }) {
   }
   ${
     warnings.length
-      ? html`<div class="kb-banner kb-banner--warn" role="status">
-          <p class="kb-banner__title">Avisos del servidor</p>
-          <ul class="kb-banner__list">
+      ? html`<div class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="status">
+          <p class="font-semibold group-[&]/banner-error:text-error group-[&]/banner-warn:text-aviso">Avisos del servidor</p>
+          <ul class="mt-0.5 pl-5 list-disc text-nota">
             ${warnings.map((warning) => html`<li key=${warning}>${warning}</li>`)}
           </ul>
         </div>`

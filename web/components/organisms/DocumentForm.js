@@ -85,8 +85,8 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
     { value: '', label: values.proyecto ? (modules ? 'Ninguno: es del proyecto' : 'Cargando los módulos…') : 'Elija primero el proyecto' },
     ...(modules ?? []).map((module) => ({ value: module.id, label: `${module.codigo_modulo ?? module.id} · ${module.titulo}` })),
   ];
-  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
-    ${restored && !file ? html`<p class="kb-banner kb-banner--warn" role="note">Se recuperó lo que había escrito. Vuelva a elegir el archivo: el navegador no lo conserva.</p>` : null}
+  return html`<form class="grid gap-4 max-w-3xl p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
+    ${restored && !file ? html`<p class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="note">Se recuperó lo que había escrito. Vuelva a elegir el archivo: el navegador no lo conserva.</p>` : null}
     <${FileDrop}
       id="documento-archivo"
       label="Archivo"
@@ -97,7 +97,7 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
       error=${errors.archivo}
       disabled=${busy}
     />
-    <div class="kb-form__row">
+    <div class="grid gap-4 @min-[34rem]:grid-cols-2">
     <${Field} id="documento-proyecto" label="Proyecto" error=${errors.proyecto}>
       <${Select}
         id="documento-proyecto"
@@ -147,7 +147,7 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
         disabled=${busy}
       />
     <//>
-    <div class="kb-form__row">
+    <div class="grid gap-4 @min-[34rem]:grid-cols-2">
       <${Field} id="documento-version" label="Versión" error=${errors.version}>
         <${Input}
           id="documento-version"
@@ -172,8 +172,8 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
         />
       <//>
     </div>
-    <p class="kb-field__hint">${NOT_STORED_YET}</p>
-    <div class="kb-form__row">
+    <p class="wrap-anywhere text-nota text-tenue">${NOT_STORED_YET}</p>
+    <div class="grid gap-4 @min-[34rem]:grid-cols-2">
       <${Field} id="documento-clase" label=${html`Clase<${NewMark} />`}>
         <${Select} id="documento-clase" value="" onChange=${() => {}} options=${DOCUMENT_KINDS} disabled />
       <//>
@@ -188,7 +188,7 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
       <//>
     </div>
     <${UploadStatus} id="documento-progreso" progress=${progress} failure=${failure} />
-    <div class="kb-actions">
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} type="submit" busy=${busy}>Registrar documento<//>
       <${Button} variant="secondary" disabled=${delivered} onClick=${busy ? onAbort : onCancel}>${busy ? 'Cancelar el envío' : 'Cancelar'}<//>
     </div>

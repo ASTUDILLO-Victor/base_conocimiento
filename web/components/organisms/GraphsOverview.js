@@ -52,8 +52,8 @@ export function GraphsOverview({ rows, now, showProject = true, busyKey, onUpdat
       key: 'repositorio',
       label: 'Repositorio',
       render: (row) =>
-        html`<span class="kb-table__name">${row.repo === '_contratos' ? 'Contratos entre repositorios' : row.repo}</span>
-          <span class="kb-table__meta">${row.rama || 'rama por omisión'}</span>`,
+        html`<span class="block font-medium group-[&]/row-link:font-semibold group-[&]/row-link:text-tinta group-[:hover]/row-link:text-accion group-[:hover]/row-link:underline">${row.repo === '_contratos' ? 'Contratos entre repositorios' : row.repo}</span>
+          <span class="block text-nota text-tenue">${row.rama || 'rama por omisión'}</span>`,
     },
     {
       key: 'commit',
@@ -61,7 +61,7 @@ export function GraphsOverview({ rows, now, showProject = true, busyKey, onUpdat
       nowrap: true,
       render: (row) =>
         row.grafo
-          ? html`<code>${shortSha(row.grafo.commit)}</code>${row.grafo.fecha_commit ? html`<span class="kb-table__meta">${formatDate(row.grafo.fecha_commit)}</span>` : null}`
+          ? html`<code>${shortSha(row.grafo.commit)}</code>${row.grafo.fecha_commit ? html`<span class="block text-nota text-tenue">${formatDate(row.grafo.fecha_commit)}</span>` : null}`
           : '—',
     },
     { key: 'enviado', label: 'Enviado', nowrap: true, render: (row) => (row.grafo ? ago(row.grafo.enviado_en, now) : '—') },
@@ -72,7 +72,7 @@ export function GraphsOverview({ rows, now, showProject = true, busyKey, onUpdat
       render: (row) => {
         const { label, tone } = graphState(row.estado);
         const detail = stateDetail(row, now);
-        return html`<${Badge} tone=${tone} dot>${label}<//>${detail ? html`<span class="kb-table__meta">${detail}</span>` : null}`;
+        return html`<${Badge} tone=${tone} dot>${label}<//>${detail ? html`<span class="block text-nota text-tenue">${detail}</span>` : null}`;
       },
     },
   ];
@@ -86,7 +86,7 @@ export function GraphsOverview({ rows, now, showProject = true, busyKey, onUpdat
         const planned = row.activo && row.repo !== '_contratos';
         // An update waiting can still become a rebuild from scratch; a rebuild waiting covers both.
         const rebuilding = row.pedido !== undefined && row.pedido.modo !== 'actualizar';
-        return html`<div class="kb-actions">
+        return html`<div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
           ${
             onUpdate && planned
               ? html`<${Button} size="sm" variant="secondary" busy=${busy} disabled=${Boolean(row.pedido)} onClick=${() => onUpdate(row)}>Actualizar<//>`

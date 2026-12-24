@@ -55,8 +55,8 @@ export function IgnorePreview({ rows, busy, builderOn, error, onChange, onPrevie
       key: 'ejemplos',
       label: 'Ejemplos',
       render: (folder) =>
-        html`${folder.ejemplos.entran.map((file) => html`<span key=${file} class="kb-table__meta">entra: ${file}</span>`)}
-        ${folder.ejemplos.salen.map((file) => html`<span key=${file} class="kb-table__meta">afuera: ${file}</span>`)}`,
+        html`${folder.ejemplos.entran.map((file) => html`<span key=${file} class="block text-nota text-tenue">entra: ${file}</span>`)}
+        ${folder.ejemplos.salen.map((file) => html`<span key=${file} class="block text-nota text-tenue">afuera: ${file}</span>`)}`,
     },
   ];
 
@@ -67,7 +67,7 @@ export function IgnorePreview({ rows, busy, builderOn, error, onChange, onPrevie
     current=${row.repositorio}
     onChange=${setCurrent}
   >
-    <div class="kb-stack kb-stack--tight">
+    <div class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
       <${Field}
         id="asistente-perfil"
         label="Perfil"
@@ -77,7 +77,7 @@ export function IgnorePreview({ rows, busy, builderOn, error, onChange, onPrevie
             : 'El perfil deja afuera lo de terceros de cada tipo de proyecto.'
         }
       >
-        <div class="kb-actions">
+        <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
           <${Select}
             id="asistente-perfil"
             value=${row.perfil}
@@ -105,25 +105,25 @@ export function IgnorePreview({ rows, busy, builderOn, error, onChange, onPrevie
       <//>
       ${
         own.length
-          ? html`<div class="kb-note">
+          ? html`<div class="text-nota">
               <p>El repositorio trae su propio .graphifyignore, que el constructor no usa si no lo suma:</p>
-              <pre class="kb-log"><code>${own.join('\n')}</code></pre>
+              <pre class="max-h-80 overflow-y-auto"><code>${own.join('\n')}</code></pre>
               <${Button} variant="secondary" size="sm" onClick=${() => edit({ excluir: [...lines(row.excluir), ...own].join('\n') })}>Sumar estas líneas<//>
             </div>`
           : null
       }
-      <div class="kb-actions">
+      <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
         <${Button} variant="secondary" busy=${busy} disabled=${!builderOn || Boolean(problem)} onClick=${() => onPreview(row)}>Calcular la vista previa<//>
       </div>
       ${
         builderOn && preview && !problem && row.preview_de !== previewKey(row)
-          ? html`<p class="kb-muted" role="status">La vista previa es de antes del último cambio: se recalcula en un momento.</p>`
+          ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota" role="status">La vista previa es de antes del último cambio: se recalcula en un momento.</p>`
           : null
       }
       ${error ? html`<${ErrorBanner} ...${error} />` : null}
       ${
         preview
-          ? html`<div class="kb-tiles">
+          ? html`<div class="grid overflow-hidden border rounded-lg border-linea bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(max(10rem,_25%),_1fr))] [&:has(>_:only-child)]:w-fit [&:has(>_:only-child)]:[grid-template-columns:minmax(12rem,_max-content)]">
                 <${StatTile} label="Archivos de código" value=${preview.codigo} hint=${`de ${preview.archivos} en la rama ${preview.rama}`} />
                 <${StatTile} label="Entran al grafo" value=${preview.entran} tone=${preview.entran ? 'ok' : 'danger'} />
                 <${StatTile} label="Quedan afuera" value=${preview.salen} />
@@ -136,7 +136,7 @@ export function IgnorePreview({ rows, busy, builderOn, error, onChange, onPrevie
               </div>
               ${previewWarnings(preview).map((warning) => html`<p key=${warning}><${Badge} tone="warn" dot>Atención<//> ${warning}</p>`)}
               <${DataTable} caption="Qué entra en el grafo, por carpeta" columns=${columns} rows=${preview.carpetas} rowKey=${(/** @type {FolderRow} */ folder) => folder.ruta} empty="La rama no tiene archivos de código." />`
-          : html`<p class="kb-muted">La vista previa cuenta los archivos de la rama sin construir nada: tarda unos segundos, o un par de minutos en un repositorio grande.</p>`
+          : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">La vista previa cuenta los archivos de la rama sin construir nada: tarda unos segundos, o un par de minutos en un repositorio grande.</p>`
       }
     </div>
   <//>`;

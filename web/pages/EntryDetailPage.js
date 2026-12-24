@@ -171,7 +171,9 @@ function targetOf(entry) {
  */
 function reviewBanner(notice) {
   if (!notice) return null;
-  return notice.due ? html`<p class="kb-banner kb-banner--warn" role="note">${notice.text}</p>` : html`<p class="kb-muted">${notice.text}</p>`;
+  return notice.due
+    ? html`<p class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="note">${notice.text}</p>`
+    : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${notice.text}</p>`;
 }
 
 /**
@@ -469,10 +471,10 @@ export function EntryDetailPage({ params }) {
   // Read again on every render: «Descartarlos» changes `staleGone` to show the page without them.
   const stale = data ? draftsElsewhere(`entrada:${id}@`, `entrada:${id}@${data.version}`) : [];
   const staleNotice = stale.length
-    ? html`<section class="kb-card kb-banner kb-banner--warn" role="note">
+    ? html`<section class="group/banner-warn p-4 px-3.5 py-2.5 border border-linea/70 rounded-lg bg-aviso-tenue shadow-suave group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="note">
         <p>Hay cambios sin guardar escritos sobre una versión anterior de esta entrada: la entrada cambió desde entonces. Compárelos con la actual y vuelva a hacerlos si hace falta.</p>
-        ${staleShown ? html`<pre class="kb-body">${staleText(stale)}</pre>` : null}
-        <div class="kb-actions">
+        ${staleShown ? html`<pre class="m-0 p-3.5 wrap-anywhere border rounded-lg border-linea bg-superficie text-nota font-mono whitespace-pre-wrap">${staleText(stale)}</pre>` : null}
+        <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
           <${Button} variant="secondary" onClick=${() => setStaleShown(!staleShown)}>${staleShown ? 'Ocultar lo que había escrito' : 'Ver lo que había escrito'}<//>
           <${Button}
             variant="secondary"
@@ -496,7 +498,7 @@ export function EntryDetailPage({ params }) {
   if (data && shown === 'fields') {
     content = html`${conflictNotice}${
       fieldsAsProposal
-        ? html`<p class="kb-muted">Los cambios no se guardan aquí: al continuar, forman una propuesta que aprueba otro revisor o administrador.</p>`
+        ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Los cambios no se guardan aquí: al continuar, forman una propuesta que aprueba otro revisor o administrador.</p>`
         : null
     }
       <${FieldsForm}
@@ -559,7 +561,7 @@ export function EntryDetailPage({ params }) {
         ${
           history.data
             ? html`<${HistoryList} commits=${history.data.commits} shown=${diff?.sha} onShowDiff=${showDiff.run} onRestore=${admin ? openRestore : undefined} />
-                ${history.hasMore ? html`<div class="kb-actions"><${Button} variant="secondary" busy=${history.busy} onClick=${() => history.more()}>Ver más<//></div>` : null}`
+                ${history.hasMore ? html`<div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]"><${Button} variant="secondary" busy=${history.busy} onClick=${() => history.more()}>Ver más<//></div>` : null}`
             : history.loading
               ? html`<${Spinner} label="Cargando el historial" />`
               : null
@@ -569,7 +571,7 @@ export function EntryDetailPage({ params }) {
     }
     content = html`${
       data.aviso
-        ? html`<p class="kb-banner kb-banner--warn" role="note">
+        ? html`<p class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="note">
               ${data.aviso}${data.reemplazada_por ? html` <${Link} to=${`/entradas/${data.reemplazada_por}`}>Abrir ${data.reemplazada_por}<//>` : null}
             </p>`
         : null
@@ -577,14 +579,14 @@ export function EntryDetailPage({ params }) {
       ${reviewBanner(reviewNotice(data))}
       <${PendingProposals} ids=${pendingIds} />
       ${validation ? html`<${ValidationReport} result=${validation} />` : null}
-      <div class="kb-detail">
-        <div class="kb-detail__main">
+      <div class="grid items-start gap-5 @min-[45rem]:[grid-template-columns:minmax(0,_1fr)_15.5rem] @min-[58rem]:[grid-template-columns:minmax(0,_1fr)_18.5rem]">
+        <div class="group/detail-main grid gap-3.5 min-w-0 [&_[role=tabpanel]]:p-4 [&_[role=tabpanel]]:border [&_[role=tabpanel]]:rounded-xl [&_[role=tabpanel]]:border-linea/70 [&_[role=tabpanel]]:bg-superficie [&_[role=tabpanel]]:shadow-suave">
           <${Tabs} id="entrada" label="Partes de la entrada" tabs=${type === 'modulo' ? MODULE_TABS : TABS} current=${tab} onChange=${setTab}>${panel}<//>
         </div>
-        <aside class="kb-detail__rail" aria-label="Verificación y uso">
+        <aside class="group/detail-rail grid gap-3.5 min-w-0" aria-label="Verificación y uso">
           ${
             nextInQueue
-              ? html`<section class="kb-card kb-stack kb-stack--tight">
+              ? html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none">
                   <${Heading} level=${3}>Siguiente por verificar<//>
                   <p>${nextInQueue.titulo}</p>
                   <div><${Link} to=${`/entradas/${nextInQueue.id}`} variant="primary">Abrir la siguiente<//></div>
@@ -660,7 +662,7 @@ export function EntryDetailPage({ params }) {
       : null;
   const meta =
     data && shown === 'view'
-      ? html`<code class="kb-page__id">${data.id}</code>
+      ? html`<code class="text-nota text-suave">${data.id}</code>
           <${LifecycleTrail} steps=${lifecycleSteps(data.frontmatter)} />
           ${because ? html`<span>No se edita aquí: ${because}.</span>` : null}`
       : null;

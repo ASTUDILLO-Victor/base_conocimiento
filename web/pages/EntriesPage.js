@@ -134,7 +134,7 @@ export function EntriesPage({ params = {} }) {
     [problems[name] ? `entradas-${name}-error` : '', hint ? 'entradas-nota' : ''].filter(Boolean).join(' ') || undefined;
   return html`<${PageTemplate}
     help=${helpFor('/entradas')} title="Entradas" actions=${actions}>
-    <form class="kb-card kb-filters" role="search" aria-label="Buscar entradas" onSubmit=${submit}>
+    <form class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="search" aria-label="Buscar entradas" onSubmit=${submit}>
       <${Field} id="entradas-q" label="Buscar" error=${problems['q']} wide>
         <${Input}
           id="entradas-q"
@@ -165,7 +165,7 @@ export function EntriesPage({ params = {} }) {
           disabled=${!filters.proyecto}
         />
       <//>
-      <div class="kb-filters__pair kb-field--wide">
+      <div class="grid gap-1.5 @min-[28rem]:group-[&]/filters:[grid-column:span_2_/_span_2]">
         <${Field} id="entradas-tipo" label="Tipo">
           <${Select}
             id="entradas-tipo"
@@ -185,7 +185,7 @@ export function EntriesPage({ params = {} }) {
       <${Field} id="entradas-estado" label="Estado">
         <${Select} id="entradas-estado" value=${filters.estado} onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })} options=${STATE_OPTIONS} />
       <//>
-      <details class="kb-filters__mas" open=${Boolean(filters.familia || filters.etiqueta || filters.desde || filters.verificacion || filters.orden)}>
+      <details class="[grid-column:1_/_-1] [&>div]:grid [&>div]:items-start [&>div]:gap-3 [&>summary]:w-fit [&>div]:mt-3 [&>summary]:text-nota [&>summary]:font-medium [&>summary]:text-accion [&>div]:animate-cae [&>div]:[grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))]" open=${Boolean(filters.familia || filters.etiqueta || filters.desde || filters.verificacion || filters.orden)}>
         <summary>Más filtros: familia, verificación, etiqueta, fecha y orden</summary>
         <div>
           ${
@@ -246,13 +246,13 @@ export function EntriesPage({ params = {} }) {
           <//>
         </div>
       </details>
-      <div class="kb-actions">
+      <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
         <${Button} type="submit">Buscar<//>
         <${Button} variant="secondary" disabled=${!hasFilters(filters) && !typed.q && !typed.etiqueta && !typed.desde} onClick=${clear}>Quitar los filtros<//>
       </div>
-      <details class="kb-help kb-filters__note">
+      <details class="text-nota text-suave [grid-column:1_/_-1] [&_ol]:grid [&_ol]:gap-1 [&>summary]:w-fit [&_ol]:max-w-3xl [&_p]:mt-1.5 [&_ol]:mt-1.5 [&_ol]:pl-5 [&_ol]:list-decimal group-[:not([data-portada])]/page-header:[&>summary]:text-accion-2 group-[&]/page-header-portada:text-white group-[&]/page-header-portada:[&>summary]:text-white [&>summary]:font-medium [&>summary]:text-accion [&_p]:[max-width:72ch] [&_ol]:animate-cae">
         <summary>Cómo se ordena la lista</summary>
-        <p id="entradas-nota" class="kb-note">
+        <p id="entradas-nota" class="text-nota">
           Con texto, primero van las entradas que tienen todas las palabras, por relevancia y confianza: lo verificado sube; lo devuelto, el catálogo y las tablas sin descripción bajan. La búsqueda no filtra por verificación ni por fecha, ni cambia de orden. Sin texto, el orden es el elegido. «Pendientes» cuenta lo mismo que la cola de verificación. La dirección de la página lleva los filtros: cópiela para compartir la lista.
         </p>
       </details>

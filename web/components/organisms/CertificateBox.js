@@ -37,9 +37,9 @@ export function CertificateBox({ current, next, file, error, busy, now, onFile, 
     if (!busy && file) onSubmit();
   };
   if (!current) {
-    return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="config-certificado">
+    return html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="config-certificado">
       <${Heading} level=${2} id="config-certificado">Certificado TLS<//>
-      <p class="kb-muted">El servidor no usa TLS: el certificado se configura al instalarlo (guía 1).</p>
+      <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">El servidor no usa TLS: el certificado se configura al instalarlo (guía 1).</p>
     </section>`;
   }
   const items = [
@@ -47,10 +47,10 @@ export function CertificateBox({ current, next, file, error, busy, now, onFile, 
     { label: 'Emitido para', value: current.sujeto },
     ...(next ? [{ label: 'Al reiniciar', value: `Toma el certificado nuevo, que vence el ${formatDate(next.vence)}` }] : []),
   ];
-  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="config-certificado">
+  return html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="config-certificado">
     <${Heading} level=${2} id="config-certificado">Certificado TLS<//>
     <${KeyValueList} items=${items} />
-    <form class="kb-form kb-stack kb-stack--tight" onSubmit=${submit} noValidate>
+    <form class="group/stack grid gap-4 max-w-3xl @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
       <${FileDrop}
         id="config-certificado-archivo"
         label="Certificado nuevo"
@@ -61,7 +61,7 @@ export function CertificateBox({ current, next, file, error, busy, now, onFile, 
         error=${error}
         disabled=${busy}
       />
-      <div class="kb-actions">
+      <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
         <${Button} type="submit" variant="secondary" busy=${busy} disabled=${!file}>Cambiar el certificado<//>
       </div>
     </form>

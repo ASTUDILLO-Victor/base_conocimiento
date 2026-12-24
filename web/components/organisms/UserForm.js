@@ -172,17 +172,17 @@ export function UserForm({
       <${Select} id="user-vinculo" value="interno" onChange=${none} options=${ENGAGEMENTS} disabled />
     <//>`;
 
-  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-4 max-w-3xl p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
-    <section class="kb-form__parte" aria-labelledby="user-parte-persona">
+    <section class="group/form-parte grid gap-3.5 pt-4 border-t border-linea first-of-type:pt-0 first-of-type:border-0" aria-labelledby="user-parte-persona">
       <${Heading} level=${2} id="user-parte-persona">${service ? 'La cuenta' : 'La persona'}<//>
       ${
         mode === 'create' && accounts
           ? html`<${Checkbox} id="user-servicio" checked=${service} onChange=${toggleService} label="Es una cuenta de servicio: la usa un script o la integración continua, no una persona" />`
           : null
       }
-      ${service ? null : html`<p class="kb-field__hint">${NOT_STORED_YET}</p>`}
-      <div class="kb-form__row">
+      ${service ? null : html`<p class="wrap-anywhere text-nota text-tenue">${NOT_STORED_YET}</p>`}
+      <div class="grid gap-4 @min-[34rem]:grid-cols-2">
         <${Field} id="user-nombre" label="Nombre" error=${errors.nombre}>
           <${Input} ...${text('nombre')} onInput=${typeName} maxLength=${120} describedBy=${describedBy('nombre')} required autofocus=${mode === 'create'} />
         <//>
@@ -193,23 +193,26 @@ export function UserForm({
         ${service ? null : personFields}
       </div>
     </section>
-    <section class="kb-form__parte" aria-labelledby="user-parte-acceso">
-      <div class="kb-actions kb-actions--between">
+    <section class="group/form-parte grid gap-3.5 pt-4 border-t border-linea first-of-type:pt-0 first-of-type:border-0" aria-labelledby="user-parte-acceso">
+      <div class="group/actions flex flex-wrap items-center gap-2 justify-between group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
         <${Heading} level=${2} id="user-parte-acceso">Qué puede hacer<//>
         ${
           mode === 'create' && !service && users.length
-            ? html`<div class="kb-field">
-                <label class="kb-visually-hidden" for="user-copiar">Copiar el acceso de otra persona</label>
+            ? html`<div class="grid content-start gap-1 min-w-0">
+                <label class="sr-only" for="user-copiar">Copiar el acceso de otra persona</label>
                 <${Select} id="user-copiar" value="" onChange=${copyFrom} options=${personOptions(users, 'Copiar el acceso de…')} />
               </div>`
             : null
         }
       </div>
-      <fieldset class="kb-field kb-fieldset">
-        <legend class="kb-field__label">Rol</legend>
-        <div class="kb-rol">
+      <fieldset class="grid content-start gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0">
+        <legend class="text-nota font-semibold group-[&]/progress:[grid-column:1_/_-1]">Rol</legend>
+        <div class="grid gap-2 @min-[34rem]:grid-cols-2">
           ${offered.map(
-            (role, index) => html`<label key=${role} class="kb-rol__op">
+            (
+              role,
+              index,
+            ) => html`<label key=${role} class="grid content-start gap-x-2.5 p-3 border rounded-lg border-linea transition-colors cursor-pointer [grid-template-columns:auto_1fr] [&_input]:w-3.5 [&_input]:h-3.5 [&_input]:mt-0.5 has-[*:checked]:border-accion has-[*:focus-visible]:outline-2 has-[*:focus-visible]:outline-accion hover:bg-hundido has-[*:checked]:bg-accion-tenue [&_small]:text-nota [&_small]:text-suave has-[*:disabled]:cursor-not-allowed has-[*:disabled]:opacity-60 [&_input]:accent-accion [&_small]:[grid-column-start:2]">
               <input
                 type="radio"
                 name="user-rol"
@@ -224,11 +227,11 @@ export function UserForm({
             </label>`,
           )}
         </div>
-        ${self ? html`<p class="kb-field__hint">No puede quitarse a sí mismo el rol de administrador.</p>` : null}
-        ${errors.rol ? html`<p id="user-rol-error" class="kb-field__error">${errors.rol}</p>` : null}
+        ${self ? html`<p class="wrap-anywhere text-nota text-tenue">No puede quitarse a sí mismo el rol de administrador.</p>` : null}
+        ${errors.rol ? html`<p id="user-rol-error" class="text-nota font-medium text-error animate-cae">${errors.rol}</p>` : null}
       </fieldset>
-      <fieldset class="kb-field kb-fieldset">
-        <legend class="kb-field__label">Proyectos</legend>
+      <fieldset class="grid content-start gap-1 min-w-0 m-0 p-0 border-0 [&>legend]:mb-1 [&>legend]:p-0">
+        <legend class="text-nota font-semibold group-[&]/progress:[grid-column:1_/_-1]">Proyectos</legend>
         <${Checkbox}
           id="user-proyectos"
           checked=${values.todos}
@@ -248,15 +251,15 @@ export function UserForm({
                   invalid=${Boolean(errors.proyectos)}
                   describedBy=${describedBy('proyectos')}
                 />`
-              : html`<p class="kb-field__hint">No hay proyectos registrados en el vault.</p>`
+              : html`<p class="wrap-anywhere text-nota text-tenue">No hay proyectos registrados en el vault.</p>`
         }
-        ${errors.proyectos ? html`<p id="user-proyectos-error" class="kb-field__error">${errors.proyectos}</p>` : null}
+        ${errors.proyectos ? html`<p id="user-proyectos-error" class="text-nota font-medium text-error animate-cae">${errors.proyectos}</p>` : null}
       </fieldset>
     </section>
-    <section class="kb-form__parte" aria-labelledby="user-parte-entrada">
+    <section class="group/form-parte grid gap-3.5 pt-4 border-t border-linea first-of-type:pt-0 first-of-type:border-0" aria-labelledby="user-parte-entrada">
       <${Heading} level=${2} id="user-parte-entrada">${mode === 'create' ? 'Cómo entra y hasta cuándo' : 'Hasta cuándo'}<//>
-      ${service ? null : html`<p class="kb-field__hint">${NOT_STORED_YET}</p>`}
-      <div class="kb-form__row">
+      ${service ? null : html`<p class="wrap-anywhere text-nota text-tenue">${NOT_STORED_YET}</p>`}
+      <div class="grid gap-4 @min-[34rem]:grid-cols-2">
         ${
           mode === 'create' && accounts && !service
             ? html`<${Field}
@@ -308,7 +311,7 @@ export function UserForm({
         }
       </div>
     </section>
-    <div class="kb-actions kb-form__pie">
+    <div class="group/actions sticky bottom-0 flex flex-wrap items-center gap-2 -mx-4 -mb-4 px-4 py-3 border-t [border-bottom-right-radius:var(--radius-xl)] [border-bottom-left-radius:var(--radius-xl)] border-linea bg-superficie group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} type="submit" busy=${busy}>${mode === 'create' ? 'Crear usuario' : 'Guardar cambios'}<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

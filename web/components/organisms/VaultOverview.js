@@ -16,7 +16,7 @@ function toneFor(count, tone) {
  */
 export function VaultOverview({ report }) {
   const notLoaded = report.problemas_de_carga.length;
-  return html`<div class="kb-tiles kb-tiles--four kb-tiles--vivas">
+  return html`<div class="group/tiles-vivas grid grid-cols-2 gap-2.5 overflow-visible border-linea border-0 rounded-none bg-transparent [grid-template-columns:repeat(auto-fill,_minmax(max(10rem,_25%),_1fr))] shadow-none @min-[40rem]:grid-cols-4 [&:has(>_:only-child)]:w-fit [&:has(>_:only-child)]:[grid-template-columns:minmax(12rem,_max-content)]">
     <${StatTile} label="Entradas" icon="entradas" section="entradas" value=${report.entradas} />
     <${StatTile} label="Propuestas pendientes" icon="propuestas" section="propuestas" value=${report.propuestas_pendientes} tone=${toneFor(report.propuestas_pendientes, 'warn')} to="/propuestas" />
     <${StatTile}

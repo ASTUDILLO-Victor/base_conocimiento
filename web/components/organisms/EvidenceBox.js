@@ -35,13 +35,13 @@ export function evidenceBadge(evidence) {
  */
 export function EvidenceBox({ evidence, busy = false, failure = null, onCheck }) {
   if (!evidence) return null;
-  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="entrada-evidencia">
-    <h2 id="entrada-evidencia" class="kb-heading kb-heading--2">Evidencia</h2>
+  return html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="entrada-evidencia">
+    <h2 id="entrada-evidencia" class="mt-0 mb-3 leading-6 font-titulo text-[1.0625rem] [text-wrap:balance] group-[&]/page-header:m-0 group-[&]/dialog-body:m-0 group-[&]/stack:m-0 group-[&]/actions:m-0 group-[&]/health-check:m-0 group-[&]/login-card:m-0 group-[&]/form-parte:m-0">Evidencia</h2>
     <p>${evidenceBadge(evidence)}${evidence.comprobada_en ? ` Comprobada el ${formatDate(evidence.comprobada_en)}.` : ''}</p>
     ${evidence.faltan?.length ? html`<p>No están en la rama: ${evidence.faltan.map((commit) => html`<code>${commit}</code> `)}</p>` : null}
-    ${evidence.motivo ? html`<p class="kb-muted">${evidence.motivo}</p>` : null}
-    ${evidence.estado === 'no-encontrada' ? html`<p class="kb-muted">Así no se verifica: devuélvala a su autor para que corrija la rama o los commits.</p>` : null}
+    ${evidence.motivo ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${evidence.motivo}</p>` : null}
+    ${evidence.estado === 'no-encontrada' ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Así no se verifica: devuélvala a su autor para que corrija la rama o los commits.</p>` : null}
     ${failure ? html`<${ErrorBanner} ...${failure} />` : null}
-    <div class="kb-actions"><${Button} variant="secondary" busy=${busy} onClick=${onCheck}>Comprobar ahora<//></div>
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]"><${Button} variant="secondary" busy=${busy} onClick=${onCheck}>Comprobar ahora<//></div>
   </section>`;
 }

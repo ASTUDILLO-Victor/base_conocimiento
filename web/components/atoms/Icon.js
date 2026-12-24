@@ -56,7 +56,7 @@ const SHAPES = {
  */
 export function Icon({ name, size = 16 }) {
   return html`<svg
-    class="kb-icon"
+    class="shrink-0 group-[[aria-current=page]]/shell-link:text-sol group-[&]/shell-link:opacity-80 group-[[aria-current=page]]/shell-link:opacity-100"
     width=${size}
     height=${size}
     viewBox="0 0 24 24"

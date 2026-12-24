@@ -13,7 +13,7 @@ import { html } from '../../core/html.js';
  * }} props
  */
 export function Checkbox({ id, checked, onChange, label, describedBy, disabled = false }) {
-  return html`<label class="kb-check" for=${id}>
+  return html`<label class="inline-flex items-center gap-2 cursor-pointer [&_input]:w-3.5 [&_input]:h-3.5 [&_input]:m-0 [&_input]:accent-accion" for=${id}>
     <input
       id=${id}
       type="checkbox"

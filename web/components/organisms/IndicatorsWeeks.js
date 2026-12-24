@@ -34,8 +34,8 @@ const COLUMNS = [
 
 /** The two bars of a week in the charts of Inicio and Indicadores: the knowledge written and the verdicts given. @type {import('../molecules/Charts.js').Series[]} */
 export const WEEK_SERIES = [
-  { name: 'Entradas nuevas', color: 'var(--brillo)' },
-  { name: 'Veredictos', color: 'var(--marca)' },
+  { name: 'Entradas nuevas', color: 'bg-brillo' },
+  { name: 'Veredictos', color: 'bg-marca' },
 ];
 
 const SHORT_DAY = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' });

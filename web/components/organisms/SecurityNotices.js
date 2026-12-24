@@ -13,19 +13,19 @@ import { html } from '../../core/html.js';
  */
 export function SecurityNotices({ notices, missing = [] }) {
   if (!notices.length && !missing.length) return null;
-  return html`<div class="kb-banner kb-banner--warn" role="status">
+  return html`<div class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="status">
     ${
       notices.length
-        ? html`<p class="kb-banner__title">Avisos de seguridad de la última semana</p>
-            <ul class="kb-banner__detail">
+        ? html`<p class="font-semibold group-[&]/banner-error:text-error group-[&]/banner-warn:text-aviso">Avisos de seguridad de la última semana</p>
+            <ul class="mt-0.5 text-nota">
               ${notices.map((notice) => html`<li key=${`${notice.en}-${notice.texto}`}>${notice.texto}, ${formatDateTime(notice.en)}</li>`)}
             </ul>`
         : null
     }
     ${
       missing.length
-        ? html`<p class="kb-banner__title">Sin segundo factor, con el panel en la red</p>
-            <p class="kb-banner__detail">
+        ? html`<p class="font-semibold group-[&]/banner-error:text-error group-[&]/banner-warn:text-aviso">Sin segundo factor, con el panel en la red</p>
+            <p class="mt-0.5 text-nota">
               ${missing.map(({ usuario, rol }) => `${usuario} (${roleLabel(rol)})`).join(', ')}: no entran al panel desde su PC hasta
               activarlo desde el propio servidor.
             </p>`

@@ -10,17 +10,20 @@ import { Heading } from '../atoms/Heading.js';
  * @param {{ result: EntryValidation }} props
  */
 export function ValidationReport({ result }) {
-  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="entrada-validacion" aria-live="polite">
+  return html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="entrada-validacion" aria-live="polite">
     <${Heading} level=${2} id="entrada-validacion" focusable>Validación<//>
     ${
       result.valid
-        ? html`<p class="kb-summary kb-summary--ok">Cumple el esquema y las reglas del vault, y sus enlaces llevan a notas que existen.</p>`
-        : html`<p class="kb-summary kb-summary--danger">${plural(result.errors.length, 'problema', 'problemas')}</p>
-            <ul class="kb-findings">
+        ? html`<p class="px-3 py-2 rounded-lg bg-ok-tenue font-medium text-ok">Cumple el esquema y las reglas del vault, y sus enlaces llevan a notas que existen.</p>`
+        : html`<p class="px-3 py-2 rounded-lg bg-error-tenue font-medium text-error">${plural(result.errors.length, 'problema', 'problemas')}</p>
+            <ul class="grid gap-1.5 p-0 list-none">
               ${result.errors.map(
-                (error, index) => html`<li key=${index} class="kb-finding">
+                (
+                  error,
+                  index,
+                ) => html`<li key=${index} class="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-3 py-2 rounded-lg bg-hundido [&_code]:px-1 [&_code]:[border-radius:0.25rem] [&_code]:bg-superficie">
                   <code>${error.field}</code>
-                  <span class="kb-finding__detail">${error.message}</span>
+                  <span class="text-nota text-suave basis-full">${error.message}</span>
                 </li>`,
               )}
             </ul>`

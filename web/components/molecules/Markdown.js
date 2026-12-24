@@ -36,12 +36,12 @@ function inline(parts, context) {
       case 'break':
         return html`<br key=${index} />`;
       case 'link':
-        return html`<a key=${index} class="kb-link" href=${part.href} target="_blank" rel="noopener noreferrer">${inline(part.children, context)}</a>`;
+        return html`<a key=${index} class="underline" href=${part.href} target="_blank" rel="noopener noreferrer">${inline(part.children, context)}</a>`;
       case 'entry':
         if (!part.id) return part.label;
         return !context.exists || context.exists.has(part.id)
-          ? html`<a key=${index} class="kb-link" href=${PANEL_HREF} onClick=${linkTo(`/entradas/${part.id}`)}>${part.label}</a>`
-          : html`<span key=${index} class="kb-markdown__broken" title=${`No hay una entrada ${part.id}`}>${part.label}<span class="kb-visually-hidden"> (enlace roto)</span></span>`;
+          ? html`<a key=${index} class="underline" href=${PANEL_HREF} onClick=${linkTo(`/entradas/${part.id}`)}>${part.label}</a>`
+          : html`<span key=${index} class="text-error underline [cursor:help] [text-decoration-style:wavy]" title=${`No hay una entrada ${part.id}`}>${part.label}<span class="sr-only"> (enlace roto)</span></span>`;
       default:
         return null;
     }
@@ -59,7 +59,10 @@ function item(blocks, context) {
 }
 
 /** @param {import('../../core/markdown.js').Align} align */
-const alignClass = (align) => (align ? `kb-markdown__${align}` : undefined);
+const alignClass = (align) =>
+  align
+    ? { left: 'group-[&]/markdown-table:text-left', center: 'group-[&]/markdown-table:text-center', right: 'group-[&]/markdown-table:text-right' }[align]
+    : undefined;
 
 /** @param {Block} block @param {number} index @param {Context} context @returns {Children} */
 function node(block, index, context) {
@@ -67,32 +70,32 @@ function node(block, index, context) {
     case 'heading': {
       // The page has its title: the headings of the note go one level under it.
       const tag = `h${Math.min(6, block.level + 1)}`;
-      return html`<${tag} key=${index} class="kb-markdown__heading">${inline(block.children, context)}<//>`;
+      return html`<${tag} key=${index} class="group-[&]/markdown:mt-2 group-[&]/markdown:first:mt-0 group-[&]/markdown:text-destacado group-[&]/markdown:font-semibold">${inline(block.children, context)}<//>`;
     }
     case 'paragraph':
       return html`<p key=${index}>${inline(block.children, context)}</p>`;
     case 'code':
-      return html`<pre key=${index} class="kb-markdown__code"><code>${block.text}</code></pre>`;
+      return html`<pre key=${index} class="px-3.5 py-2.5 overflow-x-auto rounded-lg bg-hundido [&_code]:p-0 [&_code]:bg-transparent [&_code]:text-nota [&_code]:whitespace-pre"><code>${block.text}</code></pre>`;
     case 'view': {
       const to = context.viewLink(block.name);
       const name = block.name || 'sin nombre';
-      return html`<p key=${index} class="kb-markdown__view">
+      return html`<p key=${index} class="px-3.5 py-2.5 rounded-lg bg-accion-tenue">
         ${
           to
-            ? html`Vista de Obsidian «${name}»: <a class="kb-link" href=${PANEL_HREF} onClick=${linkTo(to)}>ver la lista en el panel</a>`
+            ? html`Vista de Obsidian «${name}»: <a class="underline" href=${PANEL_HREF} onClick=${linkTo(to)}>ver la lista en el panel</a>`
             : `Vista de Obsidian «${name}», que el panel no reproduce: «Ver el texto original» muestra cómo está escrita.`
         }
       </p>`;
     }
     case 'quote':
-      return html`<blockquote key=${index} class="kb-markdown__quote">${block.children.map((child, at) => node(child, at, context))}</blockquote>`;
+      return html`<blockquote key=${index} class="grid gap-2 pl-3.5 border-l-2 border-linea text-suave [:where(&>*)]:m-0">${block.children.map((child, at) => node(child, at, context))}</blockquote>`;
     case 'list': {
       const items = block.items.map((blocks, at) => html`<li key=${at}>${item(blocks, context)}</li>`);
       return block.ordered ? html`<ol key=${index} start=${block.start}>${items}</ol>` : html`<ul key=${index}>${items}</ul>`;
     }
     case 'table':
-      return html`<div key=${index} class="kb-markdown__table">
-        <table class="kb-table">
+      return html`<div key=${index} class="group/markdown-table overflow-x-auto border rounded-lg border-linea">
+        <table class="group/table w-full border-collapse [&_td]:h-11 [&_th]:px-2.5 [&_th]:first:pl-3.5 [&_th]:last:pr-3.5 [&_td]:px-2.5 [&_td]:first:pl-3.5 [&_td]:last:pr-3.5 [&_th]:py-2 [&_td]:py-1.5 [&_th]:border-b [&_th]:border-linea [&_td]:border-b [&_td]:border-linea [&_tbody_tr:last-child_td]:border-b-0 [&_th]:bg-hundido [&_tbody_tr]:hover:bg-accion-tenue/55 [&_th]:text-left [&_td]:text-left [&_th]:text-nota [&_th]:font-semibold [&_th]:whitespace-nowrap [&_th]:text-suave [&_th]:align-middle [&_td]:align-middle [&_tbody_tr]:transition-colors">
           <thead>
             <tr>${block.head.map((cell, column) => html`<th key=${column} class=${alignClass(block.align[column] ?? '')}>${inline(cell, context)}</th>`)}</tr>
           </thead>
@@ -121,5 +124,5 @@ function node(block, index, context) {
 export function Markdown({ text, known, viewLink = () => undefined }) {
   /** @type {Context} */
   const context = { exists: known ? new Set(known) : undefined, viewLink };
-  return html`<div class="kb-markdown">${blocksOf(text).map((block, index) => node(block, index, context))}</div>`;
+  return html`<div class="group/markdown grid gap-2.5 wrap-anywhere text-lectura [max-width:72ch] [&_ul]:grid [&_ul]:gap-1 [&_ol]:grid [&_ol]:gap-1 [&_hr]:w-full [:where(&>*)]:m-0 [&_ul]:pl-5 [&_ol]:pl-5 [&_code]:px-1 [&_ul]:list-disc [&_ol]:list-decimal [&_code]:[border-radius:0.25rem] [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-linea [&_code]:bg-hundido">${blocksOf(text).map((block, index) => node(block, index, context))}</div>`;
 }

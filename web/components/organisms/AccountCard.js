@@ -28,25 +28,25 @@ const PASSWORD = {
  */
 export function AccountCard({ status, self = false, busy = false, onTemporary, onReset, onUnlock, onRemoveFactor }) {
   const lock = status.bloqueo;
-  return html`<section class="kb-card kb-stack" aria-labelledby="cuenta-titulo">
+  return html`<section class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="cuenta-titulo">
     <${Heading} level=${2} id="cuenta-titulo">Contraseña del panel<//>
     <p>${PASSWORD[status.contrasena]}</p>
     <p>${FACTOR[status.segundo_factor]}${status.segundo_factor === 'activo' ? ` ${backupCodesLeft(status.codigos_respaldo ?? 0)}.` : ''}${
       status.segundo_factor !== 'activo' && status.segundo_factor_obligatorio ? ' Su rol lo exige: lo configura al entrar.' : ''
     }</p>
-    ${status.fallos ? html`<p class="kb-muted">${plural(status.fallos, 'intento fallido', 'intentos fallidos')} desde el último ingreso.</p>` : null}
+    ${status.fallos ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${plural(status.fallos, 'intento fallido', 'intentos fallidos')} desde el último ingreso.</p>` : null}
     ${
       lock
-        ? html`<div class="kb-banner kb-banner--warn" role="status">
-            <p class="kb-banner__title">Cuenta bloqueada desde ${lock.direccion} por intentos fallidos</p>
-            <p class="kb-banner__detail">
+        ? html`<div class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="status">
+            <p class="font-semibold group-[&]/banner-error:text-error group-[&]/banner-warn:text-aviso">Cuenta bloqueada desde ${lock.direccion} por intentos fallidos</p>
+            <p class="mt-0.5 text-nota">
               ${lock.hasta ? `Desde esa dirección puede volver a intentar a partir de ${formatDateTime(lock.hasta)}.` : 'Desde esa dirección, solo un administrador puede desbloquearla.'}
               Desde otra entra igual.
             </p>
           </div>`
         : null
     }
-    <div class="kb-actions">
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} variant="secondary" busy=${busy} onClick=${onReset}>Enlace para elegir contraseña<//>
       <${Button} variant="secondary" busy=${busy} onClick=${onTemporary}>Dar contraseña temporal<//>
       ${lock ? html`<${Button} variant="secondary" busy=${busy} onClick=${onUnlock}>Desbloquear<//>` : null}

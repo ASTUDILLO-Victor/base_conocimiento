@@ -25,7 +25,7 @@ import { html } from '../../core/html.js';
  * }} props
  */
 export function ReplacementPicker({ id, query: query2, results, selected, exclude, busy, invalid = false, describedBy, onQuery, onSearch, onPick }) {
-  return html`<div class="kb-stack kb-stack--tight">
+  return html`<div class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
     ${
       // Called, not mounted: it keeps no state, and what it shows is part of this picker.
       EntryPicker({
@@ -48,7 +48,7 @@ export function ReplacementPicker({ id, query: query2, results, selected, exclud
             La reemplaza: <${EntryRef} id=${selected} />
             <${Button} variant="ghost" size="sm" onClick=${() => onPick('')}>Quitar<//>
           </p>`
-        : html`<p class="kb-muted">Ninguna entrada la reemplaza todavía: búsquela por su título o su ID, o déjelo así.</p>`
+        : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Ninguna entrada la reemplaza todavía: búsquela por su título o su ID, o déjelo así.</p>`
     }
   </div>`;
 }

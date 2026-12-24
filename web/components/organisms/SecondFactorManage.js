@@ -52,14 +52,14 @@ export function SecondFactorManage({ left, required, busy, failure, onSubmit }) 
     if (action && contrasena && codigo.trim()) onSubmit(action, contrasena, codigo.trim());
   };
 
-  return html`<section class="kb-card kb-stack" aria-labelledby="segundo-factor-titulo">
+  return html`<section class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="segundo-factor-titulo">
     <${Heading} level=${2} id="segundo-factor-titulo">Verificación en dos pasos<//>
     <p>Activa: el ingreso pide el código de su aplicación. ${backupCodesLeft(left)} sin usar.</p>
     ${
       action
-        ? html`<form class="kb-stack" onSubmit=${submit}>
+        ? html`<form class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" onSubmit=${submit}>
             <${Heading} level=${3}>${ACTIONS[action].label}<//>
-            <p class="kb-muted">
+            <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">
               ${ACTIONS[action].note}${action === 'quitar' && required ? ' Su rol lo exige: el próximo ingreso le pide uno nuevo.' : ''}
             </p>
             ${failure ? html`<${ErrorBanner} ...${failure.error} />` : null}
@@ -78,14 +78,14 @@ export function SecondFactorManage({ left, required, busy, failure, onSubmit }) 
             <${Field} id="factor-codigo" label="Código de la aplicación o uno de respaldo" error=${fields['codigo'] ?? ''}>
               <${Input} id="factor-codigo" value=${codigo} onInput=${setCodigo} autocomplete="one-time-code" invalid=${Boolean(fields['codigo'])} required />
             <//>
-            <div class="kb-actions">
+            <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
               <${Button} type="submit" variant=${action === 'quitar' ? 'danger' : 'primary'} busy=${busy} disabled=${!contrasena || !codigo.trim()}>
                 ${ACTIONS[action].submit}
               <//>
               <${Button} variant="secondary" disabled=${busy} onClick=${() => choose(null)}>Cancelar<//>
             </div>
           </form>`
-        : html`<div class="kb-actions">
+        : html`<div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
             <${Button} variant="secondary" onClick=${() => choose('codigos')}>${ACTIONS.codigos.label}<//>
             <${Button} variant="danger" onClick=${() => choose('quitar')}>${ACTIONS.quitar.label}<//>
           </div>`

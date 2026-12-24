@@ -16,11 +16,11 @@ import { CopyField } from '../molecules/CopyField.js';
 export function NewUserReveal({ created, onDone }) {
   const { usuario, enlace, vence, token } = created;
   const both = Boolean(enlace && token);
-  return html`<div class="kb-card kb-stack">
+  return html`<div class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none">
     <${Heading} level=${2}>${usuario.service ? `Token de la cuenta de servicio ${usuario.user}` : `Acceso de ${usuario.name}`}<//>
-    <div class="kb-banner kb-banner--warn" role="alert">
-      <p class="kb-banner__title">${both ? 'El enlace y el token se muestran una sola vez' : enlace ? 'Este enlace se muestra una sola vez' : 'Este token se muestra una sola vez'}</p>
-      <p class="kb-banner__detail">
+    <div class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="alert">
+      <p class="font-semibold group-[&]/banner-error:text-error group-[&]/banner-warn:text-aviso">${both ? 'El enlace y el token se muestran una sola vez' : enlace ? 'Este enlace se muestra una sola vez' : 'Este token se muestra una sola vez'}</p>
+      <p class="mt-0.5 text-nota">
         ${
           usuario.service
             ? 'Guárdelo en los secretos del script o de la integración continua, nunca en un repositorio. El servidor no lo guarda: si se pierde, hay que renovarlo.'
@@ -31,7 +31,7 @@ export function NewUserReveal({ created, onDone }) {
     ${
       enlace
         ? html`<${CopyField} id="enlace-primer-ingreso" label=${`Enlace de primer ingreso de ${usuario.user}`} value=${enlace} autofocus />
-            <p class="kb-muted">
+            <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">
               Sirve una vez, hasta el ${formatDateTime(vence)}: con él elige su contraseña. Si su rol lo exige, configura el segundo factor al entrar.
             </p>`
         : null
@@ -41,7 +41,7 @@ export function NewUserReveal({ created, onDone }) {
         ? html`<${CopyField} id="token-emitido" label=${`Token de ${usuario.user} (vence el ${formatDate(usuario.expires)})`} value=${token} autofocus=${!enlace} />`
         : null
     }
-    <div class="kb-actions">
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} onClick=${onDone}>Ya lo guardé<//>
     </div>
   </div>`;

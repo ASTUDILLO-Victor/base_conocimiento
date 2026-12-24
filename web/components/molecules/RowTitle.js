@@ -10,6 +10,6 @@ import { PANEL_HREF, linkTo } from '../../core/router.js';
  * @param {{ to: string, title: string, id: string, detail?: string, mark?: import('preact').ComponentChildren }} props
  */
 export function RowTitle({ to, title, id, detail, mark }) {
-  const link = html`<a class="kb-row-link" href=${PANEL_HREF} onClick=${linkTo(to)}><span class="kb-table__name">${title}</span> <code class="kb-table__meta">${id}</code></a>${detail ? html`<span class="kb-table__snippet">${detail}</span>` : null}`;
-  return mark ? html`<span class="kb-fila">${mark}<span>${link}</span></span>` : link;
+  const link = html`<a class="group/row-link block min-w-48 no-underline @max-[34rem]:min-w-0" href=${PANEL_HREF} onClick=${linkTo(to)}><span class="block font-medium group-[&]/row-link:font-semibold group-[&]/row-link:text-tinta group-[:hover]/row-link:text-accion group-[:hover]/row-link:underline">${title}</span> <code class="block text-nota text-tenue">${id}</code></a>${detail ? html`<span class="block mt-0.5 text-nota text-suave">${detail}</span>` : null}`;
+  return mark ? html`<span class="flex items-center gap-2.5 [&>span:last-child]:min-w-0">${mark}<span>${link}</span></span>` : link;
 }

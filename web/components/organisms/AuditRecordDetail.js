@@ -47,7 +47,9 @@ export function AuditRecordDetail({ record, catalog, onClose }) {
     { label: 'Dirección de origen', value: record.address ? html`<code>${record.address}</code>` : 'sin dirección (consola, servidor o registro anterior)' },
     {
       label: 'Entradas',
-      value: record.ids.length ? html`<span class="kb-refs">${record.ids.map((id) => html`<${EntryRef} key=${id} id=${id} />`)}</span>` : '—',
+      value: record.ids.length
+        ? html`<span class="flex flex-wrap gap-x-2 gap-y-1">${record.ids.map((id) => html`<${EntryRef} key=${id} id=${id} />`)}</span>`
+        : '—',
     },
     { label: 'Commit del vault', value: record.commit ? html`<code>${record.commit}</code>` : '—' },
     { label: 'Versión que servía', value: record.served ? html`<code>${record.served}</code>` : '—' },
@@ -80,9 +82,9 @@ export function AuditRecordDetail({ record, catalog, onClose }) {
     { label: 'Huella', value: html`<code>${record.hash}</code> ${record.v === 2 ? '(con clave)' : '(SHA-256, sin clave)'}` },
     { label: 'Huella anterior', value: html`<code>${record.prev}</code>` },
   ];
-  return html`<section class="kb-card kb-stack" aria-labelledby="auditoria-detalle">
+  return html`<section class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="auditoria-detalle">
     <${Heading} level=${3} id="auditoria-detalle">Registro del ${formatTimestamp(record.ts)}<//>
     <${KeyValueList} items=${items} />
-    <div class="kb-actions"><${Button} variant="secondary" onClick=${onClose}>Cerrar<//></div>
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]"><${Button} variant="secondary" onClick=${onClose}>Cerrar<//></div>
   </section>`;
 }

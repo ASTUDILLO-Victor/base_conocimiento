@@ -158,9 +158,9 @@ export function DocumentDetailPage({ params }) {
           />`
         : html`<${Spinner} label="Preparando el formulario" />`;
   } else if (data) {
-    content = html`<p class="kb-muted"><code>${data.id}</code></p>
+    content = html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota"><code>${data.id}</code></p>
       <${DocumentDetails} entry=${data} />
-      <section class="kb-stack" aria-labelledby="documento-versiones">
+      <section class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="documento-versiones">
         <${Heading} level=${2} id="documento-versiones">Versiones<//>
         ${versions.error ? html`<${ErrorBanner} ...${versions.error} onRetry=${versions.reload} />` : null}
         ${

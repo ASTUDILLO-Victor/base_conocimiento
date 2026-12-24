@@ -18,23 +18,23 @@ import { ErrorBanner } from '../molecules/ErrorBanner.js';
  */
 export function OwnSessions({ sessions, tokenExpires, busy, failure, onCloseOthers }) {
   const others = sessions.filter((session) => !session.actual).length;
-  return html`<section class="kb-card kb-stack" aria-labelledby="sesiones-titulo">
+  return html`<section class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="sesiones-titulo">
     <${Heading} level=${2} id="sesiones-titulo">Sesiones abiertas<//>
     ${failure ? html`<${ErrorBanner} ...${failure.error} />` : null}
-    <ul class="kb-ref-list">
+    <ul class="grid gap-1 p-0 list-none">
       ${sessions.map(
         (session) => html`<li key=${`${session.abierta}-${session.direccion}`}>
           ${session.actual ? html`<${Badge} tone="info">Esta sesión<//> ` : null}desde${' '}
-          <code class="kb-path">${session.direccion || 'dirección desconocida'}</code> · abierta el ${formatDateTime(session.abierta)} · vence el${' '}
+          <code class="wrap-anywhere">${session.direccion || 'dirección desconocida'}</code> · abierta el ${formatDateTime(session.abierta)} · vence el${' '}
           ${formatDateTime(session.vence)}
         </li>`,
       )}
     </ul>
-    <p class="kb-muted">
+    <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">
       Cerrar las demás no cierra Claude Code: su ingreso no es una sesión del panel. Cambiar la contraseña cierra todo.
       ${tokenExpires ? ` Su token personal vence el ${formatDate(tokenExpires)}.` : ''}
     </p>
-    <div class="kb-actions">
+    <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} variant="secondary" busy=${busy} disabled=${others === 0} onClick=${onCloseOthers}>
         ${others === 0 ? 'No hay otras sesiones' : `Cerrar las demás (${others})`}
       <//>

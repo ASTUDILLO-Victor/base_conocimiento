@@ -12,21 +12,21 @@ const RESULTS = { util: 'Útil', incorrecta: 'Incorrecta', desactualizada: 'Desa
  */
 export function EntryUsage({ reads, lastRead, reports = [] }) {
   if (reads === undefined) return null;
-  return html`<section class="kb-card kb-stack kb-stack--tight" aria-labelledby="entrada-uso">
-    <h2 id="entrada-uso" class="kb-heading kb-heading--2">Uso</h2>
+  return html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="entrada-uso">
+    <h2 id="entrada-uso" class="mt-0 mb-3 leading-6 font-titulo text-[1.0625rem] [text-wrap:balance] group-[&]/page-header:m-0 group-[&]/dialog-body:m-0 group-[&]/stack:m-0 group-[&]/actions:m-0 group-[&]/health-check:m-0 group-[&]/login-card:m-0 group-[&]/form-parte:m-0">Uso</h2>
     <p>${reads ? `Leída ${plural(reads, 'vez', 'veces')}; la última, el ${formatDate(lastRead)}.` : 'Nadie la leyó todavía por MCP ni por el panel.'}</p>
     ${
       reports.length
-        ? html`<ul class="kb-stack kb-stack--tight">
+        ? html`<ul class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
             ${reports.map(
               (report) => html`<li>
                 <${Badge} tone=${report.resultado === 'util' ? 'ok' : report.atendido ? 'neutral' : 'warn'} dot=${true}>${RESULTS[report.resultado]}<//>
                 ${' '}${report.por}, el ${formatDate(report.en)}${report.nota ? `: ${report.nota}` : ''}
-                ${report.atendido ? html`<span class="kb-muted"> (atendido por ${report.atendido.por})</span>` : null}
+                ${report.atendido ? html`<span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota"> (atendido por ${report.atendido.por})</span>` : null}
               </li>`,
             )}
           </ul>`
-        : html`<p class="kb-muted">Sin reportes de quienes la usaron.</p>`
+        : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Sin reportes de quienes la usaron.</p>`
     }
   </section>`;
 }

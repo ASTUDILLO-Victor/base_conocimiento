@@ -40,12 +40,12 @@ export function ConfirmDialog({ id, open, title, description, confirmLabel, tone
     if (!busy) onConfirm();
   };
 
-  return html`<dialog id=${id} ref=${dialog} class="kb-dialog" aria-labelledby=${`${id}-title`} aria-describedby=${`${id}-description`} onCancel=${cancel}>
-    <form class="kb-dialog__body" onSubmit=${confirm} noValidate>
+  return html`<dialog id=${id} ref=${dialog} class="max-w-md p-5 border rounded-xl border-linea bg-superficie text-tinta shadow-alta [width:calc(100%_-_2rem)] [&:modal]:m-auto backdrop:bg-velo open:animate-cae backdrop:animate-[aparece_0.18s_var(--ease-suave)_both]" aria-labelledby=${`${id}-title`} aria-describedby=${`${id}-description`} onCancel=${cancel}>
+    <form class="group/dialog-body grid gap-3.5 group-[&]/palette:gap-0" onSubmit=${confirm} noValidate>
       <${Heading} level=${2} id=${`${id}-title`}>${title}<//>
       <p id=${`${id}-description`}>${description}</p>
       ${children}
-      <div class="kb-actions kb-actions--end">
+      <div class="group/actions flex flex-wrap items-center gap-2 justify-end group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
         <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
         <${Button} type="submit" variant=${tone} busy=${busy}>${confirmLabel}<//>
       </div>

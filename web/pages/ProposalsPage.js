@@ -53,7 +53,7 @@ export function ProposalsPage() {
 
   return html`<${PageTemplate}
     help=${helpFor('/propuestas')} title="Propuestas">
-    <div class="kb-card kb-filters" role="group" aria-label="Filtrar las propuestas">
+    <div class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="group" aria-label="Filtrar las propuestas">
       <${Field} id="propuestas-estado" label="Estado">
         <${Select} id="propuestas-estado" value=${filters.estado} onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })} options=${STATES} />
       <//>
@@ -70,7 +70,7 @@ export function ProposalsPage() {
     ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}
     ${
       list.data
-        ? html`<p class="kb-muted" aria-live="polite">${plural(list.data.total, 'propuesta', 'propuestas')}</p>
+        ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota" aria-live="polite">${plural(list.data.total, 'propuesta', 'propuestas')}</p>
             <${ProposalTable} proposals=${list.data.propuestas} />
             ${
               list.data.total > PAGE_SIZE

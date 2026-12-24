@@ -21,18 +21,20 @@ import { KeyValueList } from '../molecules/KeyValueList.js';
 export function BuilderProcess({ process, now, busy, onAction }) {
   const state = processState(process.estado);
   const running = process.estado === 'encendido';
-  const since = process.desde ? html` <span class="kb-muted">${ago(process.desde, now)} (${formatDateTime(process.desde)})</span>` : null;
+  const since = process.desde
+    ? html` <span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${ago(process.desde, now)} (${formatDateTime(process.desde)})</span>`
+    : null;
   /** @type {Array<{ label: string, value: unknown }>} */
   const items = [
     {
       label: 'Proceso',
-      value: html`<${Badge} tone=${state.tone} dot>${state.label}<//>${running && process.pid ? html` <span class="kb-muted">proceso ${process.pid}</span>` : null}${since}`,
+      value: html`<${Badge} tone=${state.tone} dot>${state.label}<//>${running && process.pid ? html` <span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">proceso ${process.pid}</span>` : null}${since}`,
     },
   ];
   if (process.estado === 'reiniciando' && process.proximo_intento) {
     items.push({
       label: 'Próximo intento',
-      value: html`${formatDateTime(process.proximo_intento)} <span class="kb-muted">(intento ${process.intento ?? 1} seguido)</span>`,
+      value: html`${formatDateTime(process.proximo_intento)} <span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">(intento ${process.intento ?? 1} seguido)</span>`,
     });
   }
   if (process.mensaje) items.push({ label: 'Motivo', value: process.mensaje });
@@ -40,14 +42,14 @@ export function BuilderProcess({ process, now, busy, onAction }) {
     { label: 'Carpeta de espejos', value: html`<code>${process.espejos}</code>` },
     {
       label: 'graphify',
-      value: html`<code>${process.graphify.programa}</code>${process.graphify.version ? html` <span class="kb-muted">versión ${process.graphify.version}</span>` : null}`,
+      value: html`<code>${process.graphify.programa}</code>${process.graphify.version ? html` <span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">versión ${process.graphify.version}</span>` : null}`,
     },
   );
-  return html`<div class="kb-stack kb-stack--tight">
+  return html`<div class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
     <${KeyValueList} items=${items} />
     ${
       onAction
-        ? html`<div class="kb-actions">
+        ? html`<div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
             ${
               running || process.estado === 'reiniciando'
                 ? html`<${Button} variant="secondary" busy=${busy === 'reiniciar'} disabled=${busy !== undefined} onClick=${() => onAction('reiniciar')}>Reiniciar<//>
@@ -60,8 +62,8 @@ export function BuilderProcess({ process, now, busy, onAction }) {
     <${Heading} level=${3}>Registro<//>
     ${
       process.registro.length
-        ? html`<pre class="kb-body kb-log" tabindex="0" aria-label="Últimas líneas del constructor">${process.registro.join('\n')}</pre>`
-        : html`<p class="kb-muted">Sin líneas todavía: aparecen cuando el constructor arranca.</p>`
+        ? html`<pre class="max-h-80 m-0 p-3.5 wrap-anywhere overflow-y-auto border rounded-lg border-linea bg-superficie text-nota font-mono whitespace-pre-wrap" tabindex="0" aria-label="Últimas líneas del constructor">${process.registro.join('\n')}</pre>`
+        : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Sin líneas todavía: aparecen cuando el constructor arranca.</p>`
     }
   </div>`;
 }

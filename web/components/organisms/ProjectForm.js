@@ -29,7 +29,7 @@ const NO_ERRORS = {};
  * @param {import('preact').ComponentChildren} children
  */
 function part(id, title, children) {
-  return html`<section class="kb-form__parte" aria-labelledby=${id}><${Heading} level=${2} id=${id}>${title}<//>${children}</section>`;
+  return html`<section class="group/form-parte grid gap-3.5 pt-4 border-t border-linea first-of-type:pt-0 first-of-type:border-0" aria-labelledby=${id}><${Heading} level=${2} id=${id}>${title}<//>${children}</section>`;
 }
 
 /**
@@ -82,12 +82,12 @@ export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_E
   const onInput = (field) => (/** @type {string} */ value) => change(field, value);
   const none = () => {};
 
-  return html`<form class="kb-card kb-form" onSubmit=${submit} noValidate>
+  return html`<form class="grid gap-4 max-w-3xl p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
     ${part(
       'proyecto-parte-que',
       'Qué es',
-      html`<div class="kb-form__row">
+      html`<div class="grid gap-4 @min-[34rem]:grid-cols-2">
           <${Field} id="proyecto-codigo" label="Código" hint="De 2 a 8 letras o números. Empieza cada ID del proyecto: no se puede cambiar después." error=${errors.codigo}>
             <${Input}
               id="proyecto-codigo"
@@ -131,8 +131,8 @@ export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_E
     ${part(
       'proyecto-parte-quien',
       'Quién responde',
-      html`<p class="kb-field__hint">${NOT_STORED_YET}</p>
-        <div class="kb-form__row">
+      html`<p class="wrap-anywhere text-nota text-tenue">${NOT_STORED_YET}</p>
+        <div class="grid gap-4 @min-[34rem]:grid-cols-2">
         <${Field} id="proyecto-responsable" label=${html`Responsable<${NewMark} />`}>
           <${Select} id="proyecto-responsable" value="" onChange=${none} options=${[{ value: '', label: 'Sin definir' }]} disabled />
         <//>
@@ -180,7 +180,7 @@ export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_E
             describedBy=${describedBy('repositorios', true)}
           />
         <//>
-        <div class="kb-form__row">
+        <div class="grid gap-4 @min-[34rem]:grid-cols-2">
           <${Field} id="proyecto-tecnologias" label="Tecnologías (opcional)" hint="Una por línea, como PHP 5.5." error=${errors.tecnologias}>
             <${Textarea}
               id="proyecto-tecnologias"
@@ -191,7 +191,7 @@ export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_E
               describedBy=${describedBy('tecnologias', true)}
             />
           <//>
-          <div class="kb-stack">
+          <div class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
             <${Field}
               id="proyecto-rama_principal"
               label="Rama principal (opcional)"
@@ -227,7 +227,7 @@ export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_E
           </div>
         </div>`,
     )}
-    <div class="kb-actions kb-form__pie">
+    <div class="group/actions sticky bottom-0 flex flex-wrap items-center gap-2 -mx-4 -mb-4 px-4 py-3 border-t [border-bottom-right-radius:var(--radius-xl)] [border-bottom-left-radius:var(--radius-xl)] border-linea bg-superficie group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} type="submit" busy=${busy}>Crear proyecto<//>
       <${Button} variant="secondary" disabled=${busy} onClick=${onCancel}>Cancelar<//>
     </div>

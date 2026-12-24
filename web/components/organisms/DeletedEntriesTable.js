@@ -22,7 +22,8 @@ export function DeletedEntriesTable({ rows, onRestore }) {
       key: 'eliminada',
       label: 'Eliminada',
       nowrap: true,
-      render: (row) => html`${formatDateTime(row.eliminada_en)}<br /><span class="kb-muted">${row.eliminada_por}</span>`,
+      render: (row) =>
+        html`${formatDateTime(row.eliminada_en)}<br /><span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${row.eliminada_por}</span>`,
     },
     {
       key: 'motivo',

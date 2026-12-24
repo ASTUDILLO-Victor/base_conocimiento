@@ -63,10 +63,10 @@ export function ActionMenu({ items, label = 'Más acciones', id, icon = 'mas' })
   };
 
   if (!items.length) return null;
-  return html`<div class="kb-menu">
+  return html`<div class="relative inline-flex">
     <button
       type="button"
-      class="kb-button kb-button--secondary kb-menu__button"
+      class="inline-flex items-center justify-center gap-1.5 min-h-8.5 px-3 py-1 border rounded-lg border-control/45 bg-superficie font-semibold whitespace-nowrap no-underline text-tinta transition-[background-color,_border-color,_color,_transform] duration-150 group-[&]/login-card:mt-1 group-[&]/page-header-portada:[border-color:color-mix(in_srgb,_#fff_35%,_transparent)] group-[&]/page-header-portada:supports-[color:color-mix(in_lab,_red,_red)]:[border-color:color-mix(in_oklab,_var(--color-white)_35%,_transparent)] [&:hover:not(:disabled)]:border-control [&:hover:not(:disabled)]:bg-hundido group-[&]/page-header-portada:text-white group-[&]/page-header-portada:hover:text-white! [&:hover:not(:disabled)]:text-tinta active:[scale:0.98] disabled:cursor-not-allowed disabled:opacity-50 [&[aria-disabled=true]]:[cursor:progress] [&[aria-disabled=true]]:opacity-60 group-[&]/page-header-portada:[background-color:color-mix(in_srgb,_#fff_12%,_transparent)] group-[&]/page-header-portada:supports-[color:color-mix(in_lab,_red,_red)]:[background-color:color-mix(in_oklab,_var(--color-white)_12%,_transparent)] group-[&]/page-header-portada:hover:[background-color:color-mix(in_srgb,_#fff_22%,_transparent)]! group-[&]/page-header-portada:hover:supports-[color:color-mix(in_lab,_red,_red)]:[background-color:color-mix(in_oklab,_var(--color-white)_22%,_transparent)]!"
       aria-label=${label}
       aria-haspopup="menu"
       aria-expanded=${open ? 'true' : 'false'}
@@ -78,10 +78,10 @@ export function ActionMenu({ items, label = 'Más acciones', id, icon = 'mas' })
       }}
     >
       <${Icon} name=${icon} />
-      <span class=${icon === 'crear' ? 'kb-crear__texto' : undefined}>${label}</span>
+      <span class=${icon === 'crear' ? 'max-[40rem]:hidden' : undefined}>${label}</span>
     </button>
     <ul
-      class=${`kb-menu__list${fromStart ? ' kb-menu__list--start' : ''}`}
+      class=${fromStart ? 'absolute [top:calc(100%_+_4px)] z-30 right-auto left-0 grid gap-px min-w-56 p-1 list-none border rounded-lg border-linea bg-superficie shadow-alta [&[hidden]]:hidden [&:not([hidden])]:animate-cae' : 'absolute [top:calc(100%_+_4px)] right-0 z-30 grid gap-px min-w-56 p-1 list-none border rounded-lg border-linea bg-superficie shadow-alta [&[hidden]]:hidden [&:not([hidden])]:animate-cae'}
       role="menu" id=${id} aria-label=${label} hidden=${!open} ref=${list} onKeyDown=${onKeyDown}>
       ${items.map(
         (item) => html`<li key=${item.key} role="none">
@@ -89,7 +89,7 @@ export function ActionMenu({ items, label = 'Más acciones', id, icon = 'mas' })
             item.to
               ? html`<a
                   role="menuitem"
-                  class=${`kb-menu__item${item.danger ? ' kb-menu__item--danger' : ''}`}
+                  class=${item.danger ? 'block w-full px-2.5 py-1.5 border-0 rounded-lg bg-transparent text-start no-underline text-error focus-visible:-outline-offset-2 hover:bg-hundido focus-visible:bg-hundido hover:text-error' : 'block w-full px-2.5 py-1.5 border-0 rounded-lg bg-transparent text-start text-tinta no-underline focus-visible:-outline-offset-2 hover:bg-hundido focus-visible:bg-hundido hover:text-tinta'}
                   href=${PANEL_HREF}
                   tabindex="-1"
                   onClick=${(/** @type {MouseEvent} */ event) => {
@@ -101,7 +101,7 @@ export function ActionMenu({ items, label = 'Más acciones', id, icon = 'mas' })
               : html`<button
                   type="button"
                   role="menuitem"
-                  class=${`kb-menu__item${item.danger ? ' kb-menu__item--danger' : ''}`}
+                  class=${item.danger ? 'block w-full px-2.5 py-1.5 border-0 rounded-lg bg-transparent text-start no-underline text-error focus-visible:-outline-offset-2 hover:bg-hundido focus-visible:bg-hundido hover:text-error' : 'block w-full px-2.5 py-1.5 border-0 rounded-lg bg-transparent text-start text-tinta no-underline focus-visible:-outline-offset-2 hover:bg-hundido focus-visible:bg-hundido hover:text-tinta'}
                   tabindex="-1"
                   onClick=${() => choose(item)}
                 >

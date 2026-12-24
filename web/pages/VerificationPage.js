@@ -150,8 +150,8 @@ export function VerificationPage({ params = {} }) {
     { key: 'catalogo', label: 'Catálogo', ...(perClass ? { count: perClass.catalogo } : {}) },
     { key: 'revision', label: 'Para revisar de nuevo', ...(perClass?.revision !== undefined ? { count: perClass.revision } : {}) },
   ];
-  const knowledgePanel = html`<div class="kb-stack">
-    <div class="kb-card kb-filters" role="group" aria-label="Filtrar el conocimiento">
+  const knowledgePanel = html`<div class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
+    <div class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="group" aria-label="Filtrar el conocimiento">
       <${Field} id="verificacion-proyecto" label="Proyecto">
         <${Select} id="verificacion-proyecto" value=${filters.proyecto} onChange=${set('proyecto')} options=${projectOptions(projects.data, 'Todos')} />
       <//>
@@ -184,7 +184,7 @@ export function VerificationPage({ params = {} }) {
     ${knowledge.error ? html`<${ErrorBanner} ...${knowledge.error} onRetry=${knowledge.reload} />` : null}
     ${
       knowledge.data
-        ? html`<p id="verificacion-total" class="kb-muted" aria-live="polite" tabindex="-1">
+        ? html`<p id="verificacion-total" class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota" aria-live="polite" tabindex="-1">
               ${plural(knowledge.data.total, 'entrada espera', 'entradas esperan')} verificación, de la más antigua a la más nueva.
             </p>
             <${VerificationQueueTable} rows=${knowledge.data.results} />
@@ -204,8 +204,8 @@ export function VerificationPage({ params = {} }) {
           : null
     }
   </div>`;
-  const catalogPanel = html`<div class="kb-stack">
-    <div class="kb-card kb-filters" role="group" aria-label="Filtrar el catálogo">
+  const catalogPanel = html`<div class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
+    <div class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="group" aria-label="Filtrar el catálogo">
       <${Field} id="catalogo-proyecto" label="Proyecto">
         <${Select}
           id="catalogo-proyecto"
@@ -215,7 +215,7 @@ export function VerificationPage({ params = {} }) {
         />
       <//>
     </div>
-    <p class="kb-muted">
+    <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">
       El catálogo describe lo que existe y suele cargarse en tandas: se acepta por grupo, después de abrir la muestra que eligió el servidor.
     </p>
     ${groups.error ? html`<${ErrorBanner} ...${groups.error} onRetry=${groups.reload} />` : null}
@@ -235,8 +235,8 @@ export function VerificationPage({ params = {} }) {
           : null
     }
   </div>`;
-  const reviewPanel = html`<div class="kb-stack">
-    <div class="kb-card kb-filters" role="group" aria-label="Filtrar lo que hay que revisar de nuevo">
+  const reviewPanel = html`<div class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
+    <div class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="group" aria-label="Filtrar lo que hay que revisar de nuevo">
       <${Field} id="revision-proyecto" label="Proyecto">
         <${Select}
           id="revision-proyecto"
@@ -246,14 +246,14 @@ export function VerificationPage({ params = {} }) {
         />
       <//>
     </div>
-    <p class="kb-muted">
+    <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">
       El conocimiento, las decisiones y la arquitectura verificados se revisan de nuevo a los 180 días: si siguen vigentes, se verifican otra vez con lo
       que se comprobó; si no, se devuelven o se propone retirarlos.
     </p>
     ${review.error ? html`<${ErrorBanner} ...${review.error} onRetry=${review.reload} />` : null}
     ${
       review.data
-        ? html`<p class="kb-muted" aria-live="polite">${plural(review.data.total, 'entrada', 'entradas')} para revisar de nuevo, de la que venció primero a la última.</p>
+        ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota" aria-live="polite">${plural(review.data.total, 'entrada', 'entradas')} para revisar de nuevo, de la que venció primero a la última.</p>
             <${ReviewQueueTable} rows=${review.data.results} />
             ${
               review.data.total > REVIEW_PAGE_SIZE
@@ -278,7 +278,7 @@ export function VerificationPage({ params = {} }) {
     description="El conocimiento se abre y se verifica de a una entrada; el catálogo se acepta por grupo, después de abrir una muestra; lo verificado se revisa de nuevo a los 180 días."
   >
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
-    ${perClass && indicators.data ? html`<p class="kb-summary">${rhythmLine(perClass.conocimiento, indicators.data.semanas)}</p>` : null}
+    ${perClass && indicators.data ? html`<p class="px-3 py-2 rounded-lg font-medium">${rhythmLine(perClass.conocimiento, indicators.data.semanas)}</p>` : null}
     <${Tabs}
       id="verificacion"
       label="Clases de la cola"

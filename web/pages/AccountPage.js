@@ -98,7 +98,7 @@ export function AccountPage() {
 
   if (!isPasswordSession(session)) {
     return html`<${PageTemplate} title="Mi cuenta">
-      <p class="kb-muted">Este servidor entra al panel con el token de cada persona: las contraseñas se usan cuando las cuentas viven en la base de datos.</p>
+      <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Este servidor entra al panel con el token de cada persona: las contraseñas se usan cuando las cuentas viven en la base de datos.</p>
       ${kit}
     <//>`;
   }
@@ -170,13 +170,13 @@ export function AccountPage() {
   return html`<${PageTemplate} title="Mi cuenta">
     ${
       session?.mustChange
-        ? html`<div class="kb-banner kb-banner--warn" role="status">
-            <p class="kb-banner__title">Su contraseña es temporal</p>
-            <p class="kb-banner__detail">Elija una contraseña propia para seguir usando el panel.</p>
+        ? html`<div class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="status">
+            <p class="font-semibold group-[&]/banner-error:text-error group-[&]/banner-warn:text-aviso">Su contraseña es temporal</p>
+            <p class="mt-0.5 text-nota">Elija una contraseña propia para seguir usando el panel.</p>
           </div>`
         : null
     }
-    <form class="kb-card kb-stack" onSubmit=${submit}>
+    <form class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" onSubmit=${submit}>
       <input type="text" name="usuario" autocomplete="username" value=${session?.user.user ?? ''} readOnly=${true} hidden=${true} />
       ${save.failure ? html`<${ErrorBanner} ...${save.failure.error} />` : null}
       <${Field} id="actual" label=${session?.mustChange ? 'Contraseña temporal' : 'Contraseña actual'} error=${fields['actual'] ?? ''}>
@@ -202,7 +202,7 @@ export function AccountPage() {
       <${Field} id="repetida" label="Repita la contraseña nueva" error=${mismatch}>
         <${Input} id="repetida" type="password" value=${repetida} onInput=${setRepetida} autocomplete="new-password" invalid=${Boolean(mismatch)} required />
       <//>
-      <div class="kb-actions">
+      <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
         <${Button} type="submit" busy=${save.busy} disabled=${actual === '' || nueva === '' || repetida === ''}>Cambiar la contraseña<//>
       </div>
     </form>

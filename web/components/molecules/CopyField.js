@@ -32,13 +32,13 @@ export function CopyField({ id, label, value, autofocus = false }) {
     }
   };
 
-  return html`<div class="kb-field">
-    <label class="kb-field__label" for=${id}>${label}</label>
-    <div class="kb-copy">
+  return html`<div class="grid content-start gap-1 min-w-0" data-campo>
+    <label class="text-nota font-semibold group-[&]/progress:[grid-column:1_/_-1]" for=${id}>${label}</label>
+    <div class="flex gap-2">
       <input
         id=${id}
         ref=${input}
-        class="kb-input kb-copy__value"
+        class="min-h-8.5 w-full px-2.5 py-1 border rounded-lg border-control/70 bg-superficie text-tinta text-nota font-mono transition-colors group-[&]/listing-tools:w-auto group-[&]/listing-tools:max-w-56 hover:border-control aria-invalid:border-error disabled:bg-hundido placeholder:text-tenue disabled:cursor-not-allowed disabled:opacity-70"
         value=${value}
         readOnly
         spellcheck=${false}
@@ -47,6 +47,6 @@ export function CopyField({ id, label, value, autofocus = false }) {
       />
       <${Button} variant="secondary" onClick=${copy}>${status === 'copied' ? 'Copiado' : 'Copiar'}<//>
     </div>
-    <p id=${`${id}-status`} class="kb-field__hint" aria-live="polite">${STATUS[status]}</p>
+    <p id=${`${id}-status`} class="wrap-anywhere text-nota text-tenue" aria-live="polite">${STATUS[status]}</p>
   </div>`;
 }

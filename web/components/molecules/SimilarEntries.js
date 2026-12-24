@@ -10,12 +10,12 @@ import { EntryRef } from '../atoms/EntryRef.js';
  */
 export function SimilarEntries({ label, items }) {
   if (!items.length) return null;
-  return html`<div class="kb-stack kb-stack--tight">
-    <p class="kb-field__label">${label}</p>
-    <ul class="kb-ref-list">
+  return html`<div class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
+    <p class="text-nota font-semibold group-[&]/progress:[grid-column:1_/_-1]">${label}</p>
+    <ul class="grid gap-1 p-0 list-none">
       ${items.map((item) => {
         const why = similarMotives(item.motivos);
-        return html`<li key=${item.id}><${EntryRef} id=${item.id} /> ${item.titulo}${why ? html` <span class="kb-muted">(${why})</span>` : null}</li>`;
+        return html`<li key=${item.id}><${EntryRef} id=${item.id} /> ${item.titulo}${why ? html` <span class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">(${why})</span>` : null}</li>`;
       })}
     </ul>
   </div>`;

@@ -165,14 +165,14 @@ function App() {
 
   const notices = html`<${ToastStack} toasts=${toasts} onDismiss=${dismissToast} />`;
   if (restoring && restoreError) {
-    return html`<main class="kb-login">
-      <div class="kb-card kb-login__card">
+    return html`<main class="grid min-h-dvh [background:radial-gradient(36rem_28rem_at_46%_6%,_var(--brillo),_transparent_72%),_linear-gradient(165deg,_var(--menu-2),_var(--menu-1)_75%)] supports-[color:color-mix(in_lab,_red,_red)]:[background:radial-gradient(36rem_28rem_at_46%_6%,_color-mix(in_oklab,_var(--brillo)_30%,_transparent),_transparent_72%),_linear-gradient(165deg,_var(--menu-2),_var(--menu-1)_75%)] max-md:[grid-template-rows:auto_1fr] md:[grid-template-columns:minmax(0,_1.05fr)_minmax(0,_1fr)]">
+      <div class="group/login-card grid gap-3.5 w-full max-w-78 p-0 rounded-xl border-linea/70 border-0 bg-transparent shadow-none group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none">
         <${ErrorBanner} ...${restoreError} onRetry=${restore} />
         <${Button} variant="secondary" onClick=${otherToken}>Ingresar con otro token<//>
       </div>
     </main>`;
   }
-  if (restoring) return html`<main class="kb-center"><${Spinner} label="Verificando la sesión" /></main>`;
+  if (restoring) return html`<main class="group/center grid place-items-center min-h-dvh"><${Spinner} label="Verificando la sesión" /></main>`;
   if (!session) return html`<${LoginPage} />${notices}`;
 
   // The menu and the pages follow the role of the session: a reviewer sees only what is theirs (ADR-018), and an

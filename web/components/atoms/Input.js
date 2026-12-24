@@ -44,7 +44,7 @@ export function Input({
   return html`<input
     id=${id}
     ref=${field}
-    class="kb-input"
+    class="min-h-8.5 w-full px-2.5 py-1 border rounded-lg border-control/70 bg-superficie text-tinta transition-colors group-[&]/listing-tools:w-auto group-[&]/listing-tools:max-w-56 hover:border-control aria-invalid:border-error disabled:bg-hundido placeholder:text-tenue disabled:cursor-not-allowed disabled:opacity-70"
     type=${type}
     value=${value}
     onInput=${(/** @type {Event & { currentTarget: HTMLInputElement }} */ event) => onInput(event.currentTarget.value)}

@@ -23,41 +23,41 @@ const PROPOSAL_STATE = {
  * @param {{ returned: ReturnedEntry[], proposals: OwnProposal[], total: number }} props
  */
 export function OwnWork({ returned, proposals, total }) {
-  return html`<section class="kb-card kb-stack" aria-labelledby="devueltas-titulo">
+  return html`<section class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="devueltas-titulo">
       <${Heading} level=${2} id="devueltas-titulo">Devueltas a usted<//>
       ${
         returned.length
-          ? html`<p class="kb-muted">Un revisor las devolvió: corríjalas desde Claude Code y vuelven a la cola de verificación.</p>
-              <ul class="kb-ref-list">
+          ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Un revisor las devolvió: corríjalas desde Claude Code y vuelven a la cola de verificación.</p>
+              <ul class="grid gap-1 p-0 list-none">
                 ${returned.map(
                   (entry) => html`<li key=${entry.id}>
-                    <code class="kb-path">${entry.id}</code> · ${entry.titulo}
-                    <p class="kb-muted">Devuelta por ${entry.devuelta_por || 'un revisor'}${entry.fecha ? ` el ${formatDate(entry.fecha)}` : ''}: ${entry.motivo}</p>
+                    <code class="wrap-anywhere">${entry.id}</code> · ${entry.titulo}
+                    <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Devuelta por ${entry.devuelta_por || 'un revisor'}${entry.fecha ? ` el ${formatDate(entry.fecha)}` : ''}: ${entry.motivo}</p>
                   </li>`,
                 )}
               </ul>`
-          : html`<p class="kb-muted">Nada devuelto.</p>`
+          : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Nada devuelto.</p>`
       }
     </section>
-    <section class="kb-card kb-stack" aria-labelledby="propuestas-titulo">
+    <section class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="propuestas-titulo">
       <${Heading} level=${2} id="propuestas-titulo">Mis propuestas<//>
       ${
         proposals.length
-          ? html`<ul class="kb-ref-list">
+          ? html`<ul class="grid gap-1 p-0 list-none">
                 ${proposals.map((proposal) => {
                   const state = PROPOSAL_STATE[proposal.estado_propuesta] ?? { tone: 'neutral', label: proposal.estado_propuesta };
                   return html`<li key=${proposal.id}>
-                    <${Badge} tone=${state.tone} dot=${true}>${state.label}<//> <code class="kb-path">${proposal.id}</code> · ${proposal.titulo}
+                    <${Badge} tone=${state.tone} dot=${true}>${state.label}<//> <code class="wrap-anywhere">${proposal.id}</code> · ${proposal.titulo}
                     ${
                       proposal.resolucion
-                        ? html`<p class="kb-muted">${proposal.fecha_revision ? `${formatDate(proposal.fecha_revision)}: ` : ''}${proposal.resolucion}</p>`
+                        ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${proposal.fecha_revision ? `${formatDate(proposal.fecha_revision)}: ` : ''}${proposal.resolucion}</p>`
                         : null
                     }
                   </li>`;
                 })}
               </ul>
-              ${total > proposals.length ? html`<p class="kb-muted">Se muestran las ${proposals.length} más recientes de ${total}.</p>` : null}`
-          : html`<p class="kb-muted">Todavía no propuso cambios.</p>`
+              ${total > proposals.length ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Se muestran las ${proposals.length} más recientes de ${total}.</p>` : null}`
+          : html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Todavía no propuso cambios.</p>`
       }
     </section>`;
 }

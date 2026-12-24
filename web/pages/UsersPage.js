@@ -81,14 +81,14 @@ export function UsersPage() {
     ${kit.error ? html`<${ErrorBanner} ...${kit.error} onRetry=${kit.reload} />` : null}
     ${
       users.data
-        ? html`<div class="kb-card kb-listing">
-            <div class="kb-listing__tools">
-              <div class="kb-search">
-                <label class="kb-visually-hidden" for="usuarios-filtro">Filtrar por nombre, usuario o correo</label>
+        ? html`<div class="group/listing p-0 border rounded-xl border-linea/70 bg-superficie shadow-suave [&_[role=tabpanel]]:gap-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none">
+            <div class="group/listing-tools flex flex-wrap items-center gap-2 px-4 py-3">
+              <div class="flex items-center gap-2 h-8.5 w-full max-w-80 px-3 border rounded-full border-linea bg-superficie text-tenue shadow-suave transition-colors group-[&]/listing-tools:max-w-72 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accion hover:border-control">
+                <label class="sr-only" for="usuarios-filtro">Filtrar por nombre, usuario o correo</label>
                 <${Icon} name="buscar" />
                 <input
                   id="usuarios-filtro"
-                  class="kb-search__input"
+                  class="flex-1 min-w-0 border-0 outline-none bg-transparent text-tinta placeholder:text-tenue"
                   type="search"
                   autocomplete="off"
                   placeholder="Nombre, usuario o correo"
@@ -96,21 +96,21 @@ export function UsersPage() {
                   onInput=${(/** @type {Event} */ event) => setFind({ ...find, text: /** @type {HTMLInputElement} */ (event.currentTarget).value })}
                 />
               </div>
-              <label class="kb-visually-hidden" for="usuarios-rol">Rol</label>
+              <label class="sr-only" for="usuarios-rol">Rol</label>
               <${Select}
                 id="usuarios-rol"
                 value=${find.role}
                 onChange=${(/** @type {string} */ role) => setFind({ ...find, role })}
                 options=${[{ value: '', label: 'Todos los roles' }, ...Object.keys(ROLE_LEVEL).map((role) => ({ value: role, label: roleLabel(role) }))]}
               />
-              <label class="kb-visually-hidden" for="usuarios-area">Área</label>
+              <label class="sr-only" for="usuarios-area">Área</label>
               <${Select} id="usuarios-area" value="" onChange=${() => {}} options=${[{ value: '', label: 'Todas las áreas' }, ...AREAS.map((area) => ({ value: area, label: area }))]} disabled />
               ${revoked ? html`<${Checkbox} id="ver-revocados" checked=${showRevoked} onChange=${setShowRevoked} label=${`Mostrar los revocados (${revoked})`} />` : null}
               <${Checkbox} id="sin-actividad" checked=${idle} onChange=${setIdle} label=${`Sin actividad en ${days} días`} />
               <${Checkbox} id="kit-desactualizado" checked=${outdated} onChange=${setOutdated} label="Kit desactualizado" />
             </div>
             <${UserTable} users=${shown} kitVersion=${kit.data?.version} />
-            <p class="kb-listing__footer" aria-live="polite">${shown.length} de ${plural(all.length, 'usuario', 'usuarios')}</p>
+            <p class="px-4 py-2 border-t border-linea text-nota text-suave" aria-live="polite">${shown.length} de ${plural(all.length, 'usuario', 'usuarios')}</p>
           </div>`
         : users.loading
           ? html`<${Spinner} label="Cargando los usuarios" />`

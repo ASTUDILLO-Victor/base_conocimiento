@@ -113,7 +113,7 @@ export function AuditPage({ params }) {
     const found = events.data?.meses ?? [];
     const total = events.data?.total ?? 0;
     const what = hasFilters(filters) ? plural(total, 'registro', 'registros') : 'el mes';
-    records = html`<form class="kb-card kb-filters" role="search" aria-label="Filtrar los registros" onSubmit=${submit}>
+    records = html`<form class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="search" aria-label="Filtrar los registros" onSubmit=${submit}>
         <${Field} id="auditoria-mes" label="Mes" hint=${searchesEveryMonth(draft) ? 'Con referencia, entrada o fechas se busca en todos los meses.' : undefined}>
           <${Select}
             id="auditoria-mes"
@@ -203,12 +203,12 @@ export function AuditPage({ params }) {
             autocomplete="off"
           />
         <//>
-        <div class="kb-actions">
+        <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
           <${Button} type="submit">Filtrar<//>
           <${Button} variant="secondary" disabled=${!hasFilters(filters) && !hasFilters(draft)} onClick=${() => apply(NO_FILTERS)}>Quitar los filtros<//>
         </div>
       </form>
-      <p id="auditoria-nota" class="kb-muted kb-note">
+      <p id="auditoria-nota" class="text-suave text-nota group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">
         El usuario, la entrada, la dirección y la referencia se buscan por su valor exacto, como aparecen en el registro. La dirección se guarda en cada pedido
         desde el panel, la API y el MCP; los registros anteriores la tienen solo en los ingresos y los tokens rechazados.
         ${span ? ` Este mes va del ${formatDateTime(span.from)} al ${formatDateTime(span.to)}, hora local: la auditoría cuenta los meses en UTC.` : ''}
@@ -217,7 +217,7 @@ export function AuditPage({ params }) {
       ${events.error ? html`<${ErrorBanner} ...${events.error} onRetry=${events.reload} />` : null}
       ${
         events.data && total > 0
-          ? html`<div class="kb-actions">
+          ? html`<div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
               <${Button} variant="secondary" busy=${exporter.busy} onClick=${() => exporter.run('jsonl')}>Exportar ${what} (JSONL)<//>
               <${Button} variant="secondary" busy=${exporter.busy} onClick=${() => exporter.run('csv')}>Exportar ${what} (CSV)<//>
             </div>`
@@ -244,7 +244,7 @@ export function AuditPage({ params }) {
       onExportBroken=${brokenExporter.run}
       exporting=${brokenExporter.busy}
     />
-    <section class="kb-stack" aria-labelledby="auditoria-registros">
+    <section class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="auditoria-registros">
       <${Heading} level=${2} id="auditoria-registros">Registros<//>
       ${months.error ? html`<${ErrorBanner} ...${months.error} onRetry=${months.reload} />` : null}
       ${catalog.error ? html`<${ErrorBanner} ...${catalog.error} onRetry=${catalog.reload} />` : null}
