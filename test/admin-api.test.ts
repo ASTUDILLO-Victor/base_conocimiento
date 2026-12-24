@@ -569,6 +569,38 @@ test('las páginas del panel: CSP con el hash del import map, nada fuera de web/
   assert.equal((await call('GET', '/admin/', { token: null, base: mcp })).status, 404);
 });
 
+test('con el panel construido, /admin/ sirve web/dist/index.html sin nada en línea; lo que lleva la huella de su contenido se guarda un año y lo demás pregunta cada vez (SC-2026-042, paso G, criterio 7)', async () => {
+  const built = await mkdtemp(path.join(os.tmpdir(), 'kb-web-dist-'));
+  try {
+    await mkdir(path.join(built, 'dist'));
+    await writeFile(path.join(built, 'index.html'), `<!doctype html><script type="importmap">${IMPORT_MAP}</script>`);
+    await writeFile(path.join(built, 'dist', 'index.html'), '<!doctype html><script type="module" src="./dist/app-0123456789.js"></script>');
+    await writeFile(path.join(built, 'dist', 'app-0123456789.js'), 'export {};\n');
+    await writeFile(path.join(built, 'dist', 'app-viejo.js'), 'export {};\n');
+    await writeFile(path.join(built, 'theme.js'), '// el tema\n');
+    const config = configWith();
+    const base = await open(listenPanel(createHttpApp(fx.service, users, config, { webDir: built }), config));
+
+    const page = await rawGet(base, '/admin/');
+    assert.match(page.body, /app-0123456789\.js/, 'la página construida, no la fuente');
+    const headers = await call('GET', '/admin/', { token: null, base });
+    const csp = headers.headers.get('content-security-policy') ?? '';
+    assert.match(csp, /script-src 'self';/, 'sin el mapa de módulos no queda ningún hash: nada en línea');
+    assert.doesNotMatch(csp, /sha256|unsafe-inline/);
+    assert.match(csp, /style-src 'self';/);
+    assert.equal(headers.headers.get('cache-control'), 'no-cache', 'la página pregunta siempre: es la que nombra los archivos nuevos');
+
+    const app = await call('GET', '/admin/dist/app-0123456789.js', { token: null, base });
+    assert.deepEqual([app.status, app.headers.get('cache-control')], [200, 'public, max-age=31536000, immutable']);
+    for (const other of ['/admin/dist/app-viejo.js', '/admin/theme.js']) {
+      const answer = await call('GET', other, { token: null, base });
+      assert.deepEqual([answer.status, answer.headers.get('cache-control')], [200, 'no-cache'], `${other}: sin huella, pregunta`);
+    }
+  } finally {
+    await rm(built, { recursive: true, force: true });
+  }
+});
+
 test('POST /entries acepta el estado de un cambio o una decisión, y lo rechaza en un tipo que no lo tiene', async () => {
   const modules = await call('GET', '/api/admin/projects/ERP/modules');
   let module = (modules.body.data as Array<{ id: string }>)[0]?.id;

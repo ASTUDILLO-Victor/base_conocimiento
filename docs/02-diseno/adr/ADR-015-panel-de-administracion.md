@@ -29,7 +29,12 @@ fecha_decision: 2026-10-30
 > se guarda en el repositorio: el servidor sigue sirviendo archivos fijos y la instalación no compila nada
 > (`npm ci --omit=dev` no baja ninguna de estas herramientas). Una prueba (`test/web-build.test.ts`) falla si
 > `web/dist/` no es lo que sale de las fuentes de hoy. Preact y htm no cambian. La revisión de las herramientas nuevas
-> está en «Dependencias de desarrollo del panel», al final.
+> está en «Dependencias de desarrollo del panel», al final. Paso G hecho el 2026-12-24: `npm run build:web` junta el
+> panel con Preact y htm en un archivo minificado (`web/dist/app-<huella>.js`, con esbuild), minifica `theme.js` y
+> escribe `web/dist/index.html`, que es la página que sirve el servidor; cada archivo lleva en el nombre la huella de su
+> contenido y se guarda un año en el navegador (`immutable`), e `index.html` pregunta siempre. Sin el mapa de módulos,
+> la página no tiene nada en línea. `web/index.html`, con el mapa, queda como fuente: el servidor la usa si falta el
+> build.
 
 ## Contexto
 El requerimiento no pide una interfaz, y su §6.3 prohíbe exponer por defecto las operaciones de
@@ -123,4 +128,10 @@ para compilar: ninguna llega al servidor instalado ni al navegador, salvo el CSS
   sus fuentes modificadas, no al CSS que produce. El único con script de instalación es `@parcel/watcher` 2.6.0: npm lo
   deja sin ejecutar y no hace falta, porque llega compilado y solo se usa en el modo de vigilancia, que el panel no usa.
   `npm audit` no encuentra vulnerabilidades.
-- **esbuild** se suma en el paso G (junta y minifica el JavaScript) y se revisa ahí.
+- **`esbuild` 0.28.2** (publicada el 2026-08-08, más de cuatro meses antes de sumarla, el 2026-12-24), de Evan Wallace,
+  en `github.com/evanw/esbuild`, con publicación continua. Licencia MIT. Versión exacta en `package.json` y lock con
+  `integrity` (SUP-004). No trae dependencias: solo su ejecutable, en un paquete por plataforma (`@esbuild/win32-x64` en
+  esta máquina; los otros 25 quedan en el lock como opcionales y no se bajan). `npm audit signatures` verifica la firma
+  del registro de `esbuild` y de `@esbuild/win32-x64`. Su script de instalación (`node install.js`) npm lo deja sin
+  ejecutar y no hace falta: la API encuentra el ejecutable en el paquete de su plataforma. `npm audit` no encuentra
+  vulnerabilidades. Lo que produce lleva al final los comentarios de licencia de lo que junta (`legalComments: 'eof'`).

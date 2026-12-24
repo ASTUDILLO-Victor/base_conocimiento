@@ -1,0 +1,1 @@
+{let t=null;try{t=window.localStorage.getItem("kb-tema")}catch{t=null}const e=typeof window.matchMedia=="function"&&window.matchMedia("(prefers-color-scheme: dark)").matches,o=t==="oscuro"||t!=="claro"&&e;document.documentElement.setAttribute("data-tema",o?"oscuro":"claro")}

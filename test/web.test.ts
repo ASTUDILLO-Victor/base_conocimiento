@@ -127,7 +127,10 @@ async function callApi(method: string, route: string, json?: unknown): Promise<{
 }
 
 before(async () => {
-  modules = (await readdir(WEB, { recursive: true })).map((name) => name.replaceAll('\\', '/')).filter((name) => name.endsWith('.js'));
+  // The panel's own modules; web/dist is built from them, with its packages inside (SC-2026-042, step G).
+  modules = (await readdir(WEB, { recursive: true }))
+    .map((name) => name.replaceAll('\\', '/'))
+    .filter((name) => name.endsWith('.js') && !name.startsWith('dist/'));
   fx = await createFixture();
   const users = new UserStore(fx.config.configDir);
   await users.load();
@@ -170,18 +173,23 @@ test('solo core/html.js importa la librería, y lo que importa está en el impor
   }
 });
 
-test('el servidor sirve la página, sus estilos y cada destino del import map como JavaScript', async () => {
+test('el servidor sirve la página construida y cada archivo que carga, y también cada destino del import map de la fuente', async () => {
   const page = await fetch(`${panel}/admin/`);
   assert.equal(page.status, 200);
   const html = await page.text();
-  const importMap = JSON.parse(/<script type="importmap">([\s\S]*?)<\/script>/.exec(html)![1]!).imports as Record<string, string>;
+  // The built page (SC-2026-042, step G): the panel in one file, without an import map.
+  assert.equal(html, await source('dist/index.html'));
+  for (const [, href] of html.matchAll(/(?:href|src)="(\.\/[^"]+)"/g)) {
+    const response = await fetch(new URL(href!, `${panel}/admin/`));
+    assert.equal(response.status, 200, href);
+    assert.match(response.headers.get('content-type') ?? '', href!.endsWith('.css') ? /text\/css/ : /javascript/, href);
+  }
+  // web/index.html, the page without the build, still finds its packages.
+  const importMap = JSON.parse(/<script type="importmap">([\s\S]*?)<\/script>/.exec(await source('index.html'))![1]!).imports as Record<string, string>;
   for (const [specifier, target] of Object.entries(importMap)) {
     const response = await fetch(new URL(target, `${panel}/admin/`));
     assert.equal(response.status, 200, `${specifier} → ${target}`);
     assert.match(response.headers.get('content-type') ?? '', /javascript/, specifier);
-  }
-  for (const [, href] of html.matchAll(/(?:href|src)="(\.\/[^"]+)"/g)) {
-    assert.equal((await fetch(new URL(href!, `${panel}/admin/`))).status, 200, href);
   }
 });
 

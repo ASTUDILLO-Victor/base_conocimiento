@@ -172,7 +172,9 @@ async function repositoryTexts(): Promise<Array<{ file: string; text: string }>>
   const files = ['README.md'];
   for (const dir of ['src', 'scripts', 'docs', 'web', 'kit']) {
     for (const name of await readdir(new URL(`${dir}/`, REPO), { recursive: true })) {
-      if (/\.(ts|mjs|md|js|html|ps1)$/.test(name)) files.push(`${dir}/${name.replaceAll('\\', '/')}`);
+      const file = `${dir}/${name.replaceAll('\\', '/')}`;
+      // web/dist is built from the sources this test reads (SC-2026-042, step G): minified, its names are not words.
+      if (/\.(ts|mjs|md|js|html|ps1)$/.test(name) && !file.startsWith('web/dist/')) files.push(file);
     }
   }
   return Promise.all(files.map(async (file) => ({ file, text: await readFile(new URL(file, REPO), 'utf8') })));

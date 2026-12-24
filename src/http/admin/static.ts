@@ -5,9 +5,19 @@ import path from 'node:path';
 import express, { type RequestHandler, Router } from 'express';
 import { acceptedEncoding, COMPRESS_FROM_BYTES, compressed } from '../middleware.ts';
 
-/** `/admin`: the panel's pages, served as they are from `web/` (ADR-015: no build). */
+/**
+ * `/admin`: the panel. Its page is `web/dist/index.html`, which `npm run build:web` writes with the panel in one file
+ * (SC-2026-042, step G); without it, `web/index.html` and the modules as they are (ADR-015), as before.
+ */
 
 const IMPORT_MAP = /<script type="importmap">([\s\S]*?)<\/script>/;
+
+/**
+ * A file of the build, with the hash of its content in its name (`dist/app-2af2c54d78.js`): another content is another
+ * name, so the browser keeps it a year without asking again. Everything else asks each time (`no-cache`, with its ETag).
+ */
+export const HASHED_FILE = /^\/dist\/[a-z]+-[0-9a-f]{10}\.(?:js|css)$/;
+const FOREVER = 'public, max-age=31536000, immutable';
 
 /** The packages the import map points to, served from `node_modules` without copying them. */
 const VENDOR = ['preact', 'htm'];
@@ -103,8 +113,8 @@ function compressedFiles(root: string): RequestHandler {
 export function createAdminStatic(webDir: string): Router {
   const router = Router();
   const files = { index: false, dotfiles: 'deny', etag: true } as const;
-  router.use((_req, res, next) => {
-    res.set({ 'Content-Security-Policy': panelCsp(), 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-cache' });
+  router.use((req, res, next) => {
+    res.set({ 'Content-Security-Policy': panelCsp(), 'X-Frame-Options': 'DENY', 'Cache-Control': HASHED_FILE.test(req.path) ? FOREVER : 'no-cache' });
     next();
   });
   router.get('/', async (req, res, next) => {
@@ -113,7 +123,9 @@ export function createAdminStatic(webDir: string): Router {
       res.redirect(302, '/admin/');
       return;
     }
-    const html = await readFile(path.join(webDir, 'index.html'), 'utf8').catch(() => undefined);
+    const html =
+      (await readFile(path.join(webDir, 'dist', 'index.html'), 'utf8').catch(() => undefined)) ??
+      (await readFile(path.join(webDir, 'index.html'), 'utf8').catch(() => undefined));
     if (html === undefined) {
       next();
       return;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -14,23 +14,49 @@ const root = path.resolve(import.meta.dirname, '..');
  */
 const MAX_STYLES_BYTES = 100 * 1024;
 
-/** What `npm run build:web` makes from today's sources, in a folder of its own. */
-async function buildNow(): Promise<{ folder: string; styles: string }> {
-  const folder = await mkdtemp(path.join(tmpdir(), 'kb-web-build-'));
-  execFileSync(process.execPath, [path.join(root, 'scripts/build-web.mjs'), '--out', folder], { cwd: root, stdio: 'pipe' });
-  return { folder, styles: await readFile(path.join(folder, 'estilos.css'), 'utf8') };
+const DIST = path.join(root, 'web/dist');
+
+/** Every file of a folder of the build, by name. */
+async function filesOf(folder: string): Promise<Map<string, Buffer>> {
+  const names = (await readdir(folder)).sort();
+  return new Map(await Promise.all(names.map(async (name): Promise<[string, Buffer]> => [name, await readFile(path.join(folder, name))])));
 }
 
 test('web/dist/ es lo que produce npm run build:web con las fuentes de hoy, y la hoja cumple el presupuesto (SC-2026-042, criterio 2)', async () => {
-  const { folder, styles } = await buildNow();
+  const folder = await mkdtemp(path.join(tmpdir(), 'kb-web-build-'));
   try {
-    const kept = await readFile(path.join(root, 'web/dist/estilos.css'), 'utf8');
-    // Not assert.equal: two minified stylesheets make a diff nobody reads.
-    assert.ok(kept === styles, 'web/dist/estilos.css quedó viejo: corra npm run build:web y guárdelo con el cambio');
-    assert.ok(Buffer.byteLength(kept) <= MAX_STYLES_BYTES, `la hoja pesa ${Buffer.byteLength(kept)} bytes, más que ${MAX_STYLES_BYTES}`);
+    execFileSync(process.execPath, [path.join(root, 'scripts/build-web.mjs'), '--out', folder], { cwd: root, stdio: 'pipe' });
+    const [now, kept] = [await filesOf(folder), await filesOf(DIST)];
+    // The names carry the hash of their content: other names, other content. Not assert.deepEqual on the bytes: two
+    // minified files make a diff nobody reads.
+    assert.deepEqual([...kept.keys()], [...now.keys()], 'web/dist/ quedó viejo: corra npm run build:web y guárdelo con el cambio');
+    for (const [name, bytes] of now) assert.ok(kept.get(name)?.equals(bytes), `web/dist/${name} quedó viejo: corra npm run build:web`);
+    const styles = [...kept].find(([name]) => /^estilos-[0-9a-f]{10}\.css$/.test(name))?.[1];
+    assert.ok(styles, 'la hoja de estilos, con su huella');
+    assert.ok(styles.length <= MAX_STYLES_BYTES, `la hoja pesa ${styles.length} bytes, más que ${MAX_STYLES_BYTES}`);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+});
+
+test('el panel va en un archivo: index.html carga solo lo construido, cada archivo con la huella de su contenido, y nada en línea ni de afuera (SC-2026-042, paso G)', async () => {
+  const kept = await filesOf(DIST);
+  const html = kept.get('index.html')?.toString('utf8') ?? '';
+  const loaded = [...html.matchAll(/(?:src|href)="\.\/dist\/([^"]+)"/g)].map((m) => m[1] ?? '');
+  assert.deepEqual(
+    loaded.map((name) => name.replace(/-[0-9a-f]{10}\./, '-<huella>.')),
+    ['theme-<huella>.js', 'estilos-<huella>.css', 'app-<huella>.js'],
+    'el tema antes de la hoja, y el panel después',
+  );
+  for (const name of loaded) assert.ok(kept.has(name), `${name} está en web/dist/`);
+  assert.deepEqual([...kept.keys()].sort(), [...loaded, 'index.html'].sort(), 'nada de más en web/dist/');
+  assert.doesNotMatch(html, /importmap|<script>(?!<\/)|<style|style=/, 'nada en línea: ni el mapa de módulos');
+  assert.doesNotMatch(html, /(?:src|href)="(?:https?:)?\/\//, 'nada de otro origen');
+  assert.match(html, /<script type="module" src="\.\/dist\/app-[0-9a-f]{10}\.js"><\/script>/);
+  // The packages go inside: nothing is left for an import map to resolve.
+  const app = kept.get(loaded[2] ?? '')?.toString('utf8') ?? '';
+  assert.doesNotMatch(app, /\bfrom\s*["'](?:preact|htm)/, 'preact y htm van dentro del archivo');
+  assert.doesNotMatch(app, /\bimport\s*\(/, 'sin cargas aparte');
 });
 
 test('la hoja del panel solo toma clases de las fuentes del panel: lo que se escribe fuera de web/ no la cambia (SC-2026-042)', async () => {
