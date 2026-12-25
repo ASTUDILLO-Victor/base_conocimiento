@@ -9,11 +9,10 @@ import type { LoadProblem } from '../vault/repository.ts';
 import { backupNotices } from './backups.ts';
 import { certificateNotice, runningCertificate } from './certificate.ts';
 import { issuesFor, now, requireRole, requireWholeServer, type ServiceContext } from './context.ts';
-import { evidenceOf } from './evidence-check.ts';
 import { peopleWithoutKit } from './kit.ts';
 import { lookAlikes } from './similar.ts';
 import { trackOperation } from './tracking.ts';
-import { pendingCounts } from './verification-queue.ts';
+import { pendingCounts, queueSelection } from './verification-queue.ts';
 
 /** What the server is serving right now. */
 export interface VaultStatus {
@@ -114,13 +113,26 @@ function resolvedWithoutEvidence(entries: Entry[]): string[] {
     .map((entry) => entry.id);
 }
 
-/** Changes resolved more than `STALE_RESOLVED_DAYS` ago (by their resolution date, or their last update without one) that no reviewer has checked. */
-function resolvedUnverified(entries: Entry[], now: Date): string[] {
-  return activeChanges(entries)
-    .filter((entry) => isResolvedChange(entry.frontmatter) && entry.frontmatter['verificacion'] === 'pendiente')
-    .filter((entry) => daysSince(entry.frontmatter['fecha_resolucion'] ?? entry.frontmatter['actualizado'], now) > STALE_RESOLVED_DAYS)
-    .map((entry) => entry.id);
+/** Every project: Salud and Inicio count the whole vault. */
+const WHOLE_VAULT = { projects: 'all' as const };
+
+/**
+ * Changes resolved more than `STALE_RESOLVED_DAYS` ago (by their resolution date, or their last update without one)
+ * that no reviewer has checked: the verification queue with the wait counted from the resolution, so the number of
+ * Inicio opens exactly that list (SC-2026-050).
+ */
+function resolvedUnverified(ctx: ServiceContext, now: Date): string[] {
+  const filters = { clase: 'conocimiento', estado: ['resuelto'], espera_desde: 'resolucion', espera_min: STALE_RESOLVED_DAYS } as const;
+  return queueSelection(ctx, WHOLE_VAULT, { ...filters, estado: [...filters.estado] }, NO_REPORTS, now).map((entry) => entry.id);
 }
+
+/** Resolved changes whose commits the builder did not find on their branch: the queue filtered by that evidence (SC-2026-050). */
+function resolvedOutOfBranch(ctx: ServiceContext, now: Date): number {
+  return queueSelection(ctx, WHOLE_VAULT, { clase: 'conocimiento', estado: ['resuelto'], evidencia: 'no-encontrada' }, NO_REPORTS, now).length;
+}
+
+/** The two counts above only look at what waits for its first verdict, which reports do not change. */
+const NO_REPORTS: ReadonlyMap<string, unknown> = new Map();
 
 /** Changes reported or in analysis that nobody has touched in more than `STALE_OPEN_DAYS`: someone should look at them; nothing changes by itself. */
 function staleOpenChanges(entries: Entry[], now: Date): string[] {
@@ -130,10 +142,10 @@ function staleOpenChanges(entries: Entry[], now: Date): string[] {
 }
 
 /** The changes that wait for a person, by what they wait for: pending work, never a problem of the vault. */
-function changeQueues(entries: Entry[], now: Date) {
+function changeQueues(ctx: ServiceContext, entries: Entry[], now: Date) {
   return {
     resueltos_sin_evidencia: resolvedWithoutEvidence(entries),
-    resueltos_sin_verificar: resolvedUnverified(entries, now),
+    resueltos_sin_verificar: resolvedUnverified(ctx, now),
     cambios_estancados: staleOpenChanges(entries, now),
   };
 }
@@ -270,7 +282,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
     const entries = ctx.deps.index.all();
     // A blocked vault may not even answer `git status`; the report says so in `problemas` instead of failing.
     const pending = ctx.state.vaultProblem ? [] : await recentChanges(ctx);
-    const queues = changeQueues(entries, now(ctx));
+    const queues = changeQueues(ctx, entries, now(ctx));
     const waiting = await pendingCounts(ctx, actor);
     const report: VaultReport = {
       ...status(ctx),
@@ -285,7 +297,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       archivos_sin_commit: pending,
       tokens_por_vencer: ctx.deps.users.expiringSoon(TOKEN_NOTICE_DAYS, now(ctx)).map(({ user, name, expires }) => ({ user, name, expires })),
       personas_sin_kit: await peopleWithoutKit(ctx),
-      resueltos_fuera_de_rama: entries.filter((entry) => isResolvedChange(entry.frontmatter) && evidenceOf(ctx, entry)?.estado === 'no-encontrada').length,
+      resueltos_fuera_de_rama: resolvedOutOfBranch(ctx, now(ctx)),
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
       ...(ctx.deps.code ? { codigo: ctx.deps.code } : {}),
@@ -431,7 +443,7 @@ async function vaultAudit(ctx: ServiceContext) {
     problemas_de_carga: [...ctx.state.problems],
     pendientes_de_verificacion: pendingVerification(entries),
     propuestas_pendientes: pendingProposals(entries),
-    ...changeQueues(entries, now(ctx)),
+    ...changeQueues(ctx, entries, now(ctx)),
     // The code graphs whose builder went quiet (ADR-025); the list of graphs itself is `kb grafo listar`.
     grafos_desactualizados: staleGraphs(ctx, graphs).map(({ grafo }) => grafo),
   };

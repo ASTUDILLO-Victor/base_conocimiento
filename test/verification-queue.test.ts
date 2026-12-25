@@ -6,7 +6,8 @@ import { after, before, test } from 'node:test';
 import { profilePath } from '../src/service/context.ts';
 import { KbError } from '../src/service/errors.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
-import { sampleSize } from '../src/service/verification-queue.ts';
+import type { Entry } from '../src/knowledge/types.ts';
+import { sampleSize, waitingDays } from '../src/service/verification-queue.ts';
 import { actor, createFixture, type Fixture, openService } from './helpers.ts';
 
 /**
@@ -138,6 +139,16 @@ test('la cola de conocimiento no trae catálogo, va de la más antigua a la más
   assert.ok(catalog.results.every((row) => ['proyecto', 'modulo', 'opcion', 'documento'].includes(row.tipo)));
   await assert.rejects(service.verificationQueue(reviewer, { clase: 'conocimiento', tipo: ['opcion'], limit: 50 }), rejectsWith('INVALID_ARGUMENT'));
   await assert.rejects(service.verificationQueue(dev, { clase: 'conocimiento', limit: 50 }), rejectsWith('FORBIDDEN'));
+});
+
+test('la espera se cuenta desde la creación o desde la resolución; sin fecha de resolución, desde la última actualización, como Salud (SC-2026-050)', () => {
+  const at = new Date('2026-11-25T15:00:00Z');
+  const entry = (frontmatter: Record<string, unknown>) => ({ frontmatter, updated: '2026-11-24T10:00:00Z' }) as unknown as Entry;
+  const resolved = entry({ creado: '2026-11-01', fecha_resolucion: '2026-11-20', actualizado: '2026-11-22' });
+  assert.equal(waitingDays(resolved, at), 24, 'desde la creación, por omisión');
+  assert.equal(waitingDays(resolved, at, 'resolucion'), 5);
+  assert.equal(waitingDays(entry({ creado: '2026-11-01', actualizado: '2026-11-22' }), at, 'resolucion'), 3, 'sin fecha de resolución, la última actualización');
+  assert.equal(waitingDays(entry({ creado: '2026-12-01' }), at), 0, 'nunca negativa');
 });
 
 test('el tamaño de la muestra: 5, o todo un grupo más chico; el 5 % pasando de 100; nunca más de 20', () => {

@@ -15,12 +15,22 @@ export const WAIT_STEPS = [7, 14, 30];
 export const QUEUE_PAGE_SIZE = 50;
 
 /**
- * @typedef {{ proyecto: string, modulo: string, autor: string, tipo: string, estado: string, espera: string }} KnowledgeFilters
+ * What Inicio counts can be asked of the queue too (SC-2026-050): the changes whose commits are not on their branch,
+ * and the wait counted from the day a change was resolved instead of the day it entered the base.
+ */
+export const EVIDENCE_FILTERS = [{ value: 'no-encontrada', label: 'Commits fuera de su rama' }];
+export const WAIT_FROM = [
+  { value: '', label: 'La creación' },
+  { value: 'resolucion', label: 'La resolución' },
+];
+
+/**
+ * @typedef {{ proyecto: string, modulo: string, autor: string, tipo: string, estado: string, espera: string, evidencia: string, espera_desde: string }} KnowledgeFilters
  * @typedef {{ grupo: string, proyecto?: string, modulo?: string, autor: string, dia: string, total: number, muestra: Array<{ id: string, titulo: string }> }} CatalogGroup
  */
 
 /** @type {KnowledgeFilters} */
-export const NO_KNOWLEDGE_FILTERS = { proyecto: '', modulo: '', autor: '', tipo: '', estado: '', espera: '' };
+export const NO_KNOWLEDGE_FILTERS = { proyecto: '', modulo: '', autor: '', tipo: '', estado: '', espera: '', evidencia: '', espera_desde: '' };
 
 /**
  * The address of a page of the knowledge queue.
@@ -36,6 +46,8 @@ export function knowledgeQueuePath(filters, offset) {
   if (filters.tipo) query.set('tipo', filters.tipo);
   if (filters.estado) query.set('estado', filters.estado);
   if (filters.espera) query.set('espera_min', filters.espera);
+  if (filters.evidencia) query.set('evidencia', filters.evidencia);
+  if (filters.espera_desde) query.set('espera_desde', filters.espera_desde);
   return `/verification/queue?${query}`;
 }
 

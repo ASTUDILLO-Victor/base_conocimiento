@@ -65,7 +65,7 @@ import {
 import { KbError } from './errors.ts';
 import { assertRepositoriesFree, assertRepositoryOf, checkRepoUrl, isProjectCode, normalizeRepoUrl, projectsNamed, shownRepoUrl } from './repositories.ts';
 import { similarByTitle, similarEntries, type SimilarEntry } from './similar.ts';
-import { listingSummary, moduleSummary, paginate, summary } from './summaries.ts';
+import { authorOf, listingSummary, moduleSummary, paginate, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 
 type FieldValue = string | number | boolean | string[] | null;
@@ -213,6 +213,8 @@ export interface ListInput {
   actualizado_desde?: string;
   tags?: string[];
   orden?: EntryOrder;
+  /** Who wrote the entry first (SC-2026-050), the user of its `creado_por`. */
+  autor?: string;
   incluir_inactivas?: boolean;
   solo_verificadas?: boolean;
   limit: number;
@@ -352,7 +354,10 @@ export function listEntries(ctx: ServiceContext, actor: Actor, input: ListInput,
     const filter: EntryFilter = { ...readFilter(ctx, actor, input), tags: input.tags, updatedSince: input.actualizado_desde };
     const selected =
       input.verificacion === 'pendiente' && pending ? await pending(filter) : ctx.deps.index.list({ ...filter, verification: input.verificacion });
-    const entries = inOrder(selected, input.orden);
+    const entries = inOrder(
+      selected.filter((entry) => input.autor === undefined || authorOf(entry) === input.autor),
+      input.orden,
+    );
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
     return { value: { total: entries.length, entries: page.map((entry) => withEvidence(ctx, entry)), next_cursor, ...unverifiedNotice(page) } };
   });

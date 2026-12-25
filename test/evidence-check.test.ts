@@ -186,3 +186,49 @@ test('lo no encontrado o sin acceso se comprueba otra vez al pasar un día, no a
   assert.deepEqual(listed.entries.map((entry) => entry.evidencia?.estado).sort(), ['comprobada', 'no-encontrada']);
   assert.deepEqual((await later.indicators(ADMIN, {})).actual.confianza.resueltos_con_evidencia_comprobada, { comprobados: 1, resueltos: 2 });
 });
+
+test('la alerta de Inicio «commits que no están en su rama» abre exactamente lo que cuenta: la cola filtrada por esa evidencia, solo lo que espera su primer veredicto (SC-2026-050)', async () => {
+  const OTHER_CASE = { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' };
+  const counted = async () => (await service.vaultStatus(ADMIN)).resueltos_fuera_de_rama;
+  const listed = async () =>
+    (
+      (await service.verificationQueue(reviewer, { clase: 'conocimiento', estado: ['resuelto'], evidencia: 'no-encontrada', limit: 200 })) as {
+        results: Array<{ id: string }>;
+      }
+    ).results.map((row) => row.id);
+  const before = await listed();
+  assert.equal(await counted(), before.length);
+  const fix = (titulo: string, commits: string[]) =>
+    service.create(author, {
+      project: 'ERP',
+      tipo: 'fix',
+      titulo,
+      estado: 'resuelto',
+      repositorio: ERP_REPO,
+      afecta: ['MOD-ERP-CAJ'],
+      campos: { rama: 'main', commits },
+      secciones: { Problema: `${titulo}.` },
+      allow_similar: OTHER_CASE,
+    });
+  const outside = await fix('El arqueo sumaba dos veces el efectivo', [sha['otra']!]);
+  await fix('El arqueo no cerraba el turno de la noche', [sha['cabeza']!]);
+  await service.idle();
+  const now = await listed();
+  assert.deepEqual(
+    now.filter((id) => !before.includes(id)),
+    [outside.id],
+    'solo la que tiene commits fuera de su rama',
+  );
+  assert.equal(await counted(), now.length, 'Inicio cuenta exactamente esa lista');
+
+  // Sent back to its author, it no longer waits for a first verdict: it leaves the count and the list together.
+  const entry = await service.get(reviewer, { id: outside.id });
+  await service.update(reviewer, {
+    id: outside.id,
+    expected_version: entry.version,
+    operaciones: [{ op: 'set_verdict', veredicto: 'devuelta', nota: 'El commit no está en main: corrija la rama o los commits.' }],
+  });
+  const after = await listed();
+  assert.ok(!after.includes(outside.id));
+  assert.equal(await counted(), after.length);
+});

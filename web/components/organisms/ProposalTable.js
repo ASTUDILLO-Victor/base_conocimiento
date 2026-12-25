@@ -6,7 +6,7 @@ import { RowTitle } from '../molecules/RowTitle.js';
 import { VerificationBadge } from '../molecules/VerificationBadge.js';
 import { DataTable } from './DataTable.js';
 import { linkedId } from '../../core/entries.js';
-import { formatDay } from '../../core/format.js';
+import { formatDay, plural } from '../../core/format.js';
 import { html } from '../../core/html.js';
 import { changeLabel } from '../../core/proposals.js';
 
@@ -49,6 +49,8 @@ const COLUMNS = [
     },
   },
   { key: 'estado', label: 'Estado', nowrap: true, render: (row) => html`<${ProposalState} value=${row.estado_propuesta} />` },
+  // How long a pending one has been waiting, since it was made (SC-2026-050); a decided one does not wait.
+  { key: 'espera', label: 'Espera', nowrap: true, render: (row) => (row.dias_en_espera === undefined ? '—' : plural(row.dias_en_espera, 'día', 'días')) },
   { key: 'actualizado', label: 'Actualizada', nowrap: true, render: (row) => formatDay(row.actualizado) },
 ];
 /** Proposals of change, each with a link to review it. @param {{ proposals: ProposalSummary[] }} props */

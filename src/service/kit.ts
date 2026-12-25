@@ -7,7 +7,8 @@ import { now, type ServiceContext, requireWholeServer } from './context.ts';
 import { KbError } from './errors.ts';
 import { oauthEnabled } from './oauth.ts';
 import { trackOperation } from './tracking.ts';
-import { authorOf, waitingDays } from './verification-queue.ts';
+import { authorOf } from './summaries.ts';
+import { waitingDays } from './verification-queue.ts';
 
 /** Days without using the base by MCP after which a person counts as not using it (Usuarios and Inicio). */
 export const IDLE_DAYS = 14;

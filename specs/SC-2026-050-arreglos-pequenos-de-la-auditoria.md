@@ -2,7 +2,7 @@
 id: SC-2026-050-arreglos-pequenos-de-la-auditoria
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
@@ -106,3 +106,18 @@ Firmada el 2026-12-24 («firmo la 050, implementala») con las dos recomendacion
   Relacionadas: SC-2026-036 (Inicio), SC-2026-045 («mi trabajo»), SC-2026-052, SC-2026-054.
 - 2026-12-24: firmada por el administrador con las dos recomendaciones; pasa de `base_conocimiento\specs-etapa-8\` a
   `kb-mcp/specs/`. Se implementa en `etapa-7`.
+- 2026-12-24: **implementada**; falta el criterio 7 en el servidor real.
+  - **Una sola selección.** Inicio, Salud y la cola cuentan con la misma función, `queueSelection`
+    (`src/service/verification-queue.ts`), así que el número de cada alerta es su lista por construcción, no por dos
+    cuentas que se parecen.
+  - **Decisión al implementar.** El filtro por evidencia y la espera desde la resolución solo miran lo que espera su
+    primer veredicto. Lo reportado que ya estaba verificado sigue en la cola, pero no tiene una resolución desde la cual
+    esperar. Por eso «commits fuera de su rama» en Inicio ya no cuenta los cambios verificados cuyos commits dejaron la
+    rama: no esperan veredicto, y su evidencia se sigue viendo en la entrada.
+  - **Movido para evitar un ciclo.** `authorOf` y el día de creación pasan a `src/service/summaries.ts`: las
+    propuestas no pueden importar la cola, que ya las importa.
+  - **Pruebas.** Cada criterio tiene la suya:
+    - 1: `evidence-check`, y `health` con una entrada verificada y después reportada;
+    - 2 a 6: `web`, `entries` y `proposals`, más `verification-queue` para la espera desde la resolución.
+  - Mutaciones (`herramientas/mutaciones-sc050.json`) 15/15. Tipos y lint en 0. La hoja de estilos no cambió (mismo
+    hash).

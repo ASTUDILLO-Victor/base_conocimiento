@@ -13,7 +13,6 @@ import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
 import { saveFile } from '../core/documents.js';
 import { hostsLineFor } from '../core/kit.js';
-import { hasRole } from '../core/roles.js';
 import { navigate } from '../core/router.js';
 import { isPasswordSession } from '../core/session.js';
 import { html, useState } from '../core/html.js';
@@ -43,16 +42,15 @@ export function AccountPage() {
   const enrolling = Boolean(session?.mustEnroll);
   const limited = Boolean(session?.mustChange) || enrolling;
   const full = isPasswordSession(session) && !limited;
-  // A reviewer or an administrator has the proposals and the queue in their own pages.
-  const reviewer = hasRole(session?.user.role ?? 'lector', 'revisor');
   /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').AccountStatus>} */
   const account = useApi(full ? '/me/cuenta' : null);
   /** @type {import('../hooks/useApi.js').ApiState<{ sesiones: import('../components/organisms/OwnSessions.js').OwnSession[] }>} */
   const sessions = useApi(full ? '/me/sessions' : null);
+  // Every role (SC-2026-050): a reviewer who also writes sees here what was sent back to them and their proposals.
   /** @type {import('../hooks/useApi.js').ApiState<{ total: number, propuestas: import('../components/organisms/OwnWork.js').OwnProposal[] }>} */
-  const proposals = useApi(full && !reviewer ? '/me/propuestas' : null);
+  const proposals = useApi(full ? '/me/propuestas' : null);
   /** @type {import('../hooks/useApi.js').ApiState<{ devueltas: import('../components/organisms/OwnWork.js').ReturnedEntry[] }>} */
-  const returned = useApi(full && !reviewer ? '/me/devueltas' : null);
+  const returned = useApi(full ? '/me/devueltas' : null);
   const closeOthers = useSubmit(async () => {
     const { cerradas } = /** @type {{ cerradas: number }} */ (await api.post('/me/sessions/close-others'));
     showToast({ kind: 'ok', title: cerradas === 1 ? 'Se cerró la otra sesión' : `Se cerraron ${cerradas} sesiones`, detail: 'Esta sigue abierta.' });

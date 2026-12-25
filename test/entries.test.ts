@@ -423,6 +423,27 @@ test('una sección mayor que maxBodyBytes o más operaciones que maxOperations r
   await assert.rejects(fx.service.update(dev, { id: ids['fix']!, expected_version: await versionOf(ids['fix']!), operaciones: many }), { code: 'TOO_LARGE' });
 });
 
+test('la lista de entradas filtra por quien la escribió primero, como la cola de verificación (SC-2026-050, criterio 3)', async () => {
+  const ana = actor('ana', 'contribuidor');
+  const beto = actor('beto', 'contribuidor');
+  const hers = await fx.service.create(ana, { project: 'ERP', tipo: 'conocimiento', titulo: 'Cierre de caja con billetes rotos', allow_similar: OTHER_CASE });
+  const his = await fx.service.create(beto, { project: 'ERP', tipo: 'conocimiento', titulo: 'Arqueo con monedas extranjeras', allow_similar: OTHER_CASE });
+  // Edited by someone else afterwards: the author is still who wrote it first.
+  await fx.service.update(ADMIN, {
+    id: hers.id,
+    expected_version: hers.version,
+    operaciones: [{ op: 'set_field', campo: 'tags', valor: ['caja'] }],
+  });
+  const byAna = await fx.service.list(ADMIN, { project: 'ERP', tipo: ['conocimiento'], autor: 'ana', limit: 200 });
+  assert.deepEqual(
+    byAna.entries.map((entry) => entry.id),
+    [hers.id],
+    'solo la de ana, aunque la editó otro',
+  );
+  assert.ok(!byAna.entries.some((entry) => entry.id === his.id));
+  assert.equal((await fx.service.list(ADMIN, { project: 'ERP', autor: 'nadie', limit: 200 })).total, 0, 'un autor que no escribió nada: lista vacía');
+});
+
 test('list_entries pagina con cursor y filtra por estado, verificación y fecha; la búsqueda filtra por tags', async () => {
   const first = await fx.service.list(dev, { project: 'ERP', limit: 2 });
   assert.equal(first.entries.length, 2);

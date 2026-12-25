@@ -20,7 +20,7 @@ import {
 } from './context.ts';
 import type { EntryReport } from '../usage/usage.ts';
 import { KbError } from './errors.ts';
-import { paginate } from './summaries.ts';
+import { authorOf, createdDay, daysSinceDay, paginate } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 import { evidenceOf } from './evidence-check.ts';
 import { pendingProposalsByEntry } from './proposals.ts';
@@ -32,11 +32,14 @@ import { openReportsByEntry } from './usage.ts';
  * once the reviewer opened a sample the server chose: all of it in one commit. What is obsolete or archived is out.
  */
 
-const DAY_MS = 86_400_000;
 /** The waits a reviewer filters by, in days: more than a week, two, a month. */
 export const WAIT_STEPS = [7, 14, 30] as const;
 
-export interface QueueInput {
+/** Where a wait counts from (SC-2026-050): the day the entry entered the base, or the day a change was resolved. */
+export type WaitFrom = 'creacion' | 'resolucion';
+
+/** What a queue selects, before its pages: the list of the panel and the numbers Inicio and Salud count with it. */
+export interface QueueSelection {
   clase: VerificationClass;
   project?: string | undefined;
   modulo?: string | undefined;
@@ -44,26 +47,30 @@ export interface QueueInput {
   tipo?: EntryType[] | undefined;
   estado?: string[] | undefined;
   espera_min?: number | undefined;
+  /** Only the changes whose commits the builder did not find on their branch (SC-2026-020). */
+  evidencia?: 'no-encontrada' | undefined;
+  espera_desde?: WaitFrom | undefined;
+}
+
+export interface QueueInput extends QueueSelection {
   cursor?: string | undefined;
   limit: number;
 }
 
-/** Who wrote an entry first: the user of its `creado_por`. */
-export function authorOf(entry: Entry): string {
-  const target = linkTarget(entry.frontmatter['creado_por']) ?? '';
-  return target.startsWith('USR-') ? target.slice(4) : target;
+/** The day a change was resolved: `fecha_resolucion`, or its last update without one (the rule of Salud, SC-2026-031). */
+function resolvedDay(entry: Entry): string {
+  const day = entry.frontmatter['fecha_resolucion'] ?? entry.frontmatter['actualizado'];
+  return (typeof day === 'string' ? day : (entry.updated ?? '')).slice(0, 10);
 }
 
-/** The day an entry entered the base; for one without `creado`, the day of its last update. */
-function createdDay(entry: Entry): string {
-  const created = entry.frontmatter['creado'];
-  return (typeof created === 'string' ? created : (entry.updated ?? '')).slice(0, 10);
+/** The day a wait counts from. */
+function waitStart(entry: Entry, from: WaitFrom): string {
+  return from === 'resolucion' ? resolvedDay(entry) : createdDay(entry);
 }
 
-/** Whole days since the entry entered the base. */
-export function waitingDays(entry: Entry, at: Date): number {
-  const start = Date.parse(`${createdDay(entry)}T00:00:00Z`);
-  return Number.isNaN(start) ? 0 : Math.max(0, Math.floor((at.getTime() - start) / DAY_MS));
+/** Whole days an entry has been waiting: since it entered the base, or since it was resolved. */
+export function waitingDays(entry: Entry, at: Date, from: WaitFrom = 'creacion'): number {
+  return daysSinceDay(waitStart(entry, from), at);
 }
 
 function stateOf(entry: Entry): unknown {
@@ -191,7 +198,7 @@ export function reviewQueue(ctx: ServiceContext, actor: Actor, input: ReviewInpu
 }
 
 /** A row of the queue; a reported one carries what its consumers said, marked «reportada» in the panel. */
-function queueRow(entry: Entry, at: Date, reports: readonly EntryReport[] = []) {
+function queueRow(entry: Entry, at: Date, reports: readonly EntryReport[] = [], from: WaitFrom = 'creacion') {
   return {
     id: entry.id,
     titulo: entry.title,
@@ -201,10 +208,34 @@ function queueRow(entry: Entry, at: Date, reports: readonly EntryReport[] = []) 
     autor: authorOf(entry),
     estado: stateOf(entry),
     creado: createdDay(entry),
-    dias_en_espera: waitingDays(entry, at),
+    // The day the wait counts from: the creation, or the resolution when the queue counts from there (SC-2026-050).
+    espera_desde: waitStart(entry, from),
+    dias_en_espera: waitingDays(entry, at, from),
     version: entry.version,
     ...(reports.length ? { reportada: reports.map(({ resultado, nota, por, en }) => ({ resultado, ...(nota ? { nota } : {}), por, en })) } : {}),
   };
+}
+
+/**
+ * The entries of a queue with its filters, the oldest first: what the panel lists and what Inicio and Salud count, so a
+ * number of Inicio opens exactly its list (SC-2026-050). The evidence and the wait since the resolution only look at
+ * what waits for its first verdict: a verified entry that was reported has no resolution to wait from.
+ */
+export function queueSelection(
+  ctx: ServiceContext,
+  actor: Actor | Pick<Actor, 'projects'>,
+  input: QueueSelection,
+  reported: ReadonlyMap<string, unknown>,
+  at: Date,
+): Entry[] {
+  const from = input.espera_desde ?? 'creacion';
+  const firstVerdict = input.evidencia !== undefined || from === 'resolucion';
+  return pendingOf(ctx, actor, input.clase, { project: input.project, modulo: input.modulo, tipo: input.tipo, estado: input.estado }, reported)
+    .filter((entry) => !firstVerdict || entry.frontmatter['verificacion'] === 'pendiente')
+    .filter((entry) => input.autor === undefined || authorOf(entry) === input.autor)
+    .filter((entry) => input.evidencia === undefined || evidenceOf(ctx, entry)?.estado === input.evidencia)
+    .filter((entry) => input.espera_min === undefined || waitingDays(entry, at, from) > input.espera_min)
+    .sort((a, b) => createdDay(a).localeCompare(createdDay(b)) || a.id.localeCompare(b.id));
 }
 
 /** The queue of a class: the oldest first, with who wrote each entry and how many days it has been waiting. */
@@ -215,10 +246,8 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
     const at = now(ctx);
     const project = input.project ? projectOrThrow(ctx, actor, input.project).projectCode : undefined;
     const reported = await openReportsByEntry(ctx);
-    const entries = pendingOf(ctx, actor, input.clase, { project, modulo: input.modulo, tipo: input.tipo, estado: input.estado }, reported)
-      .filter((entry) => input.autor === undefined || authorOf(entry) === input.autor)
-      .filter((entry) => input.espera_min === undefined || waitingDays(entry, at) > input.espera_min)
-      .sort((a, b) => createdDay(a).localeCompare(createdDay(b)) || a.id.localeCompare(b.id));
+    const from = input.espera_desde ?? 'creacion';
+    const entries = queueSelection(ctx, actor, { ...input, project }, reported, at);
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
     // An entry with a pending proposal is reviewed knowing it (SC-2026-022): the row names the proposal.
     const proposals = pendingProposalsByEntry(ctx, actor);
@@ -230,7 +259,7 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
           const evidencia = evidenceOf(ctx, entry);
           const proposal = proposals.get(entry.id)?.[0];
           return {
-            ...queueRow(entry, at, reported.get(entry.id)),
+            ...queueRow(entry, at, reported.get(entry.id), from),
             ...(evidencia ? { evidencia } : {}),
             ...(proposal ? { propuesta_pendiente: proposal } : {}),
           };

@@ -415,6 +415,7 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
         desde: '',
         orden: '',
         verificacion: '',
+        autor: '',
       },
       offset: 0,
     },
@@ -1152,7 +1153,8 @@ test('el rediseño (SC-2026-036): la ayuda de cada sección, Inicio con lo que e
     [1, 12, 4, 2, 3, 1],
   );
   assert.equal(tasks.find((task) => task.key === 'conocimiento')?.to, '/verificacion');
-  assert.equal(tasks.find((task) => task.key === 'sin_verificar')?.to, '/verificacion?estado=resuelto');
+  // The very list it counted (SC-2026-050): the queue with the wait counted from the resolution.
+  assert.equal(tasks.find((task) => task.key === 'sin_verificar')?.to, '/verificacion?estado=resuelto&espera=14&espera_desde=resolucion');
   const sync = tasks.find((task) => task.key === 'archivos');
   assert.equal(sync?.to, undefined, 'las ediciones se confirman ahí mismo');
   assert.equal(sync?.action, 'Sincronizar');
@@ -2822,7 +2824,7 @@ test('el diff entre el contenido actual y el propuesto marca cada línea como lo
 });
 
 test('la cola de conocimiento trae solo el conocimiento pendiente, con autor y días en espera, y el veredicto que envía la entrada lo acepta la API (SC-2026-018)', async () => {
-  type Filters = { proyecto: string; modulo: string; autor: string; tipo: string; estado: string; espera: string };
+  type Filters = { proyecto: string; modulo: string; autor: string; tipo: string; estado: string; espera: string; evidencia: string; espera_desde: string };
   const verification = await webModule<{
     knowledgeQueuePath(filters: Filters, offset: number): string;
     verdictBody(entry: { version: string }, verdict: string, note: string): unknown;
@@ -2832,7 +2834,7 @@ test('la cola de conocimiento trae solo el conocimiento pendiente, con autor y d
     NO_KNOWLEDGE_FILTERS: Filters;
   }>('core/verification.js');
   const { openingQueue } = await webModule<{
-    openingQueue(remembered: { tab: string; filters: Filters; offset: number; catalogProject: string }, estado: string | undefined): unknown;
+    openingQueue(remembered: { tab: string; filters: Filters; offset: number; catalogProject: string }, params: Record<string, string>): unknown;
   }>('pages/VerificationPage.js');
   const server = await import('../src/knowledge/types.ts');
   assert.deepEqual(verification.KNOWLEDGE_TYPES, [...server.KNOWLEDGE_TYPES], 'las mismas clases que el servidor');
@@ -2875,6 +2877,8 @@ test('la cola de conocimiento trae solo el conocimiento pendiente, con autor y d
   assert.ok(!again.results.some((row) => row.id === first!.id || row.id === second!.id), 'las dos salen de la cola');
   const waited = await callApi('GET', verification.knowledgeQueuePath({ ...none, espera: '30', autor: 'nadie' }, 0));
   assert.equal(waited.status, 200, 'la espera y el autor los acepta la API');
+  const inicio = await callApi('GET', verification.knowledgeQueuePath({ ...none, espera: '14', espera_desde: 'resolucion', evidencia: 'no-encontrada' }, 0));
+  assert.equal(inicio.status, 200, 'la evidencia y la espera desde la resolución también (SC-2026-050)');
 
   // By state: «Resueltos sin verificar» of Inicio opens the queue at ?estado=resuelto, which replaces what the tab remembered.
   await createFix();
@@ -2883,12 +2887,90 @@ test('la cola de conocimiento trae solo el conocimiento pendiente, con autor y d
   };
   assert.ok(reported.results.length > 0 && reported.results.every((row) => row.estado === 'reportado'));
   const remembered = { tab: 'catalogo', filters: { ...none, proyecto: 'ERP', tipo: 'decision' }, offset: 50, catalogProject: 'ERP' };
-  assert.deepEqual(openingQueue(remembered, 'resuelto'), { tab: 'conocimiento', filters: { ...none, estado: 'resuelto' }, offset: 0, catalogProject: '' });
-  assert.deepEqual(openingQueue(remembered, 'listo'), remembered, 'un estado que no existe no cambia la cola');
+  assert.deepEqual(openingQueue(remembered, { estado: 'resuelto' }), {
+    tab: 'conocimiento',
+    filters: { ...none, estado: 'resuelto' },
+    offset: 0,
+    catalogProject: '',
+  });
+  assert.deepEqual(openingQueue(remembered, { estado: 'listo' }), remembered, 'un estado que no existe no cambia la cola');
+  assert.deepEqual(
+    openingQueue(remembered, { evidencia: 'otra', espera: '15', espera_desde: 'ayer' }),
+    remembered,
+    'ni un filtro con un valor que la cola no conoce',
+  );
 
   const { proposalsPath } = await webModule<{ proposalsPath(filters: { estado: string; proyecto: string }, offset: number): string }>('pages/ProposalsPage.js');
   assert.equal(proposalsPath({ estado: '', proyecto: '' }, 0), '/proposals?limit=50');
   assert.equal((await callApi('GET', proposalsPath({ estado: 'aprobada', proyecto: 'ERP' }, 0))).status, 200);
+});
+
+test('cada alerta de Inicio abre exactamente lo que cuenta: la cola con su evidencia o su espera desde la resolución, y Usuarios con «Sin actividad» marcado (SC-2026-050, criterio 2)', async () => {
+  const { attention } = await webModule<{
+    attention(status: unknown, health: unknown, due: unknown): { tasks: Array<{ key: string; to?: string }> };
+  }>('core/dashboard.js');
+  const { queryOf } = await webModule<{ queryOf(path: string): Record<string, string> }>('core/router.js');
+  const { openingQueue } = await webModule<{
+    openingQueue(remembered: unknown, params: Record<string, string>): { tab: string; filters: Record<string, string> };
+  }>('pages/VerificationPage.js');
+  const status = { resueltos_fuera_de_rama: 2, resueltos_sin_verificar: 3, personas_sin_kit: 1, tokens_por_vencer: [], archivos_sin_commit: [] };
+  const to = Object.fromEntries(attention(status, undefined, undefined).tasks.map((task) => [task.key, task.to]));
+  assert.equal(to['fuera_de_rama'], '/verificacion?estado=resuelto&evidencia=no-encontrada');
+  assert.equal(to['sin_verificar'], '/verificacion?estado=resuelto&espera=14&espera_desde=resolucion');
+  assert.equal(to['kit'], '/usuarios?sin_actividad=si');
+  // The queue opens with those filters alone, whatever the tab remembered: the same selection Inicio counted with.
+  const remembered = { tab: 'catalogo', filters: { proyecto: 'ERP' }, offset: 50, catalogProject: 'ERP' };
+  const opened = (path: string) => openingQueue(remembered, queryOf(path));
+  assert.deepEqual(opened(to['fuera_de_rama']!).filters, {
+    proyecto: '',
+    modulo: '',
+    autor: '',
+    tipo: '',
+    estado: 'resuelto',
+    espera: '',
+    evidencia: 'no-encontrada',
+    espera_desde: '',
+  });
+  assert.deepEqual(opened(to['sin_verificar']!).filters, {
+    proyecto: '',
+    modulo: '',
+    autor: '',
+    tipo: '',
+    estado: 'resuelto',
+    espera: '14',
+    evidencia: '',
+    espera_desde: 'resolucion',
+  });
+  assert.equal(opened(to['sin_verificar']!).tab, 'conocimiento');
+  // Usuarios reads it from its route: «Sin actividad» starts marked, the criterion Inicio counts people without the kit by.
+  assert.ok((await source('pages/UsersPage.js')).includes("useState(params['sin_actividad'] === 'si')"), 'Usuarios toma el filtro de su ruta');
+});
+
+test('Entradas filtra por autor, Propuestas muestra la espera, «Mi cuenta» pide lo propio a todos los roles y la ayuda de Entradas ya no manda a copiar la dirección (SC-2026-050, criterios 3 a 6)', async () => {
+  const filters = await webModule<{
+    entriesPath(filters: Record<string, string>, offset: number): string;
+    moreFiltersSet(filters: Record<string, string>): boolean;
+    NO_FILTERS: Record<string, string>;
+  }>('core/entry-filters.js');
+  const listPath = filters.entriesPath({ autor: ' jefa ' }, 0);
+  assert.equal(new URLSearchParams(listPath.split('?')[1]).get('autor'), 'jefa');
+  assert.equal(
+    new URLSearchParams(filters.entriesPath({ autor: 'jefa', q: 'cobro' }, 0).split('?')[1]).get('autor'),
+    null,
+    'con texto, el autor llega con SC-2026-054',
+  );
+  assert.equal(filters.moreFiltersSet({ ...filters.NO_FILTERS, autor: 'jefa' }), true, '«Más filtros» se abre con el autor');
+  const nobody = await callApi('GET', filters.entriesPath({ autor: 'nadie-escribio-esto' }, 0));
+  assert.equal(nobody.status, 200);
+  assert.equal((nobody.body.data as { total: number }).total, 0, 'la API filtra por autor: nadie escribió nada');
+
+  const proposals = await source('components/organisms/ProposalTable.js');
+  assert.ok(proposals.includes("label: 'Espera'") && proposals.includes('row.dias_en_espera'), 'la columna de la espera');
+  const account = await source('pages/AccountPage.js');
+  assert.ok(account.includes("useApi(full ? '/me/propuestas' : null)") && account.includes("useApi(full ? '/me/devueltas' : null)"), 'para todos los roles');
+  const entries = await source('pages/EntriesPage.js');
+  assert.ok(!/cópiela|copie la dirección|copiar la dirección/.test(entries), 'la dirección del panel es fija desde SC-2026-043');
+  assert.ok(entries.includes('id="entradas-autor"'), 'el campo del autor');
 });
 
 test('la fila de conocimiento no ofrece veredicto, el veredicto está en la entrada, y «Aceptar el grupo» se habilita recién con toda la muestra abierta (SC-2026-018)', async () => {

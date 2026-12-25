@@ -18,6 +18,7 @@ import { STATES } from '../core/new-entry.js';
 import { projectOptions, typeOptions } from '../core/options.js';
 import {
   acceptBody,
+  EVIDENCE_FILTERS,
   groupPlace,
   groupsPath,
   KNOWLEDGE_TYPES,
@@ -27,6 +28,7 @@ import {
   REVIEW_PAGE_SIZE,
   reviewQueuePath,
   rhythmLine,
+  WAIT_FROM,
   WAIT_STEPS,
 } from '../core/verification.js';
 import { useAction } from '../hooks/useAction.js';
@@ -59,14 +61,28 @@ export const QUEUE_STATES = [...STATES.estado_cambio, ...STATES.estado_decision]
 const NO_VIEW = { tab: 'conocimiento', filters: NO_KNOWLEDGE_FILTERS, offset: 0, catalogProject: '' };
 
 /**
- * What the queue opens with: what the tab remembered, unless the address brings a state (the tile «Resueltos sin
- * verificar» of Inicio sends `?estado=resuelto`), which opens the knowledge with that state alone.
+ * The filters an address of the queue may bring, each with the values it takes: an alert of Inicio opens exactly the
+ * list it counted (SC-2026-050), with the state, the evidence and the wait it means.
+ * @type {Array<[keyof KnowledgeFilters, (value: string) => boolean]>}
+ */
+const ADDRESS_FILTERS = [
+  ['estado', (value) => QUEUE_STATES.includes(value)],
+  ['evidencia', (value) => EVIDENCE_FILTERS.some((one) => one.value === value)],
+  ['espera', (value) => WAIT_STEPS.some((days) => String(days) === value)],
+  ['espera_desde', (value) => WAIT_FROM.some((one) => one.value === value && value !== '')],
+];
+
+/**
+ * What the queue opens with: what the tab remembered, unless the address brings filters (the alerts of Inicio send
+ * `?estado=resuelto&evidencia=no-encontrada`, or the state with a wait since the resolution), which open the knowledge
+ * with those filters alone. A value the queue does not know is left out.
  * @param {QueueView} remembered
- * @param {string | undefined} estado
+ * @param {Record<string, string>} [params]
  * @returns {QueueView}
  */
-export function openingQueue(remembered, estado) {
-  if (estado && QUEUE_STATES.includes(estado)) return { ...NO_VIEW, filters: { ...NO_KNOWLEDGE_FILTERS, estado } };
+export function openingQueue(remembered, params = {}) {
+  const brought = ADDRESS_FILTERS.filter(([key, valid]) => typeof params[key] === 'string' && valid(params[key]));
+  if (brought.length) return { ...NO_VIEW, filters: { ...NO_KNOWLEDGE_FILTERS, ...Object.fromEntries(brought.map(([key]) => [key, params[key]])) } };
   return { ...NO_VIEW, ...remembered, filters: { ...NO_KNOWLEDGE_FILTERS, ...remembered.filters } };
 }
 
@@ -83,7 +99,7 @@ export function queueTab(tab) {
  * @param {{ params?: Record<string, string> }} props
  */
 export function VerificationPage({ params = {} }) {
-  const [view, setView] = useRemembered('verificacion', NO_VIEW, (remembered) => openingQueue(remembered, params['estado']));
+  const [view, setView] = useRemembered('verificacion', NO_VIEW, (remembered) => openingQueue(remembered, params));
   const { filters } = view;
   /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
   const projects = useApi('/projects');
@@ -166,8 +182,8 @@ export function VerificationPage({ params = {} }) {
           options=${[{ value: '', label: 'Todos' }, ...QUEUE_STATES.map((value) => ({ value, label: value }))]}
         />
       <//>
-      <details class="[grid-column:1_/_-1] [&>div]:grid [&>div]:items-start [&>div]:gap-3 [&>summary]:w-fit [&>div]:mt-3 [&>summary]:text-nota [&>summary]:font-medium [&>summary]:text-accion [&>div]:animate-cae [&>div]:[grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))]" open=${Boolean(filters.modulo || filters.autor || filters.espera)}>
-        <summary>Más filtros: módulo, autor y espera</summary>
+      <details class="[grid-column:1_/_-1] [&>div]:grid [&>div]:items-start [&>div]:gap-3 [&>summary]:w-fit [&>div]:mt-3 [&>summary]:text-nota [&>summary]:font-medium [&>summary]:text-accion [&>div]:animate-cae [&>div]:[grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))]" open=${Boolean(filters.modulo || filters.autor || filters.espera || filters.evidencia || filters.espera_desde)}>
+        <summary>Más filtros: módulo, autor, espera y evidencia</summary>
         <div>
           <${Field} id="verificacion-modulo" label="Módulo" hint="Su ID, como MOD-ERP-CXC.">
             <${Input} id="verificacion-modulo" value=${filters.modulo} onInput=${set('modulo')} />
@@ -181,6 +197,17 @@ export function VerificationPage({ params = {} }) {
               value=${filters.espera}
               onChange=${set('espera')}
               options=${[{ value: '', label: 'Cualquiera' }, ...WAIT_STEPS.map((days) => ({ value: String(days), label: `Más de ${days} días` }))]}
+            />
+          <//>
+          <${Field} id="verificacion-espera-desde" label="Contar la espera desde">
+            <${Select} id="verificacion-espera-desde" value=${filters.espera_desde} onChange=${set('espera_desde')} options=${WAIT_FROM} />
+          <//>
+          <${Field} id="verificacion-evidencia" label="Evidencia">
+            <${Select}
+              id="verificacion-evidencia"
+              value=${filters.evidencia}
+              onChange=${set('evidencia')}
+              options=${[{ value: '', label: 'Cualquiera' }, ...EVIDENCE_FILTERS]}
             />
           <//>
         </div>

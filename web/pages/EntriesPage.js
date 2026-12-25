@@ -75,7 +75,7 @@ export function openingView(remembered, q, params = {}) {
 
 /**
  * Every entry the vault serves: a search by text, or the list with filters, in pages. The selects apply as soon as they
- * change; the text, the label and the day, with «Buscar» or Enter. The filters go in the address, which can be copied
+ * change; the text, the author, the label and the day, with «Buscar» or Enter. The filters go in the route of the page
  * (SC-2026-027), and stay while the tab is open. The search of the top bar arrives as `?q=`. While a filter loads, the
  * rows of the previous one show as busy. The filters used less go under «Más filtros» (SC-2026-042), open when one of
  * them is set.
@@ -84,7 +84,12 @@ export function openingView(remembered, q, params = {}) {
 export function EntriesPage({ params = {} }) {
   const [view, setView] = useRemembered('entradas', { filters: NO_FILTERS, offset: 0 }, (remembered) => openingView(remembered, params.q, params));
   const short = (params.q?.trim() ?? '').length === 1;
-  const [typed, setTyped] = useState({ q: short ? (params.q?.trim() ?? '') : view.filters.q, etiqueta: view.filters.etiqueta, desde: view.filters.desde });
+  const [typed, setTyped] = useState({
+    q: short ? (params.q?.trim() ?? '') : view.filters.q,
+    autor: view.filters.autor,
+    etiqueta: view.filters.etiqueta,
+    desde: view.filters.desde,
+  });
   const [problems, setProblems] = useState(/** @type {Record<string, string>} */ (short ? { q: SHORT_TEXT } : {}));
   /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
   const projects = useApi('/projects');
@@ -101,14 +106,14 @@ export function EntriesPage({ params = {} }) {
     setView({ filters: next, offset: 0 });
     replaceQuery('/entradas', filtersQuery(next));
   };
-  /** @param {'q' | 'etiqueta' | 'desde'} name @param {string} value */
+  /** @param {'q' | 'autor' | 'etiqueta' | 'desde'} name @param {string} value */
   const type = (name, value) => {
     setTyped({ ...typed, [name]: value });
     setProblems({ ...problems, [name]: '' });
   };
   const submit = (/** @type {Event} */ event) => {
     event.preventDefault();
-    const next = { ...filters, q: typed.q.trim(), etiqueta: typed.etiqueta.trim(), desde: typed.desde.trim() };
+    const next = { ...filters, q: typed.q.trim(), autor: typed.autor.trim(), etiqueta: typed.etiqueta.trim(), desde: typed.desde.trim() };
     /** @type {Record<string, string>} */
     const found = { ...filterProblems(next), ...(next.q.length === 1 ? { q: SHORT_TEXT } : {}) };
     setProblems(found);
@@ -117,7 +122,7 @@ export function EntriesPage({ params = {} }) {
     list.reload();
   };
   const clear = () => {
-    setTyped({ q: '', etiqueta: '', desde: '' });
+    setTyped({ q: '', autor: '', etiqueta: '', desde: '' });
     setProblems({});
     apply(NO_FILTERS);
   };
@@ -170,7 +175,7 @@ export function EntriesPage({ params = {} }) {
       <//>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-3 [grid-column:1_/_-1]">
       <details class="open:basis-full [&>div]:grid [&>div]:items-start [&>div]:gap-3 [&>summary]:w-fit [&>div]:mt-3 [&>summary]:text-nota [&>summary]:font-medium [&>summary]:text-accion [&>div]:animate-cae [&>div]:[grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))]" open=${moreFiltersSet(filters)}>
-        <summary>Más filtros: módulo, familia, verificación, etiqueta, fecha y orden</summary>
+        <summary>Más filtros: módulo, familia, autor, verificación, etiqueta, fecha y orden</summary>
         <div>
           <${Field} id="entradas-modulo" label="Módulo">
             <${Select}
@@ -203,6 +208,18 @@ export function EntriesPage({ params = {} }) {
                 <//>`
               : null
           }
+          <${Field} id="entradas-autor" label="Autor">
+            <${Input}
+              id="entradas-autor"
+              value=${searching ? '' : typed.autor}
+              onInput=${(/** @type {string} */ value) => type('autor', value)}
+              placeholder="Su usuario, como jojeda"
+              maxLength=${100}
+              autocomplete="off"
+              describedBy="entradas-nota"
+              disabled=${searching}
+            />
+          <//>
           <${Field} id="entradas-verificacion" label="Verificación">
             <${Select}
               id="entradas-verificacion"
@@ -251,12 +268,12 @@ export function EntriesPage({ params = {} }) {
       <details class="open:basis-full text-nota text-suave [&_ol]:grid [&_ol]:gap-1 [&>summary]:w-fit [&_ol]:max-w-3xl [&_p]:mt-1.5 [&_ol]:mt-1.5 [&_ol]:pl-5 [&_ol]:list-decimal group-[:not([data-portada])]/page-header:[&>summary]:text-accion-2 group-[&]/page-header-portada:text-white group-[&]/page-header-portada:[&>summary]:text-white [&>summary]:font-medium [&>summary]:text-accion [&_p]:[max-width:72ch] [&_ol]:animate-cae">
         <summary>Cómo se ordena la lista</summary>
         <p id="entradas-nota" class="text-nota">
-          Con texto, primero van las entradas que tienen todas las palabras, por relevancia y confianza: lo verificado sube; lo devuelto, el catálogo y las tablas sin descripción bajan. La búsqueda no filtra por verificación ni por fecha, ni cambia de orden. Sin texto, el orden es el elegido. «Pendientes» cuenta lo mismo que la cola de verificación. La dirección de la página lleva los filtros: cópiela para compartir la lista.
+          Con texto, primero van las entradas que tienen todas las palabras, por relevancia y confianza: lo verificado sube; lo devuelto, el catálogo y las tablas sin descripción bajan. La búsqueda no filtra por autor, verificación ni fecha, ni cambia de orden. Sin texto, el orden es el elegido. «Pendientes» cuenta lo mismo que la cola de verificación. Los filtros se recuerdan mientras esta pestaña del navegador siga abierta.
         </p>
       </details>
       <span class="flex flex-wrap items-center gap-2 ml-auto">
         <${Button} type="submit">Buscar<//>
-        <${Button} variant="secondary" disabled=${!hasFilters(filters) && !typed.q && !typed.etiqueta && !typed.desde} onClick=${clear}>Quitar los filtros<//>
+        <${Button} variant="secondary" disabled=${!hasFilters(filters) && !typed.q && !typed.autor && !typed.etiqueta && !typed.desde} onClick=${clear}>Quitar los filtros<//>
       </span>
       </div>
     </form>

@@ -12,7 +12,7 @@ import { html } from '../../core/html.js';
 
 /**
  * @typedef {{ resultado: string, nota?: string, por: string, en: string }} QueueReport
- * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, dias_en_espera: number, version: string, reportada?: QueueReport[], evidencia?: import('./EvidenceBox.js').Evidence, propuesta_pendiente?: string }} QueueRow
+ * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, espera_desde?: string, dias_en_espera: number, version: string, reportada?: QueueReport[], evidencia?: import('./EvidenceBox.js').Evidence, propuesta_pendiente?: string }} QueueRow
  * @typedef {import('./DataTable.js').Column<QueueRow>} QueueColumn
  */
 
@@ -54,7 +54,7 @@ const COLUMNS = [
     key: 'espera',
     label: 'En espera',
     nowrap: true,
-    render: (row) => html`<span title=${`Desde el ${formatDay(row.creado)}`}>${plural(row.dias_en_espera, 'día', 'días')}</span>`,
+    render: (row) => html`<span title=${`Desde el ${formatDay(row.espera_desde ?? row.creado)}`}>${plural(row.dias_en_espera, 'día', 'días')}</span>`,
   },
 ];
 /**

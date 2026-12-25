@@ -66,7 +66,8 @@ const CHECKS = [
     count: (status) => status?.resueltos_fuera_de_rama,
     task: (n) => `${plural(n, 'cambio resuelto tiene', 'cambios resueltos tienen')} commits que no están en su rama`,
     quiet: 'Los commits de lo resuelto están en su rama',
-    to: '/verificacion?estado=resuelto',
+    // Exactly what it counts (SC-2026-050): the queue counts it with the same selection.
+    to: '/verificacion?estado=resuelto&evidencia=no-encontrada',
     action: 'Ver',
   },
   {
@@ -82,7 +83,7 @@ const CHECKS = [
     count: (status) => status?.resueltos_sin_verificar,
     task: (n) => `${plural(n, 'cambio resuelto espera', 'cambios resueltos esperan')} verificación hace más de 14 días`,
     quiet: 'Ningún resuelto espera más de 14 días',
-    to: '/verificacion?estado=resuelto',
+    to: '/verificacion?estado=resuelto&espera=14&espera_desde=resolucion',
     action: 'Verificar',
   },
   {
@@ -121,7 +122,7 @@ const CHECKS = [
     count: (status) => status?.personas_sin_kit,
     task: (n) => `${plural(n, 'persona con cuenta activa no tiene', 'personas con cuenta activa no tienen')} el kit o no usó la base en 14 días`,
     quiet: 'Todos tienen el kit y usan la base',
-    to: '/usuarios',
+    to: '/usuarios?sin_actividad=si',
     action: 'Ver en Usuarios',
   },
   {

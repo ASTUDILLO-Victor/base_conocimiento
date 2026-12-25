@@ -5,7 +5,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import type { KbError } from '../src/service/errors.ts';
-import { actor, ADMIN, createFixture, type Fixture } from './helpers.ts';
+import { actor, ADMIN, createFixture, type Fixture, openService } from './helpers.ts';
 
 const run = promisify(execFile);
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n');
@@ -770,9 +770,22 @@ test('verificar una entrada después de proponer un cambio no invalida la propue
     [[proposal.id, 'verificado']],
     'solo las de esa entrada, con su verificación',
   );
+  // The days a pending one has been waiting, since it was made (SC-2026-050): three days later, three more.
+  const made = String((await fx.service.get(dev, { id: proposal.id })).frontmatter['creado']).slice(0, 10);
+  const later = new Date(Date.now() + 3 * 86_400_000);
+  const waited = Math.floor((later.getTime() - Date.parse(`${made}T00:00:00Z`)) / 86_400_000);
+  const afterThreeDays = await (await openService(fx, { now: () => later })).listProposals(reviewer, { estado: 'pendiente', entrada: note.id, limit: 10 });
+  assert.equal(afterThreeDays.propuestas[0]?.dias_en_espera, waited);
+  assert.equal(waited - (onEntry.propuestas[0]?.dias_en_espera ?? Number.NaN), 3, 'cuenta desde que se hizo');
 
   const result = await fx.service.review(reviewer, { id: proposal.id, decision: 'aprobar', comentario: 'Correcto.' });
   assert.equal(result.estado, 'aprobada');
+  const decided = await fx.service.listProposals(reviewer, { estado: 'aprobada', entrada: note.id, limit: 10 });
+  assert.deepEqual(
+    decided.propuestas.map((one) => [one.id, 'dias_en_espera' in one]),
+    [[proposal.id, false]],
+    'una decidida ya no espera',
+  );
   const after = await fx.service.get(dev, { id: note.id });
   assert.equal(after.frontmatter['titulo'], 'Redondeo del IVA por línea de factura');
   assert.equal(after.frontmatter['verificacion'], 'pendiente', 'un título nuevo vuelve a la cola, como siempre');

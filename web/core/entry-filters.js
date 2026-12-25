@@ -1,8 +1,8 @@
 // @ts-check
 
 /**
- * The filters of Entradas (SC-2026-027): what the list and the search send to the API, and how they go in the address
- * of the page, so a filtered list can be copied and opened again.
+ * The filters of Entradas (SC-2026-027): what the list and the search send to the API, and how they go in the route of
+ * the page, so a link of the panel (an alert of Inicio, a list of another page) opens it filtered.
  *
  * @typedef {{
  *   q: string,
@@ -16,6 +16,7 @@
  *   desde: string,
  *   orden: string,
  *   verificacion: string,
+ *   autor: string,
  * }} EntryFilters `excluir` is `'1'` when the type is left out instead of chosen; `desde`, the day since it was updated.
  */
 
@@ -41,6 +42,7 @@ export const NO_FILTERS = {
   desde: '',
   orden: '',
   verificacion: '',
+  autor: '',
 };
 
 /** The states the server filters by, of any type: `estado`, `estado_cambio` and `estado_decision`. */
@@ -81,7 +83,7 @@ const KEYS = /** @type {Array<keyof EntryFilters>} */ (Object.keys(NO_FILTERS));
 
 /**
  * The address of a page of entries: a search by relevance when there is text (the search does not filter by
- * verification, date or order), otherwise the list. Leaving a type out sends every other one.
+ * verification, date, author or order), otherwise the list. Leaving a type out sends every other one.
  * @param {Partial<EntryFilters>} filters
  * @param {number} offset
  * @param {string[]} [types] Every type, to leave one out.
@@ -105,6 +107,8 @@ export function entriesPath(filters, offset, types = []) {
     return `/entries/search?${query}`;
   }
   if (all.verificacion) query.set('verificacion', all.verificacion);
+  // Who wrote it (SC-2026-050); the search by text filters by author with SC-2026-054.
+  if (all.autor.trim()) query.set('autor', all.autor.trim());
   if (DAY.test(all.desde)) query.set('actualizado_desde', all.desde);
   if (all.orden) query.set('orden', all.orden);
   return `/entries?${query}`;
@@ -144,5 +148,7 @@ export function filterProblems(filters) {
  * @param {EntryFilters} filters
  */
 export function moreFiltersSet(filters) {
-  return Boolean(filters.modulo || filters.excluir || filters.familia || filters.verificacion || filters.etiqueta || filters.desde || filters.orden);
+  return Boolean(
+    filters.modulo || filters.excluir || filters.familia || filters.autor || filters.verificacion || filters.etiqueta || filters.desde || filters.orden,
+  );
 }

@@ -1,9 +1,28 @@
-import { getSection } from '../knowledge/note.ts';
+import { getSection, linkTarget } from '../knowledge/note.ts';
 import type { Entry } from '../knowledge/types.ts';
 import { confidenceOf } from '../knowledge/verification.ts';
 
 /** How much of a document's summary a listing shows. */
 const SUMMARY_CHARS = 300;
+const DAY_MS = 86_400_000;
+
+/** Who wrote an entry first: the user of its `creado_por`. */
+export function authorOf(entry: Entry): string {
+  const target = linkTarget(entry.frontmatter['creado_por']) ?? '';
+  return target.startsWith('USR-') ? target.slice(4) : target;
+}
+
+/** The day an entry entered the base; for one without `creado`, the day of its last update. */
+export function createdDay(entry: Entry): string {
+  const created = entry.frontmatter['creado'];
+  return (typeof created === 'string' ? created : (entry.updated ?? '')).slice(0, 10);
+}
+
+/** Whole days from a day of the vault (`AAAA-MM-DD`) to `at`: never negative, and 0 for what is not a day. */
+export function daysSinceDay(day: string, at: Date): number {
+  const start = Date.parse(`${day}T00:00:00Z`);
+  return Number.isNaN(start) ? 0 : Math.max(0, Math.floor((at.getTime() - start) / DAY_MS));
+}
 
 /** The repositories a project's card lists; a single URL written by hand in Obsidian counts as one. */
 export function repositoriesOf(project: Entry): string[] {

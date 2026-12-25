@@ -247,7 +247,9 @@
  *   solicitante?: string,
  *   revisado_por?: string,
  *   verificacion_entrada?: string,
- * }} ProposalSummary A proposal in a list, with how far its entry is verified (SC-2026-022).
+ *   dias_en_espera?: number,
+ * }} ProposalSummary A proposal in a list, with how far its entry is verified (SC-2026-022) and, while pending, how
+ *   many days it has been waiting (SC-2026-050).
  * @typedef {{ total: number, propuestas: ProposalSummary[], next_cursor?: string }} ProposalList
  * @typedef {{ id: string, ruta: string, estado: string, commit: string, enlaces_entrantes?: string[], aviso?: string, sugerencia?: string }} ProposalCreated
  *   A proposal just made; deleting a linked entry also brings the entries that link to it and a notice.

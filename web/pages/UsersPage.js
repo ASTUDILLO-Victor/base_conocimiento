@@ -40,9 +40,11 @@ const NO_OAUTH =
  * of Claude Code and their last MCP activity (SC-2026-033), and filters for who does not use it. Under them, the
  * applications connected with OAuth: list, register by hand and remove (SC-2026-026). The redesign (SC-2026-042)
  * filters them by name, user or email and by role, which stay while the tab of the browser is open; the filter by
- * area waits for SC-2026-049, so its choice is there, disabled.
+ * area waits for SC-2026-049, so its choice is there, disabled. The alert of Inicio «personas sin el kit» opens it with
+ * «Sin actividad» marked (`?sin_actividad=si`, SC-2026-050): the same people it counted.
+ * @param {{ params?: Record<string, string> }} props
  */
-export function UsersPage() {
+export function UsersPage({ params = {} }) {
   /** @type {import('../hooks/useApi.js').ApiState<PanelUser[]>} */
   const users = useApi('/users');
   const session = useSession();
@@ -51,7 +53,7 @@ export function UsersPage() {
   /** @type {import('../hooks/useApi.js').ApiState<import('../core/kit.js').KitUsage>} */
   const kit = useApi(wholeServer ? '/kit' : null);
   const [showRevoked, setShowRevoked] = useState(false);
-  const [idle, setIdle] = useState(false);
+  const [idle, setIdle] = useState(params['sin_actividad'] === 'si');
   const [outdated, setOutdated] = useState(false);
   const [find, setFind] = useRemembered('usuarios', { text: '', role: '' });
   const all = withKitUsage(users.data ?? [], kit.data);

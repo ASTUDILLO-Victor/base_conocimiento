@@ -186,6 +186,15 @@ test('las colas de cambios: resueltos sin commits, resueltos sin verificar a los
       lists.map((ids) => ids.length),
       'el estado cuenta lo que la auditoría lista',
     );
+    // The alert of Inicio opens the queue with the wait counted from the resolution: the very list (SC-2026-050).
+    const queue = (await service.verificationQueue(ADMIN, {
+      clase: 'conocimiento',
+      estado: ['resuelto'],
+      espera_min: 14,
+      espera_desde: 'resolucion',
+      limit: 200,
+    })) as { results: Array<{ id: string }> };
+    assert.deepEqual(queue.results.map((row) => row.id).sort(), lists[1], 'la cola con la espera desde la resolución lista los mismos que Salud');
     return lists;
   };
   assert.deepEqual(await queues('2026-11-16T12:00:00.000Z'), [[bare.id], [], []], 'a los 14 días todavía no vence');
@@ -196,6 +205,13 @@ test('las colas de cambios: resueltos sin commits, resueltos sin verificar a los
     id: resolved.id,
     expected_version: (await service.get(ADMIN, { id: resolved.id })).version,
     operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Probado el depósito en el banco de pruebas.' }],
+  });
+  // Reported afterwards, it is back in the queue of knowledge (SC-2026-034), but not as a resolved change waiting for its
+  // first verdict: counted from the resolution, neither Salud nor the queue lists it (SC-2026-050).
+  await service.reportEntry(actor('lectora', 'lector'), {
+    id: resolved.id,
+    resultado: 'incorrecta',
+    nota: 'El depósito se duplica otra vez cuando hay dos cajas.',
   });
   assert.deepEqual(await queues('2027-01-31T12:00:00.000Z'), [[bare.id], [bare.id], []], 'lo verificado sale; a los 90 días sin tocar, todavía no se estanca');
   assert.deepEqual(await queues('2027-02-01T12:00:00.000Z'), [[bare.id], [bare.id], [open.id]]);

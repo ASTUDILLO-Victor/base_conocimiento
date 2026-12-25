@@ -193,6 +193,8 @@ export const entriesQuery = z.object({
   // A label and the order of the list (SC-2026-027).
   tags: commaList(z.string().max(60), 10).optional(),
   orden: z.enum(ENTRY_ORDERS).optional(),
+  // Who wrote the entry first, its `creado_por` (SC-2026-050), as the verification queue filters it.
+  autor: z.string().trim().min(1).max(100).optional(),
   solo_verificadas: verifiedOnly,
   limit: limit(200, 50),
   cursor,
@@ -211,6 +213,9 @@ export const verificationQueueQuery = z.object({
   tipo: commaList(z.enum(ENTRY_TYPES), ENTRY_TYPES.length).optional(),
   estado: commaList(z.string().max(40), 10).optional(),
   espera_min: z.coerce.number().int().min(0).max(3650).optional(),
+  // What Inicio counts (SC-2026-050): the changes whose commits are not on their branch, and the wait since resolved.
+  evidencia: z.enum(['no-encontrada']).optional(),
+  espera_desde: z.enum(['creacion', 'resolucion']).optional(),
   limit: limit(200, 50),
   cursor,
 });
