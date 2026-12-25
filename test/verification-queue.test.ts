@@ -147,7 +147,11 @@ test('la espera se cuenta desde la creación o desde la resolución; sin fecha d
   const resolved = entry({ creado: '2026-11-01', fecha_resolucion: '2026-11-20', actualizado: '2026-11-22' });
   assert.equal(waitingDays(resolved, at), 24, 'desde la creación, por omisión');
   assert.equal(waitingDays(resolved, at, 'resolucion'), 5);
-  assert.equal(waitingDays(entry({ creado: '2026-11-01', actualizado: '2026-11-22' }), at, 'resolucion'), 3, 'sin fecha de resolución, la última actualización');
+  assert.equal(
+    waitingDays(entry({ creado: '2026-11-01', actualizado: '2026-11-22' }), at, 'resolucion'),
+    3,
+    'sin fecha de resolución, la última actualización',
+  );
   assert.equal(waitingDays(entry({ creado: '2026-12-01' }), at), 0, 'nunca negativa');
 });
 
