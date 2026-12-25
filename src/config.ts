@@ -4,6 +4,24 @@ import path from 'node:path';
 import * as z from 'zod/v4';
 import { cidrParts } from './access/networks.ts';
 
+/** The types whose verdict «verificado» answers a checklist (SC-2026-062); `opcionNueva` is the type `opcion-nueva`. */
+export const CHECKLIST_TYPES = ['fix', 'funcionalidad', 'opcionNueva', 'conocimiento', 'decision', 'arquitectura'] as const;
+export type ChecklistType = (typeof CHECKLIST_TYPES)[number];
+const CHECKLIST_LABELS: Record<ChecklistType, string> = {
+  fix: 'un fix',
+  funcionalidad: 'una funcionalidad',
+  opcionNueva: 'una opción nueva',
+  conocimiento: 'un conocimiento',
+  decision: 'una decisión',
+  arquitectura: 'una arquitectura',
+};
+
+/** The checklist of an entry type, or none. */
+export function checklistOf(config: Pick<KbConfig, 'verificacion'>, type: string): string[] {
+  const key = type === 'opcion-nueva' ? 'opcionNueva' : type;
+  return (CHECKLIST_TYPES as readonly string[]).includes(key) ? config.verificacion.listas[key as ChecklistType] : [];
+}
+
 export interface KbConfig {
   vaultDir: string;
   configDir: string;
@@ -95,6 +113,15 @@ export interface KbConfig {
    */
   colas: { plazos: { alta: number; media: number; baja: number } };
   /**
+   * Verification (SC-2026-062): the days after its verdict that verified knowledge is reviewed again, by the criticality
+   * of its project; the weights of the priority of the queue; and the checklist a reviewer answers to verify, by type.
+   */
+  verificacion: {
+    revisionDias: { alta: number; media: number; baja: number; sinCriticidad: number };
+    pesos: { lecturas: number; reporte: number; severidad: number; criticidad: number; dia: number };
+    listas: Record<ChecklistType, string[]>;
+  };
+  /**
    * The cycle with its gate (SC-2026-045): how many changes of one person may wait for QA before the agent stops it
    * (0: any one does), and the days a verified change has to reach the main branch.
    */
@@ -140,6 +167,11 @@ const BACKUPS_KEPT = 30;
 /** The backups' folder by default, next to the configuration folder (`C:\kb\respaldos` for `C:\kb\config`). */
 const BACKUP_DIR = path.join('..', 'respaldos');
 
+/** A copy of the defaults of verification (SC-2026-062): what a configuration without them takes. */
+export function verificationDefaults(): KbConfig['verificacion'] {
+  return structuredClone(DEFAULTS.verificacion);
+}
+
 const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   host: '127.0.0.1',
   port: 8787,
@@ -162,12 +194,32 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   areas: [...DEFAULT_AREAS],
   avisos: { resumenHora: '08:00' },
   colas: { plazos: { alta: 2, media: 5, baja: 10 } },
+  verificacion: {
+    revisionDias: { alta: 90, media: 180, baja: 365, sinCriticidad: 180 },
+    // An open report and a critical fix are harm already seen; the reads order the rest (recommendation 3).
+    pesos: { lecturas: 2, reporte: 40, severidad: 15, criticidad: 10, dia: 1 },
+    listas: {
+      fix: ['Se reprodujo o se leyó el síntoma', 'Los commits están en la rama', 'Hay una prueba que lo cubre', 'Dice la causa raíz'],
+      funcionalidad: ['Se probó lo que describe', 'Los commits están en la rama', 'Hay una prueba que la cubre', 'Dice cómo se usa'],
+      opcionNueva: ['Se vio la opción en el sistema', 'Los commits están en la rama', 'Dice dónde está y quién la usa'],
+      conocimiento: ['Se comprobó en el código, el sistema o la fuente que cita', 'Sigue vigente', 'No repite otra entrada'],
+      decision: ['Dice el contexto y las alternativas', 'Dice quién la tomó y cuándo', 'Sigue vigente'],
+      arquitectura: ['Coincide con el código o el diagrama de hoy', 'Nombra los componentes y sus relaciones', 'Sigue vigente'],
+    },
+  },
   workflow: { maxWaitingQa: 3, integrationGraceDays: 2 },
   access: { reviewDays: 90 },
   propuestas: { delicadas: [...DELICATE_CHANGES] },
 };
 
 const text = z.string().min(1);
+/** Verification (SC-2026-062): days to the review, a weight of the priority, and a checklist of up to 10 points. */
+const reviewDays = z.number().int().min(1).max(3650);
+const weight = z.number().int().min(0).max(1000);
+const checklist = z
+  .array(z.string().trim().min(1).max(200))
+  .max(10)
+  .refine((points) => new Set(points).size === points.length, 'un punto repetido');
 const positiveInt = z.number().int().positive();
 const port = z.number().int().min(1).max(65535);
 
@@ -299,6 +351,30 @@ const fileSchema = z.strictObject({
           media: z.number().int().min(1).max(60).optional(),
           baja: z.number().int().min(1).max(60).optional(),
         })
+        .optional(),
+    })
+    .optional(),
+  verificacion: z
+    .strictObject({
+      revisionDias: z
+        .strictObject({
+          alta: reviewDays.optional(),
+          media: reviewDays.optional(),
+          baja: reviewDays.optional(),
+          sinCriticidad: reviewDays.optional(),
+        })
+        .optional(),
+      pesos: z
+        .strictObject({
+          lecturas: weight.optional(),
+          reporte: weight.optional(),
+          severidad: weight.optional(),
+          criticidad: weight.optional(),
+          dia: weight.optional(),
+        })
+        .optional(),
+      listas: z
+        .strictObject(Object.fromEntries(CHECKLIST_TYPES.map((type) => [type, checklist.optional()])) as Record<ChecklistType, z.ZodOptional<typeof checklist>>)
         .optional(),
     })
     .optional(),
@@ -450,6 +526,37 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
   { key: 'colas.plazos.alta', applies: 'caliente', kind: 'numero', help: 'Días hábiles para atender lo de un proyecto de criticidad alta.' },
   { key: 'colas.plazos.media', applies: 'caliente', kind: 'numero', help: 'Días hábiles para lo de criticidad media, y para un proyecto sin criticidad.' },
   { key: 'colas.plazos.baja', applies: 'caliente', kind: 'numero', help: 'Días hábiles para lo de un proyecto de criticidad baja.' },
+  // Verification (SC-2026-062).
+  {
+    key: 'verificacion.revisionDias.alta',
+    applies: 'caliente',
+    kind: 'numero',
+    help: 'Días después del veredicto en que se revisa de nuevo lo verificado de un proyecto de criticidad alta.',
+  },
+  { key: 'verificacion.revisionDias.media', applies: 'caliente', kind: 'numero', help: 'Días hasta la revisión en un proyecto de criticidad media.' },
+  { key: 'verificacion.revisionDias.baja', applies: 'caliente', kind: 'numero', help: 'Días hasta la revisión en un proyecto de criticidad baja.' },
+  { key: 'verificacion.revisionDias.sinCriticidad', applies: 'caliente', kind: 'numero', help: 'Días hasta la revisión en un proyecto sin criticidad.' },
+  { key: 'verificacion.pesos.lecturas', applies: 'caliente', kind: 'numero', help: 'Cuánto sube en la cola cada lectura de los últimos 30 días.' },
+  { key: 'verificacion.pesos.reporte', applies: 'caliente', kind: 'numero', help: 'Cuánto sube cada reporte abierto (incorrecta o desactualizada).' },
+  {
+    key: 'verificacion.pesos.severidad',
+    applies: 'caliente',
+    kind: 'numero',
+    help: 'Cuánto sube un fix por grado de severidad: crítica tres veces, alta dos, media una.',
+  },
+  {
+    key: 'verificacion.pesos.criticidad',
+    applies: 'caliente',
+    kind: 'numero',
+    help: 'Cuánto sube por la criticidad del proyecto: alta dos veces, media o sin criticidad una.',
+  },
+  { key: 'verificacion.pesos.dia', applies: 'caliente', kind: 'numero', help: 'Cuánto sube cada día en espera, para que nada quede abajo para siempre.' },
+  ...CHECKLIST_TYPES.map((type) => ({
+    key: `verificacion.listas.${type}`,
+    applies: 'caliente' as const,
+    kind: 'lista' as const,
+    help: `Lista de control para verificar ${CHECKLIST_LABELS[type]}: un punto por línea, hasta 10; vacía, sin lista.`,
+  })),
   {
     key: 'workflow.maxWaitingQa',
     applies: 'caliente',
@@ -658,6 +765,11 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     graphs: { ...DEFAULTS.graphs, ...settings.graphs },
     areas: settings.areas ? [...settings.areas] : [...DEFAULT_AREAS],
     colas: { plazos: { ...DEFAULTS.colas.plazos, ...settings.colas?.plazos } },
+    verificacion: {
+      revisionDias: { ...DEFAULTS.verificacion.revisionDias, ...settings.verificacion?.revisionDias },
+      pesos: { ...DEFAULTS.verificacion.pesos, ...settings.verificacion?.pesos },
+      listas: { ...DEFAULTS.verificacion.listas, ...settings.verificacion?.listas },
+    },
     workflow: { ...DEFAULTS.workflow, ...settings.workflow },
     access: { ...DEFAULTS.access, ...settings.access },
     propuestas: { delicadas: settings.propuestas?.delicadas ? [...new Set(settings.propuestas.delicadas)] : [...DEFAULTS.propuestas.delicadas] },

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Actor } from '../access/roles.ts';
-import { REVIEWED_TYPES, reviewDate, reviewDue } from '../knowledge/freshness.ts';
+import { REVIEWED_TYPES } from '../knowledge/freshness.ts';
 import { linkTarget, serializeNote, type ParsedNote } from '../knowledge/note.ts';
 import { typesOfClass, VERIFICATION_CLASSES, type Entry, type EntryType, type Frontmatter, type VerificationClass } from '../knowledge/types.ts';
 import { contentVersion } from '../vault/repository.ts';
@@ -26,6 +26,7 @@ import { evidenceOf } from './evidence-check.ts';
 import { assignments, assignmentView } from './assignments.ts';
 import { pendingProposalsByEntry } from './proposals.ts';
 import { openReportsByEntry } from './usage.ts';
+import { type Criticality, entryReviewDate, entryReviewDue, projectCriticality } from './review-period.ts';
 
 /**
  * The verification queue by class (SC-2026-018). **Knowledge** waits for a reviewer who opens each entry, the oldest
@@ -53,9 +54,55 @@ export interface QueueSelection {
   espera_desde?: WaitFrom | undefined;
 }
 
+/** The order of a queue (SC-2026-062): by priority, or the oldest first as before. */
+export const QUEUE_ORDERS = ['prioridad', 'antiguedad'] as const;
+export type QueueOrder = (typeof QUEUE_ORDERS)[number];
+
 export interface QueueInput extends QueueSelection {
   cursor?: string | undefined;
   limit: number;
+  orden?: QueueOrder | undefined;
+}
+
+/** How a fix's severity weighs in the priority: critical three times the weight, high two, medium one. */
+const SEVERITY_LEVEL: Readonly<Record<string, number>> = { critica: 3, alta: 2, media: 1, baja: 0 };
+const SEVERITY_REASON: Readonly<Record<string, string>> = { critica: 'crítica', alta: 'severidad alta', media: 'severidad media' };
+/** How the criticality of the project weighs: high two times, medium or none one, low none. */
+const CRITICALITY_LEVEL: Readonly<Record<Criticality, number>> = { alta: 2, media: 1, baja: 0 };
+
+/** Where an entry goes in the queue, and why it is up there (SC-2026-062). */
+export interface Priority {
+  prioridad: number;
+  motivo: string[];
+}
+
+const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/**
+ * The priority of an entry that waits for a verdict: its reads of the last 30 days, its open reports, the severity of a
+ * fix, the criticality of its project and the days it has been waiting, each with its weight of the configuration.
+ * The days make sure nothing stays at the bottom forever.
+ */
+export function priorityOf(ctx: ServiceContext, entry: Entry, use: { reads: number; reports: number; waiting: number }): Priority {
+  const weights = ctx.deps.config.verificacion.pesos;
+  const severity = String(entry.frontmatter['severidad'] ?? '');
+  const severityLevel = SEVERITY_LEVEL[severity] ?? 0;
+  const criticality = projectCriticality(ctx, entry.projectCode);
+  const criticalityLevel = criticality ? CRITICALITY_LEVEL[criticality] : CRITICALITY_LEVEL.media;
+  const prioridad =
+    use.reads * weights.lecturas +
+    use.reports * weights.reporte +
+    severityLevel * weights.severidad +
+    criticalityLevel * weights.criticidad +
+    use.waiting * weights.dia;
+  const motivo = [
+    ...(severityLevel && SEVERITY_REASON[severity] ? [SEVERITY_REASON[severity]] : []),
+    ...(use.reads ? [counted(use.reads, 'lectura', 'lecturas')] : []),
+    ...(use.reports ? [counted(use.reports, 'reporte abierto', 'reportes abiertos')] : []),
+    ...(criticality === 'alta' ? ['proyecto de criticidad alta'] : []),
+    ...(use.waiting ? [counted(use.waiting, 'día en espera', 'días en espera')] : []),
+  ];
+  return { prioridad, motivo };
 }
 
 /** The day a change was resolved: `fecha_resolucion`, or its last update without one (the rule of Salud, SC-2026-031). */
@@ -143,8 +190,8 @@ function dueEntries(ctx: ServiceContext, actor: Pick<Actor, 'projects'>, project
   const day = today(ctx);
   return ctx.deps.index
     .list({ projects: actor.projects, ...(project ? { project } : {}), types: [...REVIEWED_TYPES], activeOnly: true })
-    .filter((entry) => reviewDue(entry, day))
-    .sort((a, b) => (reviewDate(a) ?? '').localeCompare(reviewDate(b) ?? '') || a.id.localeCompare(b.id));
+    .filter((entry) => entryReviewDue(ctx, entry, day))
+    .sort((a, b) => (entryReviewDate(ctx, a) ?? '').localeCompare(entryReviewDate(ctx, b) ?? '') || a.id.localeCompare(b.id));
 }
 
 /** What each tab of Verificación counts: the two classes of the queue and what is due for review again. */
@@ -187,7 +234,7 @@ export function reviewQueue(ctx: ServiceContext, actor: Actor, input: ReviewInpu
             ...(entry.moduleId ? { modulo: entry.moduleId } : {}),
             ...(by ? { verificado_por: by } : {}),
             fecha_verificacion: String(entry.frontmatter['fecha_verificacion']),
-            revisar_en: reviewDate(entry),
+            revisar_en: entryReviewDate(ctx, entry),
             version: entry.version,
           };
         }),
@@ -239,7 +286,10 @@ export function queueSelection(
     .sort((a, b) => createdDay(a).localeCompare(createdDay(b)) || a.id.localeCompare(b.id));
 }
 
-/** The queue of a class: the oldest first, with who wrote each entry and how many days it has been waiting. */
+/**
+ * The queue of a class: by priority, each row with why it is up there (SC-2026-062), or the oldest first; with who
+ * wrote each entry and how many days it has been waiting.
+ */
 export function verificationQueue(ctx: ServiceContext, actor: Actor, input: QueueInput) {
   return trackOperation(ctx, actor, 'cola_verificacion', 'read', async () => {
     requireRole(actor, 'revisor');
@@ -248,13 +298,26 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
     const project = input.project ? projectOrThrow(ctx, actor, input.project).projectCode : undefined;
     const reported = await openReportsByEntry(ctx);
     const from = input.espera_desde ?? 'creacion';
-    const entries = queueSelection(ctx, actor, { ...input, project }, reported, at);
+    const day = today(ctx);
+    const selected = queueSelection(ctx, actor, { ...input, project }, reported, at);
+    // By priority (SC-2026-062): the same score, the oldest first; «Más antiguas primero» keeps the order of before.
+    const reads = await ctx.usage.recentReads(day);
+    const priorities = new Map(
+      selected.map((entry) => [
+        entry.id,
+        priorityOf(ctx, entry, { reads: reads.get(entry.id) ?? 0, reports: reported.get(entry.id)?.length ?? 0, waiting: waitingDays(entry, at, from) }),
+      ]),
+    );
+    const score = (entry: Entry) => priorities.get(entry.id)?.prioridad ?? 0;
+    const entries =
+      input.orden === 'antiguedad'
+        ? selected
+        : [...selected].sort((a, b) => score(b) - score(a) || createdDay(a).localeCompare(createdDay(b)) || a.id.localeCompare(b.id));
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
     // An entry with a pending proposal is reviewed knowing it (SC-2026-022): the row names the proposal.
     const proposals = pendingProposalsByEntry(ctx, actor);
     // Who answers for each one and until when (SC-2026-052).
     const assigned = await assignments(ctx);
-    const day = today(ctx);
     // How many wait in each class, for the tabs of the panel: what the reviewer sees, whatever the filters.
     return {
       value: {
@@ -264,6 +327,7 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
           const proposal = proposals.get(entry.id)?.[0];
           return {
             ...queueRow(entry, at, reported.get(entry.id), from),
+            ...priorities.get(entry.id),
             ...assignmentView(assigned[entry.id], day),
             ...(evidencia ? { evidencia } : {}),
             ...(proposal ? { propuesta_pendiente: proposal } : {}),

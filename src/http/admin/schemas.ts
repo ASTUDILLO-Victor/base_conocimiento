@@ -10,6 +10,7 @@ import { ENTRY_TYPES, VERIFICATION_CLASSES } from '../../knowledge/types.ts';
 import { PROJECT_CODE, USER_NAME } from '../../knowledge/ids.ts';
 import { REVIEW_DECISIONS } from '../../service/access-review.ts';
 import { EXPIRY_CLASSES } from '../../service/expiries.ts';
+import { QUEUE_ORDERS } from '../../service/verification-queue.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { ENTRY_ORDERS } from '../../service/entries.ts';
 import { MAX_REPOSITORIES, PROJECT_TABS } from '../../service/projects.ts';
@@ -349,6 +350,8 @@ export const verificationQueueQuery = z.object({
   // What Inicio counts (SC-2026-050): the changes whose commits are not on their branch, and the wait since resolved.
   evidencia: z.enum(['no-encontrada']).optional(),
   espera_desde: z.enum(['creacion', 'resolucion']).optional(),
+  // By priority by default; «Más antiguas primero», the order of before (SC-2026-062).
+  orden: z.enum(QUEUE_ORDERS).optional(),
   limit: limit(200, 50),
   cursor,
 });

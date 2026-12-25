@@ -10,6 +10,7 @@ import {
   STATE_FIELD,
   VERDICT_NOTE,
   VERDICTS,
+  CONTROL_ANSWERS,
   type AgentCreatableType,
 } from '../knowledge/types.ts';
 
@@ -129,7 +130,16 @@ export const updateEntryInput = z.object({
         z.object({ op: z.literal('append_section'), seccion: z.string().min(1).max(120), contenido: sectionContent }),
         addRelation,
         // A reviewer's verdict with its note (SC-2026-019): a person's, never an agent's.
-        z.object({ op: z.literal('set_verdict'), veredicto: z.enum(VERDICTS), nota: z.string().trim().min(VERDICT_NOTE.min).max(VERDICT_NOTE.max) }),
+        z.object({
+          op: z.literal('set_verdict'),
+          veredicto: z.enum(VERDICTS),
+          nota: z.string().trim().min(VERDICT_NOTE.min).max(VERDICT_NOTE.max),
+          // The answer to each point of the checklist of its type (SC-2026-062): required to verify.
+          control: z
+            .array(z.object({ punto: z.string().trim().min(1).max(200), respuesta: z.enum(CONTROL_ANSWERS) }))
+            .max(20)
+            .optional(),
+        }),
       ]),
     )
     .min(1)

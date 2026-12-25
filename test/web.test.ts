@@ -2962,6 +2962,7 @@ test('cada alerta de Inicio abre exactamente lo que cuenta: la cola con su evide
     espera: '',
     evidencia: 'no-encontrada',
     espera_desde: '',
+    orden: '',
   });
   assert.deepEqual(opened(to['sin_verificar']!).filters, {
     proyecto: '',
@@ -2972,6 +2973,7 @@ test('cada alerta de Inicio abre exactamente lo que cuenta: la cola con su evide
     espera: '14',
     evidencia: '',
     espera_desde: 'resolucion',
+    orden: '',
   });
   assert.equal(opened(to['sin_verificar']!).tab, 'conocimiento');
   // Usuarios reads it from its route: «Sin actividad» starts marked, the criterion Inicio counts people without the kit by.
@@ -6066,4 +6068,52 @@ test('Sistema → Vencimientos: lo vencido en rojo, lo que su clase ya avisa en 
   const dashboard = await readFile(fileURLToPath(new URL('../web/core/dashboard.js', import.meta.url)), 'utf8');
   assert.match(dashboard, /status\?\.vencen_este_mes/, 'Inicio dice cuántas cosas vencen este mes');
   assert.match(dashboard, /to: '\/vencimientos'/);
+});
+
+test('Verificación por prioridad: el motivo de cada fila, el orden «Más antiguas primero» y la lista de control del veredicto (SC-2026-062)', async () => {
+  const verification = await webModule<{
+    priorityReason(row: { motivo?: string[] }): string;
+    knowledgeQueuePath(filters: Record<string, string>, offset: number): string;
+    NO_KNOWLEDGE_FILTERS: Record<string, string>;
+    QUEUE_ORDERS: Array<{ value: string; label: string }>;
+    checklistProblem(list: string[], answers: Record<string, string>): string | undefined;
+    verdictProblem(choice: string, note: string, list?: string[], answers?: Record<string, string>): string | undefined;
+    verdictBody(
+      entry: { version: string },
+      verdict: string,
+      note: string,
+      list?: string[],
+      answers?: Record<string, string>,
+    ): { operaciones: Array<Record<string, unknown>> };
+  }>('core/verification.js');
+  assert.equal(verification.priorityReason({ motivo: ['crítica', '12 lecturas', '1 reporte abierto'] }), 'crítica · 12 lecturas · 1 reporte abierto');
+  assert.equal(verification.priorityReason({}), '');
+  assert.deepEqual(
+    verification.QUEUE_ORDERS.map((one) => one.value),
+    ['', 'antiguedad'],
+  );
+  assert.match(verification.knowledgeQueuePath({ ...verification.NO_KNOWLEDGE_FILTERS, orden: 'antiguedad' }, 0), /orden=antiguedad/);
+  assert.doesNotMatch(verification.knowledgeQueuePath(verification.NO_KNOWLEDGE_FILTERS, 0), /orden=/, 'por prioridad, el orden del servidor');
+  const list = ['Se reprodujo el síntoma', 'Hay una prueba'];
+  const note = 'Comprobado contra el código del cierre.';
+  assert.match(verification.checklistProblem(list, { [list[0]!]: 'si' }) ?? '', /Responda cada punto/);
+  assert.match(verification.checklistProblem(list, { [list[0]!]: 'si', [list[1]!]: 'no' }) ?? '', /Devuélvala/);
+  assert.equal(verification.checklistProblem(list, { [list[0]!]: 'si', [list[1]!]: 'no_aplica' }), undefined);
+  assert.match(verification.verdictProblem('verificado', note, list, {}) ?? '', /lista de control/);
+  assert.equal(verification.verdictProblem('devuelta', note, list, {}), undefined, 'devolverla no pide la lista');
+  assert.deepEqual(
+    verification.verdictBody({ version: 'v1' }, 'verificado', note, list, { [list[0]!]: 'si', [list[1]!]: 'no_aplica' }).operaciones[0]?.['control'],
+    [
+      { punto: list[0], respuesta: 'si' },
+      { punto: list[1], respuesta: 'no_aplica' },
+    ],
+  );
+  assert.equal(verification.verdictBody({ version: 'v1' }, 'devuelta', note).operaciones[0]?.['control'], undefined);
+  const box = await readFile(fileURLToPath(new URL('../web/components/organisms/VerdictBox.js', import.meta.url)), 'utf8');
+  assert.match(box, /Lista de control/);
+  assert.match(box, /Devolverla al autor/, 'un «No» ofrece devolverla');
+  const table = await readFile(fileURLToPath(new URL('../web/components/organisms/VerificationQueueTable.js', import.meta.url)), 'utf8');
+  assert.match(table, /priorityReason\(row\)/, 'cada fila dice por qué está arriba');
+  const page = await readFile(fileURLToPath(new URL('../web/pages/VerificationPage.js', import.meta.url)), 'utf8');
+  assert.match(page, /options=\$\{QUEUE_ORDERS\}/);
 });

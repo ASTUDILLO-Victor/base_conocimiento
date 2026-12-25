@@ -25,12 +25,23 @@ export const WAIT_FROM = [
 ];
 
 /**
- * @typedef {{ proyecto: string, modulo: string, autor: string, tipo: string, estado: string, espera: string, evidencia: string, espera_desde: string }} KnowledgeFilters
+ * @typedef {{ proyecto: string, modulo: string, autor: string, tipo: string, estado: string, espera: string, evidencia: string, espera_desde: string, orden: string }} KnowledgeFilters
  * @typedef {{ grupo: string, proyecto?: string, modulo?: string, autor: string, dia: string, total: number, muestra: Array<{ id: string, titulo: string }> }} CatalogGroup
  */
 
 /** @type {KnowledgeFilters} */
-export const NO_KNOWLEDGE_FILTERS = { proyecto: '', modulo: '', autor: '', tipo: '', estado: '', espera: '', evidencia: '', espera_desde: '' };
+export const NO_KNOWLEDGE_FILTERS = { proyecto: '', modulo: '', autor: '', tipo: '', estado: '', espera: '', evidencia: '', espera_desde: '', orden: '' };
+
+/** The orders of the knowledge queue (SC-2026-062): by priority, or the oldest first as before. */
+export const QUEUE_ORDERS = [
+  { value: '', label: 'Por prioridad' },
+  { value: 'antiguedad', label: 'Más antiguas primero' },
+];
+
+/** Why a row of the queue is up there: «crítica · 12 lecturas · 1 reporte abierto». @param {{ motivo?: string[] }} row */
+export function priorityReason(row) {
+  return row.motivo?.length ? row.motivo.join(' · ') : '';
+}
 
 /**
  * The address of a page of the knowledge queue.
@@ -48,6 +59,7 @@ export function knowledgeQueuePath(filters, offset) {
   if (filters.espera) query.set('espera_min', filters.espera);
   if (filters.evidencia) query.set('evidencia', filters.evidencia);
   if (filters.espera_desde) query.set('espera_desde', filters.espera_desde);
+  if (filters.orden) query.set('orden', filters.orden);
   return `/verification/queue?${query}`;
 }
 
@@ -84,26 +96,56 @@ export const VERDICT_CHOICES = [
 /** The note of a verdict: enough to say what was checked. */
 export const VERDICT_NOTE_MIN = 20;
 
+/** The answers to a point of the checklist (SC-2026-062). */
+export const CONTROL_CHOICES = [
+  { value: 'si', label: 'Sí' },
+  { value: 'no', label: 'No' },
+  { value: 'no_aplica', label: 'No aplica' },
+];
+
 /**
- * Why the verdict cannot be sent yet, or undefined when it can: one chosen, and a note of 20 characters or more.
+ * Why the checklist does not let verify yet: a point without its answer, or one answered «No», which means the entry is
+ * returned instead.
+ * @param {string[]} list
+ * @param {Record<string, string>} answers
+ */
+export function checklistProblem(list, answers) {
+  if (list.some((point) => !answers[point])) return 'Responda cada punto de la lista de control.';
+  if (list.some((point) => answers[point] === 'no')) return 'Un punto tiene «No»: así no se verifica. Devuélvala diciendo qué falta.';
+  return undefined;
+}
+
+/**
+ * Why the verdict cannot be sent yet, or undefined when it can: one chosen, a note of 20 characters or more and, to
+ * verify, the checklist of its type answered without a «No» (SC-2026-062).
  * @param {string} choice
  * @param {string} note
+ * @param {string[]} [list]
+ * @param {Record<string, string>} [answers]
  */
-export function verdictProblem(choice, note) {
+export function verdictProblem(choice, note, list = [], answers = {}) {
   if (!VERDICT_CHOICES.some((one) => one.value === choice)) return 'Elija el veredicto.';
   if (note.trim().length < VERDICT_NOTE_MIN) return `La nota dice qué se comprobó: ${VERDICT_NOTE_MIN} caracteres o más.`;
+  if (choice === 'verificado') return checklistProblem(list, answers);
   return undefined;
 }
 
 /**
  * The body of `PATCH /entries/:id` that records a reviewer's verdict and its note on an entry, at the version shown: if
  * someone changed it since, the server refuses it.
+ * The points of the checklist answered go with it (SC-2026-062): the server keeps them in the note.
  * @param {{ version: string }} entry
  * @param {string} verdict
  * @param {string} note
+ * @param {string[]} [list]
+ * @param {Record<string, string>} [answers]
  */
-export function verdictBody(entry, verdict, note) {
-  return { expected_version: entry.version, operaciones: [{ op: 'set_verdict', veredicto: verdict, nota: note.trim() }] };
+export function verdictBody(entry, verdict, note, list = [], answers = {}) {
+  const control = list.filter((point) => answers[point]).map((point) => ({ punto: point, respuesta: answers[point] }));
+  return {
+    expected_version: entry.version,
+    operaciones: [{ op: 'set_verdict', veredicto: verdict, nota: note.trim(), ...(control.length ? { control } : {}) }],
+  };
 }
 
 /**

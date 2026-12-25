@@ -4,7 +4,7 @@ import path from 'node:path';
 import { AuditLog } from '../src/access/audit.ts';
 import { UserStore } from '../src/access/users.ts';
 import type { Actor, Role } from '../src/access/roles.ts';
-import { DEFAULT_AREAS, type KbConfig } from '../src/config.ts';
+import { DEFAULT_AREAS, type KbConfig, verificationDefaults } from '../src/config.ts';
 import { GRAPH_CONFIG_FILE, GraphConfigFile } from '../src/graph/config.ts';
 import { KnowledgeService, type ServiceDeps } from '../src/service/knowledge-service.ts';
 import type { GitPort } from '../src/service/ports.ts';
@@ -56,7 +56,12 @@ export async function createFixture() {
     colas: { plazos: { alta: 2, media: 5, baja: 10 } },
     workflow: { maxWaitingQa: 3, integrationGraceDays: 2 },
     access: { reviewDays: 90 },
-    propuestas: { delicadas: ['eliminar', 'quitar_restriccion'] },
+    // Without delicate changes: the other tests approve a deletion once; the two approvals (SC-2026-063) are tested in
+    // delicate-proposals.test.ts, which loads the list of the defaults.
+    propuestas: { delicadas: [] },
+    // Without checklists: the other tests verify with a note alone; the checklist (SC-2026-062) is tested in
+    // verification-priority.test.ts, which loads the lists of the defaults.
+    verificacion: { ...verificationDefaults(), listas: { fix: [], funcionalidad: [], opcionNueva: [], conocimiento: [], decision: [], arquitectura: [] } },
   };
   await initVault({ repo: new VaultRepository(config.vaultDir), git: new LocalGit(config.vaultDir) }, config.manualAuthor);
   const audit = new AuditLog(config.configDir);

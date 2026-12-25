@@ -54,10 +54,30 @@ const dayUse = z.strictObject({
   lecturas: count,
   consultas_grafos: count,
 });
+/** The reads of an entry: all of them, the last, and those of each of the last days (SC-2026-062), absent before. */
+const entryReads = z.strictObject({
+  lecturas: count,
+  ultima_lectura: z.iso.datetime(),
+  por_dia: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), count).optional(),
+});
 const readsFile = z.strictObject({
   version: z.literal(1),
-  entradas: z.record(z.string(), z.strictObject({ lecturas: count, ultima_lectura: z.iso.datetime() })),
+  entradas: z.record(z.string(), entryReads),
 });
+
+/** How many days of reads per entry are kept, and what the priority of the queue counts (SC-2026-062). */
+export const RECENT_READ_DAYS = 30;
+
+/** The first day of the last `RECENT_READ_DAYS` that end on `day` (YYYY-MM-DD). */
+export function recentSince(day: string): string {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(Date.UTC(year!, month! - 1, date! - (RECENT_READ_DAYS - 1))).toISOString().slice(0, 10);
+}
+
+/** The reads of the last days, those before `since` dropped. */
+function keptDays(days: Record<string, number> | undefined, since: string): Record<string, number> {
+  return Object.fromEntries(Object.entries(days ?? {}).filter(([day]) => day >= since));
+}
 const reportsFile = z.strictObject({
   version: z.literal(1),
   reportes: z.array(
@@ -142,7 +162,9 @@ export class UsageStore {
     this.#days!.set(key, { ...current, [use]: current[use] + 1 });
     if (entry) {
       const read = this.#entries![entry];
-      this.#entries![entry] = { lecturas: (read?.lecturas ?? 0) + 1, ultima_lectura: at.toISOString() };
+      const days = keptDays(read?.por_dia, recentSince(day));
+      days[day] = (days[day] ?? 0) + 1;
+      this.#entries![entry] = { lecturas: (read?.lecturas ?? 0) + 1, ultima_lectura: at.toISOString(), por_dia: days };
     }
     this.#dirty = true;
     if (at.getTime() - this.#lastWrite >= WRITE_EVERY_MS) await this.flush(at);
@@ -187,9 +209,21 @@ export class UsageStore {
   }
 
   /** The reads of an entry, if it was ever read. */
-  async readsOf(id: string): Promise<{ lecturas: number; ultima_lectura: string } | undefined> {
+  async readsOf(id: string): Promise<ReadsFile['entradas'][string] | undefined> {
     await this.#load();
     return this.#entries![id];
+  }
+
+  /** The reads of each entry in the last `RECENT_READ_DAYS` that end on `day` (SC-2026-062): what the queue orders by. */
+  async recentReads(day: string): Promise<Map<string, number>> {
+    await this.#load();
+    const since = recentSince(day);
+    const counts = new Map<string, number>();
+    for (const [id, read] of Object.entries(this.#entries!)) {
+      const total = Object.entries(read.por_dia ?? {}).reduce((sum, [one, reads]) => (one >= since && one <= day ? sum + reads : sum), 0);
+      if (total) counts.set(id, total);
+    }
+    return counts;
   }
 
   /** The reads of every entry ever read. */

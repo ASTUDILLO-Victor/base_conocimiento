@@ -172,6 +172,7 @@
  *   contiene?: number,
  *   revisar_en?: string,
  *   revision_vencida?: boolean,
+ *   lista_control?: string[],
  * }} EntryDetail For a reviewer, also how much it is read and what its consumers reported (SC-2026-034); a change with
  * commits, what the server found of them (SC-2026-020); a project or a module, how many entries it holds (SC-2026-027);
  * verified knowledge, when it is reviewed again and whether that day came (SC-2026-035).

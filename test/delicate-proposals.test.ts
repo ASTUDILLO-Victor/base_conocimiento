@@ -45,6 +45,8 @@ const approve = (who: typeof r1, id: string) => service.review(who, { id, decisi
 
 before(async () => {
   fx = await createFixture();
+  // The fixture approves everything once: these tests use the delicate changes of the defaults.
+  fx.config.propuestas.delicadas = ['eliminar', 'quitar_restriccion'];
   // The accounts in the database: the second approval asks for the second factor in the panel.
   service = await openService(fx, { accounts: new MemoryAccounts(() => true) });
 });

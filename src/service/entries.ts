@@ -7,12 +7,14 @@ import { appendToSection, getSection, linkTarget, listSections, normalizeTitle, 
 import { isProtectedField, isRestrictionField, keepRestriction } from '../knowledge/sensitivity.ts';
 import { TABLE_GENERATED_FIELDS, TABLE_GENERATED_SECTIONS } from '../knowledge/tables.ts';
 import { buildBody } from '../knowledge/templates.ts';
-import { REVIEWED_TYPES, reviewDate } from '../knowledge/freshness.ts';
+import { REVIEWED_TYPES } from '../knowledge/freshness.ts';
+import { entryReviewDate } from './review-period.ts';
 import { ENTRY_ID_FORM } from '../knowledge/ids.ts';
 import { confidenceOf, needsReverification, resetVerification } from '../knowledge/verification.ts';
 import {
   CHANGE_STATES,
   CHANGE_TYPES,
+  CONTROL_ANSWER_TEXT,
   DECISION_STATES,
   ENTRY_TYPES,
   INACTIVE_STATES,
@@ -20,11 +22,13 @@ import {
   VERDICT_NOTE,
   VERIFIABLE_TYPES,
   type AgentCreatableType,
+  type ControlAnswer,
   type Entry,
   type EntryType,
   type Frontmatter,
   type Verdict,
 } from '../knowledge/types.ts';
+import { checklistOf } from '../config.ts';
 import { moduleViews } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
@@ -83,7 +87,7 @@ export type UpdateOperation =
   | { op: 'replace_section'; seccion: string; contenido: string }
   | { op: 'append_section'; seccion: string; contenido: string }
   | { op: 'add_relation'; campo: 'afecta' | 'relacionados' | 'reemplaza' | 'tablas'; destino_id: string }
-  | { op: 'set_verdict'; veredicto: Verdict; nota: string };
+  | { op: 'set_verdict'; veredicto: Verdict; nota: string; control?: Array<{ punto: string; respuesta: ControlAnswer }> | undefined };
 
 export interface CreateInput {
   project: string;
@@ -435,6 +439,8 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
         read,
         retiredNotice(ctx, entry),
         reviewNotice(ctx, entry),
+        // What a reviewer answers to verify it (SC-2026-062).
+        hasRole(actor.role, 'revisor') && checklistOf(ctx.deps.config, entry.type).length ? { lista_control: checklistOf(ctx.deps.config, entry.type) } : {},
         { evidencia: evidenceOf(ctx, entry), integracion: integrationOf(ctx, entry) },
         hasRole(actor.role, 'revisor') ? await entryUsage(ctx, entry.id) : {},
         // What a project or a module holds: with something inside, it is archived, not removed (SC-2026-027).
@@ -451,7 +457,7 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
  * again. Nothing for what never comes due.
  */
 function reviewNotice(ctx: ServiceContext, entry: Entry): { revisar_en?: string; revision_vencida?: true } {
-  const due = reviewDate(entry);
+  const due = entryReviewDate(ctx, entry);
   if (!due) return {};
   return { revisar_en: due, ...(due <= today(ctx) ? { revision_vencida: true as const } : {}) };
 }
@@ -1084,7 +1090,48 @@ function assertNotGenerated(note: ParsedNote, operation: UpdateOperation): void 
  * them. Whoever wrote the entry or edited it last does not mark it verified; it may return it or mark it unverifiable.
  * A verdict on the entry itself replaces the acceptance of its group (SC-2026-018).
  */
-function applyVerdict(ctx: ServiceContext, actor: Actor, frontmatter: Frontmatter, verdict: { veredicto: Verdict; nota: string }): void {
+/**
+ * The note of a verdict with the answers to the checklist of its type (SC-2026-062). To verify, every point is answered
+ * and none with «No»: a «No» says the entry is not ready, and it is returned instead. The answers go in the note, so the
+ * entry and its history keep them.
+ */
+function noteWithChecklist(
+  ctx: ServiceContext,
+  type: string,
+  verdict: { veredicto: Verdict; nota: string; control?: Array<{ punto: string; respuesta: ControlAnswer }> | undefined },
+  note: string,
+): string {
+  const list = checklistOf(ctx.deps.config, type);
+  const answers = verdict.control ?? [];
+  if (verdict.veredicto === 'verificado' && list.length) {
+    const refuse = (message: string) => new KbError('INVALID_ARGUMENT', message, { problemas: [{ campo: 'control', mensaje: message }] });
+    const missing = list.filter((point) => !answers.some((answer) => answer.punto === point));
+    if (missing.length)
+      throw refuse(`Para verificar, responda cada punto de la lista de control de ${type}: falta ${missing.map((point) => `«${point}»`).join(', ')}`);
+    const unknown = answers.filter((answer) => !list.includes(answer.punto));
+    if (unknown.length) throw refuse(`${unknown.map((answer) => `«${answer.punto}»`).join(', ')} no está en la lista de control de ${type}`);
+    const no = answers.filter((answer) => answer.respuesta === 'no');
+    if (no.length) {
+      throw refuse(`${no.map((answer) => `«${answer.punto}»`).join(', ')} tiene «No»: la entrada no se verifica así; devuélvala diciendo qué falta`);
+    }
+  }
+  if (!answers.length) return note;
+  const ordered = list.length ? list.flatMap((point) => answers.filter((answer) => answer.punto === point)) : answers;
+  const rest = answers.filter((answer) => !ordered.includes(answer));
+  const text = `${note}\n\nLista de control: ${[...ordered, ...rest].map((answer) => `${answer.punto}: ${CONTROL_ANSWER_TEXT[answer.respuesta]}`).join('; ')}.`;
+  if (text.length > VERDICT_NOTE.max) {
+    const message = `La nota y la lista de control pasan de ${VERDICT_NOTE.max} caracteres: acorte la nota`;
+    throw new KbError('INVALID_ARGUMENT', message, { problemas: [{ campo: 'nota', mensaje: message }] });
+  }
+  return text;
+}
+
+function applyVerdict(
+  ctx: ServiceContext,
+  actor: Actor,
+  frontmatter: Frontmatter,
+  verdict: { veredicto: Verdict; nota: string; control?: Array<{ punto: string; respuesta: ControlAnswer }> | undefined },
+): void {
   requireRole(actor, 'revisor');
   requirePerson(actor);
   const type = String(frontmatter['tipo']);
@@ -1102,11 +1149,12 @@ function applyVerdict(ctx: ServiceContext, actor: Actor, frontmatter: Frontmatte
       'Quien escribió la entrada o la editó por última vez no la verifica: puede devolverla o marcarla no verificable, y la verifica otro revisor',
     );
   }
+  const recorded = noteWithChecklist(ctx, type, verdict, note);
   delete frontmatter['verificacion_grupo'];
   frontmatter['verificacion'] = verdict.veredicto;
   frontmatter['verificado_por'] = userLink(actor);
   frontmatter['fecha_verificacion'] = today(ctx);
-  frontmatter['nota_verificacion'] = note;
+  frontmatter['nota_verificacion'] = recorded;
 }
 
 /** Whether the actor may edit an entry of this type: the administrator, or anyone outside the types the administrator manages. */

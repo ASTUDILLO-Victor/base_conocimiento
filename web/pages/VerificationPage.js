@@ -25,6 +25,7 @@ import {
   KNOWLEDGE_TYPES,
   knowledgeQueuePath,
   NO_KNOWLEDGE_FILTERS,
+  QUEUE_ORDERS,
   QUEUE_PAGE_SIZE,
   REVIEW_PAGE_SIZE,
   reviewQueuePath,
@@ -72,6 +73,7 @@ const ADDRESS_FILTERS = [
   ['evidencia', (value) => EVIDENCE_FILTERS.some((one) => one.value === value)],
   ['espera', (value) => WAIT_STEPS.some((days) => String(days) === value)],
   ['espera_desde', (value) => WAIT_FROM.some((one) => one.value === value && value !== '')],
+  ['orden', (value) => value === 'antiguedad'],
 ];
 
 /**
@@ -176,6 +178,9 @@ export function VerificationPage({ params = {} }) {
       <${Field} id="verificacion-tipo" label="Tipo">
         <${Select} id="verificacion-tipo" value=${filters.tipo} onChange=${set('tipo')} options=${typeOptions(KNOWLEDGE_TYPES, 'Todos')} />
       <//>
+      <${Field} id="verificacion-orden" label="Orden">
+        <${Select} id="verificacion-orden" value=${filters.orden} onChange=${set('orden')} options=${QUEUE_ORDERS} />
+      <//>
       <${Field} id="verificacion-estado" label="Estado">
         <${Select}
           id="verificacion-estado"
@@ -219,7 +224,11 @@ export function VerificationPage({ params = {} }) {
     ${
       knowledge.data
         ? html`<p id="verificacion-total" class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota" aria-live="polite" tabindex="-1">
-              ${plural(knowledge.data.total, 'entrada espera', 'entradas esperan')} verificación, de la más antigua a la más nueva.
+              ${plural(knowledge.data.total, 'entrada espera', 'entradas esperan')} verificación${
+                filters.orden === 'antiguedad'
+                  ? ', de la más antigua a la más nueva.'
+                  : ': arriba lo más leído, lo reportado y lo más grave; debajo de cada entrada, por qué.'
+              }
             </p>
             <${VerificationQueueTable}
               rows=${knowledge.data.results}

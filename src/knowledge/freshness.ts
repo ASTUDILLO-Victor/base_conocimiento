@@ -23,19 +23,20 @@ export function addDays(day: string, days: number): string | undefined {
 
 /**
  * The day a verified entry is reviewed again, or undefined when it never is: another type, not verified by a person
- * (pending, returned, accepted with its catalog group), retired or archived, or without a date of verification.
+ * (pending, returned, accepted with its catalog group), retired or archived, or without a date of verification. `days`
+ * after the verdict: since SC-2026-062 the service gives them by the criticality of the project; 180 without it.
  */
-export function reviewDate(entry: Pick<Entry, 'type' | 'frontmatter'>): string | undefined {
+export function reviewDate(entry: Pick<Entry, 'type' | 'frontmatter'>, days: number = REVIEW_DAYS): string | undefined {
   if (!REVIEWED_TYPES.includes(entry.type)) return undefined;
   if (confidenceOf(entry) !== 'verificada') return undefined;
   if (INACTIVE_STATES.has(String(entry.frontmatter['estado']))) return undefined;
   const verified = entry.frontmatter['fecha_verificacion'];
-  return typeof verified === 'string' ? addDays(verified, REVIEW_DAYS) : undefined;
+  return typeof verified === 'string' ? addDays(verified, days) : undefined;
 }
 
 /** Whether the entry is due for review on `today` (`YYYY-MM-DD`): its day came. */
-export function reviewDue(entry: Pick<Entry, 'type' | 'frontmatter'>, today: string): boolean {
-  const due = reviewDate(entry);
+export function reviewDue(entry: Pick<Entry, 'type' | 'frontmatter'>, today: string, days: number = REVIEW_DAYS): boolean {
+  const due = reviewDate(entry, days);
   return due !== undefined && due <= today;
 }
 

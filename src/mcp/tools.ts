@@ -233,7 +233,7 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
       {
         title: 'Actualizar entrada',
         description:
-          'Modifica una entrada por campo, sección o relación, con control de concurrencia: expected_version es la "version" de get_entry. Ante VERSION_CONFLICT, lea la entrada otra vez y vuelva a aplicar el cambio. Si responde SENSITIVE_CHANGE, use propose_change.',
+          'Modifica una entrada por campo, sección o relación, con control de concurrencia: expected_version es la "version" de get_entry. Ante VERSION_CONFLICT, lea la entrada otra vez y vuelva a aplicar el cambio. Si responde SENSITIVE_CHANGE, use propose_change. El veredicto (set_verdict) lo da una persona; «verificado» lleva en control la respuesta (si, no o no_aplica) a cada punto de la lista de control de su tipo, que get_entry trae en lista_control: un «no» se rechaza, y la entrada se devuelve.',
         inputSchema: updateEntryInput,
         // replace_section rewrites what a section had: not an additive change, even if the history keeps it.
         annotations: DESTRUCTIVE,

@@ -86,6 +86,10 @@ export function verificationClassOf(type: EntryType): VerificationClass | undefi
  */
 export const VERDICTS = ['verificado', 'devuelta', 'no-verificable'] as const;
 export type Verdict = (typeof VERDICTS)[number];
+/** The answers to a point of the checklist of a verdict (SC-2026-062): yes, no, or it does not apply. */
+export const CONTROL_ANSWERS = ['si', 'no', 'no_aplica'] as const;
+export type ControlAnswer = (typeof CONTROL_ANSWERS)[number];
+export const CONTROL_ANSWER_TEXT: Readonly<Record<ControlAnswer, string>> = { si: 'Sí', no: 'No', no_aplica: 'No aplica' };
 /** The note of a verdict: enough to say what was checked, never a whole report. */
 export const VERDICT_NOTE = { min: 20, max: 2000 } as const;
 

@@ -2,11 +2,11 @@
 id: SC-2026-062-verificacion-por-prioridad-y-criticidad
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 20
@@ -110,3 +110,39 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   180 días), SC-2026-049 (criticidad del proyecto), SC-2026-052 (dueño y plazo).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: implementada en `etapa-7` (sesión autónoma, con las 3 recomendaciones firmadas: se aceptan los dos cambios a
+  reglas firmadas de SC-2026-018 y SC-2026-035, la lista es obligatoria para «Verificada», y lo que más pesa es un
+  reporte abierto y la severidad crítica).
+  - **Lecturas de 30 días**: el servidor guardaba solo el total y la última lectura por entrada. Se agrega `por_dia` a
+    cada entrada de `uso/lecturas` (se guardan los últimos 30 días; lo anterior se descarta al anotar) y
+    `UsageStore.recentReads(día)`. Las lecturas de antes de esta versión no tienen día: cuentan desde que se instala.
+  - **Prioridad** (`priorityOf` en `verification-queue.ts`): lecturas × `pesos.lecturas` (2) + reportes abiertos ×
+    `pesos.reporte` (40) + severidad del fix (crítica 3, alta 2, media 1, baja 0) × `pesos.severidad` (15) + criticidad
+    del proyecto (alta 2, media o sin criticidad 1, baja 0) × `pesos.criticidad` (10) + días en espera × `pesos.dia`
+    (1). Pesos enteros, de 0 a 1000. A igual puntaje, la más antigua y luego el ID. Cada fila trae `prioridad` y
+    `motivo` (solo lo que suma: «crítica», «3 lecturas», «1 reporte abierto», «proyecto de criticidad alta»,
+    «5 días en espera»). `orden=antiguedad` deja el orden de antes. Solo la cola de conocimiento: el catálogo se
+    acepta por grupo.
+  - **Plazos**: `src/service/review-period.ts` (`reviewDaysOf`, `entryReviewDate`, `entryReviewDue`) con
+    `verificacion.revisionDias` (alta 90, media 180, baja 365, sin criticidad 180). `reviewDate` y `reviewDue` reciben
+    los días (180 por omisión); la entrada, la cola «Para revisar de nuevo» y el calendario (SC-2026-057) usan los del
+    proyecto. La fecha sigue sin guardarse.
+  - **Lista de control**: `verificacion.listas` por tipo de conocimiento (fix, funcionalidad, opción nueva,
+    conocimiento, decisión y arquitectura; el catálogo, sin lista porque se acepta por grupo). `set_verdict` lleva
+    `control: [{ punto, respuesta: si | no | no_aplica }]`; para «verificado» con lista se exige cada punto, ninguno
+    fuera de la lista y ningún «no» (que pide devolverla). Las respuestas se agregan a la nota del veredicto («Lista de
+    control: punto: Sí; …»), en el orden de la lista, así quedan en la entrada y en su historial; «Devuelta» y «No
+    verificable» no la piden, pero guardan lo respondido. `GET /entries/:id` trae `lista_control` al revisor. La
+    descripción de `update_entry` del MCP lo nombra.
+  - 15 claves calientes nuevas (`verificacion.revisionDias.*`, `verificacion.pesos.*`, `verificacion.listas.*`): 72 en
+    total. La clave de la opción nueva es `verificacion.listas.opcionNueva`.
+  - Panel: Verificación con el filtro «Orden» («Por prioridad» / «Más antiguas primero») y el motivo debajo de cada
+    entrada; el cuadro del veredicto pide la lista al elegir «Verificada» y, con un «No», ofrece «Devolverla al autor».
+    Ayuda de la pantalla y `docs/04` al día.
+  - Pruebas: `test/verification-priority.test.ts` (criterios 1–5 y las lecturas por día), `test/web.test.ts`
+    (SC-2026-062), `server-config.test.ts` (72 claves). El resto de las pruebas verifica sin lista: `test/helpers.ts`
+    deja las listas vacías y lo dice; las pruebas de esta spec cargan las de la configuración por omisión.
+  - **Mutaciones**: 29/29 detectadas (`herramientas/mutaciones-sc062.json`).
+  - Al correr las suites se vio que la SC-2026-063 había dejado rotas pruebas de eliminar en `entries.test.ts` y
+    `service.test.ts` (pedían una sola aprobación): el fixture común deja ahora `propuestas.delicadas` vacía, como las
+    listas, y `delicate-proposals.test.ts` carga la lista por omisión.

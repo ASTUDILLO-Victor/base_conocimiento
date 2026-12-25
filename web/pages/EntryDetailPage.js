@@ -386,6 +386,8 @@ export function EntryDetailPage({ params }) {
   // The verdict of a reviewer with its note, given here once the entry was read (SC-2026-019), at the version shown.
   const [verdictChoice, setVerdictChoice] = useState('');
   const [verdictNote, setVerdictNote] = useState('');
+  // The answers to the checklist of its type (SC-2026-062).
+  const [verdictAnswers, setVerdictAnswers] = useState(/** @type {Record<string, string>} */ ({}));
   const [verdictError, setVerdictError] = useState(/** @type {string | undefined} */ (undefined));
   // After a verdict, the next knowledge the reviewer may verify (not one of their own), to go on without the queue
   // (SC-2026-042). Without it nothing is offered: the queue is still where it was.
@@ -394,7 +396,7 @@ export function EntryDetailPage({ params }) {
     if (!data) return;
     setVerdictError(undefined);
     try {
-      await api.patch(path, verdictBody(data, verdictChoice, verdictNote));
+      await api.patch(path, verdictBody(data, verdictChoice, verdictNote, data.lista_control ?? [], verdictAnswers));
       const titles = { verificado: 'Entrada verificada', devuelta: 'Entrada devuelta a su autor', 'no-verificable': 'Entrada marcada como no verificable' };
       showToast({ kind: 'ok', title: titles[/** @type {keyof typeof titles} */ (verdictChoice)] ?? 'Veredicto guardado', detail: data.id });
     } catch (error) {
@@ -403,10 +405,13 @@ export function EntryDetailPage({ params }) {
       // Whoever wrote it or edited it last does not verify it, nor is verified a change whose commits are not on its
       // branch (SC-2026-020): the box says so where the reviewer is looking.
       if (error instanceof ApiError && (error.code === 'OWN_ENTRY' || error.code === 'EVIDENCE_NOT_FOUND')) setVerdictError(error.message);
+      // The checklist the server knows changed since the page was read (SC-2026-062): the box says what it wants.
+      if (error instanceof ApiError && error.code === 'INVALID_ARGUMENT') setVerdictError(error.message);
       throw error;
     }
     setVerdictChoice('');
     setVerdictNote('');
+    setVerdictAnswers({});
     refresh();
     const queue = /** @type {{ results?: Array<{ id: string, titulo: string, autor?: string }> } | undefined} */ (
       await api.get('/verification/queue?clase=conocimiento&limit=5').catch(() => undefined)
@@ -634,6 +639,9 @@ export function EntryDetailPage({ params }) {
               ? html`<${VerdictBox}
                 choice=${verdictChoice}
                 note=${verdictNote}
+                checklist=${data.lista_control ?? []}
+                answers=${verdictAnswers}
+                onAnswer=${(/** @type {string} */ point, /** @type {string} */ answer) => setVerdictAnswers({ ...verdictAnswers, [point]: answer })}
                 busy=${judge.busy}
                 error=${verdictError}
                 onChoice=${setVerdictChoice}

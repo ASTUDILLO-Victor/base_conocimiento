@@ -1,5 +1,6 @@
 // @ts-check
 import { TypeMark } from '../atoms/Avatar.js';
+import { priorityReason } from '../../core/verification.js';
 import { Badge } from '../atoms/Badge.js';
 import { Link } from '../atoms/Link.js';
 import { StatusBadge } from '../atoms/StatusBadge.js';
@@ -13,7 +14,7 @@ import { html } from '../../core/html.js';
 
 /**
  * @typedef {{ resultado: string, nota?: string, por: string, en: string }} QueueReport
- * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, espera_desde?: string, dias_en_espera: number, version: string, reportada?: QueueReport[], evidencia?: import('./EvidenceBox.js').Evidence, propuesta_pendiente?: string, asignado?: string, vence_el?: string, vencido?: boolean }} QueueRow
+ * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, espera_desde?: string, dias_en_espera: number, version: string, reportada?: QueueReport[], evidencia?: import('./EvidenceBox.js').Evidence, propuesta_pendiente?: string, asignado?: string, vence_el?: string, vencido?: boolean, prioridad?: number, motivo?: string[] }} QueueRow
  * @typedef {import('./DataTable.js').Column<QueueRow>} QueueColumn
  */
 
@@ -44,7 +45,8 @@ const BASE_COLUMNS = [
     render: (
       row,
     ) => html`<${RowTitle} mark=${html`<${TypeMark} type=${row.tipo} />`} to=${`/entradas/${row.id}`} title=${row.titulo} id=${row.id} /> ${reportedMark(row.reportada)} ${evidenceBadge(row.evidencia)}
-        ${pendingProposalMark(row.propuesta_pendiente)}`,
+        ${pendingProposalMark(row.propuesta_pendiente)}
+        ${priorityReason(row) ? html`<span class="block text-nota text-suave" title="Por qué está arriba">${priorityReason(row)}</span>` : null}`,
   },
   { key: 'tipo', label: 'Tipo', nowrap: true, render: (row) => typeLabel(row.tipo) },
   { key: 'proyecto', label: 'Proyecto', nowrap: true, render: (row) => row.proyecto ?? '—' },

@@ -35,9 +35,10 @@ export const SECTION_HELP = {
     'Nadie decide su propia propuesta: la revisa otra persona con rol de revisor o de administrador.',
   ],
   '/verificacion': [
-    'En «Conocimiento», abra cada entrada y compárela con el código, el commit o el documento; el veredicto se da en su página, con una nota de lo que comprobó.',
+    'En «Conocimiento», arriba va lo más leído, lo reportado y lo más grave; debajo de cada entrada dice por qué. «Más antiguas primero» deja el orden por fecha.',
+    'Abra cada entrada y compárela con el código, el commit o el documento. Para verificarla, responda la lista de control de su tipo; un «No» la devuelve al autor.',
     'En «Catálogo», abra la muestra de cada grupo y, si está bien, acepte el grupo entero.',
-    'En «Para revisar de nuevo», confirme que lo verificado hace 180 días sigue vigente, o devuélvalo a su autor.',
+    'En «Para revisar de nuevo», confirme que lo verificado sigue vigente (a los 90, 180 o 365 días según la criticidad del proyecto), o devuélvalo a su autor.',
     'Quien escribió una entrada o la editó por última vez no la verifica: puede devolverla, y la verifica otro revisor.',
   ],
   '/usuarios': [

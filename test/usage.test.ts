@@ -48,7 +48,8 @@ test('tres lecturas de una entrada por dos personas dejan los contadores por per
     { dia: '2026-12-03', usuario: 'beto', busquedas: 1, lecturas: 1, consultas_grafos: 0 },
   ]);
   const reads = JSON.parse(await readFile(path.join(dir, 'lecturas.json'), 'utf8'));
-  assert.deepEqual(reads.entradas[id], { lecturas: 3, ultima_lectura: new Date(2026, 11, 3, 11, 0).toISOString() });
+  // With the reads of each day, what the priority of the queue counts (SC-2026-062).
+  assert.deepEqual(reads.entradas[id], { lecturas: 3, ultima_lectura: new Date(2026, 11, 3, 11, 0).toISOString(), por_dia: { '2026-12-03': 3 } });
   for (const name of await readdir(dir)) {
     const text = await readFile(path.join(dir, name), 'utf8');
     assert.ok(!text.includes('palabra-que-nadie-debe-guardar') && !text.includes('conciliacion'), `${name} no guarda lo que se buscó`);

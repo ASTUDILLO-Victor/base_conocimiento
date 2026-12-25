@@ -1,10 +1,11 @@
 import type { Actor } from '../access/roles.ts';
 import { isCalendarDay } from '../access/users.ts';
-import { documentReviewDue, reviewDate, reviewDue } from '../knowledge/freshness.ts';
+import { documentReviewDue } from '../knowledge/freshness.ts';
 import { isoDate } from '../knowledge/ids.ts';
 import { nextScheduledTest, TEST_WARNING_DAYS } from './backups.ts';
 import { CERTIFICATE_NOTICE_DAYS, runningCertificate } from './certificate.ts';
 import { now, requireWholeServer, type ServiceContext } from './context.ts';
+import { entryReviewDate, entryReviewDue } from './review-period.ts';
 import { credentialExpiries, EXPIRY_WARNING_DAYS } from './graph-credentials.ts';
 import { TOKEN_NOTICE_DAYS } from './health.ts';
 import { trackOperation } from './tracking.ts';
@@ -105,8 +106,8 @@ export async function collectExpiries(ctx: ServiceContext, dias: number): Promis
   // same functions that put them in the queue and in Salud, asked about the last day of the calendar.
   for (const entry of ctx.deps.index.all()) {
     const project = entry.projectCode ? { proyecto: entry.projectCode } : {};
-    if (reviewDue(entry, until)) {
-      add({ clase: 'revision', id: entry.id, nombre: entry.title, vence: reviewDate(entry) ?? until, enlace: `/entradas/${entry.id}`, ...project });
+    if (entryReviewDue(ctx, entry, until)) {
+      add({ clase: 'revision', id: entry.id, nombre: entry.title, vence: entryReviewDate(ctx, entry) ?? until, enlace: `/entradas/${entry.id}`, ...project });
     }
     if (documentReviewDue(entry, until)) {
       add({
