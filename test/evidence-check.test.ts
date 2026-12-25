@@ -232,3 +232,86 @@ test('la alerta de Inicio «commits que no están en su rama» abre exactamente 
   assert.ok(!after.includes(outside.id));
   assert.equal(await counted(), after.length);
 });
+
+test('la integración de un cambio verificado: pendiente con lo que falta, integrada al llegar a la rama principal (también por cherry-pick), sin rama principal y sin espejo; lo pendiente se vuelve a preguntar a la hora y lo integrado no (SC-2026-045, criterio 1)', async () => {
+  const origin = path.join(dir, 'gitlab', 'murano1', 'murano-v2', 'erp', 'muranov2_erp.git');
+  await service.configureProjectGraphs(ADMIN, 'ERP', { repos: { [ERP_REPO]: { activo: true, perfil: 'php' } } });
+  // The module says its main branch; another module says none, nor does the project.
+  const module = await service.get(ADMIN, { id: 'MOD-ERP-CAJ' });
+  await service.update(ADMIN, {
+    id: 'MOD-ERP-CAJ',
+    expected_version: module.version,
+    operaciones: [{ op: 'set_field', campo: 'rama_principal', valor: 'main' }],
+  });
+  await service.create(ADMIN, { project: 'ERP', tipo: 'modulo', titulo: 'Ventas', campos: { codigo_modulo: 'VEN' } });
+  // The work, on a branch of its own.
+  await git(origin, 'checkout', '--quiet', '-b', 'trabajo', 'main');
+  sha['trabajo'] = await commit(origin, 'e.txt', 'el arreglo de la caja');
+  sha['elegido'] = await commit(origin, 'f.txt', 'el arreglo que se lleva con cherry-pick');
+  await git(origin, 'checkout', '--quiet', 'main');
+
+  let clock = new Date();
+  const timed = await openService(fx, { askBuilder: (question) => answerQuestion(mirrors, { ...question, pregunta: 1 }), now: () => clock });
+  const verified = async (titulo: string, commits: string[], modulo = 'MOD-ERP-CAJ') => {
+    const created = await timed.create(author, {
+      project: 'ERP',
+      tipo: 'fix',
+      titulo,
+      estado: 'resuelto',
+      repositorio: ERP_REPO,
+      afecta: [modulo],
+      campos: { rama: 'trabajo', commits },
+      secciones: { Problema: `${titulo}, en el cierre del día.` },
+      allow_similar: { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' },
+    });
+    await timed.idle();
+    const entry = await timed.get(reviewer, { id: created.id });
+    assert.equal(entry.evidencia?.estado, 'comprobada', 'sus commits están en su rama');
+    assert.equal(entry.integracion, undefined, 'sin verificar, no se pregunta por la rama principal');
+    await timed.update(reviewer, {
+      id: created.id,
+      expected_version: entry.version,
+      operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Probado en el ambiente de pruebas con datos reales.' }],
+    });
+    await timed.idle();
+    return created.id;
+  };
+
+  const pending = await verified('La caja no sumaba los cheques', [sha['trabajo']!]);
+  let shown = await timed.get(reviewer, { id: pending });
+  assert.deepEqual([shown.integracion?.estado, shown.integracion?.faltan], ['pendiente', [sha['trabajo']]], 'verificado, todavía no llegó a main');
+  assert.equal((await timed.entryIntegration(reviewer, pending)).estado, 'pendiente');
+
+  // It reaches main: asked again only after an hour.
+  await git(origin, 'merge', '--quiet', '--no-ff', '-m', 'integra el arreglo de la caja', 'trabajo~1');
+  assert.equal(await timed.recheckIntegration(pending), 0, 'antes de la hora no se pregunta otra vez');
+  clock = new Date(clock.getTime() + 61 * 60_000);
+  assert.equal(await timed.recheckIntegration(pending), 1);
+  shown = await timed.get(reviewer, { id: pending });
+  assert.equal(shown.integracion?.estado, 'integrada');
+  clock = new Date(clock.getTime() + 5 * 3_600_000);
+  assert.equal(await timed.recheckIntegration(pending), 0, 'lo integrado no se vuelve a preguntar');
+
+  // Carried by cherry-pick: another commit on main, recognised by what it keeps.
+  const picked = await verified('La caja duplicaba un depósito', [sha['elegido']!]);
+  assert.equal((await timed.get(reviewer, { id: picked })).integracion?.estado, 'pendiente');
+  await git(origin, 'cherry-pick', sha['elegido']!);
+  const copy = await git(origin, 'rev-parse', 'HEAD');
+  const found = await timed.checkEntryIntegration(reviewer, picked);
+  assert.deepEqual([found.estado, found.equivalentes], ['integrada', [{ commit: sha['elegido'], en: copy }]], 'por equivalencia, y dice cuál');
+
+  // Without a main branch in its module nor its project, and without a mirror.
+  const branchless = await verified('La caja de ventas no cerraba', [sha['trabajo']!], 'MOD-ERP-VEN');
+  const noBranch = await timed.get(reviewer, { id: branchless });
+  assert.equal(noBranch.integracion?.estado, 'sin-rama-principal');
+  assert.match(noBranch.integracion?.motivo ?? '', /rama principal/);
+  await timed.configureProjectGraphs(ADMIN, 'ERP', { repos: { [ERP_REPO]: { activo: false, perfil: 'php' } } });
+  const unmirrored = await timed.checkEntryIntegration(reviewer, pending);
+  assert.deepEqual([unmirrored.estado, /no tiene espejo/.test(unmirrored.motivo ?? '')], ['sin-acceso', true]);
+  await timed.configureProjectGraphs(ADMIN, 'ERP', { repos: { [ERP_REPO]: { activo: true, perfil: 'php' } } });
+  await assert.rejects(timed.checkEntryIntegration(author, pending), { code: 'FORBIDDEN' });
+  // Nothing of it is written in the vault.
+  const before = await fx.git.head();
+  await timed.checkEntryIntegration(reviewer, pending);
+  assert.equal(await fx.git.head(), before, 'comprobar no escribe en el vault');
+});

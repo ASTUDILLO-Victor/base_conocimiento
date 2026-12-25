@@ -191,6 +191,22 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     async (input) => execute(service, actor, () => service.noticesForAgent(actor, { unreadOnly: input.no_leidos === true, summary: input.resumen === true })),
   );
 
+  // What the person has open in the cycle (SC-2026-045): what stops the agent before it takes new work.
+  server.registerTool(
+    'get_my_work',
+    {
+      title: 'Mi trabajo',
+      description: [
+        'Devuelve lo que usted tiene abierto en el ciclo de la base de conocimiento: lo que QA le devolvió, lo resuelto sin sus commits en la rama, lo verificado que no llegó a la rama principal y lo que espera a QA.',
+        'frenado dice si tiene que cerrar algo de eso antes de empezar otro trabajo, y motivos dice qué hacer con cada cosa.',
+        'Solo lo suyo, de los proyectos que alcanza.',
+      ].join(' '),
+      inputSchema: z.object({}),
+      annotations: READ,
+    },
+    async () => execute(service, actor, () => service.myWork(actor)),
+  );
+
   if (hasRole(actor.role, 'contribuidor')) {
     server.registerTool(
       'create_entry',

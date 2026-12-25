@@ -26,7 +26,7 @@ fecha: 2026-10-28
 | [`ciclo-del-conocimiento.md`](ciclo-del-conocimiento.md) | para la dirección: cómo entra una entrada, cómo se verifica, qué es una propuesta (diez líneas y un diagrama) |
 | [`mapeo-engram.md`](mapeo-engram.md) | mapeo, normalización de proyectos, procedimiento y retiro |
 | [`trazabilidad-criterios.md`](trazabilidad-criterios.md) | 14 criterios y §7 → diseño → evidencia |
-| [`adr/`](adr/) | ADR-001 … ADR-025 (ADR-020: la evidencia de un cambio resuelto y la reverificación; ADR-021: el kit de Claude Code; ADR-022: un proyecto con varios repositorios y las familias de forks; ADR-023: cuentas con contraseña y segundo factor en MySQL, y OAuth para los agentes; ADR-024: el mapa de la base de datos de un proyecto; ADR-025: el grafo de código central, en el MCP `kb-grafos`, construido desde GitLab y administrado desde el panel) |
+| [`adr/`](adr/) | ADR-001 … ADR-026 (ADR-020: la evidencia de un cambio resuelto y la reverificación; ADR-021: el kit de Claude Code; ADR-022: un proyecto con varios repositorios y las familias de forks; ADR-023: cuentas con contraseña y segundo factor en MySQL, y OAuth para los agentes; ADR-024: el mapa de la base de datos de un proyecto; ADR-025: el grafo de código central, en el MCP `kb-grafos`, construido desde GitLab y administrado desde el panel; ADR-026: la compuerta del ciclo en GitLab, diseñada y sin activar) |
 | [`../sql/`](../sql/) | `kb_usuarios-v2.sql`: la base de las cuentas en MySQL (ADR-023), que corre el DBA o el administrador |
 | [`../04-panel-administracion.md`](../04-panel-administracion.md) | panel de administración: encendido, pantallas, API `/api/admin`, seguridad y prueba de humo |
 

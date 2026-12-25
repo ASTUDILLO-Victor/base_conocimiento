@@ -91,6 +91,39 @@ flowchart LR
   end
 ```
 
+## El ciclo con compuerta (SC-2026-045)
+
+Un cambio en código no termina al registrarlo resuelto: termina cuando QA lo verificó y sus commits llegaron a la rama
+principal.
+
+```
+registra «resuelto» → commits en su rama (comprobado) → QA prueba → veredicto en el panel
+        ↑                                                              │
+        └── «devuelta»: corrige y vuelve a subir ──────────────────────┤
+                                                                       ▼
+                                  «verificada» → integra a la rama principal → comprobado: «integrada»
+```
+
+- **La evidencia** (SC-2026-020): el servidor pregunta al constructor si los commits declarados están en la rama de
+  trabajo. Si no están, no se verifica: se devuelve.
+- **La integración**: verificado, el servidor pregunta si esos commits llegaron a la rama principal del módulo (o, si
+  el módulo no la dice, del proyecto). Los reconoce también si llegaron como otro commit, por cherry-pick o rebase: por
+  quién lo escribió, cuándo y su asunto, o por la línea «cherry picked from commit». Un squash que reescribe el asunto
+  no se reconoce. Resultado: `integrada`, `pendiente` (con los commits que faltan), `sin-rama-principal` o
+  `sin-acceso`; lo que no está integrado se vuelve a preguntar cada hora. Es un dato aparte, como la evidencia: no
+  escribe en la nota ni cambia el veredicto.
+- **«Mi trabajo»**: de cada persona, lo que QA le devolvió, lo resuelto sin sus commits en la rama, lo verificado hace
+  más de los días de gracia (2 por omisión) que no llegó a la rama principal, y lo que espera a QA. Un cambio es de
+  quien lo registró.
+- **Frenado**: una persona está frenada si tiene algo en las tres primeras listas, o más cambios esperando a QA que el
+  tope (3 por omisión; con 0, uno solo frena). El servidor lo dice con `get_my_work` y en `get_project.mi_trabajo`;
+  **no rechaza** un registro por eso: el que frena es el agente (SC-2026-046), porque negar el registro haría que el
+  trabajo se dejara de anotar.
+- **La trazabilidad**: cada entrada tiene su línea de tiempo en el panel (registro, estados, commits, evidencia,
+  veredictos, correcciones e integración; en una propuesta, quién propuso, quién decidió y el commit que la aplicó).
+  «Seguimiento» muestra una fila por persona, y Inicio cuántas están frenadas y cuánto verificado sigue sin integrar.
+- **La compuerta en GitLab** (bloquear el merge hasta el «verificado») está diseñada y sin activar: ADR-026.
+
 ## Quién hace qué
 
 | Quién | Hace | Dónde |

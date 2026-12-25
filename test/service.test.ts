@@ -356,3 +356,62 @@ test('una escritura de varias notas reenlaza el índice una sola vez: crear un p
   assert.ok(index.get('PRY-LOTE') && index.get('IDX-LOTE'), 'las dos notas quedaron en el índice');
   assert.equal(index.stats.relinks - before, 1);
 });
+
+test('get_my_work: solo lo propio; con tres esperando a QA no frena y con cuatro sí; con el tope en 0 frena una sola; una devuelta frena; los motivos dicen qué hacer (SC-2026-045, criterio 2)', async () => {
+  const mine = actor('autor045', 'contribuidor');
+  const other = actor('otro045', 'contribuidor');
+  const box = await fx.service.create(ADMIN, { project: 'ERP', tipo: 'modulo', titulo: 'Caja 045', campos: { codigo_modulo: 'C45' } });
+  const resolved = async (who: typeof mine, titulo: string) =>
+    (
+      await fx.service.create(who, {
+        project: 'ERP',
+        tipo: 'fix',
+        titulo,
+        estado: 'resuelto',
+        repositorio: 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git',
+        afecta: [box.id],
+        campos: { rama: 'main', commits: ['abc1234'] },
+        allow_similar: { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' },
+        secciones: { Problema: `${titulo}, al cerrar el día.` },
+      })
+    ).id;
+  const waiting: string[] = [];
+  for (const titulo of ['El cierre 045 no sumaba', 'El cierre 045 repetía filas', 'El cierre 045 tardaba']) waiting.push(await resolved(mine, titulo));
+  await resolved(other, 'El cierre 045 de otro');
+  let work = await fx.service.myWork(mine);
+  assert.deepEqual(work.esperando_qa.map((item) => item.id).sort(), [...waiting].sort(), 'solo lo suyo');
+  assert.deepEqual([work.frenado, work.motivos, work.tope], [false, [], 3], 'tres esperando: sigue');
+  assert.ok(work.esperando_qa.every((item) => item.proyecto === 'ERP' && /^\d{4}-\d{2}-\d{2}$/.test(item.desde) && item.dias >= 0));
+  waiting.push(await resolved(mine, 'El cierre 045 perdía un turno'));
+  work = await fx.service.myWork(mine);
+  assert.equal(work.frenado, true, 'cuatro: frena');
+  assert.match(work.motivos[0] ?? '', /4 cambios esperan a QA y el tope es 3 .*pida a QA que los verifique antes de empezar otro/);
+  assert.equal((await fx.service.project(mine, { project: 'ERP' })).mi_trabajo.frenado, true, 'get_project lo resume para /kb:contexto');
+  assert.equal((await fx.service.myWork(other)).frenado, false, 'el otro sigue');
+  assert.equal((await fx.service.vaultStatus(ADMIN)).personas_frenadas, 1, 'Inicio cuenta a quien está frenado');
+
+  const kept = fx.config.workflow.maxWaitingQa;
+  fx.config.workflow.maxWaitingQa = 0;
+  try {
+    const one = await fx.service.myWork(other);
+    assert.equal(one.frenado, true, 'con el tope en 0, uno solo frena');
+    assert.match(one.motivos[0] ?? '', /espere su veredicto antes de empezar otro/);
+  } finally {
+    fx.config.workflow.maxWaitingQa = kept;
+  }
+
+  const first = await fx.service.get(reviewer1, { id: waiting[0]! });
+  await fx.service.update(reviewer1, {
+    id: waiting[0]!,
+    expected_version: first.version,
+    operaciones: [{ op: 'set_verdict', veredicto: 'devuelta', nota: 'Falta probar el cierre con dos turnos abiertos.' }],
+  });
+  work = await fx.service.myWork(mine);
+  assert.deepEqual(
+    work.devueltas.map((item) => [item.id, item.detalle]),
+    [[waiting[0], 'Falta probar el cierre con dos turnos abiertos.']],
+  );
+  assert.equal(work.esperando_qa.length, 3, 'la devuelta ya no espera a QA');
+  assert.equal(work.frenado, true);
+  assert.match(work.motivos[0] ?? '', /QA le devolvió 1 cambio\(s\) .*corríjalos según la nota del revisor y vuelva a subirlos antes de empezar otro/);
+});

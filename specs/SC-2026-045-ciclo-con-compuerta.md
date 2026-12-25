@@ -2,11 +2,11 @@
 id: SC-2026-045-ciclo-con-compuerta
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-21
-actualizada: 2026-12-21
+actualizada: 2026-12-25
 programa: Etapa 8 — pedido del 21/12
 paso: A (integración y «mi trabajo», en el servidor) y B (trazabilidad y seguimiento, en el panel)
 horas: 28
@@ -161,3 +161,40 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   comprobada de esta spec. Esta spec conserva su alcance.
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: **implementada** en `etapa-7` (sesión autónoma, pasos A y B); falta el criterio 8 manual.
+  - **La integración**: el constructor responde una pregunta nueva, `integracion` (`integratedCommits` en
+    `src/builder/git.ts`): trae la rama principal y dice qué commits llegaron, los mismos o equivalentes. Recomendación 1:
+    como la historia del constructor no guarda los archivos (`--filter=tree:0`), «por contenido» se reconoce por lo que un
+    commit conserva al aplicarse otra vez (quién lo escribió, cuándo y su asunto) o por la línea «cherry picked from
+    commit»; la entrada dice cuál commit lo trajo. Un squash que reescribe el asunto no se reconoce (queda escrito en
+    `ciclo-del-conocimiento.md`). El servidor (`src/service/integration.ts`) lo pregunta para cada cambio verificado con
+    evidencia, con la rama principal del módulo (por `modulo` o lo que afecta, una opción por su módulo) o del proyecto,
+    y lo guarda aparte en `integracion.json` (`src/knowledge/integration-cache.ts`), como la evidencia: `integrada`,
+    `pendiente`, `sin-rama-principal` o `sin-acceso`. Se vuelve a preguntar cada hora mientras no esté integrada, después
+    de cada escritura de la entrada y con «Comprobar ahora».
+  - **«Mi trabajo»** (`src/service/work.ts`): `get_my_work` por MCP (todos los roles, solo lo propio), `mi_trabajo` en
+    `get_project`, `GET /work` (Seguimiento) y `personas_frenadas` y `sin_integrar` en `/status` para Inicio. Un cambio es
+    de quien lo registró (recomendación 2). Frena algo devuelto, sin evidencia (sin los tres campos o con commits que no
+    están en su rama) o verificado sin integrar pasados los días de gracia, o más cambios esperando a QA que el tope. El
+    servidor informa y no rechaza registros.
+  - **La configuración**: `workflow.maxWaitingQa` (0 a 50, 3) y `workflow.integrationGraceDays` (0 a 30, 2;
+    recomendación 4), en caliente. Un tope para todo el servidor (recomendación 3).
+  - **La trazabilidad** (`src/service/timeline.ts`, `GET /entries/:id/timeline`): se arma del historial de la nota
+    (registro, estados, commits, veredictos con su nota y su autor, correcciones tras una devolución; en una propuesta,
+    quién propuso con su motivo, quién decidió con su comentario y el commit que la aplicó) más la evidencia y la
+    integración comprobadas.
+  - **El panel**: la entrada muestra «Integración» (con «Comprobar ahora») y «Trazabilidad» al revisor; la página nueva
+    Revisión → Seguimiento (`TrackingPage`), con el filtro por proyecto y cada número desplegable; Inicio suma las
+    personas frenadas y lo verificado sin integrar; ayuda de la sección.
+  - **Documentos**: `ciclo-del-conocimiento.md` (la sección del ciclo con compuerta), `contratos-mcp.md` (`get_my_work`,
+    `my_notices`, que faltaba desde SC-2026-051, y `mi_trabajo`), `docs/04-panel-administracion.md` y
+    `ADR-026-compuerta-en-gitlab.md` (diseñada y sin activar).
+  - **Pruebas**: `evidence-check.test.ts` (criterio 1, sobre el «GitLab» local: pendiente, integrada al hacer el merge,
+    por cherry-pick, sin rama principal y sin espejo), `service.test.ts` y `mcp-tools.test.ts` (criterio 2),
+    `admin-api.test.ts` (criterio 3, con un constructor de prueba), `config.test.ts` y `server-config.test.ts` (criterio
+    4), `web.test.ts` (criterio 5) y `texts.test.ts` (criterio 6); se ajustaron las del menú y el conteo de herramientas.
+  - **Mutaciones**: 26/26 detectadas (`herramientas/mutaciones-sc045.json`): la integración (solo lo verificado, la
+    hora, lo integrado que no se repregunta, la rama del módulo y la del proyecto, la equivalencia), «mi trabajo» (el
+    tope, el frenado, solo lo propio, la devuelta, el resumen de `get_project` y el conteo de Inicio), el alcance del
+    seguimiento, la línea de tiempo (el orden, los veredictos, la integración), la ruta, la configuración, la herramienta
+    MCP y las piezas del panel.

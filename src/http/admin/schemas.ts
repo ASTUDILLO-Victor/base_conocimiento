@@ -142,6 +142,9 @@ export const resetBody = z.object({ segundo_factor: z.boolean().optional() });
 
 // ---------------------------------------------------------------- projects and modules
 
+/** «Seguimiento» (SC-2026-045): one project, one person, or every one the reviewer reaches. */
+export const workQuery = z.object({ proyecto: projectCode.optional(), usuario: z.string().trim().min(1).max(100).optional() });
+
 /** Proyectos a page at a time (SC-2026-054): 50 by default. */
 export const projectsQuery = z.object({
   q: z.string().trim().max(120).optional(),

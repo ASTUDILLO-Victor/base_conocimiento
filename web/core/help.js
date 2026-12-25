@@ -61,6 +61,11 @@ export const SECTION_HELP = {
     '«Constructor» dice si el proceso que arma los grafos está encendido, su último informe y sus trabajos.',
     'En «Credenciales» se cargan las credenciales de GitLab; un repositorio nuevo se agrega desde su proyecto, con «Configurar paso a paso».',
   ],
+  '/seguimiento': [
+    'Una fila por persona con lo que tiene abierto en el ciclo: lo que espera a QA y desde cuándo, lo devuelto, lo verificado que no llegó a la rama principal y lo resuelto sin sus commits en la rama.',
+    'Una persona frenada tiene algo devuelto, sin evidencia o sin integrar, o más cambios esperando a QA que el tope; su agente no toma trabajo nuevo hasta cerrarlo.',
+    'Cada número abre su lista; el tope y los días para integrar se cambian en Sistema → Servidor → Configuración.',
+  ],
   '/mi-dia': [
     'Arriba, lo asignado a usted: primero lo vencido, en rojo, y después por su plazo.',
     'Cada elemento dice qué le pide (revisar, verificar, retomar o completar la evidencia) y quién se lo asignó.',

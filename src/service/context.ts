@@ -26,6 +26,7 @@ import { GRAPHS_DIR, GraphStore } from '../graph/store.ts';
 import { KIT_ACTIVITY_FILE, KitActivity } from '../kit/activity.ts';
 import { UsageStore } from '../usage/usage.ts';
 import { EVIDENCE_FILE, EvidenceCache } from '../knowledge/evidence-cache.ts';
+import { INTEGRATION_FILE, IntegrationCache } from '../knowledge/integration-cache.ts';
 import type { QuestionBody } from '../builder/ipc.ts';
 import { BACKUP_HISTORY_FILE, BackupHistory, type BackupRuntime } from '../backup/historial.ts';
 
@@ -163,6 +164,8 @@ export interface ServiceContext {
   readonly usage: UsageStore;
   /** What the server found of the commits each entry declares (SC-2026-020). */
   readonly evidence: EvidenceCache;
+  /** Whether each verified change reached its main branch (SC-2026-045). */
+  readonly integration: IntegrationCache;
   /** The backups the server made and what runs now (SC-2026-025). */
   readonly backups: BackupRuntime;
   /** The report of Salud and what makes it cheap to make again (SC-2026-031). */
@@ -186,6 +189,7 @@ export function createContext(deps: ServiceDeps): ServiceContext {
     kitActivity: new KitActivity(path.join(deps.config.configDir, KIT_ACTIVITY_FILE)),
     usage: new UsageStore(deps.config.configDir),
     evidence: new EvidenceCache(path.join(deps.config.configDir, EVIDENCE_FILE)),
+    integration: new IntegrationCache(path.join(deps.config.configDir, INTEGRATION_FILE)),
     backups: { history: new BackupHistory(path.join(deps.config.configDir, BACKUP_HISTORY_FILE)) },
     health: { sums: new Map() },
     state: { head: '', problems: [] },

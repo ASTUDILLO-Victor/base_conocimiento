@@ -259,6 +259,55 @@ export function historyDir(root: string, url: string): string {
 }
 
 /**
+ * Which of `commits` reached `main`, the main branch (SC-2026-045): the same commit, or an equivalent one, which is how
+ * a cherry-pick or a rebase leaves it (recommendation 1). The history keeps no file contents (`--filter=tree:0`), so the content
+ * is recognised by what a commit keeps when it is applied again: who wrote it, when and its subject, or the line
+ * «cherry picked from commit <hash>». A squash merge that rewrites the subject is not recognised: it stays missing.
+ * `origin`, the branch where the change was made, is fetched first when its commits are not known yet.
+ */
+export async function integratedCommits(
+  dir: string,
+  url: string,
+  main: string,
+  origin: string,
+  commits: readonly string[],
+): Promise<{ estan: string[]; equivalentes: Array<{ commit: string; en: string }>; faltan: string[] }> {
+  if (!BRANCH.test(origin)) throw new MissingBranchError(`«${origin}» no es una rama`);
+  const local = { timeoutMs: LOCAL_MS, env: { GIT_NO_LAZY_FETCH: '1' } };
+  const known = async (commit: string) =>
+    COMMIT.test(commit) ? (await git(['-C', dir, 'rev-parse', '--verify', '--quiet', `${commit}^{commit}`], { ...local, okCodes: [1] })).trim() : '';
+  // The commits of the change, from the branch where it was made, so they can be compared.
+  if ((await exists(dir)) === false || (await Promise.all(commits.map(known))).some((sha) => !sha)) {
+    await commitsOnBranch(dir, url, origin, commits).catch(() => undefined);
+  }
+  const { estan, faltan } = await commitsOnBranch(dir, url, main, commits);
+  const ref = `refs/heads/${main}`;
+  const equivalentes: Array<{ commit: string; en: string }> = [];
+  const missing: string[] = [];
+  for (const commit of faltan) {
+    const sha = await known(commit);
+    if (!sha) {
+      missing.push(commit);
+      continue;
+    }
+    const picked = (await git(['-C', dir, 'log', '--format=%H', '--fixed-strings', `--grep=cherry picked from commit ${sha}`, ref], local))
+      .trim()
+      .split('\n')[0];
+    const [email = '', date = '', subject = ''] = (await git(['-C', dir, 'log', '-1', '--format=%ae%x1f%at%x1f%s', sha], local)).trim().split('\x1f');
+    const same = picked
+      ? picked
+      : (await git(['-C', dir, 'log', '--format=%H%x1f%ae%x1f%at%x1f%s', `--since=${Number(date) - 1}`, ref], local))
+          .trim()
+          .split('\n')
+          .map((line) => line.split('\x1f'))
+          .find(([hash, mail, at, line]) => hash !== sha && mail === email && at === date && line === subject)?.[0];
+    if (same) equivalentes.push({ commit, en: same });
+    else missing.push(commit);
+  }
+  return { estan, equivalentes, faltan: missing };
+}
+
+/**
  * Which of `commits` are on `branch` as GitLab has it now (SC-2026-020). The mirror has a single commit (a shallow
  * fetch), so the builder keeps apart the history of the branch: its commits, without trees nor files
  * (`--filter=tree:0`), fetched again before answering, which is light even for a big repository. A commit is on the

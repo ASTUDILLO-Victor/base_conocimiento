@@ -19,6 +19,7 @@ import { peopleWithoutKit } from './kit.ts';
 import { lookAlikes } from './similar.ts';
 import { trackOperation } from './tracking.ts';
 import { pendingCounts, queueSelection } from './verification-queue.ts';
+import { workCounts } from './work.ts';
 
 /** What the server is serving right now. */
 export interface VaultStatus {
@@ -87,6 +88,9 @@ export interface VaultReport extends VaultStatus {
   personas_sin_kit: number;
   /** Changes declared resolved whose commits are not on their branch (SC-2026-020). */
   resueltos_fuera_de_rama: number;
+  /** People the cycle stops, and verified changes that did not reach the main branch after the days of grace (SC-2026-045). */
+  personas_frenadas: number;
+  sin_integrar: number;
   vault_dir: string;
   /** When this server loaded the vault (ISO 8601). */
   iniciado?: string;
@@ -347,6 +351,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       tokens_por_vencer: ctx.deps.users.expiringSoon(TOKEN_NOTICE_DAYS, now(ctx)).map(({ user, name, expires }) => ({ user, name, expires })),
       personas_sin_kit: await peopleWithoutKit(ctx),
       resueltos_fuera_de_rama: resolvedOutOfBranch(ctx, now(ctx)),
+      ...workCounts(ctx, actor),
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
       ...(ctx.deps.code ? { codigo: ctx.deps.code } : {}),

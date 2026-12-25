@@ -23,6 +23,9 @@ import * as graphQueries from './graph-queries.ts';
 import * as graphs from './graphs.ts';
 import * as health from './health.ts';
 import * as evidence from './evidence-check.ts';
+import * as integration from './integration.ts';
+import * as timeline from './timeline.ts';
+import * as work from './work.ts';
 import * as indicators from './indicators.ts';
 import * as kit from './kit.ts';
 import * as usage from './usage.ts';
@@ -265,6 +268,8 @@ export class KnowledgeService {
       this.ctx.inflight.enter();
       evidence
         .recheckEvidence(this.ctx, this.ask, written.id)
+        // A verified change is asked whether it reached its main branch (SC-2026-045).
+        .then(() => integration.recheckIntegration(this.ctx, this.ask, written.id))
         .catch((error: unknown) => console.error('[kb] comprobar la evidencia:', error))
         .finally(() => this.ctx.inflight.leave());
     }
@@ -282,6 +287,34 @@ export class KnowledgeService {
   }
 
   /** Checks the evidence that is due (never checked, changed, or not found for a day): `kb serve` every hour. */
+  /** What the actor has open in the cycle and whether it stops them (SC-2026-045): `get_my_work`. */
+  myWork(actor: Actor) {
+    return work.myWork(this.ctx, actor);
+  }
+
+  /** «Seguimiento» (SC-2026-045): a row per person with their open work, within the reviewer's projects. */
+  teamWork(actor: Actor, input: { proyecto?: string | undefined; usuario?: string | undefined }) {
+    return work.teamWork(this.ctx, actor, input);
+  }
+
+  /** The trace of an entry or a proposal (SC-2026-045). */
+  entryTimeline(actor: Actor, id: string) {
+    return timeline.entryTimeline(this.ctx, actor, id);
+  }
+
+  /** The verified changes whose integration is due (SC-2026-045): what the server does every hour. */
+  recheckIntegration(only?: string) {
+    return integration.recheckIntegration(this.ctx, this.ask, only);
+  }
+
+  checkEntryIntegration(actor: Actor, id: string) {
+    return integration.checkEntryIntegration(this.ctx, this.ask, actor, id);
+  }
+
+  entryIntegration(actor: Actor, id: string) {
+    return integration.entryIntegration(this.ctx, actor, id);
+  }
+
   recheckEvidence(only?: string) {
     return evidence.recheckEvidence(this.ctx, this.ask, only);
   }

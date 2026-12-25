@@ -24,6 +24,7 @@ import {
   documentsQuery,
   documentVersionQuery,
   repairBody,
+  workQuery,
   linkSuggestionsQuery,
   entriesQuery,
   builderProcessBody,
@@ -729,6 +730,24 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.post(
     '/entries/:id/evidence/check',
     route((req, actor) => service.checkEntryEvidence(actor, id(req))),
+  );
+  // Whether a verified change reached its main branch, and the trace of an entry (SC-2026-045).
+  router.get(
+    '/entries/:id/integration',
+    route((req, actor) => service.entryIntegration(actor, id(req))),
+  );
+  router.post(
+    '/entries/:id/integration/check',
+    route((req, actor) => service.checkEntryIntegration(actor, id(req))),
+  );
+  router.get(
+    '/entries/:id/timeline',
+    route((req, actor) => service.entryTimeline(actor, id(req))),
+  );
+  // «Seguimiento» (SC-2026-045): what each person has open, within the reviewer's projects.
+  router.get(
+    '/work',
+    route((req, actor) => service.teamWork(actor, workQuery.parse(req.query))),
   );
   // The verification queue by class, the groups of the catalog and their acceptance (SC-2026-018).
   router.get(

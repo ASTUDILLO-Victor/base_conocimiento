@@ -1273,3 +1273,116 @@ test('las reparaciones nuevas de Salud: un revisor no repara el vault, ni un adm
   const wrong = await call('POST', '/api/admin/health/repairs', { json: { tipo: 'campo_invalido', id, campo: 'Mal Campo', valor: 'x' } });
   assert.equal(wrong.status, 400, 'un nombre de campo que no es de las reglas');
 });
+
+test('«Seguimiento» muestra a un revisor solo personas y cambios de sus proyectos; la línea de tiempo trae registro, evidencia, veredicto e integración en orden (SC-2026-045, criterio 3)', async () => {
+  // A vault of its own, with a builder that finds every commit: on its branch and on the main branch.
+  const own = await createFixture();
+  try {
+    const service = await openService(own, {
+      askBuilder: async (question) =>
+        question.tipo === 'commits' || question.tipo === 'integracion' ? { estan: question.commits, faltan: [], equivalentes: [] } : {},
+    });
+    const repo = 'https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git';
+    const casRepo = 'https://gitlab.viamatica.com/murano1/casa/casa_valores.git';
+    const admin = actor('admin', 'admin');
+    const card = await service.get(admin, { id: 'PRY-ERP' });
+    await service.update(admin, { id: 'PRY-ERP', expected_version: card.version, operaciones: [{ op: 'set_field', campo: 'rama_principal', valor: 'main' }] });
+    await service.configureProjectGraphs(admin, 'ERP', { repos: { [repo]: { activo: true, perfil: 'php' } } });
+    await service.createProject(admin, {
+      codigo: 'CAS',
+      nombre: 'Casa de valores',
+      descripcion: 'La casa de valores',
+      tecnologias: [],
+      repositorios: [casRepo],
+    });
+    const module = await service.create(admin, { project: 'ERP', tipo: 'modulo', titulo: 'Caja', campos: { codigo_modulo: 'CAJ' } });
+    const casModule = await service.create(admin, { project: 'CAS', tipo: 'modulo', titulo: 'Custodia', campos: { codigo_modulo: 'CUS' } });
+    const ana = actor('ana', 'contribuidor', ['ERP']);
+    const beto = actor('beto', 'contribuidor', ['CAS']);
+    const rita = actor('rita', 'revisor', ['ERP']);
+    const change = (who: typeof ana, project: string, afecta: string, titulo: string) =>
+      service.create(who, {
+        project,
+        tipo: 'fix',
+        titulo,
+        estado: 'resuelto',
+        repositorio: project === 'CAS' ? casRepo : repo,
+        afecta: [afecta],
+        campos: { rama: 'trabajo', commits: ['abc1234'] },
+        allow_similar: { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' },
+        secciones: { Problema: `${titulo}, al cerrar el día.` },
+      });
+    const traced = await change(ana, 'ERP', module.id, 'La caja no cerraba el turno');
+    const waiting = await change(ana, 'ERP', module.id, 'La caja repetía el depósito');
+    await change(beto, 'CAS', casModule.id, 'La custodia no cuadraba');
+    await service.idle();
+    // A second apart, so the verdict comes after the evidence also by the clock of git.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const shown = await service.get(rita, { id: traced.id });
+    await service.update(rita, {
+      id: traced.id,
+      expected_version: shown.version,
+      operaciones: [{ op: 'set_verdict', veredicto: 'verificado', nota: 'Probado en el ambiente de pruebas con datos reales.' }],
+    });
+    await service.idle();
+
+    const ownUsers = new UserStore(own.config.configDir);
+    await ownUsers.load();
+    const reviewer = await ownUsers.create({
+      user: 'rita',
+      name: 'Rita Revisora',
+      email: 'rita@test.local',
+      role: 'revisor',
+      projects: ['ERP'],
+      validDays: 30,
+    });
+    const contributor = await ownUsers.create({ user: 'ana', name: 'Ana', email: 'ana@test.local', role: 'contribuidor', projects: ['ERP'], validDays: 30 });
+    const config = { ...own.config, port: 8787, admin: { enabled: true, host: '127.0.0.1', port: 0 } };
+    const server = listenPanel(createHttpApp(service, ownUsers, config), config);
+    assert.ok(server);
+    if (!server.listening) await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const get = async (url: string, token: string) => {
+      const response = await fetch(`${base}/api/admin${url}`, { headers: { authorization: `Bearer ${token}` } });
+      // biome-ignore lint/suspicious/noExplicitAny: each route answers its own shape.
+      return { status: response.status, body: (await response.json()) as any };
+    };
+    try {
+      const work = await get('/work', reviewer);
+      assert.equal(work.status, 200, JSON.stringify(work.body));
+      const people = work.body.data.personas as Array<{ usuario: string; nombre?: string; esperando_qa: Array<{ id: string }>; frenado: boolean }>;
+      assert.deepEqual(
+        people.map((row) => row.usuario),
+        ['ana'],
+        'beto es de CAS: no lo ve',
+      );
+      assert.deepEqual(
+        people[0]!.esperando_qa.map((item) => item.id),
+        [waiting.id],
+        'lo que espera a QA',
+      );
+      assert.equal(work.body.data.tope, 3);
+      assert.deepEqual((await get('/work?proyecto=CAS', reviewer)).body.data.personas, [], 'ni pidiendo su proyecto');
+      assert.equal((await get('/work', contributor)).status, 403, 'un contribuidor no ve el seguimiento');
+
+      const timeline = await get(`/entries/${traced.id}/timeline`, reviewer);
+      assert.equal(timeline.status, 200, JSON.stringify(timeline.body));
+      const events = timeline.body.data.eventos as Array<{ tipo: string; quien?: string; detalle: string; nota?: string }>;
+      assert.deepEqual(
+        events.map((event) => event.tipo),
+        ['registrada', 'evidencia', 'veredicto', 'integracion'],
+        'en orden',
+      );
+      assert.deepEqual([events[0]!.quien, events[0]!.detalle], ['ana', 'Registrada como resuelto']);
+      assert.deepEqual([events[2]!.quien, events[2]!.nota], ['rita', 'Probado en el ambiente de pruebas con datos reales.']);
+      assert.match(events[3]!.detalle, /^Integrada a la rama principal \(main\)/);
+      const integration = await get(`/entries/${traced.id}/integration`, reviewer);
+      assert.equal(integration.body.data.estado, 'integrada');
+      assert.equal((await get(`/entries/${traced.id}/timeline`, contributor)).status, 403, 'la trazabilidad es del revisor');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  } finally {
+    await own.cleanup();
+  }
+});

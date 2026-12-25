@@ -238,6 +238,7 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
       'Entradas',
       'Propuestas',
       'Verificación',
+      'Seguimiento',
       'Usuarios',
       'Auditoría',
       'Salud',
@@ -285,7 +286,7 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
   );
   assert.deepEqual(
     navFor('revisor').map((item) => item.path),
-    ['/mi-dia', '/consulta', '/entradas', '/propuestas', '/verificacion', '/grafos', '/indicadores'],
+    ['/mi-dia', '/consulta', '/entradas', '/propuestas', '/verificacion', '/seguimiento', '/grafos', '/indicadores'],
   );
   const { GraphsPage } = await webModule<{ GraphsPage: unknown }>('pages/GraphsPage.js');
   assert.equal(resolveRoute('/grafos', 'revisor')?.page, GraphsPage, 'los grafos, para leerlos (SC-2026-006)');
@@ -365,13 +366,13 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
   assert.deepEqual(shape('admin'), [
     [undefined, ['Inicio', 'Mi día', 'Consulta']],
     ['Gestión', ['Proyectos', 'Documentos', 'Entradas']],
-    ['Revisión', ['Propuestas', 'Verificación']],
+    ['Revisión', ['Propuestas', 'Verificación', 'Seguimiento']],
     ['Sistema', ['Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores', 'Servidor']],
   ]);
   assert.deepEqual(shape('revisor'), [
     [undefined, ['Mi día', 'Consulta']],
     ['Gestión', ['Entradas']],
-    ['Revisión', ['Propuestas', 'Verificación']],
+    ['Revisión', ['Propuestas', 'Verificación', 'Seguimiento']],
     ['Sistema', ['Grafos', 'Indicadores']],
   ]);
   // «Mi día» (SC-2026-052) is every role's: a contributor sees only it.
@@ -1093,11 +1094,11 @@ test('Verificación y Salud (SC-2026-035): la tercera pestaña y su número, el 
 });
 
 test('el rediseño (SC-2026-036): la ayuda de cada sección, Inicio con lo que espera y lo que está en orden, el buscador de toda la base con el teclado, los contadores del revisor y el ritmo de la cola', async () => {
-  // «¿Cómo funciona esta sección?» on each of the 14 sections of the menu, passed by its page; a detail has none.
+  // «¿Cómo funciona esta sección?» on each of the 15 sections of the menu, passed by its page; a detail has none.
   const help = await webModule<{ SECTION_HELP: Record<string, string[]>; helpFor(path: string): string[] | undefined }>('core/help.js');
   const { navGroups } = await webModule<{ navGroups(role: string): Array<{ items: Array<{ path: string }> }> }>('routes.js');
   const sections = navGroups('admin').flatMap((group) => group.items.map((item) => item.path));
-  assert.equal(sections.length, 14);
+  assert.equal(sections.length, 15);
   assert.deepEqual(Object.keys(help.SECTION_HELP).sort(), [...sections].sort());
   const pageOf: Record<string, string> = {
     '/': 'DashboardPage',
@@ -1108,6 +1109,7 @@ test('el rediseño (SC-2026-036): la ayuda de cada sección, Inicio con lo que e
     '/entradas': 'EntriesPage',
     '/propuestas': 'ProposalsPage',
     '/verificacion': 'VerificationPage',
+    '/seguimiento': 'TrackingPage',
     '/usuarios': 'UsersPage',
     '/auditoria': 'AuditPage',
     '/salud': 'HealthPage',
@@ -5893,4 +5895,73 @@ test('Salud: cada comprobación con un hallazgo tiene qué hacer con él; en cer
     { op: 'set_field', campo: 'commits', valor: ['abc1234'] },
   ]);
   assert.ok('problem' in fixRequest({ kind: 'evidencia', id: id('FIX') }, values, entry), 'los tres datos');
+});
+
+test('el ciclo con compuerta en el panel: la trazabilidad de una entrada, la página Seguimiento y los dos números de Inicio (SC-2026-045, criterio 5)', async () => {
+  const { resolveRoute } = await webModule<{ resolveRoute(path: string, role: string): { page: unknown } | undefined }>('routes.js');
+  const tracking = await webModule<{ TrackingPage: unknown; workPath(project: string): string; workCell(items: unknown[], label: string): VNode }>(
+    'pages/TrackingPage.js',
+  );
+  assert.equal(resolveRoute('/seguimiento', 'revisor')?.page, tracking.TrackingPage);
+  assert.equal(resolveRoute('/seguimiento', 'admin')?.page, tracking.TrackingPage);
+  assert.equal(resolveRoute('/seguimiento', 'contribuidor'), undefined, 'para revisores y administradores');
+  assert.deepEqual([tracking.workPath(''), tracking.workPath('ERP')], ['/work', '/work?proyecto=ERP']);
+  const { Link } = await webModule<{ Link: unknown }>('components/atoms/Link.js');
+  const items = [
+    { id: 'FIX-ERP-20261201-AAAA', titulo: 'La caja', proyecto: 'ERP', desde: '2026-12-01', dias: 3 },
+    { id: 'FIX-ERP-20261201-BBBB', titulo: 'El cierre', proyecto: 'ERP', desde: '2026-12-02', dias: 1, detalle: 'faltan abc1234' },
+  ];
+  const cell = nodesOf(tracking.workCell(items, 'esperan a QA'));
+  assert.equal(cell.filter((node) => node.type === Link).length, 2, 'cada número abre su lista, con un enlace por entrada');
+  assert.ok(cell.some((node) => node.type === 'details'));
+  assert.equal(nodesOf(tracking.workCell([], 'devueltas')).filter((node) => node.type === 'details').length, 0, 'en cero, nada que abrir');
+
+  const timeline = await webModule<{ EVENT_LABELS: Record<string, string>; timelineItem(event: object, index: number): VNode }>(
+    'components/organisms/EntryTimeline.js',
+  );
+  assert.deepEqual(Object.keys(timeline.EVENT_LABELS), ['registrada', 'estado', 'commits', 'evidencia', 'veredicto', 'correccion', 'decision', 'integracion']);
+  const line = nodesOf(
+    timeline.timelineItem(
+      {
+        tipo: 'veredicto',
+        en: '2026-12-20T15:00:00.000Z',
+        quien: 'rita',
+        commit: 'abcdef1234567890',
+        detalle: 'Verificada',
+        nota: 'Probado con datos reales.',
+      },
+      0,
+    ),
+  );
+  const text = JSON.stringify(line.map((node) => node.props.children));
+  for (const words of ['Veredicto', 'rita', 'Verificada', 'abcdef12', 'Probado con datos reales.']) assert.ok(text.includes(words), words);
+  const box = await webModule<{ integrationBadge(integration: object | undefined): VNode | null }>('components/organisms/IntegrationBox.js');
+  assert.equal(box.integrationBadge(undefined), null, 'un cambio sin verificar no muestra integración');
+  assert.equal(box.integrationBadge({ estado: 'integrada' })?.props['tone'], 'ok');
+  assert.equal(box.integrationBadge({ estado: 'pendiente' })?.props['tone'], 'warn');
+
+  const { attention } = await webModule<{
+    attention(status: object, health: undefined, due: undefined): { tasks: Array<{ key: string; count: number; to?: string }>; quiet: Array<{ key: string }> };
+  }>('core/dashboard.js');
+  const base = { tokens_por_vencer: [], archivos_sin_commit: [] };
+  const busy = attention({ ...base, personas_frenadas: 2, sin_integrar: 1 }, undefined, undefined);
+  assert.deepEqual(
+    busy.tasks.filter((task) => task.key === 'frenadas' || task.key === 'sin_integrar').map((task) => [task.key, task.count, task.to]),
+    [
+      ['frenadas', 2, '/seguimiento'],
+      ['sin_integrar', 1, '/seguimiento'],
+    ],
+  );
+  const calm = attention({ ...base, personas_frenadas: 0, sin_integrar: 0 }, undefined, undefined);
+  assert.ok(calm.quiet.some((check) => check.key === 'frenadas') && calm.quiet.some((check) => check.key === 'sin_integrar'), 'en cero, en «Todo en orden»');
+
+  // The server answers the page: a row per person with something open.
+  const work = await callApi('GET', '/work');
+  assert.equal(work.status, 200, JSON.stringify(work.body));
+  const data = work.body.data as { personas: Array<{ usuario: string; frenado: boolean }>; tope: number };
+  assert.equal(data.tope, 3);
+  assert.ok(Array.isArray(data.personas));
+  const page = await readFile(fileURLToPath(new URL('../web/pages/EntryDetailPage.js', import.meta.url)), 'utf8');
+  assert.match(page, /<\$\{IntegrationBox\}/, 'la entrada muestra la integración junto a la evidencia');
+  assert.match(page, /<\$\{EntryTimeline\} id=\$\{data\.id\} \/>/, 'y su trazabilidad');
 });

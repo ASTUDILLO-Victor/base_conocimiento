@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Profile } from '../graph/config.ts';
 import {
   commitsOnBranch,
+  integratedCommits,
   credentialScopeOf,
   fetchTree,
   fileAt,
@@ -213,5 +214,7 @@ export function answerQuestion(root: string, question: BuilderQuestion): Promise
       return previewRepository(root, question);
     case 'commits':
       return commitsOnBranch(historyDir(root, question.url), question.url, question.rama, question.commits);
+    case 'integracion':
+      return integratedCommits(historyDir(root, question.url), question.url, question.rama, question.origen, question.commits);
   }
 }

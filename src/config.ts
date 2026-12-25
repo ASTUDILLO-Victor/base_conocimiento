@@ -93,6 +93,11 @@ export interface KbConfig {
    * without criticality, the medium one.
    */
   colas: { plazos: { alta: number; media: number; baja: number } };
+  /**
+   * The cycle with its gate (SC-2026-045): how many changes of one person may wait for QA before the agent stops it
+   * (0: any one does), and the days a verified change has to reach the main branch.
+   */
+  workflow: { maxWaitingQa: number; integrationGraceDays: number };
 }
 
 /**
@@ -148,6 +153,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   areas: [...DEFAULT_AREAS],
   avisos: { resumenHora: '08:00' },
   colas: { plazos: { alta: 2, media: 5, baja: 10 } },
+  workflow: { maxWaitingQa: 3, integrationGraceDays: 2 },
 };
 
 const text = z.string().min(1);
@@ -263,6 +269,12 @@ const fileSchema = z.strictObject({
         // A mail in clear could be read on the way: only towards this machine (the fake server of a test).
         .refine((smtp) => smtp.security !== 'ninguna' || ['127.0.0.1', 'localhost', '::1'].includes(smtp.host), 'sin cifrar, solo hacia 127.0.0.1')
         .optional(),
+    })
+    .optional(),
+  workflow: z
+    .strictObject({
+      maxWaitingQa: z.number().int().min(0).max(50).optional(),
+      integrationGraceDays: z.number().int().min(0).max(30).optional(),
     })
     .optional(),
   colas: z
@@ -418,6 +430,18 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
   { key: 'colas.plazos.alta', applies: 'caliente', kind: 'numero', help: 'Días hábiles para atender lo de un proyecto de criticidad alta.' },
   { key: 'colas.plazos.media', applies: 'caliente', kind: 'numero', help: 'Días hábiles para lo de criticidad media, y para un proyecto sin criticidad.' },
   { key: 'colas.plazos.baja', applies: 'caliente', kind: 'numero', help: 'Días hábiles para lo de un proyecto de criticidad baja.' },
+  {
+    key: 'workflow.maxWaitingQa',
+    applies: 'caliente',
+    kind: 'numero',
+    help: 'Cuántos cambios propios pueden esperar a QA antes de que el agente frene a su autor (0: cualquiera frena).',
+  },
+  {
+    key: 'workflow.integrationGraceDays',
+    applies: 'caliente',
+    kind: 'numero',
+    help: 'Días que tiene un cambio verificado para llegar a la rama principal antes de contar como «sin integrar».',
+  },
   {
     key: 'areas',
     applies: 'caliente',
@@ -602,6 +626,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     graphs: { ...DEFAULTS.graphs, ...settings.graphs },
     areas: settings.areas ? [...settings.areas] : [...DEFAULT_AREAS],
     colas: { plazos: { ...DEFAULTS.colas.plazos, ...settings.colas?.plazos } },
+    workflow: { ...DEFAULTS.workflow, ...settings.workflow },
     avisos: {
       // An empty hour in the file is no summary; none, the one by default.
       ...(settings.avisos && 'resumenHora' in settings.avisos

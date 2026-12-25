@@ -20,6 +20,8 @@ const TOOLS = [
   'update_entry',
   'propose_change',
   'request_upload',
+  'my_notices',
+  'get_my_work',
   'audit_vault',
   'restore_version',
   'graph_list',
@@ -230,3 +232,27 @@ test('la documentación del panel nombra las páginas por su lugar en el menú, 
   assert.deepEqual(lines, [], 'la barra de direcciones muestra siempre …/admin/');
   assert.match(text, /\| Sección \| En el menú \| Rol \|/);
 });
+
+test('el ciclo con compuerta está escrito: la integración, «mi trabajo», el frenado y la trazabilidad, y el ADR de GitLab existe (SC-2026-045, criterio 6)', async () => {
+  const cycle = await readFile(new URL('docs/02-diseno/ciclo-del-conocimiento.md', REPO), 'utf8');
+  for (const words of [
+    '## El ciclo con compuerta (SC-2026-045)',
+    'integrada',
+    'sin-rama-principal',
+    'get_my_work',
+    'Frenado',
+    'no rechaza',
+    'cherry-pick',
+    'ADR-026',
+  ]) {
+    assert.ok(cycle.includes(words), words);
+  }
+  const adr = await readFile(new URL('docs/02-diseno/adr/ADR-026-compuerta-en-gitlab.md', REPO), 'utf8');
+  assert.match(adr, /^id: ADR-026$/m);
+  assert.match(adr, /diseñada y sin activar/);
+  for (const words of ['Qué se ajusta en cada repositorio', 'Qué token hace falta', 'Si este servidor está apagado']) assert.ok(adr.includes(words), words);
+  const contracts = await readFile(new URL('docs/02-diseno/contratos-mcp.md', REPO), 'utf8');
+  assert.ok(contracts.includes('| `get_my_work` |'), 'get_my_work en el contrato');
+  assert.ok(contracts.includes('`mi_trabajo`'), 'y mi_trabajo en get_project');
+});
+

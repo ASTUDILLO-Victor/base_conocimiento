@@ -25,6 +25,7 @@ import { ServerPage } from './pages/ServerPage.js';
 import { UserCreatePage } from './pages/UserCreatePage.js';
 import { UserDetailPage } from './pages/UserDetailPage.js';
 import { UsersPage } from './pages/UsersPage.js';
+import { TrackingPage } from './pages/TrackingPage.js';
 import { VerificationPage } from './pages/VerificationPage.js';
 import { NoticesPage } from './pages/NoticesPage.js';
 import { MyDayPage } from './pages/MyDayPage.js';
@@ -71,6 +72,8 @@ export const ROUTES = [
   { pattern: '/propuestas', label: 'Propuestas', group: 'Revisión', icon: 'propuestas', page: ProposalsPage, role: 'revisor' },
   { pattern: '/propuestas/:id', crumb: ':id', page: ProposalDetailPage, role: 'revisor' },
   { pattern: '/verificacion', label: 'Verificación', group: 'Revisión', icon: 'verificacion', page: VerificationPage, role: 'revisor' },
+  // What each person has open in the cycle (SC-2026-045).
+  { pattern: '/seguimiento', label: 'Seguimiento', group: 'Revisión', icon: 'usuarios', page: TrackingPage, role: 'revisor' },
   { pattern: '/usuarios', label: 'Usuarios', group: 'Sistema', icon: 'usuarios', page: UsersPage, role: 'admin' },
   { pattern: '/usuarios/nuevo', crumb: 'Nuevo usuario', page: UserCreatePage, role: 'admin' },
   { pattern: '/usuarios/:user', crumb: ':user', page: UserDetailPage, role: 'admin' },

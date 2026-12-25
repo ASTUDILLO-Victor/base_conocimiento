@@ -31,12 +31,18 @@ import { contentVersion } from '../vault/repository.ts';
 import type { EntryFilter } from '../vault/search-index.ts';
 import { checkArea, personLink, reviewerLink } from './card-fields.ts';
 import { assertEvidenceFound, evidenceOf } from './evidence-check.ts';
+import { integrationOf } from './integration.ts';
+import { myWorkSummary } from './work.ts';
 import { entryUsage } from './usage.ts';
 
-/** A summary of a listing, with what the server found of its commits when it declares them (SC-2026-020). */
+/**
+ * A summary of a listing, with what the server found of its commits when it declares them (SC-2026-020) and, once
+ * verified, whether they reached the main branch (SC-2026-045).
+ */
 function withEvidence(ctx: ServiceContext, entry: Entry) {
   const evidencia = evidenceOf(ctx, entry);
-  return evidencia ? { ...listingSummary(entry), evidencia } : listingSummary(entry);
+  const integracion = integrationOf(ctx, entry);
+  return { ...listingSummary(entry), ...(evidencia ? { evidencia } : {}), ...(integracion ? { integracion } : {}) };
 }
 import {
   assertNotSensitive,
@@ -429,7 +435,7 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
         read,
         retiredNotice(ctx, entry),
         reviewNotice(ctx, entry),
-        { evidencia: evidenceOf(ctx, entry) },
+        { evidencia: evidenceOf(ctx, entry), integracion: integrationOf(ctx, entry) },
         hasRole(actor.role, 'revisor') ? await entryUsage(ctx, entry.id) : {},
         // What a project or a module holds: with something inside, it is archived, not removed (SC-2026-027).
         entry.type === 'proyecto' || entry.type === 'modulo' ? { contiene: heldBy(ctx, entry) } : {},
@@ -495,6 +501,8 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
         pendientes_de_verificacion: ctx.deps.index.list({ project: code, types: [...VERIFIABLE_TYPES], verification: 'pendiente', activeOnly: true }).length,
         // What a reviewer sent back to whoever asks (SC-2026-019): what is wrong, before anything else.
         devueltas: returnedTo(ctx, actor, code),
+        // Whether the actor is stopped in the cycle and why (SC-2026-045): the agent does not take new work until it is not.
+        mi_trabajo: myWorkSummary(ctx, actor),
       },
     };
   });

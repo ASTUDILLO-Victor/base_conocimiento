@@ -71,6 +71,23 @@ const CHECKS = [
     action: 'Ver',
   },
   {
+    key: 'frenadas',
+    count: (status) => status?.personas_frenadas,
+    task: (n) =>
+      `${plural(n, 'persona está frenada', 'personas están frenadas')} en el ciclo: algo devuelto, sin evidencia o sin integrar, o más cambios esperando a QA que el tope`,
+    quiet: 'Nadie está frenado en el ciclo',
+    to: '/seguimiento',
+    action: 'Ver en Seguimiento',
+  },
+  {
+    key: 'sin_integrar',
+    count: (status) => status?.sin_integrar,
+    task: (n) => `${plural(n, 'cambio verificado no llegó', 'cambios verificados no llegaron')} a la rama principal`,
+    quiet: 'Lo verificado está en la rama principal',
+    to: '/seguimiento',
+    action: 'Ver en Seguimiento',
+  },
+  {
     key: 'sin_evidencia',
     count: (status) => status?.resueltos_sin_evidencia,
     task: (n) => `${plural(n, 'cambio resuelto no tiene', 'cambios resueltos no tienen')} su evidencia (repositorio, rama y commits)`,

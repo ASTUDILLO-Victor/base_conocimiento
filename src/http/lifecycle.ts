@@ -86,7 +86,12 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   const builder = await service.startManagedBuilder().catch(() => undefined);
   // The evidence of the resolved changes, checked in the history the builder keeps (SC-2026-020): what is due, every hour.
   const evidenceWatch = setInterval(
-    () => void service.recheckEvidence().catch((error: unknown) => console.error('[kb] comprobar la evidencia:', error)),
+    () =>
+      void service
+        .recheckEvidence()
+        // Then whether the verified changes reached their main branch (SC-2026-045).
+        .then(() => service.recheckIntegration())
+        .catch((error: unknown) => console.error('[kb] comprobar la evidencia:', error)),
     EVIDENCE_RECHECK_MS,
   );
   evidenceWatch.unref();

@@ -60,7 +60,9 @@ import { useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
 import { EntryUsage } from '../components/organisms/EntryUsage.js';
+import { EntryTimeline } from '../components/organisms/EntryTimeline.js';
 import { EvidenceBox } from '../components/organisms/EvidenceBox.js';
+import { IntegrationBox } from '../components/organisms/IntegrationBox.js';
 import { VerdictBox } from '../components/organisms/VerdictBox.js';
 import { awaitsVerdict, reviewNotice, verdictBody } from '../core/verification.js';
 import { lifecycleSteps } from '../core/status.js';
@@ -417,6 +419,11 @@ export function EntryDetailPage({ params }) {
     await api.post(`${path}/evidence/check`);
     entry.reload();
   });
+  // «Comprobar ahora» of the integration (SC-2026-045): whether the verified change reached the main branch.
+  const checkIntegration = useAction(async () => {
+    await api.post(`${path}/integration/check`);
+    entry.reload();
+  });
 
   const validate = useAction(async () => {
     setValidation(/** @type {EntryValidation} */ (await api.post(`${path}/validate`)));
@@ -637,7 +644,9 @@ export function EntryDetailPage({ params }) {
           }
           ${
             hasRole(session?.user.role ?? '', 'revisor')
-              ? html`<${EvidenceBox} evidence=${data.evidencia} busy=${checkEvidence.busy} onCheck=${checkEvidence.run} />`
+              ? html`<${EvidenceBox} evidence=${data.evidencia} busy=${checkEvidence.busy} onCheck=${checkEvidence.run} />
+                  <${IntegrationBox} integration=${data.integracion} busy=${checkIntegration.busy} onCheck=${checkIntegration.run} />
+                  <${EntryTimeline} id=${data.id} />`
               : null
           }
           <${EntryUsage} reads=${data.lecturas} lastRead=${data.ultima_lectura} reports=${data.reportes} />

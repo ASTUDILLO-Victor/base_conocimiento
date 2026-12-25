@@ -239,3 +239,14 @@ test('admin.allowedNetworks son las redes del panel en notación CIDR: una mal e
   await configWith({ vaultDir, admin: { allowedNetworks: [] } });
   await assert.rejects(loadConfig(dir), /admin\.allowedNetworks: debe tener al menos 1 elemento\(s\)/);
 });
+
+test('el ciclo con compuerta: 3 cambios esperando a QA y 2 días para integrar por omisión; fuera de rango, la carga se detiene (SC-2026-045, criterio 4)', async () => {
+  await configWith({ vaultDir: path.join(dir, 'vault') });
+  assert.deepEqual((await loadConfig(dir)).workflow, { maxWaitingQa: 3, integrationGraceDays: 2 });
+  await configWith({ vaultDir: path.join(dir, 'vault'), workflow: { maxWaitingQa: 0 } });
+  assert.deepEqual((await loadConfig(dir)).workflow, { maxWaitingQa: 0, integrationGraceDays: 2 }, 'campo por campo');
+  await configWith({ vaultDir: path.join(dir, 'vault'), workflow: { maxWaitingQa: 51 } });
+  await assert.rejects(loadConfig(dir), /workflow\.maxWaitingQa/);
+  await configWith({ vaultDir: path.join(dir, 'vault'), workflow: { integrationGraceDays: 31 } });
+  await assert.rejects(loadConfig(dir), /workflow\.integrationGraceDays/);
+});

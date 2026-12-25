@@ -41,7 +41,7 @@ export function evidenceOf(ctx: ServiceContext, entry: Entry): { estado: string;
 }
 
 /** The address the builder knows the repository by: the one of the project's graphs, active, if any. */
-async function mirroredUrl(ctx: ServiceContext, entry: Entry, declared: DeclaredEvidence): Promise<string | undefined> {
+export async function mirroredUrl(ctx: ServiceContext, entry: Entry, declared: Pick<DeclaredEvidence, 'repositorio'>): Promise<string | undefined> {
   const repos = (await ctx.graphConfig.read()).proyectos[entry.projectCode ?? '']?.repos ?? {};
   const wanted = normalizeRepoUrl(declared.repositorio);
   return Object.entries(repos).find(([url, repo]) => repo.activo && normalizeRepoUrl(url) === wanted)?.[0];

@@ -143,15 +143,15 @@ after(async () => {
   await fx.cleanup();
 });
 
-test('la pestaña muestra las 52 claves con su valor, de dónde viene, cuándo se aplica y para qué sirve; sin TLS no hay certificado', async () => {
+test('la pestaña muestra las 54 claves con su valor, de dónde viene, cuándo se aplica y para qué sirve; sin TLS no hay certificado', async () => {
   const jefa = await fullSession('jefa');
   const view = await call('GET', '/api/admin/server/config', { token: jefa });
   assert.equal(view.status, 200, JSON.stringify(view.body));
   const keys = view.body.data.claves as Array<{ clave: string; valor: unknown; origen: string; aplica: string; ayuda: string; en_uso?: unknown }>;
   assert.equal(
     keys.length,
-    52,
-    '37 de SC-2026-024, las 3 del respaldo (SC-2026-025), auth.retentionDays y graphs.allowedRepoHosts (SC-2026-041), areas (SC-2026-049), las 6 de los avisos (SC-2026-051) y los 3 plazos de las colas (SC-2026-052)',
+    54,
+    '37 de SC-2026-024, las 3 del respaldo (SC-2026-025), auth.retentionDays y graphs.allowedRepoHosts (SC-2026-041), areas (SC-2026-049), las 6 de los avisos (SC-2026-051), los 3 plazos de las colas (SC-2026-052) y las 2 del ciclo (SC-2026-045)',
   );
   assert.deepEqual(
     keys.map(({ clave }) => clave),
@@ -373,4 +373,26 @@ test('un cambio de la dirección o de las redes del panel que deja afuera a la s
   assert.ok(wider.body.data.pendiente_de_reinicio.includes('admin.allowedNetworks'));
   assert.equal(config.admin.allowedNetworks, undefined, 'la red se toma al reiniciar');
   assert.equal((await save(jefa, { 'admin.allowedNetworks': null })).status, 200);
+});
+
+test('el tope de cambios esperando a QA y los días para integrar se cambian en caliente y rechazan lo que queda fuera de rango (SC-2026-045, criterio 4)', async () => {
+  const jefa = await boss();
+  const changed = await save(jefa, { 'workflow.maxWaitingQa': 0, 'workflow.integrationGraceDays': 5 });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  assert.deepEqual([...changed.body.data.aplicadas].sort(), ['workflow.integrationGraceDays', 'workflow.maxWaitingQa']);
+  assert.deepEqual(config.workflow, { maxWaitingQa: 0, integrationGraceDays: 5 }, 'el servidor que corre ya los usa');
+  for (const [key, value] of [
+    ['workflow.maxWaitingQa', 51],
+    ['workflow.maxWaitingQa', -1],
+    ['workflow.maxWaitingQa', 2.5],
+    ['workflow.integrationGraceDays', 31],
+    ['workflow.integrationGraceDays', 'dos'],
+  ] as const) {
+    const refused = await save(jefa, { [key]: value });
+    assert.equal(refused.status, 400, `${key} = ${value}: ${JSON.stringify(refused.body)}`);
+  }
+  assert.deepEqual(config.workflow, { maxWaitingQa: 0, integrationGraceDays: 5 }, 'lo rechazado no cambia nada');
+  const back = await save(jefa, { 'workflow.maxWaitingQa': null, 'workflow.integrationGraceDays': null });
+  assert.equal(back.status, 200, JSON.stringify(back.body));
+  assert.deepEqual(config.workflow, { maxWaitingQa: 3, integrationGraceDays: 2 }, 'null vuelve a los de por omisión');
 });

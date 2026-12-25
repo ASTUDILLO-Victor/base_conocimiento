@@ -339,3 +339,20 @@ test('un usuario de otro proyecto recibe, por cada herramienta y cada ruta por I
     );
   }
 });
+
+test('get_my_work por MCP: cada uno ve solo lo suyo; con una devuelta, frenado y qué hacer (SC-2026-045, criterio 2)', async () => {
+  const empty = await call('get_my_work', {});
+  assert.deepEqual([empty['frenado'], empty['devueltas'], empty['esperando_qa'], empty['tope']], [false, [], [], 3], 'el lector no registró nada');
+  const author = await connectAs(
+    await users.create({ user: 'autora', name: 'Autora', email: 'autora@test.local', role: 'contribuidor', projects: ['ERP'], validDays: 30 }),
+  );
+  const envelope = ((await author.callTool({ name: 'get_my_work', arguments: {} })) as { structuredContent: Envelope }).structuredContent;
+  assert.equal(envelope.ok, true, JSON.stringify(envelope.error));
+  const work = envelope.data as { frenado: boolean; motivos: string[]; devueltas: Array<{ id: string; detalle?: string }> };
+  assert.deepEqual(
+    work.devueltas.map((item) => [item.id, item.detalle]),
+    [[ids['returned'], RETURNED_NOTE]],
+  );
+  assert.equal(work.frenado, true);
+  assert.match(work.motivos.join(' '), /corríjalos según la nota del revisor/);
+});
