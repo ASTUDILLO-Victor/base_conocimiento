@@ -53,6 +53,7 @@ export async function createFixture() {
     backup: { dir: path.join(root, 'respaldos'), keep: 30 },
     areas: [...DEFAULT_AREAS],
     avisos: {},
+    colas: { plazos: { alta: 2, media: 5, baja: 10 } },
   };
   await initVault({ repo: new VaultRepository(config.vaultDir), git: new LocalGit(config.vaultDir) }, config.manualAuthor);
   const audit = new AuditLog(config.configDir);

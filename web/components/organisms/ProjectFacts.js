@@ -34,6 +34,9 @@ export function ProjectFacts({ overview }) {
           { label: 'Repositorios', value: list(frontmatter['repositorios']) },
           { label: 'Rama principal', value: fieldValue('rama_principal', frontmatter['rama_principal']) },
           { label: 'Responsables', value: fieldValue('responsables', frontmatter['responsables']) },
+          // Who receives what is new, and its substitute (SC-2026-052).
+          { label: 'Revisor titular', value: fieldValue('revisor_titular', frontmatter['revisor_titular']) },
+          { label: 'Revisor suplente', value: fieldValue('revisor_suplente', frontmatter['revisor_suplente']) },
           // What SC-2026-049 adds to a project.
           { label: 'Área que lo usa', value: fieldValue('area', frontmatter['area']) },
           { label: 'Criticidad', value: labelOf(CRITICALITY, typeof frontmatter['criticidad'] === 'string' ? frontmatter['criticidad'] : undefined) },

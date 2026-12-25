@@ -10,6 +10,7 @@ import { KeyValueList } from '../components/molecules/KeyValueList.js';
 import { ServerLine } from '../components/molecules/ServerLine.js';
 import { UserStatus } from '../components/molecules/UserStatus.js';
 import { AttentionList, QuietChecks } from '../components/organisms/AttentionList.js';
+import { MyDayAssigned } from './MyDayPage.js';
 import { DashboardGraphs } from '../components/organisms/DashboardGraphs.js';
 import { WEEK_SERIES, weekRow } from '../components/organisms/IndicatorsWeeks.js';
 import { RecentSessions } from '../components/organisms/RecentSessions.js';
@@ -92,6 +93,9 @@ export function DashboardPage() {
   const actions = html`${first ? html`<${Link} to=${first.to ?? '/'} variant="primary">Empezar por lo primero<//>` : null}
     <${Button} variant="secondary" busy=${health.loading} onClick=${refresh}>Actualizar<//>`;
   const measures = useApi('/indicators');
+  // «Mi día» (SC-2026-052): what is assigned to the administrator, above what waits for anyone.
+  /** @type {import('../hooks/useApi.js').ApiState<import('./MyDayPage.js').MyDay>} */
+  const myDay = useApi('/me/dia');
   const hour = new Date().getHours();
   const greeting = `${hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches'}, ${(user?.name ?? '').split(' ')[0]}`;
   const waiting = tasks.length
@@ -111,6 +115,7 @@ export function DashboardPage() {
     ${report ? html`<${VaultOverview} report=${report} />` : null}
     <div class="grid items-start gap-4 @min-[50rem]:[grid-template-columns:minmax(0,_1.9fr)_minmax(0,_1fr)]">
       <div class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 @max-[50rem]:contents">
+        ${myDay.data?.asignado.length ? html`<${MyDayAssigned} day=${myDay.data} links=${true} />` : null}
         ${
           report
             ? html`<${AttentionList}

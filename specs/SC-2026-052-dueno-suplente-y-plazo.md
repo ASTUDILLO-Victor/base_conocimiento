@@ -2,11 +2,11 @@
 id: SC-2026-052-dueno-suplente-y-plazo
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 24
@@ -104,3 +104,35 @@ asignado no verifica ni aprueba lo suyo, y sí atiende lo suyo de Salud.
   Revierte, si se firma, lo dicho en SC-2026-018. Relacionadas: SC-2026-044, 045, 049, 051, 055.
 - 2026-12-24: firmada por el administrador con las tres recomendaciones; pasa de `base_conocimiento/specs-etapa-8/` a
   `kb-mcp/specs/`.
+- 2026-12-25: **implementada** en `etapa-7` (sesión autónoma); falta el criterio 6 manual.
+  - **Titular y suplente** van en la ficha del proyecto (`revisor_titular`, `revisor_suplente`). Se cambian en «Editar
+    campos» y el servicio exige un revisor del proyecto (`reviewerLink`, `src/service/card-fields.ts`).
+  - **La asignación** vive en `src/service/assignments.ts`, sobre `asignaciones.json` en la carpeta de configuración:
+    asignar nunca cambia una entrada ni su versión. Una propuesta nueva, un cambio que queda resuelto y una entrada
+    reportada van al titular, o al suplente si el titular está ausente o es quien la escribió o la pidió (recomendación
+    3). El plazo son los días hábiles de `colas.plazos` según la criticidad del proyecto (recomendación 2; claves en
+    caliente).
+  - **Los avisos de SC-2026-051** van al asignado. Sin asignado, como antes, a todos los revisores del proyecto.
+  - **Reasignar**: `POST /queue/assign`, para un revisor o un administrador, con un motivo. El plazo no se alarga. La
+    auditoría `reasignar` guarda el asignado antes y después, y el nuevo recibe un aviso `asignada`. Desde Salud se
+    asignan los estancados y los sin evidencia a su autor o a otra persona del proyecto. `GET /queue/assignees` ofrece
+    las personas sin mostrar el correo.
+  - **«Mi día»**: `GET /me/dia`, para todos los roles, con la página `/mi-dia` en el menú y el bloque arriba de Inicio
+    para el administrador.
+  - **Lo vencido** se ve en rojo en las colas, avisa una sola vez al asignado y al titular (cada minuto desde
+    `lifecycle.ts`) y cuenta en Indicadores (`curacion.vencidos`) y en Salud («Asignados vencidos»).
+  - **La evolución de Salud**: cada informe guarda la foto de su semana ISO en `salud-semanas.json`, y la última de la
+    semana es su cierre. `GET /health/evolucion` la devuelve, y Salud muestra «Cómo cerró cada semana».
+  - **La ausencia** se marca con `PUT /users/:user/ausencia`, desde Usuarios (el administrador) o desde «Mi cuenta» (el
+    revisor).
+  - **Decisiones al implementar.**
+    - Las asignaciones van fuera del vault: escribirlas en la ficha cambiaría la versión de la entrada y la devolvería a
+      la cola.
+    - «Mi día» es una página del menú para todos los roles. Inicio sigue siendo del administrador y lo lleva arriba.
+    - Ausente «hasta» un día incluye ese día.
+  - **Pruebas.** `test/assignments.test.ts` cubre los criterios 1 a 5, la ficha, las rutas y los permisos.
+    `test/web-shell.test.ts` cubre la celda del asignado y «Mi día». Se actualizaron las pruebas del menú
+    (`test/web.test.ts`) y la cuenta de claves (52).
+  - Mutaciones (`herramientas/mutaciones-sc052.json`) 13/13. Se descartaron dos que no cambian nada: el orden de lo
+    vencido ya sale del plazo, y una semana se escribe una vez por informe. Tipos y lint en 0. La hoja de estilos no
+    cambió.

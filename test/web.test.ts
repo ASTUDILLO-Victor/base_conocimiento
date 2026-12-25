@@ -229,7 +229,21 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
   assert.equal(resolveRoute('/no-existe', 'admin'), undefined);
   assert.deepEqual(
     ROUTES.filter((route) => route.label).map((route) => route.label),
-    ['Inicio', 'Proyectos', 'Documentos', 'Entradas', 'Propuestas', 'Verificación', 'Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores', 'Servidor'],
+    [
+      'Inicio',
+      'Mi día',
+      'Proyectos',
+      'Documentos',
+      'Entradas',
+      'Propuestas',
+      'Verificación',
+      'Usuarios',
+      'Auditoría',
+      'Salud',
+      'Grafos',
+      'Indicadores',
+      'Servidor',
+    ],
   );
   const { DocumentRegisterPage } = await webModule<{ DocumentRegisterPage: unknown }>('pages/DocumentRegisterPage.js');
   assert.equal(resolveRoute('/documentos/nuevo?proyecto=ERP', 'admin')?.page, DocumentRegisterPage, '/documentos/nuevo es el alta y no un documento');
@@ -270,11 +284,15 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
   );
   assert.deepEqual(
     navFor('revisor').map((item) => item.path),
-    ['/entradas', '/propuestas', '/verificacion', '/grafos', '/indicadores'],
+    ['/mi-dia', '/entradas', '/propuestas', '/verificacion', '/grafos', '/indicadores'],
   );
   const { GraphsPage } = await webModule<{ GraphsPage: unknown }>('pages/GraphsPage.js');
   assert.equal(resolveRoute('/grafos', 'revisor')?.page, GraphsPage, 'los grafos, para leerlos (SC-2026-006)');
-  assert.deepEqual(navFor('contribuidor'), [], 'quien entra solo a su cuenta no tiene menú');
+  assert.deepEqual(
+    navFor('contribuidor').map((item) => item.path),
+    ['/mi-dia'],
+    'quien entra solo a su cuenta tiene «Mi día» (SC-2026-052)',
+  );
   assert.deepEqual(
     [homeFor('admin'), homeFor('revisor'), homeFor('contribuidor'), homeFor('lector')],
     ['/', '/propuestas', '/cuenta', '/cuenta'],
@@ -290,8 +308,11 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
   // A project's page too since SC-2026-030: the reviewer describes the tables of its map.
   assert.notEqual(resolveRoute('/proyectos/ERP', 'revisor'), undefined);
   assert.ok(
-    ROUTES.every((route) => route.role === 'admin' || route.role === 'revisor' || route.pattern === '/cuenta' || route.pattern === '/avisos'),
-    'de las páginas del panel, un lector o un contribuidor alcanzan solo su cuenta (SC-2026-033) y sus avisos (SC-2026-051)',
+    ROUTES.every(
+      (route) =>
+        route.role === 'admin' || route.role === 'revisor' || route.pattern === '/cuenta' || route.pattern === '/avisos' || route.pattern === '/mi-dia',
+    ),
+    'de las páginas del panel, un lector o un contribuidor alcanzan solo su cuenta (SC-2026-033) sus avisos (SC-2026-051) y su día (SC-2026-052)',
   );
 });
 
@@ -342,17 +363,19 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
   }>('routes.js');
   const shape = (role: string) => navGroups(role).map(({ group, items }) => [group, items.map((item) => item.label)]);
   assert.deepEqual(shape('admin'), [
-    [undefined, ['Inicio']],
+    [undefined, ['Inicio', 'Mi día']],
     ['Gestión', ['Proyectos', 'Documentos', 'Entradas']],
     ['Revisión', ['Propuestas', 'Verificación']],
     ['Sistema', ['Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores', 'Servidor']],
   ]);
   assert.deepEqual(shape('revisor'), [
+    [undefined, ['Mi día']],
     ['Gestión', ['Entradas']],
     ['Revisión', ['Propuestas', 'Verificación']],
     ['Sistema', ['Grafos', 'Indicadores']],
   ]);
-  assert.deepEqual(navGroups('contribuidor'), []);
+  // «Mi día» (SC-2026-052) is every role's: a contributor sees only it.
+  assert.deepEqual(shape('contribuidor'), [[undefined, ['Mi día']]]);
 
   const { Icon } = await webModule<{ Icon(props: { name: string }): { props: { children: unknown } } }>('components/atoms/Icon.js');
   for (const item of navFor('admin')) {
@@ -1070,14 +1093,15 @@ test('Verificación y Salud (SC-2026-035): la tercera pestaña y su número, el 
 });
 
 test('el rediseño (SC-2026-036): la ayuda de cada sección, Inicio con lo que espera y lo que está en orden, el buscador de toda la base con el teclado, los contadores del revisor y el ritmo de la cola', async () => {
-  // «¿Cómo funciona esta sección?» on each of the 12 sections of the menu, passed by its page; a detail has none.
+  // «¿Cómo funciona esta sección?» on each of the 13 sections of the menu, passed by its page; a detail has none.
   const help = await webModule<{ SECTION_HELP: Record<string, string[]>; helpFor(path: string): string[] | undefined }>('core/help.js');
   const { navGroups } = await webModule<{ navGroups(role: string): Array<{ items: Array<{ path: string }> }> }>('routes.js');
   const sections = navGroups('admin').flatMap((group) => group.items.map((item) => item.path));
-  assert.equal(sections.length, 12);
+  assert.equal(sections.length, 13);
   assert.deepEqual(Object.keys(help.SECTION_HELP).sort(), [...sections].sort());
   const pageOf: Record<string, string> = {
     '/': 'DashboardPage',
+    '/mi-dia': 'MyDayPage',
     '/proyectos': 'ProjectsPage',
     '/documentos': 'DocumentsPage',
     '/entradas': 'EntriesPage',
@@ -3011,10 +3035,10 @@ test('la fila de conocimiento no ofrece veredicto, el veredicto está en la entr
   const columns = VerificationQueueTable({ rows: [row] }).props.columns as Array<{ label: string; render(row: Row): unknown }>;
   assert.deepEqual(
     columns.map((column) => column.label),
-    ['Entrada', 'Tipo', 'Proyecto', 'Módulo', 'Autor', 'Estado', 'En espera'],
+    ['Entrada', 'Tipo', 'Proyecto', 'Módulo', 'Autor', 'Estado', 'En espera', 'Asignado'],
   );
   assert.ok(!columns.flatMap((column) => nodesOf(column.render(row))).some((node) => node.type === Button), 'la fila no tiene botones: se abre la entrada');
-  assert.match(JSON.stringify(columns.at(-1)!.render(row)), /61 días/);
+  assert.match(JSON.stringify(columns.find((column) => column.label === 'En espera')!.render(row)), /61 días/);
 
   const { CatalogGroups } = await webModule<{
     CatalogGroups(props: { groups: Group[]; seen: string[]; onOpen(id: string): void; onAccept(group: Group): void; preview?: unknown }): VNode;

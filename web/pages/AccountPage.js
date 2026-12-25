@@ -21,6 +21,9 @@ import { changePassword, confirmSecondFactor, useSession } from '../hooks/useSes
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
 import { homeFor } from '../routes.js';
+import { AbsenceForm } from '../components/molecules/AbsenceForm.js';
+import { Heading } from '../components/atoms/Heading.js';
+import { hasRole } from '../core/roles.js';
 
 /**
  * «Mi cuenta» (ADR-023): the owner changes its password, giving the current one, and sets up its second
@@ -51,6 +54,10 @@ export function AccountPage() {
   const proposals = useApi(full ? '/me/propuestas' : null);
   /** @type {import('../hooks/useApi.js').ApiState<{ devueltas: import('../components/organisms/OwnWork.js').ReturnedEntry[] }>} */
   const returned = useApi(full ? '/me/devueltas' : null);
+  // A reviewer marks itself away (SC-2026-052): its record says until when.
+  const reviewer = full && hasRole(session?.user.role ?? '', 'revisor');
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').PanelUser>} */
+  const me = useApi(reviewer ? '/me' : null);
   const closeOthers = useSubmit(async () => {
     const { cerradas } = /** @type {{ cerradas: number }} */ (await api.post('/me/sessions/close-others'));
     showToast({ kind: 'ok', title: cerradas === 1 ? 'Se cerró la otra sesión' : `Se cerraron ${cerradas} sesiones`, detail: 'Esta sigue abierta.' });
@@ -158,6 +165,14 @@ export function AccountPage() {
       ${
         proposals.data && returned.data
           ? html`<${OwnWork} returned=${returned.data.devueltas} proposals=${proposals.data.propuestas} total=${proposals.data.total} />`
+          : null
+      }
+      ${
+        me.data
+          ? html`<section class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="ausencia-titulo">
+              <${Heading} level=${2} id="ausencia-titulo">Ausencia<//>
+              <${AbsenceForm} user=${me.data.user} until=${me.data.ausente_hasta} onSaved=${me.reload} />
+            </section>`
           : null
       }
       ${[account, sessions, proposals, returned].map((state) => (state.error ? html`<${ErrorBanner} ...${state.error} onRetry=${state.reload} />` : null))}`

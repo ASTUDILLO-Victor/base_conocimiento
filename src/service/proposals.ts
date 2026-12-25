@@ -43,6 +43,7 @@ import {
   type CreateInput,
   type UpdateOperation,
 } from './entries.ts';
+import { assignments, assignmentView } from './assignments.ts';
 import { KbError } from './errors.ts';
 import { byId, createdDay, daysSinceDay, paginate, proposalSummary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
@@ -845,7 +846,11 @@ export function listProposals(ctx: ServiceContext, actor: Actor, input: Proposal
     // How long a pending one has been waiting, since it was made (SC-2026-050): a proposal redone keeps its wait.
     const at = now(ctx);
     const waitOf = (entry: Entry) => (entry.frontmatter['estado_propuesta'] === 'pendiente' ? { dias_en_espera: daysSinceDay(createdDay(entry), at) } : {});
-    const propuestas = page.map((entry) => ({ ...proposalSummary(entry), ...verificationOf(entry), ...waitOf(entry) }));
+    // Who answers for a pending one and until when (SC-2026-052).
+    const assigned = await assignments(ctx);
+    const day = today(ctx);
+    const assignmentOf = (entry: Entry) => (entry.frontmatter['estado_propuesta'] === 'pendiente' ? assignmentView(assigned[entry.id], day) : {});
+    const propuestas = page.map((entry) => ({ ...proposalSummary(entry), ...verificationOf(entry), ...waitOf(entry), ...assignmentOf(entry) }));
     return { value: { total: proposals.length, propuestas, next_cursor } };
   });
 }

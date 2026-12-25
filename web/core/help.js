@@ -60,6 +60,11 @@ export const SECTION_HELP = {
     '«Constructor» dice si el proceso que arma los grafos está encendido, su último informe y sus trabajos.',
     'En «Credenciales» se cargan las credenciales de GitLab; un repositorio nuevo se agrega desde su proyecto, con «Configurar paso a paso».',
   ],
+  '/mi-dia': [
+    'Arriba, lo asignado a usted: primero lo vencido, en rojo, y después por su plazo.',
+    'Cada elemento dice qué le pide (revisar, verificar, retomar o completar la evidencia) y quién se lo asignó.',
+    'Debajo, lo que un revisor le devolvió y sus propuestas que todavía esperan.',
+  ],
   '/indicadores': [
     'Arriba, cómo está la base hoy: las colas y su espera, lo verificado, lo leído y quién tiene el kit al día.',
     'Debajo, semana por semana: quién escribe y quién lee, los veredictos y su ritmo, y lo que reportan quienes consultan.',

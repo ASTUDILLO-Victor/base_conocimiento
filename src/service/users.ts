@@ -31,6 +31,7 @@ import {
   type VaultWrite,
 } from './context.ts';
 import { createPasswordLink, linkBase } from './accounts.ts';
+import { absenceOf } from './assignments.ts';
 import { KbError } from './errors.ts';
 import { isManageable, requireConfirmation, requireManageable, requireWithinScope } from './high-risk.ts';
 import { addSecurityNotice } from './security-notices.ts';
@@ -314,7 +315,10 @@ export function getUser(ctx: ServiceContext, actor: Actor, user: string) {
     const found = findUser(ctx, user, false);
     if (user !== actor.user) requireManageable(actor, found);
     // The phone, the position and the area only an administrator sees, even of oneself (SC-2026-049).
-    return { value: hasRole(actor.role, 'admin') ? found : personDataForOwner(found) };
+    const shown = hasRole(actor.role, 'admin') ? found : personDataForOwner(found);
+    // Until when a reviewer is away (SC-2026-052).
+    const away = await absenceOf(ctx, user);
+    return { value: away ? { ...shown, ausente_hasta: away } : shown };
   });
 }
 

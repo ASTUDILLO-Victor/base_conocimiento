@@ -218,3 +218,25 @@ test('la campana de la barra lleva a «Avisos» con los sin leer; la bandeja abr
   assert.equal(reader.filter((node) => typeof node.props['to'] === 'string').length, 0, 'un lector sigue sus avisos desde Claude Code');
   assert.match(shownText(NoticeList({ notices: [], links: false, unread: new Set() })), /No tiene avisos/);
 });
+
+test('la celda del asignado marca en rojo lo vencido y «Mi día» lleva a cada elemento solo a quien alcanza su página (SC-2026-052)', async () => {
+  const { AssignedCell } = await load<{ AssignedCell(props: Record<string, unknown>): VNode }>('components/molecules/AssignedCell.js');
+  const cell = AssignedCell({ asignado: 'rita', venceEl: '2027-01-05', vencido: true, onReassign: () => {} });
+  assert.match(shownText(expand(cell)), /rita.*Venció el/s);
+  assert.ok(
+    nodesOf(cell).some((node) => node.props['tone'] === 'danger'),
+    'en rojo',
+  );
+  assert.match(shownText(expand(AssignedCell({}))), /Sin asignar/);
+  const { AssignedList } = await load<{ AssignedList(props: Record<string, unknown>): VNode }>('components/organisms/AssignedList.js');
+  const items = [
+    { id: 'PRP-ERP-20990101-AAAA', titulo: 'Renombrar', tipo: 'propuesta', proyecto: 'ERP', vence_el: '2099-01-05', vencido: false, asignado_por: 'servidor' },
+  ];
+  const reviewer = nodesOf(AssignedList({ items, links: true }));
+  assert.deepEqual(
+    reviewer.filter((node) => typeof node.props['to'] === 'string').map((node) => node.props['to']),
+    ['/propuestas/PRP-ERP-20990101-AAAA'],
+  );
+  assert.equal(nodesOf(AssignedList({ items, links: false })).filter((node) => typeof node.props['to'] === 'string').length, 0);
+  assert.match(shownText(AssignedList({ items: [], links: false })), /Nada asignado/);
+});

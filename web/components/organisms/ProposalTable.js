@@ -1,6 +1,7 @@
 // @ts-check
 import { TypeMark } from '../atoms/Avatar.js';
 import { EntryRef } from '../atoms/EntryRef.js';
+import { AssignedCell } from '../molecules/AssignedCell.js';
 import { ProposalState } from '../molecules/ProposalState.js';
 import { RowTitle } from '../molecules/RowTitle.js';
 import { VerificationBadge } from '../molecules/VerificationBadge.js';
@@ -53,11 +54,24 @@ const COLUMNS = [
   { key: 'espera', label: 'Espera', nowrap: true, render: (row) => (row.dias_en_espera === undefined ? '—' : plural(row.dias_en_espera, 'día', 'días')) },
   { key: 'actualizado', label: 'Actualizada', nowrap: true, render: (row) => formatDay(row.actualizado) },
 ];
-/** Proposals of change, each with a link to review it. @param {{ proposals: ProposalSummary[] }} props */
-export function ProposalTable({ proposals }) {
+/**
+ * Proposals of change, each with a link to review it and, while pending, who answers for it and until when
+ * (SC-2026-052), with the way to give it to another person (`onReassign`).
+ * @param {{ proposals: ProposalSummary[], onReassign?: (row: ProposalSummary) => void }} props
+ */
+export function ProposalTable({ proposals, onReassign }) {
+  /** @type {import('./DataTable.js').Column<ProposalSummary>} */
+  const assigned = {
+    key: 'asignado',
+    label: 'Asignado',
+    render: (row) =>
+      row.estado_propuesta === 'pendiente'
+        ? html`<${AssignedCell} asignado=${row.asignado} venceEl=${row.vence_el} vencido=${row.vencido} onReassign=${onReassign ? () => onReassign(row) : undefined} />`
+        : '—',
+  };
   return html`<${DataTable}
     caption="Propuestas"
-    columns=${COLUMNS}
+    columns=${[...COLUMNS, assigned]}
     rows=${proposals}
     rowKey=${(/** @type {ProposalSummary} */ row) => row.id}
     empty="No hay propuestas con esos filtros."

@@ -92,6 +92,18 @@ export const userPatchBody = z
 
 export const renewBody = z.object({ dias: days.default(180) });
 
+// ---------------------------------------------------------------- who answers for the queues (SC-2026-052)
+
+export const assignBody = z.object({ ids: z.array(z.string().max(80)).min(1).max(100), a: z.string().max(40), motivo: z.string().max(600) }).strict();
+
+/** The day a reviewer comes back (`AAAA-MM-DD`); without it, back now. */
+export const absenceBody = z.object({ hasta: z.string().max(10).optional() }).strict();
+
+/** Who an element of a project may go to: its reviewers (para=revision), or anyone of the project (para=autor). */
+export const assigneesQuery = z.object({ project: projectCode, para: z.enum(['revision', 'autor']).default('revision') });
+
+export const evolutionQuery = z.object({ semanas: z.coerce.number().int().min(1).max(52).default(8) });
+
 // ---------------------------------------------------------------- each person's notices (SC-2026-051)
 
 export const noticesQuery = z.object({ no_leidos: z.stringbool().optional() });

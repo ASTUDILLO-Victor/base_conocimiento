@@ -6,7 +6,7 @@
  * @typedef {'proyectos' | 'documentos' | 'entradas' | 'propuestas' | 'verificacion' | 'usuarios' | 'auditoria' | 'salud' | 'grafos' | 'indicadores' | 'servidor'} Section
  *   A section of the panel, as `data-seccion` names it: it gives what is inside its own color (SC-2026-042, web/styles/tokens.css).
  * @typedef {{ cargo?: string, area?: string, telefono?: string, responsable?: string, vinculo?: string, fin_acceso?: string }} PersonData What is known about a person (SC-2026-049); the phone, the position and the area reach only an administrator.
- * @typedef {{ user: string, name: string, email: string, role: string, projects: string[], created: string, expires: string, active: boolean, service?: boolean, datos?: PersonData }} PanelUser
+ * @typedef {{ user: string, name: string, email: string, role: string, projects: string[], created: string, expires: string, active: boolean, service?: boolean, datos?: PersonData, ausente_hasta?: string }} PanelUser
  * @typedef {{ usuario: PanelUser, token: string }} IssuedToken A user and its new token, which the server returns only once.
  * @typedef {{ usuario: PanelUser, token?: string, enlace?: string, vence?: string }} CreatedUser A new user and, once, its token, the link of its first sign-in or both (SC-2026-026).
  * @typedef {{ usuario: PanelUser, contrasena: string }} IssuedPassword A user and its temporary password (ADR-023), returned only once.
@@ -82,6 +82,7 @@
  *   documentos_sin_archivo: string[],
  *   documentos_modificados: string[],
  *   documentos_para_revisar?: string[],
+ *   vencidos?: string[],
  *   problemas_de_carga: LoadProblem[],
  *   pendientes_de_verificacion: number,
  *   propuestas_pendientes: string[],
@@ -254,6 +255,9 @@
  *   revisado_por?: string,
  *   verificacion_entrada?: string,
  *   dias_en_espera?: number,
+ *   asignado?: string,
+ *   vence_el?: string,
+ *   vencido?: boolean,
  * }} ProposalSummary A proposal in a list, with how far its entry is verified (SC-2026-022) and, while pending, how
  *   many days it has been waiting (SC-2026-050).
  * @typedef {{ total: number, propuestas: ProposalSummary[], next_cursor?: string }} ProposalList

@@ -21,6 +21,19 @@ export function checkArea(ctx: ServiceContext, value: unknown, campo = 'area'): 
 }
 
 /**
+ * The link to a reviewer of a project (SC-2026-052): the one in charge of what is new, or its substitute. An active
+ * person with the reviewer's role or more, of the project or of every project.
+ */
+export function reviewerLink(ctx: ServiceContext, value: unknown, project: string | undefined, campo: string): string {
+  const link = personLink(ctx, value, campo);
+  const user = link.slice('[[USR-'.length, -2);
+  const record = ctx.deps.users.list().find((candidate) => candidate.user === user);
+  const reviews = record && ['revisor', 'admin'].includes(record.role) && project && (record.projects.includes('*') || record.projects.includes(project));
+  if (!reviews) throw problem(campo, `${user} no revisa el proyecto ${project ?? ''}`, 'Elija un revisor con acceso a este proyecto.');
+  return link;
+}
+
+/**
  * The link to a person of the base who may keep something up to date: an active user, not a service account. It takes
  * the user (`ana`), its ID (`USR-ana`) or a link to it (`[[USR-ana]]`).
  */

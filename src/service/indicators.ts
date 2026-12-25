@@ -13,6 +13,21 @@ import { KbError } from './errors.ts';
 import { evidenceOf } from './evidence-check.ts';
 import { trackOperation } from './tracking.ts';
 import { pendingCounts, waitingDays } from './verification-queue.ts';
+import { assignments, openKind, overdue } from './assignments.ts';
+import { changeQueues } from './health.ts';
+
+/** How many assigned elements went overdue (SC-2026-052) and are still open, of what the actor reads (one project, with `project`). */
+async function overdueCount(ctx: ServiceContext, actor: Actor, project: string | undefined): Promise<number> {
+  const at = now(ctx);
+  const queues = changeQueues(ctx, ctx.deps.index.all(), at);
+  const lists = { stalled: new Set(queues.cambios_estancados), withoutEvidence: new Set(queues.resueltos_sin_evidencia) };
+  const day = isoDate(at);
+  return Object.entries(await assignments(ctx)).filter(([id, assignment]) => {
+    const entry = ctx.deps.index.get(id);
+    if (!entry?.projectCode || (project && entry.projectCode !== project) || !canAccessProject(actor, entry.projectCode)) return false;
+    return overdue(assignment, day) && openKind(entry, lists.stalled, lists.withoutEvidence) !== undefined;
+  }).length;
+}
 
 /**
  * Whether the base is used and whether what it gives serves (SC-2026-034): per week, what happened (who wrote,
@@ -203,6 +218,8 @@ async function measure(ctx: ServiceContext, actor: Actor, query: IndicatorsQuery
         cola_catalogo: queue.catalogo,
         antiguedad_mediana_dias: median(waiting) ?? null,
         antiguedad_maxima_dias: waiting.length ? Math.max(...waiting) : null,
+        // What was assigned and went overdue (SC-2026-052), of the projects measured.
+        vencidos: await overdueCount(ctx, actor, project),
       },
       confianza: {
         conocimiento: knowledge.length,

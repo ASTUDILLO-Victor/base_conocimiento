@@ -4,10 +4,11 @@ import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
 import { Pagination } from '../components/molecules/Pagination.js';
+import { AssignDialog } from '../components/organisms/AssignDialog.js';
 import { ProposalTable } from '../components/organisms/ProposalTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { plural } from '../core/format.js';
-import { html } from '../core/html.js';
+import { html, useState } from '../core/html.js';
 import { projectOptions } from '../core/options.js';
 import { useApi } from '../hooks/useApi.js';
 import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
@@ -51,6 +52,10 @@ export function ProposalsPage() {
   useOffsetWithin(list.data?.total, view.offset, PAGE_SIZE, (offset) => setView({ filters, offset }));
   const apply = (/** @type {ProposalFilters} */ next) => setView({ filters: next, offset: 0 });
 
+  // Giving a pending one to another reviewer (SC-2026-052).
+  const [reassigning, setReassigning] = useState(/** @type {import('../components/organisms/AssignDialog.js').AssignTarget | null} */ (null));
+  const reassign = (/** @type {import('../core/types.js').ProposalSummary} */ row) =>
+    setReassigning({ ids: [row.id], project: row.id.split('-')[1] ?? '', kind: 'revision', title: row.id });
   return html`<${PageTemplate}
     help=${helpFor('/propuestas')} title="Propuestas">
     <div class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="group" aria-label="Filtrar las propuestas">
@@ -71,7 +76,7 @@ export function ProposalsPage() {
     ${
       list.data
         ? html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota" aria-live="polite">${plural(list.data.total, 'propuesta', 'propuestas')}</p>
-            <${ProposalTable} proposals=${list.data.propuestas} />
+            <${ProposalTable} proposals=${list.data.propuestas} onReassign=${reassign} />
             ${
               list.data.total > PAGE_SIZE
                 ? html`<${Pagination}
@@ -87,5 +92,13 @@ export function ProposalsPage() {
           ? html`<${Spinner} label="Cargando las propuestas" />`
           : null
     }
+    <${AssignDialog}
+      target=${reassigning}
+      onDone=${() => {
+        setReassigning(null);
+        list.reload();
+      }}
+      onCancel=${() => setReassigning(null)}
+    />
   <//>`;
 }

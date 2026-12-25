@@ -37,6 +37,9 @@ export const NOTICE_KINDS = [
   'propuesta_nueva',
   'por_verificar',
   'pregunta',
+  // SC-2026-052: something assigned to the person, and something of theirs that went overdue.
+  'asignada',
+  'vencida',
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -178,7 +181,13 @@ export function entryBefore(entry: Entry | undefined): EntryBefore | undefined {
  * After an edit (SC-2026-051): a verdict tells the author (returned, with its reason, or verified), and a change that
  * became resolved tells the reviewers of its project that it waits for verification.
  */
-export async function afterEdit(ctx: ServiceContext, actor: Actor, before: EntryBefore | undefined, entry: Entry | undefined): Promise<void> {
+export async function afterEdit(
+  ctx: ServiceContext,
+  actor: Actor,
+  before: EntryBefore | undefined,
+  entry: Entry | undefined,
+  assign: (id: string, project: string | undefined, exclude: string[]) => Promise<string | undefined> = async () => undefined,
+): Promise<void> {
   if (!entry) return;
   const notices: NewNotice[] = [];
   const verdict = entry.frontmatter['verificacion'];
@@ -197,44 +206,75 @@ export async function afterEdit(ctx: ServiceContext, actor: Actor, before: Entry
     }
   }
   if (entry.frontmatter['estado_cambio'] === 'resuelto' && before?.estado_cambio !== 'resuelto' && entry.frontmatter['verificacion'] === 'pendiente') {
-    for (const reviewer of reviewersOf(ctx, entry.projectCode)) {
-      notices.push({ para: reviewer, tipo: 'por_verificar', entrada: entry.id, texto: `${named(entry)} quedó resuelta y espera verificación` });
+    // Its assignee (SC-2026-052), or every reviewer of the project when nobody can take it.
+    const assignee = await assign(entry.id, entry.projectCode, author ? [author] : []);
+    for (const reviewer of assignee ? [assignee] : reviewersOf(ctx, entry.projectCode)) {
+      notices.push({
+        para: reviewer,
+        tipo: 'por_verificar',
+        entrada: entry.id,
+        texto: `${named(entry)} quedó resuelta y espera verificación${assignee ? ': se la asignaron a usted' : ''}`,
+      });
     }
   }
   await notify(ctx, actor, notices);
 }
 
 /** After a report of an entry (SC-2026-051): a wrong or outdated one tells its author, with the note. */
-export async function afterReport(ctx: ServiceContext, actor: Actor, entry: Entry | undefined, resultado: string, nota: string | undefined): Promise<void> {
+export async function afterReport(
+  ctx: ServiceContext,
+  actor: Actor,
+  entry: Entry | undefined,
+  resultado: string,
+  nota: string | undefined,
+  assign: (id: string, project: string | undefined, exclude: string[]) => Promise<string | undefined> = async () => undefined,
+): Promise<void> {
   if (!entry || resultado === 'util') return;
   const author = authorOf(entry);
-  if (!author) return;
   const how = resultado === 'incorrecta' ? 'incorrecta' : 'desactualizada';
+  const told = `${actor.user} reportó ${named(entry)} como ${how}${nota ? `: ${quoted(nota)}` : ''}`;
+  // The entry reported goes back to the queue: to the project's reviewer in charge (SC-2026-052).
+  const assignee = await assign(entry.id, entry.projectCode, author ? [author] : []);
   await notify(ctx, actor, [
-    {
-      para: author,
-      tipo: 'reportada',
-      entrada: entry.id,
-      texto: `${actor.user} reportó su entrada ${named(entry)} como ${how}${nota ? `: ${quoted(nota)}` : ''}`,
-    },
+    ...(author
+      ? [
+          {
+            para: author,
+            tipo: 'reportada' as const,
+            entrada: entry.id,
+            texto: `${actor.user} reportó su entrada ${named(entry)} como ${how}${nota ? `: ${quoted(nota)}` : ''}`,
+          },
+        ]
+      : []),
+    ...(assignee ? [{ para: assignee, tipo: 'asignada' as const, entrada: entry.id, texto: `${told}: vuelve a la cola y se la asignaron a usted` }] : []),
   ]);
 }
 
-/** After a new proposal (SC-2026-051): the reviewers of its project hear that it waits for them. */
-export async function afterProposal(ctx: ServiceContext, actor: Actor, proposal: Entry | undefined): Promise<void> {
+/**
+ * After a new proposal (SC-2026-051): its assignee (SC-2026-052), or the reviewers of its project when nobody can take
+ * it, hear that it waits for them.
+ */
+export async function afterProposal(
+  ctx: ServiceContext,
+  actor: Actor,
+  proposal: Entry | undefined,
+  assign: (id: string, project: string | undefined, exclude: string[]) => Promise<string | undefined> = async () => undefined,
+): Promise<void> {
   if (!proposal) return;
+  const asked = userOf(proposal.frontmatter['solicitante']);
+  const assignee = await assign(proposal.id, proposal.projectCode, asked ? [asked] : []);
   const target = proposal.frontmatter['entrada'];
   const about = typeof target === 'string' ? ` sobre ${target}` : '';
   const kind = String(proposal.frontmatter['tipo_cambio'] ?? '').replaceAll('_', ' ');
   await notify(
     ctx,
     actor,
-    reviewersOf(ctx, proposal.projectCode).map((reviewer) => ({
+    (assignee ? [assignee] : reviewersOf(ctx, proposal.projectCode)).map((reviewer) => ({
       para: reviewer,
       tipo: 'propuesta_nueva' as const,
       propuesta: proposal.id,
       ...(typeof target === 'string' ? { entrada: target } : {}),
-      texto: `${actor.user} propuso ${kind}${about} (${proposal.id}): espera su revisión`,
+      texto: `${actor.user} propuso ${kind}${about} (${proposal.id}): espera su revisión${assignee ? ', se la asignaron a usted' : ''}`,
     })),
   );
 }

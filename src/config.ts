@@ -88,6 +88,11 @@ export interface KbConfig {
    * leaves the server.
    */
   avisos: { resumenHora?: string; smtp?: SmtpConfig };
+  /**
+   * The queues (SC-2026-052): the working days an element gets before it is overdue, by the criticality of its project;
+   * without criticality, the medium one.
+   */
+  colas: { plazos: { alta: number; media: number; baja: number } };
 }
 
 /**
@@ -142,6 +147,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   graphs: { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 3, unloadAfterMinutes: 30, shrinkTolerance: 0.2, staleAfterDays: 7 },
   areas: [...DEFAULT_AREAS],
   avisos: { resumenHora: '08:00' },
+  colas: { plazos: { alta: 2, media: 5, baja: 10 } },
 };
 
 const text = z.string().min(1);
@@ -256,6 +262,17 @@ const fileSchema = z.strictObject({
         })
         // A mail in clear could be read on the way: only towards this machine (the fake server of a test).
         .refine((smtp) => smtp.security !== 'ninguna' || ['127.0.0.1', 'localhost', '::1'].includes(smtp.host), 'sin cifrar, solo hacia 127.0.0.1')
+        .optional(),
+    })
+    .optional(),
+  colas: z
+    .strictObject({
+      plazos: z
+        .strictObject({
+          alta: z.number().int().min(1).max(60).optional(),
+          media: z.number().int().min(1).max(60).optional(),
+          baja: z.number().int().min(1).max(60).optional(),
+        })
         .optional(),
     })
     .optional(),
@@ -398,6 +415,9 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
   { key: 'avisos.smtp.user', applies: 'caliente', kind: 'texto', help: 'Usuario de ese servidor; su contraseña va en la variable KB_SMTP_PASSWORD.' },
   { key: 'avisos.smtp.from', applies: 'caliente', kind: 'texto', help: 'Dirección desde la que salen los correos de los avisos.' },
   { key: 'avisos.smtp.security', applies: 'caliente', kind: 'texto', help: 'Cifrado: starttls (por omisión), tls, o ninguna solo hacia 127.0.0.1.' },
+  { key: 'colas.plazos.alta', applies: 'caliente', kind: 'numero', help: 'Días hábiles para atender lo de un proyecto de criticidad alta.' },
+  { key: 'colas.plazos.media', applies: 'caliente', kind: 'numero', help: 'Días hábiles para lo de criticidad media, y para un proyecto sin criticidad.' },
+  { key: 'colas.plazos.baja', applies: 'caliente', kind: 'numero', help: 'Días hábiles para lo de un proyecto de criticidad baja.' },
   {
     key: 'areas',
     applies: 'caliente',
@@ -581,6 +601,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     admin: { ...DEFAULTS.admin, ...settings.admin },
     graphs: { ...DEFAULTS.graphs, ...settings.graphs },
     areas: settings.areas ? [...settings.areas] : [...DEFAULT_AREAS],
+    colas: { plazos: { ...DEFAULTS.colas.plazos, ...settings.colas?.plazos } },
     avisos: {
       // An empty hour in the file is no summary; none, the one by default.
       ...(settings.avisos && 'resumenHora' in settings.avisos

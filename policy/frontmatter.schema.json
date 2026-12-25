@@ -72,7 +72,9 @@
           "responsables": { "$ref": "#/$defs/wikilinks" },
           "area": { "description": "El área de la empresa que lo usa (SC-2026-049): una de las de la configuración (`areas`), que el servicio comprueba.", "type": "string", "minLength": 1, "maxLength": 60 },
           "criticidad": { "description": "Qué pasa si deja de funcionar (SC-2026-049): alta, detiene la operación; media; baja.", "enum": ["alta", "media", "baja"] },
-          "en_uso_desde": { "description": "Desde cuándo lo usa la empresa (SC-2026-049).", "$ref": "#/$defs/fecha" }
+          "en_uso_desde": { "description": "Desde cuándo lo usa la empresa (SC-2026-049).", "$ref": "#/$defs/fecha" },
+          "revisor_titular": { "description": "El revisor que recibe lo nuevo del proyecto (SC-2026-052): un revisor del proyecto.", "$ref": "#/$defs/wikilink" },
+          "revisor_suplente": { "description": "Quien lo recibe mientras el titular está ausente o lo escribió (SC-2026-052).", "$ref": "#/$defs/wikilink" }
         }
       }
     },

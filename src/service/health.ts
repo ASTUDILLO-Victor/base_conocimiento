@@ -4,6 +4,10 @@ import type { CodeVersion } from '../backup/codigo.ts';
 import { daysUnsent, type GraphManifest } from '../graph/manifest.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
 import { documentReviewDue } from '../knowledge/freshness.ts';
+import path from 'node:path';
+import * as z from 'zod/v4';
+import { JsonFile } from '../graph/json-file.ts';
+import { assignments, openKind, overdue } from './assignments.ts';
 import { EVIDENCED_TYPES, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
 import { type Entry, INACTIVE_STATES, VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import type { LoadProblem } from '../vault/repository.ts';
@@ -145,7 +149,7 @@ function staleOpenChanges(entries: Entry[], now: Date): string[] {
 }
 
 /** The changes that wait for a person, by what they wait for: pending work, never a problem of the vault. */
-function changeQueues(ctx: ServiceContext, entries: Entry[], now: Date) {
+export function changeQueues(ctx: ServiceContext, entries: Entry[], now: Date) {
   return {
     resueltos_sin_evidencia: resolvedWithoutEvidence(entries),
     resueltos_sin_verificar: resolvedUnverified(ctx, now),
@@ -424,6 +428,16 @@ async function vaultAudit(ctx: ServiceContext) {
   const metadata = entries.map((entry) => ({ id: entry.id, problemas: issuesFor(ctx, entry.path, entry) })).filter((item) => item.problemas.length);
   const graphs = await ctx.graphs.list();
 
+  // What waits for a person, and what of it was assigned and went overdue (SC-2026-052): kept as this week's.
+  const queues = changeQueues(ctx, entries, now(ctx));
+  const day = today(ctx);
+  const lists = { stalled: new Set(queues.cambios_estancados), withoutEvidence: new Set(queues.resueltos_sin_evidencia) };
+  const vencidos = Object.entries(await assignments(ctx))
+    .filter(([id, assignment]) => overdue(assignment, day) && openKind(ctx.deps.index.get(id), lists.stalled, lists.withoutEvidence))
+    .map(([id]) => id)
+    .sort();
+  await keepWeek(ctx, { estancados: queues.cambios_estancados.length, sin_evidencia: queues.resueltos_sin_evidencia.length, vencidos: vencidos.length });
+
   // Each attachment must have its DOC note and still match the hash recorded when it was registered.
   const documents = entries.filter((entry) => entry.type === 'documento');
   const registered = new Set(documents.map(documentFilePath));
@@ -451,8 +465,93 @@ async function vaultAudit(ctx: ServiceContext) {
     problemas_de_carga: [...ctx.state.problems],
     pendientes_de_verificacion: pendingVerification(entries),
     propuestas_pendientes: pendingProposals(entries),
-    ...changeQueues(ctx, entries, now(ctx)),
+    ...queues,
+    // What was assigned and went overdue (SC-2026-052).
+    vencidos,
     // The code graphs whose builder went quiet (ADR-025); the list of graphs itself is `kb grafo listar`.
     grafos_desactualizados: staleGraphs(ctx, graphs).map(({ grafo }) => grafo),
   };
+}
+
+// ---------------------------------------------------------------- the evolution of Salud (SC-2026-052)
+
+export const WEEKS_FILE = 'salud-semanas.json';
+/** How many weeks the evolution keeps. */
+const KEPT_WEEKS = 52;
+
+const weeksSchema = z.strictObject({
+  version: z.literal(1),
+  semanas: z.record(
+    z.string().regex(/^\d{4}-W\d{2}$/),
+    z.strictObject({ estancados: z.number().int().min(0), sin_evidencia: z.number().int().min(0), vencidos: z.number().int().min(0), al: z.iso.datetime() }),
+  ),
+});
+type WeeksFile = z.infer<typeof weeksSchema>;
+const weekFiles = new WeakMap<ServiceContext, JsonFile<WeeksFile>>();
+
+function weeksFile(ctx: ServiceContext): JsonFile<WeeksFile> {
+  let file = weekFiles.get(ctx);
+  if (!file) {
+    file = new JsonFile(
+      path.join(ctx.deps.config.configDir, WEEKS_FILE),
+      (raw, where) => {
+        const parsed = weeksSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        throw new Error(`${where} no es la evolución de Salud: ${parsed.error.issues[0]?.message ?? ''}`);
+      },
+      () => ({ version: 1, semanas: {} }),
+    );
+    weekFiles.set(ctx, file);
+  }
+  return file;
+}
+
+/** The ISO week of a day on the server's clock (`2026-W52`), and its Monday. */
+export function isoWeek(at: Date): { semana: string; lunes: string } {
+  const day = new Date(Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()));
+  const weekday = day.getUTCDay() || 7;
+  const monday = new Date(day);
+  monday.setUTCDate(day.getUTCDate() - weekday + 1);
+  const thursday = new Date(day);
+  thursday.setUTCDate(day.getUTCDate() + 4 - weekday);
+  const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((thursday.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return { semana: `${thursday.getUTCFullYear()}-W${String(week).padStart(2, '0')}`, lunes: monday.toISOString().slice(0, 10) };
+}
+
+/**
+ * Keeps what Salud counts this week: each report made overwrites the week's, so the last one of a week is how the week
+ * closed. A failure is told on the console and never fails the report.
+ */
+async function keepWeek(ctx: ServiceContext, counts: { estancados: number; sin_evidencia: number; vencidos: number }): Promise<void> {
+  const at = now(ctx);
+  const { semana } = isoWeek(at);
+  try {
+    await weeksFile(ctx).update((file) => {
+      const semanas = { ...file.semanas, [semana]: { ...counts, al: at.toISOString() } };
+      const kept = Object.keys(semanas).sort().slice(-KEPT_WEEKS);
+      return { next: { version: 1, semanas: Object.fromEntries(kept.map((week) => [week, semanas[week]!])) }, result: undefined };
+    });
+  } catch (error) {
+    console.error('[kb] evolución de Salud:', error);
+  }
+}
+
+/**
+ * The evolution of Salud (SC-2026-052): how many changes stalled, resolved without evidence and overdue there were at the
+ * close of each of the last `weeks` weeks, this one included (as of the last report). A week without a report is null.
+ */
+export function healthEvolution(ctx: ServiceContext, actor: Actor, weeks: number) {
+  return trackOperation(ctx, actor, 'salud_evolucion', 'read', async () => {
+    requireWholeServer(actor);
+    const { semanas } = await weeksFile(ctx).read();
+    const at = now(ctx);
+    const result = [];
+    for (let back = weeks - 1; back >= 0; back--) {
+      const { semana, lunes } = isoWeek(new Date(at.getTime() - back * 7 * 86_400_000));
+      const kept = semanas[semana];
+      result.push({ semana, desde: lunes, estancados: kept?.estancados ?? null, sin_evidencia: kept?.sin_evidencia ?? null, vencidos: kept?.vencidos ?? null });
+    }
+    return { value: { semanas: result } };
+  });
 }

@@ -42,6 +42,10 @@ import {
   moduleBody,
   noticesQuery,
   noticesReadBody,
+  absenceBody,
+  assignBody,
+  assigneesQuery,
+  evolutionQuery,
   questionBody,
   newUserBody,
   oauthClientBody,
@@ -185,6 +189,11 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     '/me/devueltas',
     route((_req, actor) => service.returnedToMe(actor)),
   );
+  // «Mi día» (SC-2026-052), for every role: what is assigned to the person, what came back and what it proposed.
+  router.get(
+    '/me/dia',
+    route((_req, actor) => service.myDay(actor)),
+  );
   // Each person's notices (SC-2026-051), for every role: the own ones only, and marking them read.
   router.get(
     '/me/avisos',
@@ -233,6 +242,23 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/health',
     route((_req, actor) => service.healthReport(actor)),
+  );
+  // The evolution of Salud, week by week (SC-2026-052).
+  router.get(
+    '/health/evolucion',
+    route((req, actor) => service.healthEvolution(actor, evolutionQuery.parse(req.query).semanas)),
+  );
+  // Reassigning elements of the queues and of Salud (SC-2026-052): a reviewer or an administrator, with a reason.
+  router.get(
+    '/queue/assignees',
+    route((req, actor) => {
+      const query = assigneesQuery.parse(req.query);
+      return service.assignees(actor, query.project, query.para);
+    }),
+  );
+  router.post(
+    '/queue/assign',
+    route((req, actor) => service.reassign(actor, assignBody.parse(req.body ?? {}))),
   );
   router.post(
     '/health/refresh',
@@ -381,6 +407,11 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
         ...(body.datos !== undefined ? { datos: body.datos } : {}),
       });
     }),
+  );
+  // A reviewer away (SC-2026-052): what is new goes to the substitute until that day; the administrator or the reviewer.
+  router.put(
+    '/users/:user/ausencia',
+    route((req, actor) => service.setAbsence(actor, String(req.params['user']), absenceBody.parse(req.body ?? {}).hasta)),
   );
   router.post(
     '/users/:user/renew',

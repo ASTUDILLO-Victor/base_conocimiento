@@ -8,10 +8,12 @@ import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
 import { FileDrop } from '../components/molecules/FileDrop.js';
 import { UploadStatus } from '../components/molecules/UploadStatus.js';
+import { AssignDialog } from '../components/organisms/AssignDialog.js';
+import { DataTable } from '../components/organisms/DataTable.js';
 import { HealthReport } from '../components/organisms/HealthReport.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api, LONG_WAIT_MS } from '../core/api.js';
-import { shortSha } from '../core/format.js';
+import { formatDay, shortSha } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
@@ -49,6 +51,10 @@ export function HealthPage() {
   const health = useApi('/health');
   const [confirming, setConfirming] = useState(/** @type {Extract<HealthAction, { kind: 'reparar' }> | null} */ (null));
   const [missing, setMissing] = useState(/** @type {string | null} */ (null));
+  // Assigning what stalled, lacks evidence or went overdue (SC-2026-052).
+  const [assigning, setAssigning] = useState(/** @type {import('../components/organisms/AssignDialog.js').AssignTarget | null} */ (null));
+  /** @type {import('../hooks/useApi.js').ApiState<{ semanas: WeekCount[] }>} */
+  const evolution = useApi('/health/evolucion?semanas=8');
   const [editing, setEditing] = useState(/** @type {{ ruta: string, contenido: string, error: string } | null} */ (null));
 
   const refresh = useAction(async () => {
@@ -70,6 +76,7 @@ export function HealthPage() {
       else void repair.run(action.body);
     } else if (action.kind === 'subir') setMissing(action.id);
     else if (action.kind === 'editar') void openNote.run(action.ruta);
+    else if (action.kind === 'asignar') setAssigning({ ids: [action.id], project: action.id.split('-')[1] ?? '', kind: action.para, title: action.id });
   };
   // The dialog closes also when the repair fails, so its notice is not left behind it.
   const confirm = async () => {
@@ -101,6 +108,15 @@ export function HealthPage() {
         : null
     }
     ${health.data ? html`<${HealthReport} report=${health.data} onAction=${act} />` : health.loading ? html`<${Spinner} label="Revisando el vault" />` : null}
+    ${evolution.data ? html`<${HealthWeeks} weeks=${evolution.data.semanas} />` : null}
+    <${AssignDialog}
+      target=${assigning}
+      onDone=${() => {
+        setAssigning(null);
+        health.reload();
+      }}
+      onCancel=${() => setAssigning(null)}
+    />
     <${ConfirmDialog}
       id="salud-reparar"
       open=${confirming !== null}
@@ -112,6 +128,28 @@ export function HealthPage() {
       onCancel=${() => setConfirming(null)}
     />
   <//>`;
+}
+
+/** @typedef {{ semana: string, desde: string, estancados: number | null, sin_evidencia: number | null, vencidos: number | null }} WeekCount */
+
+/** @type {Array<import('../components/organisms/DataTable.js').Column<WeekCount>>} */
+const WEEK_COLUMNS = [
+  { key: 'semana', label: 'Semana del', nowrap: true, render: (week) => formatDay(week.desde) },
+  { key: 'estancados', label: 'Estancados', numeric: true, render: (week) => (week.estancados ?? '—').toString() },
+  { key: 'sin_evidencia', label: 'Sin evidencia', numeric: true, render: (week) => (week.sin_evidencia ?? '—').toString() },
+  { key: 'vencidos', label: 'Vencidos', numeric: true, render: (week) => (week.vencidos ?? '—').toString() },
+];
+
+/**
+ * How Salud closed each of the last weeks (SC-2026-052): the stalled, those without evidence and the overdue; a week
+ * without a report has «—».
+ * @param {{ weeks: WeekCount[] }} props
+ */
+function HealthWeeks({ weeks }) {
+  return html`<section class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="salud-semanas">
+    <${Heading} level=${2} id="salud-semanas">Cómo cerró cada semana<//>
+    <${DataTable} caption="Cómo cerró cada semana" columns=${WEEK_COLUMNS} rows=${[...weeks].reverse()} rowKey=${(/** @type {WeekCount} */ week) => week.semana} empty="Todavía no hay semanas." />
+  </section>`;
 }
 
 /**

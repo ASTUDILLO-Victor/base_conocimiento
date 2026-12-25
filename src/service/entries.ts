@@ -28,7 +28,7 @@ import { moduleViews } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
 import type { EntryFilter } from '../vault/search-index.ts';
-import { checkArea, personLink } from './card-fields.ts';
+import { checkArea, personLink, reviewerLink } from './card-fields.ts';
 import { assertEvidenceFound, evidenceOf } from './evidence-check.ts';
 import { entryUsage } from './usage.ts';
 
@@ -1111,6 +1111,11 @@ export function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedN
         // The area of a project is one of the configuration's, and who keeps a document up to date an active person (SC-2026-049).
         if (campo === 'area' && valor !== null && frontmatter['tipo'] === 'proyecto') {
           frontmatter['area'] = checkArea(ctx, valor);
+          break;
+        }
+        // Who reviews what is new of a project, and its substitute (SC-2026-052): reviewers of it.
+        if ((campo === 'revisor_titular' || campo === 'revisor_suplente') && valor !== null && frontmatter['tipo'] === 'proyecto') {
+          frontmatter[campo] = reviewerLink(ctx, valor, String(frontmatter['codigo'] ?? ''), campo);
           break;
         }
         if (campo === 'responsable' && valor !== null && frontmatter['tipo'] === 'documento') {

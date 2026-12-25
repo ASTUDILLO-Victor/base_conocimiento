@@ -29,6 +29,9 @@ import { updateSession, useSession } from '../hooks/useSession.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
 import { useUserFormData } from '../hooks/useUserFormData.js';
+import { AbsenceForm } from '../components/molecules/AbsenceForm.js';
+import { Heading } from '../components/atoms/Heading.js';
+import { hasRole } from '../core/roles.js';
 
 /**
  * @typedef {import('../core/types.js').PanelUser} PanelUser
@@ -247,6 +250,14 @@ export function UserDetailPage({ params }) {
     }
   } else if (data) {
     content = html`<${UserDetails} user=${data} self=${self} />
+      ${
+        data.active && !data.service && hasRole(data.role, 'revisor')
+          ? html`<section class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="ausencia-titulo">
+              <${Heading} level=${2} id="ausencia-titulo">Ausencia<//>
+              <${AbsenceForm} user=${data.user} until=${data.ausente_hasta} onSaved=${user.reload} />
+            </section>`
+          : null
+      }
       ${account.error ? html`<${ErrorBanner} ...${account.error} onRetry=${account.reload} />` : null}
       ${
         data.active && !data.service && account.data

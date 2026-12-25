@@ -127,6 +127,9 @@ const FIELD_LABELS = {
   en_uso_desde: 'En uso desde',
   clase: 'Clase',
   revisar_el: 'Revisar de nuevo el',
+  // SC-2026-052.
+  revisor_titular: 'Revisor titular',
+  revisor_suplente: 'Revisor suplente',
 };
 
 /** @param {string} name */
@@ -182,7 +185,7 @@ const OPTIONAL = {
   fix: ['severidad', 'incidencia', 'responsable', ...EVIDENCE],
   funcionalidad: ['referencias', 'responsable', ...EVIDENCE],
   decision: ['ambito', 'decisores'],
-  proyecto: ['familia', 'rama_principal', 'responsables', 'area', 'criticidad', 'en_uso_desde'],
+  proyecto: ['familia', 'rama_principal', 'responsables', 'area', 'criticidad', 'en_uso_desde', 'revisor_titular', 'revisor_suplente'],
   modulo: ['rutas_codigo', 'repositorio', 'rama_principal', 'responsables'],
   opcion: ['artefactos', 'dependencias', 'integraciones', 'roles', 'responsables'],
   'opcion-nueva': ['roles', 'responsable'],
@@ -190,7 +193,7 @@ const OPTIONAL = {
 };
 
 /** Fields that link people (users of the base), not entries: the search for them looks among the users (SC-2026-027). */
-export const PEOPLE_FIELDS = ['responsables', 'decisores', 'responsable'];
+export const PEOPLE_FIELDS = ['responsables', 'decisores', 'responsable', 'revisor_titular', 'revisor_suplente'];
 
 /** How each known field is edited; a field that is not here is edited by the type of its value. */
 const KINDS = /** @type {Record<string, FieldKind>} */ ({
@@ -214,6 +217,8 @@ const KINDS = /** @type {Record<string, FieldKind>} */ ({
   decisores: 'links',
   incidencia: 'text',
   responsable: 'link',
+  revisor_titular: 'link',
+  revisor_suplente: 'link',
   rama_principal: 'text',
   repositorio: 'text',
   rama: 'text',

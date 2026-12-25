@@ -121,10 +121,11 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   const accountsWatch = setInterval(checkAccounts, ACCOUNTS_CHECK_MS);
   accountsWatch.unref();
   // The daily summary of the notices unread (SC-2026-051): checked every minute, sent once a day at its hour.
-  const summaryWatch = setInterval(
-    () => void service.noticeSummaries().catch((error: unknown) => console.error('[kb] resumen de avisos:', error)),
-    BACKUP_TICK_MS,
-  );
+  const summaryWatch = setInterval(() => {
+    void service.noticeSummaries().catch((error: unknown) => console.error('[kb] resumen de avisos:', error));
+    // What went overdue tells its assignee and the reviewer in charge, once (SC-2026-052).
+    void service.noticeOverdue().catch((error: unknown) => console.error('[kb] vencidos:', error));
+  }, BACKUP_TICK_MS);
   summaryWatch.unref();
 
   const bound: KbConfig = {

@@ -7,6 +7,7 @@
  *   | { kind: 'subir', label: string, id: string }
  *   | { kind: 'editar', label: string, ruta: string }
  *   | { kind: 'abrir', label: string, to: string }
+ *   | { kind: 'asignar', label: string, id: string, para: 'revision' | 'autor' }
  * )} HealthAction What a person does about a finding in Salud (SC-2026-031): a repair (with what to confirm first), the file
  * a document lost, the raw text of a note that does not load, or the entry where it is fixed.
  * @typedef {{ refs?: string[], paths?: string[], detail?: string, actions?: HealthAction[] }} HealthFinding What one check found: entries, files, a detail and what to do.
@@ -183,7 +184,7 @@ export function healthChecks(report) {
       'resueltos_sin_evidencia',
       'Resueltos sin evidencia',
       'Fixes y funcionalidades declarados resueltos sin ningún commit: quien los registró debe completar repositorio, rama y commits, o reabrirlos.',
-      report.resueltos_sin_evidencia.map((id) => ({ refs: [id] })),
+      report.resueltos_sin_evidencia.map((id) => ({ refs: [id], actions: [{ kind: 'asignar', label: 'Asignar', id, para: 'autor' }] })),
     ),
     check(
       'pending',
@@ -197,7 +198,15 @@ export function healthChecks(report) {
       'cambios_estancados',
       'Cambios estancados',
       'Reportados o en análisis sin ninguna actualización en más de 90 días: conviene retomarlos o descartarlos con motivo. Nada cambia solo.',
-      report.cambios_estancados.map((id) => ({ refs: [id] })),
+      // Its author's work, or anyone's of the project (SC-2026-052).
+      report.cambios_estancados.map((id) => ({ refs: [id], actions: [{ kind: 'asignar', label: 'Asignar', id, para: 'autor' }] })),
+    ),
+    check(
+      'pending',
+      'vencidos',
+      'Asignados vencidos',
+      'Lo asignado a una persona cuyo plazo pasó: se ve en rojo en las colas y en «Mi día», y ya se avisó a quien lo tiene y al titular del proyecto. Reasígnelo si esa persona no puede.',
+      (report.vencidos ?? []).map((id) => ({ refs: [id], actions: [{ kind: 'asignar', label: 'Reasignar', id, para: 'revision' }] })),
     ),
     check(
       'pending',

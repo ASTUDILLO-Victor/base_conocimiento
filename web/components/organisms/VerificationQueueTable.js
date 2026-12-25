@@ -3,6 +3,7 @@ import { TypeMark } from '../atoms/Avatar.js';
 import { Badge } from '../atoms/Badge.js';
 import { Link } from '../atoms/Link.js';
 import { StatusBadge } from '../atoms/StatusBadge.js';
+import { AssignedCell } from '../molecules/AssignedCell.js';
 import { RowTitle } from '../molecules/RowTitle.js';
 import { DataTable } from './DataTable.js';
 import { evidenceBadge } from './EvidenceBox.js';
@@ -12,7 +13,7 @@ import { html } from '../../core/html.js';
 
 /**
  * @typedef {{ resultado: string, nota?: string, por: string, en: string }} QueueReport
- * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, espera_desde?: string, dias_en_espera: number, version: string, reportada?: QueueReport[], evidencia?: import('./EvidenceBox.js').Evidence, propuesta_pendiente?: string }} QueueRow
+ * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, espera_desde?: string, dias_en_espera: number, version: string, reportada?: QueueReport[], evidencia?: import('./EvidenceBox.js').Evidence, propuesta_pendiente?: string, asignado?: string, vence_el?: string, vencido?: boolean }} QueueRow
  * @typedef {import('./DataTable.js').Column<QueueRow>} QueueColumn
  */
 
@@ -36,7 +37,7 @@ export function pendingProposalMark(proposal) {
   return html`<${Badge} tone="info" dot=${true}><${Link} to=${`/propuestas/${proposal}`}>Propuesta pendiente<//><//>`;
 }
 /** @type {QueueColumn[]} */
-const COLUMNS = [
+const BASE_COLUMNS = [
   {
     key: 'entrada',
     label: 'Entrada',
@@ -58,14 +59,22 @@ const COLUMNS = [
   },
 ];
 /**
- * The knowledge that waits for a reviewer (SC-2026-018), the oldest first: who wrote it and how long it has waited.
- * The row offers no verdict: the reviewer opens the entry, reads it, and gives it there.
- * @param {{ rows: QueueRow[] }} props
+ * The knowledge that waits for a reviewer (SC-2026-018), the oldest first: who wrote it and how long it has waited, who
+ * answers for it and until when (SC-2026-052). The row offers no verdict: the reviewer opens the entry, reads it, and
+ * gives it there; it may give it to another person (`onReassign`).
+ * @param {{ rows: QueueRow[], onReassign?: (row: QueueRow) => void }} props
  */
-export function VerificationQueueTable({ rows }) {
+export function VerificationQueueTable({ rows, onReassign }) {
+  /** @type {QueueColumn} */
+  const assigned = {
+    key: 'asignado',
+    label: 'Asignado',
+    render: (row) =>
+      html`<${AssignedCell} asignado=${row.asignado} venceEl=${row.vence_el} vencido=${row.vencido} onReassign=${onReassign ? () => onReassign(row) : undefined} />`,
+  };
   return html`<${DataTable}
     caption="Conocimiento por verificar"
-    columns=${COLUMNS}
+    columns=${[...BASE_COLUMNS, assigned]}
     rows=${rows}
     rowKey=${(/** @type {QueueRow} */ row) => row.id}
     empty="No hay conocimiento esperando verificación con esos filtros."

@@ -27,6 +27,7 @@ import { UserDetailPage } from './pages/UserDetailPage.js';
 import { UsersPage } from './pages/UsersPage.js';
 import { VerificationPage } from './pages/VerificationPage.js';
 import { NoticesPage } from './pages/NoticesPage.js';
+import { MyDayPage } from './pages/MyDayPage.js';
 
 /**
  * @typedef {(props: { params: Record<string, string> }) => any} Page
@@ -47,6 +48,8 @@ import { NoticesPage } from './pages/NoticesPage.js';
  */
 export const ROUTES = [
   { pattern: '/', label: 'Inicio', icon: 'inicio', page: DashboardPage, role: 'admin' },
+  // What is assigned to each person, what came back and what it proposed (SC-2026-052): every role.
+  { pattern: '/mi-dia', label: 'Mi día', icon: 'reloj', page: MyDayPage, role: 'lector' },
   { pattern: '/proyectos', label: 'Proyectos', group: 'Gestión', icon: 'proyectos', page: ProjectsPage, role: 'admin' },
   { pattern: '/proyectos/nuevo', crumb: 'Nuevo proyecto', page: ProjectCreatePage, role: 'admin' },
   // A reviewer reads a project, to describe the tables of its map (SC-2026-030); the list and the rest stay the administrator's.

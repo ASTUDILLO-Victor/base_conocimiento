@@ -2,7 +2,9 @@ import type { Actor } from '../access/roles.ts';
 import type { BuilderStatus } from '../graph/builder-state.ts';
 import * as accounts from './accounts.ts';
 import * as backups from './backups.ts';
+import * as assignments from './assignments.ts';
 import * as notices from './notices.ts';
+import * as myDay from './my-day.ts';
 import type { MailMessage } from './smtp.ts';
 import * as oauth from './oauth.ts';
 import * as auditTrail from './audit-trail.ts';
@@ -230,7 +232,7 @@ export class KnowledgeService {
   async create(actor: Actor, input: entries.CreateInput) {
     const created = await entries.createEntry(this.ctx, actor, input);
     // A change born resolved waits for verification: its reviewers hear it (SC-2026-051).
-    await notices.afterEdit(this.ctx, actor, {}, this.ctx.deps.index.get(created.id));
+    await notices.afterEdit(this.ctx, actor, {}, this.ctx.deps.index.get(created.id), this.assigner(actor));
     return this.checkSoon(created);
   }
 
@@ -238,7 +240,7 @@ export class KnowledgeService {
     const before = notices.entryBefore(this.ctx.deps.index.get(input.id));
     const updated = await entries.updateEntry(this.ctx, actor, input);
     // A verdict tells the author; a change that became resolved, its reviewers (SC-2026-051).
-    await notices.afterEdit(this.ctx, actor, before, this.ctx.deps.index.get(updated.id));
+    await notices.afterEdit(this.ctx, actor, before, this.ctx.deps.index.get(updated.id), this.assigner(actor));
     return this.checkSoon(updated);
   }
 
@@ -286,7 +288,7 @@ export class KnowledgeService {
   async propose(actor: Actor, input: proposals.ProposeInput) {
     const proposed = await proposals.propose(this.ctx, actor, input);
     // The reviewers of its project hear that it waits for them (SC-2026-051).
-    await notices.afterProposal(this.ctx, actor, this.ctx.deps.index.get(proposed.id));
+    await notices.afterProposal(this.ctx, actor, this.ctx.deps.index.get(proposed.id), this.assigner(actor));
     return proposed;
   }
 
@@ -295,6 +297,44 @@ export class KnowledgeService {
     // Whoever asked hears how it ended (SC-2026-051).
     await notices.afterReview(this.ctx, actor, this.ctx.deps.index.get(reviewed.id));
     return reviewed;
+  }
+
+  // ---------------------------------------------------------------- who answers for the queues (SC-2026-052)
+
+  /** Assigns what is new to the reviewer of its project, as `actor` caused it. */
+  private assigner(actor: Actor) {
+    return (id: string, project: string | undefined, exclude: string[]) => assignments.autoAssign(this.ctx, actor, id, project, exclude);
+  }
+
+  /** What Salud lists as stalled and as resolved without evidence: what may also be assigned, to its author. */
+  private saludLists() {
+    const queues = health.changeQueues(this.ctx, this.ctx.deps.index.all(), now(this.ctx));
+    return { stalled: new Set(queues.cambios_estancados), withoutEvidence: new Set(queues.resueltos_sin_evidencia) };
+  }
+
+  reassign(actor: Actor, input: assignments.ReassignInput) {
+    return assignments.reassign(this.ctx, actor, input, this.saludLists());
+  }
+
+  assignees(actor: Actor, project: string, kind: 'revision' | 'autor') {
+    return assignments.assignees(this.ctx, actor, project, kind);
+  }
+
+  setAbsence(actor: Actor, user: string, until: string | undefined) {
+    return assignments.setAbsence(this.ctx, actor, user, until);
+  }
+
+  myDay(actor: Actor) {
+    return myDay.myDay(this.ctx, actor, this.saludLists());
+  }
+
+  /** What went overdue tells its assignee and the reviewer in charge, once: `kb serve` asks every minute. */
+  noticeOverdue() {
+    return assignments.noticeOverdue(this.ctx, this.saludLists());
+  }
+
+  healthEvolution(actor: Actor, weeks: number) {
+    return health.healthEvolution(this.ctx, actor, weeks);
   }
 
   // ---------------------------------------------------------------- each person's notices (SC-2026-051)
@@ -485,7 +525,7 @@ export class KnowledgeService {
   async reportEntry(actor: Actor, input: usage.ReportInput) {
     const reported = await usage.reportEntry(this.ctx, actor, input);
     // A wrong or outdated entry: its author hears it (SC-2026-051).
-    await notices.afterReport(this.ctx, actor, this.ctx.deps.index.get(reported.id), input.resultado, input.nota?.trim() || undefined);
+    await notices.afterReport(this.ctx, actor, this.ctx.deps.index.get(reported.id), input.resultado, input.nota?.trim() || undefined, this.assigner(actor));
     return reported;
   }
 

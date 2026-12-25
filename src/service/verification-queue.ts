@@ -23,6 +23,7 @@ import { KbError } from './errors.ts';
 import { authorOf, createdDay, daysSinceDay, paginate } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 import { evidenceOf } from './evidence-check.ts';
+import { assignments, assignmentView } from './assignments.ts';
 import { pendingProposalsByEntry } from './proposals.ts';
 import { openReportsByEntry } from './usage.ts';
 
@@ -251,6 +252,9 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
     // An entry with a pending proposal is reviewed knowing it (SC-2026-022): the row names the proposal.
     const proposals = pendingProposalsByEntry(ctx, actor);
+    // Who answers for each one and until when (SC-2026-052).
+    const assigned = await assignments(ctx);
+    const day = today(ctx);
     // How many wait in each class, for the tabs of the panel: what the reviewer sees, whatever the filters.
     return {
       value: {
@@ -260,6 +264,7 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
           const proposal = proposals.get(entry.id)?.[0];
           return {
             ...queueRow(entry, at, reported.get(entry.id), from),
+            ...assignmentView(assigned[entry.id], day),
             ...(evidencia ? { evidencia } : {}),
             ...(proposal ? { propuesta_pendiente: proposal } : {}),
           };

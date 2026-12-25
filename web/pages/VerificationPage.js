@@ -8,6 +8,7 @@ import { Pagination } from '../components/molecules/Pagination.js';
 import { Tabs } from '../components/molecules/Tabs.js';
 import { CatalogGroups } from '../components/organisms/CatalogGroups.js';
 import { ReviewQueueTable } from '../components/organisms/ReviewQueueTable.js';
+import { AssignDialog } from '../components/organisms/AssignDialog.js';
 import { VerificationQueueTable } from '../components/organisms/VerificationQueueTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
@@ -99,6 +100,8 @@ export function queueTab(tab) {
  * @param {{ params?: Record<string, string> }} props
  */
 export function VerificationPage({ params = {} }) {
+  // Giving an entry of the queue to another reviewer (SC-2026-052).
+  const [reassigning, setReassigning] = useState(/** @type {import('../components/organisms/AssignDialog.js').AssignTarget | null} */ (null));
   const [view, setView] = useRemembered('verificacion', NO_VIEW, (remembered) => openingQueue(remembered, params));
   const { filters } = view;
   /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
@@ -219,7 +222,10 @@ export function VerificationPage({ params = {} }) {
         ? html`<p id="verificacion-total" class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota" aria-live="polite" tabindex="-1">
               ${plural(knowledge.data.total, 'entrada espera', 'entradas esperan')} verificación, de la más antigua a la más nueva.
             </p>
-            <${VerificationQueueTable} rows=${knowledge.data.results} />
+            <${VerificationQueueTable}
+              rows=${knowledge.data.results}
+              onReassign=${(/** @type {QueueRow} */ row) => setReassigning({ ids: [row.id], project: row.proyecto ?? '', kind: 'revision', title: row.id })}
+            />
             ${
               knowledge.data.total > QUEUE_PAGE_SIZE
                 ? html`<${Pagination}
@@ -319,5 +325,13 @@ export function VerificationPage({ params = {} }) {
       onChange=${(/** @type {string} */ tab) => setView({ ...view, tab: queueTab(tab) })}
       >${panels[queueTab(view.tab)]}<//
     >
+    <${AssignDialog}
+      target=${reassigning}
+      onDone=${() => {
+        setReassigning(null);
+        knowledge.reload();
+      }}
+      onCancel=${() => setReassigning(null)}
+    />
   <//>`;
 }
