@@ -37,22 +37,6 @@ test('Usuarios se filtra por el texto en el usuario, el nombre o el correo, y po
   assert.deepEqual(users_('ana', 'lector'), [], 'los dos a la vez');
 });
 
-test('Proyectos se filtra por familia, y el texto busca también en la familia (SC-2026-042)', async () => {
-  const { filterProjects } = await load<{
-    filterProjects(projects: Array<Record<string, unknown>>, filter: { tab: string; text: string; familia?: string }): Array<{ codigo: string }>;
-  }>('core/projects.js');
-  const projects = [
-    { codigo: 'ERP', titulo: 'Sistema contable', familia: 'murano', pendientes_de_verificacion: 0 },
-    { codigo: 'CRM', titulo: 'Clientes', familia: 'comercial', pendientes_de_verificacion: 2 },
-    { codigo: 'WEB', titulo: 'Portal', pendientes_de_verificacion: 0 },
-  ];
-  const codes = (filter: { text?: string; familia?: string }) => filterProjects(projects, { tab: 'todos', text: '', ...filter }).map((one) => one.codigo);
-  assert.deepEqual(codes({}), ['ERP', 'CRM', 'WEB']);
-  assert.deepEqual(codes({ familia: 'murano' }), ['ERP'], 'la familia elegida');
-  assert.deepEqual(codes({ text: 'comer' }), ['CRM'], 'el texto encuentra la familia');
-  assert.deepEqual(codes({ text: 'contable', familia: 'comercial' }), [], 'los dos a la vez');
-});
-
 test('los proyectos fijados en el menú: lo guardado se revisa, el último va primero, se quita fijándolo de nuevo, hasta doce (SC-2026-042)', async () => {
   const { pinnedFrom, preferences, togglePinned, MAX_PINNED } = await load<{
     pinnedFrom(kept: unknown): Array<{ codigo: string; titulo: string; familia?: string }>;
@@ -227,19 +211,5 @@ test('el panel aplica las reglas de los datos de la persona y filtra por área y
   assert.deepEqual(
     users.filterUsers([user, { ...user, user: 'beto', datos: { area: 'Calidad' } }], { text: '', role: '', area: 'Calidad' }).map((one) => one['user']),
     ['beto'],
-  );
-
-  const { filterProjects } = await load<{ filterProjects(list: Values[], filter: Values): Values[] }>('core/projects.js');
-  const projects = [
-    { codigo: 'ERP', titulo: 'ERP', area: 'Soporte', criticidad: 'alta', pendientes_de_verificacion: 0 },
-    { codigo: 'CRM', titulo: 'CRM', area: 'Producto', criticidad: 'baja', pendientes_de_verificacion: 0 },
-  ];
-  assert.deepEqual(
-    filterProjects(projects, { tab: 'todos', text: '', area: 'Soporte' }).map((one) => one['codigo']),
-    ['ERP'],
-  );
-  assert.deepEqual(
-    filterProjects(projects, { tab: 'todos', text: '', criticidad: 'baja' }).map((one) => one['codigo']),
-    ['CRM'],
   );
 });

@@ -23,13 +23,13 @@ import {
   WITH_TABLES,
 } from '../core/entry-filters.js';
 import { html, useState } from '../core/html.js';
-import { projectOptions, typeOptions } from '../core/options.js';
-import { projectFamilies } from '../core/projects.js';
+import { typeOptions } from '../core/options.js';
 import { replaceQuery, withQuery } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
 import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 import { helpFor } from '../core/help.js';
+import { ProjectSelect } from '../components/molecules/ProjectSelect.js';
 
 export { entriesPath };
 
@@ -91,8 +91,9 @@ export function EntriesPage({ params = {} }) {
     desde: view.filters.desde,
   });
   const [problems, setProblems] = useState(/** @type {Record<string, string>} */ (short ? { q: SHORT_TEXT } : {}));
-  /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
-  const projects = useApi('/projects');
+  // The families of the projects, without every project (SC-2026-054): the first page brings them all.
+  /** @type {import('../hooks/useApi.js').ApiState<{ familias: string[] }>} */
+  const projects = useApi('/projects?limit=1');
   /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
   const config = useApi('/config');
   const { filters } = view;
@@ -127,7 +128,7 @@ export function EntriesPage({ params = {} }) {
     apply(NO_FILTERS);
   };
 
-  const families = projectFamilies(projects.data ?? []);
+  const families = projects.data?.familias ?? [];
   const searching = filters.q !== '';
   const moduleOptions = [
     { value: '', label: filters.proyecto ? 'Todos' : 'Elija un proyecto' },
@@ -155,11 +156,11 @@ export function EntriesPage({ params = {} }) {
         />
       <//>
       <${Field} id="entradas-proyecto" label="Proyecto">
-        <${Select}
+        <${ProjectSelect}
           id="entradas-proyecto"
           value=${filters.proyecto}
           onChange=${(/** @type {string} */ proyecto) => apply({ ...filters, proyecto, familia: '', modulo: '' })}
-          options=${projectOptions(projects.data, 'Todos')}
+          first="Todos"
         />
       <//>
       <${Field} id="entradas-tipo" label="Tipo" wide>
@@ -211,23 +212,21 @@ export function EntriesPage({ params = {} }) {
           <${Field} id="entradas-autor" label="Autor">
             <${Input}
               id="entradas-autor"
-              value=${searching ? '' : typed.autor}
+              value=${typed.autor}
               onInput=${(/** @type {string} */ value) => type('autor', value)}
               placeholder="Su usuario, como jojeda"
               maxLength=${100}
               autocomplete="off"
               describedBy="entradas-nota"
-              disabled=${searching}
             />
           <//>
           <${Field} id="entradas-verificacion" label="Verificación">
             <${Select}
               id="entradas-verificacion"
-              value=${searching ? '' : filters.verificacion}
+              value=${filters.verificacion}
               onChange=${(/** @type {string} */ verificacion) => apply({ ...filters, verificacion })}
               options=${VERIFICATION}
               describedBy="entradas-nota"
-              disabled=${searching}
             />
           <//>
           <${Field} id="entradas-etiqueta" label="Etiqueta" error=${problems['etiqueta']}>
@@ -250,7 +249,6 @@ export function EntriesPage({ params = {} }) {
               autocomplete="off"
               invalid=${Boolean(problems['desde'])}
               describedBy=${describedBy('desde', true)}
-              disabled=${searching}
             />
           <//>
           <${Field} id="entradas-orden" label="Orden">
@@ -268,7 +266,7 @@ export function EntriesPage({ params = {} }) {
       <details class="open:basis-full text-nota text-suave [&_ol]:grid [&_ol]:gap-1 [&>summary]:w-fit [&_ol]:max-w-3xl [&_p]:mt-1.5 [&_ol]:mt-1.5 [&_ol]:pl-5 [&_ol]:list-decimal group-[:not([data-portada])]/page-header:[&>summary]:text-accion-2 group-[&]/page-header-portada:text-white group-[&]/page-header-portada:[&>summary]:text-white [&>summary]:font-medium [&>summary]:text-accion [&_p]:[max-width:72ch] [&_ol]:animate-cae">
         <summary>Cómo se ordena la lista</summary>
         <p id="entradas-nota" class="text-nota">
-          Con texto, primero van las entradas que tienen todas las palabras, por relevancia y confianza: lo verificado sube; lo devuelto, el catálogo y las tablas sin descripción bajan. La búsqueda no filtra por autor, verificación ni fecha, ni cambia de orden. Sin texto, el orden es el elegido. «Pendientes» cuenta lo mismo que la cola de verificación. Los filtros se recuerdan mientras esta pestaña del navegador siga abierta.
+          Con texto, primero van las entradas que tienen todas las palabras, por relevancia y confianza: lo verificado sube; lo devuelto, el catálogo y las tablas sin descripción bajan. El autor, la verificación y la fecha filtran también la búsqueda; el orden lo da la relevancia. Sin texto, el orden es el elegido. «Pendientes» cuenta lo mismo que la cola de verificación. Los filtros se recuerdan mientras esta pestaña del navegador siga abierta.
         </p>
       </details>
       <span class="flex flex-wrap items-center gap-2 ml-auto">

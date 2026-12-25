@@ -9,11 +9,11 @@ import { ProposalTable } from '../components/organisms/ProposalTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
-import { projectOptions } from '../core/options.js';
 import { useApi } from '../hooks/useApi.js';
 import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 import { helpFor } from '../core/help.js';
+import { ProjectSelect } from '../components/molecules/ProjectSelect.js';
 
 /**
  * @typedef {import('../core/types.js').ProposalList} ProposalList
@@ -45,8 +45,6 @@ export function proposalsPath(filters, offset) {
 export function ProposalsPage() {
   const [view, setView] = useRemembered('propuestas', { filters: /** @type {ProposalFilters} */ ({ estado: 'pendiente', proyecto: '' }), offset: 0 });
   const { filters } = view;
-  /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
-  const projects = useApi('/projects');
   /** @type {import('../hooks/useApi.js').ApiState<ProposalList>} */
   const list = useApi(proposalsPath(filters, view.offset));
   useOffsetWithin(list.data?.total, view.offset, PAGE_SIZE, (offset) => setView({ filters, offset }));
@@ -63,15 +61,14 @@ export function ProposalsPage() {
         <${Select} id="propuestas-estado" value=${filters.estado} onChange=${(/** @type {string} */ estado) => apply({ ...filters, estado })} options=${STATES} />
       <//>
       <${Field} id="propuestas-proyecto" label="Proyecto">
-        <${Select}
+        <${ProjectSelect}
           id="propuestas-proyecto"
           value=${filters.proyecto}
           onChange=${(/** @type {string} */ proyecto) => apply({ ...filters, proyecto })}
-          options=${projectOptions(projects.data, 'Todos')}
+          first="Todos"
         />
       <//>
     </div>
-    ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}
     ${
       list.data

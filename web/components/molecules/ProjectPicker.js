@@ -1,31 +1,36 @@
 // @ts-check
-import { html } from '../../core/html.js';
+import { html, useState } from '../../core/html.js';
+import { useProjectOptions } from '../../hooks/useProjectOptions.js';
 import { Combobox } from '../atoms/Combobox.js';
 import { Icon } from '../atoms/Icon.js';
 
 /**
  * The projects a person reaches, chosen one by one (SC-2026-042): a field to write a project's name or code in, and
  * underneath the ones chosen, each with its button to take it away. Better than a box per project once they are many.
+ * The projects come from the server, 20 at a time and those whose code or name has what is typed (SC-2026-054); the
+ * ones chosen keep their name.
  * @param {{
  *   id: string,
- *   projects: Array<{ codigo: string, titulo: string }>,
  *   value: string[],
  *   onChange: (codes: string[]) => void,
  *   invalid?: boolean,
  *   describedBy?: string,
  * }} props
  */
-export function ProjectPicker({ id, projects, value, onChange, invalid = false, describedBy }) {
-  const names = new Map(projects.map((project) => [project.codigo, project.titulo]));
-  const left = projects
+export function ProjectPicker({ id, value, onChange, invalid = false, describedBy }) {
+  const [text, setText] = useState('');
+  const { options } = useProjectOptions(text, value);
+  const names = new Map(options.map((project) => [project.codigo, project.nombre]));
+  const left = options
     .filter((project) => !value.includes(project.codigo))
-    .map((project) => ({ value: project.codigo, label: `${project.codigo} · ${project.titulo}` }));
+    .map((project) => ({ value: project.codigo, label: `${project.codigo} · ${project.nombre}` }));
   return html`<div class="group/stack grid gap-2.5 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
     <${Combobox}
       id=${id}
       value=""
       options=${left}
       onChange=${(/** @type {string} */ code) => onChange([...value, code])}
+      onText=${setText}
       placeholder="Agregar un proyecto por nombre o código"
       invalid=${invalid}
       describedBy=${describedBy}

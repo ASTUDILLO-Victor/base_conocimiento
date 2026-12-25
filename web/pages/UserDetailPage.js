@@ -229,12 +229,11 @@ export function UserDetailPage({ params }) {
   let content = user.loading ? html`<${Spinner} label="Cargando el usuario" />` : null;
   if (data && mode === 'edit') {
     content = html`<${Spinner} label="Preparando el formulario" />`;
-    if (form.roles && form.projects) {
+    if (form.roles) {
       content = html`<${UserForm}
         mode="edit"
         initial=${userValues(data)}
         roles=${form.roles}
-        projects=${form.projects}
         users=${form.users}
         areas=${form.areas}
         expires=${data.expires}

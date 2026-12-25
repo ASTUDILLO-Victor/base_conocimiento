@@ -475,8 +475,13 @@ export class KnowledgeService {
     return projects.createProject(this.ctx, actor, input);
   }
 
-  listProjects(actor: Actor) {
-    return projects.listProjects(this.ctx, actor);
+  listProjects(actor: Actor, query?: projects.ProjectQuery) {
+    return projects.listProjects(this.ctx, actor, query);
+  }
+
+  /** The choices of a project for a selector (SC-2026-054). */
+  projectOptions(actor: Actor, query: { q?: string | undefined; codigos?: string[] | undefined; limit: number }) {
+    return projects.projectOptions(this.ctx, actor, query);
   }
 
   moduleOptions(actor: Actor, project: string, moduleId: string) {

@@ -18,7 +18,7 @@ after(async () => {
 });
 
 test('la lista de proyectos muestra solo los visibles para el usuario, con sus conteos', async () => {
-  const projects = await fx.service.listProjects(dev);
+  const projects = (await fx.service.listProjects(dev)).proyectos;
   assert.deepEqual(
     projects.map((project) => project.codigo),
     ['ERP'],
@@ -28,7 +28,7 @@ test('la lista de proyectos muestra solo los visibles para el usuario, con sus c
   assert.equal(projects[0]!.documentos, 0);
   assert.deepEqual(projects[0]!.repositorios, ['https://gitlab.viamatica.com/murano1/murano-v2/erp/muranov2_erp.git']);
   assert.ok(projects[0]!.pendientes_de_verificacion >= 3);
-  assert.deepEqual(await fx.service.listProjects(outsider), []);
+  assert.deepEqual((await fx.service.listProjects(outsider)).proyectos, []);
 });
 
 test('los módulos de un proyecto salen por ID, con su código y cuántas opciones documentan', async () => {

@@ -223,6 +223,8 @@ export const READER_ROUTES: readonly RegExp[] = [
   /^GET \/entries\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\/verificada$/,
   /^POST \/entries\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\/report$/,
   /^GET \/projects$/,
+  // The choice of a project in «Consulta» (SC-2026-054): the service answers only the reader's projects.
+  /^GET \/projects\/opciones$/,
   /^GET \/config$/,
   /^GET \/documents\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}$/,
   /^GET \/documents\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\/archivo$/,

@@ -16,7 +16,7 @@ import { ApiError } from '../core/errors.js';
 import { plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { STATES } from '../core/new-entry.js';
-import { projectOptions, typeOptions } from '../core/options.js';
+import { typeOptions } from '../core/options.js';
 import {
   acceptBody,
   EVIDENCE_FILTERS,
@@ -38,6 +38,7 @@ import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 import { showToast } from '../hooks/useToast.js';
 import { helpFor } from '../core/help.js';
+import { ProjectSelect } from '../components/molecules/ProjectSelect.js';
 
 /**
  * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
@@ -104,8 +105,6 @@ export function VerificationPage({ params = {} }) {
   const [reassigning, setReassigning] = useState(/** @type {import('../components/organisms/AssignDialog.js').AssignTarget | null} */ (null));
   const [view, setView] = useRemembered('verificacion', NO_VIEW, (remembered) => openingQueue(remembered, params));
   const { filters } = view;
-  /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
-  const projects = useApi('/projects');
   /** @type {import('../hooks/useApi.js').ApiState<QueueList>} */
   const knowledge = useApi(view.tab === 'conocimiento' ? knowledgeQueuePath(filters, view.offset) : null);
   /** @type {import('../hooks/useApi.js').ApiState<GroupList>} */
@@ -172,7 +171,7 @@ export function VerificationPage({ params = {} }) {
   const knowledgePanel = html`<div class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
     <div class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="group" aria-label="Filtrar el conocimiento">
       <${Field} id="verificacion-proyecto" label="Proyecto">
-        <${Select} id="verificacion-proyecto" value=${filters.proyecto} onChange=${set('proyecto')} options=${projectOptions(projects.data, 'Todos')} />
+        <${ProjectSelect} id="verificacion-proyecto" value=${filters.proyecto} onChange=${set('proyecto')} first="Todos" />
       <//>
       <${Field} id="verificacion-tipo" label="Tipo">
         <${Select} id="verificacion-tipo" value=${filters.tipo} onChange=${set('tipo')} options=${typeOptions(KNOWLEDGE_TYPES, 'Todos')} />
@@ -245,11 +244,11 @@ export function VerificationPage({ params = {} }) {
   const catalogPanel = html`<div class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
     <div class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="group" aria-label="Filtrar el catálogo">
       <${Field} id="catalogo-proyecto" label="Proyecto">
-        <${Select}
+        <${ProjectSelect}
           id="catalogo-proyecto"
           value=${view.catalogProject}
           onChange=${(/** @type {string} */ catalogProject) => setView({ ...view, catalogProject })}
-          options=${projectOptions(projects.data, 'Todos')}
+          first="Todos"
         />
       <//>
     </div>
@@ -276,11 +275,11 @@ export function VerificationPage({ params = {} }) {
   const reviewPanel = html`<div class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
     <div class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="group" aria-label="Filtrar lo que hay que revisar de nuevo">
       <${Field} id="revision-proyecto" label="Proyecto">
-        <${Select}
+        <${ProjectSelect}
           id="revision-proyecto"
           value=${reviewProject}
           onChange=${(/** @type {string} */ project) => setView({ ...view, reviewProject: project, reviewOffset: 0 })}
-          options=${projectOptions(projects.data, 'Todos')}
+          first="Todos"
         />
       <//>
     </div>
@@ -315,7 +314,6 @@ export function VerificationPage({ params = {} }) {
     title="Verificación"
     description="El conocimiento se abre y se verifica de a una entrada; el catálogo se acepta por grupo, después de abrir una muestra; lo verificado se revisa de nuevo a los 180 días."
   >
-    ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     ${perClass && indicators.data ? html`<p class="px-3 py-2 rounded-lg font-medium">${rhythmLine(perClass.conocimiento, indicators.data.semanas)}</p>` : null}
     <${Tabs}
       id="verificacion"

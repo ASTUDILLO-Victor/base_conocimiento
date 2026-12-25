@@ -2,11 +2,11 @@
 id: SC-2026-054-busqueda-y-paginas-en-el-servidor
 tipo: cambio
 clase: refactor
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 16
@@ -95,3 +95,26 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   Relacionadas: SC-2026-027 (Entradas), SC-2026-030 (tablas), SC-2026-050.
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: **implementada** en `etapa-7` (sesión autónoma); falta el criterio 6 manual.
+  - **La lista de Proyectos en el servidor**: `listProjects` (`src/service/projects.ts`) cuenta módulos, documentos y
+    pendientes en una sola pasada por el vault (antes leía el índice tres veces por proyecto) y devuelve una página
+    (`q`, `tab`, `familia`, `area`, `criticidad`, `limit` de 50 por omisión y hasta 200, `cursor`) con `total`,
+    `totales`, `pestanas` y `familias`. Los pendientes se cuentan con el mismo filtro del índice que `get_project`.
+  - **El selector** (recomendación 1): `GET /projects/opciones?q&codigo&limit` da `{ codigo, nombre }` sin conteos (20
+    por omisión, recomendación 2); `codigo` admite hasta 50 códigos separados por comas, para mostrar con su nombre los
+    proyectos ya elegidos. En el panel, `ProjectSelect` (lista desplegable que suma «Buscar un proyecto» con más de 20)
+    reemplaza las cargas completas de Entradas, Documentos, Verificación (tres), Propuestas, la papelera, Consulta y las
+    altas de entrada y de documento; `ProjectPicker` (formulario de usuario) busca en el servidor con el aviso
+    `onText` del `Combobox`; el alta de módulo lee los repositorios de la ficha de su proyecto; Entradas pide las
+    familias con `/projects?limit=1`. Las funciones que filtraban en el navegador (`filterProjects`, `projectTabs`,
+    `projectTotals`, `projectFamilies`, `projectOptions`) se quitaron.
+  - **La búsqueda con texto** acepta `verificacion`, `actualizado_desde` y `autor` (quien la escribió primero), que el
+    índice aplica antes de ordenar por relevancia; en Entradas esos tres campos ya no se apagan con texto, solo el orden.
+  - **Decisión al implementar**: lector y contribuidor alcanzan `GET /projects/opciones` (`READER_ROUTES`), porque el
+    selector de Consulta lo usa; el servicio responde solo con sus proyectos, también si se piden códigos ajenos.
+  - **Pruebas**: `test/server-paging.test.ts` (5, una por criterio mecánico, con 2000 proyectos escritos en el vault de
+    prueba; la lista responde en milisegundos), más los ajustes de `projects`, `health`, `admin-api`, `consult`,
+    `web` y `web-redesign` a la respuesta nueva.
+  - **Mutaciones**: 23/23 detectadas (`herramientas/mutaciones-sc054.json`): los conteos, el alcance por proyectos de
+    la lista y del selector, cada filtro, la página, las tildes, el tope del selector, los códigos pedidos, los filtros
+    nuevos de la búsqueda, el esquema de `codigo`, la ruta, la puerta del lector y las piezas del panel.

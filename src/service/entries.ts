@@ -198,6 +198,10 @@ export interface SearchInput {
   incluir_inactivas?: boolean;
   /** Only what a person verified (SC-2026-021). */
   solo_verificadas?: boolean;
+  /** The verdict, the last update and who wrote it first (SC-2026-054): the search applies them before ranking. */
+  verificacion?: string;
+  actualizado_desde?: string;
+  autor?: string;
   limit: number;
   cursor?: string;
 }
@@ -336,7 +340,18 @@ export interface RestoreInput {
 
 export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: SearchInput) {
   return trackOperation(ctx, actor, 'search_knowledge', 'read', async () => {
-    const { hits, total } = ctx.deps.index.search(input.query, { ...readFilter(ctx, actor, input), tags: input.tags }, input.limit);
+    const { hits, total } = ctx.deps.index.search(
+      input.query,
+      {
+        ...readFilter(ctx, actor, input),
+        tags: input.tags,
+        // SC-2026-054: these filter what is found, before it is ranked by relevance.
+        ...(input.verificacion ? { verification: input.verificacion } : {}),
+        ...(input.actualizado_desde ? { updatedSince: input.actualizado_desde } : {}),
+        ...(input.autor ? { author: input.autor } : {}),
+      },
+      input.limit,
+    );
     const { page, next_cursor } = paginate(hits, input.cursor, input.limit);
     return {
       value: {

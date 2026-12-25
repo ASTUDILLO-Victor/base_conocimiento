@@ -88,7 +88,7 @@ test('un lector busca y abre una entrada de su proyecto, como por MCP; una de ot
 
   assert.equal((await call('GET', `/documents/${ids['doc']}/archivo`, 'lia')).status, 200, 'el documento de su proyecto');
   assert.equal((await call('GET', `/documents/${ids['docCas']}/archivo`, 'lia')).status, 404, 'el de otro, no');
-  assert.equal((await call('GET', '/projects', 'lia')).body.data.map((project: { codigo: string }) => project.codigo).join(','), 'ERP');
+  assert.equal((await call('GET', '/projects', 'lia')).body.data.proyectos.map((project: { codigo: string }) => project.codigo).join(','), 'ERP');
 });
 
 test('un lector y un contribuidor no llegan a ninguna ruta que escriba: crear, editar, proponer, verificar, restaurar (criterio 2)', async () => {

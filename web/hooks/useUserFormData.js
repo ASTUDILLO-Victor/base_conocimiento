@@ -17,20 +17,16 @@ import { useApi } from './useApi.js';
 export function useUserFormData(active = true, { people = false } = {}) {
   /** @type {import('./useApi.js').ApiState<PanelConfig>} */
   const config = useApi(active ? '/config' : null);
-  /** @type {import('./useApi.js').ApiState<ProjectSummary[]>} */
-  const projects = useApi(active ? '/projects' : null);
   /** @type {import('./useApi.js').ApiState<PanelUser[]>} */
   const users = useApi(active && people ? '/users' : null);
   return {
     roles: config.data?.roles,
     // The areas of the company (SC-2026-049), from the server's configuration.
     areas: config.data?.areas,
-    projects: projects.data,
     users: users.data,
-    error: config.error ?? projects.error,
+    error: config.error,
     retry: () => {
       config.reload();
-      projects.reload();
     },
   };
 }

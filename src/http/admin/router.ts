@@ -57,6 +57,8 @@ import {
   verificationReviewQuery,
   passwordChangeBody,
   projectBody,
+  projectsQuery,
+  projectOptionsQuery,
   projectHistoryQuery,
   proposalsQuery,
   relatedQuery,
@@ -449,7 +451,12 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   // ---------------------------------------------------------------- projects and modules
   router.get(
     '/projects',
-    route((_req, actor) => service.listProjects(actor)),
+    route((req, actor) => service.listProjects(actor, projectsQuery.parse(req.query))),
+  );
+  // The choices of a project for a selector (SC-2026-054): before `/projects/:codigo`, which would take «opciones» for a code.
+  router.get(
+    '/projects/opciones',
+    route((req, actor) => service.projectOptions(actor, projectOptionsQuery.parse(req.query))),
   );
   router.post(
     '/projects',

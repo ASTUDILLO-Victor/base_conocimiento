@@ -12,9 +12,9 @@ import { typeLabel } from '../core/entries.js';
 import { plural } from '../core/format.js';
 import { helpFor } from '../core/help.js';
 import { html, useState } from '../core/html.js';
-import { projectOptions } from '../core/options.js';
 import { useApi } from '../hooks/useApi.js';
 import { useRemembered } from '../hooks/useRemembered.js';
+import { ProjectSelect } from '../components/molecules/ProjectSelect.js';
 
 /**
  * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, confianza?: string, resumen?: string }} ConsultHit
@@ -35,8 +35,6 @@ const TYPES = [
  * MCP.
  */
 export function ConsultPage() {
-  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').ProjectSummary[]>} */
-  const projects = useApi('/projects');
   const [filter, setFilter] = useRemembered('consulta', { text: '', project: '', type: '' });
   const [typed, setTyped] = useState(filter.text);
   const query =
@@ -55,7 +53,7 @@ export function ConsultPage() {
         <${Input} id="consulta-texto" type="search" value=${typed} onInput=${setTyped} placeholder="Un síntoma, una opción, una tabla" maxLength=${200} autocomplete="off" />
       <//>
       <${Field} id="consulta-proyecto" label="Proyecto">
-        <${Select} id="consulta-proyecto" value=${filter.project} onChange=${(/** @type {string} */ project) => setFilter({ ...filter, project })} options=${projectOptions(projects.data, 'Todos')} />
+        <${ProjectSelect} id="consulta-proyecto" value=${filter.project} onChange=${(/** @type {string} */ project) => setFilter({ ...filter, project })} first="Todos" />
       <//>
       <${Field} id="consulta-tipo" label="Tipo">
         <${Select} id="consulta-tipo" value=${filter.type} onChange=${(/** @type {string} */ type) => setFilter({ ...filter, type })} options=${TYPES} />

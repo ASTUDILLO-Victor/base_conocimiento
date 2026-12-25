@@ -1617,7 +1617,11 @@ test('la lista de entradas busca con texto o filtra sin él, y la API acepta las
   }>('pages/EntriesPage.js');
   await createFix();
   const search = entriesPath({ q: ' cobro ', proyecto: 'ERP', tipo: 'fix', verificacion: 'pendiente' }, 50);
-  assert.equal(search, '/entries/search?limit=50&cursor=50&project=ERP&tipo=fix&q=cobro', 'la búsqueda no filtra por verificación');
+  assert.equal(
+    search,
+    '/entries/search?limit=50&cursor=50&project=ERP&tipo=fix&verificacion=pendiente&q=cobro',
+    'la búsqueda filtra por verificación (SC-2026-054)',
+  );
   const list = entriesPath({ q: '', proyecto: '', tipo: '', verificacion: 'pendiente' }, 0);
   assert.equal(list, '/entries?limit=50&excluir_tipo=tabla&verificacion=pendiente', 'sin tipo elegido, todo menos las tablas (SC-2026-030)');
 
@@ -1628,9 +1632,7 @@ test('la lista de entradas busca con texto o filtra sin él, y la API acepta las
   assert.equal(listed.status, 200, JSON.stringify(listed.body));
   assert.ok((listed.body.data as { entries: Array<{ verificacion: string }> }).entries.every((entry) => entry.verificacion === 'pendiente'));
 
-  // By family: the selector lists the families the projects declare, and the API takes the filter alone.
-  const { projectFamilies } = await webModule<{ projectFamilies(projects: Array<{ familia?: string }>): string[] }>('core/projects.js');
-  assert.deepEqual(projectFamilies([{ familia: 'murano-v2' }, {}, { familia: 'murano-v1' }, { familia: 'murano-v2' }]), ['murano-v1', 'murano-v2']);
+  // By family: the selector lists the families the server sends (SC-2026-054), and the API takes the filter alone.
   const created = await callApi('POST', '/projects', {
     codigo: 'FAMW',
     nombre: 'Familia web',
@@ -1638,8 +1640,10 @@ test('la lista de entradas busca con texto o filtra sin él, y la API acepta las
     familia: 'murano-web',
   });
   assert.equal(created.status, 201, JSON.stringify(created.body));
-  const served = (await callApi('GET', '/projects')).body.data as Array<{ codigo: string; familia?: string }>;
-  assert.equal(served.find((project) => project.codigo === 'FAMW')?.familia, 'murano-web', 'la lista de proyectos dice su familia');
+  const served = (await callApi('GET', '/projects?q=FAMW')).body.data as { proyectos: Array<{ codigo: string; familia?: string }>; familias: string[] };
+  assert.equal(served.proyectos.find((project) => project.codigo === 'FAMW')?.familia, 'murano-web', 'la lista de proyectos dice su familia');
+  const firstPage = (await callApi('GET', '/projects?limit=1')).body.data as { familias: string[] };
+  assert.ok(firstPage.familias.includes('murano-web'), 'y la primera página trae todas las familias');
   const byFamily = entriesPath({ q: '', proyecto: '', familia: 'murano-web', tipo: '', verificacion: '' }, 0);
   assert.equal(byFamily, '/entries?limit=50&familia=murano-web&excluir_tipo=tabla');
   const inFamily = await callApi('GET', byFamily);
@@ -2569,14 +2573,11 @@ interface ProjectRow {
   pendientes_de_verificacion?: number;
 }
 interface ProjectListModule {
-  projectTotals(projects: ProjectRow[]): { proyectos: number; modulos: number; documentos: number; pendientes: number };
-  projectTabs(projects: ProjectRow[]): Array<{ key: string; label: string; count: number }>;
-  filterProjects(projects: ProjectRow[], filter: { tab: string; text: string }): ProjectRow[];
   projectLine(project: ProjectRow): string;
   repositoryLabel(address: string): string;
 }
 
-test('la lista de proyectos suma lo que tienen, los reparte en pestañas y filtra por nombre o código sin tildes', async () => {
+test('la lista de proyectos muestra el código y el repositorio bajo el nombre; el servidor da las cifras, las pestañas y las familias (SC-2026-054)', async () => {
   const projects = await webModule<ProjectListModule>('core/projects.js');
   const rows: ProjectRow[] = [
     {
@@ -2591,32 +2592,23 @@ test('la lista de proyectos suma lo que tienen, los reparte en pestañas y filtr
     { id: 'PRY-FAC', codigo: 'FAC', titulo: 'Facturación electrónica', modulos: 1, documentos: 0, pendientes_de_verificacion: 0, repositorios: [] },
     { id: 'PRY-CRM', codigo: 'CRM', titulo: 'Clientes' },
   ];
-  assert.deepEqual(projects.projectTotals(rows), { proyectos: 3, modulos: 4, documentos: 2, pendientes: 4 }, 'sin cifras, un proyecto suma cero');
-  assert.deepEqual(projects.projectTotals([]), { proyectos: 0, modulos: 0, documentos: 0, pendientes: 0 });
-  assert.deepEqual(
-    projects.projectTabs(rows).map((tab) => [tab.label, tab.count]),
-    [
-      ['Todos', 3],
-      ['Con pendientes', 1],
-      ['Al día', 2],
-    ],
-  );
-  const codes = (tab: string, text: string) => projects.filterProjects(rows, { tab, text }).map((row) => row.codigo);
-  assert.deepEqual(codes('todos', ''), ['ERP', 'FAC', 'CRM']);
-  assert.deepEqual(codes('pendientes', ''), ['ERP']);
-  assert.deepEqual(codes('al-dia', ''), ['FAC', 'CRM']);
-  assert.deepEqual(codes('todos', '  FACTURACION '), ['FAC'], 'sin mayúsculas ni tildes, y sin los espacios de los extremos');
-  assert.deepEqual(codes('todos', 'crm'), ['CRM'], 'también por el código');
-  assert.deepEqual(codes('al-dia', 'erp'), [], 'la pestaña y el filtro a la vez');
-  assert.deepEqual(codes('todos', 'muranov2'), [], 'el repositorio no entra en el filtro');
-
   assert.equal(projects.projectLine(rows[0]!), 'ERP · murano/erp/muranov2_erp y 1 más');
   assert.equal(projects.projectLine(rows[1]!), 'FAC', 'sin repositorio, solo el código');
   assert.equal(projects.repositoryLabel('git@gitlab.test:murano/erp/otro.git'), 'murano/erp/otro');
   assert.equal(projects.repositoryLabel('https://gitlab.test/'), 'https://gitlab.test/', 'sin ruta, la dirección entera');
 
-  const served = (await callApi('GET', '/projects')).body.data as ProjectRow[];
+  const page = (await callApi('GET', '/projects?limit=50')).body.data as {
+    proyectos: ProjectRow[];
+    totales: Record<string, number>;
+    pestanas: Record<string, number>;
+    familias: string[];
+  };
+  const served = page.proyectos;
   assert.ok(served.length > 0);
+  assert.deepEqual(Object.keys(page.totales), ['proyectos', 'modulos', 'documentos', 'pendientes']);
+  assert.deepEqual(Object.keys(page.pestanas), ['todos', 'pendientes', 'al-dia']);
+  assert.equal(page.pestanas['todos'], page.pestanas['pendientes']! + page.pestanas['al-dia']!, 'cada proyecto, en una de las dos');
+  assert.ok(Array.isArray(page.familias));
   for (const row of served) {
     assert.deepEqual(
       [typeof row.modulos, typeof row.documentos, typeof row.pendientes_de_verificacion, Array.isArray(row.repositorios)],
@@ -2986,7 +2978,7 @@ test('Entradas filtra por autor, Propuestas muestra la espera, «Mi cuenta» pid
   assert.equal(new URLSearchParams(listPath.split('?')[1]).get('autor'), 'jefa');
   assert.equal(
     new URLSearchParams(filters.entriesPath({ autor: 'jefa', q: 'cobro' }, 0).split('?')[1]).get('autor'),
-    null,
+    'jefa',
     'con texto, el autor llega con SC-2026-054',
   );
   assert.equal(filters.moreFiltersSet({ ...filters.NO_FILTERS, autor: 'jefa' }), true, '«Más filtros» se abre con el autor');
@@ -5439,7 +5431,7 @@ test('Entradas filtra por módulo, estado, etiqueta y fecha, excluye un tipo, el
   );
   assert.equal(
     filters.entriesPath({ ...chosen, q: 'anticipo' }, 0),
-    '/entries/search?limit=50&project=ERP&excluir_tipo=tabla&modulo=MOD-ERP-CXC&estado=resuelto&tags=cobranza&q=anticipo',
+    '/entries/search?limit=50&project=ERP&excluir_tipo=tabla&modulo=MOD-ERP-CXC&estado=resuelto&tags=cobranza&actualizado_desde=2026-11-01&q=anticipo',
     'la búsqueda filtra por módulo, estado y etiqueta, no por fecha ni orden',
   );
   assert.equal(

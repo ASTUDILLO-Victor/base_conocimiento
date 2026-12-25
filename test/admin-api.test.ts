@@ -222,7 +222,7 @@ test('proyectos y módulos: lo que crea una persona en el panel queda como human
   assert.equal(project.status, 201, JSON.stringify(project.body));
   assert.equal((await call('POST', '/api/admin/projects', { json: { codigo: 'ASM', nombre: 'otro', descripcion: 'otro' } })).status, 409);
   const listed = await call('GET', '/api/admin/projects');
-  assert.deepEqual(listed.body.data.map((item: { codigo: string }) => item.codigo).sort(), ['ASM', 'ERP']);
+  assert.deepEqual(listed.body.data.proyectos.map((item: { codigo: string }) => item.codigo).sort(), ['ASM', 'ERP']);
 
   const module = await call('POST', '/api/admin/projects/ERP/modules', {
     json: { codigo: 'CXC', titulo: 'Cuentas por Cobrar', descripcion: 'Cartera de clientes.' },

@@ -38,9 +38,10 @@ export function matchingOptions(options, text) {
  *   describedBy?: string,
  *   disabled?: boolean,
  *   placeholder?: string,
- * }} props
+ *   onText?: (text: string) => void,
+ * }} props `onText` hears what is typed, for options the server finds (SC-2026-054).
  */
-export function Combobox({ id, value, onChange, options, invalid = false, describedBy, disabled = false, placeholder = 'Escriba para buscar' }) {
+export function Combobox({ id, value, onChange, options, invalid = false, describedBy, disabled = false, placeholder = 'Escriba para buscar', onText }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [marked, setMarked] = useState(0);
@@ -115,6 +116,7 @@ export function Combobox({ id, value, onChange, options, invalid = false, descri
       onInput=${(/** @type {Event & { currentTarget: HTMLInputElement }} */ event) => {
         setOpen(true);
         setText(event.currentTarget.value);
+        onText?.(event.currentTarget.value);
         setMarked(0);
       }}
       onKeyDown=${onKeyDown}

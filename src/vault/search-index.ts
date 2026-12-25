@@ -42,6 +42,8 @@ export interface EntryFilter {
   activeOnly?: boolean;
   /** Only what a person verified (SC-2026-021). */
   verifiedOnly?: boolean;
+  /** Who wrote it first, its `creado_por` (SC-2026-054): a user, without `USR-`. */
+  author?: string;
 }
 
 export interface SearchHit {
@@ -316,6 +318,7 @@ export class KnowledgeIndex {
       if (!filter.tags.every((tag) => tags.includes(tag))) return false;
     }
     if (filter.updatedSince && !(entry.updated && entry.updated >= filter.updatedSince)) return false;
+    if (filter.author !== undefined && linkTarget(entry.frontmatter['creado_por']) !== `USR-${filter.author}`) return false;
     return true;
   }
 

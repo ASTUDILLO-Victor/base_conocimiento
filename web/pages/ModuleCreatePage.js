@@ -47,9 +47,11 @@ export function ModuleCreatePage({ params }) {
   const known = PROJECT_CODE.test(project);
   /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
   const config = useApi(known ? '/config' : null);
-  /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
-  const projects = useApi(known ? '/projects' : null);
-  const repositories = projects.data?.find((summary) => summary.codigo === project)?.repositorios ?? [];
+  // The repositories of this project only, from its card (SC-2026-054): never the list of every project.
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').ProjectOverview>} */
+  const overview = useApi(known ? `/projects/${project}` : null);
+  const listed = overview.data?.ficha.frontmatter['repositorios'];
+  const repositories = Array.isArray(listed) ? listed.map(String) : [];
   const create = useSubmit(async (/** @type {ModuleValues} */ values) => {
     const from = currentPath();
     const result = /** @type {{ id: string, commit: string }} */ (await api.post(`/projects/${project}/modules`, toNewModule(values)));

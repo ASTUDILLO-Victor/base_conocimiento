@@ -5,14 +5,15 @@ import { Link } from '../components/atoms/Link.js';
 import { Select } from '../components/atoms/Select.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
+import { Pagination } from '../components/molecules/Pagination.js';
 import { StatTile } from '../components/molecules/StatTile.js';
 import { Tabs } from '../components/molecules/Tabs.js';
 import { ProjectTable } from '../components/organisms/ProjectTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { plural } from '../core/format.js';
-import { html } from '../core/html.js';
+import { html, useEffect, useState } from '../core/html.js';
 import { areaOptions, CRITICALITY } from '../core/new-data.js';
-import { filterProjects, projectFamilies, projectTabs, projectTotals } from '../core/projects.js';
+import { PROJECT_TABS } from '../core/projects.js';
 import { useApi } from '../hooks/useApi.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 import { helpFor } from '../core/help.js';
@@ -21,11 +22,32 @@ import { helpFor } from '../core/help.js';
  * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
  * @typedef {import('../core/projects.js').ProjectTab} ProjectTab
  * @typedef {{ tab: ProjectTab, text: string, familia?: string, area?: string, criticidad?: string }} ProjectFilter
+ * @typedef {{
+ *   total: number,
+ *   proyectos: ProjectSummary[],
+ *   next_cursor?: string,
+ *   totales: { proyectos: number, modulos: number, documentos: number, pendientes: number },
+ *   pestanas: Record<ProjectTab, number>,
+ *   familias: string[],
+ * }} ProjectPage What `GET /projects` answers (SC-2026-054): a page, and what the whole holds.
  */
 
-/** What the table says when no project is left to show. @param {ProjectSummary[]} projects @param {ProjectFilter} filter */
-function emptyText(projects, filter) {
-  if (!projects.length) return 'Todavía no hay proyectos registrados.';
+/** Projects a page (SC-2026-054). */
+const PAGE_SIZE = 50;
+
+/** The address of a page of the list with its filters. @param {ProjectFilter} filter @param {number} offset */
+function listPath(filter, offset) {
+  const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+  if (offset) params.set('cursor', String(offset));
+  if (filter.tab !== 'todos') params.set('tab', filter.tab);
+  if (filter.text.trim().length >= 1) params.set('q', filter.text.trim());
+  for (const key of /** @type {const} */ (['familia', 'area', 'criticidad'])) if (filter[key]) params.set(key, filter[key] ?? '');
+  return `/projects?${params}`;
+}
+
+/** What the table says when no project is left to show. @param {number} count Every project the person sees. @param {ProjectFilter} filter */
+function emptyText(count, filter) {
+  if (!count) return 'Todavía no hay proyectos registrados.';
   if (filter.text.trim() || filter.familia) return 'Ningún proyecto de esta pestaña coincide con los filtros.';
   return filter.tab === 'pendientes' ? 'Ningún proyecto tiene entradas por verificar.' : 'Todos los proyectos tienen entradas por verificar.';
 }
@@ -34,17 +56,21 @@ function emptyText(projects, filter) {
  * The projects of the knowledge base: what they hold together, and the list by whether a reviewer has
  * checked all of each one, filtered by name, code or family. The tab and the filters stay while the tab of the
  * browser is open. The redesign (SC-2026-042) also filters by area (those of the server's configuration) and
- * criticality, data of SC-2026-049.
+ * criticality, data of SC-2026-049. The server pages and filters (SC-2026-054): the page brings 50, and the totals, the
+ * tabs and the families come with it, so thousands of projects never travel whole.
  */
 export function ProjectsPage() {
-  /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
-  const projects = useApi('/projects');
+  const [filter, setFilter] = useRemembered('proyectos', /** @type {ProjectFilter} */ ({ tab: 'todos', text: '' }));
+  const [offset, setOffset] = useState(0);
+  // Another filter starts again on the first page.
+  useEffect(() => setOffset(0), [filter.tab, filter.text, filter.familia, filter.area, filter.criticidad]);
+  /** @type {import('../hooks/useApi.js').ApiState<ProjectPage>} */
+  const projects = useApi(listPath(filter, offset));
   /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').PanelConfig>} */
   const config = useApi('/config');
-  const [filter, setFilter] = useRemembered('proyectos', /** @type {ProjectFilter} */ ({ tab: 'todos', text: '' }));
-  const all = projects.data ?? [];
-  const totals = projectTotals(all);
-  const shown = filterProjects(all, filter);
+  const data = projects.data;
+  const totals = data?.totales ?? { proyectos: 0, modulos: 0, documentos: 0, pendientes: 0 };
+  const shown = data?.proyectos ?? [];
   const narrowed = Boolean(filter.familia || filter.text || filter.area || filter.criticidad);
   return html`<${PageTemplate}
     help=${helpFor('/proyectos')}
@@ -65,7 +91,7 @@ export function ProjectsPage() {
               <${Tabs}
                 id="proyectos"
                 label="Proyectos según su verificación"
-                tabs=${projectTabs(all)}
+                tabs=${PROJECT_TABS.map((tab) => ({ ...tab, count: data?.pestanas[tab.key] ?? 0 }))}
                 current=${filter.tab}
                 onChange=${(/** @type {string} */ tab) => setFilter({ ...filter, tab: /** @type {ProjectTab} */ (tab) })}
               >
@@ -90,7 +116,7 @@ export function ProjectsPage() {
                       id="proyectos-familia"
                       value=${filter.familia ?? ''}
                       onChange=${(/** @type {string} */ familia) => setFilter({ ...filter, familia })}
-                      options=${[{ value: '', label: 'Todas las familias' }, ...projectFamilies(all).map((one) => ({ value: one, label: one }))]}
+                      options=${[{ value: '', label: 'Todas las familias' }, ...(data?.familias ?? []).map((one) => ({ value: one, label: one }))]}
                     />
                   </div>
                   <div>
@@ -113,8 +139,13 @@ export function ProjectsPage() {
                   </div>
                   ${narrowed ? html`<${Button} variant="ghost" size="sm" onClick=${() => setFilter({ tab: filter.tab, text: '' })}>Quitar los filtros<//>` : null}
                 </div>
-                <${ProjectTable} projects=${shown} empty=${emptyText(all, filter)} />
-                <p class="px-4 py-2 border-t border-linea text-nota text-suave" aria-live="polite">Mostrando ${shown.length} de ${plural(all.length, 'proyecto', 'proyectos')}</p>
+                <${ProjectTable} projects=${shown} empty=${emptyText(totals.proyectos, filter)} />
+                <p class="px-4 py-2 border-t border-linea text-nota text-suave" aria-live="polite">Mostrando ${shown.length} de ${plural(data?.total ?? 0, 'proyecto', 'proyectos')}</p>
+                ${
+                  (data?.total ?? 0) > PAGE_SIZE
+                    ? html`<${Pagination} offset=${offset} limit=${PAGE_SIZE} total=${data?.total ?? 0} busy=${projects.loading} onChange=${setOffset} />`
+                    : null
+                }
               <//>
             </div>`
         : projects.loading

@@ -1,6 +1,5 @@
 // @ts-check
 import { Button } from '../components/atoms/Button.js';
-import { Select } from '../components/atoms/Select.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { Textarea } from '../components/atoms/Textarea.js';
 import { ConfirmDialog } from '../components/molecules/ConfirmDialog.js';
@@ -11,13 +10,13 @@ import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
 import { shortSha } from '../core/format.js';
 import { html, useState } from '../core/html.js';
-import { projectOptions } from '../core/options.js';
 import { hasRole } from '../core/roles.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useFocusLater } from '../hooks/useFocusLater.js';
 import { useSession } from '../hooks/useSession.js';
 import { showToast } from '../hooks/useToast.js';
+import { ProjectSelect } from '../components/molecules/ProjectSelect.js';
 
 /**
  * @typedef {import('../core/types.js').DeletedEntry} DeletedEntry
@@ -43,8 +42,6 @@ export function DeletedEntriesPage({ params = {} }) {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState('');
   const focusLater = useFocusLater();
-  /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
-  const projects = useApi('/projects');
   const path = `/entries/deleted?${new URLSearchParams({ limit: String(PAGE), ...(project ? { project } : {}) })}`;
   /** @type {import('../hooks/useApi.js').ApiState<DeletedList>} */
   const first = useApi(path);
@@ -89,7 +86,7 @@ export function DeletedEntriesPage({ params = {} }) {
     </p>
     <div class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none">
       <${Field} id="eliminadas-proyecto" label="Proyecto">
-        <${Select} id="eliminadas-proyecto" value=${project} onChange=${setProject} options=${projectOptions(projects.data, 'Todos')} />
+        <${ProjectSelect} id="eliminadas-proyecto" value=${project} onChange=${setProject} first="Todos" />
       <//>
     </div>
     ${first.error ? html`<${ErrorBanner} ...${first.error} onRetry=${first.reload} />` : null}

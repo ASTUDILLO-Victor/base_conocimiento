@@ -82,8 +82,9 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const KEYS = /** @type {Array<keyof EntryFilters>} */ (Object.keys(NO_FILTERS));
 
 /**
- * The address of a page of entries: a search by relevance when there is text (the search does not filter by
- * verification, date, author or order), otherwise the list. Leaving a type out sends every other one.
+ * The address of a page of entries: a search by relevance when there is text, otherwise the list. Both filter by
+ * verification, date and author (the search since SC-2026-054); only the list changes order. Leaving a type out sends
+ * every other one.
  * @param {Partial<EntryFilters>} filters
  * @param {number} offset
  * @param {string[]} [types] Every type, to leave one out.
@@ -101,15 +102,15 @@ export function entriesPath(filters, offset, types = []) {
   if (all.modulo) query.set('modulo', all.modulo);
   if (all.estado) query.set('estado', all.estado);
   if (all.etiqueta.trim()) query.set('tags', all.etiqueta.trim());
+  if (all.verificacion) query.set('verificacion', all.verificacion);
+  // Who wrote it (SC-2026-050); the search by text filters by it too since SC-2026-054.
+  if (all.autor.trim()) query.set('autor', all.autor.trim());
+  if (DAY.test(all.desde)) query.set('actualizado_desde', all.desde);
   const text = all.q.trim();
   if (text) {
     query.set('q', text);
     return `/entries/search?${query}`;
   }
-  if (all.verificacion) query.set('verificacion', all.verificacion);
-  // Who wrote it (SC-2026-050); the search by text filters by author with SC-2026-054.
-  if (all.autor.trim()) query.set('autor', all.autor.trim());
-  if (DAY.test(all.desde)) query.set('actualizado_desde', all.desde);
   if (all.orden) query.set('orden', all.orden);
   return `/entries?${query}`;
 }

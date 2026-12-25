@@ -67,7 +67,6 @@ const NO_ERRORS = {};
  *   initial: UserValues,
  *   draftKey?: string,
  *   roles: string[],
- *   projects: ProjectSummary[],
  *   users?: PanelUser[],
  *   areas?: string[],
  *   expires?: string,
@@ -85,7 +84,6 @@ export function UserForm({
   initial,
   draftKey,
   roles,
-  projects,
   users = NOBODY,
   areas,
   expires,
@@ -277,16 +275,13 @@ export function UserForm({
         ${
           values.todos
             ? null
-            : projects.length
-              ? html`<${ProjectPicker}
-                  id="user-proyectos-lista"
-                  projects=${projects}
-                  value=${values.proyectos}
-                  onChange=${(/** @type {string[]} */ codes) => change('proyectos', codes)}
-                  invalid=${Boolean(errors.proyectos)}
-                  describedBy=${describedBy('proyectos')}
-                />`
-              : html`<p class="wrap-anywhere text-nota text-tenue">No hay proyectos registrados en el vault.</p>`
+            : html`<${ProjectPicker}
+                id="user-proyectos-lista"
+                value=${values.proyectos}
+                onChange=${(/** @type {string[]} */ codes) => change('proyectos', codes)}
+                invalid=${Boolean(errors.proyectos)}
+                describedBy=${describedBy('proyectos')}
+              />`
         }
         ${errors.proyectos ? html`<p id="user-proyectos-error" class="text-nota font-medium text-error animate-cae">${errors.proyectos}</p>` : null}
       </fieldset>

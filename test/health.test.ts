@@ -112,7 +112,11 @@ test('los pendientes de verificación cuentan solo lo que un revisor verifica, y
   assert.equal((await service.auditVault(ADMIN)).pendientes_de_verificacion, knowledge.length, 'kb validar dice lo mismo');
   const erp = knowledge.filter((entry) => entry.proyecto === 'ERP').length;
   assert.equal((await service.project(ADMIN, { project: 'ERP' })).pendientes_de_verificacion, erp, 'get_project también');
-  assert.equal((await service.listProjects(ADMIN)).find((project) => project.codigo === 'ERP')?.pendientes_de_verificacion, erp, 'y la lista de proyectos');
+  assert.equal(
+    (await service.listProjects(ADMIN)).proyectos.find((project) => project.codigo === 'ERP')?.pendientes_de_verificacion,
+    erp,
+    'y la lista de proyectos',
+  );
 
   await fx.users.create({ user: 'pronto', name: 'Vence Pronto', email: 'pronto@test.local', role: 'lector', projects: ['*'], validDays: 5 });
   await fx.users.create({ user: 'holgado', name: 'Vence Después', email: 'holgado@test.local', role: 'lector', projects: ['*'], validDays: 30 });

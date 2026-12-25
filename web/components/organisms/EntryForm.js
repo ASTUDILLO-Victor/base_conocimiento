@@ -15,6 +15,7 @@ import { ErrorBanner } from '../molecules/ErrorBanner.js';
 import { Field } from '../molecules/Field.js';
 import { SimilarEntries } from '../molecules/SimilarEntries.js';
 import { LEAVE } from './FieldsForm.js';
+import { ProjectSelect } from '../molecules/ProjectSelect.js';
 
 /**
  * @typedef {import('../../core/new-entry.js').NewEntryValues} NewEntryValues
@@ -50,7 +51,6 @@ const controlId = (name) =>
  * @param {{
  *   initial: NewEntryValues,
  *   draftKey: string,
- *   projects: ProjectSummary[],
  *   modules: ModuleSummary[] | undefined,
  *   types: string[],
  *   sectionsOf: Record<string, string[]>,
@@ -68,7 +68,6 @@ const controlId = (name) =>
 export function EntryForm({
   initial,
   draftKey,
-  projects,
   modules,
   types,
   sectionsOf,
@@ -286,11 +285,11 @@ export function EntryForm({
         : null
     }
     <${Field} id="entrada-proyecto" label="Proyecto" error=${errors['proyecto']}>
-      <${Select}
+      <${ProjectSelect}
         id="entrada-proyecto"
         value=${values.proyecto}
         onChange=${(/** @type {string} */ value) => change('proyecto', value)}
-        options=${[{ value: '', label: 'Elija el proyecto' }, ...projects.map((project) => ({ value: project.codigo, label: `${project.codigo} · ${project.titulo}` }))]}
+        first="Elija el proyecto"
         invalid=${Boolean(errors['proyecto'])}
         describedBy=${describedBy('proyecto')}
       />

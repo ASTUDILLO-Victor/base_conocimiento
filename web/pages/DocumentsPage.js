@@ -12,13 +12,13 @@ import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { ENTRY_ID } from '../core/entries.js';
 import { plural } from '../core/format.js';
 import { html, useState } from '../core/html.js';
-import { projectOptions } from '../core/options.js';
 import { PROJECT_CODE } from '../core/projects.js';
 import { replaceQuery, withQuery } from '../core/router.js';
 import { useApi } from '../hooks/useApi.js';
 import { useOffsetWithin } from '../hooks/useOffsetWithin.js';
 import { useRemembered } from '../hooks/useRemembered.js';
 import { helpFor } from '../core/help.js';
+import { ProjectSelect } from '../components/molecules/ProjectSelect.js';
 
 /**
  * @typedef {import('../core/types.js').DocumentList} DocumentList
@@ -94,8 +94,6 @@ export function DocumentsPage({ params = {} }) {
   });
   const { filters } = view;
   const [typed, setTyped] = useState(filters.q);
-  /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
-  const projects = useApi('/projects');
   /** @type {import('../hooks/useApi.js').ApiState<ModuleSummary[]>} */
   const modules = useApi(PROJECT_CODE.test(filters.proyecto) ? `/projects/${filters.proyecto}/modules` : null);
   /** @type {import('../hooks/useApi.js').ApiState<DocumentList>} */
@@ -137,11 +135,11 @@ export function DocumentsPage({ params = {} }) {
         />
       <//>
       <${Field} id="documentos-proyecto" label="Proyecto">
-        <${Select}
+        <${ProjectSelect}
           id="documentos-proyecto"
           value=${filters.proyecto}
           onChange=${(/** @type {string} */ proyecto) => apply({ ...filters, proyecto, modulo: '' })}
-          options=${projectOptions(projects.data, 'Todos')}
+          first="Todos"
         />
       <//>
       <${Field} id="documentos-modulo" label="Módulo">
@@ -161,7 +159,6 @@ export function DocumentsPage({ params = {} }) {
         <${Button} variant="secondary" disabled=${!Object.values(filters).some(Boolean) && !typed} onClick=${clear}>Quitar los filtros<//>
       </div>
     </form>
-    ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     ${modules.error ? html`<${ErrorBanner} ...${modules.error} onRetry=${modules.reload} />` : null}
     ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}
     ${

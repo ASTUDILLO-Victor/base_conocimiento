@@ -70,14 +70,13 @@ export function UserCreatePage() {
   }
 
   let content = html`<${Spinner} label="Preparando el formulario" />`;
-  if (form.roles && form.projects) {
+  if (form.roles) {
     content = html`<${UserForm}
       mode="create"
       initial=${{ ...userValues(), ...(accounts ? { entrega: 'enlace' } : {}) }}
       accounts=${accounts}
       draftKey="usuario-nuevo"
       roles=${form.roles}
-      projects=${form.projects}
       users=${form.users}
       areas=${form.areas}
       busy=${create.busy}

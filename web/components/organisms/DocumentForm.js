@@ -2,7 +2,6 @@
 import { MAX_SUMMARY, titleFromFileName, validateDocument } from '../../core/documents.js';
 import { html, useState } from '../../core/html.js';
 import { CONFIDENTIALITY, DOCUMENT_KINDS, personOptions } from '../../core/new-data.js';
-import { projectOptions } from '../../core/options.js';
 import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { Button } from '../atoms/Button.js';
@@ -12,6 +11,7 @@ import { Textarea } from '../atoms/Textarea.js';
 import { Field } from '../molecules/Field.js';
 import { FileDrop } from '../molecules/FileDrop.js';
 import { UploadStatus } from '../molecules/UploadStatus.js';
+import { ProjectSelect } from '../molecules/ProjectSelect.js';
 
 /**
  * @typedef {import('../../core/documents.js').DocumentValues} DocumentValues
@@ -46,7 +46,7 @@ const ORDER = /** @type {const} */ (['archivo', 'proyecto', 'titulo', 'resumen',
  *   onAbort: () => void,
  * }} props
  */
-export function DocumentForm({ initial, users, draftKey, projects, modules, limits, progress, failure, onProjectChange, onSubmit, onCancel, onAbort }) {
+export function DocumentForm({ initial, users, draftKey, modules, limits, progress, failure, onProjectChange, onSubmit, onCancel, onAbort }) {
   const [values, setValues] = useDraft(draftKey && `${draftKey}:valores`, initial);
   const [titled, setTitled] = useDraft(draftKey && `${draftKey}:titulado`, false);
   // Brought back from a draft, the form has what was written but not the file: it is chosen again.
@@ -101,11 +101,11 @@ export function DocumentForm({ initial, users, draftKey, projects, modules, limi
     />
     <div class="grid gap-4 @min-[34rem]:grid-cols-2">
     <${Field} id="documento-proyecto" label="Proyecto" error=${errors.proyecto}>
-      <${Select}
+      <${ProjectSelect}
         id="documento-proyecto"
         value=${values.proyecto}
         onChange=${(/** @type {string} */ code) => change('proyecto', code)}
-        options=${projectOptions(projects, 'Elija un proyecto')}
+        first="Elija un proyecto"
         invalid=${Boolean(errors.proyecto)}
         describedBy=${describedBy('proyecto')}
         disabled=${busy}

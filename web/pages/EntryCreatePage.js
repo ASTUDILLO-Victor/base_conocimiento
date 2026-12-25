@@ -72,8 +72,6 @@ export function EntryCreatePage({ params }) {
   const firstModule = firstProject && ENTRY_ID.test(params['modulo'] ?? '') ? (params['modulo'] ?? '') : '';
   // The project is a draft too: after a 401, the form comes back with the modules of the one it had.
   const [project, setProject] = useDraft(`${DRAFT}:proyecto`, firstProject);
-  /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
-  const projects = useApi('/projects');
   /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
   const config = useApi('/config');
   /** @type {import('../hooks/useApi.js').ApiState<ModuleSummary[]>} */
@@ -137,20 +135,14 @@ export function EntryCreatePage({ params }) {
     : null;
 
   let content = html`<${Spinner} label="Preparando el formulario" />`;
-  const failed = projects.error ?? config.error;
+  // The project is chosen among those the server offers (SC-2026-054): only the configuration has to arrive.
+  const failed = config.error;
   if (failed) {
-    content = html`<${ErrorBanner}
-      ...${failed}
-      onRetry=${() => {
-        projects.reload();
-        config.reload();
-      }}
-    />`;
-  } else if (projects.data && config.data) {
+    content = html`<${ErrorBanner} ...${failed} onRetry=${() => config.reload()} />`;
+  } else if (config.data) {
     content = html`<${EntryForm}
       initial=${entryValues(firstProject, firstType, firstModule)}
       draftKey=${DRAFT}
-      projects=${projects.data}
       modules=${project && !modules.loading ? (modules.data ?? undefined) : undefined}
       types=${types}
       sectionsOf=${sectionsOf}

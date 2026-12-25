@@ -7,9 +7,10 @@ import { REQUEST_MODES } from '../../graph/builder-state.ts';
 import { builderConfig, contractsConfig, PROFILES, projectGraphConfig, repoGraphConfig } from '../../graph/config.ts';
 import { WIZARD_STEPS } from '../../service/graph-wizard.ts';
 import { ENTRY_TYPES, VERIFICATION_CLASSES } from '../../knowledge/types.ts';
+import { PROJECT_CODE } from '../../knowledge/ids.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { ENTRY_ORDERS } from '../../service/entries.ts';
-import { MAX_REPOSITORIES } from '../../service/projects.ts';
+import { MAX_REPOSITORIES, PROJECT_TABS } from '../../service/projects.ts';
 import { DELIVERIES, MAX_REQUEST_TEXT } from '../../service/users.ts';
 
 /**
@@ -140,6 +141,31 @@ export const passwordAndCodeBody = z.object({ contrasena: secret, codigo: code.m
 export const resetBody = z.object({ segundo_factor: z.boolean().optional() });
 
 // ---------------------------------------------------------------- projects and modules
+
+/** Proyectos a page at a time (SC-2026-054): 50 by default. */
+export const projectsQuery = z.object({
+  q: z.string().trim().max(120).optional(),
+  tab: z.enum(PROJECT_TABS).optional(),
+  familia: z.string().max(60).optional(),
+  area: z.string().max(60).optional(),
+  criticidad: z.string().max(20).optional(),
+  limit: limit(200, 50),
+  cursor,
+});
+
+/** The choices of a project for a selector (SC-2026-054): 20 by default, or the projects of `codigo`, up to 50 codes. */
+export const projectOptionsQuery = z
+  .object({
+    q: z.string().trim().max(120).optional(),
+    codigo: z
+      .string()
+      .max(50 * 9)
+      .transform((text) => text.split(',').map((code) => code.trim().toUpperCase()))
+      .pipe(z.array(z.string().regex(PROJECT_CODE)).min(1).max(50))
+      .optional(),
+    limit: limit(50, 20),
+  })
+  .transform(({ codigo, ...rest }) => ({ ...rest, ...(codigo ? { codigos: codigo } : {}) }));
 
 export const projectBody = z.object({
   codigo: projectCode,
@@ -299,6 +325,10 @@ export const searchQuery = z.object({
   estado: commaList(z.string().max(40), 10).optional(),
   tags: commaList(z.string().max(60), 10).optional(),
   solo_verificadas: verifiedOnly,
+  // SC-2026-054: the search with text filters as the listing does.
+  verificacion: z.enum(['pendiente', 'verificado', 'devuelta', 'no-verificable']).optional(),
+  actualizado_desde: isoDay.optional(),
+  autor: z.string().trim().min(1).max(100).optional(),
   limit: limit(50, 10),
   cursor,
 });
