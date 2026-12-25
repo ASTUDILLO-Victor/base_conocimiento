@@ -8,6 +8,7 @@ import { trackOperation } from './tracking.ts';
 /** A person reports at most this many entries per hour (SC-2026-034). */
 export const REPORTS_PER_HOUR = 30;
 const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
 /** The note of a report that says the entry is wrong or old: enough to tell a reviewer what to look at. */
 export const REPORT_NOTE = { min: 20, max: 1000 } as const;
 const KNOWLEDGE: readonly string[] = KNOWLEDGE_TYPES;
@@ -24,7 +25,7 @@ export interface ReportInput {
  * current verdict does not change. Any role reports: the one who consumes gives an opinion without editing.
  */
 export function reportEntry(ctx: ServiceContext, actor: Actor, input: ReportInput) {
-  return trackOperation(ctx, actor, 'reportar_entrada', 'write', async () => {
+  return trackOperation<{ id: string; resultado: ReportResult; en_cola: boolean; repetido?: true }>(ctx, actor, 'reportar_entrada', 'write', async () => {
     requireRole(actor, 'lector');
     const entry = entryOrThrow(ctx, actor, input.id);
     const nota = input.nota?.trim() ?? '';
@@ -33,7 +34,18 @@ export function reportEntry(ctx: ServiceContext, actor: Actor, input: ReportInpu
     }
     if (nota.length > REPORT_NOTE.max) throw new KbError('INVALID_ARGUMENT', `La nota tiene más de ${REPORT_NOTE.max} caracteres`);
     const at = now(ctx);
-    const recent = (await ctx.usage.reports()).filter((report) => report.por === actor.user && at.getTime() - Date.parse(report.en) < HOUR_MS);
+    const reports = await ctx.usage.reports();
+    // The same answer of the same person on the same entry within a day counts once (SC-2026-053, security review).
+    const repeated = reports.find(
+      (report) => report.id === entry.id && report.por === actor.user && report.resultado === input.resultado && at.getTime() - Date.parse(report.en) < DAY_MS,
+    );
+    if (repeated) {
+      return {
+        value: { id: entry.id, resultado: input.resultado, en_cola: isOpenReport(repeated) && KNOWLEDGE.includes(entry.type), repetido: true as const },
+        ids: [entry.id],
+      };
+    }
+    const recent = reports.filter((report) => report.por === actor.user && at.getTime() - Date.parse(report.en) < HOUR_MS);
     if (recent.length >= REPORTS_PER_HOUR) {
       throw new KbError('TOO_MANY_REPORTS', `Más de ${REPORTS_PER_HOUR} reportes en una hora: espere un rato y vuelva a intentarlo`);
     }

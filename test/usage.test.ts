@@ -76,7 +76,21 @@ test('report_entry: más de 30 reportes de una persona en una hora responden 429
   const lee = actor('lee', 'lector');
   const { id } = await service.create(actor('ana', 'contribuidor'), { project: 'ERP', tipo: 'conocimiento', titulo: 'El cierre de caja se hace por turno' });
   clock = new Date(2026, 11, 3, 14, 0);
-  for (let index = 0; index < 30; index++) await service.reportEntry(lee, { id, resultado: 'util' });
+  // Thirty different entries: the same report on the same entry within a day counts once (SC-2026-053).
+  const others = [];
+  for (let index = 0; index < 30; index++) {
+    others.push(
+      (
+        await service.create(actor('ana', 'contribuidor'), {
+          project: 'ERP',
+          tipo: 'conocimiento',
+          titulo: `Turno de caja número ${index + 1} de la sucursal`,
+          allow_similar: { distinta_porque: 'Cada turno es otra entrada de la prueba' },
+        })
+      ).id,
+    );
+  }
+  for (const other of others) await service.reportEntry(lee, { id: other, resultado: 'util' });
   await assert.rejects(service.reportEntry(lee, { id, resultado: 'util' }), { code: 'TOO_MANY_REPORTS' });
   clock = new Date(2026, 11, 3, 15, 1);
   assert.equal((await service.reportEntry(lee, { id, resultado: 'util' })).en_cola, false, 'útil: no va a la cola');

@@ -7,6 +7,8 @@ const SUFFIX_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const PROJECT_CODE = /^[A-Z0-9]{2,8}$/;
 export const MODULE_CODE = /^[A-Z0-9]{2,8}$/;
 export const USER_NAME = /^[a-z0-9][a-z0-9._-]{0,38}[a-z0-9]$/;
+/** The form of every ID of the vault (`FIX-ERP-20261028-7K3Q`, `USR-ana.perez`, `TBL-ERP-CXC_FACTURA`); any other is refused before the service (SC-2026-041). */
+export const ENTRY_ID_FORM = /^[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}$/;
 
 const RECORD_ID = /^(FIX|FUN|ONV|DEC|CON|DOC|PRP)-[A-Z0-9]{2,8}-\d{8}-[0-9A-Z]{4}$/;
 const ENTITY_ID =

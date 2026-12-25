@@ -281,6 +281,11 @@ export class KnowledgeService {
     return evidence.recheckEvidence(this.ctx, this.ask, only);
   }
 
+  /** «Qué cambió desde que se verificó» (SC-2026-053). */
+  changeSinceVerified(actor: Actor, id: string) {
+    return entries.changeSinceVerified(this.ctx, actor, id);
+  }
+
   restore(actor: Actor, input: entries.RestoreInput) {
     return entries.restoreVersion(this.ctx, actor, input);
   }

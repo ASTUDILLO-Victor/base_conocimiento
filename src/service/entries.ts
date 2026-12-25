@@ -8,6 +8,7 @@ import { isProtectedField, isRestrictionField, keepRestriction } from '../knowle
 import { TABLE_GENERATED_FIELDS, TABLE_GENERATED_SECTIONS } from '../knowledge/tables.ts';
 import { buildBody } from '../knowledge/templates.ts';
 import { REVIEWED_TYPES, reviewDate } from '../knowledge/freshness.ts';
+import { ENTRY_ID_FORM } from '../knowledge/ids.ts';
 import { confidenceOf, needsReverification, resetVerification } from '../knowledge/verification.ts';
 import {
   CHANGE_STATES,
@@ -594,14 +595,23 @@ export function getChangeHistory(ctx: ServiceContext, actor: Actor, input: Histo
   return trackOperation(ctx, actor, 'get_change_history', 'read', async () => {
     let path: string;
     let deletion: Deletion | undefined;
+    let restricted = false;
     if (input.id) {
+      // An ID, never a glob: a deleted note is looked for with it in a pathspec of git (SC-2026-053, security review).
+      if (!ENTRY_ID_FORM.test(input.id)) throw entryNotFound(input.id);
       const live = liveEntry(ctx, actor, input.id);
-      if (live) path = live.path;
-      else {
-        // Deleted: its file still has a history, and whoever asks must have had access to its project.
+      if (live) {
+        path = live.path;
+        restricted = isRestricted(live);
+      } else {
+        // Deleted: its file still has a history, and whoever asks must have had access to its project; a note that names
+        // no project (a user's) is nobody's to read here, as in the papelera.
         deletion = await deletedEntry(ctx, input.id);
         if (!deletion) throw entryNotFound(input.id);
-        requireEntryProject(actor, input.id, projectOf(input.id, parseStoredNote(input.id, await ctx.deps.git.show(deletion.parent, deletion.path))));
+        const note = parseStoredNote(input.id, await ctx.deps.git.show(deletion.parent, deletion.path));
+        const project = projectOf(input.id, note);
+        if (!project || !canAccessProject(actor, project)) throw entryNotFound(input.id);
+        restricted = note.frontmatter['confidencialidad'] !== undefined && note.frontmatter['confidencialidad'] !== 'interna';
         path = deletion.path;
       }
     } else if (input.project) path = `Proyectos/${projectSlugOf(projectOrThrow(ctx, actor, input.project))}/`;
@@ -610,7 +620,8 @@ export function getChangeHistory(ctx: ServiceContext, actor: Actor, input: Histo
     // One more than the page says whether there is another one, back to the first commit (SC-2026-027).
     const skip = input.cursor ? Number.parseInt(input.cursor, 10) || 0 : 0;
     const found = await ctx.deps.git.log({ path, since: input.since, limit: input.limit + 1, skip, author: input.autor });
-    const commits = found.slice(0, input.limit);
+    // Who wrote each commit: by name for everyone, its email only for a reviewer (SC-2026-053, security review).
+    const commits = found.slice(0, input.limit).map((commit) => (hasRole(actor.role, 'revisor') ? commit : { ...commit, email: '' }));
     const next_cursor = found.length > input.limit ? String(skip + input.limit) : undefined;
     let diff: { diff: string; truncated: boolean } | undefined;
     if (input.diff) {
@@ -627,6 +638,64 @@ export function getChangeHistory(ctx: ServiceContext, actor: Actor, input: Histo
         ...(next_cursor ? { next_cursor } : {}),
         ...(diff ? { diff } : {}),
       },
+      // Reading a restricted entry's history (its diff carries the content) is audited, as reading the entry is.
+      restricted,
+      ...(input.id ? { ids: [input.id] } : {}),
+    };
+  });
+}
+
+/** How far back «Qué cambió desde que se verificó» looks for the last verified version, in commits of the entry. */
+const VERIFIED_LOOKBACK = 50;
+
+/**
+ * «Qué cambió desde que se verificó» (SC-2026-053), for every role that reads the entry: the last version of it a person
+ * verified (the newest commit where its verdict was `verificado`) and the diff from it to today's. Without changes it
+ * says so; never verified, it says that too. The same access as reading it: another project's is not found.
+ */
+export interface VerifiedChange {
+  id: string;
+  verificada: boolean;
+  commit?: string;
+  actual?: string;
+  fecha_verificacion?: string;
+  verificado_por?: string;
+  sin_cambios?: boolean;
+  diff?: { diff: string; truncated: boolean };
+}
+
+export function changeSinceVerified(ctx: ServiceContext, actor: Actor, id: string) {
+  return trackOperation<VerifiedChange>(ctx, actor, 'cambio_desde_verificada', 'read', async () => {
+    const entry = entryOrThrow(ctx, actor, id);
+    const commits = await ctx.deps.git.log({ path: entry.path, limit: VERIFIED_LOOKBACK });
+    let verified: { sha: string; frontmatter: Frontmatter } | undefined;
+    for (const commit of commits) {
+      const raw = await ctx.deps.git.show(commit.sha, entry.path).catch(() => undefined);
+      if (raw === undefined) continue;
+      const note = parseStoredNote(entry.id, raw);
+      if (note.frontmatter['verificacion'] === 'verificado') {
+        verified = { sha: commit.sha, frontmatter: note.frontmatter };
+        break;
+      }
+    }
+    const restricted = isRestricted(entry);
+    if (!verified || !commits[0]) return { value: { id: entry.id, verificada: false }, restricted, ids: [entry.id] };
+    const head = commits[0].sha;
+    const diff = verified.sha === head ? undefined : await ctx.deps.git.diff(verified.sha, head, entry.path, ctx.deps.config.limits.maxDiffBytes);
+    const by = linkTarget(verified.frontmatter['verificado_por']);
+    return {
+      value: {
+        id: entry.id,
+        verificada: true,
+        commit: verified.sha,
+        actual: head,
+        ...(typeof verified.frontmatter['fecha_verificacion'] === 'string' ? { fecha_verificacion: verified.frontmatter['fecha_verificacion'] } : {}),
+        ...(by ? { verificado_por: by.replace(/^USR-/, '') } : {}),
+        sin_cambios: !diff || !diff.diff.trim(),
+        ...(diff?.diff.trim() ? { diff } : {}),
+      },
+      restricted,
+      ids: [entry.id],
     };
   });
 }

@@ -210,8 +210,33 @@ const OWN_ACCOUNT_ROUTES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * What a contributor or a reader reads in the panel besides its account (SC-2026-053, «Consulta»): the search, an entry
+ * (the service gives only those of its projects, as by MCP), its history and what changed since it was verified, the
+ * projects and the configuration for the filters, and a document of its projects with its file. All of them read; the
+ * only write is «Me sirvió / Está mal / Ya no vale», which is `report_entry`, open to every role by MCP too.
+ */
+export const READER_ROUTES: readonly RegExp[] = [
+  /^GET \/entries\/search$/,
+  // The :id is an ID of the base (`ENTRY_ID_FORM`): never a word of another route, a glob nor another case of one.
+  /^GET \/entries\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}$/,
+  /^GET \/entries\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\/history$/,
+  /^GET \/entries\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\/verificada$/,
+  /^POST \/entries\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\/report$/,
+  /^GET \/projects$/,
+  /^GET \/config$/,
+  /^GET \/documents\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}$/,
+  /^GET \/documents\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\/archivo$/,
+];
+
+/** Whether a contributor or a reader may take the route: its account, or the reading of «Consulta». */
+export function readerMayTake(method: string, path: string): boolean {
+  const route = `${method} ${path}`;
+  return OWN_ACCOUNT_ROUTES.has(route) || READER_ROUTES.some((pattern) => pattern.test(route));
+}
+
+/**
  * After the token check, the panel admits reviewers and administrators (ADR-018), and a contributor or a
- * reader only to their own account (SC-2026-033); the actor goes in `res.locals.actor`. This only opens the
+ * reader only to their own account (SC-2026-033) and to read the base (SC-2026-053); the actor goes in `res.locals.actor`. This only opens the
  * door: what is the administrator's (users, health, audit trail, documents, restoring) is refused by the
  * service, never by the router alone.
  */
@@ -221,7 +246,7 @@ export const requirePanelAccess: RequestHandler = (req, res, next) => {
     res.status(403).json({ ok: false, error: { code: 'FORBIDDEN', message: 'El panel es para revisores y administradores' } });
     return;
   }
-  if (!hasRole(actor.role, 'revisor') && !OWN_ACCOUNT_ROUTES.has(`${req.method} ${req.path}`)) {
+  if (!hasRole(actor.role, 'revisor') && !readerMayTake(req.method, req.path)) {
     res.status(403).json({ ok: false, error: { code: 'FORBIDDEN', message: 'El panel es para revisores y administradores: con su rol, solo su cuenta' } });
     return;
   }

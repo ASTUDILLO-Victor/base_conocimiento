@@ -2,11 +2,11 @@
 id: SC-2026-053-consulta-para-lectores
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 24
@@ -106,3 +106,36 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   SC-2026-026 y SC-2026-033. Relacionadas: SC-2026-021, SC-2026-034.
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: **implementada** en `etapa-7` (sesión autónoma); falta el criterio 7 manual.
+  - **La puerta**: `READER_ROUTES` y `readerMayTake` (`src/http/auth.ts`). A lector y contribuidor les abren, además de su
+    cuenta, la búsqueda, una entrada, su historial, lo que cambió desde que se verificó, «Me sirvió / Está mal / Ya no
+    vale» (`POST /entries/:id/report`, que es `report_entry`), los proyectos y la configuración (para los filtros), y un
+    documento con su archivo (recomendación 3). El `:id` tiene que tener la forma de un ID. El servicio da solo lo de sus
+    proyectos, con las mismas funciones que el MCP.
+  - **«Qué cambió desde que se verificó»**: `changeSinceVerified` (`src/service/entries.ts`) busca en el historial de la
+    entrada la última versión con `verificacion: verificado` (hasta 50 commits) y la compara con la de hoy.
+  - **El panel**: «Consulta» en el menú de los cuatro roles (recomendación 2) y la entrada en solo lectura
+    (`/consulta/:id`), con contenido, ficha, enlaces, la fecha de su verificación, la comparación y los tres botones. Un
+    enlace a una entrada, para quien no llega a Entradas, abre la consulta.
+  - **Decisión al implementar (las restringidas).** El criterio 1 dice que una entrada restringida da 404 «como por MCP».
+    Pero el MCP sirve las restringidas de sus proyectos a cualquier rol y las audita: es lo que dice «restringida = solo
+    el proyecto» (SC-2026-041, recomendación 1 de SC-2026-049). Se mantuvo esa misma regla en el panel. Esconderlas a
+    lector y contribuidor también cambiaría el MCP, y un desarrollador necesita lo restringido de su proyecto. Se sirven y
+    se auditan, también su historial.
+  - **Revisión de seguridad** (agente `security-reviewer`, por `toca_auth`): condicional, sin escrituras abiertas ni
+    fugas de proyectos ajenos. Arreglado en esta spec:
+    - SEC-1: un ID que era un comodín de git llegaba al historial de una entrada borrada. Ahora la puerta pide la forma
+      de un ID, el servicio la valida y una nota borrada sin proyecto no se lee.
+    - SEC-2b: el historial de una restringida ahora se audita.
+    - SEC-3: una versión anterior de un documento la baja solo un revisor.
+    - SEC-4: la búsqueda de la versión verificada mira 50 commits, no 200.
+    - SEC-5: el mismo reporte de la misma persona sobre la misma entrada, en el día, cuenta una vez.
+    - SEC-6: el correo de los autores del historial, solo para un revisor; también por MCP.
+    - Un escape roto en un enlace ya no rompe el panel.
+
+    SEC-2 y SEC-2c (las restringidas y sus documentos) quedan como la decisión de arriba.
+  - **Pruebas.** `test/consult.test.ts` cubre los criterios 1 a 5 y los arreglos de seguridad. `test/web.test.ts` cubre las
+    rutas de «Consulta» y que la página no edite. Se actualizaron las pruebas del menú.
+  - Mutaciones (`herramientas/mutaciones-sc053.json` y `-b`) 12/12. Se descartaron dos que no cambian nada: el
+    esquema repite la nota obligatoria que el servicio ya exige, y comparar una versión consigo misma da un diff vacío.
+    Tipos y lint en 0.

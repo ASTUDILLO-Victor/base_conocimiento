@@ -1,4 +1,6 @@
 import * as z from 'zod/v4';
+import { REPORT_RESULTS } from '../../usage/usage.ts';
+import { REPORT_NOTE } from '../../service/usage.ts';
 import { ROLES } from '../../access/roles.ts';
 import { MAX_TOKEN_DAYS } from '../../access/users.ts';
 import { REQUEST_MODES } from '../../graph/builder-state.ts';
@@ -110,6 +112,9 @@ export const noticesQuery = z.object({ no_leidos: z.stringbool().optional() });
 
 /** The own notices read: those of `ids`, or all of them with `todos`. */
 export const noticesReadBody = z.object({ ids: z.array(z.string().max(20)).max(200).optional(), todos: z.boolean().optional() }).strict();
+
+/** A report of an entry from the panel (SC-2026-053): what `report_entry` takes, with the same note rule. */
+export const reportBody = z.object({ resultado: z.enum(REPORT_RESULTS), nota: z.string().min(REPORT_NOTE.min).max(REPORT_NOTE.max).optional() }).strict();
 
 /** «Preguntar al autor»: the question, which the service bounds. */
 export const questionBody = z.object({ texto: z.string().max(2000) }).strict();

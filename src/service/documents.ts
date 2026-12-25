@@ -271,10 +271,13 @@ async function noteAt(ctx: ServiceContext, entry: Entry, commit: string): Promis
  */
 export function readDocument(ctx: ServiceContext, actor: Actor, input: { id: string; commit?: string }) {
   return trackOperation(ctx, actor, 'descargar_documento', 'audited', async () => {
-    requireRole(actor, 'revisor');
+    // Whoever reads the base downloads the documents of its projects (SC-2026-053); the access by project is the entry's.
+    requireRole(actor, 'lector');
     const entry = documentOrThrow(ctx, actor, input.id);
     const { commit } = input;
     let frontmatter = entry.frontmatter;
+    // A version replaced may hold what was taken out: only a reviewer downloads it (SC-2026-053, security review).
+    if (commit !== undefined) requireRole(actor, 'revisor');
     if (commit !== undefined) {
       if (!(await ctx.deps.git.isCommit(commit))) throw new KbError('INVALID_ARGUMENT', `${commit} no es un commit del historial`);
       const old = await noteAt(ctx, entry, commit);

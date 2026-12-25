@@ -28,6 +28,8 @@ import { UsersPage } from './pages/UsersPage.js';
 import { VerificationPage } from './pages/VerificationPage.js';
 import { NoticesPage } from './pages/NoticesPage.js';
 import { MyDayPage } from './pages/MyDayPage.js';
+import { ConsultEntryPage } from './pages/ConsultEntryPage.js';
+import { ConsultPage } from './pages/ConsultPage.js';
 
 /**
  * @typedef {(props: { params: Record<string, string> }) => any} Page
@@ -50,6 +52,9 @@ export const ROUTES = [
   { pattern: '/', label: 'Inicio', icon: 'inicio', page: DashboardPage, role: 'admin' },
   // What is assigned to each person, what came back and what it proposed (SC-2026-052): every role.
   { pattern: '/mi-dia', label: 'Mi día', icon: 'reloj', page: MyDayPage, role: 'lector' },
+  // Reading the base in the panel (SC-2026-053): every role, nothing that edits.
+  { pattern: '/consulta', label: 'Consulta', icon: 'buscar', page: ConsultPage, role: 'lector' },
+  { pattern: '/consulta/:id', crumb: ':id', page: ConsultEntryPage, role: 'lector' },
   { pattern: '/proyectos', label: 'Proyectos', group: 'Gestión', icon: 'proyectos', page: ProjectsPage, role: 'admin' },
   { pattern: '/proyectos/nuevo', crumb: 'Nuevo proyecto', page: ProjectCreatePage, role: 'admin' },
   // A reviewer reads a project, to describe the tables of its map (SC-2026-030); the list and the rest stay the administrator's.
@@ -194,6 +199,15 @@ export function returnFor(user, signIn) {
   return resolveRoute(signIn.returnTo, user.role) ? signIn.returnTo : undefined;
 }
 
+/** A part of an address, decoded; as it came when its escape is broken. @param {string} part */
+function safeDecode(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 /**
  * The page of `path` and its parameters, or undefined if no route matches or the role does not reach
  * it. The values of the query (`?proyecto=ERP`) come in the parameters too; those of the path win.
@@ -203,6 +217,9 @@ export function returnFor(user, signIn) {
  * @returns {{ page: Page, params: Record<string, string> } | undefined}
  */
 export function resolveRoute(path, role, wholeServer = true) {
+  // A link to an entry, for whoever does not reach Entradas, opens it in «Consulta» (SC-2026-053).
+  const entry = /^\/entradas\/(?!nueva$|eliminadas$)([^/?]+)$/.exec(path.split('?')[0] ?? path);
+  if (entry && !hasRole(role, 'revisor')) return { page: ConsultEntryPage, params: { id: safeDecode(entry[1] ?? '') } };
   for (const route of ROUTES) {
     const params = match(route.pattern, path);
     if (params) return reaches(route, role, wholeServer) ? { page: route.page, params: { ...queryOf(path), ...params } } : undefined;

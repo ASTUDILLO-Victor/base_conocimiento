@@ -47,6 +47,7 @@ import {
   assigneesQuery,
   evolutionQuery,
   questionBody,
+  reportBody,
   newUserBody,
   oauthClientBody,
   passwordAndCodeBody,
@@ -761,6 +762,19 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.post(
     '/entries/:id/validate',
     route((req, actor) => service.validate(actor, { id: id(req) })),
+  );
+  // «Me sirvió», «Está mal», «Ya no vale» from the panel (SC-2026-053): report_entry, for every role.
+  router.post(
+    '/entries/:id/report',
+    route((req, actor) => {
+      const body = reportBody.parse(req.body ?? {});
+      return service.reportEntry(actor, { id: id(req), resultado: body.resultado, ...(body.nota !== undefined ? { nota: body.nota } : {}) });
+    }, 201),
+  );
+  // «Qué cambió desde que se verificó» (SC-2026-053).
+  router.get(
+    '/entries/:id/verificada',
+    route((req, actor) => service.changeSinceVerified(actor, id(req))),
   );
   // «Preguntar al autor» (SC-2026-051): a notice to whoever wrote the entry.
   router.post(

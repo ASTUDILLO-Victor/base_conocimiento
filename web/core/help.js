@@ -65,6 +65,11 @@ export const SECTION_HELP = {
     'Cada elemento dice qué le pide (revisar, verificar, retomar o completar la evidencia) y quién se lo asignó.',
     'Debajo, lo que un revisor le devolvió y sus propuestas que todavía esperan.',
   ],
+  '/consulta': [
+    'Escriba lo que busca (un síntoma, una opción, una tabla) y elija «Buscar»; filtre por proyecto o por tipo si hace falta.',
+    'Cada resultado dice su confianza: «Verificada» la comprobó una persona; «Sin verificar» es una hipótesis.',
+    'Abra una entrada para leerla; abajo, «Qué cambió desde que se verificó» y si le sirvió, estaba mal o ya no vale.',
+  ],
   '/indicadores': [
     'Arriba, cómo está la base hoy: las colas y su espera, lo verificado, lo leído y quién tiene el kit al día.',
     'Debajo, semana por semana: quién escribe y quién lee, los veredictos y su ritmo, y lo que reportan quienes consultan.',

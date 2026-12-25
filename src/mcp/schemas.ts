@@ -1,4 +1,5 @@
 import * as z from 'zod/v4';
+import { ENTRY_ID_FORM } from '../knowledge/ids.ts';
 import { COMPLIANCE_FLAGS } from '../knowledge/sensitivity.ts';
 import {
   AGENT_CREATABLE_TYPES,
@@ -14,8 +15,7 @@ import {
 
 /** The argument primitives the MCP tools and the administration API both validate. */
 
-/** The form of every ID of the vault (`FIX-ERP-20261028-7K3Q`, `USR-ana.perez`, `TBL-ERP-CXC_FACTURA`); any other is refused before the service (SC-2026-041). */
-export const ENTRY_ID_FORM = /^[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}$/;
+export { ENTRY_ID_FORM };
 export const entryId = z
   .string()
   .min(5)

@@ -232,6 +232,7 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
     [
       'Inicio',
       'Mi día',
+      'Consulta',
       'Proyectos',
       'Documentos',
       'Entradas',
@@ -284,13 +285,13 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
   );
   assert.deepEqual(
     navFor('revisor').map((item) => item.path),
-    ['/mi-dia', '/entradas', '/propuestas', '/verificacion', '/grafos', '/indicadores'],
+    ['/mi-dia', '/consulta', '/entradas', '/propuestas', '/verificacion', '/grafos', '/indicadores'],
   );
   const { GraphsPage } = await webModule<{ GraphsPage: unknown }>('pages/GraphsPage.js');
   assert.equal(resolveRoute('/grafos', 'revisor')?.page, GraphsPage, 'los grafos, para leerlos (SC-2026-006)');
   assert.deepEqual(
     navFor('contribuidor').map((item) => item.path),
-    ['/mi-dia'],
+    ['/mi-dia', '/consulta'],
     'quien entra solo a su cuenta tiene «Mi día» (SC-2026-052)',
   );
   assert.deepEqual(
@@ -309,8 +310,7 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
   assert.notEqual(resolveRoute('/proyectos/ERP', 'revisor'), undefined);
   assert.ok(
     ROUTES.every(
-      (route) =>
-        route.role === 'admin' || route.role === 'revisor' || route.pattern === '/cuenta' || route.pattern === '/avisos' || route.pattern === '/mi-dia',
+      (route) => route.role === 'admin' || route.role === 'revisor' || ['/cuenta', '/avisos', '/mi-dia', '/consulta', '/consulta/:id'].includes(route.pattern),
     ),
     'de las páginas del panel, un lector o un contribuidor alcanzan solo su cuenta (SC-2026-033) sus avisos (SC-2026-051) y su día (SC-2026-052)',
   );
@@ -363,19 +363,19 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
   }>('routes.js');
   const shape = (role: string) => navGroups(role).map(({ group, items }) => [group, items.map((item) => item.label)]);
   assert.deepEqual(shape('admin'), [
-    [undefined, ['Inicio', 'Mi día']],
+    [undefined, ['Inicio', 'Mi día', 'Consulta']],
     ['Gestión', ['Proyectos', 'Documentos', 'Entradas']],
     ['Revisión', ['Propuestas', 'Verificación']],
     ['Sistema', ['Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores', 'Servidor']],
   ]);
   assert.deepEqual(shape('revisor'), [
-    [undefined, ['Mi día']],
+    [undefined, ['Mi día', 'Consulta']],
     ['Gestión', ['Entradas']],
     ['Revisión', ['Propuestas', 'Verificación']],
     ['Sistema', ['Grafos', 'Indicadores']],
   ]);
   // «Mi día» (SC-2026-052) is every role's: a contributor sees only it.
-  assert.deepEqual(shape('contribuidor'), [[undefined, ['Mi día']]]);
+  assert.deepEqual(shape('contribuidor'), [[undefined, ['Mi día', 'Consulta']]]);
 
   const { Icon } = await webModule<{ Icon(props: { name: string }): { props: { children: unknown } } }>('components/atoms/Icon.js');
   for (const item of navFor('admin')) {
@@ -1093,15 +1093,16 @@ test('Verificación y Salud (SC-2026-035): la tercera pestaña y su número, el 
 });
 
 test('el rediseño (SC-2026-036): la ayuda de cada sección, Inicio con lo que espera y lo que está en orden, el buscador de toda la base con el teclado, los contadores del revisor y el ritmo de la cola', async () => {
-  // «¿Cómo funciona esta sección?» on each of the 13 sections of the menu, passed by its page; a detail has none.
+  // «¿Cómo funciona esta sección?» on each of the 14 sections of the menu, passed by its page; a detail has none.
   const help = await webModule<{ SECTION_HELP: Record<string, string[]>; helpFor(path: string): string[] | undefined }>('core/help.js');
   const { navGroups } = await webModule<{ navGroups(role: string): Array<{ items: Array<{ path: string }> }> }>('routes.js');
   const sections = navGroups('admin').flatMap((group) => group.items.map((item) => item.path));
-  assert.equal(sections.length, 13);
+  assert.equal(sections.length, 14);
   assert.deepEqual(Object.keys(help.SECTION_HELP).sort(), [...sections].sort());
   const pageOf: Record<string, string> = {
     '/': 'DashboardPage',
     '/mi-dia': 'MyDayPage',
+    '/consulta': 'ConsultPage',
     '/proyectos': 'ProjectsPage',
     '/documentos': 'DocumentsPage',
     '/entradas': 'EntriesPage',
@@ -5681,4 +5682,22 @@ test('el panel deja de esperar un pedido a los 30 s y lo dice; un pedido que esp
     globalThis.fetch = saved;
     AbortSignal.timeout = timeout;
   }
+});
+
+test('«Consulta» (SC-2026-053): para todos los roles; un enlace a una entrada, para quien no llega a Entradas, abre la entrada en solo lectura', async () => {
+  const { resolveRoute } = await webModule<{ resolveRoute(path: string, role: string): { page: unknown; params: Record<string, string> } | undefined }>(
+    'routes.js',
+  );
+  const { ConsultPage } = await webModule<{ ConsultPage: unknown }>('pages/ConsultPage.js');
+  const { ConsultEntryPage } = await webModule<{ ConsultEntryPage: unknown }>('pages/ConsultEntryPage.js');
+  const { EntryDetailPage } = await webModule<{ EntryDetailPage: unknown }>('pages/EntryDetailPage.js');
+  for (const role of ['lector', 'contribuidor', 'revisor', 'admin']) assert.equal(resolveRoute('/consulta', role)?.page, ConsultPage, role);
+  assert.deepEqual(resolveRoute('/consulta/CON-ERP-20990101-AAAA', 'lector'), { page: ConsultEntryPage, params: { id: 'CON-ERP-20990101-AAAA' } });
+  assert.deepEqual(resolveRoute('/entradas/CON-ERP-20990101-AAAA', 'lector'), { page: ConsultEntryPage, params: { id: 'CON-ERP-20990101-AAAA' } });
+  assert.equal(resolveRoute('/entradas/CON-ERP-20990101-AAAA', 'revisor')?.page, EntryDetailPage, 'el revisor sigue en Entradas');
+  assert.equal(resolveRoute('/entradas/nueva', 'lector'), undefined, 'crear no');
+  assert.equal(resolveRoute('/entradas/%E0%A4%A', 'lector')?.page, ConsultEntryPage, 'un escape roto no rompe el panel');
+  const source = await readFile(fileURLToPath(new URL('../web/pages/ConsultEntryPage.js', import.meta.url)), 'utf8');
+  assert.doesNotMatch(source, /api\.(patch|put|del)\(|\/proposals|set_verdict/, 'la consulta no edita, no propone ni verifica');
+  assert.match(source, /\/entries\/\$\{id\}\/report/, 'reporta con report_entry');
 });

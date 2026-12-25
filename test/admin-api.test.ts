@@ -1162,11 +1162,14 @@ test('el revisor de un proyecto descarga sus documentos, también una versión a
   const line = (await auditLines()).filter((entry) => entry['tool'] === 'descargar_documento').at(-1);
   assert.deepEqual([line?.['user'], line?.['ids'], line?.['commit']], ['rev-erp', [id], list[1]!.commit], 'quién, qué documento y qué versión');
 
-  // Of another project, it does not exist for it (SC-2026-041); without the role, 403.
+  // Of another project, it does not exist for it (SC-2026-041). A contributor of the project downloads the current
+  // version since SC-2026-053 («Consulta»), never an older one nor the list of versions.
   for (const [token, path, status] of [
     [stranger, `/api/admin/documents/${id}/archivo`, 404],
     [stranger, `/api/admin/documents/${id}/versions`, 404],
-    [contributor, `/api/admin/documents/${id}/archivo`, 403],
+    [contributor, `/api/admin/documents/${id}/archivo`, 200],
+    [contributor, `/api/admin/documents/${id}/archivo?commit=${list[1]!.commit}`, 403],
+    [contributor, `/api/admin/documents/${id}/versions`, 403],
   ] as const) {
     assert.equal((await call('GET', path, { token })).status, status, `${path} con otro proyecto o sin el rol`);
   }
