@@ -691,7 +691,7 @@ export function changeSinceVerified(ctx: ServiceContext, actor: Actor, id: strin
         actual: head,
         ...(typeof verified.frontmatter['fecha_verificacion'] === 'string' ? { fecha_verificacion: verified.frontmatter['fecha_verificacion'] } : {}),
         ...(by ? { verificado_por: by.replace(/^USR-/, '') } : {}),
-        sin_cambios: !diff || !diff.diff.trim(),
+        sin_cambios: !diff?.diff.trim(),
         ...(diff?.diff.trim() ? { diff } : {}),
       },
       restricted,
