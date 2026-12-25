@@ -2,11 +2,11 @@
 id: SC-2026-055-revision-de-accesos
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 20
@@ -101,3 +101,43 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   (página 2). Relacionadas: SC-2026-049 (quién responde, trabaja hasta), SC-2026-051 (avisos), SC-2026-052 (asignaciones).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: **implementada** en `etapa-7` (sesión autónoma); falta el criterio 6 manual.
+  - **La revisión** (`src/service/access-review.ts`, recomendaciones 1 y 2): cada `access.reviewDays` días (90 por
+    omisión, de 30 a 365, en caliente) cada cuenta activa de una persona queda por revisar, contados desde su última
+    revisión o, si nunca se revisó, desde que se creó (una fecha ilegible la deja vencida: nunca falla abierta). La revisa
+    quien responde por su acceso (el dato de SC-2026-049) o un administrador que gestiona sus proyectos; nadie la suya.
+    Decisiones: `sigue` (que puede llevar el rol y los proyectos que se vieron: si cambiaron, 409), `cambiar` (la edición
+    de siempre, del administrador) y `revocar` (el revocar con destino). Auditoría `revisar_acceso`.
+  - **Decisión al implementar (dónde se guarda)**: la spec nombraba columnas nuevas en `usuario` de MySQL. Se guarda en
+    `<configDir>/revisiones-de-acceso.json`, igual con las cuentas en archivo o en la base y sin tocar el esquema de la
+    base real (como la tabla aparte de SC-2026-049). Queda en el inventario de datos personales.
+  - **Dónde se ve**: Usuarios → «Accesos por revisar» (`GET /users?por_revisar=true`), «Revisión del acceso» en la ficha
+    de la persona (con «Sigue igual», «Cambiar el rol o los proyectos» y «Revocar»), «Mi día» (con «Sigue igual» ahí
+    mismo para quien responde sin ser administrador), Inicio (`accesos_por_revisar` en `/status`), un aviso por día a
+    cada revisor (`accesos_por_revisar`) y Salud: una revisión vencida hace más de 14 días es el problema «Accesos sin
+    revisar». Una revisión vencida no corta el acceso (recomendación 3).
+  - **Revocar con destino** (recomendación 4): `GET /users/:user/a-cargo` agrupa lo que la persona tiene a cargo (fix,
+    funcionalidades y opciones nuevas abiertos de los que es `responsable`, proyectos y módulos de cuyos `responsables`
+    es parte, asignaciones de las colas) y `POST /users/:user/revoke` pide un destino por grupo con algo: otra persona o
+    `null`, explícito. Las fichas cambian en el mismo commit que archiva la ficha `USR-`, con el trailer `KB-Pedido-por`;
+    las asignaciones pasan con su plazo y se avisa a quien las recibe; la auditoría guarda cada destino. Un fix o una
+    funcionalidad «sin responsable» queda con `responsable: desconocido`, porque el esquema lo exige. La CLI suma
+    `--a <usuario>` y `--sin-responsable`; `DELETE /users/:user` sigue para quien no tiene nada a cargo.
+  - **Revisión de seguridad** (agente `security-reviewer`, por `toca_auth`): aprobada con condiciones, sin bypass de
+    autorización. Arreglado en esta spec:
+    - SEC-1: el destino se valida para cada elemento, como reasignar uno por uno (de su proyecto; una verificación o una
+      propuesta, un revisor del proyecto que no la escribió ni la pidió), y un administrador limitado no revoca a quien
+      tiene a cargo algo de otros proyectos.
+    - SEC-2: una nota que no cumple las reglas por algo propio no frena la revocación: queda como estaba y la respuesta la
+      nombra en `sin_reasignar`; la CLI puede pasar destinos.
+    - SEC-3: el token se corta apenas se confirma el commit; las asignaciones, después, sin poder impedirlo.
+    - SEC-4: un administrador limitado no ve en `a-cargo` lo de otros proyectos (`fuera_de_su_alcance` lo cuenta), y la
+      revisión y `a-cargo` responden 403 igual para «no es suya» que para «no existe».
+    - SEC-5: «Sigue igual» confirma lo que se vio. También: los enlaces con alias o encabezado a la persona se quitan
+      todos, y quien responde sin ser administrador confirma desde «Mi día».
+    - Quedan como están, a sabiendas: el aviso diario sin cerrojo (dos minutos a la vez podrían repetirlo) y que un
+      rechazo de la revisión no nombre la cuenta en la auditoría, como el resto de la aplicación.
+  - **Pruebas**: `test/access-review.test.ts` (los 5 criterios mecánicos, las rutas por HTTP y la revisión de
+    seguridad), `web.test.ts` (el diálogo, la ficha, Salud e Inicio) y el conteo de claves de `server-config.test.ts`.
+  - **Mutaciones**: 20/20 detectadas (`herramientas/mutaciones-sc055.json`); la de las cuentas revocadas sobrevivió la
+    primera vez (la revocada de la prueba no estaba vencida) y murió con una revocada vencida.

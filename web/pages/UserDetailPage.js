@@ -4,7 +4,10 @@ import { Button } from '../components/atoms/Button.js';
 import { Input } from '../components/atoms/Input.js';
 import { Link } from '../components/atoms/Link.js';
 import { Spinner } from '../components/atoms/Spinner.js';
+import { roleLabel } from '../core/format.js';
 import { ConfirmDialog } from '../components/molecules/ConfirmDialog.js';
+import { AccessReviewCard } from '../components/organisms/AccessReviewCard.js';
+import { RevokeDialog } from '../components/organisms/RevokeDialog.js';
 import { EmptyState } from '../components/molecules/EmptyState.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
@@ -46,6 +49,9 @@ const LEAVE = 'El token nuevo se muestra una sola vez: si sale ahora, se pierde 
 const LEAVE_RESET = 'El enlace se muestra una sola vez: si sale ahora, se pierde y hay que dar otro. ¿Salir de todos modos?';
 const LEAVE_PASSWORD = 'La contraseña temporal se muestra una sola vez: si sale ahora, se pierde y hay que dar otra. ¿Salir de todos modos?';
 
+/** The roles to choose in a review that changes the access (SC-2026-055). */
+const ROLE_CHOICES = ['lector', 'contribuidor', 'revisor', 'admin'].map((value) => ({ value, label: roleLabel(value) }));
+
 /**
  * One user: its data and, for an active one, editing it, renewing its token (shown once) and revoking
  * it. The administrator's own user cannot be revoked nor lose its role; the server enforces it too.
@@ -85,12 +91,23 @@ export function UserDetailPage({ params }) {
     setIssued(result);
   });
   const [revoked, setRevoked] = useState(false);
-  const revoke = useAction(async () => {
-    const result = /** @type {PanelUser} */ (await api.del(path));
-    showToast({ kind: 'ok', title: `Se revocó a ${result.name}`, detail: `El token de ${result.user} ya no funciona.` });
+  // Revoking asks where what the person has in charge goes (SC-2026-055); from the review, it is its decision.
+  const [revokeViaReview, setRevokeViaReview] = useState(false);
+  const revokedNow = (/** @type {unknown} */ result) => {
+    // A note that could not be handed over (it breaks the rules for a reason of its own) is told back (SC-2026-055).
+    const revokedUser = /** @type {{ sin_reasignar?: Array<{ id: string }> } | undefined} */ (result);
+    const skipped = revokedUser?.sin_reasignar ?? [];
+    showToast({
+      kind: 'ok',
+      title: `Se revocó a ${user.data?.name ?? name}`,
+      detail: skipped.length
+        ? `El token de ${name} ya no funciona. No se pudieron reasignar ${skipped.map((one) => one.id).join(', ')}: corríjalos a mano (Salud los muestra).`
+        : `El token de ${name} ya no funciona; lo que tenía a cargo pasó a quien se eligió.`,
+    });
+    setDialog(null);
     setRevoked(true);
     user.reload();
-  });
+  };
   const giveTemporary = useAction(async () => {
     setTemporary(/** @type {IssuedPassword} */ (await api.post(`${path}/contrasena`)));
   });
@@ -160,10 +177,6 @@ export function UserDetailPage({ params }) {
       return;
     }
     await renew.run(Number(days));
-    setDialog(null);
-  };
-  const confirmRevocation = async () => {
-    await revoke.run();
     setDialog(null);
   };
   const confirmRemoveFactor = async () => {
@@ -250,6 +263,20 @@ export function UserDetailPage({ params }) {
   } else if (data) {
     content = html`<${UserDetails} user=${data} self=${self} />
       ${
+        data.active && !self && data.revision
+          ? html`<${AccessReviewCard}
+              user=${data}
+              review=${data.revision}
+              roles=${ROLE_CHOICES}
+              onRevoke=${() => {
+                setRevokeViaReview(true);
+                setDialog('revoke');
+              }}
+              onDone=${user.reload}
+            />`
+          : null
+      }
+      ${
         data.active && !data.service && hasRole(data.role, 'revisor')
           ? html`<section class="group/stack grid gap-4 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="ausencia-titulo">
               <${Heading} level=${2} id="ausencia-titulo">Ausencia<//>
@@ -281,7 +308,18 @@ export function UserDetailPage({ params }) {
         ? html`<${Button} variant="secondary" onClick=${startEditing}>Editar<//>
             <${Button} variant="secondary" onClick=${openRenewal}>Renovar token<//>
             ${inAudit}
-            ${self ? null : html`<${Button} variant="danger" onClick=${() => setDialog('revoke')}>Revocar<//>`}`
+            ${
+              self
+                ? null
+                : html`<${Button}
+                    variant="danger"
+                    onClick=${() => {
+                      setRevokeViaReview(false);
+                      setDialog('revoke');
+                    }}
+                    >Revocar<//
+                  >`
+            }`
         : inAudit
       : null;
 
@@ -321,15 +359,10 @@ export function UserDetailPage({ params }) {
                 />
               <//>
             <//>
-            <${ConfirmDialog}
-              id="revocar"
-              open=${dialog === 'revoke'}
-              title=${`¿Revocar a ${data.name}?`}
-              description=${`El token de ${data.name} deja de funcionar al instante. La ficha USR-${data.user} queda archivada: sigue como autora de lo que escribió.`}
-              confirmLabel="Revocar"
-              tone="danger"
-              busy=${revoke.busy}
-              onConfirm=${confirmRevocation}
+            <${RevokeDialog}
+              user=${dialog === 'revoke' ? data : null}
+              viaReview=${revokeViaReview}
+              onDone=${revokedNow}
               onCancel=${() => setDialog(null)}
             />
             <${ConfirmDialog}

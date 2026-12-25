@@ -6,7 +6,7 @@
  * @typedef {'proyectos' | 'documentos' | 'entradas' | 'propuestas' | 'verificacion' | 'usuarios' | 'auditoria' | 'salud' | 'grafos' | 'indicadores' | 'servidor'} Section
  *   A section of the panel, as `data-seccion` names it: it gives what is inside its own color (SC-2026-042, web/styles/tokens.css).
  * @typedef {{ cargo?: string, area?: string, telefono?: string, responsable?: string, vinculo?: string, fin_acceso?: string }} PersonData What is known about a person (SC-2026-049); the phone, the position and the area reach only an administrator.
- * @typedef {{ user: string, name: string, email: string, role: string, projects: string[], created: string, expires: string, active: boolean, service?: boolean, datos?: PersonData, ausente_hasta?: string }} PanelUser
+ * @typedef {{ user: string, name: string, email: string, role: string, projects: string[], created: string, expires: string, active: boolean, service?: boolean, datos?: PersonData, ausente_hasta?: string, revision?: import('../components/organisms/AccessReviewCard.js').AccessReview }} PanelUser
  * @typedef {{ usuario: PanelUser, token: string }} IssuedToken A user and its new token, which the server returns only once.
  * @typedef {{ usuario: PanelUser, token?: string, enlace?: string, vence?: string }} CreatedUser A new user and, once, its token, the link of its first sign-in or both (SC-2026-026).
  * @typedef {{ usuario: PanelUser, contrasena: string }} IssuedPassword A user and its temporary password (ADR-023), returned only once.
@@ -57,6 +57,7 @@
  *   tokens_por_vencer: Array<{ user: string, name: string, expires: string }>,
  *   personas_sin_kit?: number,
  *   personas_frenadas?: number,
+ *   accesos_por_revisar?: number,
  *   sin_integrar?: number,
  *   vault_dir: string,
  *   iniciado?: string,
@@ -92,6 +93,7 @@
  *   resueltos_sin_verificar: string[],
  *   cambios_estancados: string[],
  *   grafos_desactualizados: string[],
+ *   accesos_sin_revisar?: string[],
  *   entradas_parecidas?: LookAlike[],
  *   calculado_en?: string,
  *   commit?: string,

@@ -24,6 +24,8 @@ import {
   documentsQuery,
   documentVersionQuery,
   repairBody,
+  reviewBody,
+  revokeBody,
   workQuery,
   linkSuggestionsQuery,
   entriesQuery,
@@ -364,7 +366,29 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   // ---------------------------------------------------------------- users
   router.get(
     '/users',
-    route((_req, actor) => service.listUsers(actor)),
+    // `?por_revisar=true`: the accesses whose review is due that the actor makes (SC-2026-055).
+    route((req, actor) => (req.query['por_revisar'] === 'true' ? service.accessReviewsDue(actor) : service.listUsers(actor))),
+  );
+  // The review of an access, what a person has in charge, and revoking with a destination for it (SC-2026-055).
+  router.post(
+    '/users/:user/revision',
+    route((req, actor) => {
+      const body = reviewBody.parse(req.body);
+      return service.reviewAccess(actor, String(req.params['user']), {
+        decision: body.decision,
+        role: body.rol,
+        projects: body.proyectos,
+        destinos: body.destinos,
+      });
+    }),
+  );
+  router.get(
+    '/users/:user/a-cargo',
+    route((req, actor) => service.chargeOf(actor, String(req.params['user']))),
+  );
+  router.post(
+    '/users/:user/revoke',
+    route((req, actor) => service.revokeUser(actor, String(req.params['user']), revokeBody.parse(req.body ?? {}).destinos)),
   );
   router.post(
     '/users',

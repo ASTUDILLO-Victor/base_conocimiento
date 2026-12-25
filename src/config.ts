@@ -98,6 +98,8 @@ export interface KbConfig {
    * (0: any one does), and the days a verified change has to reach the main branch.
    */
   workflow: { maxWaitingQa: number; integrationGraceDays: number };
+  /** The periodic review of the accesses (SC-2026-055): every how many days each active account is confirmed. */
+  access: { reviewDays: number };
 }
 
 /**
@@ -154,6 +156,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   avisos: { resumenHora: '08:00' },
   colas: { plazos: { alta: 2, media: 5, baja: 10 } },
   workflow: { maxWaitingQa: 3, integrationGraceDays: 2 },
+  access: { reviewDays: 90 },
 };
 
 const text = z.string().min(1);
@@ -271,6 +274,7 @@ const fileSchema = z.strictObject({
         .optional(),
     })
     .optional(),
+  access: z.strictObject({ reviewDays: z.number().int().min(30).max(365).optional() }).optional(),
   workflow: z
     .strictObject({
       maxWaitingQa: z.number().int().min(0).max(50).optional(),
@@ -435,6 +439,12 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
     applies: 'caliente',
     kind: 'numero',
     help: 'Cuántos cambios propios pueden esperar a QA antes de que el agente frene a su autor (0: cualquiera frena).',
+  },
+  {
+    key: 'access.reviewDays',
+    applies: 'caliente',
+    kind: 'numero',
+    help: 'Cada cuántos días se confirma el rol y los proyectos de cada cuenta activa (de 30 a 365).',
   },
   {
     key: 'workflow.integrationGraceDays',
@@ -627,6 +637,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     areas: settings.areas ? [...settings.areas] : [...DEFAULT_AREAS],
     colas: { plazos: { ...DEFAULTS.colas.plazos, ...settings.colas?.plazos } },
     workflow: { ...DEFAULTS.workflow, ...settings.workflow },
+    access: { ...DEFAULTS.access, ...settings.access },
     avisos: {
       // An empty hour in the file is no summary; none, the one by default.
       ...(settings.avisos && 'resumenHora' in settings.avisos

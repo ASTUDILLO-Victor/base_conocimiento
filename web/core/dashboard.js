@@ -128,6 +128,14 @@ const CHECKS = [
     action: 'Ver en Salud',
   },
   {
+    key: 'accesos',
+    count: (status) => status?.accesos_por_revisar,
+    task: (n) => `${plural(n, 'acceso espera', 'accesos esperan')} su revisión: confirmar que el rol y los proyectos siguen siendo los que corresponden`,
+    quiet: 'Los accesos están revisados',
+    to: '/usuarios?por_revisar=si',
+    action: 'Revisar',
+  },
+  {
     key: 'tokens',
     count: (status) => status?.tokens_por_vencer.length,
     task: (n) => `${plural(n, 'token vence', 'tokens vencen')} en menos de 14 días`,

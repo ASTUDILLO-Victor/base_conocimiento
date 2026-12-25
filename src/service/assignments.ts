@@ -68,6 +68,24 @@ export async function assignments(ctx: ServiceContext): Promise<Record<string, A
   return (await assignmentsFile(ctx).read()).asignaciones;
 }
 
+/**
+ * What was assigned to `from` goes to `to`, with the same deadline, or is left without an assignee with `null`
+ * (SC-2026-055: revoking a person). Returns the IDs it moved.
+ */
+export async function handOverAssignments(ctx: ServiceContext, actor: Pick<Actor, 'user'>, from: string, to: string | null): Promise<string[]> {
+  return assignmentsFile(ctx).update((file) => {
+    const next = { ...file.asignaciones };
+    const moved: string[] = [];
+    for (const [id, assignment] of Object.entries(next)) {
+      if (assignment.asignado !== from) continue;
+      moved.push(id);
+      if (to === null) delete next[id];
+      else next[id] = { ...assignment, asignado: to, asignado_por: actor.user, en: now(ctx).toISOString(), motivo: `Revocado ${from}` };
+    }
+    return { next: { ...file, asignaciones: next }, result: moved };
+  });
+}
+
 // ---------------------------------------------------------------- deadlines
 
 /** `day` plus `days` working days (Monday to Friday), as a calendar date. */
@@ -114,8 +132,23 @@ function reviewsProject(ctx: ServiceContext, user: string, project: string | und
   return Boolean(record && project && hasRole(record.role, 'revisor') && (record.projects.includes('*') || record.projects.includes(project)));
 }
 
+/**
+ * Why `user` may not take an element of the queues, or undefined when it may (SC-2026-055, as `reassign`): a proposal or a
+ * verification goes to a reviewer of its project who did not write nor ask for it; anything else, to a person of its project.
+ */
+export function unfitAssignee(ctx: ServiceContext, entry: Entry, user: string): string | undefined {
+  const verdict = entry.type === 'propuesta' || awaitsVerdict(entry);
+  const own = entry.type === 'propuesta' ? userOf(entry.frontmatter['solicitante']) : authorOf(entry);
+  if (verdict) {
+    return reviewsProject(ctx, user, entry.projectCode) && user !== own
+      ? undefined
+      : `${user} no puede atender ${entry.id}: va a un revisor del proyecto que no la escribió ni la pidió`;
+  }
+  return reachesProject(ctx, user, entry.projectCode) ? undefined : `${user} no es una persona activa del proyecto de ${entry.id}`;
+}
+
 /** An active person (no service account) who reaches `project`, whatever the role: the author of what stalled. */
-function reachesProject(ctx: ServiceContext, user: string, project: string | undefined): boolean {
+export function reachesProject(ctx: ServiceContext, user: string, project: string | undefined): boolean {
   const record = ctx.deps.users.list().find((candidate) => candidate.user === user && candidate.active && !candidate.service);
   return Boolean(record && project && (record.projects.includes('*') || record.projects.includes(project)));
 }

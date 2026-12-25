@@ -20,6 +20,7 @@ import { lookAlikes } from './similar.ts';
 import { trackOperation } from './tracking.ts';
 import { pendingCounts, queueSelection } from './verification-queue.ts';
 import { workCounts } from './work.ts';
+import { dueReviews, lateReviews } from './access-review.ts';
 
 /** What the server is serving right now. */
 export interface VaultStatus {
@@ -91,6 +92,8 @@ export interface VaultReport extends VaultStatus {
   /** People the cycle stops, and verified changes that did not reach the main branch after the days of grace (SC-2026-045). */
   personas_frenadas: number;
   sin_integrar: number;
+  /** The accesses whose review is due that the administrator makes (SC-2026-055). */
+  accesos_por_revisar: number;
   vault_dir: string;
   /** When this server loaded the vault (ISO 8601). */
   iniciado?: string;
@@ -352,6 +355,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       personas_sin_kit: await peopleWithoutKit(ctx),
       resueltos_fuera_de_rama: resolvedOutOfBranch(ctx, now(ctx)),
       ...workCounts(ctx, actor),
+      accesos_por_revisar: (await dueReviews(ctx, actor)).length,
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
       ...(ctx.deps.code ? { codigo: ctx.deps.code } : {}),
@@ -545,6 +549,8 @@ async function vaultAudit(ctx: ServiceContext) {
     ...queues,
     // What was assigned and went overdue (SC-2026-052).
     vencidos,
+    // The accounts whose access review is late more than 14 days (SC-2026-055).
+    accesos_sin_revisar: await lateReviews(ctx),
     // The code graphs whose builder went quiet (ADR-025); the list of graphs itself is `kb grafo listar`.
     grafos_desactualizados: staleGraphs(ctx, graphs).map(({ grafo }) => grafo),
   };

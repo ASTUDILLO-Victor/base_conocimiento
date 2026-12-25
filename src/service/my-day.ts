@@ -1,4 +1,5 @@
 import type { Actor } from '../access/roles.ts';
+import { dueReviews } from './access-review.ts';
 import { assignments, openKind, overdue } from './assignments.ts';
 import { requireRole, type ServiceContext, today } from './context.ts';
 import { returnedToMe } from './entries.ts';
@@ -37,6 +38,8 @@ export function myDay(ctx: ServiceContext, actor: Actor, lists: { stalled: Reado
       })
       .sort((a, b) => Number(b.vencido) - Number(a.vencido) || a.vence_el.localeCompare(b.vence_el) || a.id.localeCompare(b.id));
     const { devueltas } = await returnedToMe(ctx, actor);
+    // The accesses whose review is due that the person makes (SC-2026-055).
+    const accesos = await dueReviews(ctx, actor);
     const { propuestas } = await ownProposals(ctx, actor);
     return {
       value: {
@@ -44,6 +47,7 @@ export function myDay(ctx: ServiceContext, actor: Actor, lists: { stalled: Reado
         asignado,
         devueltas,
         propuestas: propuestas.filter((proposal) => proposal.estado_propuesta === 'pendiente'),
+        accesos_por_revisar: accesos,
       },
     };
   });

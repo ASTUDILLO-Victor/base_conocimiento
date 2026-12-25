@@ -5734,6 +5734,7 @@ test('Salud: cada comprobación con un hallazgo tiene qué hacer con él; en cer
     resueltos_sin_verificar: [id('FUN')],
     cambios_estancados: ['FIX-ERP-20261030-GH78'],
     grafos_desactualizados: ['ERP/muranov2_erp@master'],
+    accesos_sin_revisar: ['ana'],
     servidor: {
       problemas: [
         { codigo: 'vault_bloqueado', texto: 'el vault no admite escrituras: lock' },
@@ -5965,3 +5966,55 @@ test('el ciclo con compuerta en el panel: la trazabilidad de una entrada, la pá
   assert.match(page, /<\$\{IntegrationBox\}/, 'la entrada muestra la integración junto a la evidencia');
   assert.match(page, /<\$\{EntryTimeline\} id=\$\{data\.id\} \/>/, 'y su trazabilidad');
 });
+
+test('la revisión de los accesos en el panel: revocar pide un destino por grupo, la ficha dice cuándo vence, Salud e Inicio la cuentan (SC-2026-055)', async () => {
+  const dialog = await webModule<{
+    revokeRequest(charge: object, choices: object): { problem?: string; destinos?: Record<string, string | null> };
+    NOBODY: string;
+  }>('components/organisms/RevokeDialog.js');
+  const charge = { cambios: [{ id: 'FIX-ERP-1', titulo: 'x' }], proyectos_y_modulos: [], asignaciones: [{ id: 'PRP-ERP-1', titulo: 'y' }] };
+  assert.match(dialog.revokeRequest(charge, { cambios: 'beto' }).problem ?? '', /Asignaciones de las colas/, 'falta un grupo');
+  assert.deepEqual(
+    dialog.revokeRequest(charge, { cambios: 'beto', asignaciones: dialog.NOBODY }).destinos,
+    { cambios: 'beto', asignaciones: null },
+    'sin responsable, explícito',
+  );
+  assert.deepEqual(dialog.revokeRequest({ cambios: [], proyectos_y_modulos: [], asignaciones: [] }, {}).destinos, {}, 'sin nada a cargo, nada que elegir');
+  const card = await webModule<{ reviewLine(review: object): string }>('components/organisms/AccessReviewCard.js');
+  assert.match(card.reviewLine({ vence_el: '2027-04-04', vencida: true, dias_vencida: 3 }), /^Nunca se revisó\. La revisión venció el .*, hace 3 días\.$/);
+  assert.match(
+    card.reviewLine({ revisado_en: '2027-01-04T10:00:00.000Z', revisado_por: 'rita', vence_el: '2027-04-04', vencida: false, dias_vencida: 0 }),
+    /por rita\. La próxima revisión vence el/,
+  );
+  const { healthChecks } = await webModule<{
+    healthChecks(report: object): Array<{ key: string; kind: string; findings: Array<{ actions?: Array<{ to?: string }> }> }>;
+  }>('core/health.js');
+  const late = healthChecks({ ...EMPTY_HEALTH, accesos_sin_revisar: ['ana'] }).find((check) => check.key === 'accesos_sin_revisar');
+  assert.deepEqual([late?.kind, late?.findings[0]?.actions?.[0]?.to], ['problem', '/usuarios/ana']);
+  const { attention } = await webModule<{ attention(status: object, health: undefined, due: undefined): { tasks: Array<{ key: string; to?: string }> } }>(
+    'core/dashboard.js',
+  );
+  const task = attention({ tokens_por_vencer: [], archivos_sin_commit: [], accesos_por_revisar: 2 }, undefined, undefined).tasks.find(
+    (one) => one.key === 'accesos',
+  );
+  assert.equal(task?.to, '/usuarios?por_revisar=si');
+});
+
+/** A report of Salud with nothing found. */
+const EMPTY_HEALTH = {
+  entradas: 1,
+  problemas_de_carga: [],
+  ids_duplicados: [],
+  enlaces_rotos: [],
+  metadatos: [],
+  contenido_duplicado: [],
+  adjuntos_sin_ficha: [],
+  documentos_sin_archivo: [],
+  documentos_modificados: [],
+  pendientes_de_verificacion: 0,
+  propuestas_pendientes: [],
+  resueltos_sin_evidencia: [],
+  resueltos_sin_verificar: [],
+  cambios_estancados: [],
+  grafos_desactualizados: [],
+};

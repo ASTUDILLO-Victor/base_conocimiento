@@ -243,6 +243,16 @@ export function healthChecks(report) {
       (report.documentos_para_revisar ?? []).map((id) => ({ refs: [id], actions: [{ kind: 'abrir', label: 'Abrir el documento', to: `/documentos/${id}` }] })),
     ),
     check(
+      'problem',
+      'accesos_sin_revisar',
+      'Accesos sin revisar',
+      'Cuentas activas cuya revisión del acceso venció hace más de 14 días (SC-2026-055): quien responde por su acceso, o un administrador de sus proyectos, confirma que siguen igual, las cambia o las revoca.',
+      (report.accesos_sin_revisar ?? []).map((user) => ({
+        detail: user,
+        actions: [{ kind: 'abrir', label: 'Revisar el acceso', to: `/usuarios/${encodeURIComponent(user)}` }],
+      })),
+    ),
+    check(
       'warning',
       'grafos_desactualizados',
       'Grafos de código sin enviar',

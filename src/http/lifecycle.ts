@@ -130,6 +130,8 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
     void service.noticeSummaries().catch((error: unknown) => console.error('[kb] resumen de avisos:', error));
     // What went overdue tells its assignee and the reviewer in charge, once (SC-2026-052).
     void service.noticeOverdue().catch((error: unknown) => console.error('[kb] vencidos:', error));
+    // Each reviewer hears once a day how many accesses it has to review (SC-2026-055).
+    void service.noticeAccessReviews().catch((error: unknown) => console.error('[kb] accesos por revisar:', error));
   }, BACKUP_TICK_MS);
   summaryWatch.unref();
 

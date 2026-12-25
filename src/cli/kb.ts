@@ -53,7 +53,7 @@ Uso:
                                                      token, sin contraseña; rol hasta contribuidor (con
                                                      "auth.database")
   kb usuarios renovar <usuario> [--dias 180]          token nuevo; el anterior deja de funcionar
-  kb usuarios listar | kb usuarios revocar <usuario>
+  kb usuarios listar | kb usuarios revocar <usuario> [--a <usuario> | --sin-responsable]
   kb usuarios migrar                                  pasa usuarios.json, con sus tokens, a la base de
                                                      "auth.database" (contraseña en KB_DB_PASSWORD)
   kb usuarios contrasena <usuario>                    contraseña temporal para el panel, que el usuario
@@ -235,6 +235,7 @@ async function main(): Promise<number> {
       conservar: { type: 'string' },
       fuentes: { type: 'string' },
       'sin-firma': { type: 'boolean' },
+      'sin-responsable': { type: 'boolean' },
       'con-instalacion': { type: 'boolean' },
       puerto: { type: 'string' },
       host: { type: 'string' },
@@ -679,7 +680,10 @@ async function main(): Promise<number> {
       console.log(`Se quitó el segundo factor de ${argument}; si su rol lo exige, configura uno nuevo al iniciar sesión`);
       return 0;
     }
-    await service.revokeUser(operator, argument);
+    // What the person has in charge goes to --a, or to nobody with --sin-responsable (SC-2026-055).
+    const to = values['sin-responsable'] ? null : values.a;
+    const destinos = to === undefined ? undefined : { cambios: to, proyectos_y_modulos: to, asignaciones: to };
+    await service.revokeUser(operator, argument, destinos);
     console.log(`Usuario ${argument} revocado; su ficha USR-${argument} queda archivada`);
     return 0;
   }

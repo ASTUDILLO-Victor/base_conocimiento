@@ -7,6 +7,7 @@ import { Spinner } from '../components/atoms/Spinner.js';
 import { ConfirmDialog } from '../components/molecules/ConfirmDialog.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { ConnectedApps } from '../components/organisms/ConnectedApps.js';
+import { DueReviews } from '../components/organisms/DueReviews.js';
 import { UserTable } from '../components/organisms/UserTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
@@ -57,6 +58,10 @@ export function UsersPage({ params = {} }) {
   const [showRevoked, setShowRevoked] = useState(false);
   const [idle, setIdle] = useState(params['sin_actividad'] === 'si');
   const [outdated, setOutdated] = useState(false);
+  // The accesses whose review is due that the administrator makes (SC-2026-055); Inicio opens it with `?por_revisar=si`.
+  const [due, setDue] = useState(params['por_revisar'] === 'si');
+  /** @type {import('../hooks/useApi.js').ApiState<import('../components/organisms/DueReviews.js').DueReview[]>} */
+  const reviews = useApi(due ? '/users?por_revisar=true' : null);
   const [find, setFind] = useRemembered('usuarios', { text: '', role: '', area: '' });
   const all = withKitUsage(users.data ?? [], kit.data);
   const revoked = all.filter((user) => !user.active).length;
@@ -117,8 +122,20 @@ export function UsersPage({ params = {} }) {
               ${revoked ? html`<${Checkbox} id="ver-revocados" checked=${showRevoked} onChange=${setShowRevoked} label=${`Mostrar los revocados (${revoked})`} />` : null}
               <${Checkbox} id="sin-actividad" checked=${idle} onChange=${setIdle} label=${`Sin actividad en ${days} días`} />
               <${Checkbox} id="kit-desactualizado" checked=${outdated} onChange=${setOutdated} label="Kit desactualizado" />
+              <${Checkbox} id="por-revisar" checked=${due} onChange=${setDue} label="Accesos por revisar" />
             </div>
-            <${UserTable} users=${shown} kitVersion=${kit.data?.version} />
+            ${
+              due
+                ? html`${reviews.error ? html`<${ErrorBanner} ...${reviews.error} onRetry=${reviews.reload} />` : null}
+                    <div class="px-4 pb-3">
+                      ${
+                        reviews.data
+                          ? html`<${DueReviews} reviews=${reviews.data} empty="No hay accesos por revisar." />`
+                          : html`<${Spinner} label="Buscando los accesos por revisar" />`
+                      }
+                    </div>`
+                : html`<${UserTable} users=${shown} kitVersion=${kit.data?.version} />`
+            }
             <p class="px-4 py-2 border-t border-linea text-nota text-suave" aria-live="polite">${shown.length} de ${plural(all.length, 'usuario', 'usuarios')}</p>
           </div>`
         : users.loading

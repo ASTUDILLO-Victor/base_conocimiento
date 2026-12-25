@@ -40,6 +40,8 @@ export const NOTICE_KINDS = [
   // SC-2026-052: something assigned to the person, and something of theirs that went overdue.
   'asignada',
   'vencida',
+  // SC-2026-055: the accesses a reviewer has to confirm.
+  'accesos_por_revisar',
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 

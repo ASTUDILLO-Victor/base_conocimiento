@@ -7,7 +7,8 @@ import { REQUEST_MODES } from '../../graph/builder-state.ts';
 import { builderConfig, contractsConfig, PROFILES, projectGraphConfig, repoGraphConfig } from '../../graph/config.ts';
 import { WIZARD_STEPS } from '../../service/graph-wizard.ts';
 import { ENTRY_TYPES, VERIFICATION_CLASSES } from '../../knowledge/types.ts';
-import { PROJECT_CODE } from '../../knowledge/ids.ts';
+import { PROJECT_CODE, USER_NAME } from '../../knowledge/ids.ts';
+import { REVIEW_DECISIONS } from '../../service/access-review.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { ENTRY_ORDERS } from '../../service/entries.ts';
 import { MAX_REPOSITORIES, PROJECT_TABS } from '../../service/projects.ts';
@@ -141,6 +142,24 @@ export const passwordAndCodeBody = z.object({ contrasena: secret, codigo: code.m
 export const resetBody = z.object({ segundo_factor: z.boolean().optional() });
 
 // ---------------------------------------------------------------- projects and modules
+
+/** Where each group of what a revoked person had in charge goes (SC-2026-055): a user, or `null` for nobody. */
+const destinations = z.strictObject({
+  cambios: z.union([z.string().regex(USER_NAME), z.null()]).optional(),
+  proyectos_y_modulos: z.union([z.string().regex(USER_NAME), z.null()]).optional(),
+  asignaciones: z.union([z.string().regex(USER_NAME), z.null()]).optional(),
+});
+
+/** The review of an access (SC-2026-055): it stays, it changes (role or projects) or it is revoked. */
+export const reviewBody = z.strictObject({
+  decision: z.enum(REVIEW_DECISIONS),
+  rol: z.enum(ROLES).optional(),
+  proyectos: z.array(z.string().max(10)).max(200).optional(),
+  destinos: destinations.optional(),
+});
+
+/** Revoking a person with a destination for what it had in charge (SC-2026-055). */
+export const revokeBody = z.strictObject({ destinos: destinations.default({}) });
 
 /** «Seguimiento» (SC-2026-045): one project, one person, or every one the reviewer reaches. */
 export const workQuery = z.object({ proyecto: projectCode.optional(), usuario: z.string().trim().min(1).max(100).optional() });

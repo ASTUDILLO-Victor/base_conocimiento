@@ -24,6 +24,7 @@ import * as graphs from './graphs.ts';
 import * as health from './health.ts';
 import * as evidence from './evidence-check.ts';
 import * as integration from './integration.ts';
+import * as accessReview from './access-review.ts';
 import * as timeline from './timeline.ts';
 import * as work from './work.ts';
 import * as indicators from './indicators.ts';
@@ -802,8 +803,28 @@ export class KnowledgeService {
     return users.renewToken(this.ctx, actor, user, validDays);
   }
 
-  revokeUser(actor: Actor, user: string) {
-    return users.revokeUser(this.ctx, actor, user);
+  /** The accesses whose review is due that the actor makes (SC-2026-055). */
+  accessReviewsDue(actor: Actor) {
+    return users.accessReviewsDue(this.ctx, actor);
+  }
+
+  /** Confirms, changes or revokes an access under review (SC-2026-055). */
+  reviewAccess(actor: Actor, user: string, input: Parameters<typeof users.reviewAccess>[3]) {
+    return users.reviewAccess(this.ctx, actor, user, input);
+  }
+
+  /** What a person has in charge, grouped (SC-2026-055). */
+  chargeOf(actor: Actor, user: string) {
+    return accessReview.chargeOf(this.ctx, actor, user);
+  }
+
+  /** Once a day, each reviewer hears how many accesses it has to review (SC-2026-055). */
+  noticeAccessReviews() {
+    return accessReview.noticeAccessReviews(this.ctx);
+  }
+
+  revokeUser(actor: Actor, user: string, destinos?: users.Destinations) {
+    return users.revokeUser(this.ctx, actor, user, destinos);
   }
 
   repairIdentity(actor: Actor, from: string, to: string) {

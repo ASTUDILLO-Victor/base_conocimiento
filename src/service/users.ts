@@ -21,6 +21,7 @@ import {
   assertValid,
   contributionsPath,
   now,
+  parseStoredNote,
   profileFiles,
   profilePath,
   requireRole,
@@ -31,7 +32,23 @@ import {
   type VaultWrite,
 } from './context.ts';
 import { createPasswordLink, linkBase } from './accounts.ts';
-import { absenceOf } from './assignments.ts';
+import { absenceOf, handOverAssignments, reachesProject, unfitAssignee } from './assignments.ts';
+import { notify } from './notices.ts';
+import { linkTarget } from '../knowledge/note.ts';
+import {
+  CHARGE_GROUPS,
+  type ChargeGroup,
+  dueReviews,
+  type InCharge,
+  inChargeOf,
+  inScope,
+  keepReview,
+  type ReviewDecision,
+  reviewable,
+  reviews,
+  reviewState,
+  reviewTarget,
+} from './access-review.ts';
 import { KbError } from './errors.ts';
 import { isManageable, requireConfirmation, requireManageable, requireWithinScope } from './high-risk.ts';
 import { addSecurityNotice } from './security-notices.ts';
@@ -295,6 +312,18 @@ async function commitProfile(ctx: ServiceContext, actor: Actor, subject: Profile
  * The users the administrator manages: all of them, or, for one limited to some projects, those within its projects
  * (SC-2026-041), itself among them.
  */
+/**
+ * The accesses whose review is due that the actor makes (SC-2026-055): an administrator, those of its projects; who
+ * answers for someone's access, those. `GET /users?por_revisar=true`.
+ */
+export function accessReviewsDue(ctx: ServiceContext, actor: Actor) {
+  return trackOperation(ctx, actor, 'accesos_por_revisar', 'read', async () => {
+    requireRole(actor, 'revisor');
+    await ctx.deps.users.refresh();
+    return { value: await dueReviews(ctx, actor) };
+  });
+}
+
 export function listUsers(ctx: ServiceContext, actor: Actor) {
   return trackOperation(ctx, actor, 'listar_usuarios', 'audited', async () => {
     requireRole(actor, 'admin');
@@ -318,7 +347,9 @@ export function getUser(ctx: ServiceContext, actor: Actor, user: string) {
     const shown = hasRole(actor.role, 'admin') ? found : personDataForOwner(found);
     // Until when a reviewer is away (SC-2026-052).
     const away = await absenceOf(ctx, user);
-    return { value: away ? { ...shown, ausente_hasta: away } : shown };
+    // When its access was reviewed and when it is due (SC-2026-055), for an administrator.
+    const review = hasRole(actor.role, 'admin') && reviewable(found) ? reviewState(ctx, found, (await reviews(ctx))[user]) : undefined;
+    return { value: { ...shown, ...(away ? { ausente_hasta: away } : {}), ...(review ? { revision: review } : {}) } };
   });
 }
 
@@ -590,7 +621,111 @@ export function repairIdentity(ctx: ServiceContext, actor: Actor, from: string, 
  * Revokes an active user: its token stops working and its USR note stays, archived, as the author of
  * what it wrote. The vault goes first, as when creating. An administrator cannot revoke itself.
  */
-export function revokeUser(ctx: ServiceContext, actor: Actor, user: string) {
+/** Where each group of what a revoked person had in charge goes: another person, or `null` to leave it without one. */
+export type Destinations = Partial<Record<ChargeGroup, string | null>>;
+
+/** What each group is called when a destination is missing. */
+const GROUP_NAMES: Record<ChargeGroup, string> = {
+  cambios: 'los fix y funcionalidades abiertos',
+  proyectos_y_modulos: 'los proyectos y módulos',
+  asignaciones: 'las asignaciones',
+};
+
+/**
+ * A destination for every group with something in charge (SC-2026-055, recommendation 4): another active person, or
+ * `null`, said explicitly. Without one, nothing changes.
+ */
+function checkDestinations(ctx: ServiceContext, user: string, charge: InCharge, destinos: Destinations): Destinations {
+  const missing = CHARGE_GROUPS.filter((group) => charge[group].length && !(group in destinos));
+  if (missing.length) {
+    throw new KbError(
+      'INVALID_ARGUMENT',
+      `Diga a quién pasan ${missing.map((group) => GROUP_NAMES[group]).join(', ')} de ${user}, o que quedan sin responsable`,
+      { problemas: missing.map((group) => ({ campo: `destinos.${group}`, mensaje: 'Elija una persona o «Dejar sin responsable».' })), a_cargo: charge },
+    );
+  }
+  const chosen: Destinations = {};
+  const problems: Array<{ campo: string; mensaje: string }> = [];
+  for (const group of CHARGE_GROUPS) {
+    if (!charge[group].length) continue;
+    const to = destinos[group] ?? null;
+    if (to !== null) {
+      const record = ctx.deps.users.list().find((candidate) => candidate.user === to && candidate.active && !candidate.service);
+      if (!record || to === user) invalid(`${to} no es una persona activa a quien pasar ${GROUP_NAMES[group]}`);
+      // Each element, to someone who may take it (security review, SEC-1): as reassigning one by one.
+      for (const item of charge[group]) {
+        const entry = ctx.deps.index.get(item.id);
+        if (!entry) continue;
+        const why =
+          group === 'asignaciones'
+            ? unfitAssignee(ctx, entry, to)
+            : reachesProject(ctx, to, entry.projectCode)
+              ? undefined
+              : `${to} no es una persona activa del proyecto de ${item.id}`;
+        if (why) problems.push({ campo: `destinos.${group}`, mensaje: why });
+      }
+    }
+    chosen[group] = to;
+  }
+  if (problems.length) {
+    throw new KbError('INVALID_ARGUMENT', `Ese destino no puede recibir todo: ${problems.map((one) => one.mensaje).join('; ')}`, { problemas: problems });
+  }
+  return chosen;
+}
+
+/**
+ * The notes whose `responsable` or `responsables` name the revoked person, with the destination chosen. A note that
+ * does not pass the rules of any write for a reason of its own stays as it is and is told back (security review, SEC-2):
+ * a broken note never stops cutting an account.
+ */
+async function handOverWrites(
+  ctx: ServiceContext,
+  actor: Actor,
+  user: string,
+  charge: InCharge,
+  chosen: Destinations,
+): Promise<{ files: VaultWrite[]; skipped: Array<{ id: string; motivo: string }> }> {
+  const files: VaultWrite[] = [];
+  const skipped: Array<{ id: string; motivo: string }> = [];
+  const pick = (group: ChargeGroup) => chosen[group] ?? null;
+  for (const group of ['cambios', 'proyectos_y_modulos'] as const) {
+    for (const { id } of charge[group]) {
+      const entry = ctx.deps.index.get(id);
+      if (!entry) continue;
+      const raw = await ctx.deps.repo.read(entry.path);
+      if (raw === undefined) continue;
+      const note = parseStoredNote(id, raw);
+      const to = pick(group);
+      if (group === 'cambios') {
+        // A change keeps a `responsable` (the schema asks for it): nobody is `desconocido`.
+        if (to === null) note.frontmatter['responsable'] = 'desconocido';
+        else note.frontmatter['responsable'] = `[[USR-${to}]]`;
+      } else {
+        const people = (Array.isArray(note.frontmatter['responsables']) ? note.frontmatter['responsables'] : []).filter(
+          // Any link to the person, with an alias or a heading too.
+          (one) => linkTarget(one) !== `USR-${user}`,
+        );
+        note.frontmatter['responsables'] = to === null || people.includes(`[[USR-${to}]]`) ? people : [...people, `[[USR-${to}]]`];
+      }
+      touch(ctx, actor, note.frontmatter);
+      try {
+        assertValid(ctx, entry.path, note);
+      } catch (error) {
+        skipped.push({ id, motivo: error instanceof Error ? error.message : String(error) });
+        continue;
+      }
+      files.push({ path: entry.path, raw: serializeNote(note.frontmatter, note.body), before: raw });
+    }
+  }
+  return { files, skipped };
+}
+
+/**
+ * Revokes a person (SC-2026-055): what it had in charge goes to the destinations chosen, group by group, in the same
+ * commit as its archived note, with who asked for it in the trailer. Its proposals keep waiting with their author, and
+ * the authorship of what it wrote never changes.
+ */
+export function revokeUser(ctx: ServiceContext, actor: Actor, user: string, destinos?: Destinations) {
   return trackOperation(ctx, actor, 'revocar_usuario', 'write', async () => {
     requireRole(actor, 'admin');
     if (user === actor.user) throw new KbError('FORBIDDEN', 'Un administrador no puede revocar su propio usuario');
@@ -600,9 +735,82 @@ export function revokeUser(ctx: ServiceContext, actor: Actor, user: string) {
       // A limited administrator revokes only users of its projects, as it edits only those (SC-2026-016; found with SC-2026-026).
       requireWithinScope(actor, current.projects);
       requireAnotherAdministrator(ctx, actor, current);
-      const commit = await commitProfile(ctx, actor, { user, name: current.name, role: current.role, active: false }, 'revocar-usuario');
+      const charge = await inChargeOf(ctx, user);
+      // A limited administrator hands over only what is of its projects: with anything else, an administrator of every
+      // project revokes the person (security review, SEC-1).
+      const outside = CHARGE_GROUPS.flatMap((group) => charge[group]).filter((item) => !inScope(ctx, actor, item.id));
+      if (outside.length) {
+        throw new KbError('FORBIDDEN', `${user} tiene a cargo cosas de proyectos que usted no administra: lo revoca un administrador de todos los proyectos`);
+      }
+      const chosen = checkDestinations(ctx, user, charge, destinos ?? {});
+      const handOver = await handOverWrites(ctx, actor, user, charge, chosen);
+      const files = [...handOver.files, ...(await profileChanges(ctx, actor, { user, name: current.name, role: current.role, active: false }))];
+      const commit = files.length
+        ? await writeAndCommit(ctx, actor, files, `kb(usuario): USR-${user} revocado`, 'revocar-usuario', { 'KB-Pedido-por': actor.user })
+        : undefined;
+      // The token is cut right after the commit; the assignments, kept apart, never stand in its way (SEC-3).
       await inStore(() => ctx.deps.users.revoke(user));
-      return { value: findUser(ctx, user, false), ids: [`USR-${user}`], commit };
+      if (charge.asignaciones.length) {
+        const to = chosen.asignaciones ?? null;
+        try {
+          const moved = await handOverAssignments(ctx, actor, user, to);
+          if (to) {
+            await notify(
+              ctx,
+              actor,
+              moved.map((id) => ({ para: to, tipo: 'asignada' as const, texto: `Se le asignó ${id}, que tenía ${user} (revocado)`, entrada: id })),
+            );
+          }
+        } catch (error) {
+          handOver.skipped.push({ id: 'asignaciones', motivo: error instanceof Error ? error.message : String(error) });
+        }
+      }
+      const moved = [...charge.cambios, ...charge.proyectos_y_modulos, ...charge.asignaciones].map((item) => item.id);
+      return {
+        value: { ...findUser(ctx, user, false), ...(handOver.skipped.length ? { sin_reasignar: handOver.skipped } : {}) },
+        ids: [`USR-${user}`, ...moved],
+        ...(commit ? { commit } : {}),
+        // Where each group went, in the audit line.
+        changes: CHARGE_GROUPS.filter((group) => group in chosen).map((group) => ({ clave: `destino.${group}`, antes: user, despues: chosen[group] ?? null })),
+      };
     });
+  });
+}
+
+/**
+ * The review of an access (SC-2026-055): who answers for it, or an administrator of its projects, confirms it as it is,
+ * changes its role or projects (the edit of always, an administrator's), or revokes it with the destinations of what it
+ * had in charge. Kept with who made it and when, and in the audit trail as `revisar_acceso`.
+ */
+export function reviewAccess(
+  ctx: ServiceContext,
+  actor: Actor,
+  user: string,
+  input: { decision: ReviewDecision; role?: Role | undefined; projects?: string[] | undefined; destinos?: Destinations | undefined },
+) {
+  return trackOperation(ctx, actor, 'revisar_acceso', 'audited', async () => {
+    await ctx.deps.users.refresh();
+    const record = reviewTarget(ctx, actor, user);
+    if (input.decision === 'sigue') {
+      const sameProjects = (seen: string[]) => [...seen].sort().join(',') === [...record.projects].sort().join(',');
+      if ((input.role && input.role !== record.role) || (input.projects && !sameProjects(input.projects))) {
+        throw new KbError('VERSION_CONFLICT', `El acceso de ${user} cambió mientras lo revisaba: vuelva a mirarlo`, {
+          rol: record.role,
+          proyectos: record.projects,
+        });
+      }
+    }
+    if (input.decision === 'cambiar') {
+      if (!input.role && !input.projects) invalid('Diga el rol o los proyectos nuevos');
+      await updateUser(ctx, actor, user, { ...(input.role ? { role: input.role } : {}), ...(input.projects ? { projects: input.projects } : {}) });
+    } else if (input.decision === 'revocar') {
+      await revokeUser(ctx, actor, user, input.destinos);
+    }
+    const at = await keepReview(ctx, actor, user);
+    return {
+      value: { usuario: user, decision: input.decision, revisado_en: at, revisado_por: actor.user },
+      ids: [`USR-${user}`],
+      changes: [{ clave: 'decision', antes: null, despues: input.decision }],
+    };
   });
 }
