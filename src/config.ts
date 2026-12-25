@@ -133,6 +133,13 @@ export interface KbConfig {
    * a day before an alert, and the usual hours (days of the week and from-to), outside which a write or a download is one.
    */
   alerts: { downloadsPerHour: number; readsPerDay: number; hours: { desde: string; hasta: string; dias: WeekDay[] } };
+  /**
+   * The goals of Indicadores (SC-2026-059), up to five, each as `<clave> <comparación> <valor>` (`verificadas_pct >= 80`):
+   * kept as text, the way the panel edits a list.
+   */
+  metas: string[];
+  /** The monthly report the server saves on the first day of each month, from its hour (SC-2026-059). */
+  informeMensual: { activo: boolean; hora: string };
   /** The changes a proposal makes with two approvals of two people (SC-2026-063). */
   propuestas: { delicadas: DelicateChange[] };
 }
@@ -215,10 +222,30 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   workflow: { maxWaitingQa: 3, integrationGraceDays: 2 },
   access: { reviewDays: 90 },
   alerts: { downloadsPerHour: 20, readsPerDay: 300, hours: { desde: '07:00', hasta: '20:00', dias: ['lun', 'mar', 'mie', 'jue', 'vie'] } },
+  metas: [],
+  informeMensual: { activo: true, hora: '07:00' },
   propuestas: { delicadas: [...DELICATE_CHANGES] },
 };
 
 const text = z.string().min(1);
+/** The goals of Indicadores (SC-2026-059): what each measures, compared with `>=` or `<=` with a number. */
+export const GOAL_KEYS = ['verificadas_pct', 'cola_dias_max', 'leyeron_semana', 'sin_resultado_semana'] as const;
+export type GoalKey = (typeof GOAL_KEYS)[number];
+const GOAL = /^(verificadas_pct|cola_dias_max|leyeron_semana|sin_resultado_semana)\s*(>=|<=)\s*(\d+(?:\.\d+)?)$/;
+export interface Goal {
+  clave: GoalKey;
+  comparacion: '>=' | '<=';
+  valor: number;
+}
+
+/** The goals of the configuration as data. */
+export function parseGoals(goals: readonly string[]): Goal[] {
+  return goals.flatMap((goal) => {
+    const match = GOAL.exec(goal.trim());
+    return match ? [{ clave: match[1] as GoalKey, comparacion: match[2] as '>=' | '<=', valor: Number(match[3]) }] : [];
+  });
+}
+
 /** The days of the week of the usual hours (SC-2026-056). */
 export const WEEK_DAYS = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom'] as const;
 export type WeekDay = (typeof WEEK_DAYS)[number];
@@ -345,6 +372,16 @@ const fileSchema = z.strictObject({
     })
     .optional(),
   access: z.strictObject({ reviewDays: z.number().int().min(30).max(365).optional() }).optional(),
+  metas: z
+    .array(
+      z
+        .string()
+        .trim()
+        .regex(GOAL, 'una meta como «verificadas_pct >= 80»: verificadas_pct, cola_dias_max, leyeron_semana o sin_resultado_semana, >= o <= y un número'),
+    )
+    .max(5)
+    .optional(),
+  informeMensual: z.strictObject({ activo: z.boolean().optional(), hora: clockTime.optional() }).optional(),
   alerts: z
     .strictObject({
       downloadsPerHour: z.number().int().min(1).max(10_000).optional(),
@@ -601,6 +638,15 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
     kind: 'numero',
     help: 'Cada cuántos días se confirma el rol y los proyectos de cada cuenta activa (de 30 a 365).',
   },
+  // Indicadores (SC-2026-059): the goals and the monthly report.
+  {
+    key: 'metas',
+    applies: 'caliente',
+    kind: 'lista',
+    help: 'Hasta cinco metas de Indicadores, una por línea: verificadas_pct >= 80, cola_dias_max <= 14, leyeron_semana >= 6 o sin_resultado_semana <= 10.',
+  },
+  { key: 'informeMensual.activo', applies: 'caliente', kind: 'booleano', help: 'Si el servidor guarda solo el informe del mes anterior el día 1 de cada mes.' },
+  { key: 'informeMensual.hora', applies: 'caliente', kind: 'texto', help: 'A qué hora (HH:MM) del día 1 se guarda el informe del mes anterior.' },
   // Alerts of unusual use (SC-2026-056).
   {
     key: 'alerts.downloadsPerHour',
@@ -814,6 +860,11 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     },
     workflow: { ...DEFAULTS.workflow, ...settings.workflow },
     access: { ...DEFAULTS.access, ...settings.access },
+    metas: settings.metas ?? [...DEFAULTS.metas],
+    informeMensual: {
+      activo: settings.informeMensual?.activo ?? DEFAULTS.informeMensual.activo,
+      hora: settings.informeMensual?.hora ?? DEFAULTS.informeMensual.hora,
+    },
     alerts: {
       downloadsPerHour: settings.alerts?.downloadsPerHour ?? DEFAULTS.alerts.downloadsPerHour,
       readsPerDay: settings.alerts?.readsPerDay ?? DEFAULTS.alerts.readsPerDay,

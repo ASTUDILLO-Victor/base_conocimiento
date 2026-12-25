@@ -256,7 +256,9 @@ async function restoreConfig(
   await mkdir(path.join(config, 'auditoria'));
   for (const ruta of files.filter((file) => file.startsWith('auditoria/'))) await copyFile(path.join(clear!, ruta), path.join(config, ruta));
   // The usage of the base and who has which kit (SC-2026-033, SC-2026-034).
-  for (const ruta of files.filter((file) => file.startsWith(`config/${USAGE_DIR}/`) || file === `config/${KIT_ACTIVITY_FILE}`)) {
+  for (const ruta of files.filter(
+    (file) => file.startsWith(`config/${USAGE_DIR}/`) || file.startsWith('config/informes/') || file === `config/${KIT_ACTIVITY_FILE}`,
+  )) {
     const target = path.join(config, ruta.slice('config/'.length));
     await mkdir(path.dirname(target), { recursive: true });
     await copyFile(path.join(clear!, ruta), target);

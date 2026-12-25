@@ -839,6 +839,15 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     '/indicators/report',
     route((req, actor) => service.monthReport(actor, monthReportQuery.parse(req.query).mes)),
   );
+  // The monthly reports the server saved (SC-2026-059).
+  router.get(
+    '/indicators/reports',
+    route((_req, actor) => service.savedReports(actor)),
+  );
+  router.get(
+    '/indicators/reports/:mes',
+    route((req, actor) => service.savedReport(actor, String(req.params['mes']))),
+  );
   router.get(
     '/verification/groups',
     route((req, actor) => service.verificationGroups(actor, verificationGroupsQuery.parse(req.query))),

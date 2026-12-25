@@ -28,6 +28,7 @@ import * as accessReview from './access-review.ts';
 import * as expiry from './expiries.ts';
 import * as alerts from './usage-alerts.ts';
 import * as requests from './requests.ts';
+import * as monthReports from './month-reports.ts';
 import * as timeline from './timeline.ts';
 import * as work from './work.ts';
 import * as indicators from './indicators.ts';
@@ -637,6 +638,19 @@ export class KnowledgeService {
   /** The month's report for the management (administrator). */
   monthReport(actor: Actor, month: string) {
     return indicators.monthReport(this.ctx, actor, month);
+  }
+
+  /** The monthly reports the server saves (SC-2026-059). */
+  tickMonthReport() {
+    return monthReports.tickMonthReport(this.ctx);
+  }
+
+  savedReports(actor: Actor) {
+    return monthReports.savedReports(this.ctx, actor);
+  }
+
+  savedReport(actor: Actor, month: string) {
+    return monthReports.savedReport(this.ctx, actor, month);
   }
 
   /** A ticket of one use for `/kb:doc` to upload a document without a token on the machine (ADR-023). */

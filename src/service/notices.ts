@@ -50,6 +50,8 @@ export const NOTICE_KINDS = [
   'solicitud_tomada',
   'solicitud_resuelta',
   'solicitud_descartada',
+  // SC-2026-059: the monthly report is saved.
+  'informe_mensual',
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 

@@ -6193,3 +6193,26 @@ test('Preguntar y Solicitudes: la pregunta pide dos letras, pedir el tema pide p
   assert.match(await source('pages/AskPage.js'), /Su búsqueda no se guarda/);
   assert.match(await source('core/dashboard.js'), /status\?\.solicitudes_viejas/);
 });
+
+test('Indicadores: las metas en palabras, lo que falta documentar y los informes guardados, que se abren tal como se generaron (SC-2026-059)', async () => {
+  const indicators = await webModule<{
+    goalText(goal: Record<string, unknown>): string;
+    savedReportLink(month: string): string;
+    reportPath(month: string, saved: boolean): string;
+  }>('core/indicators.js');
+  assert.equal(
+    indicators.goalText({ clave: 'verificadas_pct', comparacion: '>=', valor: 80, actual: 72, cumple: false }),
+    '% de conocimiento verificado ≥ 80: hoy 72',
+  );
+  assert.equal(
+    indicators.goalText({ clave: 'cola_dias_max', comparacion: '<=', valor: 14, actual: null, cumple: false }),
+    'Días máximos en la cola ≤ 14: hoy sin dato',
+  );
+  assert.equal(indicators.savedReportLink('2027-05'), '/indicadores/informe?mes=2027-05&guardado=1');
+  assert.equal(indicators.reportPath('2027-05', true), '/indicators/reports/2027-05');
+  assert.equal(indicators.reportPath('2027-05', false), '/indicators/report?mes=2027-05');
+  assert.match(await source('pages/MonthReportPage.js'), /params\['guardado'\] === '1'/);
+  const page = await source('pages/IndicatorsPage.js');
+  assert.match(page, /IndicatorsMissing/);
+  assert.match(page, /useApi\(admin \? '\/indicators\/reports' : null\)/, 'los informes guardados, del administrador');
+});

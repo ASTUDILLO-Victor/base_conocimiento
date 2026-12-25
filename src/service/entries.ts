@@ -37,7 +37,7 @@ import { checkArea, personLink, reviewerLink } from './card-fields.ts';
 import { assertEvidenceFound, evidenceOf } from './evidence-check.ts';
 import { integrationOf } from './integration.ts';
 import { myWorkSummary } from './work.ts';
-import { entryUsage } from './usage.ts';
+import { countZeroResult, entryUsage } from './usage.ts';
 
 /**
  * A summary of a listing, with what the server found of its commits when it declares them (SC-2026-020) and, once
@@ -350,10 +350,11 @@ export interface RestoreInput {
 
 export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: SearchInput) {
   return trackOperation(ctx, actor, 'search_knowledge', 'read', async () => {
+    const filter = readFilter(ctx, actor, input);
     const { hits, total } = ctx.deps.index.search(
       input.query,
       {
-        ...readFilter(ctx, actor, input),
+        ...filter,
         tags: input.tags,
         // SC-2026-054: these filter what is found, before it is ranked by relevance.
         ...(input.verificacion ? { verification: input.verificacion } : {}),
@@ -362,6 +363,8 @@ export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: Search
       },
       input.limit,
     );
+    // What is missing (SC-2026-059): a first page that finds nothing counts for its day and project.
+    if (!hits.length && !input.cursor) await countZeroResult(ctx, actor, filter.project);
     const { page, next_cursor } = paginate(hits, input.cursor, input.limit);
     return {
       value: {

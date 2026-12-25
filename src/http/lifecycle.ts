@@ -136,7 +136,11 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   checkAlerts();
   const alertsWatch = setInterval(checkAlerts, ALERTS_CHECK_MS);
   alertsWatch.unref();
+  // The monthly report (SC-2026-059): at start, for a server that was off on the first day, and every minute.
+  const monthReport = () => void service.tickMonthReport().catch((error: unknown) => console.error('[kb] informe del mes:', error));
+  monthReport();
   const summaryWatch = setInterval(() => {
+    monthReport();
     void service.noticeSummaries().catch((error: unknown) => console.error('[kb] resumen de avisos:', error));
     // What went overdue tells its assignee and the reviewer in charge, once (SC-2026-052).
     void service.noticeOverdue().catch((error: unknown) => console.error('[kb] vencidos:', error));

@@ -97,6 +97,7 @@ export const SECTION_HELP = {
     'Arriba, cómo está la base hoy: las colas y su espera, lo verificado, lo leído y quién tiene el kit al día.',
     'Debajo, semana por semana: quién escribe y quién lee, los veredictos y su ritmo, y lo que reportan quienes consultan.',
     'Filtre por proyecto o por fechas; el administrador arma desde aquí el «Informe del mes».',
+    'Debajo, lo que falta documentar (búsquedas sin resultado por proyecto, sin guardar qué se buscó), las metas que cargó el administrador y los informes que el servidor guarda el día 1 de cada mes.',
   ],
   '/servidor': [
     '«Estado» dice cómo corre el servidor y permite reiniciarlo, confirmar ya las ediciones del vault («Sincronizar»), volver a leerlo («Recargar») y cambiar los secretos con que arranca.',

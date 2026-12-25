@@ -14,6 +14,7 @@ import { ID_PREFIX } from '../knowledge/types.ts';
 import { USAGE_DIR } from '../usage/usage.ts';
 import { LocalGit } from '../vault/git.ts';
 import { exists, isInside, sha256Of } from './archivos.ts';
+import { REPORTS_DIR } from '../service/month-reports.ts';
 import { BackupCipher, ENCRYPTED_SUFFIX, MIN_PASSPHRASE_LENGTH, PASSPHRASE_VARIABLE, shortPassphrase, signatureSalt } from './cifrado.ts';
 import { codeVersion, gitFailure, packageVersion } from './codigo.ts';
 
@@ -67,7 +68,7 @@ export const MAX_CHECKED_FOLDERS = 200;
 const STALE_STAGING_MS = 60 * 60_000;
 const AUDIT_FILE = /^\d{4}-\d{2}\.jsonl$/;
 /** The usage of the base: one file per month and the reads and reports (SC-2026-034). */
-const USAGE_FILE = /^(\d{4}-\d{2}\.jsonl|lecturas\.json|reportes\.json)$/;
+const USAGE_FILE = /^(\d{4}-\d{2}\.jsonl|lecturas\.json|reportes\.json|sin-resultado\.json)$/;
 
 export interface BackupFile {
   /** Posix path inside the backup folder; when the backup is encrypted the file on disk is `<ruta>.enc`. */
@@ -399,8 +400,13 @@ export async function createBackup({
     }
     // How the base is used (SC-2026-034) and who has which kit (SC-2026-033): counters, written by the server.
     const usage = (await readdir(path.join(config.configDir, USAGE_DIR)).catch(() => [] as string[])).filter((name) => USAGE_FILE.test(name)).sort();
+    // The monthly reports saved (SC-2026-059).
+    const reports = (await readdir(path.join(config.configDir, REPORTS_DIR)).catch(() => [] as string[]))
+      .filter((name) => /^\d{4}-\d{2}\.json$/.test(name))
+      .sort();
     for (const name of [
       ...usage.map((file) => `${USAGE_DIR}/${file}`),
+      ...reports.map((file) => `${REPORTS_DIR}/${file}`),
       ...((await exists(path.join(config.configDir, KIT_ACTIVITY_FILE))) ? [KIT_ACTIVITY_FILE] : []),
     ]) {
       await mkdir(path.dirname(path.join(staging, 'config', name)), { recursive: true });

@@ -2,11 +2,11 @@
 id: SC-2026-059-indicadores-lo-que-falta-documentar
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 14
@@ -113,3 +113,27 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   automático». Relacionadas: SC-2026-034 (contadores e informe), SC-2026-051 (avisos), SC-2026-058 (solicitudes).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: implementada en `etapa-7` (sesión autónoma, con las 3 recomendaciones firmadas: metas manuales que carga
+  el administrador; el contador por día y proyecto, sin persona; cuentan también las búsquedas del panel).
+  - **Búsquedas sin resultado**: `searchKnowledge` (MCP y panel) llama a `countZeroResult` cuando la primera página no
+    trae nada (ni coincidencias completas ni parciales: «no encontró nada»); suma 1 en `uso/sin-resultado.json` al día
+    y al proyecto del filtro (`sin-proyecto` sin él), nunca de una cuenta de servicio ni de la CLI, sin texto ni
+    persona. Se guardan 12 meses, como el uso.
+  - **Indicadores**: `sin_resultado` por semana y por proyecto, con las solicitudes abiertas o tomadas de la SC-2026-058
+    al lado; lo `sin-proyecto` solo para quien ve todos los proyectos y sin filtro de proyecto.
+  - **Metas**: clave caliente `metas`, una lista de hasta cinco textos `<clave> <>=|<=> <número>` (verificadas_pct,
+    cola_dias_max, leyeron_semana, sin_resultado_semana). **Decisión**: se guardan como texto y no como objetos (el
+    contrato decía objetos) porque así las edita el panel como cualquier lista; `parseGoals` las vuelve datos. Una clave
+    desconocida, otra comparación o más de cinco no pasan las reglas de la configuración. Con metas, `/indicators` y el
+    informe traen `metas` con `actual` y `cumple`; sin metas, la respuesta es la de antes.
+  - **Informe programado**: `src/service/month-reports.ts` (`tickMonthReport`, cada minuto y al arrancar). Desde la hora
+    de `informeMensual.hora` del día 1 (o cualquier día después, si el servidor estuvo apagado) guarda una vez el informe
+    del mes anterior en `<configDir>/informes/AAAA-MM.json` (el mismo cuerpo que `/indicators/report`, calculado por el
+    servidor como administrador de toda la base) y avisa `informe_mensual`. Que el archivo exista es la marca: reiniciar
+    no lo repite. `GET /indicators/reports` y `/indicators/reports/:mes` (administrador).
+  - El respaldo lleva `uso/sin-resultado.json` y `informes/*.json`, y la restauración los devuelve.
+  - 3 claves calientes nuevas (`metas`, `informeMensual.activo`, `informeMensual.hora`): 80 en total.
+  - Panel: Indicadores con «Metas», «Lo que falta documentar» e «Informes guardados»; el informe del mes abre uno
+    guardado con `?guardado=1`, tal como se generó.
+  - Pruebas: `test/month-reports.test.ts` (criterios 1–5 y el respaldo) y `test/web.test.ts` (SC-2026-059).
+  - **Mutaciones**: 16/16 detectadas (`herramientas/mutaciones-sc059.json`).

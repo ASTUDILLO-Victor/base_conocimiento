@@ -1,4 +1,5 @@
 import type { AuditRecord } from '../access/audit.ts';
+import { type GoalKey, parseGoals } from '../config.ts';
 import { type Actor, canAccessProject, hasRole } from '../access/roles.ts';
 import { compareVersions, KIT_VERSION } from '../kit/kit.ts';
 import { isoDate, projectCodeFromId } from '../knowledge/ids.ts';
@@ -7,7 +8,7 @@ import { isDescribed } from '../knowledge/tables.ts';
 import { type Entry, INACTIVE_STATES, KNOWLEDGE_TYPES } from '../knowledge/types.ts';
 import { isResolvedChange } from '../knowledge/evidence.ts';
 import { confidenceOf } from '../knowledge/verification.ts';
-import { REPORT_RESULTS } from '../usage/usage.ts';
+import { NO_PROJECT, REPORT_RESULTS } from '../usage/usage.ts';
 import { now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { evidenceOf } from './evidence-check.ts';
@@ -104,13 +105,16 @@ export function indicators(ctx: ServiceContext, actor: Actor, query: IndicatorsQ
 
 /** The month's report for the management: the weeks of the month and the base as of today (administrator). */
 export function monthReport(ctx: ServiceContext, actor: Actor, month: string) {
-  return trackOperation(ctx, actor, 'informe_del_mes', 'read', async () => {
-    requireRole(actor, 'admin');
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new KbError('INVALID_ARGUMENT', 'El mes va como AAAA-MM');
-    const [year, number] = month.split('-').map(Number) as [number, number];
-    const last = isoDate(new Date(year, number, 0, 12));
-    return { value: { mes: month, generado: now(ctx).toISOString(), ...(await measure(ctx, actor, { desde: `${month}-01`, hasta: last })) } };
-  });
+  return trackOperation(ctx, actor, 'informe_del_mes', 'read', async () => ({ value: await monthReportBody(ctx, actor, month) }));
+}
+
+/** The body of a month's report: what the page shows and what the server saves on the first day (SC-2026-059). */
+export async function monthReportBody(ctx: ServiceContext, actor: Actor, month: string) {
+  requireRole(actor, 'admin');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new KbError('INVALID_ARGUMENT', 'El mes va como AAAA-MM');
+  const [year, number] = month.split('-').map(Number) as [number, number];
+  const last = isoDate(new Date(year, number, 0, 12));
+  return { mes: month, generado: now(ctx).toISOString(), ...(await measure(ctx, actor, { desde: `${month}-01`, hasta: last })) };
 }
 
 async function measure(ctx: ServiceContext, actor: Actor, query: IndicatorsQuery) {
@@ -134,6 +138,11 @@ async function measure(ctx: ServiceContext, actor: Actor, query: IndicatorsQuery
   const days = (await ctx.usage.days()).filter((day) => day.dia >= desde && day.dia <= hasta);
   const reports = (await ctx.usage.reports()).filter((report) => inScope(projectCodeFromId(report.id)));
   const verdicts = (await verdictLines(ctx, desde, hasta)).filter((line) => inScope(projectCodeFromId(line.ids[0] ?? '')));
+  // The searches that found nothing (SC-2026-059): those without a project, only for who reaches every project.
+  const zero = (await ctx.usage.zeroResults()).filter(
+    (one) => one.dia >= desde && one.dia <= hasta && (one.proyecto === NO_PROJECT ? !project && actor.projects === 'all' : inScope(one.proyecto)),
+  );
+  const zeroWeeks: Array<{ semana: string; cuantas: number }> = [];
 
   const semanas = [];
   for (let semana = weekOf(desde); semana <= hasta; semana = addDays(semana, 7)) {
@@ -152,6 +161,7 @@ async function measure(ctx: ServiceContext, actor: Actor, query: IndicatorsQuery
     const rushed = [...gaps.values()].some((gap) => gap !== undefined && gap < RUSHED_SECONDS);
     const graphsByPerson = Object.fromEntries(used.filter((day) => day.consultas_grafos).map((day) => [day.usuario, day.consultas_grafos]));
     const reported = reports.filter((report) => within(report.en.slice(0, 10)));
+    zeroWeeks.push({ semana, cuantas: zero.filter((one) => within(one.dia)).reduce((sum, one) => sum + one.cuantas, 0) });
     semanas.push({
       semana,
       adopcion: {
@@ -206,25 +216,52 @@ async function measure(ctx: ServiceContext, actor: Actor, query: IndicatorsQuery
     return kit !== undefined && compareVersions(kit, KIT_VERSION) >= 0;
   });
 
+  // What is missing, by project, with the requests still open there (SC-2026-058).
+  const openRequests = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.type === 'solicitud' && entry.projectCode && ['abierta', 'tomada'].includes(String(entry.frontmatter['estado_solicitud']))) {
+      openRequests.set(entry.projectCode, (openRequests.get(entry.projectCode) ?? 0) + 1);
+    }
+  }
+  const zeroByProject = new Map<string, number>();
+  for (const one of zero) zeroByProject.set(one.proyecto, (zeroByProject.get(one.proyecto) ?? 0) + one.cuantas);
+  const missing = [...new Set([...zeroByProject.keys(), ...openRequests.keys()])]
+    .map((code) => ({ proyecto: code, cuantas: zeroByProject.get(code) ?? 0, solicitudes_abiertas: openRequests.get(code) ?? 0 }))
+    .sort((a, b) => b.cuantas - a.cuantas || b.solicitudes_abiertas - a.solicitudes_abiertas || a.proyecto.localeCompare(b.proyecto));
+  const percentVerified = knowledge.length ? Math.round((verified.length / knowledge.length) * 100) : null;
+  const oldest = waiting.length ? Math.max(...waiting) : null;
+  // The goals of the configuration (SC-2026-059), each with its value now and whether it is met; none, nothing.
+  const current: Record<GoalKey, number | null> = {
+    verificadas_pct: percentVerified,
+    cola_dias_max: oldest,
+    leyeron_semana: semanas.at(-1)?.adopcion.leyeron ?? 0,
+    sin_resultado_semana: zeroWeeks.at(-1)?.cuantas ?? 0,
+  };
+  const goals = parseGoals(ctx.deps.config.metas).map((goal) => {
+    const actual = current[goal.clave];
+    return { ...goal, actual, cumple: actual !== null && (goal.comparacion === '>=' ? actual >= goal.valor : actual <= goal.valor) };
+  });
   return {
     desde,
     hasta,
     ...(project ? { proyecto: project } : {}),
     semanas,
+    sin_resultado: { semanas: zeroWeeks, por_proyecto: missing },
+    ...(goals.length ? { metas: goals } : {}),
     actual: {
       adopcion: { personas: people.length, con_kit_al_dia: withKit.length, kit: KIT_VERSION },
       curacion: {
         cola_conocimiento: queue.conocimiento,
         cola_catalogo: queue.catalogo,
         antiguedad_mediana_dias: median(waiting) ?? null,
-        antiguedad_maxima_dias: waiting.length ? Math.max(...waiting) : null,
+        antiguedad_maxima_dias: oldest,
         // What was assigned and went overdue (SC-2026-052), of the projects measured.
         vencidos: await overdueCount(ctx, actor, project),
       },
       confianza: {
         conocimiento: knowledge.length,
         verificadas: verified.length,
-        porcentaje_verificado: knowledge.length ? Math.round((verified.length / knowledge.length) * 100) : null,
+        porcentaje_verificado: percentVerified,
         verificadas_por_su_autor: knowledge.filter(
           (entry) =>
             entry.frontmatter['verificacion'] === 'verificado' && userOf(entry.frontmatter['verificado_por']) === userOf(entry.frontmatter['creado_por']),

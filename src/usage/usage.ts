@@ -12,6 +12,10 @@ import { JsonFile } from '../graph/json-file.ts';
 export const USAGE_DIR = 'uso';
 const READS_FILE = 'lecturas.json';
 const REPORTS_FILE = 'reportes.json';
+/** The searches that found nothing (SC-2026-059), by day and project: never their text nor who searched. */
+export const ZERO_RESULTS_FILE = 'sin-resultado.json';
+/** The project of a search without one. */
+export const NO_PROJECT = 'sin-proyecto';
 const MONTH_FILE = /^\d{4}-\d{2}\.jsonl$/;
 /** The counters are written at most this often; a server that stops writes them first (`flush`). */
 const WRITE_EVERY_MS = 5 * 60_000;
@@ -92,6 +96,11 @@ const reportsFile = z.strictObject({
   ),
 });
 type ReadsFile = z.infer<typeof readsFile>;
+const zeroResultsFile = z.strictObject({
+  version: z.literal(1),
+  dias: z.array(z.strictObject({ dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), proyecto: z.string().min(1).max(20), cuantas: count })),
+});
+type ZeroResultsFile = z.infer<typeof zeroResultsFile>;
 type ReportsFile = z.infer<typeof reportsFile>;
 
 function parsed<T>(schema: z.ZodType<T>) {
@@ -121,6 +130,7 @@ export class UsageStore {
   readonly dir: string;
   readonly #reads: JsonFile<ReadsFile>;
   readonly #reports: JsonFile<ReportsFile>;
+  readonly #zero: JsonFile<ZeroResultsFile>;
   /** The days of the months touched since the server started, by `dia\0usuario`, loaded from their files first. */
   #days: Map<string, DayUse> | undefined;
   #entries: ReadsFile['entradas'] | undefined;
@@ -132,6 +142,7 @@ export class UsageStore {
     this.dir = path.join(configDir, USAGE_DIR);
     this.#reads = new JsonFile(path.join(this.dir, READS_FILE), parsed(readsFile), () => ({ version: 1, entradas: {} }));
     this.#reports = new JsonFile(path.join(this.dir, REPORTS_FILE), parsed(reportsFile), () => ({ version: 1, reportes: [] }));
+    this.#zero = new JsonFile(path.join(this.dir, ZERO_RESULTS_FILE), parsed(zeroResultsFile), () => ({ version: 1, dias: [] }));
   }
 
   #load(): Promise<void> {
@@ -224,6 +235,24 @@ export class UsageStore {
       if (total) counts.set(id, total);
     }
     return counts;
+  }
+
+  /** One search that found nothing on `day` in `project` (SC-2026-059); the days older than `KEPT_MONTHS` go. */
+  async noteZeroResult(day: string, project: string): Promise<void> {
+    const oldest = monthsBefore(new Date(`${day}T12:00:00`), KEPT_MONTHS - 1);
+    await this.#zero.update((current) => {
+      const kept = current.dias.filter((one) => one.dia.slice(0, 7) >= oldest);
+      const found = kept.find((one) => one.dia === day && one.proyecto === project);
+      const dias = found
+        ? kept.map((one) => (one === found ? { ...one, cuantas: one.cuantas + 1 } : one))
+        : [...kept, { dia: day, proyecto: project, cuantas: 1 }];
+      return { next: { version: 1, dias }, result: undefined };
+    });
+  }
+
+  /** Every day and project with searches that found nothing. */
+  async zeroResults(): Promise<ZeroResultsFile['dias']> {
+    return (await this.#zero.read()).dias;
   }
 
   /** The reads of every entry ever read. */

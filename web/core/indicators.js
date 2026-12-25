@@ -17,8 +17,34 @@
  *   uso: { leidas_alguna_vez: number, nunca_leidas: number, mas_leidas: Array<{ id: string, titulo: string, lecturas: number }> },
  *   cobertura: { modulos: number, modulos_con_conocimiento: number, tablas_con_descripcion: { descritas: number, tablas: number } },
  * }} IndicatorsToday
- * @typedef {{ desde: string, hasta: string, proyecto?: string, semanas: IndicatorsWeek[], actual: IndicatorsToday }} Indicators
+ * @typedef {{ clave: string, comparacion: string, valor: number, actual: number | null, cumple: boolean }} Goal
+ * @typedef {{ semanas: Array<{ semana: string, cuantas: number }>, por_proyecto: Array<{ proyecto: string, cuantas: number, solicitudes_abiertas: number }> }} Missing
+ * @typedef {{ desde: string, hasta: string, proyecto?: string, semanas: IndicatorsWeek[], actual: IndicatorsToday, sin_resultado?: Missing, metas?: Goal[] }} Indicators
  */
+
+/** What each goal measures (SC-2026-059). */
+export const GOAL_LABELS = /** @type {Record<string, string>} */ ({
+  verificadas_pct: '% de conocimiento verificado',
+  cola_dias_max: 'Días máximos en la cola',
+  leyeron_semana: 'Personas que leyeron en la semana',
+  sin_resultado_semana: 'Búsquedas sin resultado en la semana',
+});
+
+/** A goal in words: «% de conocimiento verificado ≥ 80: hoy 72». @param {Goal} goal */
+export function goalText(goal) {
+  const sign = goal.comparacion === '>=' ? '≥' : '≤';
+  return `${GOAL_LABELS[goal.clave] ?? goal.clave} ${sign} ${goal.valor}: hoy ${goal.actual ?? 'sin dato'}`;
+}
+
+/** Where a saved report opens, as it was made. @param {string} month */
+export function savedReportLink(month) {
+  return `/indicadores/informe?mes=${month}&guardado=1`;
+}
+
+/** What the report page asks: the saved one, or the one made now. @param {string} month @param {boolean} saved */
+export function reportPath(month, saved) {
+  return saved ? `/indicators/reports/${month}` : `/indicators/report?mes=${month}`;
+}
 
 /**
  * The request of the indicators with the filters set.

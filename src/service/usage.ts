@@ -1,12 +1,26 @@
+import { isoDate } from '../knowledge/ids.ts';
 import type { Actor } from '../access/roles.ts';
 import { KNOWLEDGE_TYPES } from '../knowledge/types.ts';
-import { type EntryReport, isOpenReport, type ReportResult } from '../usage/usage.ts';
+import { NO_PROJECT, type EntryReport, isOpenReport, type ReportResult } from '../usage/usage.ts';
 import { entryOrThrow, now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { trackOperation } from './tracking.ts';
 
 /** A person reports at most this many entries per hour (SC-2026-034). */
 export const REPORTS_PER_HOUR = 30;
+
+/**
+ * A search of knowledge that found nothing (SC-2026-059): one more for its day and project, as `countUse` counts, never
+ * of a service account nor of the CLI, and never with its text nor who searched. Counting never fails the search.
+ */
+export async function countZeroResult(ctx: ServiceContext, actor: Actor, project: string | undefined): Promise<void> {
+  if (actor.service || actor.client === 'cli') return;
+  try {
+    await ctx.usage.noteZeroResult(isoDate(now(ctx)), project ?? NO_PROJECT);
+  } catch (error) {
+    console.error('[kb] búsquedas sin resultado:', error);
+  }
+}
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 /** The note of a report that says the entry is wrong or old: enough to tell a reviewer what to look at. */

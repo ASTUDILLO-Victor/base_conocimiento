@@ -5,6 +5,7 @@ import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
 import { Ring, WeekBars } from '../components/molecules/Charts.js';
+import { IndicatorsGoals, IndicatorsMissing, SavedReports } from '../components/organisms/IndicatorsMissing.js';
 import { IndicatorsToday } from '../components/organisms/IndicatorsToday.js';
 import { IndicatorsWeeks, WEEK_SERIES, weekRow } from '../components/organisms/IndicatorsWeeks.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
@@ -26,6 +27,9 @@ export function IndicatorsPage() {
   const [proyecto, setProyecto] = useState('');
   const data = useApi(indicatorsPath({ desde, hasta, proyecto }));
   const admin = hasRole(session?.user.role ?? 'lector', 'admin');
+  // The monthly reports the server saved (SC-2026-059): the administrator's.
+  /** @type {import('../hooks/useApi.js').ApiState<{ informes: Array<{ mes: string, generado: string }> }>} */
+  const saved = useApi(admin ? '/indicators/reports' : null);
   const actions = admin ? html`<${Link} to=${`/indicadores/informe?mes=${previousMonth(new Date())}`} variant="secondary">Informe del mes<//>` : null;
   return html`<${PageTemplate}
     help=${helpFor('/indicadores')} title="Indicadores" actions=${actions}>
@@ -56,7 +60,10 @@ export function IndicatorsPage() {
               )}
             </div>
             <section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="indicadores-semanas"><h2 id="indicadores-semanas" class="mt-0 mb-3 leading-6 font-titulo text-[1.0625rem] [text-wrap:balance] group-[&]/page-header:m-0 group-[&]/dialog-body:m-0 group-[&]/stack:m-0 group-[&]/actions:m-0 group-[&]/health-check:m-0 group-[&]/login-card:m-0 group-[&]/form-parte:m-0">Semana a semana</h2><${WeekBars} label="Semana a semana" series=${WEEK_SERIES} rows=${data.data.semanas.map(weekRow)} /></section>
-            <${IndicatorsToday} today=${data.data.actual} /><${IndicatorsWeeks} weeks=${data.data.semanas} />`
+            ${data.data.metas?.length ? html`<${IndicatorsGoals} goals=${data.data.metas} />` : null}
+            <${IndicatorsToday} today=${data.data.actual} /><${IndicatorsWeeks} weeks=${data.data.semanas} />
+            ${data.data.sin_resultado ? html`<${IndicatorsMissing} missing=${data.data.sin_resultado} />` : null}
+            ${saved.data ? html`<${SavedReports} reports=${saved.data.informes} />` : null}`
         : data.loading
           ? html`<${Spinner} label="Midiendo la base" />`
           : null
