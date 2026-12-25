@@ -9,6 +9,7 @@ import { WIZARD_STEPS } from '../../service/graph-wizard.ts';
 import { ENTRY_TYPES, VERIFICATION_CLASSES } from '../../knowledge/types.ts';
 import { PROJECT_CODE, USER_NAME } from '../../knowledge/ids.ts';
 import { REVIEW_DECISIONS } from '../../service/access-review.ts';
+import { EXPIRY_CLASSES } from '../../service/expiries.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { ENTRY_ORDERS } from '../../service/entries.ts';
 import { MAX_REPOSITORIES, PROJECT_TABS } from '../../service/projects.ts';
@@ -160,6 +161,13 @@ export const reviewBody = z.strictObject({
 
 /** Revoking a person with a destination for what it had in charge (SC-2026-055). */
 export const revokeBody = z.strictObject({ destinos: destinations.default({}) });
+
+/** The calendar of expiries (SC-2026-057): 90 days by default (recommendation 3), by class and by project. */
+export const expiriesQuery = z.object({
+  dias: z.coerce.number().int().min(1).max(365).default(90),
+  clase: z.enum(EXPIRY_CLASSES).optional(),
+  proyecto: projectCode.optional(),
+});
 
 /** «Seguimiento» (SC-2026-045): one project, one person, or every one the reviewer reaches. */
 export const workQuery = z.object({ proyecto: projectCode.optional(), usuario: z.string().trim().min(1).max(100).optional() });

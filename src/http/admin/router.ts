@@ -24,6 +24,7 @@ import {
   documentsQuery,
   documentVersionQuery,
   repairBody,
+  expiriesQuery,
   reviewBody,
   revokeBody,
   workQuery,
@@ -767,6 +768,11 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/entries/:id/timeline',
     route((req, actor) => service.entryTimeline(actor, id(req))),
+  );
+  // The calendar of expiries (SC-2026-057).
+  router.get(
+    '/expiries',
+    route((req, actor) => service.expiries(actor, expiriesQuery.parse(req.query))),
   );
   // «Seguimiento» (SC-2026-045): what each person has open, within the reviewer's projects.
   router.get(

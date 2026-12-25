@@ -44,8 +44,8 @@ test('sin vaultDir la carga falla diciendo dónde falta; con solo vaultDir, todo
   assert.deepEqual(config.admin, { enabled: false, host: '127.0.0.1', port: 8788 }, 'el panel viene apagado y en loopback');
   assert.deepEqual(
     config.backup,
-    { dir: path.resolve(dir, '..', 'respaldos'), keep: 30 },
-    'los respaldos, al lado de la configuración, sin hora: no respalda solo (SC-2026-025)',
+    { dir: path.resolve(dir, '..', 'respaldos'), keep: 30, testDay: 1 },
+    'los respaldos, al lado de la configuración, sin hora: no respalda solo (SC-2026-025); la prueba mensual, el día 1 (SC-2026-057)',
   );
   assert.deepEqual(config.graphs, {
     maxGraphBytes: 200 * 1024 * 1024,

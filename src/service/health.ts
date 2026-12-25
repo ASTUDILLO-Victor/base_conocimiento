@@ -21,6 +21,7 @@ import { trackOperation } from './tracking.ts';
 import { pendingCounts, queueSelection } from './verification-queue.ts';
 import { workCounts } from './work.ts';
 import { dueReviews, lateReviews } from './access-review.ts';
+import { expiringThisMonth } from './expiries.ts';
 
 /** What the server is serving right now. */
 export interface VaultStatus {
@@ -94,6 +95,8 @@ export interface VaultReport extends VaultStatus {
   sin_integrar: number;
   /** The accesses whose review is due that the administrator makes (SC-2026-055). */
   accesos_por_revisar: number;
+  /** What expires in the next 30 days or already expired, for an administrator of the whole server (SC-2026-057). */
+  vencen_este_mes: number;
   vault_dir: string;
   /** When this server loaded the vault (ISO 8601). */
   iniciado?: string;
@@ -356,6 +359,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       resueltos_fuera_de_rama: resolvedOutOfBranch(ctx, now(ctx)),
       ...workCounts(ctx, actor),
       accesos_por_revisar: (await dueReviews(ctx, actor)).length,
+      vencen_este_mes: await expiringThisMonth(ctx, actor),
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
       ...(ctx.deps.code ? { codigo: ctx.deps.code } : {}),

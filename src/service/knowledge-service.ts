@@ -25,6 +25,7 @@ import * as health from './health.ts';
 import * as evidence from './evidence-check.ts';
 import * as integration from './integration.ts';
 import * as accessReview from './access-review.ts';
+import * as expiry from './expiries.ts';
 import * as timeline from './timeline.ts';
 import * as work from './work.ts';
 import * as indicators from './indicators.ts';
@@ -474,6 +475,16 @@ export class KnowledgeService {
   }
 
   /** The scheduled backup, checked every minute by the server; the run, if one started. */
+  /** The calendar of expiries (SC-2026-057). */
+  expiries(actor: Actor, input: Parameters<typeof expiry.expiries>[2]) {
+    return expiry.expiries(this.ctx, actor, input);
+  }
+
+  /** The monthly test of the restore (SC-2026-057): what the server checks every minute, and when it starts. */
+  tickBackupTest() {
+    return backups.tickBackupTest(this.ctx);
+  }
+
   tickBackups() {
     return backups.tickBackups(this.ctx);
   }

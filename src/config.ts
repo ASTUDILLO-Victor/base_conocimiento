@@ -76,7 +76,8 @@ export interface KbConfig {
    * folder by default; outside the users' profiles, where the server's account does not write), every day at `time`
    * (`HH:MM`, the server's clock; none, not scheduled), keeping the newest `keep`.
    */
-  backup: { dir: string; time?: string; keep: number };
+  /** `testDay` (SC-2026-057): the day of the month (1 to 28) of the automatic test of the restore; 0 or null, none. */
+  backup: { dir: string; time?: string; keep: number; testDay?: number | null };
   /**
    * The areas of the company a person works in and a project serves (SC-2026-049): the panel offers them and the server
    * accepts only these. Six by default, the ones of the redesign.
@@ -263,6 +264,7 @@ const fileSchema = z.strictObject({
       dir: text.optional(),
       time: clockTime.optional(),
       keep: z.number().int().min(1).max(365).optional(),
+      testDay: z.union([z.number().int().min(0).max(28), z.null()]).optional(),
     })
     .optional(),
   avisos: z
@@ -433,6 +435,12 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
   },
   { key: 'backup.time', applies: 'caliente', kind: 'texto', help: 'Hora del respaldo diario (HH:MM); sin ella, el servidor no respalda solo.' },
   { key: 'backup.keep', applies: 'caliente', kind: 'numero', help: 'Cuántos respaldos se conservan, de 1 a 365; los más viejos se borran.' },
+  {
+    key: 'backup.testDay',
+    applies: 'caliente',
+    kind: 'numero',
+    help: 'Día del mes (1 a 28) en que el servidor prueba solo la restauración del último respaldo correcto; 0, sin prueba automática.',
+  },
   { key: 'avisos.resumenHora', applies: 'caliente', kind: 'texto', help: 'Hora del resumen diario de los avisos sin leer (HH:MM); sin ella, no hay resumen.' },
   { key: 'avisos.smtp.host', applies: 'caliente', kind: 'texto', help: 'Servidor de correo de los avisos; sin él, ningún correo sale del servidor.' },
   { key: 'avisos.smtp.port', applies: 'caliente', kind: 'numero', help: 'Puerto de ese servidor: 587 con STARTTLS, 465 con TLS.' },
@@ -676,6 +684,8 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
       dir: path.resolve(resolvedConfigDir, settings.backup?.dir ?? BACKUP_DIR),
       ...(settings.backup?.time ? { time: settings.backup.time } : {}),
       keep: settings.backup?.keep ?? BACKUPS_KEPT,
+      // The first of the month by default (SC-2026-057); 0 or null, no automatic test.
+      testDay: settings.backup && 'testDay' in settings.backup ? (settings.backup.testDay ?? null) : 1,
     },
     auth: {
       ...(auth?.database ? { database: { ...DATABASE_DEFAULTS, ...auth.database } } : {}),

@@ -25,6 +25,7 @@ import { ServerPage } from './pages/ServerPage.js';
 import { UserCreatePage } from './pages/UserCreatePage.js';
 import { UserDetailPage } from './pages/UserDetailPage.js';
 import { UsersPage } from './pages/UsersPage.js';
+import { ExpiriesPage } from './pages/ExpiriesPage.js';
 import { TrackingPage } from './pages/TrackingPage.js';
 import { VerificationPage } from './pages/VerificationPage.js';
 import { NoticesPage } from './pages/NoticesPage.js';
@@ -85,6 +86,8 @@ export const ROUTES = [
   { pattern: '/indicadores/informe', crumb: 'Informe del mes', page: MonthReportPage, role: 'admin' },
   // How the server runs, «Reiniciar» and the secrets it starts with (SC-2026-023): the administrator's.
   { pattern: '/servidor', label: 'Servidor', group: 'Sistema', icon: 'servidor', page: ServerPage, role: 'admin', server: true },
+  // What expires, in one list (SC-2026-057).
+  { pattern: '/vencimientos', label: 'Vencimientos', group: 'Sistema', icon: 'reloj', page: ExpiriesPage, role: 'admin', server: true },
   // Every role: a contributor or a reader reaches only their account, to download the kit (SC-2026-033).
   { pattern: '/cuenta', crumb: 'Mi cuenta', page: AccountPage, role: 'lector' },
   // Each person's notices (SC-2026-051), every role, from the bell of the top bar.

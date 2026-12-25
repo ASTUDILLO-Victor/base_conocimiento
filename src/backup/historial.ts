@@ -13,6 +13,8 @@ const KEPT = 60;
 const test = z.strictObject({
   en: z.iso.datetime(),
   resultado: z.enum(['ok', 'fallo']),
+  /** Who asked for it: the monthly test of the server (SC-2026-057) or a person. Absent in the tests made before. */
+  origen: z.enum(['programado', 'pedido']).optional(),
   /** Entries of the restored vault. */
   notas: z.number().int().min(0).optional(),
   commits: z.number().int().min(0).optional(),
@@ -52,6 +54,8 @@ const historySchema = z.strictObject({
   respaldos: z.array(record),
   /** The day (`AAAA-MM-DD`, the server's clock) the scheduled backup last ran: it runs once a day. */
   ultimo_programado: z.string().optional(),
+  /** The month (YYYY-MM) of the last scheduled test of the restore (SC-2026-057): once a month. */
+  ultima_prueba_programada: z.string().optional(),
 });
 
 export type BackupTest = z.infer<typeof test>;
@@ -129,6 +133,19 @@ export class BackupHistory {
   async markScheduled(day: string): Promise<void> {
     this.#cache = await this.#file.update((current) => {
       const next: History = { ...current, ultimo_programado: day };
+      return { next, result: next };
+    });
+  }
+
+  /** The month of the last scheduled test of the restore (SC-2026-057). */
+  lastScheduledTestMonth(): string | undefined {
+    return this.#cache.ultima_prueba_programada;
+  }
+
+  /** Marks the month of the scheduled test before it runs: a server that restarts during it does not run it twice. */
+  async markScheduledTest(month: string): Promise<void> {
+    this.#cache = await this.#file.update((current) => {
+      const next: History = { ...current, ultima_prueba_programada: month };
       return { next, result: next };
     });
   }

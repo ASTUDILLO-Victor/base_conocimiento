@@ -28,6 +28,7 @@ import { LocalGit } from '../vault/git.ts';
 import { VaultRepository } from '../vault/repository.ts';
 import { KnowledgeIndex } from '../vault/search-index.ts';
 import { now, requirePerson, requireWholeServer, type ServiceContext } from './context.ts';
+import { notify } from './notices.ts';
 import { KbError } from './errors.ts';
 import { requireConfirmation } from './high-risk.ts';
 import { withRequest } from './request-context.ts';
@@ -305,7 +306,12 @@ async function validateRestored(configDir: string): Promise<{ hallazgos: string[
  * the audit chain) and the validation of the restored vault. The folder goes away at the end, also when it fails.
  * Returns the result; never throws.
  */
-async function runTest(ctx: ServiceContext, entry: BackupRecord, by: { user: string; role: string }): Promise<BackupTest> {
+async function runTest(
+  ctx: ServiceContext,
+  entry: BackupRecord,
+  by: { user: string; role: string },
+  origen: 'programado' | 'pedido' = 'pedido',
+): Promise<BackupTest> {
   const tmpdir = ctx.deps.backups?.tmpdir ?? os.tmpdir();
   let root: string | undefined;
   let result: BackupTest;
@@ -332,6 +338,7 @@ async function runTest(ctx: ServiceContext, entry: BackupRecord, by: { user: str
     const { hallazgos } = await validateRestored(path.join(root, 'config'));
     result = {
       en: now(ctx).toISOString(),
+      origen,
       resultado: problems.length ? 'fallo' : 'ok',
       notas: Object.values(restored.entradas).reduce((total, count) => total + count, 0),
       commits: restored.commits,
@@ -341,12 +348,25 @@ async function runTest(ctx: ServiceContext, entry: BackupRecord, by: { user: str
       por: by.user,
     };
   } catch (error) {
-    result = { en: now(ctx).toISOString(), resultado: 'fallo', problemas: [(error as Error).message], por: by.user };
+    result = { en: now(ctx).toISOString(), origen, resultado: 'fallo', problemas: [(error as Error).message], por: by.user };
   }
   // The restored copy holds the users and `clave.key` in clear: if it stays, the test says where (SC-2026-048).
   const leftover = root === undefined ? undefined : await removeClearCopy(root, ctx.deps.backups?.removeFolder);
   if (leftover !== undefined) result = { ...result, avisos: [...(result.avisos ?? []), leftoverNotice(leftover)] };
   await ctx.backups.history.setTest(entry.id, result);
+  // A scheduled test that fails tells the administrators of the whole server (SC-2026-057, with SC-2026-051).
+  if (origen === 'programado' && result.resultado === 'fallo') {
+    const admins = ctx.deps.users.list().filter((user) => user.active && !user.service && user.role === 'admin' && user.projects.includes('*'));
+    await notify(
+      ctx,
+      { user: SCHEDULER },
+      admins.map((admin) => ({
+        para: admin.user,
+        tipo: 'prueba_respaldo_fallida' as const,
+        texto: `La prueba mensual del respaldo ${entry.id} falló: ${result.problemas.join('; ') || 'sin motivo'}. Mírela en Sistema → Servidor → Respaldo.`,
+      })),
+    ).catch((error: unknown) => console.error('[kb] avisar la prueba del respaldo:', error));
+  }
   await auditEnd(ctx, 'probar_respaldo', by, entry.id, result.resultado === 'fallo', { notas: result.notas ?? 0, commits: result.commits ?? 0 });
   return result;
 }
@@ -401,6 +421,43 @@ export async function tickBackups(ctx: ServiceContext): Promise<BackupRecord | u
 }
 
 /**
+ * The monthly test of the restore (SC-2026-057): from `backup.testDay` of each month, the check of every minute tests the
+ * last good backup once, as the server. A server that was off that day tests it when it starts, once that month.
+ * Without a day, without the passphrase or without a good backup, nothing; while a backup or a test runs, it waits.
+ */
+export async function tickBackupTest(ctx: ServiceContext): Promise<BackupTest | undefined> {
+  const day = ctx.deps.config.backup.testDay;
+  if (!day || ctx.backups.running || !passphraseOf(ctx)) return undefined;
+  const at = now(ctx);
+  const month = isoDate(at).slice(0, 7);
+  if (at.getDate() < day || ctx.backups.history.lastScheduledTestMonth() === month) return undefined;
+  const entry = ctx.backups.history.records().find((one) => one.resultado === 'ok' && one.carpeta);
+  if (!entry) return undefined;
+  return launch(
+    ctx,
+    'prueba',
+    async () => {
+      await ctx.backups.history.markScheduledTest(month);
+      return runTest(ctx, entry, { user: SCHEDULER, role: 'admin' }, 'programado');
+    },
+    entry.id,
+  );
+}
+
+/** The day a scheduled test of the restore comes next (SC-2026-057): this month's day if it did not run yet, or next month's. */
+export function nextScheduledTest(ctx: ServiceContext): string | undefined {
+  const day = ctx.deps.config.backup.testDay;
+  if (!day) return undefined;
+  const at = now(ctx);
+  // Without this month's test yet, this month's day (if it already passed, it runs on the next minute); otherwise next month's.
+  const done = ctx.backups.history.lastScheduledTestMonth() === isoDate(at).slice(0, 7);
+  return isoDate(new Date(at.getFullYear(), at.getMonth() + (done ? 1 : 0), day));
+}
+
+/** How many days may pass without a good test of the restore before it is a warning (SC-2026-025). */
+export const TEST_WARNING_DAYS = TEST_DAYS;
+
+/**
  * At start (SC-2026-040) and before each daily backup (SC-2026-048): the clear copies a backup, a test or a restore
  * left in the temporary folder when its process died, older than an hour. Returns the names removed.
  */
@@ -444,6 +501,17 @@ export function backupNotices(ctx: ServiceContext): { problemas: ServerNotice[];
     });
   }
   const last = records[0];
+  // The most recent test of a restore, scheduled or asked for (SC-2026-057): if it failed, a problem.
+  const latestTest = records
+    .flatMap((one) => (one.prueba ? [{ id: one.id, prueba: one.prueba }] : []))
+    .sort((a, b) => b.prueba.en.localeCompare(a.prueba.en))[0];
+  if (latestTest?.prueba.resultado === 'fallo') {
+    notices.problemas.push({
+      codigo: 'respaldo_prueba_fallida',
+      texto: `la última prueba de la restauración (${latestTest.id}, ${day(latestTest.prueba.en)}) falló: ${latestTest.prueba.problemas.join('; ') || 'sin motivo'}`,
+      accion: 'respaldo',
+    });
+  }
   if (last?.resultado === 'fallo') {
     notices.problemas.push({
       codigo: 'respaldo_fallido',

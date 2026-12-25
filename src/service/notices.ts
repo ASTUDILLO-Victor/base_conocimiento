@@ -42,6 +42,8 @@ export const NOTICE_KINDS = [
   'vencida',
   // SC-2026-055: the accesses a reviewer has to confirm.
   'accesos_por_revisar',
+  // SC-2026-057: the monthly test of the backup failed.
+  'prueba_respaldo_fallida',
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 

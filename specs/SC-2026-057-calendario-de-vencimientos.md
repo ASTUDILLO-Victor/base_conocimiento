@@ -2,11 +2,11 @@
 id: SC-2026-057-calendario-de-vencimientos
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 14
@@ -101,3 +101,31 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   180 días), SC-2026-049 (documentos y fin de acceso), SC-2026-051 (avisos).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: implementada en `etapa-7` (sesión autónoma, con las 3 recomendaciones firmadas).
+  - **Calendario**: `src/service/expiries.ts` (`collectExpiries`, `expiries`, `expiringThisMonth`) junta lo que ya se
+    calcula: `users.expiringSoon` y la fecha del token, `runningCertificate`, las credenciales de GitLab
+    (`credentialExpiries`, nueva en `graph-credentials.ts`, sin el sellado), `reviewDue`/`reviewDate` y
+    `documentReviewDue` preguntados por el último día del horizonte, `datos.fin_acceso` de las personas y la próxima
+    prueba del respaldo (`nextScheduledTest`, o sin prueba mensual el aviso de 35 días desde la última correcta).
+    Cada fila lleva `avisa`, que sale del umbral de aviso que su clase ya usa (`TOKEN_NOTICE_DAYS` para el token y el
+    fin de acceso, `CERTIFICATE_NOTICE_DAYS`, `EXPIRY_WARNING_DAYS`; una revisión, un documento y la prueba, el mismo
+    día): así el criterio 2 se cumple también con el token, y el panel no repite el número 14.
+  - `GET /api/admin/expiries?dias&clase&proyecto` (`expiriesQuery`: 90 por omisión, 1 a 365), solo del administrador
+    de todo el servidor (`requireWholeServer`): junta datos de todos los proyectos y del servidor. Lo vencido va siempre
+    (cualquier antigüedad); lo futuro, hasta el horizonte.
+  - `/status` suma `vencen_este_mes` (30 días, 0 para quien no administra todo el servidor); Inicio lo muestra con
+    «Ver el calendario». Página `web/pages/ExpiriesPage.js` en Sistema → Vencimientos, con filtros recordados.
+  - **Prueba mensual**: `backup.testDay` (clave caliente; 1 por omisión; 0 o `null`, ninguna; el panel guarda un
+    número, por eso vale también el 0). `tickBackupTest` corre en la misma revisión de cada minuto que el respaldo
+    diario y una vez al arrancar: desde el día del mes, si ese mes no se probó, prueba el último respaldo correcto
+    como `servidor`. El mes se marca antes de correr (`ultima_prueba_programada` en el historial), igual que el día del
+    respaldo programado: un reinicio a mitad no la repite. Espera si corre un respaldo o una prueba, y sin la clave no
+    hace nada (el aviso de la clave ya está).
+  - La prueba guarda su `origen` (`programado` | `pedido`). Si falla una programada, avisa
+    `prueba_respaldo_fallida` a los administradores de todo el servidor. Inicio muestra como problema la última prueba
+    fallida, sea programada o a mano (antes una prueba fallida solo se veía en el historial).
+  - Pruebas: `test/expiries.test.ts` (criterios 1–5, la configuración por omisión, el permiso y la ruta),
+    `test/web.test.ts` (SC-2026-057), `server-config.test.ts` (57 claves).
+  - No probado mecánicamente: la llamada al arrancar en `lifecycle.ts` (el criterio 3 la cubre con un servicio nuevo
+    sobre el mismo historial, que es lo que hace el arranque).
+  - **Mutaciones**: 23/23 detectadas (`herramientas/mutaciones-sc057.json`).

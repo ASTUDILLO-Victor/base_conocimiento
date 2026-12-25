@@ -128,6 +128,15 @@ const CHECKS = [
     action: 'Ver en Salud',
   },
   {
+    key: 'vencimientos',
+    count: (status) => status?.vencen_este_mes,
+    task: (n) =>
+      `${plural(n, 'cosa vence', 'cosas vencen')} en los próximos 30 días o ya venció: tokens, certificado, credenciales, revisiones o la prueba del respaldo`,
+    quiet: 'Nada vence en los próximos 30 días',
+    to: '/vencimientos',
+    action: 'Ver el calendario',
+  },
+  {
     key: 'accesos',
     count: (status) => status?.accesos_por_revisar,
     task: (n) => `${plural(n, 'acceso espera', 'accesos esperan')} su revisión: confirmar que el rol y los proyectos siguen siendo los que corresponden`,

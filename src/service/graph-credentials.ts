@@ -168,6 +168,14 @@ export function listCredentials(ctx: ServiceContext, actor: Actor) {
   });
 }
 
+/** The GitLab credentials with when each one expires, if it says so (SC-2026-057): what the calendar of expiries lists. */
+export async function credentialExpiries(ctx: ServiceContext): Promise<Array<{ id: string; alcance: string; vence_en: string }>> {
+  const data = await credentialsFile(ctx).read();
+  return data.credenciales.flatMap((credential) =>
+    credential.vence_en ? [{ id: credential.id, alcance: credential.alcance, vence_en: credential.vence_en }] : [],
+  );
+}
+
 /** Loads the credential of a scope; another one for the same scope is a conflict: replace that one instead. */
 export function addCredential(ctx: ServiceContext, actor: Actor, input: NewCredentialInput) {
   return trackOperation(ctx, actor, 'cargar_credencial_gitlab', 'write', async () => {

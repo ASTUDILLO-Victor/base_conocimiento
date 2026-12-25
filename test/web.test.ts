@@ -245,6 +245,7 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
       'Grafos',
       'Indicadores',
       'Servidor',
+      'Vencimientos',
     ],
   );
   const { DocumentRegisterPage } = await webModule<{ DocumentRegisterPage: unknown }>('pages/DocumentRegisterPage.js');
@@ -337,7 +338,7 @@ test('un administrador de algunos proyectos no tiene en el menú ni alcanza Audi
     navGroups(role: string, wholeServer?: boolean): Array<{ items: Array<{ path: string }> }>;
     breadcrumbsFor(path: string, role: string, wholeServer?: boolean): Array<{ label: string }>;
   }>('routes.js');
-  const server = ['/auditoria', '/salud', '/servidor'];
+  const server = ['/auditoria', '/salud', '/servidor', '/vencimientos'];
   const limited = navFor('admin', false).map((item) => item.path);
   assert.deepEqual(
     limited,
@@ -367,7 +368,7 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
     [undefined, ['Inicio', 'Mi día', 'Consulta']],
     ['Gestión', ['Proyectos', 'Documentos', 'Entradas']],
     ['Revisión', ['Propuestas', 'Verificación', 'Seguimiento']],
-    ['Sistema', ['Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores', 'Servidor']],
+    ['Sistema', ['Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores', 'Servidor', 'Vencimientos']],
   ]);
   assert.deepEqual(shape('revisor'), [
     [undefined, ['Mi día', 'Consulta']],
@@ -1094,11 +1095,11 @@ test('Verificación y Salud (SC-2026-035): la tercera pestaña y su número, el 
 });
 
 test('el rediseño (SC-2026-036): la ayuda de cada sección, Inicio con lo que espera y lo que está en orden, el buscador de toda la base con el teclado, los contadores del revisor y el ritmo de la cola', async () => {
-  // «¿Cómo funciona esta sección?» on each of the 15 sections of the menu, passed by its page; a detail has none.
+  // «¿Cómo funciona esta sección?» on each of the 16 sections of the menu, passed by its page; a detail has none.
   const help = await webModule<{ SECTION_HELP: Record<string, string[]>; helpFor(path: string): string[] | undefined }>('core/help.js');
   const { navGroups } = await webModule<{ navGroups(role: string): Array<{ items: Array<{ path: string }> }> }>('routes.js');
   const sections = navGroups('admin').flatMap((group) => group.items.map((item) => item.path));
-  assert.equal(sections.length, 15);
+  assert.equal(sections.length, 16);
   assert.deepEqual(Object.keys(help.SECTION_HELP).sort(), [...sections].sort());
   const pageOf: Record<string, string> = {
     '/': 'DashboardPage',
@@ -1116,6 +1117,7 @@ test('el rediseño (SC-2026-036): la ayuda de cada sección, Inicio con lo que e
     '/grafos': 'GraphsPage',
     '/indicadores': 'IndicatorsPage',
     '/servidor': 'ServerPage',
+    '/vencimientos': 'ExpiriesPage',
   };
   for (const section of sections) {
     const steps = help.helpFor(section) ?? [];
@@ -6035,4 +6037,33 @@ test('Propuestas en el panel: lo delicado dice cuántas aprobaciones le faltan, 
   assert.match(page, /Aprobada 1 de 2/);
   const table = await readFile(fileURLToPath(new URL('../web/components/organisms/ProposalTable.js', import.meta.url)), 'utf8');
   assert.match(table, /approvalsLeft\(row\)/, 'la tabla dice lo que falta');
+});
+
+test('Sistema → Vencimientos: lo vencido en rojo, lo que su clase ya avisa en ámbar, los filtros en la dirección y el resumen de Inicio (SC-2026-057)', async () => {
+  const page = await webModule<{
+    distance(days: number): string;
+    expiryTone(row: { dias: number; avisa: boolean }): string;
+    expiriesPath(filter: { clase: string; proyecto: string }): string;
+    EXPIRY_LABELS: Record<string, string>;
+  }>('pages/ExpiriesPage.js');
+  assert.equal(page.distance(-3), 'venció hace 3 días');
+  assert.equal(page.distance(-1), 'venció ayer');
+  assert.equal(page.distance(0), 'vence hoy');
+  assert.equal(page.distance(1), 'mañana');
+  assert.equal(page.distance(10), 'en 10 días');
+  assert.equal(page.expiryTone({ dias: -1, avisa: true }), 'danger');
+  assert.equal(page.expiryTone({ dias: 5, avisa: true }), 'warn', 'el servidor dice si su clase ya avisa');
+  assert.equal(page.expiryTone({ dias: 5, avisa: false }), 'neutral');
+  assert.equal(page.expiriesPath({ clase: '', proyecto: '' }), '/expiries?dias=90');
+  assert.equal(page.expiriesPath({ clase: 'token', proyecto: 'ERP' }), '/expiries?dias=90&clase=token&proyecto=ERP');
+  assert.deepEqual(Object.keys(page.EXPIRY_LABELS), ['token', 'certificado', 'credencial_git', 'revision', 'documento', 'fin_acceso', 'prueba_respaldo']);
+  const routes = await readFile(fileURLToPath(new URL('../web/routes.js', import.meta.url)), 'utf8');
+  assert.match(
+    routes,
+    /pattern: '\/vencimientos', label: 'Vencimientos', group: 'Sistema'.*role: 'admin', server: true/,
+    'del administrador de todo el servidor',
+  );
+  const dashboard = await readFile(fileURLToPath(new URL('../web/core/dashboard.js', import.meta.url)), 'utf8');
+  assert.match(dashboard, /status\?\.vencen_este_mes/, 'Inicio dice cuántas cosas vencen este mes');
+  assert.match(dashboard, /to: '\/vencimientos'/);
 });

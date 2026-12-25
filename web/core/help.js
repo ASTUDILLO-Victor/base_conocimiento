@@ -61,6 +61,11 @@ export const SECTION_HELP = {
     '«Constructor» dice si el proceso que arma los grafos está encendido, su último informe y sus trabajos.',
     'En «Credenciales» se cargan las credenciales de GitLab; un repositorio nuevo se agrega desde su proyecto, con «Configurar paso a paso».',
   ],
+  '/vencimientos': [
+    'Una sola lista, por fecha, de lo que vence en los próximos días y de lo ya vencido: tokens, el certificado, las credenciales de GitLab, las revisiones del conocimiento, los documentos para revisar, el fin de acceso de las personas y la próxima prueba del respaldo.',
+    'Lo vencido va arriba; cada fila dice cuántos días faltan y lleva a donde se resuelve.',
+    'Se filtra por clase y por proyecto. El servidor prueba solo la restauración del respaldo el día del mes de backup.testDay.',
+  ],
   '/seguimiento': [
     'Una fila por persona con lo que tiene abierto en el ciclo: lo que espera a QA y desde cuándo, lo devuelto, lo verificado que no llegó a la rama principal y lo resuelto sin sus commits en la rama.',
     'Una persona frenada tiene algo devuelto, sin evidencia o sin integrar, o más cambios esperando a QA que el tope; su agente no toma trabajo nuevo hasta cerrarlo.',

@@ -58,6 +58,7 @@
  *   personas_sin_kit?: number,
  *   personas_frenadas?: number,
  *   accesos_por_revisar?: number,
+ *   vencen_este_mes?: number,
  *   sin_integrar?: number,
  *   vault_dir: string,
  *   iniciado?: string,

@@ -102,11 +102,14 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   });
   if (swept.length) console.error(`[kb] copias temporales de respaldos borradas: ${swept.join(', ')}`);
   // The daily backup, at its hour (SC-2026-025): a failure is recorded and shown in Inicio, never thrown here.
-  const backupWatch = setInterval(
-    () => void service.tickBackups().catch((error: unknown) => console.error('[kb] respaldo programado:', error)),
-    BACKUP_TICK_MS,
-  );
+  const backupWatch = setInterval(() => {
+    void service.tickBackups().catch((error: unknown) => console.error('[kb] respaldo programado:', error));
+    // The monthly test of the restore (SC-2026-057).
+    void service.tickBackupTest().catch((error: unknown) => console.error('[kb] prueba programada del respaldo:', error));
+  }, BACKUP_TICK_MS);
   backupWatch.unref();
+  // A server that was off on the day of the monthly test makes it when it starts, once (SC-2026-057).
+  void service.tickBackupTest().catch((error: unknown) => console.error('[kb] prueba programada del respaldo:', error));
   // The report of Salud, made in the background so Inicio and Salud find it made (SC-2026-031).
   const healthWatch = setInterval(() => void service.warmHealth().catch((error: unknown) => console.error('[kb] informe de salud:', error)), HEALTH_WARM_MS);
   healthWatch.unref();
