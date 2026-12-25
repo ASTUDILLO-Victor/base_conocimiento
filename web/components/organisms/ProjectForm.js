@@ -1,13 +1,12 @@
 // @ts-check
 import { html, useEffect, useState } from '../../core/html.js';
-import { AREA_OPTIONS, CRITICALITY, NOT_STORED_YET, STAGES } from '../../core/new-data.js';
+import { areaOptions, CRITICALITY, personOptions, STAGES } from '../../core/new-data.js';
 import { MAX_PROJECT_NAME, slugify, validateProject } from '../../core/projects.js';
 import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { Button } from '../atoms/Button.js';
 import { Heading } from '../atoms/Heading.js';
 import { Input } from '../atoms/Input.js';
-import { NewMark } from '../atoms/NewMark.js';
 import { Select } from '../atoms/Select.js';
 import { Textarea } from '../atoms/Textarea.js';
 import { ErrorBanner } from '../molecules/ErrorBanner.js';
@@ -39,10 +38,12 @@ function part(id, title, children) {
  * session under `draftKey`.
  *
  * The redesign (SC-2026-042) puts it in three parts: what it is, who answers for it, where its code lives. Who answers
- * for it adds data of SC-2026-049 (who is responsible, the area, the criticality, the stage, since when it is in use)
- * that the server does not keep yet: their fields are there, disabled.
+ * for it adds data of SC-2026-049: who is responsible (among `users`), the area (among `areas`), the criticality, the
+ * stage and since when it is in use.
  * @param {{
  *   initial: ProjectValues,
+ *   users?: import('../../core/types.js').PanelUser[],
+ *   areas?: string[],
  *   draftKey: string,
  *   busy: boolean,
  *   error: { title: string, detail?: string, problems?: string[], requestId?: string } | null,
@@ -51,7 +52,7 @@ function part(id, title, children) {
  *   onCancel: () => void,
  * }} props
  */
-export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_ERRORS, onSubmit, onCancel }) {
+export function ProjectForm({ initial, users, areas, draftKey, busy, error, fieldErrors = NO_ERRORS, onSubmit, onCancel }) {
   const [values, setValues] = useDraft(draftKey, initial);
   const [errors, setErrors] = useState(/** @type {ProjectErrors} */ ({}));
   const focusLater = useFocusLater();
@@ -80,7 +81,6 @@ export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_E
     [hint ? `proyecto-${field}-hint` : '', errors[field] ? `proyecto-${field}-error` : ''].filter(Boolean).join(' ') || undefined;
   /** @param {keyof ProjectValues} field */
   const onInput = (field) => (/** @type {string} */ value) => change(field, value);
-  const none = () => {};
 
   return html`<form class="grid gap-4 max-w-3xl p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
@@ -131,22 +131,21 @@ export function ProjectForm({ initial, draftKey, busy, error, fieldErrors = NO_E
     ${part(
       'proyecto-parte-quien',
       'Quién responde',
-      html`<p class="wrap-anywhere text-nota text-tenue">${NOT_STORED_YET}</p>
-        <div class="grid gap-4 @min-[34rem]:grid-cols-2">
-        <${Field} id="proyecto-responsable" label=${html`Responsable<${NewMark} />`}>
-          <${Select} id="proyecto-responsable" value="" onChange=${none} options=${[{ value: '', label: 'Sin definir' }]} disabled />
+      html`<div class="grid gap-4 @min-[34rem]:grid-cols-2">
+        <${Field} id="proyecto-responsable" label="Responsable">
+          <${Select} id="proyecto-responsable" value=${values.responsable} onChange=${onInput('responsable')} options=${personOptions(users, 'Sin definir')} />
         <//>
-        <${Field} id="proyecto-area" label=${html`Área que lo usa<${NewMark} />`}>
-          <${Select} id="proyecto-area" value="" onChange=${none} options=${AREA_OPTIONS} disabled />
+        <${Field} id="proyecto-area" label="Área que lo usa">
+          <${Select} id="proyecto-area" value=${values.area} onChange=${onInput('area')} options=${areaOptions(areas, values.area)} />
         <//>
-        <${Field} id="proyecto-criticidad" label=${html`Criticidad<${NewMark} />`}>
-          <${Select} id="proyecto-criticidad" value="" onChange=${none} options=${CRITICALITY} disabled />
+        <${Field} id="proyecto-criticidad" label="Criticidad">
+          <${Select} id="proyecto-criticidad" value=${values.criticidad} onChange=${onInput('criticidad')} options=${CRITICALITY} />
         <//>
-        <${Field} id="proyecto-etapa" label=${html`Etapa<${NewMark} />`}>
-          <${Select} id="proyecto-etapa" value="activo" onChange=${none} options=${STAGES} disabled />
+        <${Field} id="proyecto-etapa" label="Etapa">
+          <${Select} id="proyecto-etapa" value=${values.etapa} onChange=${onInput('etapa')} options=${STAGES} />
         <//>
-        <${Field} id="proyecto-inicio" label=${html`En uso desde (opcional)<${NewMark} />`}>
-          <${Input} id="proyecto-inicio" type="date" value="" onInput=${none} disabled />
+        <${Field} id="proyecto-en_uso_desde" label="En uso desde (opcional)">
+          <${Input} id="proyecto-en_uso_desde" type="date" value=${values.en_uso_desde} onInput=${onInput('en_uso_desde')} />
         <//>
         <${Field} id="proyecto-familia" label="Familia (opcional)" hint="Agrupa proyectos emparentados, como murano." error=${errors.familia}>
           <${Input}

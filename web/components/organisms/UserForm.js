@@ -1,7 +1,7 @@
 // @ts-check
 import { formatDateTime, roleLabel } from '../../core/format.js';
 import { html, useEffect, useState } from '../../core/html.js';
-import { AREA_OPTIONS, ENGAGEMENTS, NOT_STORED_YET, personOptions } from '../../core/new-data.js';
+import { areaOptions, ENGAGEMENTS, personOptions } from '../../core/new-data.js';
 import { DELIVERIES, expiryLimits, MAX_DAYS, SERVICE_ROLES, suggestUser, validateUser } from '../../core/users.js';
 import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
@@ -9,7 +9,6 @@ import { Button } from '../atoms/Button.js';
 import { Checkbox } from '../atoms/Checkbox.js';
 import { Heading } from '../atoms/Heading.js';
 import { Input } from '../atoms/Input.js';
-import { NewMark } from '../atoms/NewMark.js';
 import { Select } from '../atoms/Select.js';
 import { ErrorBanner } from '../molecules/ErrorBanner.js';
 import { Field } from '../molecules/Field.js';
@@ -23,7 +22,20 @@ import { ProjectPicker } from '../molecules/ProjectPicker.js';
  */
 
 /** The fields in the order the form shows them, to focus the first one with a problem. */
-const ORDER = /** @type {const} */ (['nombre', 'usuario', 'email', 'rol', 'proyectos', 'entrega', 'dias', 'vence']);
+const ORDER = /** @type {const} */ ([
+  'nombre',
+  'usuario',
+  'email',
+  'telefono',
+  'cargo',
+  'fin_acceso',
+  'rol',
+  'proyectos',
+  'entrega',
+  'dias',
+  'vence',
+  'solicitud',
+]);
 /** What each role adds to the one before, under its name (SC-2026-042). @type {Record<string, string>} */
 const ROLE_HELP = {
   lector: 'Busca y lee.',
@@ -48,8 +60,8 @@ const NO_ERRORS = {};
  * The redesign (SC-2026-042) puts it in three parts: the person, what they can do (the roles as choices with what
  * each one adds, the projects to write in) and how they get in. Typing the name proposes the user (`suggestUser`)
  * until the user is changed by hand, and a new person may copy the role and projects of another of `users`. What
- * it adds about the person (phone, position, area, who answers for the access, the tie with the company and the
- * request) is SC-2026-049's, which the server does not keep yet: their fields are there, disabled.
+ * it adds about the person (phone, position, area among `areas`, who answers for the access among `users`, the tie
+ * with the company with the last day of who is not on its staff, and the request of a new account) is SC-2026-049's.
  * @param {{
  *   mode: 'create' | 'edit',
  *   initial: UserValues,
@@ -57,6 +69,7 @@ const NO_ERRORS = {};
  *   roles: string[],
  *   projects: ProjectSummary[],
  *   users?: PanelUser[],
+ *   areas?: string[],
  *   expires?: string,
  *   self?: boolean,
  *   accounts?: boolean,
@@ -74,6 +87,7 @@ export function UserForm({
   roles,
   projects,
   users = NOBODY,
+  areas,
   expires,
   self = false,
   accounts = false,
@@ -124,7 +138,7 @@ export function UserForm({
   /** @param {keyof UserValues} field @param {boolean} [hint] */
   const describedBy = (field, hint = false) =>
     [hint ? `user-${field}-hint` : '', errors[field] ? `user-${field}-error` : ''].filter(Boolean).join(' ') || undefined;
-  /** What every text field of the form shares. @param {'usuario' | 'nombre' | 'email' | 'dias' | 'vence'} field */
+  /** What every text field of the form shares. @param {'usuario' | 'nombre' | 'email' | 'dias' | 'vence' | 'telefono' | 'cargo' | 'fin_acceso' | 'solicitud'} field */
   const text = (field) => ({ id: `user-${field}`, value: String(values[field] ?? ''), invalid: Boolean(errors[field]), autocomplete: 'off' });
 
   const service = mode === 'create' && Boolean(values.servicio);
@@ -142,7 +156,6 @@ export function UserForm({
     setValues((current) => ({ ...current, rol: other.role, todos: all, proyectos: all ? [] : [...other.projects] }));
     setErrors((current) => ({ ...current, rol: undefined, proyectos: undefined }));
   };
-  const none = () => {};
   const expiryHint = expired
     ? `El token venció el ${formatDateTime(expires)}. Para devolverle el acceso, renuévelo: se emite un token nuevo.`
     : `Ahora vence el ${formatDateTime(expires)}. Si cambia la fecha, deja de funcionar al terminar ese día.`;
@@ -155,22 +168,45 @@ export function UserForm({
   >
     <${Input} ...${text('usuario')} onInput=${(/** @type {string} */ value) => change('usuario', value.trim().toLowerCase())} maxLength=${40} describedBy=${describedBy('usuario', true)} required />
   <//>`;
-  // What SC-2026-049 adds about a person: the server does not keep it yet.
-  const personFields = html`<${Field} id="user-telefono" label=${html`Teléfono (opcional)<${NewMark} />`}>
-      <${Input} id="user-telefono" value="" onInput=${none} placeholder="099 555 0123" disabled />
+  // What SC-2026-049 adds about a person: the phone, the position and the area only an administrator sees.
+  const personFields = html`<${Field} id="user-telefono" label="Teléfono (opcional)" hint="Para entregarle su acceso por un canal privado." error=${errors.telefono}>
+      <${Input} ...${text('telefono')} onInput=${(/** @type {string} */ value) => change('telefono', value)} placeholder="099 555 0123" maxLength=${20} describedBy=${describedBy('telefono', true)} />
     <//>
-    <${Field} id="user-cargo" label=${html`Cargo (opcional)<${NewMark} />`}>
-      <${Input} id="user-cargo" value="" onInput=${none} disabled />
+    <${Field} id="user-cargo" label="Cargo (opcional)" error=${errors.cargo}>
+      <${Input} ...${text('cargo')} onInput=${(/** @type {string} */ value) => change('cargo', value)} maxLength=${80} describedBy=${describedBy('cargo')} />
     <//>
-    <${Field} id="user-area" label=${html`Área<${NewMark} />`}>
-      <${Select} id="user-area" value="" onChange=${none} options=${AREA_OPTIONS} disabled />
+    <${Field} id="user-area" label="Área">
+      <${Select} id="user-area" value=${values.area} onChange=${(/** @type {string} */ value) => change('area', value)} options=${areaOptions(areas, values.area)} />
     <//>
-    <${Field} id="user-responsable" label=${html`Responde por su acceso<${NewMark} />`}>
-      <${Select} id="user-responsable" value="" onChange=${none} options=${[{ value: '', label: 'Nadie todavía' }]} disabled />
+    <${Field} id="user-responsable" label="Responde por su acceso" hint="Quien confirma cada cierto tiempo que todavía lo necesita.">
+      <${Select}
+        id="user-responsable"
+        value=${values.responsable}
+        onChange=${(/** @type {string} */ value) => change('responsable', value)}
+        options=${personOptions(
+          users.filter((one) => one.user !== values.usuario),
+          'Nadie todavía',
+        )}
+        describedBy="user-responsable-hint"
+      />
     <//>
-    <${Field} id="user-vinculo" label=${html`Vínculo<${NewMark} />`}>
-      <${Select} id="user-vinculo" value="interno" onChange=${none} options=${ENGAGEMENTS} disabled />
-    <//>`;
+    <${Field} id="user-vinculo" label="Vínculo">
+      <${Select} id="user-vinculo" value=${values.vinculo} onChange=${(/** @type {string} */ value) => change('vinculo', value)} options=${ENGAGEMENTS} />
+    <//>
+    ${
+      values.vinculo !== 'interno'
+        ? html`<${Field} id="user-fin_acceso" label="Trabaja hasta" hint="Ese día su acceso termina, aunque el token dure más." error=${errors.fin_acceso}>
+            <${Input}
+              ...${text('fin_acceso')}
+              type="date"
+              min=${mode === 'create' ? limits.today : undefined}
+              onInput=${(/** @type {string} */ value) => change('fin_acceso', value)}
+              describedBy=${describedBy('fin_acceso', true)}
+              required
+            />
+          <//>`
+        : null
+    }`;
 
   return html`<form class="grid gap-4 max-w-3xl p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave @min-[34rem]:[&:not(:has(>_section))]:grid-cols-2 @min-[34rem]:[&:not(:has(>_section))]:items-start group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none @min-[34rem]:[&:not(:has(>_section))>:not([data-campo]:not([data-grupo],_:has(textarea,_[data-drop],_[data-editor])))]:[grid-column:span_2_/_span_2]" onSubmit=${submit} noValidate>
     ${error ? html`<${ErrorBanner} ...${error} />` : null}
@@ -181,7 +217,6 @@ export function UserForm({
           ? html`<${Checkbox} id="user-servicio" checked=${service} onChange=${toggleService} label="Es una cuenta de servicio: la usa un script o la integración continua, no una persona" />`
           : null
       }
-      ${service ? null : html`<p class="wrap-anywhere text-nota text-tenue">${NOT_STORED_YET}</p>`}
       <div class="grid gap-4 @min-[34rem]:grid-cols-2">
         <${Field} id="user-nombre" label="Nombre" error=${errors.nombre}>
           <${Input} ...${text('nombre')} onInput=${typeName} maxLength=${120} describedBy=${describedBy('nombre')} required autofocus=${mode === 'create'} />
@@ -258,7 +293,6 @@ export function UserForm({
     </section>
     <section class="group/form-parte grid gap-3.5 pt-4 border-t border-linea first-of-type:pt-0 first-of-type:border-0" aria-labelledby="user-parte-entrada">
       <${Heading} level=${2} id="user-parte-entrada">${mode === 'create' ? 'Cómo entra y hasta cuándo' : 'Hasta cuándo'}<//>
-      ${service ? null : html`<p class="wrap-anywhere text-nota text-tenue">${NOT_STORED_YET}</p>`}
       <div class="grid gap-4 @min-[34rem]:grid-cols-2">
         ${
           mode === 'create' && accounts && !service
@@ -303,10 +337,10 @@ export function UserForm({
               <//>`
         }
         ${
-          service
+          service || mode !== 'create'
             ? null
-            : html`<${Field} id="user-solicitud" label=${html`Solicitud o motivo (opcional)<${NewMark} />`}>
-                <${Input} id="user-solicitud" value="" onInput=${none} placeholder="SOL-1042" disabled />
+            : html`<${Field} id="user-solicitud" label="Solicitud o motivo (opcional)" hint="Queda para siempre en el registro de auditoría del alta: no escriba datos personales." error=${errors.solicitud}>
+                <${Input} ...${text('solicitud')} onInput=${(/** @type {string} */ value) => change('solicitud', value)} placeholder="SOL-1042" maxLength=${200} describedBy=${describedBy('solicitud', true)} />
               <//>`
         }
       </div>

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { AuditLog } from '../src/access/audit.ts';
 import { UserStore } from '../src/access/users.ts';
 import type { Actor, Role } from '../src/access/roles.ts';
-import type { KbConfig } from '../src/config.ts';
+import { DEFAULT_AREAS, type KbConfig } from '../src/config.ts';
 import { GRAPH_CONFIG_FILE, GraphConfigFile } from '../src/graph/config.ts';
 import { KnowledgeService, type ServiceDeps } from '../src/service/knowledge-service.ts';
 import type { GitPort } from '../src/service/ports.ts';
@@ -51,6 +51,7 @@ export async function createFixture() {
     auth: {},
     graphs: { maxGraphBytes: 1024 * 1024, prepareMemoryMb: 512, maxLoaded: 2, unloadAfterMinutes: 30, shrinkTolerance: 0.2, staleAfterDays: 7 },
     backup: { dir: path.join(root, 'respaldos'), keep: 30 },
+    areas: [...DEFAULT_AREAS],
   };
   await initVault({ repo: new VaultRepository(config.vaultDir), git: new LocalGit(config.vaultDir) }, config.manualAuthor);
   const audit = new AuditLog(config.configDir);

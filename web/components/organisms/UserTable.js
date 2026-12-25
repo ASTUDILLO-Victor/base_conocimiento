@@ -18,8 +18,13 @@ const COLUMNS = [
     render: (user) =>
       html`<${RowTitle} to=${`/usuarios/${user.user}`} title=${user.name} id=${user.user} mark=${html`<${Avatar} name=${user.name} user=${user.user} />`} />`,
   },
-  // The area and the position of a person are SC-2026-049's: the server does not keep them yet.
-  { key: 'area', label: 'Área', render: () => '—' },
+  // The area and the position of a person (SC-2026-049).
+  {
+    key: 'area',
+    label: 'Área',
+    sort: (user) => user.datos?.area ?? '',
+    render: (user) => html`${user.datos?.area || '—'}${user.datos?.cargo ? html`<span class="block text-nota text-tenue">${user.datos.cargo}</span>` : null}`,
+  },
   { key: 'role', label: 'Rol', sort: (user) => accountRoleLabel(user), render: (user) => accountRoleLabel(user) },
   { key: 'status', label: 'Estado', nowrap: true, render: (user) => html`<${UserStatus} user=${user} />` },
   {

@@ -77,9 +77,17 @@ export interface KbConfig {
    * (`HH:MM`, the server's clock; none, not scheduled), keeping the newest `keep`.
    */
   backup: { dir: string; time?: string; keep: number };
+  /**
+   * The areas of the company a person works in and a project serves (SC-2026-049): the panel offers them and the server
+   * accepts only these. Six by default, the ones of the redesign.
+   */
+  areas: string[];
 }
 
-/** The MySQL database the accounts live in (`docs/sql/kb_usuarios-v1.sql`); its password is only in `KB_DB_PASSWORD`. */
+/** The areas when the configuration does not name them (SC-2026-049). */
+export const DEFAULT_AREAS: readonly string[] = ['Desarrollo', 'Soporte', 'Calidad', 'Infraestructura', 'Producto', 'Proyectos'];
+
+/** The MySQL database the accounts live in (`docs/sql/kb_usuarios-v2.sql`); its password is only in `KB_DB_PASSWORD`. */
 export interface DatabaseConfig {
   host: string;
   port: number;
@@ -114,6 +122,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   admin: { enabled: false, host: '127.0.0.1', port: 8788 },
   auth: {},
   graphs: { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 3, unloadAfterMinutes: 30, shrinkTolerance: 0.2, staleAfterDays: 7 },
+  areas: [...DEFAULT_AREAS],
 };
 
 const text = z.string().min(1);
@@ -131,6 +140,10 @@ function isPublicUrl(value: string): boolean {
 const publicUrl = z
   .string()
   .refine(isPublicUrl, 'debe ser la dirección con que el equipo entra al servidor, como https://kb.empresa:8787: https (http solo en localhost) y sin ruta');
+
+/** The name of an area (SC-2026-049): no control characters, line separators, marks that turn or hide text, nor < or >. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what this rejects.
+const AREA_NAME = /^[^\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff<>]+$/;
 
 /** An hour of the day, `HH:MM`. */
 const clockTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'una hora HH:MM, como 13:00');
@@ -210,6 +223,12 @@ const fileSchema = z.strictObject({
       time: clockTime.optional(),
       keep: z.number().int().min(1).max(365).optional(),
     })
+    .optional(),
+  areas: z
+    .array(z.string().trim().min(1).max(60).regex(AREA_NAME, 'un nombre sin < ni > ni caracteres de control'))
+    .min(1)
+    .max(50)
+    .refine((areas) => new Set(areas.map((area) => area.toLowerCase())).size === areas.length, 'sin áreas repetidas')
     .optional(),
 });
 
@@ -338,6 +357,12 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
   },
   { key: 'backup.time', applies: 'caliente', kind: 'texto', help: 'Hora del respaldo diario (HH:MM); sin ella, el servidor no respalda solo.' },
   { key: 'backup.keep', applies: 'caliente', kind: 'numero', help: 'Cuántos respaldos se conservan, de 1 a 365; los más viejos se borran.' },
+  {
+    key: 'areas',
+    applies: 'caliente',
+    kind: 'lista',
+    help: 'Áreas de la empresa en que trabaja una persona y que usan un proyecto; el panel ofrece solo estas.',
+  },
 ];
 
 /** The keys an environment variable decides over the file: `KB_VAULT` and `KB_PORT`. */
@@ -514,6 +539,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     manualAuthor: { ...DEFAULTS.manualAuthor, ...settings.manualAuthor },
     admin: { ...DEFAULTS.admin, ...settings.admin },
     graphs: { ...DEFAULTS.graphs, ...settings.graphs },
+    areas: settings.areas ? [...settings.areas] : [...DEFAULT_AREAS],
     backup: {
       dir: path.resolve(resolvedConfigDir, settings.backup?.dir ?? BACKUP_DIR),
       ...(settings.backup?.time ? { time: settings.backup.time } : {}),

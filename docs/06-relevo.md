@@ -13,7 +13,7 @@
 | Código | `C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp` | Repositorio git **sin remoto**, rama `main`. `kb version` dice el commit |
 | Configuración | `C:\Users\vastudillo\Desktop\base_conocimiento\kb-servidor` | `kb.config.json`, `clave.key`, `tls\`, `grafos\`, `auditoria\` |
 | Vault | `C:\Users\vastudillo\Desktop\base_conocimiento\BaseConocimiento` | Las notas, con su historial git |
-| Cuentas | MySQL `kb_usuarios` en `172.16.1.172`, usuario `kb_app` | Viven fuera de esta PC. La contraseña está en la variable de usuario `KB_DB_PASSWORD` |
+| Cuentas | MySQL `kb_usuarios` en `172.16.1.172`, usuario `kb_app` | Viven fuera de esta PC. La contraseña está en la variable de usuario `KB_DB_PASSWORD`. El esquema es la versión 2 (SC-2026-049): una base de la versión 1 se pasa corriendo `docs/sql/kb_usuarios-v2.sql` sobre ella, antes de arrancar el servidor nuevo |
 | Respaldos | `C:\Users\vastudillo\Desktop\base_conocimiento\respaldos` | Los hace el servidor (Sistema → Servidor → Respaldo), a la hora programada ahí (**COMPROBAR**, sección 2). La tarea «KB respaldo» de Windows ya no existe (2026-12-17); los respaldos del 05/11 al 24/11 siguen en `C:\Users\vastudillo\OneDrive\Respaldos-KB` |
 | Clave del respaldo | Variable de usuario `KB_RESPALDO_CLAVE` | De 20 caracteres o más. **COMPLETAR**: dónde está la segunda copia, junto con la huella de `descifrar.mjs` (sección 4). Sin la clave, ningún respaldo se abre. Si se cambia, la anterior se guarda mientras haya respaldos hechos con ella |
 | Direcciones | MCP `https://kb-murano.viamatica.com:8787/mcp` · panel `http://127.0.0.1:8788/admin` | El panel solo abre en la PC del servidor |

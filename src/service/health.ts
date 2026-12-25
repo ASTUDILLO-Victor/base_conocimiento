@@ -3,12 +3,13 @@ import type { Actor } from '../access/roles.ts';
 import type { CodeVersion } from '../backup/codigo.ts';
 import { daysUnsent, type GraphManifest } from '../graph/manifest.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
+import { documentReviewDue } from '../knowledge/freshness.ts';
 import { EVIDENCED_TYPES, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
 import { type Entry, INACTIVE_STATES, VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import type { LoadProblem } from '../vault/repository.ts';
 import { backupNotices } from './backups.ts';
 import { certificateNotice, runningCertificate } from './certificate.ts';
-import { issuesFor, now, requireRole, requireWholeServer, type ServiceContext } from './context.ts';
+import { issuesFor, now, requireRole, requireWholeServer, type ServiceContext, today } from './context.ts';
 import { peopleWithoutKit } from './kit.ts';
 import { lookAlikes } from './similar.ts';
 import { trackOperation } from './tracking.ts';
@@ -52,6 +53,8 @@ export interface VaultReport extends VaultStatus {
   resueltos_sin_verificar: number;
   /** Changes reported or in analysis untouched for more than `STALE_OPEN_DAYS`. */
   cambios_estancados: number;
+  /** Documents of the actor's projects whose day to be reviewed again came (SC-2026-049). */
+  documentos_para_revisar: number;
   /** Files edited on the server and not committed yet (they wait for the quiet period). */
   cambios_sin_commit: number;
   /** Those files, vault-relative. */
@@ -293,6 +296,9 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       resueltos_sin_evidencia: queues.resueltos_sin_evidencia.length,
       resueltos_sin_verificar: queues.resueltos_sin_verificar.length,
       cambios_estancados: queues.cambios_estancados.length,
+      // SC-2026-049: the documents of the actor's projects whose day to be reviewed again came.
+      documentos_para_revisar: ctx.deps.index.list({ projects: actor.projects, types: ['documento'] }).filter((entry) => documentReviewDue(entry, today(ctx)))
+        .length,
       cambios_sin_commit: pending.length,
       archivos_sin_commit: pending,
       tokens_por_vencer: ctx.deps.users.expiringSoon(TOKEN_NOTICE_DAYS, now(ctx)).map(({ user, name, expires }) => ({ user, name, expires })),
@@ -440,6 +446,8 @@ async function vaultAudit(ctx: ServiceContext) {
     adjuntos_sin_ficha: (await ctx.deps.repo.attachmentFiles()).filter((file) => !registered.has(file)),
     documentos_sin_archivo: missing,
     documentos_modificados: modified,
+    // The documents whose day to be reviewed again came (SC-2026-049), as the knowledge of 180 days.
+    documentos_para_revisar: documents.filter((entry) => documentReviewDue(entry, today(ctx))).map((entry) => entry.id),
     problemas_de_carga: [...ctx.state.problems],
     pendientes_de_verificacion: pendingVerification(entries),
     propuestas_pendientes: pendingProposals(entries),

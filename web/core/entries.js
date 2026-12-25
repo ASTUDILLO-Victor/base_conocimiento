@@ -54,6 +54,9 @@ export const FIELD_OPTIONS = {
   verificacion: ['pendiente', 'verificado', 'devuelta', 'no-verificable'],
   confidencialidad: ['interna', 'restringida'],
   estado_proyecto: ['activo', 'mantenimiento', 'retirado'],
+  // SC-2026-049: the criticality of a project and the class of a document.
+  criticidad: ['alta', 'media', 'baja'],
+  clase: ['manual', 'contrato', 'tecnico', 'acta', 'pruebas'],
   estado_decision: ['propuesta', 'aceptada', 'reemplazada', 'rechazada'],
   subtipo: ['patron', 'convencion', 'hallazgo', 'configuracion', 'guia', 'referencia'],
   estado_cambio: ['reportado', 'en-analisis', 'resuelto', 'descartado'],
@@ -118,6 +121,12 @@ const FIELD_LABELS = {
   sha256: 'SHA-256',
   tamano_bytes: 'Tamaño',
   fecha_documento: 'Fecha del documento',
+  // SC-2026-049.
+  area: 'Área que lo usa',
+  criticidad: 'Criticidad',
+  en_uso_desde: 'En uso desde',
+  clase: 'Clase',
+  revisar_el: 'Revisar de nuevo el',
 };
 
 /** @param {string} name */
@@ -173,11 +182,11 @@ const OPTIONAL = {
   fix: ['severidad', 'incidencia', 'responsable', ...EVIDENCE],
   funcionalidad: ['referencias', 'responsable', ...EVIDENCE],
   decision: ['ambito', 'decisores'],
-  proyecto: ['familia', 'rama_principal', 'responsables'],
+  proyecto: ['familia', 'rama_principal', 'responsables', 'area', 'criticidad', 'en_uso_desde'],
   modulo: ['rutas_codigo', 'repositorio', 'rama_principal', 'responsables'],
   opcion: ['artefactos', 'dependencias', 'integraciones', 'roles', 'responsables'],
   'opcion-nueva': ['roles', 'responsable'],
-  documento: ['fecha_documento'],
+  documento: ['fecha_documento', 'clase', 'responsable', 'revisar_el'],
 };
 
 /** Fields that link people (users of the base), not entries: the search for them looks among the users (SC-2026-027). */
@@ -211,6 +220,10 @@ const KINDS = /** @type {Record<string, FieldKind>} */ ({
   commits_en_rama: 'boolean',
   ambito: 'text',
   familia: 'text',
+  // SC-2026-049: an area is chosen among the configuration's when the page knows them.
+  area: 'text',
+  en_uso_desde: 'date',
+  revisar_el: 'date',
 });
 
 /** The relations an entry gains through `add_relation`. */
@@ -347,19 +360,25 @@ function kindOf(name, value) {
 /**
  * The fields the panel edits in a note of `type`: those it has, in their order, that the server lets
  * change and another page does not own, then the optional ones of the type it does not have yet. The
- * repository of a module is chosen among those of its project, when the page knows them (SC-2026-027).
+ * repository of a module is chosen among those of its project, when the page knows them (SC-2026-027), and the area of
+ * a project among the configuration's (SC-2026-049).
  * @param {string} type
  * @param {Record<string, unknown>} frontmatter
- * @param {{ repositorios?: string[] }} [project]
+ * @param {{ repositorios?: string[], areas?: string[] }} [project]
  * @returns {EditableField[]}
  */
 export function editableFields(type, frontmatter, project = {}) {
   if (!isEditable(type)) return [];
   const names = [...new Set([...Object.keys(frontmatter), ...(OPTIONAL[/** @type {keyof typeof OPTIONAL} */ (type)] ?? []), 'tags'])];
   const repositories = type === 'modulo' ? (project.repositorios ?? []) : [];
+  const areas = type === 'proyecto' ? (project.areas ?? []) : [];
   return names.flatMap((name) => {
     if (isLocked(type, name)) return [];
     const value = frontmatter[name];
+    if (name === 'area' && areas.length && (value === undefined || typeof value === 'string')) {
+      const current = typeof value === 'string' && !areas.includes(value) ? [value] : [];
+      return [{ name, label: fieldLabel(name), kind: /** @type {FieldKind} */ ('choice'), value, options: ['', ...current, ...areas] }];
+    }
     if (name === 'repositorio' && repositories.length && (value === undefined || typeof value === 'string')) {
       const current = typeof value === 'string' && !repositories.includes(value) ? [value] : [];
       return [{ name, label: fieldLabel(name), kind: /** @type {FieldKind} */ ('choice'), value, options: ['', ...current, ...repositories] }];

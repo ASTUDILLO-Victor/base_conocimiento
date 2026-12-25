@@ -1,5 +1,5 @@
 import { type Database, DatabaseError, fromSqlDate, type Sql, toSqlDate } from './db.ts';
-import { type UserBackend, type UserRecord, UserStoreError } from './users.ts';
+import { compactPersonData, type PersonData, type UserBackend, type UserRecord, UserStoreError } from './users.ts';
 
 interface UserRow {
   user: string;
@@ -13,6 +13,26 @@ interface UserRow {
   tokenSha256: string | null;
   expires: string | null;
   tokenRevoked: string | null;
+  cargo: string | null;
+  area: string | null;
+  telefono: string | null;
+  responsable: string | null;
+  vinculo: string | null;
+  /** `DATE_FORMAT(fin_acceso, '%Y-%m-%d')`. */
+  finAcceso: string | null;
+}
+
+/** What `usuario_datos` holds of a person (SC-2026-049), as the store keeps it; a user without its row has nothing. */
+function personData(row: UserRow): PersonData | undefined {
+  return compactPersonData({
+    ...(row.cargo ? { cargo: row.cargo } : {}),
+    ...(row.area ? { area: row.area } : {}),
+    ...(row.telefono ? { telefono: row.telefono } : {}),
+    ...(row.responsable ? { responsable: row.responsable } : {}),
+    // `interno` is the column's default: a row with nothing else says nothing.
+    ...(row.vinculo && row.vinculo !== 'interno' ? { vinculo: row.vinculo as PersonData['vinculo'] } : {}),
+    ...(row.finAcceso ? { fin_acceso: row.finAcceso } : {}),
+  });
 }
 
 /**
@@ -47,10 +67,12 @@ export class MysqlUserBackend implements UserBackend {
     const users = await this.db.rows<UserRow>(
       `SELECT u.nombre_usuario AS user, u.nombre AS name, u.email, u.rol AS role, u.todos_los_proyectos AS allProjects,
               u.tipo_cuenta AS accountType, u.activo AS active, u.creado_en AS created, LOWER(HEX(t.hash)) AS tokenSha256, t.expira_en AS expires,
-              t.revocado_en AS tokenRevoked
+              t.revocado_en AS tokenRevoked, d.cargo, d.area, d.telefono, d.responsable, d.vinculo,
+              DATE_FORMAT(d.fin_acceso, '%Y-%m-%d') AS finAcceso
          FROM usuario u
          LEFT JOIN (SELECT usuario_id, MAX(id) AS id FROM token WHERE tipo = 'personal' GROUP BY usuario_id) ultimo ON ultimo.usuario_id = u.id
          LEFT JOIN token t ON t.id = ultimo.id
+         LEFT JOIN usuario_datos d ON d.usuario_id = u.id
         ORDER BY u.id`,
     );
     const projects = new Map<string, string[]>();
@@ -62,19 +84,23 @@ export class MysqlUserBackend implements UserBackend {
       projects.set(user, [...(projects.get(user) ?? []), project]);
     }
     // A user without a personal token, or with a broken date, does not pass the store's schema: kept aside, never authenticates.
-    return users.map((row) => ({
-      user: row.user,
-      name: row.name,
-      email: row.email,
-      role: row.role,
-      projects: row.allProjects ? ['*'] : (projects.get(row.user) ?? []),
-      tokenSha256: row.tokenSha256,
-      created: fromSqlDate(row.created),
-      expires: row.expires === null ? null : fromSqlDate(row.expires),
-      // A token revoked by hand in the database cuts the user off like a revocation.
-      active: row.active === 1 && row.tokenRevoked === null,
-      ...(row.accountType === 'servicio' ? { service: true } : {}),
-    }));
+    return users.map((row) => {
+      const datos = personData(row);
+      return {
+        user: row.user,
+        name: row.name,
+        email: row.email,
+        role: row.role,
+        projects: row.allProjects ? ['*'] : (projects.get(row.user) ?? []),
+        tokenSha256: row.tokenSha256,
+        created: fromSqlDate(row.created),
+        expires: row.expires === null ? null : fromSqlDate(row.expires),
+        // A token revoked by hand in the database cuts the user off like a revocation.
+        active: row.active === 1 && row.tokenRevoked === null,
+        ...(row.accountType === 'servicio' ? { service: true } : {}),
+        ...(datos ? { datos } : {}),
+      };
+    });
   }
 
   async save(record: UserRecord): Promise<void> {
@@ -125,6 +151,18 @@ export class MysqlUserBackend implements UserBackend {
     await sql.run('DELETE FROM usuario_proyecto WHERE usuario_id = ?', [id]);
     if (!all) {
       for (const project of new Set(record.projects)) await sql.run('INSERT INTO usuario_proyecto (usuario_id, proyecto_codigo) VALUES (?, ?)', [id, project]);
+    }
+    // What is known about the person (SC-2026-049): one row, or none when nothing is known; it goes with the account.
+    const datos = compactPersonData(record.datos);
+    if (datos) {
+      await sql.run(
+        `INSERT INTO usuario_datos (usuario_id, cargo, area, telefono, responsable, vinculo, fin_acceso) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE cargo = VALUES(cargo), area = VALUES(area), telefono = VALUES(telefono), responsable = VALUES(responsable),
+                                 vinculo = VALUES(vinculo), fin_acceso = VALUES(fin_acceso)`,
+        [id, datos.cargo ?? null, datos.area ?? null, datos.telefono ?? null, datos.responsable ?? null, datos.vinculo ?? 'interno', datos.fin_acceso ?? null],
+      );
+    } else {
+      await sql.run('DELETE FROM usuario_datos WHERE usuario_id = ?', [id]);
     }
     const [token] = await sql.rows<{ id: number; hash: string; expires: string }>(
       `SELECT id, LOWER(HEX(hash)) AS hash, expira_en AS expires FROM token

@@ -1,5 +1,4 @@
 import type { Actor } from '../access/roles.ts';
-import type { UserPatch } from '../access/users.ts';
 import type { BuilderStatus } from '../graph/builder-state.ts';
 import * as accounts from './accounts.ts';
 import * as backups from './backups.ts';
@@ -660,7 +659,7 @@ export class KnowledgeService {
     return users.createUser(this.ctx, actor, input);
   }
 
-  updateUser(actor: Actor, user: string, patch: UserPatch) {
+  updateUser(actor: Actor, user: string, patch: users.UserChange) {
     return users.updateUser(this.ctx, actor, user, patch);
   }
 

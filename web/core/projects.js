@@ -6,9 +6,15 @@
  * the schema in policy/frontmatter.schema.json, `projectBody` and `moduleBody` in
  * src/http/admin/schemas.ts): the server has the last word.
  *
- * @typedef {{ codigo: string, nombre: string, descripcion: string, slug: string, tecnologias: string, repositorios: string, rama_principal: string, familia: string }} ProjectValues
+ * @typedef {{
+ *   codigo: string, nombre: string, descripcion: string, slug: string, tecnologias: string, repositorios: string, rama_principal: string, familia: string,
+ *   responsable: string, area: string, criticidad: string, etapa: string, en_uso_desde: string,
+ * }} ProjectValues
  * @typedef {Partial<Record<keyof ProjectValues, string>>} ProjectErrors
- * @typedef {{ codigo: string, nombre: string, descripcion: string, slug?: string, tecnologias: string[], repositorios: string[], rama_principal?: string, familia?: string }} NewProjectBody
+ * @typedef {{
+ *   codigo: string, nombre: string, descripcion: string, slug?: string, tecnologias: string[], repositorios: string[], rama_principal?: string, familia?: string,
+ *   responsable?: string, area?: string, criticidad?: string, etapa?: string, en_uso_desde?: string,
+ * }} NewProjectBody
  * @typedef {{ codigo: string, titulo: string, descripcion: string, repositorio: string, rama_principal: string }} ModuleValues
  * @typedef {Partial<Record<keyof ModuleValues, string>>} ModuleErrors
  * @typedef {{ codigo: string, titulo: string, descripcion?: string, repositorio?: string, rama_principal?: string }} NewModuleBody
@@ -55,7 +61,22 @@ export function slugify(text) {
 
 /** @returns {ProjectValues} */
 export function projectValues() {
-  return { codigo: '', nombre: '', descripcion: '', slug: '', tecnologias: '', repositorios: '', rama_principal: '', familia: '' };
+  return {
+    codigo: '',
+    nombre: '',
+    descripcion: '',
+    slug: '',
+    tecnologias: '',
+    repositorios: '',
+    rama_principal: '',
+    familia: '',
+    // Who answers for it (SC-2026-049).
+    responsable: '',
+    area: '',
+    criticidad: '',
+    etapa: 'activo',
+    en_uso_desde: '',
+  };
 }
 
 /**
@@ -100,6 +121,12 @@ export function toNewProject(values) {
     repositorios: lines(values.repositorios),
     ...(branch ? { rama_principal: branch } : {}),
     ...(family ? { familia: family } : {}),
+    // Who answers for it (SC-2026-049): only what was chosen; an active project is the one by default.
+    ...Object.fromEntries(
+      /** @type {const} */ (['responsable', 'area', 'criticidad', 'etapa', 'en_uso_desde']).flatMap((field) =>
+        values[field] && !(field === 'etapa' && values[field] === 'activo') ? [[field, values[field]]] : [],
+      ),
+    ),
   };
 }
 
@@ -223,16 +250,19 @@ function comparable(text) {
 }
 
 /**
- * The projects of a tab, of the family chosen (any when none is), whose name, code or family holds the text of the filter.
+ * The projects of a tab, of the family, the area and the criticality chosen (any when none is), whose name, code or
+ * family holds the text of the filter. The area and the criticality are SC-2026-049's.
  * @param {ProjectSummary[]} projects
- * @param {{ tab: ProjectTab, text: string, familia?: string }} filter
+ * @param {{ tab: ProjectTab, text: string, familia?: string, area?: string, criticidad?: string }} filter
  */
-export function filterProjects(projects, { tab, text, familia = '' }) {
+export function filterProjects(projects, { tab, text, familia = '', area = '', criticidad = '' }) {
   const wanted = comparable(text.trim());
   return projects.filter(
     (project) =>
       inTab(project, tab) &&
       (!familia || project.familia === familia) &&
+      (!area || project.area === area) &&
+      (!criticidad || project.criticidad === criticidad) &&
       (!wanted || comparable(`${project.titulo} ${project.codigo} ${project.familia ?? ''}`).includes(wanted)),
   );
 }

@@ -38,3 +38,13 @@ export function reviewDue(entry: Pick<Entry, 'type' | 'frontmatter'>, today: str
   const due = reviewDate(entry);
   return due !== undefined && due <= today;
 }
+
+/**
+ * Whether a document is due to be reviewed again on `today` (SC-2026-049): its `revisar_el` came and it is still offered
+ * (not retired nor archived). Who keeps it up to date reviews it and sets the next day, or uploads a new version.
+ */
+export function documentReviewDue(entry: Pick<Entry, 'type' | 'frontmatter'>, today: string): boolean {
+  if (entry.type !== 'documento' || INACTIVE_STATES.has(String(entry.frontmatter['estado']))) return false;
+  const day = entry.frontmatter['revisar_el'];
+  return typeof day === 'string' && DAY.test(day) && day <= today;
+}

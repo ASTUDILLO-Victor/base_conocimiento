@@ -14,7 +14,7 @@ fecha_decision: 2026-11-12
 
 > Aprobada por el usuario el 2026-11-12 con el plan detallado de la etapa 4 (pasos U0 a U6) del plan
 > de los pedidos de los jefes. La base `kb_usuarios` la creó el usuario ese mismo día en el servidor
-> de bases de Viamatica con [`docs/sql/kb_usuarios-v1.sql`](../../sql/kb_usuarios-v1.sql).
+> de bases de Viamatica con [`docs/sql/kb_usuarios-v2.sql`](../../sql/kb_usuarios-v2.sql).
 >
 > Anotada el 2026-11-17, al escribir OAuth (paso U5, con sus decisiones aprobadas ese día): el token
 > de acceso vale 12 horas y no 8 (una jornada: si Claude Code no lo renueva, la persona entra una vez

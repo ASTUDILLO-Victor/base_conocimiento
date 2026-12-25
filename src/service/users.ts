@@ -1,5 +1,20 @@
 import { hasRole, isRole, type Actor, type Role } from '../access/roles.ts';
-import { MAX_TOKEN_DAYS, RESERVED_USER_NAMES, UserStoreError, type NewUser, type PublicUser, type UserPatch } from '../access/users.ts';
+import {
+  ENGAGEMENTS,
+  endOfDay,
+  isCalendarDay,
+  MAX_TOKEN_DAYS,
+  PERSON_FIELDS,
+  RESERVED_USER_NAMES,
+  UserStoreError,
+  type Engagement,
+  type NewUser,
+  type PersonData,
+  personDataForOwner,
+  type PublicUser,
+  type UserPatch,
+} from '../access/users.ts';
+import { isoDate } from '../knowledge/ids.ts';
 import { PROJECT_CODE, USER_NAME } from '../knowledge/ids.ts';
 import { parseNote, relink, serializeNote } from '../knowledge/note.ts';
 import {
@@ -125,6 +140,97 @@ function checkExpires(expires: string, at: Date): string {
   return new Date(time).toISOString();
 }
 
+/**
+ * What is known about a person, as the API takes it (SC-2026-049): each field a text, and an empty one (or null, in a
+ * change) takes it away.
+ */
+export type PersonDataInput = { [K in (typeof PERSON_FIELDS)[number]]?: string | null };
+
+/** A phone to hand the access over by a private channel: digits, plain blanks and dashes, as the panel checks it. */
+const PHONE = /^[+\d][\d -]{6,19}$/;
+/**
+ * A free text of a person or an account: no control characters (C0 and C1), no line or paragraph separators, no marks that
+ * turn the direction of the text or hide in it (zero width), and no < nor >.
+ */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what this rejects.
+const PLAIN_TEXT = /^[^\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff<>]*$/;
+
+/** One field of the person's data, checked; `undefined` takes it away. */
+function checkPersonField(ctx: ServiceContext, field: (typeof PERSON_FIELDS)[number], raw: string, person: string | undefined): string | undefined {
+  const value = raw.trim();
+  if (!value) return undefined;
+  switch (field) {
+    case 'cargo':
+      if (value.length > 80 || !PLAIN_TEXT.test(value))
+        invalidField('cargo', 'El cargo tiene hasta 80 caracteres, sin < ni >', 'Escriba hasta 80 caracteres, sin < ni >.');
+      return value;
+    case 'area': {
+      const areas = ctx.deps.config.areas;
+      const known = areas.find((area) => area.toLowerCase() === value.toLowerCase());
+      if (!known) invalidField('area', `Área desconocida: ${value}; las áreas son ${areas.join(', ')}`, `Elija un área de la lista: ${areas.join(', ')}.`);
+      return known;
+    }
+    case 'telefono':
+      if (!PHONE.test(value)) invalidField('telefono', `Teléfono inválido: ${value}`, 'Escriba solo números, espacios o guiones, como 099 555 0123.');
+      return value;
+    case 'responsable': {
+      const other = ctx.deps.users.list().find((record) => record.user === value && record.active && !record.service);
+      if (!other || value === person) {
+        invalidField('responsable', `${value} no es una persona activa que pueda responder por este acceso`, 'Elija otra persona activa de la lista.');
+      }
+      return value;
+    }
+    case 'vinculo':
+      if (!ENGAGEMENTS.includes(value as Engagement)) {
+        invalidField('vinculo', `Vínculo inválido: use ${ENGAGEMENTS.join(', ')}`, 'Elija el vínculo de la lista.');
+      }
+      return value;
+    case 'fin_acceso':
+      if (!isCalendarDay(value)) invalidField('fin_acceso', `Fecha inválida: ${value}`, 'Indique una fecha.');
+      return value;
+  }
+}
+
+/**
+ * The person's data after a change (SC-2026-049): `input` over `current` (only its fields are checked, so an area taken
+ * out of the configuration later does not stop other edits), with `interno` as the tie by default and the last day of
+ * access only for who is not on the staff, and required then. A last day that changed may not have passed: to cut the
+ * access, the user is revoked.
+ */
+function checkPersonData(ctx: ServiceContext, input: PersonDataInput, current: PersonData | undefined, person: string | undefined, at: Date): PersonData {
+  const next: Record<string, string | undefined> = { ...current };
+  for (const field of PERSON_FIELDS) {
+    if (!(field in input)) continue;
+    const raw = input[field];
+    next[field] = raw === null || raw === undefined ? undefined : checkPersonField(ctx, field, raw, person);
+  }
+  if (!next['vinculo'] || next['vinculo'] === 'interno') {
+    // A last day given for someone of the staff would be dropped in silence, and whoever gave it would think the access
+    // ends by itself: it is refused instead.
+    if (input.fin_acceso?.trim()) {
+      invalidField(
+        'fin_acceso',
+        'El último día que trabaja va solo con un vínculo de proveedor o temporal',
+        'Elija primero el vínculo: el personal de la empresa no lleva último día.',
+      );
+    }
+    delete next['vinculo'];
+    delete next['fin_acceso'];
+  } else if (!next['fin_acceso']) {
+    invalidField(
+      'fin_acceso',
+      'Quien no es personal de la empresa lleva el último día que trabaja',
+      'Indique hasta cuándo trabaja con la empresa: su acceso termina ese día.',
+    );
+  } else if (next['fin_acceso'] !== current?.fin_acceso && next['fin_acceso'] < isoDate(at)) {
+    invalidField('fin_acceso', 'El último día que trabaja ya pasó: para quitar el acceso, revoque el usuario', 'Esa fecha ya pasó.');
+  }
+  return Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined)) as PersonData;
+}
+
+/** The longest a request or reason for an account is, as the audit keeps it. */
+export const MAX_REQUEST_TEXT = 200;
+
 /** The store repeats some checks; a failure there (another process changed the file meanwhile) is still the caller's input. */
 async function inStore<T>(write: () => Promise<T>): Promise<T> {
   try {
@@ -207,7 +313,8 @@ export function getUser(ctx: ServiceContext, actor: Actor, user: string) {
     await ctx.deps.users.refresh();
     const found = findUser(ctx, user, false);
     if (user !== actor.user) requireManageable(actor, found);
-    return { value: found };
+    // The phone, the position and the area only an administrator sees, even of oneself (SC-2026-049).
+    return { value: hasRole(actor.role, 'admin') ? found : personDataForOwner(found) };
   });
 }
 
@@ -218,7 +325,13 @@ export function getUser(ctx: ServiceContext, actor: Actor, user: string) {
  */
 export const DELIVERIES = ['enlace', 'token', 'enlace_y_token'] as const;
 export type Delivery = (typeof DELIVERIES)[number];
-export type NewAccount = NewUser & { delivery?: Delivery };
+/**
+ * A new account as the API and the CLI give it: what is known about the person, unchecked, and the request or reason
+ * of the account, which the audit line of the creation keeps (SC-2026-049).
+ */
+export type NewAccount = Omit<NewUser, 'datos'> & { delivery?: Delivery; datos?: PersonDataInput; solicitud?: string };
+/** A change to a user as the API gives it: what is known about the person changes field by field (SC-2026-049). */
+export type UserChange = Omit<UserPatch, 'datos'> & { datos?: PersonDataInput };
 
 /** The user, and what the administrator hands over once: the token, the link of the first sign-in, or both. */
 export interface CreatedUser {
@@ -239,6 +352,15 @@ export function createUser(ctx: ServiceContext, actor: Actor, input: NewAccount)
     // A limited administrator hears «not yours» before whether a project exists (SC-2026-016).
     requireWithinScope(actor, projectCodes(input.projects));
     const user = checkNewUser(input.user);
+    const datos = input.datos && !input.service ? checkPersonData(ctx, input.datos, undefined, user, now(ctx)) : undefined;
+    const request = input.solicitud?.trim();
+    if (request && (request.length > MAX_REQUEST_TEXT || !PLAIN_TEXT.test(request))) {
+      invalidField(
+        'solicitud',
+        `La solicitud o motivo tiene hasta ${MAX_REQUEST_TEXT} caracteres, sin < ni >`,
+        `Escriba hasta ${MAX_REQUEST_TEXT} caracteres.`,
+      );
+    }
     const data: NewUser = {
       user,
       name: checkName(input.name),
@@ -247,6 +369,7 @@ export function createUser(ctx: ServiceContext, actor: Actor, input: NewAccount)
       projects: checkProjects(ctx, input.projects),
       validDays: checkDays(input.validDays),
       ...(input.service ? { service: true } : {}),
+      ...(datos && Object.keys(datos).length ? { datos } : {}),
     };
     if (data.service) {
       if (!ctx.deps.accounts) {
@@ -279,7 +402,9 @@ export function createUser(ctx: ServiceContext, actor: Actor, input: NewAccount)
       const value: CreatedUser = { usuario: findUser(ctx, user, true), ...(delivery !== 'enlace' ? { token } : {}), ...firstSignIn };
       // The audit line says what kind of account it is and what was handed over, never the token nor the link.
       const counts = data.service || link ? { servicio: data.service ? 1 : 0, enlace: link ? 1 : 0, token: value.token ? 1 : 0 } : undefined;
-      return { value, ids: [`USR-${user}`], commit, confirmed, ...(counts ? { counts } : {}) };
+      // The request or reason of the account goes in the audit line of its creation, not in the account (SC-2026-049).
+      const changes = request ? [{ clave: 'solicitud', antes: null, despues: request }] : undefined;
+      return { value, ids: [`USR-${user}`], commit, confirmed, ...(counts ? { counts } : {}), ...(changes ? { changes } : {}) };
     });
   });
 }
@@ -311,8 +436,21 @@ function checkServiceRole(role: Role): void {
   }
 }
 
-/** Changes name, email, role, projects or expiry of an active user. An administrator cannot demote itself. */
-export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patch: UserPatch) {
+/**
+ * A new expiry within the last day the person works (SC-2026-049): asked by hand, it is refused rather than moved, so the
+ * administrator sees why.
+ */
+function checkWithinLastDay(expires: string | undefined, datos: PersonData | undefined): void {
+  if (!expires || !datos?.fin_acceso || Date.parse(expires) <= endOfDay(datos.fin_acceso).getTime()) return;
+  invalidField(
+    'vence',
+    `La cuenta no puede vencer después del ${datos.fin_acceso}, el último día que trabaja`,
+    `Trabaja hasta el ${datos.fin_acceso}: elija esa fecha o una anterior.`,
+  );
+}
+
+/** Changes name, email, role, projects, expiry or what is known of an active user. An administrator cannot demote itself. */
+export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patch: UserChange) {
   return trackOperation(ctx, actor, 'editar_usuario', 'write', async () => {
     requireRole(actor, 'admin');
     if (patch.projects !== undefined) requireWithinScope(actor, projectCodes(patch.projects));
@@ -323,7 +461,7 @@ export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patc
       ...(patch.projects !== undefined ? { projects: checkProjects(ctx, patch.projects) } : {}),
       ...(patch.expires !== undefined ? { expires: checkExpires(patch.expires, now(ctx)) } : {}),
     };
-    if (!Object.keys(changes).length) invalid('Indique al menos un dato para cambiar');
+    if (!Object.keys(changes).length && !(patch.datos && Object.keys(patch.datos).length)) invalid('Indique al menos un dato para cambiar');
     if (user === actor.user && changes.role !== undefined && changes.role !== 'admin') {
       throw new KbError('FORBIDDEN', 'Un administrador no puede quitarse su propio rol');
     }
@@ -332,6 +470,12 @@ export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patc
       const current = findUser(ctx, user, true);
       if (current.service && changes.role !== undefined) checkServiceRole(changes.role);
       requireWithinScope(actor, current.projects);
+      if (patch.datos && Object.keys(patch.datos).length) {
+        if (current.service)
+          invalidField('datos', 'Una cuenta de servicio no es una persona: no lleva sus datos', 'Una cuenta de servicio no lleva estos datos.');
+        changes.datos = checkPersonData(ctx, patch.datos, current.datos, user, now(ctx));
+      }
+      checkWithinLastDay(changes.expires, changes.datos ?? current.datos);
       if (!administersAll({ role: changes.role ?? current.role, projects: changes.projects ?? current.projects }))
         requireAnotherAdministrator(ctx, actor, current);
       // Promoting to reviewer or administrator needs a confirmed session (SC-2026-016).
@@ -342,9 +486,13 @@ export function updateUser(ctx: ServiceContext, actor: Actor, user: string, patc
       const usuario = await inStore(() => ctx.deps.users.update(user, changes));
       if (promoted && changes.role === 'admin') await addSecurityNotice(ctx, actor, `${actor.user} hizo administrador a ${user}`);
       // What the access was and is (SC-2026-041): the role and the projects, before and after, always; never the email.
+      // The last day of access too when it changed (SC-2026-049); never the phone, the position nor the area.
       const access = [
         { clave: 'rol', antes: current.role, despues: usuario.role },
         { clave: 'proyectos', antes: current.projects, despues: usuario.projects },
+        ...(current.datos?.fin_acceso !== usuario.datos?.fin_acceso
+          ? [{ clave: 'fin_acceso', antes: current.datos?.fin_acceso ?? null, despues: usuario.datos?.fin_acceso ?? null }]
+          : []),
       ];
       return { value: usuario, ids: [`USR-${user}`], commit, confirmed, changes: access };
     });
@@ -361,6 +509,15 @@ export function renewToken(ctx: ServiceContext, actor: Actor, user: string, vali
       const current = findUser(ctx, user, true);
       // Another's token, within the administrator's projects and with a confirmed session (SC-2026-016).
       if (user !== actor.user) requireWithinScope(actor, current.projects);
+      // A token renewed after the last day the person works would be born expired (SC-2026-049).
+      const last = current.datos?.fin_acceso;
+      if (last && endOfDay(last).getTime() <= now(ctx).getTime()) {
+        invalidField(
+          'dias',
+          `El acceso de ${user} terminó el ${last}, el último día que trabaja: cámbielo antes de renovar el token`,
+          `Su acceso terminó el ${last}. Cambie «Trabaja hasta» antes de renovar el token.`,
+        );
+      }
       const confirmed = user !== actor.user && requireConfirmation(ctx, actor);
       const token = await inStore(() => ctx.deps.users.renew(user, days, now(ctx)));
       return { value: { usuario: findUser(ctx, user, true), token }, ids: [`USR-${user}`], confirmed };

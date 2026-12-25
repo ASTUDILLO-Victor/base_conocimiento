@@ -2,11 +2,11 @@
 id: SC-2026-049-datos-que-agrega-el-rediseno
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-23
-actualizada: 2026-12-23
+actualizada: 2026-12-25
 programa: Etapa 8 — pedido del 21/12 (rediseño del panel recibido el 23/12)
 paso: —
 horas: 26
@@ -118,3 +118,45 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   057 (vencimientos), 062 (verificación por criticidad), 064 (cierre de proyecto) y 068 (vigencia).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: **implementada** en `etapa-7` (sesión autónoma); falta el criterio 8 manual y pasar el esquema de la base
+  real a la versión 2.
+  - **La persona.** `datos` en la cuenta (`src/access/users.ts`), en MySQL en la tabla nueva `usuario_datos`
+    (`src/access/mysql-users.ts`) o en `usuarios.json`. La API los toma en `POST` y `PATCH /users` y los devuelve; el
+    teléfono, el cargo y el área solo a un administrador (`getUser` y la sesión le dan a cualquier otro rol solo quién
+    responde, el vínculo y el último día, por lista de lo que puede ir). La solicitud va a la línea de auditoría del alta
+    (`cambios: solicitud`).
+  - **«Trabaja hasta» limita** (recomendación 2): el token nunca vence después de ese día al crearlo, renovarlo o
+    editarlo (`cappedExpiry`); un `vence` posterior pedido a mano es 400; renovar con el día ya pasado es 400.
+  - **El proyecto y el documento.** Sus campos van en la ficha y en el esquema (`policy/frontmatter.schema.json`); el área
+    se comprueba contra la configuración y el responsable contra las personas activas (`src/service/card-fields.ts`), al
+    crear y en «Editar campos». Un documento con «revisar el» vencido sale en Salud («Documentos para revisar») y en
+    Inicio. «Quién puede verlo» es la confidencialidad de siempre (recomendación 1).
+  - **Las áreas** son la clave caliente `areas` (recomendación 4), que `/api/admin/config` devuelve al panel.
+  - **El panel** guarda lo que el rediseño mostraba con «—»: formularios, fichas, listas y los filtros por área y
+    criticidad. La hoja de estilos no cambió (mismo hash).
+  - **Decisiones al implementar.**
+    - **Tabla aparte en vez de ALTER.** Los datos de la persona van en una tabla 1:1, `usuario_datos`, con `ON DELETE
+      CASCADE`. Así el script sigue sin `ALTER` y pasar de la versión 1 a la 2 es correr `docs/sql/kb_usuarios-v2.sql`
+      sobre la base (SCHEMA_VERSION 2; un servidor nuevo no arranca contra una base v1).
+    - **Lo que ya existía.** El responsable del proyecto es `responsables` y la etapa es `estado_proyecto`: dos campos
+      para lo mismo se contradirían, como en la recomendación 1.
+    - **Al revocar se borra el teléfono.** Estaba para entregar el acceso; el cargo y el área quedan con la cuenta.
+    - **El inventario** empieza en `docs/07-cumplimiento/datos-personales.md`, la carpeta que SC-2026-047 completa.
+  - **Revisión de seguridad** (agente `security-reviewer`, por `toca_auth`): aprobación condicionada, con 2 hallazgos
+    medios y 4 menores, todos arreglados en esta spec.
+    - S1: la sesión del panel devolvía todos los datos de la persona a cualquier rol. Ahora va por lista de lo permitido
+      (`personDataForOwner`).
+    - S2: «trabaja hasta» no cortaba la contraseña, la sesión abierta ni OAuth. Ahora `activeUser` (por donde pasan
+      todas las entradas) y `verify` cortan desde el fin de ese día, también los tokens ya emitidos.
+    - S3: un último día escrito a mano que no es fecha ya no levanta el límite. El registro queda aparte y
+      `accessEnded`/`cappedExpiry` lo toman como terminado.
+    - S4: un último día para el personal de la empresa se rechaza, en vez de descartarse en silencio.
+    - S5: el teléfono solo acepta espacios simples. El cargo, la solicitud y los nombres de área rechazan los controles
+      C1, los separadores de línea y las marcas bidi y de ancho cero. El inventario ya no promete de más sobre la
+      auditoría, y el campo de la solicitud pide no escribir datos personales.
+    - S6 (el mensaje del responsable deja saber si un usuario existe) queda como está: los nombres ya están en las fichas
+      `USR-`.
+  - **Pruebas.** `test/person-data.test.ts` cubre los criterios 1 a 6 y los arreglos de seguridad.
+    `test/compliance-docs.test.ts` cubre el criterio 7. `test/mysql-users.test.ts` prueba `usuario_datos` y la migración
+    de una base v1 corriendo el mismo script. `test/web-redesign.test.ts` prueba lo que envía el panel y sus filtros.
+  - Mutaciones (`herramientas/mutaciones-sc049.json`) 21/21. Tipos y lint en 0.

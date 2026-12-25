@@ -1,9 +1,9 @@
 // @ts-check
-import { accountRoleLabel, formatDateTime, projectsLabel } from '../../core/format.js';
+import { accountRoleLabel, formatDate, formatDateTime, projectsLabel } from '../../core/format.js';
 import { html } from '../../core/html.js';
+import { ENGAGEMENTS, labelOf } from '../../core/new-data.js';
 import { EntryRef } from '../atoms/EntryRef.js';
 import { Heading } from '../atoms/Heading.js';
-import { NewMark } from '../atoms/NewMark.js';
 import { Link } from '../atoms/Link.js';
 import { KeyValueList } from '../molecules/KeyValueList.js';
 import { UserStatus } from '../molecules/UserStatus.js';
@@ -13,7 +13,8 @@ import { UserStatus } from '../molecules/UserStatus.js';
 /**
  * The data of a user and what can be done with it: a revoked one comes back by creating it again; the
  * administrator's own user cannot be revoked nor lose its role. Beside its access, a person (not a service
- * account) has «La persona»: what SC-2026-049 adds, which the server does not keep yet.
+ * account) has «La persona» (SC-2026-049): the phone, the position and the area reach only an administrator; the request
+ * of the account is in the audit line of its creation.
  * @param {{ user: PanelUser, self: boolean }} props
  */
 export function UserDetails({ user, self }) {
@@ -28,18 +29,22 @@ export function UserDetails({ user, self }) {
   } else if (self) {
     note = html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">Es su propio usuario: no puede revocarlo ni quitarse el rol de administrador. Si renueva el token, el panel sigue con el nuevo.</p>`;
   }
+  const datos = user.datos ?? {};
   const person = user.service
     ? null
     : html`<div class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none">
-        <${Heading} level=${2}>La persona<${NewMark} /><//>
+        <${Heading} level=${2}>La persona<//>
         <${KeyValueList}
           items=${[
-            { label: 'Cargo', value: '—' },
-            { label: 'Área', value: '—' },
-            { label: 'Teléfono', value: '—' },
-            { label: 'Responde por su acceso', value: '—' },
-            { label: 'Vínculo', value: '—' },
-            { label: 'Solicitud', value: '—' },
+            { label: 'Cargo', value: datos.cargo || '—' },
+            { label: 'Área', value: datos.area || '—' },
+            { label: 'Teléfono', value: datos.telefono || '—' },
+            {
+              label: 'Responde por su acceso',
+              value: datos.responsable ? html`<${Link} to=${`/usuarios/${datos.responsable}`}>${datos.responsable}<//>` : '—',
+            },
+            { label: 'Vínculo', value: labelOf(ENGAGEMENTS, datos.vinculo || 'interno') },
+            ...(datos.fin_acceso ? [{ label: 'Trabaja hasta', value: formatDate(`${datos.fin_acceso}T12:00:00`) }] : []),
           ]}
         />
       </div>`;

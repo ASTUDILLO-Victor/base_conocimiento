@@ -24,6 +24,7 @@ import {
   type ServiceContext,
   type VaultWrite,
 } from './context.ts';
+import { personLink } from './card-fields.ts';
 import { KbError } from './errors.ts';
 import { assertRepositoryOf } from './repositories.ts';
 import { documentSummary, paginate } from './summaries.ts';
@@ -42,6 +43,10 @@ export interface DocumentInput {
   resumen?: string;
   version?: string;
   fecha_documento?: string;
+  /** What document it is, who keeps it up to date (a user) and when it is reviewed again (SC-2026-049). */
+  clase?: string;
+  responsable?: string;
+  revisar_el?: string;
   /**
    * The vault path of an attachment already there without its note (Salud, SC-2026-031): the note is written next to it,
    * and the file, already in the history, is not written again. It must be where an upload of it would go.
@@ -113,6 +118,10 @@ export function registerDocument(ctx: ServiceContext, actor: Actor, input: Docum
       sha256: inspection.sha256,
       tamano_bytes: inspection.tamano_bytes,
       ...(input.fecha_documento ? { fecha_documento: input.fecha_documento } : {}),
+      // SC-2026-049: the schema of the vault checks the class and the date, with the list to choose from.
+      ...(input.clase ? { clase: input.clase } : {}),
+      ...(input.responsable ? { responsable: personLink(ctx, input.responsable) } : {}),
+      ...(input.revisar_el ? { revisar_el: input.revisar_el } : {}),
     };
     const note: ParsedNote = {
       frontmatter,

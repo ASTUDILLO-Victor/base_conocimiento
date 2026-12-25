@@ -71,7 +71,8 @@ export function UserDetailPage({ params }) {
   const [withFactor, setWithFactor] = useState(false);
   /** @type {import('../hooks/useApi.js').ApiState<AccountStatus>} */
   const account = useApi(known && passwords ? `${path}/cuenta` : null);
-  const form = useUserFormData(mode === 'edit');
+  // The people too: who answers for the access of this one is chosen among them (SC-2026-049).
+  const form = useUserFormData(mode === 'edit', { people: true });
   const focusLater = useFocusLater();
 
   const renew = useAction(async (/** @type {number} */ count) => {
@@ -231,6 +232,8 @@ export function UserDetailPage({ params }) {
         initial=${userValues(data)}
         roles=${form.roles}
         projects=${form.projects}
+        users=${form.users}
+        areas=${form.areas}
         expires=${data.expires}
         self=${self}
         busy=${save.busy}

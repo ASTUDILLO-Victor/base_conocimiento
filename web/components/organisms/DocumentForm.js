@@ -1,13 +1,12 @@
 // @ts-check
 import { MAX_SUMMARY, titleFromFileName, validateDocument } from '../../core/documents.js';
 import { html, useState } from '../../core/html.js';
-import { CONFIDENTIALITY, DOCUMENT_KINDS, NOT_STORED_YET } from '../../core/new-data.js';
+import { CONFIDENTIALITY, DOCUMENT_KINDS, personOptions } from '../../core/new-data.js';
 import { projectOptions } from '../../core/options.js';
 import { useDraft } from '../../hooks/useDraft.js';
 import { useFocusLater } from '../../hooks/useFocusLater.js';
 import { Button } from '../atoms/Button.js';
 import { Input } from '../atoms/Input.js';
-import { NewMark } from '../atoms/NewMark.js';
 import { Select } from '../atoms/Select.js';
 import { Textarea } from '../atoms/Textarea.js';
 import { Field } from '../molecules/Field.js';
@@ -23,15 +22,18 @@ import { UploadStatus } from '../molecules/UploadStatus.js';
  * @typedef {import('../../hooks/useUpload.js').UploadFailure} UploadFailure
  */
 
-const ORDER = /** @type {const} */ (['archivo', 'proyecto', 'titulo', 'resumen', 'version', 'fecha']);
+const ORDER = /** @type {const} */ (['archivo', 'proyecto', 'titulo', 'resumen', 'version', 'fecha', 'revisar_el']);
 
 /**
  * The form of a new document: the file, where it belongs (a project and, if it is about one, a module)
  * and what describes it. The title starts as the file's name, until the administrator writes another.
  * The modules come from the page, for the chosen project (`onProjectChange`). What is written survives a reload and the
- * end of the session under `draftKey` (SC-2026-029); the file does not, because the browser does not keep it.
+ * end of the session under `draftKey` (SC-2026-029); the file does not, because the browser does not keep it. Its class,
+ * who keeps it up to date (among `users`, which only an administrator gets) and when it is reviewed again are
+ * SC-2026-049's; every document is born internal, and becomes confidential only with a proposal a reviewer approves.
  * @param {{
  *   initial: DocumentValues,
+ *   users?: import('../../core/types.js').PanelUser[],
  *   draftKey?: string,
  *   projects: ProjectSummary[],
  *   modules: ModuleSummary[] | undefined,
@@ -44,7 +46,7 @@ const ORDER = /** @type {const} */ (['archivo', 'proyecto', 'titulo', 'resumen',
  *   onAbort: () => void,
  * }} props
  */
-export function DocumentForm({ initial, draftKey, projects, modules, limits, progress, failure, onProjectChange, onSubmit, onCancel, onAbort }) {
+export function DocumentForm({ initial, users, draftKey, projects, modules, limits, progress, failure, onProjectChange, onSubmit, onCancel, onAbort }) {
   const [values, setValues] = useDraft(draftKey && `${draftKey}:valores`, initial);
   const [titled, setTitled] = useDraft(draftKey && `${draftKey}:titulado`, false);
   // Brought back from a draft, the form has what was written but not the file: it is chosen again.
@@ -172,19 +174,40 @@ export function DocumentForm({ initial, draftKey, projects, modules, limits, pro
         />
       <//>
     </div>
-    <p class="wrap-anywhere text-nota text-tenue">${NOT_STORED_YET}</p>
     <div class="grid gap-4 @min-[34rem]:grid-cols-2">
-      <${Field} id="documento-clase" label=${html`Clase<${NewMark} />`}>
-        <${Select} id="documento-clase" value="" onChange=${() => {}} options=${DOCUMENT_KINDS} disabled />
+      <${Field} id="documento-clase" label="Clase">
+        <${Select} id="documento-clase" value=${values.clase ?? ''} onChange=${(/** @type {string} */ value) => change('clase', value)} options=${DOCUMENT_KINDS} disabled=${busy} />
       <//>
-      <${Field} id="documento-confidencialidad" label=${html`Quién puede verlo<${NewMark} />`}>
-        <${Select} id="documento-confidencialidad" value="interna" onChange=${() => {}} options=${CONFIDENTIALITY} disabled />
+      <${Field}
+        id="documento-confidencialidad"
+        label="Quién puede verlo"
+        hint="Todo documento nace interno. Para que lo vea solo el proyecto, proponga restringirlo desde su ficha: lo aprueba un revisor."
+      >
+        <${Select} id="documento-confidencialidad" value="interna" onChange=${() => {}} options=${CONFIDENTIALITY} describedBy="documento-confidencialidad-hint" disabled />
       <//>
-      <${Field} id="documento-responsable" label=${html`Quién lo mantiene al día<${NewMark} />`}>
-        <${Select} id="documento-responsable" value="" onChange=${() => {}} options=${[{ value: '', label: 'Sin definir' }]} disabled />
-      <//>
-      <${Field} id="documento-revisar" label=${html`Revisar de nuevo el (opcional)<${NewMark} />`}>
-        <${Input} id="documento-revisar" type="date" value="" onInput=${() => {}} disabled />
+      ${
+        users
+          ? html`<${Field} id="documento-responsable" label="Quién lo mantiene al día">
+              <${Select}
+                id="documento-responsable"
+                value=${values.responsable ?? ''}
+                onChange=${(/** @type {string} */ value) => change('responsable', value)}
+                options=${personOptions(users, 'Sin definir')}
+                disabled=${busy}
+              />
+            <//>`
+          : null
+      }
+      <${Field} id="documento-revisar_el" label="Revisar de nuevo el (opcional)" hint="Ese día aparece en Inicio y en Salud para revisarlo." error=${errors.revisar_el}>
+        <${Input}
+          id="documento-revisar_el"
+          type="date"
+          value=${values.revisar_el ?? ''}
+          onInput=${(/** @type {string} */ value) => change('revisar_el', value)}
+          invalid=${Boolean(errors.revisar_el)}
+          describedBy=${describedBy('revisar_el', true)}
+          disabled=${busy}
+        />
       <//>
     </div>
     <${UploadStatus} id="documento-progreso" progress=${progress} failure=${failure} />

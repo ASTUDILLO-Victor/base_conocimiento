@@ -78,6 +78,9 @@ const OBSIDIAN: Record<string, unknown> = {
       fecha_creacion: 'date',
       fecha_documento: 'date',
       fecha_revision: 'date',
+      // SC-2026-049: since when a project is in use, and when a document is reviewed again.
+      en_uso_desde: 'date',
+      revisar_el: 'date',
       afecta: 'multitext',
       relacionados: 'multitext',
       reemplaza: 'multitext',

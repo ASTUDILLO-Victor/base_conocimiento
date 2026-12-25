@@ -7,6 +7,7 @@ import { shortSha } from '../core/format.js';
 import { html } from '../core/html.js';
 import { projectValues, toNewProject } from '../core/projects.js';
 import { currentPath, navigate, navigateFrom } from '../core/router.js';
+import { useApi } from '../hooks/useApi.js';
 import { useSubmit } from '../hooks/useSubmit.js';
 import { showToast } from '../hooks/useToast.js';
 
@@ -27,6 +28,11 @@ function explain(error, failure) {
 
 /** Registering a project: its PRY note and its IDX note with the views, in one commit. */
 export function ProjectCreatePage() {
+  // Who may be responsible and the areas to choose from (SC-2026-049); without them the form still works.
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').PanelUser[]>} */
+  const users = useApi('/users');
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').PanelConfig>} */
+  const config = useApi('/config');
   const create = useSubmit(async (/** @type {ProjectValues} */ values) => {
     const body = toNewProject(values);
     const from = currentPath();
@@ -37,6 +43,8 @@ export function ProjectCreatePage() {
   return html`<${PageTemplate} title="Nuevo proyecto">
     <${ProjectForm}
       initial=${projectValues()}
+      users=${users.data}
+      areas=${config.data?.areas}
       draftKey="proyecto-nuevo"
       busy=${create.busy}
       error=${create.failure?.error ?? null}

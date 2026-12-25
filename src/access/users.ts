@@ -5,6 +5,88 @@ import * as z from 'zod/v4';
 import { USER_NAME } from '../knowledge/ids.ts';
 import { isRole, type Actor, type Role } from './roles.ts';
 
+/** How a person is tied to the company (SC-2026-049): who is not on its staff works until a day. */
+export const ENGAGEMENTS = ['interno', 'proveedor', 'temporal'] as const;
+export type Engagement = (typeof ENGAGEMENTS)[number];
+
+/**
+ * What the administrator knows about a person beyond the account (SC-2026-049): the position, the area, a phone to
+ * hand the access over, who answers for that access, the tie with the company and, for someone not on its staff, the
+ * last day it works (`fin_acceso`, `AAAA-MM-DD`): its token never expires after that day. The phone, the position and
+ * the area are personal data that only an administrator sees.
+ */
+export interface PersonData {
+  cargo?: string;
+  area?: string;
+  telefono?: string;
+  responsable?: string;
+  vinculo?: Engagement;
+  fin_acceso?: string;
+}
+
+/** The fields of `PersonData`, in the order the panel shows them. */
+export const PERSON_FIELDS = ['cargo', 'area', 'telefono', 'responsable', 'vinculo', 'fin_acceso'] as const;
+
+/** What only an administrator sees of a person (SC-2026-049). */
+export const ADMIN_ONLY_PERSON_FIELDS = ['telefono', 'cargo', 'area'] as const;
+
+const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Whether `day` is a calendar date that exists, `AAAA-MM-DD` (`2026-02-30` and `2099-13-45` are not). */
+export function isCalendarDay(day: string): boolean {
+  if (!DAY_TEXT.test(day)) return false;
+  const time = Date.parse(`${day}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(day);
+}
+
+/** The last instant of `day` (`AAAA-MM-DD`) on the server's clock: a person who works until the 26th has all that day. */
+export function endOfDay(day: string): Date {
+  return new Date(`${day}T23:59:59.000`);
+}
+
+/**
+ * The last instant the person may get in (SC-2026-049): the end of its last day of work; the beginning of time when that
+ * day is not a date (written by hand), so a broken value cuts the access rather than lifting the limit. Undefined
+ * without a last day.
+ */
+function lastInstant(data: PersonData | undefined): Date | undefined {
+  if (data?.fin_acceso === undefined) return undefined;
+  return isCalendarDay(data.fin_acceso) ? endOfDay(data.fin_acceso) : new Date(0);
+}
+
+/**
+ * Whether the last day the person works is over (SC-2026-049): from then on no token, password, panel session nor OAuth
+ * access of it works, whatever their own expiry says.
+ */
+export function accessEnded(data: PersonData | undefined, at: Date): boolean {
+  const last = lastInstant(data);
+  return last !== undefined && last.getTime() < at.getTime();
+}
+
+/**
+ * The expiry a token may have: `wanted`, or the end of the last day the person works when that comes first
+ * (SC-2026-049). Creating, renewing and changing the expiry all go through here, the CLI included.
+ */
+export function cappedExpiry(wanted: Date, data: PersonData | undefined): Date {
+  const last = lastInstant(data);
+  return last === undefined || last.getTime() >= wanted.getTime() ? wanted : last;
+}
+
+/**
+ * What a person who is not an administrator receives of what is known about itself (SC-2026-049): who answers for its
+ * access, the tie and the last day. A list of what may go, never of what may not: a key written by hand stays home.
+ */
+export function personDataForOwner<T extends { datos?: PersonData }>(record: T): T {
+  if (!record.datos) return record;
+  const { datos, ...rest } = record;
+  const kept = compactPersonData({
+    ...(datos.responsable ? { responsable: datos.responsable } : {}),
+    ...(datos.vinculo ? { vinculo: datos.vinculo } : {}),
+    ...(datos.fin_acceso ? { fin_acceso: datos.fin_acceso } : {}),
+  });
+  return (kept ? { ...rest, datos: kept } : rest) as T;
+}
+
 export interface UserRecord {
   user: string;
   name: string;
@@ -22,6 +104,8 @@ export interface UserRecord {
    * for a person.
    */
   service?: true;
+  /** What the administrator knows about the person (SC-2026-049); absent while nothing is known. */
+  datos?: PersonData;
 }
 
 /** A user as anyone outside this store sees it: never the token hash. */
@@ -36,15 +120,28 @@ export interface NewUser {
   validDays: number;
   /** A service account instead of a person; only with the accounts in the database. */
   service?: boolean;
+  /** What is known about the person (SC-2026-049); a service account has none. */
+  datos?: PersonData;
 }
 
-/** Fields an administrator may change on an active user; `expires` is an ISO 8601 date or date-time. */
+/**
+ * Fields an administrator may change on an active user; `expires` is an ISO 8601 date or date-time. `datos` replaces
+ * what is known about the person, whole: the service merges a partial change before it gets here.
+ */
 export interface UserPatch {
   name?: string;
   email?: string;
   role?: Role;
   projects?: string[];
   expires?: string;
+  datos?: PersonData;
+}
+
+/** The person's data without the empty fields; undefined when nothing is left. */
+export function compactPersonData(data: PersonData | undefined): PersonData | undefined {
+  if (!data) return undefined;
+  const kept = Object.fromEntries(PERSON_FIELDS.filter((field) => data[field] !== undefined && data[field] !== '').map((field) => [field, data[field]]));
+  return Object.keys(kept).length ? (kept as PersonData) : undefined;
 }
 
 function toPublic({ tokenSha256: _hidden, ...rest }: UserRecord): PublicUser {
@@ -94,6 +191,18 @@ const recordSchema = z.looseObject({
   expires: z.string().refine((value) => !Number.isNaN(Date.parse(value))),
   active: z.boolean(),
   service: z.literal(true).optional(),
+  // What is known about the person (SC-2026-049). A broken value keeps the record aside, as a broken expiry does: the
+  // last day of work limits the access, and dropping it would lift the limit.
+  datos: z
+    .looseObject({
+      cargo: z.string().optional(),
+      area: z.string().optional(),
+      telefono: z.string().optional(),
+      responsable: z.string().optional(),
+      vinculo: z.enum(ENGAGEMENTS).optional(),
+      fin_acceso: z.string().refine(isCalendarDay).optional(),
+    })
+    .optional(),
 });
 
 /** The records the store can trust, and the rest as they came. */
@@ -276,7 +385,8 @@ export class UserStore {
       throw new UserStoreError(`el usuario ${input.user} figura en un registro ilegible de ${this.backend.where}: corríjalo a mano`);
     }
     const { token, tokenSha256 } = newToken();
-    const expires = new Date(now.getTime() + input.validDays * 86_400_000);
+    const datos = input.service ? undefined : compactPersonData(input.datos);
+    const expires = cappedExpiry(new Date(now.getTime() + input.validDays * 86_400_000), datos);
     const record: UserRecord = {
       user: input.user,
       name: input.name,
@@ -288,6 +398,7 @@ export class UserStore {
       expires: expires.toISOString(),
       active: true,
       ...(input.service ? { service: true as const } : {}),
+      ...(datos ? { datos } : {}),
     };
     this.users = this.users.filter((candidate) => candidate.user !== input.user);
     this.users.push(record);
@@ -303,7 +414,14 @@ export class UserStore {
     if (patch.email !== undefined) record.email = patch.email;
     if (patch.role !== undefined) record.role = patch.role;
     if (patch.projects !== undefined) record.projects = patch.projects;
+    if (patch.datos !== undefined && !record.service) {
+      const datos = compactPersonData(patch.datos);
+      if (datos) record.datos = datos;
+      else delete record.datos;
+    }
     if (patch.expires !== undefined) record.expires = new Date(patch.expires).toISOString();
+    // The last day the person works bounds the token, whatever changed (SC-2026-049).
+    record.expires = cappedExpiry(new Date(record.expires), record.datos).toISOString();
     await this.save(record);
     return toPublic(record);
   }
@@ -314,7 +432,7 @@ export class UserStore {
     if (!record) throw new UserStoreError(`no hay un usuario activo ${user}`);
     const { token, tokenSha256 } = newToken();
     record.tokenSha256 = tokenSha256;
-    record.expires = new Date(now.getTime() + validDays * 86_400_000).toISOString();
+    record.expires = cappedExpiry(new Date(now.getTime() + validDays * 86_400_000), record.datos).toISOString();
     await this.save(record);
     return token;
   }
@@ -323,6 +441,13 @@ export class UserStore {
     const record = await this.activeForWrite(user);
     if (!record) return false;
     record.active = false;
+    // The phone was there to hand the access over (SC-2026-049): with the access gone, it goes too.
+    if (record.datos?.telefono) {
+      const { telefono: _gone, ...rest } = record.datos;
+      const datos = compactPersonData(rest);
+      if (datos) record.datos = datos;
+      else delete record.datos;
+    }
     await this.save(record);
     return true;
   }
@@ -346,6 +471,8 @@ export class UserStore {
     const hash = hashToken(token);
     const record = this.users.find((candidate) => sameHash(candidate.tokenSha256, hash));
     if (!record?.active || Date.parse(record.expires) <= now.getTime()) return undefined;
+    // Its last day of work bounds every token already issued too, also one changed by hand in the store (SC-2026-049).
+    if (accessEnded(record.datos, now)) return undefined;
     return record;
   }
 

@@ -4,7 +4,7 @@ import { type Database, DatabaseError, openDatabase } from '../src/access/db.ts'
 import { MysqlUserBackend } from '../src/access/mysql-users.ts';
 import { checkSchema } from '../src/access/schema.ts';
 import { type NewUser, UserStore, UserStoreError } from '../src/access/users.ts';
-import { holdTestDatabase, resetTestDatabase, TEST_MYSQL, testDatabase, WITHOUT_MYSQL } from './mysql-helpers.ts';
+import { holdTestDatabase, resetTestDatabase, runTestScript, TEST_MYSQL, testDatabase, WITHOUT_MYSQL } from './mysql-helpers.ts';
 
 const opened: Database[] = [];
 let release: (() => Promise<void>) | undefined;
@@ -69,11 +69,11 @@ test('una contraseña equivocada dice que se revise KB_DB_PASSWORD', { skip: WIT
 test('el arranque se detiene si faltan las tablas o el esquema no es la versión que el servidor necesita', { skip: WITHOUT_MYSQL }, async () => {
   const db = connect();
   await resetTestDatabase({ schema: false });
-  await assert.rejects(checkSchema(db), /faltan las tablas autorizacion, .*usuario_proyecto; créelas con docs\/sql\/kb_usuarios-v1\.sql/);
+  await assert.rejects(checkSchema(db), /faltan las tablas autorizacion, .*usuario_proyecto; créelas con docs\/sql\/kb_usuarios-v2.sql/);
   await resetTestDatabase();
   await checkSchema(db);
-  await db.run('UPDATE esquema SET version = 2');
-  await assert.rejects(checkSchema(db), /el esquema es la versión 2 y este servidor necesita la 1/);
+  await db.run('UPDATE esquema SET version = 3');
+  await assert.rejects(checkSchema(db), /el esquema es la versión 3 y este servidor necesita la 2/);
 });
 
 test('un usuario en MySQL entra con su token; otro proceso lo ve; renovar corta el token anterior y revocar corta al usuario', {
@@ -236,4 +236,41 @@ test('una cuenta de servicio se guarda como tal en la base, se lee así desde ot
   await other.renew('prueba-humo', 30);
   const [after] = await db.rows<{ tipo: string }>("SELECT tipo_cuenta AS tipo FROM usuario WHERE nombre_usuario = 'prueba-humo'");
   assert.equal(after?.tipo, 'servicio', 'editarla o renovar su token no la vuelve persona');
+});
+
+test('los datos de la persona (SC-2026-049) se guardan en usuario_datos, los lee otro proceso, se borran al vaciarlos y con la cuenta; una base v1 se migra corriendo el mismo script', {
+  skip: WITHOUT_MYSQL,
+}, async () => {
+  const db = connect();
+  const users = await store(db);
+  await users.create(
+    person('mvera', { datos: { cargo: 'Analista', area: 'Soporte', telefono: '099 555 0123', vinculo: 'proveedor', fin_acceso: '2099-03-31' } }),
+  );
+  const other = await store();
+  assert.deepEqual(other.find('mvera')?.datos, {
+    cargo: 'Analista',
+    area: 'Soporte',
+    telefono: '099 555 0123',
+    vinculo: 'proveedor',
+    fin_acceso: '2099-03-31',
+  });
+  await other.update('mvera', { datos: { area: 'Calidad' } });
+  assert.deepEqual((await store()).find('mvera')?.datos, { area: 'Calidad' }, 'lo que se manda reemplaza entero lo que se sabía');
+  await other.update('mvera', { datos: {} });
+  const [{ filas } = { filas: -1 }] = await db.rows<{ filas: number }>('SELECT COUNT(*) AS filas FROM usuario_datos');
+  assert.equal(Number(filas), 0, 'sin datos, sin fila');
+  await other.update('mvera', { datos: { telefono: '0991234567' } });
+  await db.run("DELETE FROM usuario WHERE nombre_usuario = 'mvera'");
+  const [{ quedan } = { quedan: -1 }] = await db.rows<{ quedan: number }>('SELECT COUNT(*) AS quedan FROM usuario_datos');
+  assert.equal(Number(quedan), 0, 'se borran con la cuenta');
+
+  // A database of the version 1: without the table and with its version. Running the script of the version 2 migrates it.
+  const token = await users.create(person('dfranco'));
+  await db.run('DROP TABLE usuario_datos');
+  await db.run('DELETE FROM esquema');
+  await db.run('INSERT INTO esquema (version) VALUES (1)');
+  await assert.rejects(checkSchema(db), /faltan las tablas usuario_datos/);
+  await runTestScript();
+  await checkSchema(db);
+  assert.equal((await store(db)).verify(token)?.user, 'dfranco', 'y no toca lo que ya había');
 });

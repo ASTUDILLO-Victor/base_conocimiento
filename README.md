@@ -120,7 +120,7 @@ del sistema o páginas del panel: `kb usuarios crear` y el panel los rechazan.
 
 Por defecto los usuarios y el hash de su token viven en `usuarios.json`, en la carpeta de
 configuración. Con `auth.database` viven en la base MySQL `kb_usuarios` (ADR-023), que crea el DBA
-con [`docs/sql/kb_usuarios-v1.sql`](docs/sql/kb_usuarios-v1.sql) (MySQL 5.7 o posterior):
+con [`docs/sql/kb_usuarios-v2.sql`](docs/sql/kb_usuarios-v2.sql) (MySQL 5.7 o posterior):
 
 ```json
 {

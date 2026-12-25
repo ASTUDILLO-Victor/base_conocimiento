@@ -5,6 +5,7 @@ import { buildBody } from '../knowledge/templates.ts';
 import { type Frontmatter, VERIFIABLE_TYPES } from '../knowledge/types.ts';
 import { projectIndexBody } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, projectSlugOf } from '../knowledge/layout.ts';
+import { checkArea, personLink } from './card-fields.ts';
 import { assertValid, baseFrontmatter, projectOrThrow, requireRole, writeAndCommit, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import { assertRepositoriesFree, checkRepoUrl } from './repositories.ts';
@@ -22,6 +23,16 @@ export interface ProjectInput {
   rama_principal?: string;
   familia?: string;
   secciones?: Record<string, string>;
+  /**
+   * Who answers for it (SC-2026-049): the person responsible (a user, kept in `responsables`), the area that uses it
+   * (one of the configuration's), its criticality, its stage (`estado_proyecto`, active by default) and since when it is
+   * in use.
+   */
+  responsable?: string;
+  area?: string;
+  criticidad?: string;
+  etapa?: string;
+  en_uso_desde?: string;
 }
 
 /** A folder under `Proyectos/` as `slugify` writes it: it also goes into the filters of the Bases views. */
@@ -77,8 +88,12 @@ export function createProject(ctx: ServiceContext, actor: Actor, input: ProjectI
       tecnologias: input.tecnologias,
       repositorios,
       ...(input.rama_principal ? { rama_principal: input.rama_principal } : {}),
-      estado_proyecto: 'activo',
-      responsables: [],
+      estado_proyecto: input.etapa || 'activo',
+      responsables: input.responsable ? [personLink(ctx, input.responsable)] : [],
+      // The schema of the vault checks the criticality and the date: a value outside its list is refused with the list.
+      ...(input.area ? { area: checkArea(ctx, input.area) } : {}),
+      ...(input.criticidad ? { criticidad: input.criticidad } : {}),
+      ...(input.en_uso_desde ? { en_uso_desde: input.en_uso_desde } : {}),
     };
     const projectNote: ParsedNote = { frontmatter, body: buildBody('proyecto', input.nombre, input.secciones) };
     const projectPath = `${folderFor({ type: 'proyecto', projectSlug: slug })}/${fileNameFor('proyecto', id, input.nombre)}`;
@@ -111,6 +126,9 @@ export function listProjects(ctx: ServiceContext, actor: Actor) {
           ...summary(project),
           codigo: code,
           familia: project.frontmatter['familia'],
+          // SC-2026-049: what the list filters by.
+          ...(typeof project.frontmatter['area'] === 'string' ? { area: project.frontmatter['area'] } : {}),
+          ...(typeof project.frontmatter['criticidad'] === 'string' ? { criticidad: project.frontmatter['criticidad'] } : {}),
           repositorios: repositoriesOf(project),
           modulos: index.list({ project: code, types: ['modulo'] }).length,
           documentos: index.list({ project: code, types: ['documento'] }).length,

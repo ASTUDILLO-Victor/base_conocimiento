@@ -5,7 +5,8 @@
  *
  * @typedef {'proyectos' | 'documentos' | 'entradas' | 'propuestas' | 'verificacion' | 'usuarios' | 'auditoria' | 'salud' | 'grafos' | 'indicadores' | 'servidor'} Section
  *   A section of the panel, as `data-seccion` names it: it gives what is inside its own color (SC-2026-042, web/styles/tokens.css).
- * @typedef {{ user: string, name: string, email: string, role: string, projects: string[], created: string, expires: string, active: boolean, service?: boolean }} PanelUser
+ * @typedef {{ cargo?: string, area?: string, telefono?: string, responsable?: string, vinculo?: string, fin_acceso?: string }} PersonData What is known about a person (SC-2026-049); the phone, the position and the area reach only an administrator.
+ * @typedef {{ user: string, name: string, email: string, role: string, projects: string[], created: string, expires: string, active: boolean, service?: boolean, datos?: PersonData }} PanelUser
  * @typedef {{ usuario: PanelUser, token: string }} IssuedToken A user and its new token, which the server returns only once.
  * @typedef {{ usuario: PanelUser, token?: string, enlace?: string, vence?: string }} CreatedUser A new user and, once, its token, the link of its first sign-in or both (SC-2026-026).
  * @typedef {{ usuario: PanelUser, contrasena: string }} IssuedPassword A user and its temporary password (ADR-023), returned only once.
@@ -18,6 +19,7 @@
  *   tipos: string[],
  *   tipos_creables: string[],
  *   secciones: Record<string, string[]>,
+ *   areas?: string[],
  * }} PanelConfig
  * @typedef {{
  *   id: string,
@@ -25,6 +27,8 @@
  *   titulo: string,
  *   actualizado?: string,
  *   familia?: string,
+ *   area?: string,
+ *   criticidad?: string,
  *   repositorios?: string[],
  *   modulos?: number,
  *   documentos?: number,
@@ -47,6 +51,7 @@
  *   resueltos_sin_evidencia: number,
  *   resueltos_sin_verificar: number,
  *   cambios_estancados: number,
+ *   documentos_para_revisar?: number,
  *   cambios_sin_commit: number,
  *   archivos_sin_commit: string[],
  *   tokens_por_vencer: Array<{ user: string, name: string, expires: string }>,
@@ -76,6 +81,7 @@
  *   adjuntos_sin_ficha: string[],
  *   documentos_sin_archivo: string[],
  *   documentos_modificados: string[],
+ *   documentos_para_revisar?: string[],
  *   problemas_de_carga: LoadProblem[],
  *   pendientes_de_verificacion: number,
  *   propuestas_pendientes: string[],

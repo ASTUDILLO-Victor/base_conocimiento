@@ -1,7 +1,7 @@
 import { type Database, DatabaseError } from './db.ts';
 
 /** The version of `docs/sql/kb_usuarios-v<n>.sql` this server needs; the script records it in `esquema`. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** The tables of that script (`test/sql.test.ts` checks they are the same). */
 export const TABLES = [
@@ -19,6 +19,7 @@ export const TABLES = [
   'segundo_factor',
   'token',
   'usuario',
+  'usuario_datos',
   'usuario_proyecto',
 ] as const;
 

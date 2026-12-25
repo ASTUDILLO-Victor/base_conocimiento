@@ -209,6 +209,8 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
       tipos: ENTRY_TYPES,
       tipos_creables: AGENT_CREATABLE_TYPES,
       secciones: SECTIONS,
+      // The areas of the company (SC-2026-049): read on every request, so a change from Sistema → Servidor shows at once.
+      areas: config.areas,
     })),
   );
   router.get(
@@ -329,6 +331,8 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
         validDays: body.dias,
         ...(body.servicio ? { service: true } : {}),
         ...(body.entrega ? { delivery: body.entrega } : {}),
+        ...(body.datos ? { datos: body.datos } : {}),
+        ...(body.solicitud ? { solicitud: body.solicitud } : {}),
       });
     }, 201),
   );
@@ -362,6 +366,7 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
         ...(body.rol !== undefined ? { role: body.rol } : {}),
         ...(body.proyectos !== undefined ? { projects: body.proyectos } : {}),
         ...(body.vence !== undefined ? { expires: body.vence } : {}),
+        ...(body.datos !== undefined ? { datos: body.datos } : {}),
       });
     }),
   );

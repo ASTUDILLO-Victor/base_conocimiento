@@ -398,7 +398,7 @@ async function main(): Promise<number> {
     }
     if (result.usersSetAside) {
       console.log(
-        `Los usuarios viven en la base de "auth.database"; su copia del respaldo quedó en ${result.usersSetAside}. Solo si la base se perdió: el DBA la vuelve a crear con docs/sql/kb_usuarios-v1.sql, se renombra esa copia a usuarios.json y se corre "kb usuarios migrar --config ${result.configDir}".`,
+        `Los usuarios viven en la base de "auth.database"; su copia del respaldo quedó en ${result.usersSetAside}. Solo si la base se perdió: el DBA la vuelve a crear con docs/sql/kb_usuarios-v2.sql, se renombra esa copia a usuarios.json y se corre "kb usuarios migrar --config ${result.configDir}".`,
       );
     }
     return 0;

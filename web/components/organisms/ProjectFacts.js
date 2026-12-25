@@ -1,8 +1,8 @@
 // @ts-check
 import { html } from '../../core/html.js';
+import { CRITICALITY, labelOf } from '../../core/new-data.js';
 import { EntryRef } from '../atoms/EntryRef.js';
 import { Heading } from '../atoms/Heading.js';
-import { NewMark } from '../atoms/NewMark.js';
 import { KeyValueList } from '../molecules/KeyValueList.js';
 import { EntryTable } from './EntryTable.js';
 import { fieldValue } from './EntryFacts.js';
@@ -34,10 +34,10 @@ export function ProjectFacts({ overview }) {
           { label: 'Repositorios', value: list(frontmatter['repositorios']) },
           { label: 'Rama principal', value: fieldValue('rama_principal', frontmatter['rama_principal']) },
           { label: 'Responsables', value: fieldValue('responsables', frontmatter['responsables']) },
-          // What SC-2026-049 adds to a project: the server does not keep it yet.
-          { label: html`Área que lo usa<${NewMark} />`, value: '—' },
-          { label: html`Criticidad<${NewMark} />`, value: '—' },
-          { label: html`En uso desde<${NewMark} />`, value: '—' },
+          // What SC-2026-049 adds to a project.
+          { label: 'Área que lo usa', value: fieldValue('area', frontmatter['area']) },
+          { label: 'Criticidad', value: labelOf(CRITICALITY, typeof frontmatter['criticidad'] === 'string' ? frontmatter['criticidad'] : undefined) },
+          { label: 'En uso desde', value: fieldValue('en_uso_desde', frontmatter['en_uso_desde']) },
           { label: 'Por verificar', value: String(overview.pendientes_de_verificacion) },
         ]}
       />

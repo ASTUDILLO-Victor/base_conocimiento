@@ -200,6 +200,13 @@ export function healthChecks(report) {
       report.cambios_estancados.map((id) => ({ refs: [id] })),
     ),
     check(
+      'pending',
+      'documentos_para_revisar',
+      'Documentos para revisar',
+      'Llegó el día en que su ficha pide revisarlos de nuevo: quien los mantiene al día los revisa y pone la fecha siguiente, o sube una versión nueva.',
+      (report.documentos_para_revisar ?? []).map((id) => ({ refs: [id], actions: [{ kind: 'abrir', label: 'Abrir el documento', to: `/documentos/${id}` }] })),
+    ),
+    check(
       'warning',
       'grafos_desactualizados',
       'Grafos de código sin enviar',

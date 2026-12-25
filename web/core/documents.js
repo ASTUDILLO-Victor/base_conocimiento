@@ -5,7 +5,7 @@
  * takes it at. They repeat the server's (src/knowledge/documents.ts and the schemas of
  * src/http/admin/schemas.ts): the server also checks the content of the file, and has the last word.
  *
- * @typedef {{ proyecto: string, modulo: string, titulo: string, resumen: string, version: string, fecha: string }} DocumentValues
+ * @typedef {{ proyecto: string, modulo: string, titulo: string, resumen: string, version: string, fecha: string, clase: string, responsable: string, revisar_el: string }} DocumentValues
  * @typedef {{ version: string, notas: string }} VersionValues
  * @typedef {Partial<Record<'archivo' | keyof DocumentValues | keyof VersionValues, string>>} DocumentErrors
  * @typedef {{ formatos: string[], maxBytes: number }} FileLimits
@@ -73,7 +73,7 @@ export function fileProblem(file, { formatos, maxBytes }) {
 
 /** The values of the form of a new document; the project and the module may come chosen. @param {string} [proyecto] @param {string} [modulo] */
 export function documentValues(proyecto = '', modulo = '') {
-  return { proyecto, modulo, titulo: '', resumen: '', version: '1', fecha: '' };
+  return { proyecto, modulo, titulo: '', resumen: '', version: '1', fecha: '', clase: '', responsable: '', revisar_el: '' };
 }
 
 /**
@@ -96,6 +96,7 @@ export function validateDocument(values, file, limits) {
   else if (!fitsInQuery(values.resumen)) errors.resumen = TOO_MANY_SYMBOLS;
   if (values.version.trim().length > MAX_VERSION) errors.version = `Escriba hasta ${MAX_VERSION} caracteres.`;
   if (values.fecha && !DAY.test(values.fecha)) errors.fecha = 'Indique una fecha.';
+  if (values.revisar_el && !DAY.test(values.revisar_el)) errors.revisar_el = 'Indique una fecha.';
   return errors;
 }
 
@@ -151,6 +152,10 @@ export function registerPath(values, fileName) {
     resumen: values.resumen,
     version: values.version,
     fecha_documento: values.fecha,
+    // SC-2026-049: what it is, who keeps it up to date and when it is reviewed again.
+    clase: values.clase ?? '',
+    responsable: values.responsable ?? '',
+    revisar_el: values.revisar_el ?? '',
   })}`;
 }
 

@@ -11,8 +11,8 @@ import { extractFromServer, extractSchema, readPrivileges, writePrivileges } fro
 import { holdTestDatabase, resetTestDatabase, TEST_MYSQL, testDatabase, WITHOUT_MYSQL } from './mysql-helpers.ts';
 
 /**
- * The map of the database read from a real MySQL: the test database has the 15 tables of the accounts
- * (`docs/sql/kb_usuarios-v1.sql`, 18 foreign keys), plus a table with comments, a composite foreign key
+ * The map of the database read from a real MySQL: the test database has the 16 tables of the accounts
+ * (`docs/sql/kb_usuarios-v2.sql`, 19 foreign keys), plus a table with comments, a composite foreign key
  * and a view made here. The test user can write there, so the extraction itself must refuse it.
  */
 
@@ -80,11 +80,11 @@ test('el extractor lee tablas, columnas, claves, índices, comentarios y vistas 
   const { unsignedInt, unsaidAction } = asTheServerWrites(model.version_motor);
   assert.equal(model.rutinas, 0);
   const tables = model.tablas.filter((table) => table.clase === 'tabla');
-  assert.equal(tables.length, 16, 'las 15 tablas de las cuentas y la de la prueba');
+  assert.equal(tables.length, 17, 'las 16 tablas de las cuentas y la de la prueba');
   assert.equal(
     tables.reduce((total, table) => total + table.claves_foraneas.length, 0),
-    19,
-    'las 18 claves foráneas de las cuentas y la de la prueba',
+    20,
+    'las 19 claves foráneas de las cuentas y la de la prueba',
   );
   const byName = new Map(model.tablas.map((table) => [table.nombre, table]));
   assert.deepEqual(byName.get('usuario')?.claves_primarias, ['id']);

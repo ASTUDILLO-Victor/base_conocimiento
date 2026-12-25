@@ -11,7 +11,7 @@ import { ProjectTable } from '../components/organisms/ProjectTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { plural } from '../core/format.js';
 import { html } from '../core/html.js';
-import { AREAS, CRITICALITY } from '../core/new-data.js';
+import { areaOptions, CRITICALITY } from '../core/new-data.js';
 import { filterProjects, projectFamilies, projectTabs, projectTotals } from '../core/projects.js';
 import { useApi } from '../hooks/useApi.js';
 import { useRemembered } from '../hooks/useRemembered.js';
@@ -20,7 +20,7 @@ import { helpFor } from '../core/help.js';
 /**
  * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
  * @typedef {import('../core/projects.js').ProjectTab} ProjectTab
- * @typedef {{ tab: ProjectTab, text: string, familia?: string }} ProjectFilter
+ * @typedef {{ tab: ProjectTab, text: string, familia?: string, area?: string, criticidad?: string }} ProjectFilter
  */
 
 /** What the table says when no project is left to show. @param {ProjectSummary[]} projects @param {ProjectFilter} filter */
@@ -33,17 +33,19 @@ function emptyText(projects, filter) {
 /**
  * The projects of the knowledge base: what they hold together, and the list by whether a reviewer has
  * checked all of each one, filtered by name, code or family. The tab and the filters stay while the tab of the
- * browser is open. The redesign (SC-2026-042) also filters by area and criticality, data of SC-2026-049 the
- * server does not keep yet: their choices are there, disabled.
+ * browser is open. The redesign (SC-2026-042) also filters by area (those of the server's configuration) and
+ * criticality, data of SC-2026-049.
  */
 export function ProjectsPage() {
   /** @type {import('../hooks/useApi.js').ApiState<ProjectSummary[]>} */
   const projects = useApi('/projects');
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').PanelConfig>} */
+  const config = useApi('/config');
   const [filter, setFilter] = useRemembered('proyectos', /** @type {ProjectFilter} */ ({ tab: 'todos', text: '' }));
   const all = projects.data ?? [];
   const totals = projectTotals(all);
   const shown = filterProjects(all, filter);
-  const narrowed = Boolean(filter.familia || filter.text);
+  const narrowed = Boolean(filter.familia || filter.text || filter.area || filter.criticidad);
   return html`<${PageTemplate}
     help=${helpFor('/proyectos')}
     title="Proyectos"
@@ -93,11 +95,21 @@ export function ProjectsPage() {
                   </div>
                   <div>
                     <label class="sr-only" for="proyectos-area">Todas las áreas</label>
-                    <${Select} id="proyectos-area" value="" onChange=${() => {}} options=${[{ value: '', label: 'Todas las áreas' }, ...AREAS.map((one) => ({ value: one, label: one }))]} disabled />
+                    <${Select}
+                      id="proyectos-area"
+                      value=${filter.area ?? ''}
+                      onChange=${(/** @type {string} */ area) => setFilter({ ...filter, area })}
+                      options=${[{ value: '', label: 'Todas las áreas' }, ...areaOptions(config.data?.areas).slice(1)]}
+                    />
                   </div>
                   <div>
                     <label class="sr-only" for="proyectos-criticidad">Cualquier criticidad</label>
-                    <${Select} id="proyectos-criticidad" value="" onChange=${() => {}} options=${[{ value: '', label: 'Cualquier criticidad' }, ...CRITICALITY.slice(1)]} disabled />
+                    <${Select}
+                      id="proyectos-criticidad"
+                      value=${filter.criticidad ?? ''}
+                      onChange=${(/** @type {string} */ criticidad) => setFilter({ ...filter, criticidad })}
+                      options=${[{ value: '', label: 'Cualquier criticidad' }, ...CRITICALITY.slice(1)]}
+                    />
                   </div>
                   ${narrowed ? html`<${Button} variant="ghost" size="sm" onClick=${() => setFilter({ tab: filter.tab, text: '' })}>Quitar los filtros<//>` : null}
                 </div>

@@ -79,6 +79,7 @@ export function UserCreatePage() {
       roles=${form.roles}
       projects=${form.projects}
       users=${form.users}
+      areas=${form.areas}
       busy=${create.busy}
       error=${create.failure?.error ?? null}
       fieldErrors=${create.failure?.fields}

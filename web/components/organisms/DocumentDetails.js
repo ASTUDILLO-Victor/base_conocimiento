@@ -2,8 +2,8 @@
 import { formatBytes } from '../../core/documents.js';
 import { bodySections } from '../../core/entries.js';
 import { html } from '../../core/html.js';
+import { CONFIDENTIALITY, DOCUMENT_KINDS, labelOf } from '../../core/new-data.js';
 import { Heading } from '../atoms/Heading.js';
-import { NewMark } from '../atoms/NewMark.js';
 import { KeyValueList } from '../molecules/KeyValueList.js';
 import { attachmentName } from './DocumentTable.js';
 import { fieldValue } from './EntryFacts.js';
@@ -39,11 +39,11 @@ export function DocumentDetails({ entry }) {
             label: 'Actualizado',
             value: html`${fieldValue('actualizado', frontmatter['actualizado'])} ${fieldValue('actualizado_por', frontmatter['actualizado_por'])}`,
           },
-          // What SC-2026-049 adds to a document: the server does not keep it yet.
-          { label: html`Clase<${NewMark} />`, value: '—' },
-          { label: html`Quién puede verlo<${NewMark} />`, value: '—' },
-          { label: html`Lo mantiene al día<${NewMark} />`, value: '—' },
-          { label: html`Revisar de nuevo<${NewMark} />`, value: '—' },
+          // What SC-2026-049 adds to a document; who may see it is its confidentiality, changed only with a proposal.
+          { label: 'Clase', value: labelOf(DOCUMENT_KINDS, typeof frontmatter['clase'] === 'string' ? frontmatter['clase'] : undefined) },
+          { label: 'Quién puede verlo', value: labelOf(CONFIDENTIALITY, String(frontmatter['confidencialidad'] ?? 'interna')) },
+          { label: 'Lo mantiene al día', value: fieldValue('responsable', frontmatter['responsable']) },
+          { label: 'Revisar de nuevo', value: fieldValue('revisar_el', frontmatter['revisar_el']) },
           { label: 'SHA-256', value: html`<code class="wrap-anywhere">${String(frontmatter['sha256'] ?? '—')}</code>` },
         ]}
       />

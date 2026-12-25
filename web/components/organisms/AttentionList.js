@@ -34,6 +34,7 @@ const LOOK = {
   sin_evidencia: ['ojo', 'salud'],
   sin_verificar: ['reloj', 'verificacion'],
   estancados: ['reloj', 'documentos'],
+  documentos: ['documentos', 'documentos'],
   parecidas: ['gemelas', 'entradas'],
   tokens: ['llave', 'usuarios'],
   archivos: ['servidor', 'servidor'],

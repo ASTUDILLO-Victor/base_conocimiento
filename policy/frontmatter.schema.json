@@ -69,7 +69,10 @@
           "repositorios": { "type": "array", "items": { "type": "string", "format": "uri" } },
           "rama_principal": { "$ref": "#/$defs/rama" },
           "estado_proyecto": { "enum": ["activo", "mantenimiento", "retirado"] },
-          "responsables": { "$ref": "#/$defs/wikilinks" }
+          "responsables": { "$ref": "#/$defs/wikilinks" },
+          "area": { "description": "El área de la empresa que lo usa (SC-2026-049): una de las de la configuración (`areas`), que el servicio comprueba.", "type": "string", "minLength": 1, "maxLength": 60 },
+          "criticidad": { "description": "Qué pasa si deja de funcionar (SC-2026-049): alta, detiene la operación; media; baja.", "enum": ["alta", "media", "baja"] },
+          "en_uso_desde": { "description": "Desde cuándo lo usa la empresa (SC-2026-049).", "$ref": "#/$defs/fecha" }
         }
       }
     },
@@ -188,7 +191,10 @@
           "version": { "type": "string" },
           "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
           "tamano_bytes": { "type": "integer", "minimum": 0 },
-          "fecha_documento": { "$ref": "#/$defs/fecha" }
+          "fecha_documento": { "$ref": "#/$defs/fecha" },
+          "clase": { "description": "Qué documento es (SC-2026-049).", "enum": ["manual", "contrato", "tecnico", "acta", "pruebas"] },
+          "responsable": { "description": "Quién lo mantiene al día (SC-2026-049): un usuario.", "$ref": "#/$defs/wikilink" },
+          "revisar_el": { "description": "El día en que vuelve a revisarse (SC-2026-049): desde entonces aparece en Inicio y en Salud.", "$ref": "#/$defs/fecha" }
         }
       }
     },

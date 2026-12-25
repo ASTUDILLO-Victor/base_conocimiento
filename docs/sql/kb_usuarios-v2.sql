@@ -1,8 +1,10 @@
--- Base de usuarios de la KB (kb-mcp), version 1 del esquema.
+-- Base de usuarios de la KB (kb-mcp), version 2 del esquema.
 -- Probado para MySQL 5.7.27 (minimo 5.7.8 por el tipo JSON). InnoDB, utf8mb4.
 -- Se puede volver a correr: no borra ni pisa nada que ya exista.
 -- El usuario de aplicacion (kb_app) se crea en un segundo paso, cuando se sepa
 -- la IP del servidor de la KB.
+-- Pasar de la version 1 a la 2 es correr este mismo script sobre la base: solo
+-- agrega la tabla usuario_datos (SC-2026-049) y registra la version 2.
 
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
@@ -14,7 +16,7 @@ CREATE TABLE IF NOT EXISTS esquema (
   version INT UNSIGNED NOT NULL PRIMARY KEY,
   aplicado_en DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-INSERT IGNORE INTO esquema (version) VALUES (1);
+INSERT IGNORE INTO esquema (version) VALUES (2);
 
 CREATE TABLE IF NOT EXISTS rol (
   codigo VARCHAR(16) NOT NULL PRIMARY KEY,
@@ -42,6 +44,21 @@ CREATE TABLE IF NOT EXISTS usuario (
   UNIQUE KEY uq_usuario_nombre (nombre_usuario),
   UNIQUE KEY uq_usuario_email (email),
   CONSTRAINT fk_usuario_rol FOREIGN KEY (rol) REFERENCES rol(codigo)
+) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 1:1 (SC-2026-049): lo que el administrador sabe de una persona. Telefono, cargo y
+-- area son datos personales que solo ve un administrador; se borran con la cuenta.
+-- fin_acceso: el ultimo dia que trabaja quien no es personal de la empresa; su token
+-- nunca vence despues de ese dia.
+CREATE TABLE IF NOT EXISTS usuario_datos (
+  usuario_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  cargo VARCHAR(80) NULL,
+  area VARCHAR(60) NULL,
+  telefono VARCHAR(20) NULL,
+  responsable VARCHAR(64) NULL,
+  vinculo ENUM('interno','proveedor','temporal') NOT NULL DEFAULT 'interno',
+  fin_acceso DATE NULL,
+  CONSTRAINT fk_datos_usuario FOREIGN KEY (usuario_id) REFERENCES usuario(id) ON DELETE CASCADE
 ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- N:M; proyecto_codigo es el codigo PRY del vault (ERP, MV3...). rol NULL: reservado.
@@ -211,6 +228,6 @@ CREATE TABLE IF NOT EXISTS evento_cuenta (
   CONSTRAINT fk_evento_actor FOREIGN KEY (actor_id) REFERENCES usuario(id) ON DELETE SET NULL
 ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Comprobacion: debe mostrar 15 tablas y la version 1.
+-- Comprobacion: debe mostrar 16 tablas y la version 2.
 SELECT COUNT(*) AS tablas FROM information_schema.tables WHERE table_schema = 'kb_usuarios';
 SELECT version, aplicado_en FROM esquema;

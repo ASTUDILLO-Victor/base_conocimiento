@@ -62,7 +62,7 @@ function describe(error: unknown, where: string, user: string, passwordVariable:
     code === 'ER_ACCESS_DENIED_ERROR'
       ? `acceso denegado al usuario ${user}: revise la variable ${passwordVariable} y los permisos que dio el DBA`
       : code === 'ER_BAD_DB_ERROR'
-        ? 'la base no existe: créela con docs/sql/kb_usuarios-v1.sql'
+        ? 'la base no existe: créela con docs/sql/kb_usuarios-v2.sql'
         : code === 'ER_DBACCESS_DENIED_ERROR' || code === 'ER_TABLEACCESS_DENIED_ERROR'
           ? `el usuario ${user} no tiene permiso sobre la base: el DBA se lo da con GRANT`
           : unreachable(code)

@@ -6,7 +6,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PasswordBusyError, type Passw
 import { QR_QUIET_ZONE, qrModules, qrPath } from '../access/qr.ts';
 import { type Actor, hasRole, secondFactorRequired } from '../access/roles.ts';
 import { base32Encode, matchingStep, otpauthUri, TOTP } from '../access/totp.ts';
-import type { PublicUser } from '../access/users.ts';
+import { accessEnded, personDataForOwner, type PublicUser } from '../access/users.ts';
 import { now, requireRole, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
 import type { AccountPort } from './ports.ts';
@@ -279,8 +279,12 @@ function lockError(lock: Lock, at: Date): KbError {
   });
 }
 
+/**
+ * The person, while its account is active and its last day of work (SC-2026-049) is not over: every way in goes through
+ * here (the password, the panel session of every request, OAuth and its renewals), so that day cuts them all.
+ */
 export function activeUser(ctx: ServiceContext, user: string): PublicUser | undefined {
-  return ctx.deps.users.list().find((record) => record.user === user && record.active);
+  return ctx.deps.users.list().find((record) => record.user === user && record.active && !accessEnded(record.datos, now(ctx)));
 }
 
 /**
@@ -369,7 +373,8 @@ async function openSession(accounts: AccountPort, usuario: PublicUser, scope: Se
     vence: expires.toISOString(),
     debe_cambiar: scope === 'cambiar_contrasena',
     configurar_segundo_factor: scope === 'configurar_segundo_factor',
-    usuario,
+    // Of what is known about the person, only what any role sees of itself (SC-2026-049).
+    usuario: personDataForOwner(usuario),
   };
 }
 

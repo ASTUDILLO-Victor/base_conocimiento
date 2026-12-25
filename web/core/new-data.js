@@ -1,19 +1,15 @@
 // @ts-check
 
 /**
- * The data the redesign adds to people, projects and documents (SC-2026-042), which the server does not keep yet:
- * SC-2026-049 is the change that stores them. Until then the panel shows where each one goes, marked «Nuevo»: a page
- * shows «—» for it and a form shows its field disabled, so nobody writes what would be lost. These are the choices
- * each one offers.
+ * The data the redesign adds to people, projects and documents (SC-2026-042), which the server keeps since SC-2026-049:
+ * the choices each one offers, with the values the server takes. The areas come from the server's configuration
+ * (`/config`), so they change from Sistema → Servidor without touching the panel.
  *
  * @typedef {{ value: string, label: string }} Option
  */
 
-/** Why the fields of the data the server does not keep yet are disabled: once, over them. */
-export const NOT_STORED_YET = 'Los campos deshabilitados todavía no se guardan: el servidor los recibirá en una próxima versión.';
-
-/** The areas of the company a person works in or a project serves. */
-export const AREAS = ['Desarrollo', 'Soporte', 'Calidad', 'Infraestructura', 'Producto', 'Proyectos'];
+/** The areas when the server does not say (an older one): the six of the redesign, as `DEFAULT_AREAS` in src/config.ts. */
+export const DEFAULT_AREAS = ['Desarrollo', 'Soporte', 'Calidad', 'Infraestructura', 'Producto', 'Proyectos'];
 
 /**
  * A list of choices that starts with the one of nothing chosen.
@@ -25,10 +21,20 @@ function withNone(first, pairs) {
   return [{ value: '', label: first }, ...pairs.map(([value, label]) => ({ value, label }))];
 }
 
-export const AREA_OPTIONS = withNone(
-  'Sin definir',
-  AREAS.map((area) => [area, area]),
-);
+/**
+ * The areas to choose from: those of the configuration, after the choice of none; a value already chosen that is no
+ * longer one of them stays, so opening a form does not change it.
+ * @param {string[] | undefined} areas
+ * @param {string} [current]
+ * @returns {Option[]}
+ */
+export function areaOptions(areas, current = '') {
+  const list = areas?.length ? areas : DEFAULT_AREAS;
+  return withNone(
+    'Sin definir',
+    [...(current && !list.includes(current) ? [current] : []), ...list].map((area) => [area, area]),
+  );
+}
 
 /** How a person is tied to the company: who is not on its staff works until a day. @type {Option[]} */
 export const ENGAGEMENTS = [
@@ -44,25 +50,29 @@ export const CRITICALITY = withNone('Sin definir', [
   ['baja', 'Baja: puede esperar'],
 ]);
 
-/** @type {Option[]} */
+/** The stage of a project: its `estado_proyecto`. @type {Option[]} */
 export const STAGES = [
   { value: 'activo', label: 'Activo' },
   { value: 'mantenimiento', label: 'En mantenimiento' },
   { value: 'retirado', label: 'Retirado' },
 ];
 
+/** What a document is: the server's `clase` (policy/frontmatter.schema.json). */
 export const DOCUMENT_KINDS = withNone('Sin definir', [
-  ['Manual', 'Manual'],
-  ['Contrato', 'Contrato'],
-  ['Técnico', 'Documento técnico'],
-  ['Acta', 'Acta'],
-  ['Pruebas', 'Pruebas'],
+  ['manual', 'Manual'],
+  ['contrato', 'Contrato'],
+  ['tecnico', 'Documento técnico'],
+  ['acta', 'Acta'],
+  ['pruebas', 'Pruebas'],
 ]);
 
-/** Who may see a document. @type {Option[]} */
+/**
+ * Who may see a document: its `confidencialidad`, where `restringida` is «Confidencial». It changes only with a proposal
+ * that a reviewer approves (SC-2026-041). @type {Option[]}
+ */
 export const CONFIDENTIALITY = [
   { value: 'interna', label: 'Interna: todo el equipo' },
-  { value: 'confidencial', label: 'Confidencial: solo el proyecto' },
+  { value: 'restringida', label: 'Confidencial: solo el proyecto' },
 ];
 
 /**
@@ -86,4 +96,9 @@ export function personOptions(users, first) {
  */
 export function labelOf(options, value) {
   return value ? (options.find((option) => option.value === value)?.label ?? String(value)) : '—';
+}
+
+/** The user of a link to a person (`[[USR-ana|Ana]]` → `ana`); empty when it is none. @param {unknown} link */
+export function personOf(link) {
+  return typeof link === 'string' ? (/^\[\[USR-([^\]|#]+)/.exec(link)?.[1] ?? '') : '';
 }

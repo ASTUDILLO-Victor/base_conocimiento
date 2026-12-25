@@ -1415,8 +1415,7 @@ test('los valores de cada campo con lista cerrada son los del esquema, y el pane
   const schema = JSON.parse(await readFile(fileURLToPath(new URL('../policy/frontmatter.schema.json', import.meta.url)), 'utf8')) as Record<string, unknown>;
   const enums = schemaEnums(schema);
   // These the server sets or another page or command manages: the type, the origin, a proposal's state, kind, proposed
-  // origin and proposed restriction (SC-2026-022), a user's role, and whether a table of the database is a table or a view
-  // (kb bd importar).
+  // origin and proposed restriction (SC-2026-022) and a user's role.
   const managed = new Set([
     'tipo',
     'origen',
@@ -1426,8 +1425,14 @@ test('los valores de cada campo con lista cerrada son los del esquema, y el pane
     'confidencialidad_propuesta',
     'cumplimiento_propuesto',
     'rol',
-    'clase',
   ]);
+  // A document's class is edited in the panel (SC-2026-049); a table's, of the same name, kb bd importar writes, and the
+  // panel never offers it.
+  const branches = schema['allOf'] as Array<{
+    if?: { properties?: { tipo?: { const?: string } } };
+    then?: { properties?: Record<string, { enum?: unknown[] }> };
+  }>;
+  enums.set('clase', branches.find((branch) => branch.if?.properties?.tipo?.const === 'documento')?.then?.properties?.['clase']?.enum ?? []);
   assert.deepEqual(Object.keys(FIELD_OPTIONS).sort(), [...enums.keys()].filter((name) => !managed.has(name)).sort());
   for (const [name, values] of Object.entries(FIELD_OPTIONS)) assert.deepEqual(values, enums.get(name), name);
 });

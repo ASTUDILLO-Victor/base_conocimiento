@@ -28,6 +28,7 @@ import { moduleViews } from '../knowledge/views.ts';
 import { fileNameFor, folderFor, moduleFolderOf, projectSlugOf } from '../knowledge/layout.ts';
 import { contentVersion } from '../vault/repository.ts';
 import type { EntryFilter } from '../vault/search-index.ts';
+import { checkArea, personLink } from './card-fields.ts';
 import { assertEvidenceFound, evidenceOf } from './evidence-check.ts';
 import { entryUsage } from './usage.ts';
 
@@ -1105,6 +1106,15 @@ export function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedN
               throw error;
             }
           });
+          break;
+        }
+        // The area of a project is one of the configuration's, and who keeps a document up to date an active person (SC-2026-049).
+        if (campo === 'area' && valor !== null && frontmatter['tipo'] === 'proyecto') {
+          frontmatter['area'] = checkArea(ctx, valor);
+          break;
+        }
+        if (campo === 'responsable' && valor !== null && frontmatter['tipo'] === 'documento') {
+          frontmatter['responsable'] = personLink(ctx, valor);
           break;
         }
         // The verdict says what was checked (SC-2026-019): it is given with set_verdict and its note, never as a field.

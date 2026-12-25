@@ -8,7 +8,7 @@ import { ENTRY_TYPES, VERIFICATION_CLASSES } from '../../knowledge/types.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { ENTRY_ORDERS } from '../../service/entries.ts';
 import { MAX_REPOSITORIES } from '../../service/projects.ts';
-import { DELIVERIES } from '../../service/users.ts';
+import { DELIVERIES, MAX_REQUEST_TEXT } from '../../service/users.ts';
 
 /**
  * What the administration API accepts beyond the bodies it shares with the MCP tools. Query strings
@@ -39,6 +39,21 @@ const verifiedOnly = z.stringbool().optional();
 
 // ---------------------------------------------------------------- users
 
+/**
+ * What is known about a person (SC-2026-049): each field a text; empty (or null, in a change) takes it away. The service
+ * checks each value: the area against the configuration, the phone, who answers for the access, the tie and its last day.
+ */
+const personData = z
+  .object({
+    cargo: z.string().max(80).nullable().optional(),
+    area: z.string().max(60).nullable().optional(),
+    telefono: z.string().max(20).nullable().optional(),
+    responsable: z.string().max(40).nullable().optional(),
+    vinculo: z.string().max(20).nullable().optional(),
+    fin_acceso: z.string().max(10).nullable().optional(),
+  })
+  .strict();
+
 export const newUserBody = z
   .object({
     usuario: z.string().max(40),
@@ -51,6 +66,9 @@ export const newUserBody = z
     servicio: z.boolean().optional(),
     // How the person gets in: the link of its first sign-in, its token or both; without it, the token.
     entrega: z.enum(DELIVERIES).optional(),
+    datos: personData.optional(),
+    // The request or reason of the account: the audit line of its creation keeps it (SC-2026-049).
+    solicitud: z.string().max(MAX_REQUEST_TEXT).optional(),
   })
   .refine((body) => !body.servicio || body.dias !== undefined, {
     path: ['dias'],
@@ -68,6 +86,7 @@ export const userPatchBody = z
     rol: z.enum(ROLES).optional(),
     proyectos: z.array(z.string().max(8)).max(50).optional(),
     vence: z.string().max(30).optional(),
+    datos: personData.optional(),
   })
   .strict();
 
@@ -104,6 +123,12 @@ export const projectBody = z.object({
   repositorios: z.array(z.string().max(300)).max(MAX_REPOSITORIES).default([]),
   rama_principal: z.string().max(120).optional(),
   familia: z.string().max(60).optional(),
+  // Who answers for it (SC-2026-049): the service and the schema of the vault check each value, with the list to choose from.
+  responsable: z.string().max(60).optional(),
+  area: z.string().max(60).optional(),
+  criticidad: z.string().max(20).optional(),
+  etapa: z.string().max(20).optional(),
+  en_uso_desde: z.string().max(10).optional(),
 });
 
 export const moduleBody = z.object({
@@ -125,6 +150,10 @@ export const documentQuery = z.object({
   resumen: z.string().max(2000).optional(),
   version: z.string().max(20).optional(),
   fecha_documento: isoDay.optional(),
+  // SC-2026-049: what it is, who keeps it up to date and when it is reviewed again; the service checks each one.
+  clase: z.string().max(20).optional(),
+  responsable: z.string().max(60).optional(),
+  revisar_el: z.string().max(10).optional(),
 });
 
 export const documentVersionQuery = z.object({

@@ -153,7 +153,7 @@ test('lo que la política no deja como estilo va como clase escrita entera: el o
   assert.equal(heightClass(-5), 'h-[0%]');
 });
 
-test('lo que el servidor todavía no guarda (SC-2026-049) no se envía: un usuario nuevo y un documento van como antes', async () => {
+test('lo que agrega el rediseño se envía desde SC-2026-049, solo lo elegido: un usuario nuevo y un documento; la confidencialidad, nunca', async () => {
   const { toNewUser, userValues } = await load<{
     toNewUser(values: Record<string, unknown>): Record<string, unknown>;
     userValues(): Record<string, unknown>;
@@ -168,14 +168,78 @@ test('lo que el servidor todavía no guarda (SC-2026-049) no se envía: un usuar
     telefono: '099',
     area: 'Soporte',
   });
-  for (const key of ['datos', 'telefono', 'cargo', 'area', 'responsable', 'vinculo', 'fin_acceso', 'solicitud']) assert.ok(!(key in body), `sin ${key}`);
+  assert.deepEqual(body['datos'], { telefono: '099', area: 'Soporte' }, 'lo elegido, y el vínculo por omisión no viaja');
+  for (const key of ['telefono', 'area', 'solicitud']) assert.ok(!(key in body), `${key} va dentro de datos, o no va`);
+  const plain = toNewUser({ ...userValues(), usuario: 'ana', nombre: 'Ana', email: 'ana@empresa.com', rol: 'lector', dias: '30' });
+  assert.ok(!('datos' in plain), 'sin datos de la persona, el alta va como antes');
   const { registerPath } = await load<{ registerPath(values: Record<string, unknown>, fileName: string): string }>('core/documents.js');
   const query = new URL(
     registerPath(
-      { proyecto: 'ERP', modulo: '', titulo: 'Manual', resumen: '', version: '1', fecha: '', clase: 'Manual', confidencialidad: 'confidencial' },
+      {
+        proyecto: 'ERP',
+        modulo: '',
+        titulo: 'Manual',
+        resumen: '',
+        version: '1',
+        fecha: '',
+        clase: 'manual',
+        responsable: '',
+        revisar_el: '2027-01-31',
+        confidencialidad: 'restringida',
+      },
       'm.pdf',
     ),
     'http://x/',
   ).searchParams;
-  for (const key of ['clase', 'confidencialidad', 'responsable', 'revisar']) assert.ok(!query.has(key), `sin ${key}`);
+  assert.deepEqual([query.get('clase'), query.get('revisar_el')], ['manual', '2027-01-31']);
+  for (const key of ['confidencialidad', 'responsable']) assert.ok(!query.has(key), `sin ${key}: la confidencialidad cambia solo con una propuesta`);
+});
+
+test('el panel aplica las reglas de los datos de la persona y filtra por área y criticidad (SC-2026-049)', async () => {
+  type Values = Record<string, unknown>;
+  const users = await load<{
+    userValues(user?: Values): Values;
+    validateUser(values: Values, check: Values): Record<string, string | undefined>;
+    toUserPatch(values: Values, user: Values): Values;
+    filterUsers(list: Values[], filter: Values): Values[];
+  }>('core/users.js');
+  const values = { ...users.userValues(), usuario: 'pasante', nombre: 'Pedro Pasante', email: 'p@empresa.com', rol: 'lector', proyectos: ['ERP'], dias: '90' };
+  const check = { mode: 'create', roles: ['lector'], initial: users.userValues(), today: '2027-01-01', latest: '2028-01-01', self: false };
+  assert.match(users.validateUser({ ...values, vinculo: 'temporal' }, check).fin_acceso ?? '', /hasta cuándo trabaja/);
+  assert.match(users.validateUser({ ...values, vinculo: 'temporal', fin_acceso: '2027-01-10' }, check).dias ?? '', /ponga 10 días o menos/);
+  assert.equal(users.validateUser({ ...values, vinculo: 'temporal', fin_acceso: '2027-01-10', dias: '10' }, check).dias, undefined);
+  assert.match(users.validateUser({ ...values, telefono: 'llamar' }, check).telefono ?? '', /solo números/);
+
+  const user = {
+    user: 'ana',
+    name: 'Ana',
+    email: 'a@empresa.com',
+    role: 'lector',
+    projects: ['ERP'],
+    expires: '2027-06-01T12:00:00.000Z',
+    datos: { area: 'Soporte', cargo: 'Analista' },
+  };
+  assert.deepEqual(
+    users.toUserPatch({ ...users.userValues(user), area: 'Calidad', cargo: '' }, user),
+    { datos: { cargo: '', area: 'Calidad' } },
+    'solo lo cambiado; vacío lo quita',
+  );
+  assert.deepEqual(
+    users.filterUsers([user, { ...user, user: 'beto', datos: { area: 'Calidad' } }], { text: '', role: '', area: 'Calidad' }).map((one) => one['user']),
+    ['beto'],
+  );
+
+  const { filterProjects } = await load<{ filterProjects(list: Values[], filter: Values): Values[] }>('core/projects.js');
+  const projects = [
+    { codigo: 'ERP', titulo: 'ERP', area: 'Soporte', criticidad: 'alta', pendientes_de_verificacion: 0 },
+    { codigo: 'CRM', titulo: 'CRM', area: 'Producto', criticidad: 'baja', pendientes_de_verificacion: 0 },
+  ];
+  assert.deepEqual(
+    filterProjects(projects, { tab: 'todos', text: '', area: 'Soporte' }).map((one) => one['codigo']),
+    ['ERP'],
+  );
+  assert.deepEqual(
+    filterProjects(projects, { tab: 'todos', text: '', criticidad: 'baja' }).map((one) => one['codigo']),
+    ['CRM'],
+  );
 });

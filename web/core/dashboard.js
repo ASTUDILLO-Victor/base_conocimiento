@@ -87,6 +87,14 @@ const CHECKS = [
     action: 'Verificar',
   },
   {
+    key: 'documentos',
+    count: (status) => status?.documentos_para_revisar,
+    task: (n) => `${plural(n, 'documento llegó', 'documentos llegaron')} al día de revisarse de nuevo`,
+    quiet: 'Ningún documento espera su revisión',
+    to: '/salud',
+    action: 'Ver en Salud',
+  },
+  {
     key: 'estancados',
     count: (status) => status?.cambios_estancados,
     task: (n) => `${plural(n, 'cambio abierto lleva', 'cambios abiertos llevan')} más de 90 días sin actualizarse`,

@@ -12,7 +12,7 @@ import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
 import { plural, roleLabel } from '../core/format.js';
 import { html, useState } from '../core/html.js';
-import { AREAS } from '../core/new-data.js';
+import { areaOptions } from '../core/new-data.js';
 import { isPasswordSession } from '../core/session.js';
 import { filterByKit, withKitUsage } from '../core/kit.js';
 import { useAction } from '../hooks/useAction.js';
@@ -39,14 +39,16 @@ const NO_OAUTH =
  * The users of the knowledge base; the revoked ones are hidden unless asked for. Each one with their kit
  * of Claude Code and their last MCP activity (SC-2026-033), and filters for who does not use it. Under them, the
  * applications connected with OAuth: list, register by hand and remove (SC-2026-026). The redesign (SC-2026-042)
- * filters them by name, user or email and by role, which stay while the tab of the browser is open; the filter by
- * area waits for SC-2026-049, so its choice is there, disabled. The alert of Inicio «personas sin el kit» opens it with
+ * filters them by name, user or email, by role and by area (SC-2026-049, the areas of the server's configuration), which
+ * stay while the tab of the browser is open. The alert of Inicio «personas sin el kit» opens it with
  * «Sin actividad» marked (`?sin_actividad=si`, SC-2026-050): the same people it counted.
  * @param {{ params?: Record<string, string> }} props
  */
 export function UsersPage({ params = {} }) {
   /** @type {import('../hooks/useApi.js').ApiState<PanelUser[]>} */
   const users = useApi('/users');
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').PanelConfig>} */
+  const config = useApi('/config');
   const session = useSession();
   // The use of the kit and the OAuth clients are of the whole server (SC-2026-041).
   const wholeServer = administersServer(session?.user);
@@ -55,7 +57,7 @@ export function UsersPage({ params = {} }) {
   const [showRevoked, setShowRevoked] = useState(false);
   const [idle, setIdle] = useState(params['sin_actividad'] === 'si');
   const [outdated, setOutdated] = useState(false);
-  const [find, setFind] = useRemembered('usuarios', { text: '', role: '' });
+  const [find, setFind] = useRemembered('usuarios', { text: '', role: '', area: '' });
   const all = withKitUsage(users.data ?? [], kit.data);
   const revoked = all.filter((user) => !user.active).length;
   const shown = filterUsers(filterByKit(showRevoked ? all : all.filter((user) => user.active), { idle, outdated }), find);
@@ -106,7 +108,12 @@ export function UsersPage({ params = {} }) {
                 options=${[{ value: '', label: 'Todos los roles' }, ...Object.keys(ROLE_LEVEL).map((role) => ({ value: role, label: roleLabel(role) }))]}
               />
               <label class="sr-only" for="usuarios-area">Área</label>
-              <${Select} id="usuarios-area" value="" onChange=${() => {}} options=${[{ value: '', label: 'Todas las áreas' }, ...AREAS.map((area) => ({ value: area, label: area }))]} disabled />
+              <${Select}
+                id="usuarios-area"
+                value=${find.area ?? ''}
+                onChange=${(/** @type {string} */ area) => setFind({ ...find, area })}
+                options=${[{ value: '', label: 'Todas las áreas' }, ...areaOptions(config.data?.areas).slice(1)]}
+              />
               ${revoked ? html`<${Checkbox} id="ver-revocados" checked=${showRevoked} onChange=${setShowRevoked} label=${`Mostrar los revocados (${revoked})`} />` : null}
               <${Checkbox} id="sin-actividad" checked=${idle} onChange=${setIdle} label=${`Sin actividad en ${days} días`} />
               <${Checkbox} id="kit-desactualizado" checked=${outdated} onChange=${setOutdated} label="Kit desactualizado" />

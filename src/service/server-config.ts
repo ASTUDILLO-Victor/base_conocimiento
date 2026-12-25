@@ -248,7 +248,8 @@ function applyNow(running: KbConfig, next: KbConfig, keys: readonly string[]): s
     if (key === 'auth.personalTokensUntil' && valueAt(next, key) !== undefined && !(running.auth.database && running.publicUrl)) continue;
     const steps = key.split('.');
     const last = steps.pop()!;
-    const parent = valueAt(running, steps.join('.')) as Record<string, unknown>;
+    // A key of the top level (`areas`, SC-2026-049) lives in the configuration itself.
+    const parent = (steps.length ? valueAt(running, steps.join('.')) : running) as Record<string, unknown>;
     const value = valueAt(next, key);
     if (value === undefined) delete parent[last];
     else parent[last] = value;

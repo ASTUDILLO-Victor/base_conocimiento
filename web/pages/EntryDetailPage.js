@@ -238,6 +238,9 @@ export function EntryDetailPage({ params }) {
   const project = useApi(needsProject && projectCode && PROJECT_CODE.test(projectCode) ? `/projects/${projectCode}` : null);
   const repository = data ? commitRepository(data.frontmatter, project.data?.ficha.frontmatter['repositorios']) : undefined;
   const projectRepositories = project.data?.ficha.frontmatter['repositorios'];
+  // The area of a project is chosen among the configuration's (SC-2026-049).
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').PanelConfig>} */
+  const panelConfig = useApi(mode === 'fields' && type === 'proyecto' ? '/config' : null);
   /** @type {import('../hooks/useApi.js').ApiState<{ results: ModuleOption[] }>} */
   const options = useApi(
     known && tab === 'opciones' && type === 'modulo' && projectCode && PROJECT_CODE.test(projectCode) ? `/projects/${projectCode}/modules/${id}/options` : null,
@@ -502,7 +505,10 @@ export function EntryDetailPage({ params }) {
         : null
     }
       <${FieldsForm}
-        fields=${editableFields(type, data.frontmatter, { repositorios: Array.isArray(projectRepositories) ? projectRepositories.map(String) : [] })}
+        fields=${editableFields(type, data.frontmatter, {
+          repositorios: Array.isArray(projectRepositories) ? projectRepositories.map(String) : [],
+          areas: panelConfig.data?.areas ?? [],
+        })}
         draftKey=${`${draftKey}#campos${fieldsAsProposal ? '-propuesta' : ''}`}
         entryId=${data.id}
         search=${linkSearch}

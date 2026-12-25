@@ -9,9 +9,11 @@ import { shortSha } from '../core/format.js';
 import { html } from '../core/html.js';
 import { PROJECT_CODE } from '../core/projects.js';
 import { navigate } from '../core/router.js';
+import { hasRole } from '../core/roles.js';
 import { useApi } from '../hooks/useApi.js';
 import { useDraft } from '../hooks/useDraft.js';
 import { useLeaveGuard } from '../hooks/useLeaveGuard.js';
+import { useSession } from '../hooks/useSession.js';
 import { showToast } from '../hooks/useToast.js';
 import { useUpload } from '../hooks/useUpload.js';
 
@@ -46,6 +48,10 @@ export function DocumentRegisterPage({ params }) {
   const projects = useApi('/projects');
   /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
   const config = useApi('/config');
+  // Who keeps it up to date is chosen among the people (SC-2026-049): only an administrator lists them.
+  const session = useSession();
+  /** @type {import('../hooks/useApi.js').ApiState<import('../core/types.js').PanelUser[]>} */
+  const people = useApi(hasRole(session?.user.role ?? '', 'admin') ? '/users' : null);
   /** @type {import('../hooks/useApi.js').ApiState<ModuleSummary[]>} */
   const modules = useApi(PROJECT_CODE.test(project) ? `/projects/${project}/modules` : null);
   const upload = useUpload();
@@ -76,6 +82,7 @@ export function DocumentRegisterPage({ params }) {
   } else if (projects.data && config.data) {
     content = html`<${DocumentForm}
       initial=${documentValues(firstProject, firstModule)}
+      users=${people.data}
       draftKey=${DRAFT}
       projects=${projects.data}
       modules=${project && !modules.loading ? modules.data : undefined}

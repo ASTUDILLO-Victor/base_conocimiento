@@ -10,7 +10,7 @@ import type { DatabaseConfig } from '../src/config.ts';
 export const TEST_MYSQL = process.env['KB_TEST_MYSQL'];
 export const WITHOUT_MYSQL = TEST_MYSQL ? false : 'sin KB_TEST_MYSQL (mysql://usuario:clave@servidor:3306/kb_usuarios_prueba)';
 
-const SCRIPT = new URL('../docs/sql/kb_usuarios-v1.sql', import.meta.url);
+const SCRIPT = new URL('../docs/sql/kb_usuarios-v2.sql', import.meta.url);
 
 export function testDatabase(): { config: DatabaseConfig; password: string } {
   if (!TEST_MYSQL) throw new Error('KB_TEST_MYSQL no está definida');
@@ -64,6 +64,18 @@ export async function resetTestDatabase({ schema = true } = {}): Promise<void> {
       const script = (await readFile(SCRIPT, 'utf8')).replace(/^CREATE DATABASE [^;]*;$/m, '').replace(/^USE [^;]*;$/m, '');
       await connection.query(script);
     }
+  } finally {
+    await connection.end();
+  }
+}
+
+/** Runs the script the DBA runs over the test database as it is, without emptying it: how a database of the version 1 is migrated (SC-2026-049). */
+export async function runTestScript(): Promise<void> {
+  const { config, password } = testDatabase();
+  const { host, port, database, user } = config;
+  const connection = await mysql.createConnection({ host, port, database, user, password, multipleStatements: true });
+  try {
+    await connection.query((await readFile(SCRIPT, 'utf8')).replace(/^CREATE DATABASE [^;]*;$/m, '').replace(/^USE [^;]*;$/m, ''));
   } finally {
     await connection.end();
   }
