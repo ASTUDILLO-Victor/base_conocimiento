@@ -24,6 +24,7 @@ import { dueReviews, lateReviews } from './access-review.ts';
 import { expiringThisMonth } from './expiries.ts';
 import { unseenAlerts } from './usage-alerts.ts';
 import { staleRequests } from './requests.ts';
+import { staleRouteItems } from './induction.ts';
 
 /** What the server is serving right now. */
 export interface VaultStatus {
@@ -563,6 +564,8 @@ async function vaultAudit(ctx: ServiceContext) {
     vencidos,
     // The accounts whose access review is late more than 14 days (SC-2026-055).
     accesos_sin_revisar: await lateReviews(ctx),
+    // The routes of induction with items no longer to be read (SC-2026-061).
+    ruta_con_elementos_no_vigentes: staleRouteItems(ctx, entries),
     // The code graphs whose builder went quiet (ADR-025); the list of graphs itself is `kb grafo listar`.
     grafos_desactualizados: staleGraphs(ctx, graphs).map(({ grafo }) => grafo),
   };

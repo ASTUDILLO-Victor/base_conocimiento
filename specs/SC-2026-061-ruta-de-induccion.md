@@ -2,11 +2,11 @@
 id: SC-2026-061-ruta-de-induccion
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: bajo
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 10
@@ -105,3 +105,26 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   Relacionadas: SC-2026-033 (kit y alta), SC-2026-034 (lecturas), SC-2026-053 (consulta para lectores).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: implementada en `etapa-7` (sesión autónoma, con las 3 recomendaciones firmadas: no se anota qué leyó cada
+  persona, la cambian un administrador o un revisor del proyecto sin propuesta, y hasta 15 elementos).
+  - `src/service/induction.ts`: `routeOf` y `routeView` (cada elemento con título, tipo, estado, `vigente` y, si ya no
+    vale, `aviso` «ya no vigente» o «ya no vigente: ver X» con su reemplazo; un elemento eliminado queda con estado
+    `eliminada`), `setRoute` (revisor o más del proyecto; valida que exista, sea del proyecto, sea una entrada o un
+    documento, no esté repetido, el porqué no pase de 160 y no sean más de 15, cada problema con su motivo; un commit en
+    la ficha; una lista vacía quita el campo), `suggestRoute` (arquitectura, decisiones aceptadas, hasta 5 verificadas más
+    leídas del proyecto y los manuales, hasta 15; no escribe), `myRoutes` y `staleRouteItems` (Salud).
+  - **Decisión**: la ruta se cambia con `PUT /projects/:codigo/ruta` y no con el PATCH de la ficha. El `set_field` de hoy
+    solo acepta valores simples o listas de textos, y la ruta es una lista de objetos; un endpoint propio la valida
+    entera y deja el mismo resultado en la ficha. El esquema de la ficha suma `ruta_induccion` (hasta 15, `entrada`
+    wikilink y `por_que` de hasta 160).
+  - `get_project` (MCP y panel) trae `ruta_induccion` primero. `GET /projects/:codigo/ruta/sugerencia`, `GET /me/rutas`
+    (ruta de la propia cuenta: todos los roles). Salud: `ruta_con_elementos_no_vigentes`.
+  - Panel: pestaña «Para empezar» del proyecto con la lista y, para el revisor o más, «Cambiar la ruta» (subir, bajar,
+    quitar, agregar, «Sugerir una ruta», guardar); Mi cuenta muestra la ruta de los proyectos de la persona, con enlaces
+    a Consulta.
+  - Kit: la skill `/kb:contexto` muestra la ruta la primera vez que se trabaja en el proyecto en esa máquina (anota un
+    archivo vacío en `~/.claude/kb/rutas-vistas/<CÓDIGO>`) y nunca anota qué se leyó.
+  - Pruebas: `test/induction.test.ts` (criterios 1–5) y `test/web.test.ts` (SC-2026-061).
+  - **Mutaciones**: 17/17 detectadas (`herramientas/mutaciones-sc061.json`; tres sobrevivieron la primera vez y se
+    agregaron una decisión propuesta, una entrada leída sin verificar y un proyecto sin ruta; la del borde de `moveRow`
+    se sacó por equivalente: sin ese chequeo la lista queda igual).

@@ -27,6 +27,7 @@ import {
   expiriesQuery,
   alertsQuery,
   askQuery,
+  routeBody,
   requestBody,
   requestsQuery,
   resolveRequestBody,
@@ -222,6 +223,11 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/me/kit/info',
     route((_req, actor) => service.kitInfo(actor)),
+  );
+  // The routes of induction of the person's projects (SC-2026-061), for every role.
+  router.get(
+    '/me/rutas',
+    route((_req, actor) => service.myRoutes(actor)),
   );
   router.get('/me/kit', async (_req, res) => {
     const kit = await service.downloadKit(res.locals['actor'] as Actor);
@@ -538,6 +544,15 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/projects/:codigo',
     route((req, actor) => service.project(actor, { project: String(req.params['codigo']) })),
+  );
+  // The route of induction (SC-2026-061): an administrator or a reviewer of the project changes it, a suggestion helps.
+  router.put(
+    '/projects/:codigo/ruta',
+    route((req, actor) => service.setRoute(actor, String(req.params['codigo']), routeBody.parse(req.body).elementos)),
+  );
+  router.get(
+    '/projects/:codigo/ruta/sugerencia',
+    route((req, actor) => service.suggestRoute(actor, String(req.params['codigo']))),
   );
   router.get(
     '/projects/:codigo/modules',

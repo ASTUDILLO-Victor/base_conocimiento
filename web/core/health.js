@@ -254,6 +254,17 @@ export function healthChecks(report) {
     ),
     check(
       'warning',
+      'ruta_con_elementos_no_vigentes',
+      'Rutas de inducción con elementos que ya no valen',
+      'Proyectos cuya ruta «Para empezar» lleva una entrada retirada, archivada o eliminada (SC-2026-061): un revisor del proyecto la cambia por la vigente.',
+      (report.ruta_con_elementos_no_vigentes ?? []).map((item) => ({
+        refs: item.elementos,
+        detail: item.proyecto,
+        actions: [{ kind: 'abrir', label: 'Cambiar la ruta', to: `/proyectos/${encodeURIComponent(item.proyecto)}` }],
+      })),
+    ),
+    check(
+      'warning',
       'grafos_desactualizados',
       'Grafos de código sin enviar',
       'Grafos que su constructor no envía hace más de los días configurados (graphs.staleAfterDays): puede haberse detenido. Es un aviso y no cuenta como problema.',

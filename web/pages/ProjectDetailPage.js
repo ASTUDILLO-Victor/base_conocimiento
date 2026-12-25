@@ -1,5 +1,6 @@
 // @ts-check
 import { Monogram } from '../components/atoms/Avatar.js';
+import { InductionRoute } from '../components/organisms/InductionRoute.js';
 import { Button } from '../components/atoms/Button.js';
 import { Link } from '../components/atoms/Link.js';
 import { Spinner } from '../components/atoms/Spinner.js';
@@ -34,6 +35,8 @@ import { ProjectGraphsTab } from './ProjectGraphsTab.js';
 
 const TABS = [
   { key: 'ficha', label: 'Ficha' },
+  // What to read first on arriving (SC-2026-061).
+  { key: 'ruta', label: 'Para empezar' },
   { key: 'modulos', label: 'Módulos' },
   { key: 'documentos', label: 'Documentos' },
   { key: 'basedatos', label: 'Base de datos' },
@@ -91,6 +94,9 @@ export function ProjectDetailPage({ params }) {
   const data = overview.data;
   let panel = null;
   if (data && tab === 'ficha') panel = html`<${ProjectFacts} overview=${data} />`;
+  if (data && tab === 'ruta') {
+    panel = html`<${InductionRoute} code=${code} route=${data.ruta_induccion ?? []} canEdit=${hasRole(session?.user.role ?? '', 'revisor')} onSaved=${overview.reload} />`;
+  }
   if (tab === 'modulos') {
     panel = html`<div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
         ${admin ? html`<${Link} to=${`/proyectos/${code}/modulos/nuevo`} variant="secondary">Nuevo módulo<//>` : null}

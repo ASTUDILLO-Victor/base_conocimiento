@@ -191,6 +191,8 @@ const OWN_ACCOUNT_ROUTES: ReadonlySet<string> = new Set([
   'GET /me',
   'PUT /me/contrasena',
   'GET /me/kit',
+  // The routes of induction of the person's projects (SC-2026-061).
+  'GET /me/rutas',
   'GET /me/kit/info',
   'DELETE /session',
   'GET /me/cuenta',

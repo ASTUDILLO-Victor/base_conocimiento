@@ -1,5 +1,6 @@
 // @ts-check
 import { Button } from '../components/atoms/Button.js';
+import { RouteList } from '../components/organisms/InductionRoute.js';
 import { Input } from '../components/atoms/Input.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
 import { Field } from '../components/molecules/Field.js';
@@ -35,6 +36,9 @@ import { hasRole } from '../core/roles.js';
  * the others; a contributor or a reader follows its proposals and what came back to it.
  */
 export function AccountPage() {
+  // The routes of induction of the person's projects (SC-2026-061): what to read first.
+  /** @type {import('../hooks/useApi.js').ApiState<{ rutas: Array<{ proyecto: string, titulo: string, ruta: import('../core/induction.js').RouteView[] }> }>} */
+  const routes = useApi('/me/rutas');
   const session = useSession();
   const [actual, setActual] = useState('');
   const [nueva, setNueva] = useState('');
@@ -181,6 +185,19 @@ export function AccountPage() {
   if (enrolling) return html`<${PageTemplate} title="Mi cuenta">${secondFactor}<//>`;
 
   return html`<${PageTemplate} title="Mi cuenta">
+    ${
+      routes.data?.rutas.length
+        ? html`<section class="group/stack grid gap-3 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="para-empezar">
+            <h2 id="para-empezar" class="mt-0 mb-0 leading-6 font-titulo text-[1.0625rem]">Para empezar</h2>
+            ${routes.data.rutas.map(
+              (project) => html`<div key=${project.proyecto} class="grid gap-1.5">
+                <h3 class="m-0 text-cuerpo font-semibold">${project.titulo} (${project.proyecto})</h3>
+                <${RouteList} route=${project.ruta} linkOf=${(/** @type {string} */ id) => `/consulta/${id}`} />
+              </div>`,
+            )}
+          </section>`
+        : null
+    }
     ${
       session?.mustChange
         ? html`<div class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="status">

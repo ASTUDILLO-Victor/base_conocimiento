@@ -177,6 +177,9 @@ export const OPERATIONS: Readonly<Record<string, string>> = {
   descartar_solicitud: 'Descartó una solicitud',
   ver_informes: 'Vio los informes guardados',
   ver_informe_guardado: 'Abrió un informe guardado',
+  cambiar_ruta: 'Cambió la ruta de inducción de un proyecto',
+  sugerir_ruta: 'Pidió una ruta de inducción sugerida',
+  mis_rutas: 'Vio las rutas de inducción de sus proyectos',
 };
 
 /** Each channel a request comes from (`client`), as the panel names it. */

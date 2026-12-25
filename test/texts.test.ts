@@ -90,6 +90,8 @@ const REVIEWED = new Set([
     'caché',
     'demás',
     'después',
+    // A noun: «el porqué» of an item of a route (SC-2026-061).
+    'porqué',
     'detrás',
     'está',
     'esté',

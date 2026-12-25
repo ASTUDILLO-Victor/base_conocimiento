@@ -164,6 +164,11 @@ export const reviewBody = z.strictObject({
 /** Revoking a person with a destination for what it had in charge (SC-2026-055). */
 export const revokeBody = z.strictObject({ destinos: destinations.default({}) });
 
+/** The route of induction of a project (SC-2026-061): up to 15 items, the service checks each one. */
+export const routeBody = z.object({
+  elementos: z.array(z.object({ entrada: z.string().trim().min(3).max(90), por_que: z.string().max(400).optional() })).max(50),
+});
+
 /** «Preguntar a la base» and the requests of knowledge (SC-2026-058). */
 export const askQuery = z.object({ q: z.string().trim().min(2).max(200), proyecto: projectCode.optional() });
 export const requestBody = z.object({ proyecto: projectCode, titulo: z.string().max(200), detalle: z.string().max(4000).optional() });

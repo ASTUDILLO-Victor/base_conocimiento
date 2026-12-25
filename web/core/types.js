@@ -97,6 +97,7 @@
  *   cambios_estancados: string[],
  *   grafos_desactualizados: string[],
  *   accesos_sin_revisar?: string[],
+ *   ruta_con_elementos_no_vigentes?: Array<{ proyecto: string, elementos: string[] }>,
  *   entradas_parecidas?: LookAlike[],
  *   calculado_en?: string,
  *   commit?: string,
@@ -248,6 +249,7 @@
  * @typedef {EntrySummary & { codigo_modulo?: string, repositorio?: string, rama_principal?: string }} ModuleCard A module as get_project lists it.
  * @typedef {ModuleCard & { opciones: number }} ModuleSummary
  * @typedef {{
+ *   ruta_induccion?: import('./induction.js').RouteView[],
  *   ficha: EntrySummary & { frontmatter: Record<string, unknown>, secciones: string[] },
  *   otros_proyectos: string[],
  *   modulos_del_repositorio: ModuleCard[],

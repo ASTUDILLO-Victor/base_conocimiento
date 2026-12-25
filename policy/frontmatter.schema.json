@@ -74,6 +74,16 @@
           "criticidad": { "description": "Qué pasa si deja de funcionar (SC-2026-049): alta, detiene la operación; media; baja.", "enum": ["alta", "media", "baja"] },
           "en_uso_desde": { "description": "Desde cuándo lo usa la empresa (SC-2026-049).", "$ref": "#/$defs/fecha" },
           "revisor_titular": { "description": "El revisor que recibe lo nuevo del proyecto (SC-2026-052): un revisor del proyecto.", "$ref": "#/$defs/wikilink" },
+          "ruta_induccion": {
+            "description": "Qué leer primero al llegar al proyecto (SC-2026-061): hasta 15 entradas o documentos del proyecto, en orden, cada uno con su porqué.",
+            "type": "array",
+            "maxItems": 15,
+            "items": {
+              "type": "object",
+              "required": ["entrada"],
+              "properties": { "entrada": { "$ref": "#/$defs/wikilink" }, "por_que": { "type": "string", "maxLength": 160 } }
+            }
+          },
           "revisor_suplente": { "description": "Quien lo recibe mientras el titular está ausente o lo escribió (SC-2026-052).", "$ref": "#/$defs/wikilink" }
         }
       }

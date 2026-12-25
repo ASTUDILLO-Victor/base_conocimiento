@@ -5749,6 +5749,7 @@ test('Salud: cada comprobación con un hallazgo tiene qué hacer con él; en cer
     cambios_estancados: ['FIX-ERP-20261030-GH78'],
     grafos_desactualizados: ['ERP/muranov2_erp@master'],
     accesos_sin_revisar: ['ana'],
+    ruta_con_elementos_no_vigentes: [{ proyecto: 'ERP', elementos: ['CON-ERP-20261101-AAAA'] }],
     servidor: {
       problemas: [
         { codigo: 'vault_bloqueado', texto: 'el vault no admite escrituras: lock' },
@@ -6215,4 +6216,37 @@ test('Indicadores: las metas en palabras, lo que falta documentar y los informes
   const page = await source('pages/IndicatorsPage.js');
   assert.match(page, /IndicatorsMissing/);
   assert.match(page, /useApi\(admin \? '\/indicators\/reports' : null\)/, 'los informes guardados, del administrador');
+});
+
+test('Para empezar: la ruta se ordena y se valida antes de guardarla, el proyecto tiene su pestaña y Mi cuenta la muestra (SC-2026-061)', async () => {
+  const induction = await webModule<{
+    moveRow(rows: Array<{ entrada: string; por_que: string }>, index: number, delta: -1 | 1): Array<{ entrada: string; por_que: string }>;
+    routeProblem(rows: Array<{ entrada: string; por_que: string }>): string | undefined;
+    routeBody(rows: Array<{ entrada: string; por_que: string }>): { elementos: Array<Record<string, string>> };
+    rowsOf(route: Array<{ entrada: string; por_que?: string }>): Array<{ entrada: string; por_que: string }>;
+  }>('core/induction.js');
+  const rows = [
+    { entrada: 'A', por_que: '' },
+    { entrada: 'B', por_que: 'b' },
+  ];
+  assert.deepEqual(
+    induction.moveRow(rows, 1, -1).map((row) => row.entrada),
+    ['B', 'A'],
+  );
+  assert.deepEqual(induction.moveRow(rows, 0, -1), rows, 'en el borde no se mueve');
+  assert.match(induction.routeProblem(Array.from({ length: 16 }, () => ({ entrada: 'A', por_que: '' }))) ?? '', /hasta 15/);
+  assert.match(induction.routeProblem([{ entrada: ' ', por_que: '' }]) ?? '', /ID/);
+  assert.match(induction.routeProblem([{ entrada: 'A', por_que: 'x'.repeat(161) }]) ?? '', /160/);
+  assert.equal(induction.routeProblem(rows), undefined);
+  assert.deepEqual(
+    induction.routeBody([
+      { entrada: ' A ', por_que: ' ' },
+      { entrada: 'B', por_que: 'porque sí' },
+    ]),
+    { elementos: [{ entrada: 'A' }, { entrada: 'B', por_que: 'porque sí' }] },
+  );
+  assert.deepEqual(induction.rowsOf([{ entrada: 'A' }]), [{ entrada: 'A', por_que: '' }]);
+  assert.match(await source('pages/ProjectDetailPage.js'), /key: 'ruta', label: 'Para empezar'/);
+  assert.match(await source('pages/AccountPage.js'), /useApi\('\/me\/rutas'\)/);
+  assert.match(await source('components/organisms/InductionRoute.js'), /Sugerir una ruta/);
 });

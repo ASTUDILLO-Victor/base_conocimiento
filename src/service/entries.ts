@@ -9,6 +9,7 @@ import { TABLE_GENERATED_FIELDS, TABLE_GENERATED_SECTIONS } from '../knowledge/t
 import { buildBody } from '../knowledge/templates.ts';
 import { REVIEWED_TYPES } from '../knowledge/freshness.ts';
 import { entryReviewDate } from './review-period.ts';
+import { routeView } from './induction.ts';
 import { ENTRY_ID_FORM } from '../knowledge/ids.ts';
 import { confidenceOf, needsReverification, resetVerification } from '../knowledge/verification.ts';
 import {
@@ -491,6 +492,8 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
     const repository = isProjectCode(wanted) ? undefined : normalizeRepoUrl(wanted);
     return {
       value: {
+        // What to read first on arriving at the project (SC-2026-061), before anything else.
+        ruta_induccion: routeView(ctx, project),
         ficha: { ...summary(project), frontmatter: project.frontmatter, secciones: listSections(project.body).map((section) => section.title) },
         otros_proyectos: others.map((other) => other.projectCode!),
         // In a project of several repositories, the modules whose code lives in the one asked for (ADR-022).

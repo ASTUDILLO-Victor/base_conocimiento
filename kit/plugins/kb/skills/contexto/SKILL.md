@@ -28,6 +28,10 @@ consultas al grafo; el informe no pasa de unas 60 líneas.
    `rol` y `aviso_token` si viene. Si la respuesta trae `otros_proyectos`, otra ficha también declara
    este repositorio: dígalo en Desconocidos. Si responde `NOT_FOUND` con `registrar_repositorio`, el repositorio no está en ninguna ficha:
    dígalo, siga solo con el código (pasos 4 a 7) y marque como Desconocido todo lo de la base.
+   **Para empezar.** Si `get_project` trae `ruta_induccion` con elementos y es la primera vez que trabaja en ese
+   proyecto en esta máquina (no existe el archivo `~/.claude/kb/rutas-vistas/<CÓDIGO>`), muéstrela al principio
+   del informe, en orden, con el porqué de cada elemento; diga «ya no vigente» en los que traen `vigente: false`.
+   Después cree ese archivo vacío: la ruta se muestra una vez por proyecto y máquina. Nunca anote qué leyó la persona.
 2. **Módulo.** En un proyecto de varios repositorios (como Murano V3), `modulos_del_repositorio` trae
    el módulo cuyo código vive en este repositorio: ese es el módulo, salvo que la tarea nombre otro.
    Si viene vacío, elíjalo por las palabras del usuario, los títulos de `modulos` y las rutas que
