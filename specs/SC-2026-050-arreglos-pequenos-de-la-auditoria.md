@@ -2,7 +2,7 @@
 id: SC-2026-050-arreglos-pequenos-de-la-auditoria
 tipo: cambio
 clase: funcion
-estado: en-implementacion
+estado: verificada
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
@@ -124,3 +124,6 @@ Firmada el 2026-12-24 («firmo la 050, implementala») con las dos recomendacion
   - **Batería completa** sobre `e0fe8b7`: 836/837, con las de MySQL contra la base de pruebas del contenedor local. La
     que falla es la del plazo de git de SC-2026-041: con la máquina cargada, un commit tardó más de los 2 s de la
     prueba. Corrida sola pasa 3/3, y esta spec no toca ese código.
+- 2026-12-24: **verificada**. Pasó a `main` = `e1a489a` con el OK del administrador y el servidor detenido; reiniciado,
+  sirve `app-03b86535d6.js`. Criterio 7 en el servidor real: el administrador abrió las alertas de Inicio y cada lista
+  tiene el número de su alerta.
