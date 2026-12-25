@@ -1342,10 +1342,11 @@ test('el informe de salud del panel muestra cada comprobación del servidor y cu
     cambios_estancados: ['FIX-ERP-20261030-ST90'],
     grafos_desactualizados: ['MV3/front@development'],
   };
-  assert.equal(problemCount(report), 5, 'el contenido duplicado es un aviso y las colas de cambios son trabajo pendiente, como en kb validar');
+  // Each broken link is a finding of its own (SC-2026-044): two links of one entry count two.
+  assert.equal(problemCount(report), 6, 'el contenido duplicado es un aviso y las colas de cambios son trabajo pendiente, como en kb validar');
   const checks = Object.fromEntries(healthChecks(report).map((check) => [check.key, check]));
   assert.deepEqual([checks['contenido_duplicado']!.kind, checks['contenido_duplicado']!.count], ['warning', 1]);
-  assert.deepEqual([checks['grafos_desactualizados']!.kind, checks['grafos_desactualizados']!.findings], ['warning', [{ detail: 'MV3/front@development' }]]);
+  assert.deepEqual([checks['grafos_desactualizados']!.kind, checks['grafos_desactualizados']!.findings[0]!.detail], ['warning', 'MV3/front@development']);
   assert.deepEqual([checks['propuestas_pendientes']!.kind, checks['propuestas_pendientes']!.count], ['pending', 2]);
   assert.deepEqual(
     ['resueltos_sin_evidencia', 'resueltos_sin_verificar', 'cambios_estancados'].map((key) => [checks[key]!.kind, checks[key]!.count]),
@@ -1355,10 +1356,14 @@ test('el informe de salud del panel muestra cada comprobación del servidor y cu
       ['pending', 1],
     ],
   );
-  assert.deepEqual(checks['resueltos_sin_verificar']!.findings, [{ refs: ['FIX-ERP-20261030-OP56'] }, { refs: ['FUN-ERP-20261030-QR78'] }]);
   assert.deepEqual([checks['pendientes_de_verificacion']!.kind, checks['pendientes_de_verificacion']!.count], ['pending', 4]);
-  // What to do about each one is tested with SC-2026-031: here, what was found.
+  // What to do about each one is tested with SC-2026-031 and SC-2026-044: here, what was found.
   const found = (key: string) => JSON.parse(JSON.stringify(checks[key]!.findings, (name, value) => (name === 'actions' ? undefined : value)));
+  assert.deepEqual(found('resueltos_sin_verificar'), [{ refs: ['FIX-ERP-20261030-OP56'] }, { refs: ['FUN-ERP-20261030-QR78'] }]);
+  assert.deepEqual(found('enlaces_rotos'), [
+    { refs: ['FIX-ERP-20261030-AB12'], detail: '[[MOD-ERP-NADA]]' },
+    { refs: ['FIX-ERP-20261030-AB12'], detail: '[[OPC-X]]' },
+  ]);
   assert.deepEqual(found('ids_duplicados'), [{ refs: ['MOD-ERP-CXC'], paths: ['a.md', 'b copia.md'] }]);
   assert.deepEqual(found('metadatos'), [{ refs: ['DEC-ERP-20261030-CD34'], detail: 'estado: valor inválido' }]);
 });
@@ -2037,8 +2042,8 @@ test('Salud (SC-2026-031): el vault bloqueado con «Liberar», el certificado po
     conserva: 'Proyectos/a/CON-ERP-1 uno.md',
     otra: 'Proyectos/a/CON-ERP-1 dos.md',
   });
-  assert.deepEqual(labels('enlaces_rotos'), ['Abrir la entrada']);
-  assert.deepEqual(labels('metadatos'), ['Abrir la entrada']);
+  assert.deepEqual(labels('enlaces_rotos'), ['Elegir el destino', 'Quitar el enlace']);
+  assert.deepEqual(labels('metadatos'), ['Corregir titulo']);
   assert.deepEqual(labels('adjuntos_sin_ficha'), ['Registrarlo como documento', 'Quitar el archivo']);
   assert.deepEqual(labels('documentos_sin_archivo'), ['Subir el archivo', 'Archivar la ficha']);
   assert.deepEqual(labels('documentos_modificados'), ['Aceptarlo como versión nueva', 'Volver al archivo registrado']);
@@ -2053,7 +2058,8 @@ test('Salud (SC-2026-031): el vault bloqueado con «Liberar», el certificado po
   const shown = (key: string, onAction?: () => void) => nodesOf(HealthCheckResult({ check: checks[key], onAction }));
   assert.equal(shown('adjuntos_sin_ficha', () => {}).filter((node) => node.type === Button).length, 2);
   assert.equal(shown('adjuntos_sin_ficha').filter((node) => node.type === Button).length, 0, 'sin acción (Inicio), sin botones');
-  assert.equal(shown('enlaces_rotos').filter((node) => node.type === Link).length, 1);
+  assert.equal(shown('enlaces_rotos', () => {}).filter((node) => node.type === Button).length, 2, 'se arreglan en la página');
+  assert.equal(shown('pendientes_de_verificacion').filter((node) => node.type === Link).length, 0, 'en cero, nada');
   const page = await webModule<{ missingFilePath(id: string): string; brokenNotePath(ruta: string): string }>('pages/HealthPage.js');
   assert.equal(page.missingFilePath('DOC-ERP-1'), '/health/repairs/documents/DOC-ERP-1/archivo');
   assert.equal(page.brokenNotePath('Proyectos/a/roto nota.md'), '/health/notes?ruta=Proyectos%2Fa%2Froto+nota.md');
@@ -5692,4 +5698,199 @@ test('«Consulta» (SC-2026-053): para todos los roles; un enlace a una entrada,
   const source = await readFile(fileURLToPath(new URL('../web/pages/ConsultEntryPage.js', import.meta.url)), 'utf8');
   assert.doesNotMatch(source, /api\.(patch|put|del)\(|\/proposals|set_verdict/, 'la consulta no edita, no propone ni verifica');
   assert.match(source, /\/entries\/\$\{id\}\/report/, 'reporta con report_entry');
+});
+
+test('Salud: cada comprobación con un hallazgo tiene qué hacer con él; en cero, la lista corta; con 120, muestra 50 y «Ver más» (SC-2026-044, criterio 3)', async () => {
+  type Action = { kind: string; label: string; body?: Record<string, unknown>; to?: string; path?: string; opciones?: string[]; motivo?: string };
+  type Check = { key: string; count: number; findings: Array<{ actions?: Action[]; detail?: string }> };
+  const health = await webModule<{
+    healthChecks(report: unknown): Check[];
+    splitChecks(checks: Check[]): { found: Check[]; clean: Check[] };
+    ruleActions(found: { id: string; ruta?: string; problemas: Array<{ field: string; message: string }> }): Action[];
+    noticeActions(action: string | undefined): Action[];
+    graphActions(graph: string): Action[];
+    NO_EVIDENCE_REASON: string;
+    STALLED_REASON: string;
+  }>('core/health.js');
+  const id = (kind: string) => `${kind}-ERP-20261030-AB12`;
+  const one = {
+    entradas: 30,
+    problemas_de_carga: [{ path: 'Proyectos/a/roto.md', message: 'YAML inválido' }],
+    ids_duplicados: [{ id: id('CON'), paths: ['a.md', 'b.md'] }],
+    enlaces_rotos: [{ id: id('FIX'), enlaces: ['MOD-ERP-NADA'] }],
+    metadatos: [{ id: id('DEC'), ruta: 'Proyectos/a/DEC.md', problemas: [{ field: 'estado', message: 'valor no permitido; opciones: propuesta, aceptada' }] }],
+    contenido_duplicado: [[id('FUN'), 'FUN-ERP-20261030-CD34']],
+    entradas_parecidas: [{ a: id('FIX'), b: 'FIX-ERP-20261030-CD34', motivos: ['incidencia'], incidencia: ['1'] }],
+    adjuntos_sin_ficha: ['Proyectos/a/doc/suelto.pdf'],
+    documentos_sin_archivo: [id('DOC')],
+    documentos_modificados: ['DOC-ERP-20261030-CD34'],
+    documentos_para_revisar: ['DOC-ERP-20261030-EF56'],
+    vencidos: [id('FIX')],
+    pendientes_de_verificacion: 1,
+    propuestas_pendientes: [id('PRP')],
+    resueltos_sin_evidencia: [id('FIX')],
+    resueltos_sin_verificar: [id('FUN')],
+    cambios_estancados: ['FIX-ERP-20261030-GH78'],
+    grafos_desactualizados: ['ERP/muranov2_erp@master'],
+    servidor: {
+      problemas: [
+        { codigo: 'vault_bloqueado', texto: 'el vault no admite escrituras: lock' },
+        { codigo: 'sincronizacion_fallida', texto: 'las ediciones manuales no se pueden confirmar', accion: 'sincronizar' },
+      ],
+      avisos: [{ codigo: 'tokens_por_vencer', texto: '1 token(s) vencen', accion: 'usuario:eli' }],
+      vault: { codigo: 'lock', detalle: 'lock', liberable: true },
+    },
+  };
+  const checks = health.healthChecks(one);
+  assert.ok(checks.length >= 18, `las dieciocho de la spec y las que se sumaron después: ${checks.length}`);
+  for (const check of checks) {
+    assert.ok(check.findings.length > 0, `${check.key}: su hallazgo`);
+    for (const finding of check.findings) assert.ok(finding.actions?.length, `${check.key}: sin acción para «${finding.detail ?? ''}»`);
+  }
+  const by = Object.fromEntries(checks.map((check) => [check.key, check]));
+  const labels = (key: string) => by[key]!.findings.flatMap((finding) => (finding.actions ?? []).map((action) => action.label));
+  assert.deepEqual(labels('contenido_duplicado'), [
+    'Relacionarlas',
+    `Retirar ${id('FUN')} a favor de FUN-ERP-20261030-CD34`,
+    `Retirar FUN-ERP-20261030-CD34 a favor de ${id('FUN')}`,
+  ]);
+  assert.deepEqual(by['contenido_duplicado']!.findings[0]!.actions![0]!.body, {
+    tipo: 'contenido_duplicado',
+    a: id('FUN'),
+    b: 'FUN-ERP-20261030-CD34',
+    accion: 'relacionar',
+  });
+  assert.deepEqual(labels('enlaces_rotos'), ['Elegir el destino', 'Quitar el enlace']);
+  assert.deepEqual(labels('propuestas_pendientes'), ['Revisar']);
+  assert.deepEqual(labels('resueltos_sin_evidencia'), ['Devolver al autor', 'Completar la evidencia', 'Asignar'], 'devolver, primero');
+  assert.equal(by['resueltos_sin_evidencia']!.findings[0]!.actions![0]!.motivo, health.NO_EVIDENCE_REASON, 'el motivo ya escrito');
+  assert.deepEqual(labels('resueltos_sin_verificar'), ['Verificar']);
+  assert.equal(by['resueltos_sin_verificar']!.findings[0]!.actions![0]!.to, `/entradas/${id('FUN')}?veredicto=1`);
+  assert.deepEqual(labels('cambios_estancados'), ['Pedir una actualización', 'Descartar', 'Asignar']);
+  assert.equal(by['cambios_estancados']!.findings[0]!.actions![0]!.motivo, health.STALLED_REASON);
+  assert.deepEqual(health.graphActions('ERP/muranov2_erp@master')[0]?.body, { project: 'ERP', repositorio: 'muranov2_erp' });
+  assert.deepEqual(labels('pendientes_de_verificacion'), ['Ir a la cola']);
+  assert.deepEqual(labels('servidor_problemas'), ['Sincronizar ahora'], 'el bloqueo va en su propia comprobación');
+  assert.deepEqual(labels('servidor_avisos'), ['Ver a eli']);
+  assert.deepEqual(labels('metadatos'), ['Corregir estado']);
+  assert.deepEqual(by['metadatos']!.findings[0]!.actions![0]!.opciones, ['propuesta', 'aceptada'], 'las opciones del esquema');
+  assert.deepEqual(
+    health
+      .ruleActions({
+        id: id('DEC'),
+        ruta: 'Proyectos/a/DEC.md',
+        problemas: [
+          { field: 'cuerpo', message: 'contiene marcadores de conflicto de merge' },
+          { field: 'tecnologias.0', message: 'x' },
+        ],
+      })
+      .map((action) => [action.kind, action.label]),
+    [
+      ['campo', 'Corregir tecnologias'],
+      ['editar', 'Corregir el texto'],
+    ],
+    'un campo de una lista, por su nombre; el texto, en el editor',
+  );
+  assert.deepEqual(
+    ['sincronizar', 'respaldar', 'respaldo', 'certificado', 'clave_respaldo', 'auditoria', 'usuarios'].map((action) => health.noticeActions(action)[0]?.label),
+    [
+      'Sincronizar ahora',
+      'Respaldar ahora',
+      'Ir al respaldo',
+      'Cambiar el certificado',
+      'Ir a la clave del respaldo',
+      'Comprobar la auditoría',
+      'Ver los usuarios',
+    ],
+  );
+  assert.deepEqual(health.noticeActions(undefined), [], 'lo que no se arregla desde el panel lo dice el texto');
+  // A server of before sends texts: they still show.
+  assert.deepEqual(
+    health
+      .healthChecks({ ...one, servidor: { problemas: ['el vault no admite escrituras: x', 'otro'], avisos: [] } })
+      .find((check) => check.key === 'servidor_problemas')!
+      .findings.map((finding) => finding.detail),
+    ['otro'],
+  );
+
+  // Everything at zero: the short list.
+  const zero = {
+    ...Object.fromEntries(Object.entries(one).map(([key, value]) => [key, Array.isArray(value) ? [] : value])),
+    entradas: 30,
+    pendientes_de_verificacion: 0,
+    servidor: { problemas: [], avisos: [] },
+  };
+  const split = health.splitChecks(health.healthChecks(zero));
+  assert.deepEqual(
+    split.found.map((check) => check.key),
+    [],
+    'nada entero',
+  );
+  assert.equal(split.clean.length, checks.length, 'todas en «Todo en orden»');
+
+  // 120 findings: 50, and «Ver más» with the other 70.
+  const many = health.healthChecks({
+    ...zero,
+    propuestas_pendientes: Array.from({ length: 120 }, (_, index) => `PRP-ERP-20261030-${String(index).padStart(4, '0')}`),
+  });
+  const proposals = many.find((check) => check.key === 'propuestas_pendientes')!;
+  const { HealthCheckResult, FINDINGS_PAGE } = await webModule<{ HealthCheckResult(props: object): VNode; FINDINGS_PAGE: number }>(
+    'components/molecules/HealthCheckResult.js',
+  );
+  const nodes = nodesOf(HealthCheckResult({ check: proposals, onAction: () => {} }));
+  assert.equal(FINDINGS_PAGE, 50);
+  assert.equal(nodes.filter((node) => node.type === 'li').length, 50, 'los primeros 50');
+  const more = nodes.find((node) => typeof node.type === 'function' && (node.type as { name: string }).name === 'MoreFindings');
+  assert.equal((more?.props['findings'] as unknown[] | undefined)?.length, 70, '«Ver más» tiene los otros 70');
+  assert.equal(proposals.count, 120, 'el contador dice todos');
+
+  // The dialog builds what it sends: a repair, or an edit with the rules of any edit.
+  const { fixRequest } = await webModule<{ fixRequest(fix: object, values: object, entry?: object): Record<string, unknown> }>(
+    'components/organisms/HealthFixDialog.js',
+  );
+  const values = { text: '', choice: '', repository: '', branch: '', commits: '' };
+  const entry = { id: id('FIX'), version: 'v1', frontmatter: { tags: ['a'] } };
+  assert.deepEqual(fixRequest({ kind: 'enlace', id: id('FIX'), enlace: 'MOD-ERP-NADA' }, { ...values, choice: 'MOD-ERP-CXC' }), {
+    method: 'post',
+    path: '/health/repairs',
+    body: { tipo: 'enlace_roto', id: id('FIX'), enlace: 'MOD-ERP-NADA', accion: 'reemplazar', destino: 'MOD-ERP-CXC' },
+  });
+  assert.ok('problem' in fixRequest({ kind: 'enlace', id: id('FIX'), enlace: 'X' }, { ...values, text: 'no es un id' }));
+  assert.deepEqual(fixRequest({ kind: 'campo', id: id('FIX'), campo: 'tags' }, { ...values, text: 'uno\n\ndos' }, entry)['body'], {
+    tipo: 'campo_invalido',
+    id: id('FIX'),
+    campo: 'tags',
+    valor: ['uno', 'dos'],
+  });
+  assert.equal(
+    (fixRequest({ kind: 'campo', id: id('FIX'), campo: 'estado' }, { ...values, text: '  ' }, entry)['body'] as { valor: unknown }).valor,
+    null,
+    'vacío lo quita',
+  );
+  assert.deepEqual(fixRequest({ kind: 'devolver', id: id('FIX'), motivo: '' }, { ...values, text: health.NO_EVIDENCE_REASON }, entry), {
+    method: 'patch',
+    path: `/entries/${id('FIX')}`,
+    body: { expected_version: 'v1', operaciones: [{ op: 'set_verdict', veredicto: 'devuelta', nota: health.NO_EVIDENCE_REASON }] },
+  });
+  assert.ok(
+    'problem' in fixRequest({ kind: 'devolver', id: id('FIX'), motivo: '' }, { ...values, text: 'corto' }, entry),
+    'una nota de veredicto, de 20 caracteres o más',
+  );
+  const discard = fixRequest({ kind: 'descartar', id: id('FIX') }, { ...values, text: 'Ya no aplica' }, entry);
+  assert.deepEqual(discard['body'], {
+    expected_version: 'v1',
+    operaciones: [{ op: 'set_field', campo: 'estado_cambio', valor: 'descartado' }],
+    motivo: 'Ya no aplica',
+  });
+  const evidence = fixRequest(
+    { kind: 'evidencia', id: id('FIX') },
+    { ...values, repository: 'https://gitlab.test/erp.git', branch: 'main', commits: 'abc1234\n' },
+    entry,
+  );
+  assert.deepEqual((evidence['body'] as { operaciones: unknown[] }).operaciones, [
+    { op: 'set_field', campo: 'repositorio', valor: 'https://gitlab.test/erp.git' },
+    { op: 'set_field', campo: 'rama', valor: 'main' },
+    { op: 'set_field', campo: 'commits', valor: ['abc1234'] },
+  ]);
+  assert.ok('problem' in fixRequest({ kind: 'evidencia', id: id('FIX') }, values, entry), 'los tres datos');
 });

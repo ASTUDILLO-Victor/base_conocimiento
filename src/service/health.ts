@@ -4,6 +4,7 @@ import type { CodeVersion } from '../backup/codigo.ts';
 import { daysUnsent, type GraphManifest } from '../graph/manifest.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
 import { documentReviewDue } from '../knowledge/freshness.ts';
+import { linkTarget } from '../knowledge/note.ts';
 import path from 'node:path';
 import * as z from 'zod/v4';
 import { JsonFile } from '../graph/json-file.ts';
@@ -32,6 +33,23 @@ export interface VaultStatus {
   problemas: string[];
   /** What deserves a look without stopping anything: unreadable audit lines or user records. */
   avisos: string[];
+}
+
+/**
+ * What the panel offers to do about a notice of the server (SC-2026-044): sync now, back up now, go to the backups, to
+ * the certificate, to the backup passphrase or to the audit trail, or see a user (`usuario:<id>`; `usuarios` for several).
+ */
+export const NOTICE_ACTIONS = ['sincronizar', 'respaldar', 'respaldo', 'certificado', 'clave_respaldo', 'auditoria', 'usuarios'] as const;
+export type NoticeAction = (typeof NOTICE_ACTIONS)[number] | `usuario:${string}`;
+
+/**
+ * A problem or a warning of the server, as Salud shows it (SC-2026-044): a stable code, the text, and what the panel
+ * offers to do about it. Without `accion`, the text says what to do and where: it is not fixed from the panel.
+ */
+export interface ServerNotice {
+  codigo: string;
+  texto: string;
+  accion?: NoticeAction;
 }
 
 /** What a monitor learns without a token: whether the server works, as stable codes, never texts with paths. */
@@ -167,11 +185,11 @@ export function tokenNotice(expires: string | undefined, at: Date): { expira_en_
 }
 
 /** The tokens about to expire, named: the administrator renews them before anyone is cut off. */
-function expiringTokens(ctx: ServiceContext): string | undefined {
+function expiringTokens(ctx: ServiceContext): { text: string; users: string[] } | undefined {
   const soon = ctx.deps.users.expiringSoon(TOKEN_NOTICE_DAYS, now(ctx));
   if (!soon.length) return undefined;
   const named = soon.map((user) => `${user.user} (${user.expires.slice(0, 10)})`).join(', ');
-  return `${soon.length} token(s) vencen en menos de ${TOKEN_NOTICE_DAYS} días: ${named}`;
+  return { text: `${soon.length} token(s) vencen en menos de ${TOKEN_NOTICE_DAYS} días: ${named}`, users: soon.map((user) => user.user) };
 }
 
 /**
@@ -193,8 +211,11 @@ function staleGraphsWarning(ctx: ServiceContext): string | undefined {
   return `${stale.length} grafo(s) de código sin enviar hace más de ${ctx.deps.config.graphs.staleAfterDays} días (¿se detuvo el constructor?): ${named}`;
 }
 
-/** Reads only the in-memory state, so a health probe can call it on every request. */
-export function status(ctx: ServiceContext): VaultStatus {
+/**
+ * The problems and warnings of the server, each with its code and, when the panel can do something about it, its action
+ * (SC-2026-044). Reads only the in-memory state.
+ */
+export function serverNotices(ctx: ServiceContext): { problemas: ServerNotice[]; avisos: ServerNotice[] } {
   const { state, deps } = ctx;
   const expiring = expiringTokens(ctx);
   const rejected = ctx.rejected.recent(now(ctx).getTime());
@@ -204,34 +225,52 @@ export function status(ctx: ServiceContext): VaultStatus {
   // The backups (SC-2026-025): no passphrase or a failed one, a problem; late, unscheduled or untested, a warning.
   const backup = backupNotices(ctx);
   const gitCut = recentGitTimeout(ctx);
+  const coded =
+    (codigo: string, accion?: NoticeAction) =>
+    (texto: string): ServerNotice => ({ codigo, texto, ...(accion ? { accion } : {}) });
+  return {
+    problemas: [
+      // Freed with «Liberar», in its own check of Salud.
+      ...(state.vaultProblem ? [coded('vault_bloqueado')(`el vault no admite escrituras: ${state.vaultProblem.detail}`)] : []),
+      ...(state.syncError ? [coded('sincronizacion_fallida', 'sincronizar')(`las ediciones manuales no se pueden confirmar: ${state.syncError}`)] : []),
+      ...deps.audit.problems().map(coded('auditoria_rota', 'auditoria')),
+      // An unreadable users file is fixed on the machine: the text says so.
+      ...deps.users.problems().map(coded('usuarios_ilegibles')),
+      ...(certificate?.nivel === 'problema' ? [coded('certificado', 'certificado')(certificate.texto)] : []),
+      ...backup.problemas,
+      ...(state.accountsDown
+        ? [
+            coded('base_de_cuentas')(
+              `la base de cuentas no responde desde ${state.accountsDown.since} (${state.accountsDown.detail}): nadie entra con contraseña ni con Claude Code por OAuth; revise el servicio de MySQL en el equipo de la base`,
+            ),
+          ]
+        : []),
+    ],
+    avisos: [
+      ...deps.audit.warnings().map(coded('auditoria_lineas_ilegibles', 'auditoria')),
+      ...deps.users.warnings().map(coded('usuarios_registros_ilegibles')),
+      ...(expiring ? [coded('tokens_por_vencer', expiring.users.length === 1 ? `usuario:${expiring.users[0]}` : 'usuarios')(expiring.text)] : []),
+      ...(rejected ? [coded('tokens_rechazados', 'auditoria')(`${rejected} token(s) rechazados en la última hora (la auditoría dice desde dónde)`)] : []),
+      // Each graph is rebuilt from its own check, «Grafos de código sin enviar».
+      ...(graphs ? [coded('grafos_desactualizados')(graphs)] : []),
+      ...(certificate?.nivel === 'aviso' ? [coded('certificado', 'certificado')(certificate.texto)] : []),
+      ...backup.avisos,
+      ...(gitCut ? [coded('git_sin_respuesta')(`${gitCut.message} (${gitCut.at})`)] : []),
+    ],
+  };
+}
+
+/** Reads only the in-memory state, so a health probe can call it on every request. */
+export function status(ctx: ServiceContext): VaultStatus {
+  const { state, deps } = ctx;
+  const notices = serverNotices(ctx);
   return {
     served_commit: state.head,
     entradas: deps.index.size(),
     problemas_de_carga: state.problems.map((problem) => ({ ...problem })),
     ...(state.lastSync ? { ultima_sincronizacion: state.lastSync } : {}),
-    problemas: [
-      ...(state.vaultProblem ? [`el vault no admite escrituras: ${state.vaultProblem.detail}`] : []),
-      ...(state.syncError ? [`las ediciones manuales no se pueden confirmar: ${state.syncError}`] : []),
-      ...deps.audit.problems(),
-      ...deps.users.problems(),
-      ...(certificate?.nivel === 'problema' ? [certificate.texto] : []),
-      ...backup.problemas,
-      ...(state.accountsDown
-        ? [
-            `la base de cuentas no responde desde ${state.accountsDown.since} (${state.accountsDown.detail}): nadie entra con contraseña ni con Claude Code por OAuth`,
-          ]
-        : []),
-    ],
-    avisos: [
-      ...deps.audit.warnings(),
-      ...deps.users.warnings(),
-      ...(expiring ? [expiring] : []),
-      ...(rejected ? [`${rejected} token(s) rechazados en la última hora (la auditoría dice desde dónde)`] : []),
-      ...(graphs ? [graphs] : []),
-      ...(certificate?.nivel === 'aviso' ? [certificate.texto] : []),
-      ...backup.avisos,
-      ...(gitCut ? [`${gitCut.message} (${gitCut.at})`] : []),
-    ],
+    problemas: notices.problemas.map((notice) => notice.texto),
+    avisos: notices.avisos.map((notice) => notice.texto),
   };
 }
 
@@ -362,7 +401,8 @@ export function auditVault(ctx: ServiceContext, actor: Actor) {
 
 /** What the server says of itself in Salud (SC-2026-031): its problems and warnings, and the vault's block with whether «Liberar» frees it. */
 function serverFindings(ctx: ServiceContext) {
-  const { problemas, avisos } = status(ctx);
+  // Each with its code and what the panel offers to do about it (SC-2026-044).
+  const { problemas, avisos } = serverNotices(ctx);
   const block = ctx.state.vaultProblem;
   return {
     problemas,
@@ -417,15 +457,47 @@ export async function warmHealth(ctx: ServiceContext): Promise<void> {
   if (stale(ctx)) await lastReport(ctx, false);
 }
 
+/**
+ * The current entries with the same text, two by two, that neither names in `relacionados` or `reemplaza` (SC-2026-044):
+ * relating them, or retiring one in favour of the other, settles the pair. Identical texts are hashed without regard to
+ * spaces or case.
+ */
+export function duplicateContent(ctx: ServiceContext, entries: readonly Entry[]): string[][] {
+  const byContent = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    if (INACTIVE_STATES.has(String(entry.frontmatter['estado']))) continue;
+    const key = createHash('sha256').update(entry.body.replace(/\s+/g, ' ').trim().toLowerCase()).digest('hex');
+    byContent.set(key, [...(byContent.get(key) ?? []), entry]);
+  }
+  const names = (entry: Entry, other: Entry) =>
+    [...stringList(entry.frontmatter['relacionados']), ...stringList(entry.frontmatter['reemplaza'])].some(
+      (link) => ctx.deps.index.resolveLink(linkTarget(link) ?? link) === other.id,
+    );
+  const pairs: string[][] = [];
+  for (const group of byContent.values()) {
+    const sorted = [...group].sort((a, b) => a.id.localeCompare(b.id));
+    for (let i = 0; i < sorted.length; i++) {
+      for (let j = i + 1; j < sorted.length; j++) {
+        const [a, b] = [sorted[i]!, sorted[j]!];
+        if (!names(a, b) && !names(b, a)) pairs.push([a.id, b.id]);
+      }
+    }
+  }
+  return pairs;
+}
+
+/** The text values of a frontmatter list, or of a single value. */
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : typeof value === 'string' ? [value] : [];
+}
+
 /** The consistency report of the vault: links, IDs, metadata, attachments and the work that waits. */
 async function vaultAudit(ctx: ServiceContext) {
   const entries = ctx.deps.index.all();
-  const byContent = new Map<string, string[]>();
-  for (const entry of entries) {
-    const key = createHash('sha256').update(entry.body.replace(/\s+/g, ' ').trim().toLowerCase()).digest('hex');
-    byContent.set(key, [...(byContent.get(key) ?? []), entry.id]);
-  }
-  const metadata = entries.map((entry) => ({ id: entry.id, problemas: issuesFor(ctx, entry.path, entry) })).filter((item) => item.problemas.length);
+  // With its path: a note whose text breaks the rules is corrected in the editor of Salud (SC-2026-044).
+  const metadata = entries
+    .map((entry) => ({ id: entry.id, ruta: entry.path, problemas: issuesFor(ctx, entry.path, entry) }))
+    .filter((item) => item.problemas.length);
   const graphs = await ctx.graphs.list();
 
   // What waits for a person, and what of it was assigned and went overdue (SC-2026-052): kept as this week's.
@@ -453,7 +525,7 @@ async function vaultAudit(ctx: ServiceContext) {
     entradas: entries.length,
     enlaces_rotos: entries.map((entry) => ({ id: entry.id, enlaces: ctx.deps.index.brokenLinks(entry.id) })).filter((item) => item.enlaces.length),
     ids_duplicados: ctx.deps.index.duplicates(),
-    contenido_duplicado: [...byContent.values()].filter((ids) => ids.length > 1),
+    contenido_duplicado: duplicateContent(ctx, entries),
     // Changes of one family with the same incident or a shared commit that neither names (SC-2026-035).
     entradas_parecidas: lookAlikes(ctx, entries),
     metadatos: metadata,

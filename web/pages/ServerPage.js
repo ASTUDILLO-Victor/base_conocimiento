@@ -40,10 +40,11 @@ const TABS = [
  * (SC-2026-024) shows every key of `kb.config.json` and changes them, one at a time, and the TLS certificate; what
  * waits for a restart says so, next to «Reiniciar». The tab «Respaldo» (SC-2026-025) is the backup the server makes itself.
  * «Estado» also holds the vault the server serves, with «Sincronizar» and «Recargar», which were a block of Inicio; every
- * part of it is a card (SC-2026-042, D3 and D8).
+ * part of it is a card (SC-2026-042, D3 and D8). `?pestana=` opens a tab: Salud sends there to fix a notice (SC-2026-044).
+ * @param {{ params?: Record<string, string> }} props
  */
-export function ServerPage() {
-  const [tab, setTab] = useState('estado');
+export function ServerPage({ params = {} }) {
+  const [tab, setTab] = useState(TABS.some((one) => one.key === params['pestana']) ? (params['pestana'] ?? 'estado') : 'estado');
   /** @type {import('../hooks/useApi.js').ApiState<ServerView>} */
   const server = useApi('/server');
   /** @type {import('../hooks/useApi.js').ApiState<ServerConfigView>} */

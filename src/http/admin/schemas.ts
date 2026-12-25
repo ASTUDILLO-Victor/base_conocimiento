@@ -231,7 +231,15 @@ const vaultPath = z.string().min(1).max(400);
 
 export const brokenNoteQuery = z.object({ ruta: vaultPath });
 
-export const repairBody = z.discriminatedUnion('tipo', [
+/** The text of a broken link as the report gives it: what was between `[[` and `]]`. */
+const brokenLinkText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .regex(/^[^[\]|\n]+$/);
+
+export const repairBody = z.union([
   z.object({ tipo: z.literal('nota_que_no_carga'), ruta: vaultPath, contenido: z.string().max(2_000_000) }),
   z.object({ tipo: z.literal('id_repetido'), conserva: vaultPath, otra: vaultPath }),
   z.object({ tipo: z.literal('adjunto_sin_ficha'), ruta: vaultPath, accion: z.enum(['registrar', 'quitar']) }),
@@ -240,7 +248,20 @@ export const repairBody = z.discriminatedUnion('tipo', [
   // Two changes that look like one: each names the other (SC-2026-035).
   z.object({ tipo: z.literal('entradas_parecidas'), a: entryId, b: entryId, accion: z.literal('relacionar') }),
   z.object({ tipo: z.literal('vault_bloqueado') }),
+  // SC-2026-044: a broken link, a field that breaks the rules, two entries with the same text.
+  z.object({ tipo: z.literal('enlace_roto'), id: entryId, enlace: brokenLinkText, accion: z.literal('reemplazar'), destino: entryId }),
+  z.object({ tipo: z.literal('enlace_roto'), id: entryId, enlace: brokenLinkText, accion: z.literal('quitar') }),
+  z.object({
+    tipo: z.literal('campo_invalido'),
+    id: entryId,
+    campo: z.string().regex(/^[a-z][a-z0-9_]{0,59}$/),
+    valor: z.union([z.string().max(2000), z.array(z.string().max(500)).max(100), z.number(), z.boolean(), z.null()]),
+  }),
+  z.object({ tipo: z.literal('contenido_duplicado'), a: entryId, b: entryId, accion: z.literal('relacionar') }),
 ]);
+
+/** Where a broken link may have meant to point (SC-2026-044). */
+export const linkSuggestionsQuery = z.object({ id: entryId, enlace: brokenLinkText });
 
 /** The tables of a project's map of the database (SC-2026-030). */
 export const databaseTablesQuery = z.object({

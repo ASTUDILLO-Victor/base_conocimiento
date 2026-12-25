@@ -1,3 +1,4 @@
+import type { ServerNotice } from './health.ts';
 import { mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -422,36 +423,66 @@ function day(iso: string): string {
  * Nothing on a server that never backed up and is neither scheduled nor run by its supervisor (one started by hand
  * for a test).
  */
-export function backupNotices(ctx: ServiceContext): { problemas: string[]; avisos: string[] } {
+export function backupNotices(ctx: ServiceContext): { problemas: ServerNotice[]; avisos: ServerNotice[] } {
   const { backup } = ctx.deps.config;
   const records = ctx.backups.history.records();
-  const notices = { problemas: [] as string[], avisos: [] as string[] };
+  const notices = { problemas: [] as ServerNotice[], avisos: [] as ServerNotice[] };
   if (!backup.time && !records.length && !ctx.deps.supervisor) return notices;
   const at = now(ctx).getTime();
   const passphrase = passphraseOf(ctx);
   if (!passphrase) {
-    notices.problemas.push('no hay clave de respaldo: el servidor no respalda; cárguela en Sistema → Servidor → Secretos de arranque');
+    notices.problemas.push({
+      codigo: 'respaldo_sin_clave',
+      texto: 'no hay clave de respaldo: el servidor no respalda; cárguela en Sistema → Servidor → Secretos de arranque',
+      accion: 'clave_respaldo',
+    });
   } else if (shortPassphrase(passphrase)) {
-    notices.problemas.push(
-      `la clave del respaldo tiene menos de ${MIN_PASSPHRASE_LENGTH} caracteres: el servidor no respalda; cámbiela en Sistema → Servidor → Secretos de arranque y conserve la anterior para los respaldos ya hechos`,
-    );
+    notices.problemas.push({
+      codigo: 'respaldo_clave_corta',
+      texto: `la clave del respaldo tiene menos de ${MIN_PASSPHRASE_LENGTH} caracteres: el servidor no respalda; cámbiela en Sistema → Servidor → Secretos de arranque y conserve la anterior para los respaldos ya hechos`,
+      accion: 'clave_respaldo',
+    });
   }
   const last = records[0];
-  if (last?.resultado === 'fallo') notices.problemas.push(`el último respaldo falló (${day(last.en)}): ${last.motivo ?? 'sin motivo'}`);
-  if (!backup.time) notices.avisos.push('el respaldo diario no está programado: Sistema → Servidor → Respaldo');
+  if (last?.resultado === 'fallo') {
+    notices.problemas.push({
+      codigo: 'respaldo_fallido',
+      texto: `el último respaldo falló (${day(last.en)}): ${last.motivo ?? 'sin motivo'}`,
+      accion: 'respaldar',
+    });
+  }
+  if (!backup.time)
+    notices.avisos.push({
+      codigo: 'respaldo_sin_programar',
+      texto: 'el respaldo diario no está programado: Sistema → Servidor → Respaldo',
+      accion: 'respaldo',
+    });
   const good = records.find((one) => one.resultado === 'ok');
   if (!good) {
-    notices.avisos.push('todavía no hay un respaldo correcto: Sistema → Servidor → Respaldo → «Respaldar ahora»');
+    notices.avisos.push({
+      codigo: 'respaldo_ninguno',
+      texto: 'todavía no hay un respaldo correcto: Sistema → Servidor → Respaldo → «Respaldar ahora»',
+      accion: 'respaldar',
+    });
     return notices;
   }
   const hours = Math.floor((at - Date.parse(good.en)) / HOUR_MS);
-  if (hours > LATE_HOURS) notices.avisos.push(`el último respaldo correcto es del ${day(good.en)}, hace ${hours} horas`);
+  if (hours > LATE_HOURS)
+    notices.avisos.push({ codigo: 'respaldo_atrasado', texto: `el último respaldo correcto es del ${day(good.en)}, hace ${hours} horas`, accion: 'respaldar' });
   const tests = records.flatMap((one) => (one.prueba?.resultado === 'ok' ? [Date.parse(one.prueba.en)] : []));
   const lastTest = tests.length ? Math.max(...tests) : undefined;
   if (lastTest === undefined) {
-    notices.avisos.push('ningún respaldo se probó todavía: Sistema → Servidor → Respaldo → «Probar la restauración»');
+    notices.avisos.push({
+      codigo: 'respaldo_sin_probar',
+      texto: 'ningún respaldo se probó todavía: Sistema → Servidor → Respaldo → «Probar la restauración»',
+      accion: 'respaldo',
+    });
   } else if (at - lastTest > TEST_DAYS * 24 * HOUR_MS) {
-    notices.avisos.push(`pasaron más de ${TEST_DAYS} días sin probar la restauración de un respaldo`);
+    notices.avisos.push({
+      codigo: 'respaldo_prueba_vieja',
+      texto: `pasaron más de ${TEST_DAYS} días sin probar la restauración de un respaldo`,
+      accion: 'respaldo',
+    });
   }
   return notices;
 }

@@ -3,11 +3,12 @@ import type { Actor } from '../access/roles.ts';
 import { documentFilePath, inspectDocument, namesOwnAttachment } from '../knowledge/documents.ts';
 import { projectCodeFromId, recordId } from '../knowledge/ids.ts';
 import { fileNameFor } from '../knowledge/layout.ts';
-import { appendToSection, serializeNote, type ParsedNote } from '../knowledge/note.ts';
+import { appendToSection, linkKey, linkTarget, noteName, relink, serializeNote, unlink, type ParsedNote } from '../knowledge/note.ts';
 import { RECORD_TYPES, type Entry, type EntryType } from '../knowledge/types.ts';
 import { readNote } from '../vault/repository.ts';
 import {
   assertValid,
+  issuesFor,
   linkTo,
   now,
   parseStoredNote,
@@ -20,7 +21,7 @@ import {
 } from './context.ts';
 import { registerDocument, versionNote } from './documents.ts';
 import { KbError } from './errors.ts';
-import { forgetRecentChanges } from './health.ts';
+import { duplicateContent, forgetRecentChanges } from './health.ts';
 import { lookAlikes } from './similar.ts';
 import { requireConfirmation } from './high-risk.ts';
 import { recheckVault, reload, syncManualChanges } from './sync.ts';
@@ -39,7 +40,18 @@ export type RepairInput =
   | { tipo: 'documento_sin_archivo'; id: string; accion: 'subir'; bytes: Uint8Array }
   | { tipo: 'documento_modificado'; id: string; accion: 'aceptar' | 'volver' }
   | { tipo: 'entradas_parecidas'; a: string; b: string; accion: 'relacionar' }
-  | { tipo: 'vault_bloqueado' };
+  | { tipo: 'vault_bloqueado' }
+  // SC-2026-044: a broken link pointed elsewhere or taken away, a field that breaks the rules, two copies related.
+  | { tipo: 'enlace_roto'; id: string; enlace: string; accion: 'reemplazar'; destino: string }
+  | { tipo: 'enlace_roto'; id: string; enlace: string; accion: 'quitar' }
+  | { tipo: 'campo_invalido'; id: string; campo: string; valor: FieldValue }
+  | { tipo: 'contenido_duplicado'; a: string; b: string; accion: 'relacionar' };
+
+/** What a field of the frontmatter is set to from Salud; `null` (or empty) takes it away. */
+export type FieldValue = string | string[] | number | boolean | null;
+
+/** The fields Salud does not set one by one: the ID and the type go with the name of the file (the editor of the text). */
+const FIELDS_OF_THE_TEXT = new Set(['id', 'tipo', 'cuerpo', 'contenido', '(raíz)']);
 
 export interface RepairResult {
   commit?: string;
@@ -61,13 +73,25 @@ function nameOf(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
 }
 
-/** The raw text of a note that does not load, with why: what the editor of Salud opens. */
+/**
+ * What is wrong with the text of a note: why it does not load, or the rules it breaks once loaded (SC-2026-044: a
+ * possible secret, a conflict marker, its size, its ID). Undefined when nothing is.
+ */
+function textProblem(ctx: ServiceContext, path: string): string | undefined {
+  const problem = ctx.state.problems.find((item) => item.path === path);
+  if (problem) return problem.message;
+  const entry = ctx.deps.index.all().find((one) => one.path === path);
+  const issues = entry ? issuesFor(ctx, path, entry) : [];
+  return issues.length ? issues.map((issue) => `${issue.field}: ${issue.message}`).join('; ') : undefined;
+}
+
+/** The raw text of a note that does not load or breaks the rules, with why: what the editor of Salud opens. */
 export function brokenNote(ctx: ServiceContext, actor: Actor, input: { ruta: string }) {
   return trackOperation(ctx, actor, 'nota_que_no_carga', 'read', async () => {
     requireWholeServer(actor);
-    const problem = ctx.state.problems.find((item) => item.path === input.ruta) ?? gone(`La nota ${input.ruta}`);
+    const error = textProblem(ctx, input.ruta) ?? gone(`La nota ${input.ruta}`);
     const contenido = (await ctx.deps.repo.read(input.ruta)) ?? gone(`La nota ${input.ruta}`);
-    return { value: { ruta: input.ruta, contenido, error: problem.message } };
+    return { value: { ruta: input.ruta, contenido, error } };
   });
 }
 
@@ -105,7 +129,132 @@ async function run(ctx: ServiceContext, actor: Actor, input: RepairInput): Promi
       return relateLookAlikes(ctx, actor, input.a, input.b);
     case 'vault_bloqueado':
       return releaseVault(ctx);
+    case 'enlace_roto':
+      return fixBrokenLink(ctx, actor, input);
+    case 'campo_invalido':
+      return fixField(ctx, actor, input.id, input.campo, input.valor);
+    case 'contenido_duplicado':
+      return relateDuplicates(ctx, actor, input.a, input.b);
   }
+}
+
+/** Whether a link of an entry still leads nowhere. */
+function stillBroken(ctx: ServiceContext, id: string, link: string): boolean {
+  return ctx.deps.index.brokenLinks(id).some((one) => linkKey(one) === linkKey(link));
+}
+
+/**
+ * Up to five entries a broken link may have meant (SC-2026-044), by the words of what it names: the administrator picks
+ * one and the note is corrected without opening it.
+ */
+export function linkSuggestions(ctx: ServiceContext, actor: Actor, input: { id: string; enlace: string }) {
+  return trackOperation(ctx, actor, 'sugerir_enlace', 'read', async () => {
+    requireWholeServer(actor);
+    if (!stillBroken(ctx, input.id, input.enlace)) gone(`El enlace [[${input.enlace}]] de ${input.id}`);
+    const words = noteName(input.enlace).replace(/[-_.]+/g, ' ');
+    const { hits } = ctx.deps.index.search(words, { activeOnly: true }, MAX_SUGGESTIONS + 1);
+    const sugerencias = hits
+      .filter((hit) => hit.entry.id !== input.id)
+      .slice(0, MAX_SUGGESTIONS)
+      .map((hit) => ({ id: hit.entry.id, titulo: hit.entry.title, tipo: hit.entry.type }));
+    return { value: { enlace: input.enlace, sugerencias } };
+  });
+}
+
+/** How many destinations Salud suggests for a broken link. */
+const MAX_SUGGESTIONS = 5;
+
+/**
+ * A broken link pointed at the entry chosen, or taken away leaving its text (SC-2026-044), in the body and in the
+ * frontmatter: a field whose value was only that link goes, an item of a list goes. The note must pass the rules of any
+ * write.
+ */
+async function fixBrokenLink(ctx: ServiceContext, actor: Actor, input: Extract<RepairInput, { tipo: 'enlace_roto' }>) {
+  const { id, enlace } = input;
+  if (!stillBroken(ctx, id, enlace)) gone(`El enlace [[${enlace}]] de ${id}`);
+  const target = input.accion === 'reemplazar' ? (ctx.deps.index.get(input.destino) ?? notFound(input.destino)) : undefined;
+  return ctx.mutex.run(async () => {
+    if (!stillBroken(ctx, id, enlace)) gone(`El enlace [[${enlace}]] de ${id}`);
+    const entry = ctx.deps.index.get(id) ?? gone(`La entrada ${id}`);
+    const raw = (await ctx.deps.repo.read(entry.path)) ?? gone(`La entrada ${id}`);
+    const note = parseStoredNote(id, raw);
+    const matches = (value: unknown) => typeof value === 'string' && linkKey(linkTarget(value) ?? '') === linkKey(enlace);
+    for (const [key, value] of Object.entries(note.frontmatter)) {
+      if (target) {
+        // A value that was only the link becomes a link as the server writes them, with the title; others keep their text.
+        const pointed = (item: unknown) =>
+          matches(item) ? linkTo(ctx, actor, target.id) : typeof item === 'string' ? relink(item, enlace, noteName(target.path)) : item;
+        if (typeof value === 'string') note.frontmatter[key] = pointed(value);
+        else if (Array.isArray(value)) note.frontmatter[key] = value.map(pointed);
+      } else if (Array.isArray(value)) {
+        const kept = value.filter((item) => !matches(item));
+        if (kept.length !== value.length) note.frontmatter[key] = kept;
+      } else if (matches(value)) {
+        delete note.frontmatter[key];
+      } else if (typeof value === 'string') {
+        note.frontmatter[key] = unlink(value, enlace);
+      }
+    }
+    note.body = target ? relink(note.body, enlace, noteName(target.path)) : unlink(note.body, enlace);
+    touch(ctx, actor, note.frontmatter);
+    assertValid(ctx, entry.path, note);
+    const what = target ? `apunta a ${target.id}` : 'quitado';
+    const commit = await writeAndCommit(
+      ctx,
+      actor,
+      [{ path: entry.path, raw: serializeNote(note.frontmatter, note.body), before: raw }],
+      `kb(salud): el enlace [[${enlace}]] de ${id} ${what}`,
+      'reparar-salud',
+    );
+    return { result: { commit, detalle: `El enlace [[${enlace}]] de ${id} ${what}` }, ids: [id, ...(target ? [target.id] : [])] };
+  });
+}
+
+function notFound(id: string): never {
+  throw new KbError('NOT_FOUND', `La entrada ${id} no existe`);
+}
+
+/** The fields of an entry that break the rules, by their first part (`tecnologias.0` is `tecnologias`). */
+function failingFields(ctx: ServiceContext, entry: Entry): Set<string> {
+  return new Set(issuesFor(ctx, entry.path, entry).map((issue) => issue.field.split('.')[0]!));
+}
+
+/**
+ * One field that breaks the rules, set to what the administrator wrote, or taken away when empty (SC-2026-044): the note
+ * must then pass the rules of any write (the schema, the secrets). The ID and the type go with the editor of the text.
+ */
+async function fixField(ctx: ServiceContext, actor: Actor, id: string, field: string, value: FieldValue) {
+  const failing = () => {
+    const entry = ctx.deps.index.get(id);
+    return entry !== undefined && failingFields(ctx, entry).has(field);
+  };
+  if (FIELDS_OF_THE_TEXT.has(field) || !failing()) gone(`El campo ${field} de ${id}`);
+  return ctx.mutex.run(async () => {
+    if (!failing()) gone(`El campo ${field} de ${id}`);
+    const entry = ctx.deps.index.get(id) ?? gone(`La entrada ${id}`);
+    const raw = (await ctx.deps.repo.read(entry.path)) ?? gone(`La entrada ${id}`);
+    const note = parseStoredNote(id, raw);
+    const cleaned = Array.isArray(value) ? value.map((item) => item.trim()).filter(Boolean) : typeof value === 'string' ? value.trim() : value;
+    if (cleaned === null || cleaned === '' || (Array.isArray(cleaned) && !cleaned.length)) delete note.frontmatter[field];
+    else note.frontmatter[field] = cleaned;
+    touch(ctx, actor, note.frontmatter);
+    assertValid(ctx, entry.path, note);
+    const commit = await writeAndCommit(
+      ctx,
+      actor,
+      [{ path: entry.path, raw: serializeNote(note.frontmatter, note.body), before: raw }],
+      `kb(salud): corrige ${field} de ${id}`,
+      'reparar-salud',
+    );
+    return { result: { commit, detalle: `${field} de ${id} corregido` }, ids: [id] };
+  });
+}
+
+/** Two current entries with the same text that neither names (SC-2026-044): each names the other in `relacionados`. */
+async function relateDuplicates(ctx: ServiceContext, actor: Actor, a: string, b: string) {
+  const [first, second] = a < b ? [a, b] : [b, a];
+  const still = () => duplicateContent(ctx, ctx.deps.index.all()).some(([x, y]) => x === first && y === second);
+  return relatePair(ctx, actor, first, second, still, 'tienen el mismo texto');
 }
 
 /**
@@ -113,7 +262,8 @@ async function run(ctx: ServiceContext, actor: Actor, input: RepairInput): Promi
  * (fields and secrets): the one write of the panel without a form, for these notes only. Its ID must not be another's.
  */
 async function fixBrokenNote(ctx: ServiceContext, actor: Actor, path: string, text: string) {
-  if (!ctx.state.problems.some((problem) => problem.path === path)) gone(`La nota ${path}`);
+  if (!textProblem(ctx, path)) gone(`La nota ${path}`);
+  const didNotLoad = ctx.state.problems.some((problem) => problem.path === path);
   const read = readNote(path, text);
   if (!read || !('entry' in read)) {
     throw new KbError('VALIDATION_FAILED', `La nota sigue sin cargar: ${read?.problem.message ?? 'no es una nota de la base'}`, {
@@ -130,11 +280,11 @@ async function fixBrokenNote(ctx: ServiceContext, actor: Actor, path: string, te
       ctx,
       actor,
       [{ path, raw: text, ...(before !== undefined ? { before } : {}) }],
-      `kb(salud): ${entry.id} vuelve a cargar`,
+      didNotLoad ? `kb(salud): ${entry.id} vuelve a cargar` : `kb(salud): el texto de ${entry.id} cumple las reglas`,
       'reparar-salud',
     );
     ctx.state.problems = ctx.state.problems.filter((problem) => problem.path !== path);
-    return { result: { commit, detalle: `${entry.id} vuelve a cargar` }, ids: [entry.id] };
+    return { result: { commit, detalle: didNotLoad ? `${entry.id} vuelve a cargar` : `El texto de ${entry.id} cumple las reglas` }, ids: [entry.id] };
   });
 }
 
@@ -184,6 +334,11 @@ async function renumberCopy(ctx: ServiceContext, actor: Actor, kept: string, oth
 async function relateLookAlikes(ctx: ServiceContext, actor: Actor, a: string, b: string) {
   const [first, second] = a < b ? [a, b] : [b, a];
   const still = () => lookAlikes(ctx, ctx.deps.index.all()).some((pair) => pair.a === first && pair.b === second);
+  return relatePair(ctx, actor, first, second, still, 'se parecen');
+}
+
+/** Two entries that each name the other in `relacionados`, in one commit, while `still` says the finding is there. */
+async function relatePair(ctx: ServiceContext, actor: Actor, first: string, second: string, still: () => boolean, why: string) {
   if (!still()) gone(`El par ${first} / ${second}`);
   return ctx.mutex.run(async () => {
     if (!still()) gone(`El par ${first} / ${second}`);
@@ -201,7 +356,7 @@ async function relateLookAlikes(ctx: ServiceContext, actor: Actor, a: string, b:
       assertValid(ctx, entry.path, note);
       files.push({ path: entry.path, raw: serializeNote(note.frontmatter, note.body), before: raw });
     }
-    const commit = await writeAndCommit(ctx, actor, files, `kb(salud): relaciona ${first} y ${second}, que se parecen`, 'reparar-salud');
+    const commit = await writeAndCommit(ctx, actor, files, `kb(salud): relaciona ${first} y ${second}, que ${why}`, 'reparar-salud');
     return { result: { commit, detalle: `${first} y ${second} quedan relacionadas` }, ids: [first, second] };
   });
 }

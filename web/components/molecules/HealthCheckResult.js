@@ -1,5 +1,5 @@
 // @ts-check
-import { html } from '../../core/html.js';
+import { html, useState } from '../../core/html.js';
 import { Badge } from '../atoms/Badge.js';
 import { Button } from '../atoms/Button.js';
 import { EntryRef } from '../atoms/EntryRef.js';
@@ -48,9 +48,27 @@ function findingItem(finding, index, onAction) {
   </li>`;
 }
 
+/** How many findings a check shows at first, and how many more each «Ver más» (SC-2026-044, H-28). */
+export const FINDINGS_PAGE = 50;
+
+/**
+ * The findings past the first 50 (SC-2026-044): 50 more each «Ver más», so a check with thousands does not draw them all.
+ * @param {{ findings: HealthFinding[], onAction?: (action: HealthAction) => void }} props
+ */
+function MoreFindings({ findings, onAction }) {
+  const [shown, setShown] = useState(0);
+  const left = findings.length - shown;
+  return html`${findings.slice(0, shown).map((finding, index) => findingItem(finding, FINDINGS_PAGE + index, onAction))}
+    ${
+      left > 0
+        ? html`<li class="list-none"><${Button} variant="ghost" size="sm" onClick=${() => setShown(shown + FINDINGS_PAGE)}>Ver más (${left})<//></li>`
+        : null
+    }`;
+}
+
 /**
  * One check of the vault's report: what it looks for, how many it found and which, each with what to do about it;
- * without `onAction` (Inicio), only the links.
+ * without `onAction` (Inicio), only the links. The first 50 findings, and «Ver más» for the rest (SC-2026-044).
  * @param {{ check: HealthCheck, onAction?: (action: HealthAction) => void }} props
  */
 export function HealthCheckResult({ check, onAction }) {
@@ -61,6 +79,13 @@ export function HealthCheckResult({ check, onAction }) {
       <${Badge} tone=${check.count ? TONE[check.kind] : 'ok'}>${check.count}<//>
     </header>
     <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota">${check.help}</p>
-    ${check.findings.length ? html`<ul class="grid gap-1.5 p-0 list-none">${check.findings.map((finding, index) => findingItem(finding, index, onAction))}</ul>` : null}
+    ${
+      check.findings.length
+        ? html`<ul class="grid gap-1.5 p-0 list-none">
+            ${check.findings.slice(0, FINDINGS_PAGE).map((finding, index) => findingItem(finding, index, onAction))}
+            ${check.findings.length > FINDINGS_PAGE ? html`<${MoreFindings} findings=${check.findings.slice(FINDINGS_PAGE)} onAction=${onAction} />` : null}
+          </ul>`
+        : null
+    }
   </section>`;
 }

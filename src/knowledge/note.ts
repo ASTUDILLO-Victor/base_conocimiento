@@ -221,6 +221,18 @@ export function relink(text: string, from: string, to: string): string {
   );
 }
 
+/**
+ * Takes away every wikilink to the note named `from`, leaving its text: the alias if it has one, otherwise what it
+ * named (SC-2026-044). Code stays as written.
+ */
+export function unlink(text: string, from: string): string {
+  return outsideCode(text, (prose) =>
+    prose.replace(/\[\[([^[\]|#]+)((?:#[^[\]|]*)?)(?:\|([^[\]]*))?\]\]/g, (link, target: string, _heading: string, alias: string | undefined) =>
+      linkKey(target.trim()) === linkKey(from) ? (alias ?? target).trim() : link,
+    ),
+  );
+}
+
 export function wikilink(target: string, alias?: string): string {
   return alias ? `[[${target}|${alias.replace(/[[\]|]/g, '')}]]` : `[[${target}]]`;
 }

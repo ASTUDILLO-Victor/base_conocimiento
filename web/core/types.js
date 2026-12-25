@@ -77,7 +77,7 @@
  *   enlaces_rotos: Array<{ id: string, enlaces: string[] }>,
  *   ids_duplicados: Array<{ id: string, paths: string[] }>,
  *   contenido_duplicado: string[][],
- *   metadatos: Array<{ id: string, problemas: Array<{ field: string, message: string }> }>,
+ *   metadatos: Array<{ id: string, ruta?: string, problemas: Array<{ field: string, message: string }> }>,
  *   adjuntos_sin_ficha: string[],
  *   documentos_sin_archivo: string[],
  *   documentos_modificados: string[],
@@ -93,8 +93,10 @@
  *   entradas_parecidas?: LookAlike[],
  *   calculado_en?: string,
  *   commit?: string,
- *   servidor?: { problemas: string[], avisos: string[], vault?: { codigo: string, detalle: string, liberable: boolean } },
+ *   servidor?: { problemas: Array<ServerNotice | string>, avisos: Array<ServerNotice | string>, vault?: { codigo: string, detalle: string, liberable: boolean } },
  * }} HealthData `calculado_en`, `commit` and `servidor` come with the report of Salud (SC-2026-031), not with `audit_vault`.
+ * @typedef {{ codigo: string, texto: string, accion?: string }} ServerNotice A problem or a warning of the server with its code and
+ * what the panel offers to do about it (SC-2026-044); a server of before sends only the text.
  * @typedef {{
  *   ts: string,
  *   user: string,

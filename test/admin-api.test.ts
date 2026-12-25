@@ -1238,3 +1238,38 @@ test('el mapa de la base de datos por el panel (SC-2026-030): el administrador s
   });
   assert.equal((await call('GET', '/api/admin/projects/BDA/database/tables', { token: outsider })).status, 403, 'ni el mapa de un proyecto que no ve');
 });
+
+test('las reparaciones nuevas de Salud: un revisor no repara el vault, ni un administrador limitado a un proyecto (SC-2026-044, criterio 4)', async () => {
+  const reviewer = await users.create({ user: 'rev044', name: 'Revisor 044', email: 'rev044@test.local', role: 'revisor', projects: ['*'], validDays: 30 });
+  const limited = await users.create({
+    user: 'admin-erp044',
+    name: 'Admin de ERP 044',
+    email: 'admin-erp044@test.local',
+    role: 'admin',
+    projects: ['ERP'],
+    validDays: 30,
+  });
+  const id = 'CON-ERP-20990101-AAAA';
+  const repairs: unknown[] = [
+    { tipo: 'enlace_roto', id, enlace: 'CON-ERP-20990101-ZZZZ', accion: 'reemplazar', destino: 'PRY-ERP' },
+    { tipo: 'enlace_roto', id, enlace: 'CON-ERP-20990101-ZZZZ', accion: 'quitar' },
+    { tipo: 'campo_invalido', id, campo: 'estado', valor: 'vigente' },
+    { tipo: 'contenido_duplicado', a: id, b: 'CON-ERP-20990101-BBBB', accion: 'relacionar' },
+  ];
+  for (const [who, token] of [
+    ['revisor', reviewer],
+    ['administrador limitado', limited],
+  ] as const) {
+    for (const json of repairs) {
+      const answer = await call('POST', '/api/admin/health/repairs', { token, json });
+      assert.deepEqual([answer.status, answer.body?.error?.code], [403, 'FORBIDDEN'], `${who}: ${JSON.stringify(json)}`);
+    }
+    const links = await call('GET', `/api/admin/health/links?id=${id}&enlace=CON-ERP-20990101-ZZZZ`, { token });
+    assert.equal(links.status, 403, `${who}: las sugerencias de un enlace`);
+  }
+  // The administrator of every project gets to the repair: the finding is not there, so it says so.
+  const gone = await call('POST', '/api/admin/health/repairs', { json: repairs[1] });
+  assert.deepEqual([gone.status, gone.body.error.code], [409, 'FINDING_GONE']);
+  const wrong = await call('POST', '/api/admin/health/repairs', { json: { tipo: 'campo_invalido', id, campo: 'Mal Campo', valor: 'x' } });
+  assert.equal(wrong.status, 400, 'un nombre de campo que no es de las reglas');
+});

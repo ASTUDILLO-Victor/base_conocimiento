@@ -9,6 +9,7 @@ import { Field } from '../components/molecules/Field.js';
 import { FileDrop } from '../components/molecules/FileDrop.js';
 import { UploadStatus } from '../components/molecules/UploadStatus.js';
 import { AssignDialog } from '../components/organisms/AssignDialog.js';
+import { HealthFixDialog } from '../components/organisms/HealthFixDialog.js';
 import { DataTable } from '../components/organisms/DataTable.js';
 import { HealthReport } from '../components/organisms/HealthReport.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
@@ -56,6 +57,10 @@ export function HealthPage() {
   /** @type {import('../hooks/useApi.js').ApiState<{ semanas: WeekCount[] }>} */
   const evolution = useApi('/health/evolucion?semanas=8');
   const [editing, setEditing] = useState(/** @type {{ ruta: string, contenido: string, error: string } | null} */ (null));
+  // A link, a field, the evidence, returning or discarding a change (SC-2026-044).
+  const [fixing, setFixing] = useState(/** @type {import('../components/organisms/HealthFixDialog.js').HealthFix | null} */ (null));
+  // A request to the server, confirmed first when it says so (SC-2026-044).
+  const [asking, setAsking] = useState(/** @type {Extract<HealthAction, { kind: 'pedir' }> | null} */ (null));
 
   const refresh = useAction(async () => {
     await api.post('/health/refresh', {}, { timeoutMs: LONG_WAIT_MS });
@@ -66,6 +71,12 @@ export function HealthPage() {
     health.reload();
   };
   const repair = useAction(async (/** @type {Record<string, unknown>} */ body) => done(/** @type {RepairResult} */ (await api.post(REPAIRS, body))));
+  const request = useAction(async (/** @type {Extract<HealthAction, { kind: 'pedir' }>} */ action) => {
+    await api.post(action.path, action.body, { timeoutMs: LONG_WAIT_MS });
+    showToast({ kind: 'ok', title: action.label, detail: action.done });
+    setAsking(null);
+    health.reload();
+  });
   const openNote = useAction(async (/** @type {string} */ ruta) => {
     setEditing(/** @type {{ ruta: string, contenido: string, error: string }} */ (await api.get(brokenNotePath(ruta))));
   });
@@ -77,6 +88,10 @@ export function HealthPage() {
     } else if (action.kind === 'subir') setMissing(action.id);
     else if (action.kind === 'editar') void openNote.run(action.ruta);
     else if (action.kind === 'asignar') setAssigning({ ids: [action.id], project: action.id.split('-')[1] ?? '', kind: action.para, title: action.id });
+    else if (action.kind === 'pedir') {
+      if (action.confirm) setAsking(action);
+      else void request.run(action);
+    } else if (action.kind !== 'abrir') setFixing(action);
   };
   // The dialog closes also when the repair fails, so its notice is not left behind it.
   const confirm = async () => {
@@ -109,6 +124,25 @@ export function HealthPage() {
     }
     ${health.data ? html`<${HealthReport} report=${health.data} onAction=${act} />` : health.loading ? html`<${Spinner} label="Revisando el vault" />` : null}
     ${evolution.data ? html`<${HealthWeeks} weeks=${evolution.data.semanas} />` : null}
+    <${HealthFixDialog}
+      fix=${fixing}
+      onDone=${(/** @type {string} */ detail) => {
+        setFixing(null);
+        showToast({ kind: 'ok', title: 'Resuelto', detail });
+        health.reload();
+      }}
+      onCancel=${() => setFixing(null)}
+    />
+    <${ConfirmDialog}
+      id="salud-pedir"
+      open=${asking !== null}
+      title=${asking ? `¿${asking.label}?` : ''}
+      description=${asking?.confirm ?? ''}
+      confirmLabel=${asking?.label ?? 'Confirmar'}
+      busy=${request.busy}
+      onConfirm=${() => asking && request.run(asking)}
+      onCancel=${() => setAsking(null)}
+    />
     <${AssignDialog}
       target=${assigning}
       onDone=${() => {

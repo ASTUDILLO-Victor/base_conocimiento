@@ -146,6 +146,11 @@ export class KnowledgeService {
     return health.warmHealth(this.ctx);
   }
 
+  /** Where a broken link may have meant to point (SC-2026-044). */
+  linkSuggestions(actor: Actor, input: { id: string; enlace: string }) {
+    return repairs.linkSuggestions(this.ctx, actor, input);
+  }
+
   brokenNote(actor: Actor, input: { ruta: string }) {
     return repairs.brokenNote(this.ctx, actor, input);
   }

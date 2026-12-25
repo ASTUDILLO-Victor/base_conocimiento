@@ -8,8 +8,16 @@
  *   | { kind: 'editar', label: string, ruta: string }
  *   | { kind: 'abrir', label: string, to: string }
  *   | { kind: 'asignar', label: string, id: string, para: 'revision' | 'autor' }
+ *   | { kind: 'enlace', label: string, id: string, enlace: string }
+ *   | { kind: 'campo', label: string, id: string, campo: string, opciones?: string[] }
+ *   | { kind: 'evidencia', label: string, id: string }
+ *   | { kind: 'devolver', label: string, id: string, motivo: string }
+ *   | { kind: 'descartar', label: string, id: string }
+ *   | { kind: 'pedir', label: string, path: string, body: Record<string, unknown>, done: string, confirm?: string }
  * )} HealthAction What a person does about a finding in Salud (SC-2026-031): a repair (with what to confirm first), the file
- * a document lost, the raw text of a note that does not load, or the entry where it is fixed.
+ * a document lost, the raw text of a note that does not load, or the entry where it is fixed. SC-2026-044 adds the
+ * destination of a broken link, one field, the evidence of a change, returning it to its author with a reason ready to
+ * edit, discarding it, and a request to the server (sync, back up, rebuild a graph).
  * @typedef {{ refs?: string[], paths?: string[], detail?: string, actions?: HealthAction[] }} HealthFinding What one check found: entries, files, a detail and what to do.
  * @typedef {'problem' | 'warning' | 'pending'} HealthKind
  * @typedef {{ key: string, label: string, help: string, kind: HealthKind, count: number, findings: HealthFinding[] }} HealthCheck
@@ -68,22 +76,33 @@ export function healthChecks(report) {
       'problem',
       'enlaces_rotos',
       'Enlaces rotos',
-      'Enlaces que no llevan a ninguna nota del vault.',
-      report.enlaces_rotos.map((found) => ({
-        refs: [found.id],
-        detail: found.enlaces.join(', '),
-        actions: [{ kind: 'abrir', label: 'Abrir la entrada', to: `/entradas/${found.id}` }],
-      })),
+      'Enlaces que no llevan a ninguna nota del vault: elija a qué entrada llevan, o quítelos y quede su texto. La nota se corrige sin abrirla.',
+      // One finding per link (SC-2026-044): each is pointed elsewhere or taken away on its own.
+      report.enlaces_rotos.flatMap((found) =>
+        found.enlaces.map((enlace) => ({
+          refs: [found.id],
+          detail: `[[${enlace}]]`,
+          actions: /** @type {HealthAction[]} */ ([
+            { kind: 'enlace', label: 'Elegir el destino', id: found.id, enlace },
+            {
+              kind: 'reparar',
+              label: 'Quitar el enlace',
+              body: { tipo: 'enlace_roto', id: found.id, enlace, accion: 'quitar' },
+              confirm: `El enlace [[${enlace}]] sale de ${found.id} y queda su texto.`,
+            },
+          ]),
+        })),
+      ),
     ),
     check(
       'problem',
       'metadatos',
       'Notas que no cumplen las reglas',
-      'Frontmatter, ID, nombre del archivo o cuerpo fuera de las reglas del vault; incluye posibles secretos, marcadores de conflicto y notas demasiado grandes.',
+      'Frontmatter, ID, nombre del archivo o cuerpo fuera de las reglas del vault; incluye posibles secretos, marcadores de conflicto y notas demasiado grandes. Un campo se corrige solo; el texto, en su editor.',
       report.metadatos.map((found) => ({
         refs: [found.id],
         detail: found.problemas.map((issue) => `${issue.field}: ${issue.message}`).join('; '),
-        actions: [{ kind: 'abrir', label: 'Abrir la entrada', to: `/entradas/${found.id}` }],
+        actions: ruleActions(found),
       })),
     ),
     check(
@@ -150,7 +169,8 @@ export function healthChecks(report) {
       'contenido_duplicado',
       'Contenido duplicado',
       'Entradas con el mismo texto: puede ser una copia, o no. Es un aviso y no cuenta como problema.',
-      report.contenido_duplicado.map((ids) => ({ refs: ids })),
+      // Two by two, those that neither names (SC-2026-044): related, or one retired in favour of the other.
+      report.contenido_duplicado.map((ids) => ({ refs: ids, actions: pairActions(ids[0] ?? '', ids[1] ?? '', 'tienen el mismo texto') })),
     ),
     check(
       'warning',
@@ -160,16 +180,7 @@ export function healthChecks(report) {
       (report.entradas_parecidas ?? []).map((pair) => ({
         refs: [pair.a, pair.b],
         detail: lookAlikeDetail(pair),
-        actions: [
-          {
-            kind: 'reparar',
-            label: 'Relacionarlas',
-            body: { tipo: 'entradas_parecidas', a: pair.a, b: pair.b, accion: 'relacionar' },
-            confirm: `${pair.a} y ${pair.b} se nombran en «relacionados»; las dos siguen vigentes.`,
-          },
-          { kind: 'abrir', label: `Retirar ${pair.a} a favor de ${pair.b}`, to: retireLink(pair.a, pair.b) },
-          { kind: 'abrir', label: `Retirar ${pair.b} a favor de ${pair.a}`, to: retireLink(pair.b, pair.a) },
-        ],
+        actions: pairActions(pair.a, pair.b, 'se parecen'),
       })),
     ),
     check(
@@ -177,21 +188,29 @@ export function healthChecks(report) {
       'propuestas_pendientes',
       'Propuestas pendientes',
       'Esperan la revisión de otra persona con rol de revisor o administrador.',
-      report.propuestas_pendientes.map((id) => ({ refs: [id] })),
+      report.propuestas_pendientes.map((id) => ({ refs: [id], actions: [{ kind: 'abrir', label: 'Revisar', to: `/propuestas/${id}` }] })),
     ),
     check(
       'pending',
       'resueltos_sin_evidencia',
       'Resueltos sin evidencia',
       'Fixes y funcionalidades declarados resueltos sin ningún commit: quien los registró debe completar repositorio, rama y commits, o reabrirlos.',
-      report.resueltos_sin_evidencia.map((id) => ({ refs: [id], actions: [{ kind: 'asignar', label: 'Asignar', id, para: 'autor' }] })),
+      // Returning it is the default (SC-2026-044, recommendation 2); the administrator may also complete it, in their name.
+      report.resueltos_sin_evidencia.map((id) => ({
+        refs: [id],
+        actions: [
+          { kind: 'devolver', label: 'Devolver al autor', id, motivo: NO_EVIDENCE_REASON },
+          { kind: 'evidencia', label: 'Completar la evidencia', id },
+          { kind: 'asignar', label: 'Asignar', id, para: 'autor' },
+        ],
+      })),
     ),
     check(
       'pending',
       'resueltos_sin_verificar',
       'Resueltos sin verificar hace más de 14 días',
       'Cambios resueltos que todavía esperan a QA o a un revisor, contados desde la fecha de resolución (o la última actualización, si no la tienen).',
-      report.resueltos_sin_verificar.map((id) => ({ refs: [id] })),
+      report.resueltos_sin_verificar.map((id) => ({ refs: [id], actions: [{ kind: 'abrir', label: 'Verificar', to: verdictLink(id) }] })),
     ),
     check(
       'pending',
@@ -199,7 +218,15 @@ export function healthChecks(report) {
       'Cambios estancados',
       'Reportados o en análisis sin ninguna actualización en más de 90 días: conviene retomarlos o descartarlos con motivo. Nada cambia solo.',
       // Its author's work, or anyone's of the project (SC-2026-052).
-      report.cambios_estancados.map((id) => ({ refs: [id], actions: [{ kind: 'asignar', label: 'Asignar', id, para: 'autor' }] })),
+      // Asking for an update returns it to its author (SC-2026-044, recommendation 1).
+      report.cambios_estancados.map((id) => ({
+        refs: [id],
+        actions: [
+          { kind: 'devolver', label: 'Pedir una actualización', id, motivo: STALLED_REASON },
+          { kind: 'descartar', label: 'Descartar', id },
+          { kind: 'asignar', label: 'Asignar', id, para: 'autor' },
+        ],
+      })),
     ),
     check(
       'pending',
@@ -220,7 +247,7 @@ export function healthChecks(report) {
       'grafos_desactualizados',
       'Grafos de código sin enviar',
       'Grafos que su constructor no envía hace más de los días configurados (graphs.staleAfterDays): puede haberse detenido. Es un aviso y no cuenta como problema.',
-      report.grafos_desactualizados.map((graph) => ({ detail: graph })),
+      report.grafos_desactualizados.map((graph) => ({ detail: graph, actions: graphActions(graph) })),
     ),
     {
       key: 'pendientes_de_verificacion',
@@ -228,7 +255,100 @@ export function healthChecks(report) {
       help: 'Entradas que un revisor todavía no marcó como verificadas.',
       kind: 'pending',
       count: report.pendientes_de_verificacion,
-      findings: [],
+      findings: report.pendientes_de_verificacion
+        ? [
+            {
+              detail: `${report.pendientes_de_verificacion} ${report.pendientes_de_verificacion === 1 ? 'entrada espera' : 'entradas esperan'} un veredicto.`,
+              actions: [{ kind: 'abrir', label: 'Ir a la cola', to: '/verificacion' }],
+            },
+          ]
+        : [],
+    },
+  ];
+}
+
+/** The reason a change resolved without evidence goes back to its author with, ready to edit (SC-2026-044). */
+export const NO_EVIDENCE_REASON = 'Está resuelto sin evidencia: complete el repositorio, la rama y los commits que lo contienen, o vuelva a abrirlo.';
+/** The reason a stalled change goes back to its author with, ready to edit (SC-2026-044). */
+export const STALLED_REASON = 'Lleva más de 90 días sin cambios: actualícelo con lo que se sabe hoy, o descártelo con su motivo.';
+
+/** The fields Salud does not correct one by one: the ID, the type and the text go with the editor of the note. */
+const TEXT_FIELDS = new Set(['id', 'tipo', 'cuerpo', 'contenido', '(raíz)']);
+
+/**
+ * What to do about a note that breaks the rules (SC-2026-044): each field that fails, corrected alone (with the options
+ * the schema allows, when it says them); the ID, the type or the text, in the editor of the note.
+ * @param {HealthData['metadatos'][number]} found
+ * @returns {HealthAction[]}
+ */
+export function ruleActions(found) {
+  /** @type {Map<string, string[] | undefined>} */
+  const fields = new Map();
+  let text = false;
+  for (const issue of found.problemas) {
+    const field = issue.field.split('.')[0] ?? issue.field;
+    if (TEXT_FIELDS.has(field)) {
+      text = true;
+      continue;
+    }
+    const options = /opciones: (.+)$/.exec(issue.message)?.[1]?.split(', ');
+    fields.set(field, options ?? fields.get(field));
+  }
+  /** @type {HealthAction[]} */
+  const actions = [...fields].map(([campo, opciones]) => ({
+    kind: 'campo',
+    label: `Corregir ${campo}`,
+    id: found.id,
+    campo,
+    ...(opciones ? { opciones } : {}),
+  }));
+  if (text) {
+    actions.push(
+      found.ruta ? { kind: 'editar', label: 'Corregir el texto', ruta: found.ruta } : { kind: 'abrir', label: 'Abrir la entrada', to: `/entradas/${found.id}` },
+    );
+  }
+  return actions;
+}
+
+/**
+ * Two entries that may be one (SC-2026-035, SC-2026-044): related, or one retired in favour of the other.
+ * @param {string} a @param {string} b @param {string} why
+ * @returns {HealthAction[]}
+ */
+function pairActions(a, b, why) {
+  const tipo = why === 'se parecen' ? 'entradas_parecidas' : 'contenido_duplicado';
+  return [
+    {
+      kind: 'reparar',
+      label: 'Relacionarlas',
+      body: { tipo, a, b, accion: 'relacionar' },
+      confirm: `${a} y ${b} se nombran en «relacionados»; las dos siguen vigentes.`,
+    },
+    { kind: 'abrir', label: `Retirar ${a} a favor de ${b}`, to: retireLink(a, b) },
+    { kind: 'abrir', label: `Retirar ${b} a favor de ${a}`, to: retireLink(b, a) },
+  ];
+}
+
+/** The page of an entry with its verdict open (SC-2026-044). @param {string} id */
+export function verdictLink(id) {
+  return `/entradas/${id}?${new URLSearchParams({ veredicto: '1' })}`;
+}
+
+/**
+ * «Reconstruir ahora» for a graph its builder stopped sending (SC-2026-044): `proyecto/repo@rama`, rebuilt from zero.
+ * @param {string} graph
+ * @returns {HealthAction[]}
+ */
+export function graphActions(graph) {
+  const match = /^([A-Z0-9]{2,8})\/([^@]+)@/.exec(graph);
+  if (!match) return [];
+  return [
+    {
+      kind: 'pedir',
+      label: 'Reconstruir ahora',
+      path: '/graphs/rebuild',
+      body: { project: match[1], repositorio: match[2] },
+      done: `El constructor reconstruye ${match[2]} en su próximo ciclo.`,
     },
   ];
 }
@@ -261,6 +381,43 @@ function fileName(path) {
 
 /** The line of `status` that repeats the block of the vault, shown as its own check with «Liberar». */
 const BLOCK_LINE = 'el vault no admite escrituras';
+
+/** A notice of the server as the panel reads it: a server of before sends only its text. @param {import('./types.js').ServerNotice | string} notice */
+function noticeOf(notice) {
+  return typeof notice === 'string' ? { codigo: notice.startsWith(BLOCK_LINE) ? 'vault_bloqueado' : '', texto: notice } : notice;
+}
+
+/**
+ * What the panel does about a notice of the server (SC-2026-044): sync or back up now, here; the certificate, the backups,
+ * their passphrase, the audit trail or a user, where they are changed. Without one, the text says what to do and where.
+ * @param {string | undefined} action
+ * @returns {HealthAction[]}
+ */
+export function noticeActions(action) {
+  if (!action) return [];
+  if (action.startsWith('usuario:')) {
+    const user = action.slice('usuario:'.length);
+    return [{ kind: 'abrir', label: `Ver a ${user}`, to: `/usuarios/${encodeURIComponent(user)}` }];
+  }
+  /** @type {Record<string, HealthAction>} */
+  const known = {
+    sincronizar: { kind: 'pedir', label: 'Sincronizar ahora', path: '/vault/sync', body: {}, done: 'Las ediciones manuales quedaron confirmadas.' },
+    respaldar: {
+      kind: 'pedir',
+      label: 'Respaldar ahora',
+      path: '/backups',
+      body: {},
+      done: 'El respaldo está en curso; aparece en Sistema → Servidor → Respaldo cuando termina.',
+      confirm: 'El servidor hace un respaldo cifrado ahora, como el diario.',
+    },
+    respaldo: { kind: 'abrir', label: 'Ir al respaldo', to: '/servidor?pestana=respaldo' },
+    certificado: { kind: 'abrir', label: 'Cambiar el certificado', to: '/servidor?pestana=configuracion' },
+    clave_respaldo: { kind: 'abrir', label: 'Ir a la clave del respaldo', to: '/servidor?pestana=estado' },
+    auditoria: { kind: 'abrir', label: 'Comprobar la auditoría', to: '/auditoria' },
+    usuarios: { kind: 'abrir', label: 'Ver los usuarios', to: '/usuarios' },
+  };
+  return known[action] ? [known[action]] : [];
+}
 
 /**
  * What the server says of itself (SC-2026-031): the block of the vault with «Liberar» when the server can undo it, or
@@ -303,14 +460,17 @@ export function serverChecks(report) {
       'servidor_problemas',
       'Problemas del servidor',
       'Sincronización, auditoría, cuentas, certificado y respaldo: lo que el servidor sabe de sí mismo.',
-      server.problemas.filter((text) => !text.startsWith(BLOCK_LINE)).map((detail) => ({ detail })),
+      server.problemas
+        .map(noticeOf)
+        .filter((notice) => notice.codigo !== 'vault_bloqueado')
+        .map((notice) => ({ detail: notice.texto, actions: noticeActions(notice.accion) })),
     ),
     check(
       'warning',
       'servidor_avisos',
       'Avisos del servidor',
       'Lo que conviene atender antes de que sea un problema.',
-      server.avisos.map((detail) => ({ detail })),
+      server.avisos.map(noticeOf).map((notice) => ({ detail: notice.texto, actions: noticeActions(notice.accion) })),
     ),
   ];
 }

@@ -344,6 +344,14 @@ export function EntryDetailPage({ params }) {
     setRetireOffered(true);
     openProposal(retireInFavourOf(data.frontmatter, retireFor));
   }, [data, retireFor, retireOffered]);
+  // «Verificar» of Salud (SC-2026-044) lands on the verdict, once the entry is shown.
+  const toVerdict = params['veredicto'] === '1';
+  useEffect(() => {
+    if (!data || !toVerdict) return;
+    const box = document.getElementById('veredicto-elegido');
+    box?.scrollIntoView({ block: 'center' });
+    box?.focus();
+  }, [data, toVerdict]);
   const cancelProposal = () => {
     propose.clear();
     entry.reload();

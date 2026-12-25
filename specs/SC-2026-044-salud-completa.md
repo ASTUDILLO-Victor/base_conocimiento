@@ -2,11 +2,11 @@
 id: SC-2026-044-salud-completa
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-21
-actualizada: 2026-12-21
+actualizada: 2026-12-25
 programa: Etapa 8 — pedido del 21/12
 paso: —
 horas: 16
@@ -129,3 +129,31 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   comprobación «mapa viejo».
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: **implementada** en `etapa-7` (sesión autónoma); falta el criterio 6 manual.
+  - **Cada hallazgo con su acción** (`web/core/health.js`): un enlace roto es un hallazgo por enlace, con «Elegir el
+    destino» (hasta cinco sugerencias de `GET /health/links`, u otra entrada por su ID) y «Quitar el enlace»; una nota
+    fuera de las reglas, «Corregir <campo>» por cada campo (con las opciones del esquema cuando las dice) y, si falla el
+    ID, el tipo o el texto, «Corregir el texto» en el editor de las notas que no cargan, que ahora abre también estas;
+    el contenido duplicado se relaciona o se retira una a favor de la otra; las propuestas se revisan; un resuelto sin
+    evidencia se devuelve al autor (primero, recomendación 2), se completa o se asigna; uno sin verificar abre la entrada
+    en su veredicto (`?veredicto=1`); uno estancado pide una actualización (devuelta, recomendación 1), se descarta o se
+    asigna; un grafo sin enviar se reconstruye; los pendientes van a la cola; cada aviso del servidor tiene su acción.
+  - **El servidor**: `serverNotices` (`src/service/health.ts`) da cada problema y aviso como `{ codigo, texto, accion? }`;
+    `status()` y `/healthz` siguen con sus textos y sus códigos. Reparaciones nuevas en `src/service/repairs.ts`:
+    `enlace_roto` (reemplazar o quitar, con `unlink` nuevo en `src/knowledge/note.ts`), `campo_invalido` (el campo tiene
+    que fallar las reglas y no ser el ID ni el tipo; se guarda si la nota cumple entonces las reglas de cualquier
+    escritura) y `contenido_duplicado`. «Contenido duplicado» pasa a dar pares de entradas vigentes que ninguna nombra,
+    así relacionarlas o retirar una resuelve el hallazgo. El informe suma `ruta` a cada nota de `metadatos`.
+  - **El panel**: `HealthFixDialog` (enlace, campo, evidencia, devolver y descartar; devolver y descartar usan la edición
+    de siempre, con sus reglas y su historial), las peticiones al servidor (sincronizar, respaldar, reconstruir) con su
+    confirmación cuando corresponde, Sistema → Servidor abre la pestaña de `?pestana=`, y cada comprobación muestra 50
+    hallazgos con «Ver más (n)». Después de resolver, el informe se vuelve a pedir y el contador baja.
+  - **Decisiones al implementar**: los pendientes de verificación muestran un hallazgo con «Ir a la cola» para que la
+    comprobación tenga su acción; un aviso de tokens por vencer de varias personas lleva a la lista de usuarios; lo que no
+    se arregla desde el panel (la base de cuentas, el archivo de usuarios) no tiene acción y su texto dice qué hacer.
+  - **Pruebas**: `repairs.test.ts` (3, criterio 1), `health.test.ts` (criterio 2), `web.test.ts` (criterio 3, que
+    recorre todas las comprobaciones —20 hoy, las 18 de la spec y dos que se sumaron— y el diálogo), `admin-api.test.ts`
+    (criterio 4), y los ajustes de las pruebas de Salud de SC-2026-031 al comportamiento nuevo.
+  - **Mutaciones**: 29/29 detectadas (`herramientas/mutaciones-sc044.json`). Dos sobrevivieron la primera vez por
+    huecos de las pruebas (con la lista de duplicados vacía la comprobación del par daba igual, y el criterio 3 no miraba
+    los dos botones del enlace roto); se agregaron las aserciones y murieron.

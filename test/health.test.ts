@@ -3,6 +3,7 @@ import { appendFile, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { VERIFIABLE_TYPES } from '../src/knowledge/types.ts';
+import { NOTICE_ACTIONS } from '../src/service/health.ts';
 import type { KnowledgeService } from '../src/service/knowledge-service.ts';
 import { miniGraph } from './graph-fixtures.ts';
 import { ADMIN, actor, createFixture, openService, type Fixture } from './helpers.ts';
@@ -404,5 +405,46 @@ test('con la base de cuentas caída, /healthz responde 503 con base_de_cuentas, 
     );
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('cada problema y aviso del servidor llega a Salud con su código y, si la tiene, su acción; el estado sigue dando sus textos (SC-2026-044, criterio 2)', async () => {
+  // A token about to expire, the accounts database down and a daily backup without its passphrase.
+  await service.createUser(ADMIN, { user: 'vence', name: 'Vence Pronto', email: 'vence@test.local', role: 'lector', projects: ['ERP'], validDays: 3 });
+  const accounts = new MemoryAccounts(() => true);
+  accounts.ping = async () => {
+    throw new Error('connect ECONNREFUSED');
+  };
+  const before = fx.config.backup.time;
+  fx.config.backup.time = '13:00';
+  try {
+    const linked = await openService(fx, { accounts, now: () => clock });
+    await linked.checkAccountsDatabase();
+    const report = await linked.healthReport(ADMIN, { force: true });
+    const server = report.servidor;
+    const byCode = (list: Array<{ codigo: string; texto: string; accion?: string }>) => new Map(list.map((notice) => [notice.codigo, notice]));
+    const problems = byCode(server.problemas);
+    const warnings = byCode(server.avisos);
+    assert.equal(problems.get('respaldo_sin_clave')?.accion, 'clave_respaldo', 'la clave del respaldo, donde se carga');
+    assert.equal(problems.get('base_de_cuentas')?.accion, undefined, 'la base de cuentas no se arregla desde el panel');
+    assert.match(problems.get('base_de_cuentas')?.texto ?? '', /revise el servicio de MySQL/, 'el texto dice qué hacer');
+    assert.equal(warnings.get('respaldo_ninguno')?.accion, 'respaldar', '«Respaldar ahora»');
+    assert.equal(warnings.get('tokens_por_vencer')?.accion, 'usuario:vence', 'la persona cuyo token vence');
+    for (const notice of [...server.problemas, ...server.avisos]) {
+      assert.match(notice.codigo, /^[a-z_]+$/, notice.texto);
+      assert.ok(notice.texto.length > 0);
+      if (notice.accion) assert.ok(NOTICE_ACTIONS.includes(notice.accion as never) || notice.accion.startsWith('usuario:'), notice.accion);
+    }
+    assert.deepEqual(
+      linked.status().problemas,
+      server.problemas.map((notice) => notice.texto),
+      'el estado y el probe siguen con sus textos',
+    );
+    assert.deepEqual(
+      linked.status().avisos,
+      server.avisos.map((notice) => notice.texto),
+    );
+  } finally {
+    fx.config.backup.time = before;
   }
 });

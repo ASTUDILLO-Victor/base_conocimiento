@@ -24,6 +24,7 @@ import {
   documentsQuery,
   documentVersionQuery,
   repairBody,
+  linkSuggestionsQuery,
   entriesQuery,
   builderProcessBody,
   credentialBody,
@@ -270,6 +271,11 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/health/notes',
     route((req, actor) => service.brokenNote(actor, brokenNoteQuery.parse(req.query))),
+  );
+  // Where a broken link may have meant to point (SC-2026-044).
+  router.get(
+    '/health/links',
+    route((req, actor) => service.linkSuggestions(actor, linkSuggestionsQuery.parse(req.query))),
   );
   router.post(
     '/health/repairs',

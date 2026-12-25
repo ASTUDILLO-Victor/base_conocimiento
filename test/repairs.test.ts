@@ -243,3 +243,154 @@ test('desde el panel, «Liberar» y el texto crudo de una nota piden la sesión 
   await assert.rejects(service.repair(fromPanel, { tipo: 'nota_que_no_carga', ruta: 'Proyectos/x.md', contenido: '' }), { code: 'CONFIRMATION_REQUIRED' });
   await assert.rejects(fx.service.repair(actor('rev1', 'revisor'), { tipo: 'vault_bloqueado' }), { code: 'FORBIDDEN' });
 });
+
+/** Writes a note of the vault by hand, as an edit outside the server would, and lets the server see it. */
+async function editByHand(id: string, change: (text: string) => string): Promise<string> {
+  const ruta = (await fx.service.get(ADMIN, { id })).ruta;
+  await writeFile(disk(ruta), change(await readFile(disk(ruta), 'utf8')));
+  await fx.service.sync(ADMIN);
+  return ruta;
+}
+
+const GONE = 'CON-ERP-20990101-ZZZZ';
+const OTHER_CASE = { distinta_porque: 'Otro caso de la prueba, distinto de los parecidos' };
+
+test('un enlace roto se apunta a la entrada elegida o se quita dejando su texto: la nota queda válida, en un commit con su autor (SC-2026-044, criterio 1)', async () => {
+  const target = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'La conciliación de tarjetas espera al día siguiente',
+    secciones: { Descripción: 'El banco manda el archivo de tarjetas al otro día.' },
+  });
+  const linked = async (titulo: string) => {
+    const created = await fx.service.create(dev, {
+      project: 'ERP',
+      tipo: 'conocimiento',
+      titulo,
+      secciones: { Descripción: `${titulo}, con su detalle.` },
+      allow_similar: OTHER_CASE,
+    });
+    await editByHand(created.id, (text) =>
+      text
+        .replace(/^(actualizado_por: .*)$/m, `$1\nrelacionados:\n  - "[[${GONE}]]"`)
+        .concat(`\nVer [[${GONE}]] y también [[${GONE}|la nota vieja]]; en código \`[[${GONE}]]\` queda.\n`),
+    );
+    return created.id;
+  };
+  const pointed = await linked('El cierre de tarjetas usa el archivo del banco');
+  const removed = await linked('El archivo del banco llega cifrado');
+  const broken = async () => (await audit()).enlaces_rotos.map((item) => item.id);
+  assert.ok((await broken()).includes(pointed) && (await broken()).includes(removed), 'los dos tienen el enlace roto');
+
+  const suggested = await fx.service.linkSuggestions(ADMIN, { id: pointed, enlace: GONE });
+  assert.ok(suggested.sugerencias.length <= 5, 'hasta cinco');
+  assert.ok(!suggested.sugerencias.some((one) => one.id === pointed), 'nunca la misma nota');
+
+  const replaced = await fx.service.repair(ADMIN, { tipo: 'enlace_roto', id: pointed, enlace: GONE, accion: 'reemplazar', destino: target.id });
+  assert.deepEqual(await commitOf(replaced.commit!), ['admin', 'reparar-salud']);
+  const after = await fx.service.get(ADMIN, { id: pointed });
+  const shownTarget = await fx.service.get(ADMIN, { id: target.id });
+  const name = path.basename(shownTarget.ruta, '.md');
+  assert.deepEqual(
+    after.frontmatter['relacionados'],
+    [`[[${name}|${String(shownTarget.frontmatter['titulo'])}]]`],
+    'en el frontmatter, como escribe el servidor',
+  );
+  assert.ok(after.body.includes(`Ver [[${name}]] y también [[${name}|la nota vieja]]`), 'y en el texto, con su alias');
+  assert.ok(after.body.includes(`\`[[${GONE}]]\``), 'el código queda como estaba');
+  assert.equal((await lastAudit())['tool'], 'reparar_salud');
+
+  const taken = await fx.service.repair(ADMIN, { tipo: 'enlace_roto', id: removed, enlace: GONE, accion: 'quitar' });
+  assert.ok(taken.commit);
+  const without = await fx.service.get(ADMIN, { id: removed });
+  assert.deepEqual(without.frontmatter['relacionados'], [], 'el enlace sale de la lista');
+  assert.ok(without.body.includes(`Ver ${GONE} y también la nota vieja;`), 'queda su texto');
+  const report = await audit();
+  assert.ok(!report.enlaces_rotos.some((item) => item.id === pointed || item.id === removed), 'sin enlaces rotos');
+  assert.ok(!report.metadatos.some((item) => item.id === pointed || item.id === removed), 'y las dos notas cumplen las reglas');
+
+  await assert.rejects(fx.service.repair(ADMIN, { tipo: 'enlace_roto', id: removed, enlace: GONE, accion: 'quitar' }), { code: 'FINDING_GONE' });
+  const another = await linked('El archivo del banco trae el lote');
+  await assert.rejects(fx.service.repair(ADMIN, { tipo: 'enlace_roto', id: another, enlace: GONE, accion: 'reemplazar', destino: 'CON-ERP-20990101-NADA' }), {
+    code: 'NOT_FOUND',
+  });
+  await assert.rejects(fx.service.repair(actor('rev1', 'revisor'), { tipo: 'enlace_roto', id: another, enlace: GONE, accion: 'quitar' }), {
+    code: 'FORBIDDEN',
+  });
+});
+
+test('un campo que no cumple las reglas se corrige solo, con las reglas de cualquier escritura; el ID y el texto van al editor (SC-2026-044, criterio 1)', async () => {
+  const created = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'El lote de tarjetas se cierra a medianoche',
+    secciones: { Descripción: 'El lote se cierra a las 00:00 y se envía al banco.' },
+    allow_similar: OTHER_CASE,
+  });
+  const ruta = await editByHand(created.id, (text) => text.replace(/^estado: .*$/m, 'estado: inventado'));
+  const issues = async () => (await audit()).metadatos.find((item) => item.id === created.id);
+  const found = await issues();
+  assert.equal(found?.ruta, ruta, 'el informe dice dónde está');
+  assert.ok(
+    found?.problemas.some((issue) => issue.field === 'estado' && /opciones: /.test(issue.message)),
+    'con las opciones',
+  );
+
+  await assert.rejects(fx.service.repair(ADMIN, { tipo: 'campo_invalido', id: created.id, campo: 'estado', valor: 'otro-inventado' }), {
+    code: 'VALIDATION_FAILED',
+  });
+  await assert.rejects(fx.service.repair(ADMIN, { tipo: 'campo_invalido', id: created.id, campo: 'titulo', valor: 'Otro título' }), { code: 'FINDING_GONE' });
+  await assert.rejects(fx.service.repair(ADMIN, { tipo: 'campo_invalido', id: created.id, campo: 'id', valor: 'CON-ERP-1' }), { code: 'FINDING_GONE' });
+  const fixed = await fx.service.repair(ADMIN, { tipo: 'campo_invalido', id: created.id, campo: 'estado', valor: 'vigente' });
+  assert.deepEqual(await commitOf(fixed.commit!), ['admin', 'reparar-salud']);
+  assert.equal(await issues(), undefined, 'cumple las reglas');
+  assert.equal((await fx.service.get(ADMIN, { id: created.id })).frontmatter['estado'], 'vigente');
+
+  // The text: a conflict marker goes to the editor of the note, which writes only what passes the rules.
+  await editByHand(created.id, (text) => `${text}\n<<<<<<< HEAD\nuna versión\n=======\notra\n>>>>>>> rama\n`);
+  const note = await fx.service.brokenNote(ADMIN, { ruta });
+  assert.match(note.error, /marcadores de conflicto/);
+  await assert.rejects(fx.service.repair(ADMIN, { tipo: 'nota_que_no_carga', ruta, contenido: note.contenido }), { code: 'VALIDATION_FAILED' });
+  const clean = note.contenido.replace(/\n<<<<<<< HEAD[\s\S]*>>>>>>> rama\n/, '\n');
+  const written = await fx.service.repair(ADMIN, { tipo: 'nota_que_no_carga', ruta, contenido: clean });
+  assert.match(written.detalle, /cumple las reglas/);
+  assert.equal(await issues(), undefined);
+  await assert.rejects(fx.service.brokenNote(ADMIN, { ruta }), { code: 'FINDING_GONE' }, 'una nota sana no se abre en el editor');
+});
+
+test('dos entradas con el mismo texto se relacionan: cada una nombra a la otra y el par sale de Salud (SC-2026-044, criterio 1)', async () => {
+  const text = { Descripción: 'El proveedor manda el archivo de pagos por SFTP a las seis.' };
+  const a = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Los pagos llegan por SFTP',
+    secciones: text,
+    allow_similar: OTHER_CASE,
+  });
+  const b = await fx.service.create(dev, {
+    project: 'ERP',
+    tipo: 'conocimiento',
+    titulo: 'Los pagos llegan por SFTP',
+    secciones: text,
+    allow_similar: OTHER_CASE,
+  });
+  const [first, second] = [a.id, b.id].sort();
+  const pairs = async () => (await audit()).contenido_duplicado;
+  assert.ok(
+    (await pairs()).some(([x, y]) => x === first && y === second),
+    'el par, en orden',
+  );
+  const related = await fx.service.repair(ADMIN, { tipo: 'contenido_duplicado', a: b.id, b: a.id, accion: 'relacionar' });
+  assert.deepEqual(await commitOf(related.commit!), ['admin', 'reparar-salud']);
+  const relatedTo = async (id: string) => String((await fx.service.get(ADMIN, { id })).frontmatter['relacionados']);
+  assert.ok((await relatedTo(a.id)).startsWith(`[[${b.id} `), 'a nombra a b');
+  assert.ok((await relatedTo(b.id)).startsWith(`[[${a.id} `), 'b nombra a a');
+  assert.ok(!(await pairs()).some(([x, y]) => x === first && y === second), 'ya se nombran: sale');
+  // Another pair still waits: the one already related is gone anyway.
+  const other = { Descripción: 'El proveedor manda el archivo de cobros por SFTP a las siete.' };
+  for (const titulo of ['Los cobros llegan por SFTP', 'Los cobros llegan por SFTP']) {
+    await fx.service.create(dev, { project: 'ERP', tipo: 'conocimiento', titulo, secciones: other, allow_similar: OTHER_CASE });
+  }
+  assert.ok((await pairs()).length > 0, 'queda otro par');
+  await assert.rejects(fx.service.repair(ADMIN, { tipo: 'contenido_duplicado', a: a.id, b: b.id, accion: 'relacionar' }), { code: 'FINDING_GONE' });
+});

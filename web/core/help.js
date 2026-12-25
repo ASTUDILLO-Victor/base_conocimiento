@@ -52,7 +52,8 @@ export const SECTION_HELP = {
   ],
   '/salud': [
     'Arriba, el resumen del informe y la fecha en que se hizo; debajo, solo las comprobaciones que encontraron algo, y al final, en «Todo en orden», las que están en cero.',
-    'Cada hallazgo trae su acción ahí mismo: corregir una nota, conservar un ID, registrar un adjunto, relacionar dos entradas que se parecen o liberar el vault.',
+    'Cada hallazgo trae su acción ahí mismo: corregir una nota o un campo, elegir el destino de un enlace roto, conservar un ID, registrar un adjunto, relacionar dos entradas, devolver un cambio a su autor, respaldar o liberar el vault.',
+    'Cada comprobación muestra hasta 50 hallazgos; «Ver más» trae los siguientes.',
     '«Revisar de nuevo» rehace el informe al momento; si no, se rehace solo cuando cambia el vault.',
   ],
   '/grafos': [
