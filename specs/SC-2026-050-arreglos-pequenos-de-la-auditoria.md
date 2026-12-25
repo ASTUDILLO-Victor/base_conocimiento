@@ -121,3 +121,6 @@ Firmada el 2026-12-24 («firmo la 050, implementala») con las dos recomendacion
     - 2 a 6: `web`, `entries` y `proposals`, más `verification-queue` para la espera desde la resolución.
   - Mutaciones (`herramientas/mutaciones-sc050.json`) 15/15. Tipos y lint en 0. La hoja de estilos no cambió (mismo
     hash).
+  - **Batería completa** sobre `e0fe8b7`: 836/837, con las de MySQL contra la base de pruebas del contenedor local. La
+    que falla es la del plazo de git de SC-2026-041: con la máquina cargada, un commit tardó más de los 2 s de la
+    prueba. Corrida sola pasa 3/3, y esta spec no toca ese código.
