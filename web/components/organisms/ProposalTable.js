@@ -9,7 +9,7 @@ import { DataTable } from './DataTable.js';
 import { linkedId } from '../../core/entries.js';
 import { formatDay, plural } from '../../core/format.js';
 import { html } from '../../core/html.js';
-import { changeLabel } from '../../core/proposals.js';
+import { approvalsLeft, changeLabel } from '../../core/proposals.js';
 
 /** @typedef {import('../../core/types.js').ProposalSummary} ProposalSummary */
 
@@ -49,7 +49,14 @@ const COLUMNS = [
       return id ? html`<${EntryRef} id=${id} />` : '—';
     },
   },
-  { key: 'estado', label: 'Estado', nowrap: true, render: (row) => html`<${ProposalState} value=${row.estado_propuesta} />` },
+  {
+    key: 'estado',
+    label: 'Estado',
+    nowrap: true,
+    // What a delicate change still needs, under its state (SC-2026-063).
+    render: (row) =>
+      html`<${ProposalState} value=${row.estado_propuesta} />${approvalsLeft(row) ? html`<span class="block text-nota text-aviso">${approvalsLeft(row)}</span>` : null}`,
+  },
   // How long a pending one has been waiting, since it was made (SC-2026-050); a decided one does not wait.
   { key: 'espera', label: 'Espera', nowrap: true, render: (row) => (row.dias_en_espera === undefined ? '—' : plural(row.dias_en_espera, 'día', 'días')) },
   { key: 'actualizado', label: 'Actualizada', nowrap: true, render: (row) => formatDay(row.actualizado) },

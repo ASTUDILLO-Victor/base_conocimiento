@@ -8,6 +8,26 @@ import { hasRole } from './roles.js';
  * The rules repeat the server's (src/service/proposals.ts): the server has the last word.
  */
 
+/**
+ * What a delicate change still needs (SC-2026-063): «Necesita dos aprobaciones», «Falta una aprobación», or nothing.
+ * @param {{ delicada?: boolean, aprobaciones?: number | Array<unknown>, estado_propuesta?: unknown }} proposal
+ * @returns {string | undefined}
+ */
+export function approvalsLeft(proposal) {
+  if (!proposal.delicada || proposal.estado_propuesta !== 'pendiente') return undefined;
+  const given = Array.isArray(proposal.aprobaciones) ? proposal.aprobaciones.length : (proposal.aprobaciones ?? 0);
+  return given >= 1 ? 'Falta una aprobación' : 'Necesita dos aprobaciones';
+}
+
+/**
+ * Whether the person already gave the first approval of a delicate change: then the second is someone else's.
+ * @param {Array<{ por: string }> | undefined} approvals
+ * @param {string} user
+ */
+export function approvedBy(approvals, user) {
+  return (approvals ?? []).some((approval) => approval.por === user);
+}
+
 const CHANGE_LABELS = {
   crear: 'Crear una entrada',
   eliminar: 'Eliminar la entrada',

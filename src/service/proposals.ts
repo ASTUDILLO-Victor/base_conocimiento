@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { canAccessProject, hasRole, type Actor } from '../access/roles.ts';
 import { documentFilePath } from '../knowledge/documents.ts';
@@ -44,6 +45,8 @@ import {
   type UpdateOperation,
 } from './entries.ts';
 import { assignments, assignmentView } from './assignments.ts';
+import type { DelicateChange } from '../config.ts';
+import { requireConfirmation } from './high-risk.ts';
 import { KbError } from './errors.ts';
 import { byId, createdDay, daysSinceDay, paginate, proposalSummary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
@@ -631,6 +634,71 @@ async function approvedCreation(ctx: ServiceContext, actor: Actor, proposal: Par
   return { id: composed.id, writes: [{ path: composed.path, raw: serializeNote(composed.note.frontmatter, composed.note.body) }] };
 }
 
+/**
+ * Which delicate change a proposal is, if it is one (SC-2026-063): deleting, or lifting a protection of its entry, which
+ * is leaving it internal or taking away a compliance flag it has on (security review, SEC-1).
+ */
+function delicacyOf(proposal: Pick<ParsedNote, 'frontmatter'>, target: Pick<ParsedNote, 'frontmatter'> | undefined): DelicateChange | undefined {
+  const kind = proposal.frontmatter['tipo_cambio'];
+  if (kind === 'eliminar') return 'eliminar';
+  if (kind !== 'marcar_restringida') return undefined;
+  if (proposal.frontmatter['confidencialidad_propuesta'] === 'interna') return 'quitar_restriccion';
+  const kept = proposal.frontmatter['cumplimiento_propuesto'];
+  const dropsFlag = Array.isArray(kept) && COMPLIANCE_FLAGS.some((flag) => target?.frontmatter[flag] === true && !kept.includes(flag));
+  return dropsFlag ? 'quitar_restriccion' : undefined;
+}
+
+/** Whether a proposal needs two approvals of two people: its change is among `propuestas.delicadas` of the configuration. */
+export function isDelicate(ctx: ServiceContext, proposal: Pick<ParsedNote, 'frontmatter'>, target?: Pick<ParsedNote, 'frontmatter'>): boolean {
+  const entry = target ?? ctx.deps.index.get(String(proposal.frontmatter['entrada'] ?? ''));
+  const delicacy = delicacyOf(proposal, entry);
+  return delicacy !== undefined && ctx.deps.config.propuestas.delicadas.includes(delicacy);
+}
+
+/**
+ * What an approval approves (security review, SEC-3): the entry as it is, without what nobody reviews, and what the
+ * proposal asks of it. An approval of something else (the entry changed, or the proposal was edited) does not count.
+ */
+function approvalKey(proposal: Pick<ParsedNote, 'frontmatter'>, target: ParsedNote): string {
+  const asked = ['tipo_cambio', 'entrada', 'confidencialidad_propuesta', 'cumplimiento_propuesto', 'reemplazo', 'titulo_propuesto', 'destino_modulo'].map(
+    (field) => proposal.frontmatter[field] ?? null,
+  );
+  return createHash('sha256')
+    .update(`${fingerprint(target)}\n${JSON.stringify(asked)}`)
+    .digest('hex');
+}
+
+/** An approval of a delicate change: who, when, and the fingerprint of the entry it approved. */
+interface DelicateApproval {
+  por: string;
+  fecha: string;
+  huella?: string;
+}
+
+function approvalsOf(proposal: Pick<ParsedNote, 'frontmatter'>): DelicateApproval[] {
+  const list = proposal.frontmatter['aprobaciones'];
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const { por, fecha, huella } = item as Record<string, unknown>;
+    return typeof por === 'string' && typeof fecha === 'string' ? [{ por, fecha, ...(typeof huella === 'string' ? { huella } : {}) }] : [];
+  });
+}
+
+/** The approvals that count now: of the entry as it is and of what the proposal asks now (SEC-3, SEC-5). */
+function validApprovals(ctx: ServiceContext, proposal: Pick<ParsedNote, 'frontmatter'>, target?: ParsedNote): DelicateApproval[] {
+  const entry = target ?? ctx.deps.index.get(String(proposal.frontmatter['entrada'] ?? ''));
+  if (!entry) return [];
+  const key = approvalKey(proposal, { frontmatter: entry.frontmatter, body: entry.body });
+  return approvalsOf(proposal).filter((one) => one.huella === key);
+}
+
+/** The approvals as the panel shows them: who (without `USR-`) and when; a pending one, only those that still count. */
+function shownApprovals(ctx: ServiceContext, proposal: Pick<ParsedNote, 'frontmatter'>): Array<{ por: string; fecha: string }> {
+  const list = proposal.frontmatter['estado_propuesta'] === 'pendiente' ? validApprovals(ctx, proposal) : approvalsOf(proposal);
+  return list.map((approval) => ({ por: linkTarget(approval.por)?.replace(/^USR-/, '') ?? approval.por, fecha: approval.fecha }));
+}
+
 /** A pending proposal the actor can see, as the index has it. */
 function pendingProposal(ctx: ServiceContext, actor: Actor, id: string): Entry {
   const proposal = entryOrThrow(ctx, actor, id);
@@ -655,14 +723,51 @@ export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
     const proposal = pendingProposal(ctx, actor, input.id);
     if (isOwn(proposal, actor)) throw new KbError('FORBIDDEN', 'Una propuesta no la puede revisar quien la hizo');
     const approve = input.decision === 'aprobar';
-    const result = await ctx.mutex.run(async () => {
+    let confirmed = false;
+    const result = await ctx.mutex.run(async (): Promise<ReviewResult> => {
       const proposalRaw = await ctx.deps.repo.read(proposal.path);
       if (proposalRaw === undefined) throw new KbError('NOT_FOUND', `La propuesta ${proposal.id} ya no existe`);
       const proposalNote = parseStoredNote(proposal.id, proposalRaw);
+      // Someone may have resolved it while this waited for the lock (security review, SEC-2).
+      if (proposalNote.frontmatter['estado_propuesta'] !== 'pendiente') throw new KbError('INVALID_ARGUMENT', 'La propuesta ya fue resuelta');
       const kind = proposalNote.frontmatter['tipo_cambio'] as ChangeKind;
       const targetId = proposalNote.frontmatter['entrada'];
       let entryId = typeof targetId === 'string' ? targetId : undefined;
       let approval: Approval = { writes: [] };
+      // A delicate change takes two approvals of two people (SC-2026-063): the first applies nothing.
+      let approvals = 0;
+      const delicateTarget = approve && entryId ? ctx.deps.index.get(entryId) : undefined;
+      if (approve && entryId && delicateTarget && isDelicate(ctx, proposalNote, delicateTarget)) {
+        const target = entryOrThrow(ctx, actor, entryId);
+        const { note } = await storedNote(ctx, target);
+        const huella = approvalKey(proposalNote, note);
+        // An approval of other content, or of another request, is no approval: it was of something else.
+        const valid = validApprovals(ctx, proposalNote, note);
+        const me = userLink(actor);
+        if (valid.some((one) => linkTarget(one.por) === linkTarget(me))) {
+          throw new KbError('FORBIDDEN', 'Usted ya aprobó esta propuesta: la segunda aprobación la da otra persona, que no la hizo ni la aprobó');
+        }
+        if (!valid.length) {
+          // It must apply now, as it would with the second: the same checks, nothing written but the approval.
+          await approvedChanges(ctx, actor, proposalNote, entryId, kind);
+          proposalNote.frontmatter['aprobaciones'] = [{ por: me, fecha: today(ctx), huella }];
+          touch(ctx, actor, proposalNote.frontmatter);
+          proposalNote.body = replaceSection(
+            proposalNote.body,
+            'Aprobaciones',
+            [`**Aprobada 1 de 2** por ${me} el ${today(ctx)}.`, input.comentario].join('\n\n'),
+          );
+          const files = [{ path: proposal.path, raw: serializeNote(proposalNote.frontmatter, proposalNote.body), before: proposalRaw }];
+          const commit = await writeAndCommit(ctx, actor, files, `kb(revisar): ${proposal.id} aprobada 1 de 2`, 'aprobar-1-de-2', {
+            'KB-Aprobado-por': actor.user,
+          });
+          return { commit, estado: 'pendiente', entrada: entryId, aprobaciones: 1, falta: 1 };
+        }
+        // The second applies it: with the session confirmed with the second factor, as an operation of high risk.
+        confirmed = requireConfirmation(ctx, actor);
+        proposalNote.frontmatter['aprobaciones'] = [...valid, { por: me, fecha: today(ctx), huella }];
+        approvals = 2;
+      }
       if (approve && kind === 'crear') {
         // The entry is born now: the proposal records which one, as a deletion records which one went.
         const creation = await approvedCreation(ctx, actor, proposalNote);
@@ -699,14 +804,27 @@ export function review(ctx: ServiceContext, actor: Actor, input: ReviewInput) {
         entrada: entryId,
         ...(approval.ruta_nueva ? { ruta_nueva: approval.ruta_nueva } : {}),
         ...(broken.length ? { enlaces_rotos: broken } : {}),
+        ...(approvals ? { aprobaciones: approvals, falta: 0 } : {}),
       };
     });
     return {
       value: { id: proposal.id, ...result },
       ids: [proposal.id, ...(result.entrada ? [result.entrada] : [])],
       commit: result.commit,
+      ...(confirmed ? { confirmed } : {}),
     };
   });
+}
+
+/** What reviewing a proposal answers: its state and, of a delicate change, how many approvals it has and how many it lacks. */
+interface ReviewResult {
+  commit: string;
+  estado: string;
+  entrada: string | undefined;
+  ruta_nueva?: string;
+  enlaces_rotos?: string[];
+  aprobaciones?: number;
+  falta?: number;
 }
 
 export interface RefreshInput {
@@ -740,6 +858,8 @@ export function refreshProposal(ctx: ServiceContext, actor: Actor, input: Refres
       checkChange(ctx, actor, target, note, requestOf(proposalNote));
       proposalNote.frontmatter['version_base'] = version;
       proposalNote.frontmatter['huella_base'] = fingerprint(note);
+      // What was approved was the entry as it was: a delicate change is approved again, twice (SC-2026-063).
+      delete proposalNote.frontmatter['aprobaciones'];
       touch(ctx, actor, proposalNote.frontmatter);
       const files = [{ path: proposal.path, raw: serializeNote(proposalNote.frontmatter, proposalNote.body), before: proposalRaw }];
       const commit = await writeAndCommit(ctx, actor, files, `kb(proponer): ${proposal.id} sobre la versión actual de ${target.id}`, 'actualizar-propuesta');
@@ -765,8 +885,11 @@ export interface ProposalRead {
 
 /** A proposal as the panel shows it: the note and, while it waits, whether approving it would apply over the current entry. */
 export async function getProposal(ctx: ServiceContext, actor: Actor, input: { id: string; limit?: number }): Promise<ProposalRead> {
-  const read: ProposalRead = await getEntry(ctx, actor, { id: input.id, limit: input.limit });
+  const entryRead: ProposalRead = await getEntry(ctx, actor, { id: input.id, limit: input.limit });
   const proposal = ctx.deps.index.get(input.id);
+  // Whether it takes two approvals, and who approved (SC-2026-063).
+  const read: ProposalRead =
+    proposal?.type === 'propuesta' ? { ...entryRead, delicada: isDelicate(ctx, proposal), aprobaciones: shownApprovals(ctx, proposal) } : entryRead;
   const targetId = proposal?.frontmatter['entrada'];
   const kind = proposal?.frontmatter['tipo_cambio'];
   const waits = proposal?.type === 'propuesta' && proposal.frontmatter['estado_propuesta'] === 'pendiente';
@@ -850,7 +973,15 @@ export function listProposals(ctx: ServiceContext, actor: Actor, input: Proposal
     const assigned = await assignments(ctx);
     const day = today(ctx);
     const assignmentOf = (entry: Entry) => (entry.frontmatter['estado_propuesta'] === 'pendiente' ? assignmentView(assigned[entry.id], day) : {});
-    const propuestas = page.map((entry) => ({ ...proposalSummary(entry), ...verificationOf(entry), ...waitOf(entry), ...assignmentOf(entry) }));
+    // A delicate change and how many approvals it has (SC-2026-063).
+    const approvalOf = (entry: Entry) => (isDelicate(ctx, entry) ? { delicada: true, aprobaciones: shownApprovals(ctx, entry).length } : {});
+    const propuestas = page.map((entry) => ({
+      ...proposalSummary(entry),
+      ...verificationOf(entry),
+      ...waitOf(entry),
+      ...assignmentOf(entry),
+      ...approvalOf(entry),
+    }));
     return { value: { total: proposals.length, propuestas, next_cursor } };
   });
 }

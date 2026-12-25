@@ -56,6 +56,7 @@ export async function createFixture() {
     colas: { plazos: { alta: 2, media: 5, baja: 10 } },
     workflow: { maxWaitingQa: 3, integrationGraceDays: 2 },
     access: { reviewDays: 90 },
+    propuestas: { delicadas: ['eliminar', 'quitar_restriccion'] },
   };
   await initVault({ repo: new VaultRepository(config.vaultDir), git: new LocalGit(config.vaultDir) }, config.manualAuthor);
   const audit = new AuditLog(config.configDir);

@@ -13,7 +13,7 @@ import { ENTRY_ID } from '../core/entries.js';
 import { ApiError } from '../core/errors.js';
 import { shortSha } from '../core/format.js';
 import { html, useEffect, useState } from '../core/html.js';
-import { changeLabel, isOutdated, isOwnProposal, mayRefresh } from '../core/proposals.js';
+import { approvalsLeft, approvedBy, changeLabel, isOutdated, isOwnProposal, mayRefresh } from '../core/proposals.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { useSession } from '../hooks/useSession.js';
@@ -49,13 +49,17 @@ export function ProposalDetailPage({ params }) {
   const review = useAction(async (/** @type {Decision} */ decision, /** @type {string} */ comment) => {
     let result;
     try {
-      result = /** @type {{ estado: string, commit: string }} */ (await api.post(`/proposals/${id}/review`, { decision, comentario: comment }));
+      result = /** @type {{ estado: string, commit: string, falta?: number }} */ (await api.post(`/proposals/${id}/review`, { decision, comentario: comment }));
     } catch (error) {
       // The entry changed its content meanwhile: the page shows what changed and offers to update the proposal.
       if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') proposal.reload();
       throw error;
     }
-    showToast({ kind: 'ok', title: decision === 'aprobar' ? 'Propuesta aprobada' : 'Propuesta rechazada', detail: `Commit ${shortSha(result.commit)}` });
+    showToast(
+      result.falta
+        ? { kind: 'ok', title: 'Aprobada 1 de 2', detail: 'Es un cambio delicado: se aplica con la aprobación de otra persona.' }
+        : { kind: 'ok', title: decision === 'aprobar' ? 'Propuesta aprobada' : 'Propuesta rechazada', detail: `Commit ${shortSha(result.commit)}` },
+    );
     proposal.reload();
     target.reload();
     return true;
@@ -108,8 +112,26 @@ export function ProposalDetailPage({ params }) {
           onRefresh=${refreshProposal.run}
         />`
       : null;
+    // A delicate change (SC-2026-063): who approved, and who may give the second approval.
+    const approvals = /** @type {Array<{ por: string, fecha: string }> | undefined} */ (data['aprobaciones']);
+    const left = approvalsLeft({ delicada: data['delicada'] === true, aprobaciones: approvals, estado_propuesta: data.frontmatter['estado_propuesta'] });
+    const mine = session ? approvedBy(approvals, session.user.user) : false;
+    const delicate = left
+      ? html`<div class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="note">
+          <p class="font-semibold text-aviso">${left}</p>
+          <p class="mt-0.5 text-nota">
+            Es un cambio delicado: se aplica con dos aprobaciones de dos personas, y la segunda pide su sesión confirmada con el segundo factor.
+            ${approvals?.length ? ` Aprobó ${approvals.map((one) => `${one.por} el ${one.fecha}`).join(', ')}; la segunda la da otro revisor del proyecto que no hizo la propuesta ni la aprobó.` : ''}
+          </p>
+        </div>`
+      : null;
     let decision = null;
-    if (open && own) {
+    if (open && mine) {
+      decision = html`<div class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="note">
+        <p class="font-semibold text-aviso">Ya la aprobó</p>
+        <p class="mt-0.5 text-nota">Usted dio la primera aprobación: la segunda la da otra persona. Puede rechazarla si cambió de opinión.</p>
+      </div>`;
+    } else if (open && own) {
       decision = html`<div class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="note">
         <p class="font-semibold group-[&]/banner-error:text-error group-[&]/banner-warn:text-aviso">Requiere otro revisor</p>
         <p class="mt-0.5 text-nota">
@@ -134,7 +156,7 @@ export function ProposalDetailPage({ params }) {
     content = html`<p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota"><code>${data.id}</code></p>
       ${targetError}${targetGone}${outdated}
       <${ProposalDetails} proposal=${data} target=${target.data} />
-      ${decision}`;
+      ${delicate}${decision}`;
   }
 
   const kind = data?.frontmatter['tipo_cambio'];

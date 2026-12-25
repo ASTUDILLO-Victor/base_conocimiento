@@ -6018,3 +6018,21 @@ const EMPTY_HEALTH = {
   cambios_estancados: [],
   grafos_desactualizados: [],
 };
+
+test('Propuestas en el panel: lo delicado dice cuántas aprobaciones le faltan, y quien ya aprobó no da la segunda (SC-2026-063)', async () => {
+  const proposals = await webModule<{
+    approvalsLeft(proposal: object): string | undefined;
+    approvedBy(approvals: Array<{ por: string }> | undefined, user: string): boolean;
+  }>('core/proposals.js');
+  assert.equal(proposals.approvalsLeft({ delicada: true, aprobaciones: 0, estado_propuesta: 'pendiente' }), 'Necesita dos aprobaciones');
+  assert.equal(proposals.approvalsLeft({ delicada: true, aprobaciones: [{ por: 'rev1' }], estado_propuesta: 'pendiente' }), 'Falta una aprobación');
+  assert.equal(proposals.approvalsLeft({ delicada: false, estado_propuesta: 'pendiente' }), undefined, 'lo demás, con una');
+  assert.equal(proposals.approvalsLeft({ delicada: true, aprobaciones: 2, estado_propuesta: 'aprobada' }), undefined, 'resuelta, nada');
+  assert.equal(proposals.approvedBy([{ por: 'rev1' }], 'rev1'), true);
+  assert.equal(proposals.approvedBy([{ por: 'rev1' }], 'rev2'), false);
+  const page = await readFile(fileURLToPath(new URL('../web/pages/ProposalDetailPage.js', import.meta.url)), 'utf8');
+  assert.match(page, /Ya la aprobó/, 'el primer aprobador ve su aprobación, sin la segunda');
+  assert.match(page, /Aprobada 1 de 2/);
+  const table = await readFile(fileURLToPath(new URL('../web/components/organisms/ProposalTable.js', import.meta.url)), 'utf8');
+  assert.match(table, /approvalsLeft\(row\)/, 'la tabla dice lo que falta');
+});

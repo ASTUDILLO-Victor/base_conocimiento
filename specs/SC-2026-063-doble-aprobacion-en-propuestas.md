@@ -2,11 +2,11 @@
 id: SC-2026-063-doble-aprobacion-en-propuestas
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 12
@@ -112,3 +112,39 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   (operaciones de alto riesgo), SC-2026-022 (propuestas que se aplican), SC-2026-050 (días de espera).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: **implementada** en `etapa-7` (sesión autónoma); falta el criterio 8 manual.
+  - **Lo delicado** (recomendación 2): `eliminar`, y `marcar_restringida` cuando deja la entrada interna. La lista sale de
+    `propuestas.delicadas` (caliente, de esos dos valores; vacía, todo con una aprobación).
+  - **Dos personas** (recomendación 1, cambia lo firmado en SC-2026-022 solo para lo delicado): en `review`
+    (`src/service/proposals.ts`), la primera aprobación de un cambio delicado corre las mismas comprobaciones que
+    aplicarlo (que la propuesta siga al día, que el contenedor esté vacío…), no aplica nada y escribe en la propuesta
+    `aprobaciones: [{ por, fecha, huella }]` y la sección «Aprobaciones», en un commit `aprobar-1-de-2`. La segunda la da
+    otra persona, que no hizo la propuesta ni la aprobó, y la aplica en el mismo commit de siempre, con las dos
+    aprobaciones guardadas. Un rechazo de cualquiera la cierra. Si no queda otro revisor, la propuesta espera: no hay
+    excepción.
+  - **Segundo factor** (recomendación 3): solo la segunda, con `requireConfirmation`, como las operaciones de alto riesgo
+    de las cuentas; con las cuentas en `usuarios.json` vale la regla de las dos personas sola.
+  - **Si cambia el contenido**: cada aprobación guarda la huella de la entrada que aprobó; una de otro contenido no
+    cuenta, y actualizar la propuesta (`refreshProposal`) borra las aprobaciones, así lo que se aprueba es siempre lo de
+    ahora.
+  - **El panel**: Propuestas dice «Necesita dos aprobaciones» o «Falta una aprobación» bajo el estado; el detalle explica
+    el cambio delicado, quién aprobó y quién puede dar la segunda; quien ya aprobó ve «Ya la aprobó» (puede rechazarla), y
+    la primera aprobación avisa «Aprobada 1 de 2».
+  - **Pruebas**: `test/delicate-proposals.test.ts` (los 7 criterios mecánicos y la clave caliente), `web.test.ts` (la
+    tabla y el detalle) y el conteo de claves de `server-config.test.ts`.
+  - **Revisión de seguridad** (agente `security-reviewer`, por `toca_auth`): aprobada con condiciones, sin forma de que
+    una sola persona aplique un cambio delicado. Arreglado en esta spec:
+    - SEC-1: quitarle a una entrada una bandera de cumplimiento que tiene (`cumplimiento: []` al restringir) también es
+      quitar una protección: cuenta como `quitar_restriccion`.
+    - SEC-2: el estado de la propuesta se vuelve a mirar dentro del cerrojo: aprobar y rechazar a la vez la resuelven una
+      sola vez.
+    - SEC-3: cada aprobación guarda la huella de la entrada y de lo que pedía la propuesta; si la propuesta se edita
+      entre las dos, la primera no cuenta.
+    - SEC-5: el panel muestra solo las aprobaciones que cuentan.
+    - Quedan como están, a sabiendas: un administrador de todo el servidor puede vaciar `propuestas.delicadas` (está
+      auditado, con su valor de antes y de después, y pide la sesión confirmada), y la línea de auditoría de la primera
+      aprobación sigue siendo `review_proposal`.
+  - **Mutaciones**: 13/13 detectadas (`herramientas/mutaciones-sc063.json`). La de borrar las aprobaciones al actualizar
+    la propuesta se dejó fuera: con la huella de cada aprobación, una de otro contenido ya no cuenta, así que es una
+    defensa doble y su mutación no cambia lo que se ve.
+  - Las pruebas de SC-2026-022 (`proposals.test.ts`) se corren con `propuestas.delicadas` vacía: son de una aprobación.

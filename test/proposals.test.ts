@@ -20,6 +20,9 @@ async function gitBytes(cwd: string, spec: string): Promise<Buffer> {
 
 before(async () => {
   fx = await createFixture();
+  // These are the proposals of SC-2026-022, applied with one approval; the two approvals of what is delicate
+  // (SC-2026-063) are tested in delicate-proposals.test.ts.
+  fx.config.propuestas.delicadas = [];
 });
 
 after(async () => {

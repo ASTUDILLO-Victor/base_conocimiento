@@ -162,6 +162,8 @@
  *   ultima_lectura?: string,
  *   reportes?: EntryReport[],
  *   evidencia?: { estado: string, faltan?: string[], motivo?: string, comprobada_en?: string },
+ *   delicada?: boolean,
+ *   aprobaciones?: Array<{ por: string, fecha: string }>,
  *   integracion?: { estado: string, faltan?: string[], equivalentes?: Array<{ commit: string, en: string }>, motivo?: string, comprobada_en?: string },
  *   aviso?: string,
  *   reemplazada_por?: string,

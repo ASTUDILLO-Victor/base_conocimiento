@@ -100,7 +100,13 @@ export interface KbConfig {
   workflow: { maxWaitingQa: number; integrationGraceDays: number };
   /** The periodic review of the accesses (SC-2026-055): every how many days each active account is confirmed. */
   access: { reviewDays: number };
+  /** The changes a proposal makes with two approvals of two people (SC-2026-063). */
+  propuestas: { delicadas: DelicateChange[] };
 }
+
+/** The changes that may need two approvals (SC-2026-063): deleting an entry, and lifting its restriction. */
+export const DELICATE_CHANGES = ['eliminar', 'quitar_restriccion'] as const;
+export type DelicateChange = (typeof DELICATE_CHANGES)[number];
 
 /**
  * The mail server of the notices (SC-2026-051): its password only in `KB_SMTP_PASSWORD`. `security`: `tls` from the
@@ -157,6 +163,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   colas: { plazos: { alta: 2, media: 5, baja: 10 } },
   workflow: { maxWaitingQa: 3, integrationGraceDays: 2 },
   access: { reviewDays: 90 },
+  propuestas: { delicadas: [...DELICATE_CHANGES] },
 };
 
 const text = z.string().min(1);
@@ -275,6 +282,7 @@ const fileSchema = z.strictObject({
     })
     .optional(),
   access: z.strictObject({ reviewDays: z.number().int().min(30).max(365).optional() }).optional(),
+  propuestas: z.strictObject({ delicadas: z.array(z.enum(DELICATE_CHANGES)).max(DELICATE_CHANGES.length).optional() }).optional(),
   workflow: z
     .strictObject({
       maxWaitingQa: z.number().int().min(0).max(50).optional(),
@@ -439,6 +447,12 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
     applies: 'caliente',
     kind: 'numero',
     help: 'Cuántos cambios propios pueden esperar a QA antes de que el agente frene a su autor (0: cualquiera frena).',
+  },
+  {
+    key: 'propuestas.delicadas',
+    applies: 'caliente',
+    kind: 'lista',
+    help: 'Los cambios que una propuesta aplica con dos aprobaciones de dos personas: eliminar, quitar_restriccion (vacía: todos con una).',
   },
   {
     key: 'access.reviewDays',
@@ -638,6 +652,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     colas: { plazos: { ...DEFAULTS.colas.plazos, ...settings.colas?.plazos } },
     workflow: { ...DEFAULTS.workflow, ...settings.workflow },
     access: { ...DEFAULTS.access, ...settings.access },
+    propuestas: { delicadas: settings.propuestas?.delicadas ? [...new Set(settings.propuestas.delicadas)] : [...DEFAULTS.propuestas.delicadas] },
     avisos: {
       // An empty hour in the file is no summary; none, the one by default.
       ...(settings.avisos && 'resumenHora' in settings.avisos

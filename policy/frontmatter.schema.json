@@ -207,6 +207,16 @@
         "properties": {
           "id": { "$ref": "#/$defs/idRegistro", "pattern": "^PRP-" },
           "estado_propuesta": { "enum": ["pendiente", "aprobada", "rechazada"] },
+          "aprobaciones": {
+            "description": "Las aprobaciones de un cambio delicado (SC-2026-063): quién, cuándo y la huella de la entrada que aprobó; hasta dos.",
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "type": "object",
+              "required": ["por", "fecha"],
+              "properties": { "por": { "$ref": "#/$defs/wikilink" }, "fecha": { "$ref": "#/$defs/fecha" }, "huella": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+            }
+          },
           "entrada": { "type": "string" },
           "tipo_cambio": {
             "enum": [
