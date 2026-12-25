@@ -128,6 +128,11 @@ export interface KbConfig {
   workflow: { maxWaitingQa: number; integrationGraceDays: number };
   /** The periodic review of the accesses (SC-2026-055): every how many days each active account is confirmed. */
   access: { reviewDays: number };
+  /**
+   * Alerts of unusual use (SC-2026-056): the documents one person may download in an hour and the entries it may read in
+   * a day before an alert, and the usual hours (days of the week and from-to), outside which a write or a download is one.
+   */
+  alerts: { downloadsPerHour: number; readsPerDay: number; hours: { desde: string; hasta: string; dias: WeekDay[] } };
   /** The changes a proposal makes with two approvals of two people (SC-2026-063). */
   propuestas: { delicadas: DelicateChange[] };
 }
@@ -209,10 +214,14 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   },
   workflow: { maxWaitingQa: 3, integrationGraceDays: 2 },
   access: { reviewDays: 90 },
+  alerts: { downloadsPerHour: 20, readsPerDay: 300, hours: { desde: '07:00', hasta: '20:00', dias: ['lun', 'mar', 'mie', 'jue', 'vie'] } },
   propuestas: { delicadas: [...DELICATE_CHANGES] },
 };
 
 const text = z.string().min(1);
+/** The days of the week of the usual hours (SC-2026-056). */
+export const WEEK_DAYS = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom'] as const;
+export type WeekDay = (typeof WEEK_DAYS)[number];
 /** Verification (SC-2026-062): days to the review, a weight of the priority, and a checklist of up to 10 points. */
 const reviewDays = z.number().int().min(1).max(3650);
 const weight = z.number().int().min(0).max(1000);
@@ -336,6 +345,23 @@ const fileSchema = z.strictObject({
     })
     .optional(),
   access: z.strictObject({ reviewDays: z.number().int().min(30).max(365).optional() }).optional(),
+  alerts: z
+    .strictObject({
+      downloadsPerHour: z.number().int().min(1).max(10_000).optional(),
+      readsPerDay: z.number().int().min(1).max(100_000).optional(),
+      hours: z
+        .strictObject({
+          desde: clockTime.optional(),
+          hasta: clockTime.optional(),
+          dias: z
+            .array(z.enum(WEEK_DAYS))
+            .max(7)
+            .refine((days) => new Set(days).size === days.length, 'un día repetido')
+            .optional(),
+        })
+        .optional(),
+    })
+    .optional(),
   propuestas: z.strictObject({ delicadas: z.array(z.enum(DELICATE_CHANGES)).max(DELICATE_CHANGES.length).optional() }).optional(),
   workflow: z
     .strictObject({
@@ -575,6 +601,22 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
     kind: 'numero',
     help: 'Cada cuántos días se confirma el rol y los proyectos de cada cuenta activa (de 30 a 365).',
   },
+  // Alerts of unusual use (SC-2026-056).
+  {
+    key: 'alerts.downloadsPerHour',
+    applies: 'caliente',
+    kind: 'numero',
+    help: 'Documentos que una persona descarga en una hora antes de una alerta de descarga masiva.',
+  },
+  { key: 'alerts.readsPerDay', applies: 'caliente', kind: 'numero', help: 'Entradas que una persona lee en un día antes de una alerta de lectura masiva.' },
+  {
+    key: 'alerts.hours.desde',
+    applies: 'caliente',
+    kind: 'texto',
+    help: 'Desde qué hora (HH:MM) va el horario habitual; una escritura o una descarga fuera de él da una alerta.',
+  },
+  { key: 'alerts.hours.hasta', applies: 'caliente', kind: 'texto', help: 'Hasta qué hora (HH:MM, sin incluirla) va el horario habitual.' },
+  { key: 'alerts.hours.dias', applies: 'caliente', kind: 'lista', help: 'Días del horario habitual, uno por línea: lun, mar, mie, jue, vie, sab, dom.' },
   {
     key: 'workflow.integrationGraceDays',
     applies: 'caliente',
@@ -772,6 +814,11 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     },
     workflow: { ...DEFAULTS.workflow, ...settings.workflow },
     access: { ...DEFAULTS.access, ...settings.access },
+    alerts: {
+      downloadsPerHour: settings.alerts?.downloadsPerHour ?? DEFAULTS.alerts.downloadsPerHour,
+      readsPerDay: settings.alerts?.readsPerDay ?? DEFAULTS.alerts.readsPerDay,
+      hours: { ...DEFAULTS.alerts.hours, ...settings.alerts?.hours },
+    },
     propuestas: { delicadas: settings.propuestas?.delicadas ? [...new Set(settings.propuestas.delicadas)] : [...DEFAULTS.propuestas.delicadas] },
     avisos: {
       // An empty hour in the file is no summary; none, the one by default.

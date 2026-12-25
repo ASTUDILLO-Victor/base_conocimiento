@@ -2,11 +2,11 @@
 id: SC-2026-056-alertas-de-uso-inusual
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 16
@@ -104,3 +104,35 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   SC-2026-047 (excepciones), SC-2026-051 (avisos).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: implementada en `etapa-7` (sesión autónoma, con las 3 recomendaciones firmadas: el servidor evalúa y
+  avisa en el panel y en la bandeja, sin SIEM; nada se bloquea solo; los umbrales por omisión, configurables).
+  - `src/service/usage-alerts.ts`: `evaluateRules` lee la auditoría de la última hora, el uso del día
+    (`UsageStore.days`), los intentos de acceso (`accounts.failuresOf` y `failuresFrom`, con `LOCK_STEPS`,
+    `LOCKED_UNTIL_UNLOCKED` y `ADDRESS_LIMIT` de SC-2026-016) y los tokens rechazados por dirección
+    (`RejectedTokens.addresses`, nuevo). `checkAlerts` deja fuera lo que la misma regla ya alertó de la misma persona (o
+    dirección, cuando no hay persona) en 24 horas, guarda en `<configDir>/alertas.json` (las 500 más nuevas) y avisa
+    `alerta_uso` a los administradores de todo el servidor (SC-2026-051). Corre al arrancar y cada hora.
+  - **Decisión**: la regla «fuera de horario» necesita saber qué línea de auditoría es una escritura, y la línea no lo
+    decía (la clase de operación vivía solo en `trackOperation`). Desde esta versión la línea de una escritura lleva
+    `escritura: true`; es un dato de la operación, no de lo que se leyó ni se buscó, y las líneas viejas se leen igual.
+  - Fallos repetidos: una cuenta con 20 fallos en un día desde una dirección (el bloqueo de 15 minutos) o 50 (cerrada);
+    una dirección con 30 fallos en 15 minutos; más de 20 tokens rechazados de una dirección en una hora. Los
+    candidatos salen de los fallos de acceso auditados de la última hora (`iniciar_sesion`, `autorizar_cliente`,
+    `restablecer_contrasena`). Sin base de cuentas no hay intentos que mirar.
+  - Las líneas del servidor mismo (`client: scheduler`, `servidor`) y los nombres desconocidos no cuentan para
+    descargas ni horario.
+  - `GET /audit/alerts?vistas=` y `POST /audit/alerts/:id/vista { nota }` (10 a 500 caracteres, auditoría
+    `ver_alerta`), del administrador de todo el servidor. `/status` suma `alertas_sin_ver`.
+  - 5 claves calientes: `alerts.downloadsPerHour` (20), `alerts.readsPerDay` (300), `alerts.hours.desde` (07:00),
+    `alerts.hours.hasta` (20:00, sin incluirla) y `alerts.hours.dias` (lun–vie). 77 claves en total.
+  - Panel: Auditoría en dos pestañas («Registro» y «Alertas», `?pestana=alertas`), la tabla de alertas con su enlace a
+    las líneas (la referencia si es una, los registros de la persona si son varias) y el diálogo «Marcar vista» con su
+    nota; Inicio con «Ver las alertas». Ayuda de Auditoría y `docs/04` al día.
+  - Pruebas: `test/usage-alerts.test.ts` (criterios 1–5, la lectura masiva y las claves calientes) y `test/web.test.ts`
+    (SC-2026-056), `server-config.test.ts` (77 claves).
+  - No probado mecánicamente: que las líneas del propio servidor no cuenten (`personal`), y la llamada al arrancar y
+    cada hora en `lifecycle.ts`.
+  - **Mutaciones**: 24/24 detectadas (`herramientas/mutaciones-sc056.json`; dos sobrevivieron la primera vez y se
+    agregaron los casos: escritura un día hábil después de las 20:00, y 25 operaciones que no son descargas).
+  - De paso: `audit-catalog.test.ts` estaba rojo desde las specs 044–057 (22 operaciones nuevas sin nombre legible en
+    `src/service/audit-catalog.ts`); se agregaron los nombres.

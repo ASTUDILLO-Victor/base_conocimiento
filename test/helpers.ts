@@ -56,6 +56,7 @@ export async function createFixture() {
     colas: { plazos: { alta: 2, media: 5, baja: 10 } },
     workflow: { maxWaitingQa: 3, integrationGraceDays: 2 },
     access: { reviewDays: 90 },
+    alerts: { downloadsPerHour: 20, readsPerDay: 300, hours: { desde: '07:00', hasta: '20:00', dias: ['lun', 'mar', 'mie', 'jue', 'vie'] } },
     // Without delicate changes: the other tests approve a deletion once; the two approvals (SC-2026-063) are tested in
     // delicate-proposals.test.ts, which loads the list of the defaults.
     propuestas: { delicadas: [] },

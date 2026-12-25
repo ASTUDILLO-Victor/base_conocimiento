@@ -128,6 +128,14 @@ const CHECKS = [
     action: 'Ver en Salud',
   },
   {
+    key: 'alertas',
+    count: (status) => status?.alertas_sin_ver,
+    task: (n) => `${plural(n, 'alerta de uso sin ver', 'alertas de uso sin ver')}: descargas o lecturas masivas, fuera de horario o fallos repetidos`,
+    quiet: 'No hay alertas de uso sin ver',
+    to: '/auditoria?pestana=alertas',
+    action: 'Ver las alertas',
+  },
+  {
     key: 'vencimientos',
     count: (status) => status?.vencen_este_mes,
     task: (n) =>

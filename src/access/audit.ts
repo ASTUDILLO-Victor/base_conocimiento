@@ -30,6 +30,8 @@ export interface AuditEvent {
   veredicto?: string;
   /** What a change of the server's configuration changed (SC-2026-024): each key, with its value before and after. */
   cambios?: ConfigChange[];
+  /** The operation wrote (SC-2026-056): what the alert «fuera de horario» looks at. Absent in reads and in older lines. */
+  escritura?: true;
 }
 
 /** A key of `kb.config.json` changed from the panel; `null` is the value by default (none in the file). */

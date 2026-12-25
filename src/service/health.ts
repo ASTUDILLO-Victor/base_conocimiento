@@ -22,6 +22,7 @@ import { pendingCounts, queueSelection } from './verification-queue.ts';
 import { workCounts } from './work.ts';
 import { dueReviews, lateReviews } from './access-review.ts';
 import { expiringThisMonth } from './expiries.ts';
+import { unseenAlerts } from './usage-alerts.ts';
 
 /** What the server is serving right now. */
 export interface VaultStatus {
@@ -97,6 +98,8 @@ export interface VaultReport extends VaultStatus {
   accesos_por_revisar: number;
   /** What expires in the next 30 days or already expired, for an administrator of the whole server (SC-2026-057). */
   vencen_este_mes: number;
+  /** The alerts of unusual use nobody has seen, for an administrator of the whole server (SC-2026-056). */
+  alertas_sin_ver: number;
   vault_dir: string;
   /** When this server loaded the vault (ISO 8601). */
   iniciado?: string;
@@ -360,6 +363,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       ...workCounts(ctx, actor),
       accesos_por_revisar: (await dueReviews(ctx, actor)).length,
       vencen_este_mes: await expiringThisMonth(ctx, actor),
+      alertas_sin_ver: await unseenAlerts(ctx, actor),
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
       ...(ctx.deps.code ? { codigo: ctx.deps.code } : {}),

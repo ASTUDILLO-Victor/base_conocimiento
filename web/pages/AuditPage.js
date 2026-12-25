@@ -1,5 +1,7 @@
 // @ts-check
 import { Button } from '../components/atoms/Button.js';
+import { AuditAlerts } from '../components/organisms/AuditAlerts.js';
+import { Tabs } from '../components/molecules/Tabs.js';
 import { Heading } from '../components/atoms/Heading.js';
 import { Input } from '../components/atoms/Input.js';
 import { Select } from '../components/atoms/Select.js';
@@ -48,6 +50,12 @@ const RESULTS = [
 const BAD_REFERENCE = 'Pegue la referencia como aparece en la tabla o en el aviso del error: 36 caracteres con guiones.';
 const BAD_DAYS = '«Desde» es posterior a «Hasta».';
 
+/** The two tabs of Auditoría: the records, and the alerts of unusual use (SC-2026-056); `?pestana=alertas` opens those. */
+export const AUDIT_TABS = [
+  { key: 'registro', label: 'Registro' },
+  { key: 'alertas', label: 'Alertas' },
+];
+
 /**
  * The audit trail: whether its chain is intact, and its records, newest first, with filters, pages, the whole
  * record of a row and an export in JSONL or CSV of what the filters select (SC-2026-032). By month, or, with a
@@ -57,6 +65,7 @@ const BAD_DAYS = '«Desde» es posterior a «Hasta».';
  * @param {{ params: Record<string, string> }} props
  */
 export function AuditPage({ params }) {
+  const [tab, setTab] = useState(params['pestana'] === 'alertas' ? 'alertas' : 'registro');
   /** @type {import('../hooks/useApi.js').ApiState<string[]>} */
   const months = useApi('/audit/months');
   /** @type {import('../hooks/useApi.js').ApiState<AuditVerification>} */
@@ -236,6 +245,11 @@ export function AuditPage({ params }) {
 
   return html`<${PageTemplate}
     help=${helpFor('/auditoria')} title="Auditoría">
+    <${Tabs} id="auditoria" label="Partes de la auditoría" tabs=${AUDIT_TABS} current=${tab} onChange=${setTab}>
+    ${
+      tab === 'alertas'
+        ? html`<${AuditAlerts} />`
+        : html`<div class="group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0">
     <${AuditChain}
       result=${chain.data}
       error=${chain.error}
@@ -250,5 +264,8 @@ export function AuditPage({ params }) {
       ${catalog.error ? html`<${ErrorBanner} ...${catalog.error} onRetry=${catalog.reload} />` : null}
       ${records}
     </section>
+    </div>`
+    }
+    <//>
   <//>`;
 }

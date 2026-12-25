@@ -91,6 +91,8 @@ export function trackOperation<T>(ctx: ServiceContext, actor: Actor, tool: strin
             ...(result.confirmed ? { confirmada: true as const } : {}),
             ...(result.verdict ? { veredicto: result.verdict } : {}),
             ...(result.changes ? { cambios: result.changes } : {}),
+            // What wrote, for the alerts of unusual use (SC-2026-056).
+            ...(kind === 'write' ? { escritura: true as const } : {}),
           },
           // The service's clock, as the sign-in attempts: a test with a fixed clock finds every line in its month.
           now(ctx),

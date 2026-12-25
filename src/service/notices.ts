@@ -44,6 +44,8 @@ export const NOTICE_KINDS = [
   'accesos_por_revisar',
   // SC-2026-057: the monthly test of the backup failed.
   'prueba_respaldo_fallida',
+  // SC-2026-056: an alert of unusual use.
+  'alerta_uso',
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 

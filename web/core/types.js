@@ -59,6 +59,7 @@
  *   personas_frenadas?: number,
  *   accesos_por_revisar?: number,
  *   vencen_este_mes?: number,
+ *   alertas_sin_ver?: number,
  *   sin_integrar?: number,
  *   vault_dir: string,
  *   iniciado?: string,

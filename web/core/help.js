@@ -50,6 +50,7 @@ export const SECTION_HELP = {
     'Arriba está la integridad del registro: si la cadena está rota, dice dónde y permite exportar el tramo afectado.',
     'Elija el mes y filtre por fechas, usuario, operación, canal, entrada o dirección de origen; «Ver» abre un registro completo.',
     '«Referencia» busca en todos los meses el código que muestra un aviso de error; «Exportar» baja lo filtrado en JSONL o en CSV.',
+    'En «Alertas», la revisión de cada hora avisa descargas o lecturas masivas, escrituras fuera de horario y fallos repetidos; márquelas vistas con una nota. Nada se bloquea solo.',
   ],
   '/salud': [
     'Arriba, el resumen del informe y la fecha en que se hizo; debajo, solo las comprobaciones que encontraron algo, y al final, en «Todo en orden», las que están en cero.',

@@ -6117,3 +6117,33 @@ test('Verificación por prioridad: el motivo de cada fila, el orden «Más antig
   const page = await readFile(fileURLToPath(new URL('../web/pages/VerificationPage.js', import.meta.url)), 'utf8');
   assert.match(page, /options=\$\{QUEUE_ORDERS\}/);
 });
+
+test('Auditoría → Alertas: las sin ver por omisión, quién y desde dónde, el enlace a sus líneas, la nota para marcarla vista y el aviso de Inicio (SC-2026-056)', async () => {
+  const alerts = await webModule<{
+    ALERT_RULE_LABELS: Record<string, string>;
+    alertsPath(withSeen: boolean): string;
+    alertWho(alert: Record<string, unknown>): string;
+    alertLink(alert: Record<string, unknown>): string | undefined;
+    seenProblem(note: string): string | undefined;
+  }>('core/alerts.js');
+  assert.deepEqual(Object.keys(alerts.ALERT_RULE_LABELS), ['descarga_masiva', 'lectura_masiva', 'fuera_de_horario', 'fallos_repetidos']);
+  assert.equal(alerts.alertsPath(false), '/audit/alerts?vistas=false');
+  assert.equal(alerts.alertsPath(true), '/audit/alerts');
+  assert.equal(alerts.alertWho({ usuario: 'ana', direccion: '10.0.0.5' }), 'ana · 10.0.0.5');
+  assert.equal(alerts.alertWho({ direccion: '10.0.0.66' }), '10.0.0.66');
+  assert.equal(alerts.alertLink({ usuario: 'ana', lineas_auditoria: ['r1'] }), '/auditoria?referencia=r1', 'una línea: esa misma');
+  assert.equal(alerts.alertLink({ usuario: 'ana', lineas_auditoria: ['r1', 'r2'] }), '/auditoria?usuario=ana', 'varias: los registros de la persona');
+  assert.equal(alerts.alertLink({ direccion: '10.0.0.77', lineas_auditoria: [] }), undefined);
+  assert.match(alerts.seenProblem('corta') ?? '', /10 caracteres/);
+  assert.equal(alerts.seenProblem('Hablé con la persona: era una migración.'), undefined);
+  const page = await webModule<{ AUDIT_TABS: Array<{ key: string }> }>('pages/AuditPage.js');
+  assert.deepEqual(
+    page.AUDIT_TABS.map((tab) => tab.key),
+    ['registro', 'alertas'],
+  );
+  assert.match(await source('pages/AuditPage.js'), /params\['pestana'\] === 'alertas'/, '?pestana=alertas abre las alertas');
+  assert.match(await source('components/organisms/AuditAlerts.js'), /\/vista`, \{ nota: note\.trim\(\) \}/, 'marcarla vista manda la nota');
+  const dashboard = await source('core/dashboard.js');
+  assert.match(dashboard, /status\?\.alertas_sin_ver/);
+  assert.match(dashboard, /to: '\/auditoria\?pestana=alertas'/);
+});

@@ -25,6 +25,8 @@ import {
   documentVersionQuery,
   repairBody,
   expiriesQuery,
+  alertsQuery,
+  alertSeenBody,
   reviewBody,
   revokeBody,
   workQuery,
@@ -347,6 +349,15 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/audit/events',
     route((req, actor) => service.auditEvents(actor, auditQuery.parse(req.query))),
+  );
+  // The alerts of unusual use (SC-2026-056).
+  router.get(
+    '/audit/alerts',
+    route((req, actor) => service.listAlerts(actor, alertsQuery.parse(req.query))),
+  );
+  router.post(
+    '/audit/alerts/:id/vista',
+    route((req, actor) => service.markAlertSeen(actor, String(req.params['id']), alertSeenBody.parse(req.body).nota)),
   );
   // The operations and channels by their names (SC-2026-032): what the filters offer.
   router.get(

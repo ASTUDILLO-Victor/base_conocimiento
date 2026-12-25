@@ -21,6 +21,12 @@ export class RejectedTokens {
     return { count: entry.times.length, audit };
   }
 
+  /** Rejections of the last hour by address (SC-2026-056): what the alert of repeated failures counts. */
+  addresses(at = Date.now()): Array<{ address: string; count: number }> {
+    this.sweep(at);
+    return [...this.byAddress].map(([address, entry]) => ({ address, count: entry.times.length }));
+  }
+
   /** Rejections of the last hour, from every address. */
   recent(at = Date.now()): number {
     this.sweep(at);

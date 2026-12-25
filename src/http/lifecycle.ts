@@ -39,6 +39,8 @@ const BACKUP_TICK_MS = 60_000;
 const HEALTH_WARM_MS = 60_000;
 /** How often the server looks whether today's anchor of the audit chain is written (SC-2026-032). */
 const AUDIT_ANCHOR_MS = 60 * 60_000;
+/** How often the rules of unusual use are checked (SC-2026-056). */
+const ALERTS_CHECK_MS = 60 * 60_000;
 /** How often the accounts database drops what it no longer keeps (SC-2026-041): at start, then once a day. */
 const ACCOUNTS_PURGE_MS = 24 * 60 * 60_000;
 /** How often the server asks the accounts database whether it answers (SC-2026-041): what `/healthz` says. */
@@ -129,6 +131,11 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   const accountsWatch = setInterval(checkAccounts, ACCOUNTS_CHECK_MS);
   accountsWatch.unref();
   // The daily summary of the notices unread (SC-2026-051): checked every minute, sent once a day at its hour.
+  // The alerts of unusual use (SC-2026-056): at start and every hour; they inform, they never lock anyone out.
+  const checkAlerts = () => void service.checkAlerts().catch((error: unknown) => console.error('[kb] alertas de uso:', error));
+  checkAlerts();
+  const alertsWatch = setInterval(checkAlerts, ALERTS_CHECK_MS);
+  alertsWatch.unref();
   const summaryWatch = setInterval(() => {
     void service.noticeSummaries().catch((error: unknown) => console.error('[kb] resumen de avisos:', error));
     // What went overdue tells its assignee and the reviewer in charge, once (SC-2026-052).
@@ -157,6 +164,7 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
       clearInterval(purgeWatch);
       clearInterval(accountsWatch);
       clearInterval(summaryWatch);
+      clearInterval(alertsWatch);
       // First the builder, with git and graphify: nothing of it outlives the server.
       await service.stopManagedBuilder();
       await scheduler.stop();

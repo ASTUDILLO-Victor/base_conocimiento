@@ -163,6 +163,15 @@ export const reviewBody = z.strictObject({
 /** Revoking a person with a destination for what it had in charge (SC-2026-055). */
 export const revokeBody = z.strictObject({ destinos: destinations.default({}) });
 
+/** The alerts of unusual use (SC-2026-056): those not seen (`vistas=false`), those seen, or all. */
+export const alertsQuery = z.object({
+  vistas: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+});
+export const alertSeenBody = z.object({ nota: z.string().max(500) });
+
 /** The calendar of expiries (SC-2026-057): 90 days by default (recommendation 3), by class and by project. */
 export const expiriesQuery = z.object({
   dias: z.coerce.number().int().min(1).max(365).default(90),

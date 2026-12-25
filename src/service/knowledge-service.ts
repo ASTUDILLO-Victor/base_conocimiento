@@ -26,6 +26,7 @@ import * as evidence from './evidence-check.ts';
 import * as integration from './integration.ts';
 import * as accessReview from './access-review.ts';
 import * as expiry from './expiries.ts';
+import * as alerts from './usage-alerts.ts';
 import * as timeline from './timeline.ts';
 import * as work from './work.ts';
 import * as indicators from './indicators.ts';
@@ -495,6 +496,19 @@ export class KnowledgeService {
   }
 
   /** Whether the accounts database answers (SC-2026-041), every minute by the server: `/healthz` says it. */
+  /** The check of the alerts of unusual use (SC-2026-056): every hour, and when the server starts. */
+  checkAlerts() {
+    return alerts.checkAlerts(this.ctx);
+  }
+
+  listAlerts(actor: Actor, input: { vistas?: boolean | undefined }) {
+    return alerts.listAlerts(this.ctx, actor, input);
+  }
+
+  markAlertSeen(actor: Actor, id: string, nota: string) {
+    return alerts.markAlertSeen(this.ctx, actor, id, nota);
+  }
+
   checkAccountsDatabase() {
     return health.checkAccountsDatabase(this.ctx);
   }
