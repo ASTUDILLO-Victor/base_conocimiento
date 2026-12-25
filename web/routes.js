@@ -25,7 +25,9 @@ import { ServerPage } from './pages/ServerPage.js';
 import { UserCreatePage } from './pages/UserCreatePage.js';
 import { UserDetailPage } from './pages/UserDetailPage.js';
 import { UsersPage } from './pages/UsersPage.js';
+import { AskPage } from './pages/AskPage.js';
 import { ExpiriesPage } from './pages/ExpiriesPage.js';
+import { RequestsPage } from './pages/RequestsPage.js';
 import { TrackingPage } from './pages/TrackingPage.js';
 import { VerificationPage } from './pages/VerificationPage.js';
 import { NoticesPage } from './pages/NoticesPage.js';
@@ -57,6 +59,9 @@ export const ROUTES = [
   // Reading the base in the panel (SC-2026-053): every role, nothing that edits.
   { pattern: '/consulta', label: 'Consulta', icon: 'buscar', page: ConsultPage, role: 'lector' },
   { pattern: '/consulta/:id', crumb: ':id', page: ConsultEntryPage, role: 'lector' },
+  // «Preguntar a la base» and the requests of knowledge (SC-2026-058): every role asks and asks for a topic.
+  { pattern: '/preguntar', label: 'Preguntar', icon: 'idea', page: AskPage, role: 'lector' },
+  { pattern: '/solicitudes', label: 'Solicitudes', icon: 'campana', page: RequestsPage, role: 'lector' },
   { pattern: '/proyectos', label: 'Proyectos', group: 'Gestión', icon: 'proyectos', page: ProjectsPage, role: 'admin' },
   { pattern: '/proyectos/nuevo', crumb: 'Nuevo proyecto', page: ProjectCreatePage, role: 'admin' },
   // A reviewer reads a project, to describe the tables of its map (SC-2026-030); the list and the rest stay the administrator's.

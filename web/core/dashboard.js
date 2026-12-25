@@ -128,6 +128,15 @@ const CHECKS = [
     action: 'Ver en Salud',
   },
   {
+    key: 'solicitudes',
+    count: (status) => status?.solicitudes_viejas,
+    task: (n) =>
+      `${plural(n, 'solicitud de conocimiento abierta', 'solicitudes de conocimiento abiertas')} hace más de 14 días: alguien espera que se documente`,
+    quiet: 'Ninguna solicitud espera más de 14 días',
+    to: '/solicitudes?estado=abierta',
+    action: 'Ver las solicitudes',
+  },
+  {
     key: 'alertas',
     count: (status) => status?.alertas_sin_ver,
     task: (n) => `${plural(n, 'alerta de uso sin ver', 'alertas de uso sin ver')}: descargas o lecturas masivas, fuera de horario o fallos repetidos`,

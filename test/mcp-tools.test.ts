@@ -356,3 +356,22 @@ test('get_my_work por MCP: cada uno ve solo lo suyo; con una devuelta, frenado y
   assert.equal(work.frenado, true);
   assert.match(work.motivos.join(' '), /corríjalos según la nota del revisor/);
 });
+
+test('request_knowledge crea por MCP la misma solicitud que el panel, con el mismo esquema; list_requests la muestra y un lector no toma (SC-2026-058, criterio 5)', async () => {
+  const data = await call('request_knowledge', { proyecto: 'ERP', titulo: 'Cómo se reintenta un cobro con Datafast', detalle: 'Para el soporte de caja.' });
+  const id = String(data['id']);
+  assert.match(id, /^SOL-ERP-\d{8}-[A-Z0-9]{4}$/);
+  const byPanel = await fx.service.requestKnowledge(actor('lee', 'lector'), { proyecto: 'ERP', titulo: 'Cómo se anula un cobro con Datafast' });
+  const viaMcp = await fx.service.get(ADMIN, { id });
+  const viaPanel = await fx.service.get(ADMIN, { id: byPanel.id });
+  assert.deepEqual(Object.keys(viaMcp.frontmatter).sort(), Object.keys(viaPanel.frontmatter).sort(), 'el mismo esquema');
+  assert.deepEqual(
+    [viaMcp.frontmatter['tipo'], viaMcp.frontmatter['estado_solicitud'], viaMcp.frontmatter['solicitante']],
+    ['solicitud', 'abierta', '[[USR-lee]]'],
+  );
+  const listed = await call('list_requests', { proyecto: 'ERP' });
+  assert.ok((listed['solicitudes'] as Array<{ id: string }>).some((row) => row.id === id));
+  const names = (await reader.listTools()).tools.map((tool) => tool.name);
+  assert.ok(names.includes('request_knowledge') && names.includes('list_requests'));
+  assert.equal(names.includes('take_request'), false, 'tomar es de un contribuidor');
+});

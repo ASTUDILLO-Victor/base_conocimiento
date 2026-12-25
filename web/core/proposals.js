@@ -256,9 +256,9 @@ export const PROPOSABLE_KINDS = [
   'cambiar_campos',
 ];
 /** Only the administrator proposes changes on these notes (`NOT_PROPOSABLE` in src/service/proposals.ts). */
-const ADMIN_ONLY = ['proyecto', 'indice', 'usuario', 'propuesta'];
+const ADMIN_ONLY = ['proyecto', 'indice', 'usuario', 'propuesta', 'solicitud'];
 /** Only the administrator edits the fields of these (`NOT_AGENT_EDITABLE` in src/service/entries.ts). */
-const ADMIN_EDITS = ['indice', 'usuario', 'propuesta', 'documento'];
+const ADMIN_EDITS = ['indice', 'usuario', 'propuesta', 'documento', 'solicitud'];
 
 /**
  * The kinds of change a person with `role` may propose on an entry, as the server takes them: none on

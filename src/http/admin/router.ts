@@ -26,6 +26,11 @@ import {
   repairBody,
   expiriesQuery,
   alertsQuery,
+  askQuery,
+  requestBody,
+  requestsQuery,
+  resolveRequestBody,
+  discardRequestBody,
   alertSeenBody,
   reviewBody,
   revokeBody,
@@ -349,6 +354,31 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/audit/events',
     route((req, actor) => service.auditEvents(actor, auditQuery.parse(req.query))),
+  );
+  // «Preguntar a la base» and the requests of knowledge (SC-2026-058): the question is never kept.
+  router.get(
+    '/ask',
+    route((req, actor) => service.askKnowledge(actor, askQuery.parse(req.query))),
+  );
+  router.get(
+    '/requests',
+    route((req, actor) => service.listRequests(actor, requestsQuery.parse(req.query))),
+  );
+  router.post(
+    '/requests',
+    route((req, actor) => service.requestKnowledge(actor, requestBody.parse(req.body)), 201),
+  );
+  router.post(
+    '/requests/:id/tomar',
+    route((req, actor) => service.takeRequest(actor, String(req.params['id']))),
+  );
+  router.post(
+    '/requests/:id/resolver',
+    route((req, actor) => service.resolveRequest(actor, String(req.params['id']), resolveRequestBody.parse(req.body).entrada)),
+  );
+  router.post(
+    '/requests/:id/descartar',
+    route((req, actor) => service.discardRequest(actor, String(req.params['id']), discardRequestBody.parse(req.body).motivo)),
   );
   // The alerts of unusual use (SC-2026-056).
   router.get(

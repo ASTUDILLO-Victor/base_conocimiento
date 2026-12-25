@@ -169,6 +169,12 @@ export const OPERATIONS: Readonly<Record<string, string>> = {
   vencimientos: 'Vio el calendario de vencimientos',
   ver_alertas: 'Vio las alertas de uso',
   ver_alerta: 'Marcó una alerta de uso como vista',
+  preguntar: 'Preguntó a la base',
+  pedir_tema: 'Pidió un tema',
+  ver_solicitudes: 'Vio las solicitudes de conocimiento',
+  tomar_solicitud: 'Tomó una solicitud',
+  resolver_solicitud: 'Resolvió una solicitud',
+  descartar_solicitud: 'Descartó una solicitud',
 };
 
 /** Each channel a request comes from (`client`), as the panel names it. */

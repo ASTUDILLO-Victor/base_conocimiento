@@ -40,6 +40,7 @@ const TYPE_LABELS = {
   documento: 'Documento',
   usuario: 'Usuario',
   propuesta: 'Propuesta',
+  solicitud: 'Solicitud',
   tabla: 'Tabla de la base de datos',
 };
 

@@ -124,7 +124,7 @@ export type { SimilarEntry };
 /** How a writer goes ahead despite similar entries (SC-2026-035). */
 export type AllowSimilar = boolean | { relacionada_con: string } | { distinta_porque: string };
 
-const NOT_AGENT_EDITABLE: ReadonlySet<EntryType> = new Set(['indice', 'usuario', 'propuesta', 'documento']);
+const NOT_AGENT_EDITABLE: ReadonlySet<EntryType> = new Set(['indice', 'usuario', 'propuesta', 'documento', 'solicitud']);
 const MANAGED_FIELDS = new Set([
   'actualizado',
   'actualizado_por',
@@ -752,7 +752,7 @@ export interface DeletedEntry {
 }
 
 /** Notes that are not entries a person restores: users have their page, proposals are resolved, indexes are generated. */
-const NOT_IN_PAPELERA = new Set(['usuario', 'propuesta', 'indice']);
+const NOT_IN_PAPELERA = new Set(['usuario', 'propuesta', 'indice', 'solicitud']);
 const APPROVED_PROPOSAL = /^kb\(revisar\): (PRP-\S+) aprobada/;
 
 /**

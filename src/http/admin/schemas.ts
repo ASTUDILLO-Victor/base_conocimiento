@@ -10,6 +10,7 @@ import { ENTRY_TYPES, VERIFICATION_CLASSES } from '../../knowledge/types.ts';
 import { PROJECT_CODE, USER_NAME } from '../../knowledge/ids.ts';
 import { REVIEW_DECISIONS } from '../../service/access-review.ts';
 import { EXPIRY_CLASSES } from '../../service/expiries.ts';
+import { REQUEST_STATES } from '../../service/requests.ts';
 import { QUEUE_ORDERS } from '../../service/verification-queue.ts';
 import { commitSha, entryId, familyName, isoDay, projectCode, sectionContent } from '../../mcp/schemas.ts';
 import { ENTRY_ORDERS } from '../../service/entries.ts';
@@ -162,6 +163,13 @@ export const reviewBody = z.strictObject({
 
 /** Revoking a person with a destination for what it had in charge (SC-2026-055). */
 export const revokeBody = z.strictObject({ destinos: destinations.default({}) });
+
+/** «Preguntar a la base» and the requests of knowledge (SC-2026-058). */
+export const askQuery = z.object({ q: z.string().trim().min(2).max(200), proyecto: projectCode.optional() });
+export const requestBody = z.object({ proyecto: projectCode, titulo: z.string().max(200), detalle: z.string().max(4000).optional() });
+export const requestsQuery = z.object({ proyecto: projectCode.optional(), estado: z.enum(REQUEST_STATES).optional(), limit: limit(200, 50), cursor });
+export const resolveRequestBody = z.object({ entrada: entryId });
+export const discardRequestBody = z.object({ motivo: z.string().max(500) });
 
 /** The alerts of unusual use (SC-2026-056): those not seen (`vistas=false`), those seen, or all. */
 export const alertsQuery = z.object({

@@ -63,6 +63,16 @@ export const SECTION_HELP = {
     '«Constructor» dice si el proceso que arma los grafos está encendido, su último informe y sus trabajos.',
     'En «Credenciales» se cargan las credenciales de GitLab; un repositorio nuevo se agrega desde su proyecto, con «Configurar paso a paso».',
   ],
+  '/preguntar': [
+    'Escriba su pregunta: la respuesta son las tres entradas verificadas que mejor la responden, con su fragmento y su enlace.',
+    'Lo que nadie comprobó todavía aparece aparte, marcado «Sin verificar».',
+    'Si no hay nada verificado, «Pedir este tema» crea una solicitud con lo que usted escriba; su pregunta no se guarda en ningún lado.',
+  ],
+  '/solicitudes': [
+    'Lo que alguien pidió que se documente, por proyecto y estado, con los días que lleva abierta y quién la tiene.',
+    'Un contribuidor la toma y, cuando registra la entrada que la responde, la resuelve indicando su ID.',
+    'Un revisor puede descartarla con un motivo. Quien la pidió recibe un aviso en cada paso.',
+  ],
   '/vencimientos': [
     'Una sola lista, por fecha, de lo que vence en los próximos días y de lo ya vencido: tokens, el certificado, las credenciales de GitLab, las revisiones del conocimiento, los documentos para revisar, el fin de acceso de las personas y la próxima prueba del respaldo.',
     'Lo vencido va arriba; cada fila dice cuántos días faltan y lleva a donde se resuelve.',

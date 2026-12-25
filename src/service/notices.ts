@@ -46,6 +46,10 @@ export const NOTICE_KINDS = [
   'prueba_respaldo_fallida',
   // SC-2026-056: an alert of unusual use.
   'alerta_uso',
+  // SC-2026-058: a request of knowledge of the person was taken, resolved or discarded.
+  'solicitud_tomada',
+  'solicitud_resuelta',
+  'solicitud_descartada',
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 

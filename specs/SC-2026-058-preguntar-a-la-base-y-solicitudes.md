@@ -2,11 +2,11 @@
 id: SC-2026-058-preguntar-a-la-base-y-solicitudes
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 24
@@ -108,3 +108,32 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   SC-2026-030 y SC-2026-035 (sin modelos), SC-2026-051 (avisos), SC-2026-053 (consulta para lectores), SC-2026-059.
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: implementada en `etapa-7` (sesión autónoma, con las 3 recomendaciones firmadas: sin modelo de lenguaje, la
+  solicitud en el vault y la toma un contribuidor o más del proyecto).
+  - Tipo nuevo `solicitud` (`SOL-<PRY>-<AAAAMMDD>-<4>`) en `_Solicitudes/`, aparte como las propuestas: nace
+    `no-verificable`, no se propone, no se edita por campo, no va a la papelera ni nombra módulos. El esquema exige
+    `estado_solicitud` (abierta, tomada, resuelta, descartada), `solicitante` y `proyecto`; `tomada_por`,
+    `respondida_por` (`[[ID]]`) y `motivo_descarte` (10 a 500). Las secciones: «Qué se necesita» y «Resolución». El
+    patrón de los IDs de registro suma `SOL` en el esquema, en `ids.ts` y en la guía del vault.
+  - `src/service/requests.ts`: `ask` (lector o más) busca en los tipos verificables vigentes y devuelve hasta 3
+    verificadas con fragmento, confianza, día del veredicto y enlace a `/consulta/<ID>`, y aparte hasta 5 sin verificar;
+    sin verificadas, `aviso` y `puede_pedir`. Es una lectura que no se cuenta ni se audita con su texto: la pregunta no
+    queda en ningún archivo. `requestKnowledge` (lector o más; título 5 a 120, detalle hasta 4000, sin secretos),
+    `takeRequest` (contribuidor; solo una abierta), `resolveRequest` (contribuidor: quien la tomó, o un revisor; la
+    entrada tiene que existir, estar al alcance y ser conocimiento), `discardRequest` (revisor, en persona, con motivo),
+    `listRequests` (abiertas y tomadas primero, la más vieja arriba) y `staleRequests` (abiertas de más de 14 días).
+    Cada paso cambia la ficha bajo el candado, mirando su estado en disco, y avisa a quien la pidió
+    (`solicitud_tomada`, `solicitud_resuelta`, `solicitud_descartada`).
+  - Rutas `GET /ask`, `GET|POST /requests`, `POST /requests/:id/{tomar|resolver|descartar}`; las de leer, pedir, tomar y
+    resolver entran en las del lector y el contribuidor del panel (el servicio decide el rol). `/status` suma
+    `solicitudes_viejas`.
+  - MCP: `request_knowledge` y `list_requests` para todos los roles, `take_request` para el contribuidor o más; la
+    descripción de `request_knowledge` le pide al agente ofrecerla cuando `search_knowledge` no trae nada verificado.
+  - Panel: «Preguntar» (`/preguntar`, todos los roles) con las respuestas, lo sin verificar aparte y «Pedir este tema»
+    (el título lo escribe la persona; la pregunta no se copia), y «Solicitudes» (`/solicitudes`) con filtros, Tomar,
+    Resolver (con el ID de la entrada) y Descartar (con motivo). Inicio: «Ver las solicitudes». Ayuda de las dos
+    pantallas y `docs/04`.
+  - Pruebas: `test/requests.test.ts` (criterios 1–4 e Inicio), `test/mcp-tools.test.ts` (criterio 5) y
+    `test/web.test.ts` (SC-2026-058).
+  - **Mutaciones**: 20/20 detectadas (`herramientas/mutaciones-sc058.json`; la del tipo sobrevivió la primera vez y se
+    agregó el caso de tomar una entrada que no es solicitud).

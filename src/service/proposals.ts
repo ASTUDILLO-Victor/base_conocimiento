@@ -86,7 +86,7 @@ export interface ReviewInput {
 }
 
 /** Only the administrator may propose changes on these; a document may be proposed for deletion by anyone. */
-const NOT_PROPOSABLE: ReadonlySet<EntryType> = new Set(['proyecto', 'indice', 'usuario', 'propuesta']);
+const NOT_PROPOSABLE: ReadonlySet<EntryType> = new Set(['proyecto', 'indice', 'usuario', 'propuesta', 'solicitud']);
 /** The proposed body travels in a four-backtick fence, so it may hold ``` blocks of its own. */
 const PROPOSED_BLOCK = /````markdown\n([\s\S]*?)\n````/;
 /**

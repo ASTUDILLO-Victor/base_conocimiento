@@ -13,6 +13,8 @@ export const ENTRY_TYPES = [
   'usuario',
   'propuesta',
   'tabla',
+  // SC-2026-058: what someone asked to have documented.
+  'solicitud',
 ] as const;
 
 export type EntryType = (typeof ENTRY_TYPES)[number];
@@ -32,6 +34,7 @@ export const ID_PREFIX: Record<EntryType, string> = {
   usuario: 'USR',
   propuesta: 'PRP',
   tabla: 'TBL',
+  solicitud: 'SOL',
 };
 
 /** Types identified by prefix-project-date-suffix instead of a semantic name. */
@@ -43,6 +46,7 @@ export const RECORD_TYPES: ReadonlySet<EntryType> = new Set<EntryType>([
   'opcion-nueva',
   'documento',
   'propuesta',
+  'solicitud',
 ]);
 
 /** Types an agent may create through MCP; projects, documents and users are created by the administrator. */

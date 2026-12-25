@@ -184,7 +184,7 @@ const POLICIES: Record<string, string> = {
 - **Módulo**: código de 2 a 8 letras mayúsculas o números, p. ej. el prefijo de sus clases (\`AFI\`).
 - **IDs**: los asigna el servidor y **no cambian nunca**.
   - Fichas: \`PRY-ERP\`, \`IDX-ERP\`, \`MOD-ERP-AFI\`, \`OPC-ERP-AFI-<TITULO>\`, \`ARQ-ERP-<TITULO>\`.
-  - Registros: \`<FIX|FUN|ONV|DEC|CON|DOC|PRP>-<COD>-<AAAAMMDD>-<XXXX>\`.
+  - Registros: \`<FIX|FUN|ONV|DEC|CON|DOC|PRP|SOL>-<COD>-<AAAAMMDD>-<XXXX>\`.
   - Usuarios: \`USR-<usuario>\`, en minúsculas. Un administrador usa el nombre de su cuenta de Windows:
     así lo reconoce la CLI.
 - **Archivos**: una ficha se llama como su ID (\`MOD-ERP-AFI.md\`); un registro, como su ID seguido del

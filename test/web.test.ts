@@ -233,6 +233,8 @@ test('las rutas: /usuarios/nuevo es el alta y no un usuario, cada página recibe
       'Inicio',
       'Mi día',
       'Consulta',
+      'Preguntar',
+      'Solicitudes',
       'Proyectos',
       'Documentos',
       'Entradas',
@@ -287,13 +289,13 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
   );
   assert.deepEqual(
     navFor('revisor').map((item) => item.path),
-    ['/mi-dia', '/consulta', '/entradas', '/propuestas', '/verificacion', '/seguimiento', '/grafos', '/indicadores'],
+    ['/mi-dia', '/consulta', '/preguntar', '/solicitudes', '/entradas', '/propuestas', '/verificacion', '/seguimiento', '/grafos', '/indicadores'],
   );
   const { GraphsPage } = await webModule<{ GraphsPage: unknown }>('pages/GraphsPage.js');
   assert.equal(resolveRoute('/grafos', 'revisor')?.page, GraphsPage, 'los grafos, para leerlos (SC-2026-006)');
   assert.deepEqual(
     navFor('contribuidor').map((item) => item.path),
-    ['/mi-dia', '/consulta'],
+    ['/mi-dia', '/consulta', '/preguntar', '/solicitudes'],
     'quien entra solo a su cuenta tiene «Mi día» (SC-2026-052)',
   );
   assert.deepEqual(
@@ -312,7 +314,10 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
   assert.notEqual(resolveRoute('/proyectos/ERP', 'revisor'), undefined);
   assert.ok(
     ROUTES.every(
-      (route) => route.role === 'admin' || route.role === 'revisor' || ['/cuenta', '/avisos', '/mi-dia', '/consulta', '/consulta/:id'].includes(route.pattern),
+      (route) =>
+        route.role === 'admin' ||
+        route.role === 'revisor' ||
+        ['/cuenta', '/avisos', '/mi-dia', '/consulta', '/consulta/:id', '/preguntar', '/solicitudes'].includes(route.pattern),
     ),
     'de las páginas del panel, un lector o un contribuidor alcanzan solo su cuenta (SC-2026-033) sus avisos (SC-2026-051) y su día (SC-2026-052)',
   );
@@ -365,19 +370,20 @@ test('el marco: el menú en sus grupos por rol con un ícono por sección, lo qu
   }>('routes.js');
   const shape = (role: string) => navGroups(role).map(({ group, items }) => [group, items.map((item) => item.label)]);
   assert.deepEqual(shape('admin'), [
-    [undefined, ['Inicio', 'Mi día', 'Consulta']],
+    [undefined, ['Inicio', 'Mi día', 'Consulta', 'Preguntar', 'Solicitudes']],
     ['Gestión', ['Proyectos', 'Documentos', 'Entradas']],
     ['Revisión', ['Propuestas', 'Verificación', 'Seguimiento']],
     ['Sistema', ['Usuarios', 'Auditoría', 'Salud', 'Grafos', 'Indicadores', 'Servidor', 'Vencimientos']],
   ]);
   assert.deepEqual(shape('revisor'), [
-    [undefined, ['Mi día', 'Consulta']],
+    [undefined, ['Mi día', 'Consulta', 'Preguntar', 'Solicitudes']],
     ['Gestión', ['Entradas']],
     ['Revisión', ['Propuestas', 'Verificación', 'Seguimiento']],
     ['Sistema', ['Grafos', 'Indicadores']],
   ]);
   // «Mi día» (SC-2026-052) is every role's: a contributor sees only it.
-  assert.deepEqual(shape('contribuidor'), [[undefined, ['Mi día', 'Consulta']]]);
+  // And «Preguntar» and «Solicitudes» (SC-2026-058).
+  assert.deepEqual(shape('contribuidor'), [[undefined, ['Mi día', 'Consulta', 'Preguntar', 'Solicitudes']]]);
 
   const { Icon } = await webModule<{ Icon(props: { name: string }): { props: { children: unknown } } }>('components/atoms/Icon.js');
   for (const item of navFor('admin')) {
@@ -1095,11 +1101,11 @@ test('Verificación y Salud (SC-2026-035): la tercera pestaña y su número, el 
 });
 
 test('el rediseño (SC-2026-036): la ayuda de cada sección, Inicio con lo que espera y lo que está en orden, el buscador de toda la base con el teclado, los contadores del revisor y el ritmo de la cola', async () => {
-  // «¿Cómo funciona esta sección?» on each of the 16 sections of the menu, passed by its page; a detail has none.
+  // «¿Cómo funciona esta sección?» on each of the 18 sections of the menu, passed by its page; a detail has none.
   const help = await webModule<{ SECTION_HELP: Record<string, string[]>; helpFor(path: string): string[] | undefined }>('core/help.js');
   const { navGroups } = await webModule<{ navGroups(role: string): Array<{ items: Array<{ path: string }> }> }>('routes.js');
   const sections = navGroups('admin').flatMap((group) => group.items.map((item) => item.path));
-  assert.equal(sections.length, 16);
+  assert.equal(sections.length, 18);
   assert.deepEqual(Object.keys(help.SECTION_HELP).sort(), [...sections].sort());
   const pageOf: Record<string, string> = {
     '/': 'DashboardPage',
@@ -1118,6 +1124,8 @@ test('el rediseño (SC-2026-036): la ayuda de cada sección, Inicio con lo que e
     '/indicadores': 'IndicatorsPage',
     '/servidor': 'ServerPage',
     '/vencimientos': 'ExpiriesPage',
+    '/preguntar': 'AskPage',
+    '/solicitudes': 'RequestsPage',
   };
   for (const section of sections) {
     const steps = help.helpFor(section) ?? [];
@@ -1459,6 +1467,8 @@ test('los valores de cada campo con lista cerrada son los del esquema, y el pane
     'confidencialidad_propuesta',
     'cumplimiento_propuesto',
     'rol',
+    // The state of a request (SC-2026-058): its buttons in Solicitudes change it.
+    'estado_solicitud',
   ]);
   // A document's class is edited in the panel (SC-2026-049); a table's, of the same name, kb bd importar writes, and the
   // panel never offers it.
@@ -6146,4 +6156,40 @@ test('Auditoría → Alertas: las sin ver por omisión, quién y desde dónde, e
   const dashboard = await source('core/dashboard.js');
   assert.match(dashboard, /status\?\.alertas_sin_ver/);
   assert.match(dashboard, /to: '\/auditoria\?pestana=alertas'/);
+});
+
+test('Preguntar y Solicitudes: la pregunta pide dos letras, pedir el tema pide proyecto y título, y cada botón aparece a quien puede usarlo (SC-2026-058)', async () => {
+  const requests = await webModule<{
+    askPath(question: string, project: string): string | null;
+    requestsPath(filter: { proyecto: string; estado: string }): string;
+    requestProblem(draft: { proyecto: string; titulo: string }): string | undefined;
+    canTake(request: Record<string, unknown>, role: string): boolean;
+    canResolve(request: Record<string, unknown>, who: { user: string; role: string }): boolean;
+    canDiscard(request: Record<string, unknown>, role: string): boolean;
+  }>('core/requests.js');
+  assert.equal(requests.askPath(' a ', ''), null);
+  assert.equal(requests.askPath('cheques', 'ERP'), '/ask?q=cheques&proyecto=ERP');
+  assert.equal(requests.requestsPath({ proyecto: '', estado: 'abierta' }), '/requests?limit=100&estado=abierta');
+  assert.match(requests.requestProblem({ proyecto: '', titulo: 'Cómo se concilia' }) ?? '', /proyecto/);
+  assert.match(requests.requestProblem({ proyecto: 'ERP', titulo: 'ab' }) ?? '', /5 a 120/);
+  assert.equal(requests.requestProblem({ proyecto: 'ERP', titulo: 'Cómo se concilia' }), undefined);
+  const open = { estado: 'abierta' };
+  const taken = { estado: 'tomada', tomada_por: 'dev1' };
+  assert.deepEqual([requests.canTake(open, 'lector'), requests.canTake(open, 'contribuidor'), requests.canTake(taken, 'contribuidor')], [false, true, false]);
+  assert.deepEqual(
+    [
+      requests.canResolve(taken, { user: 'dev1', role: 'contribuidor' }),
+      requests.canResolve(taken, { user: 'dev2', role: 'contribuidor' }),
+      requests.canResolve(taken, { user: 'rev1', role: 'revisor' }),
+    ],
+    [true, false, true],
+  );
+  assert.equal(requests.canResolve({ estado: 'resuelta' }, { user: 'rev1', role: 'revisor' }), false);
+  assert.deepEqual(
+    [requests.canDiscard(open, 'contribuidor'), requests.canDiscard(open, 'revisor'), requests.canDiscard({ estado: 'descartada' }, 'admin')],
+    [false, true, false],
+  );
+  assert.match(await source('pages/AskPage.js'), /Pedir este tema/);
+  assert.match(await source('pages/AskPage.js'), /Su búsqueda no se guarda/);
+  assert.match(await source('core/dashboard.js'), /status\?\.solicitudes_viejas/);
 });

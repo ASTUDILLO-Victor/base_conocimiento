@@ -19,6 +19,8 @@ export interface FolderInput {
 export function folderFor({ type, projectSlug, moduleFolder, user, tableGroup }: FolderInput): string {
   if (type === 'usuario') return `_Usuarios/${user}`;
   if (type === 'propuesta') return '_Propuestas';
+  // What someone asked to have documented (SC-2026-058), apart like the proposals: it is not knowledge yet.
+  if (type === 'solicitud') return '_Solicitudes';
   const project = `Proyectos/${projectSlug}`;
   switch (type) {
     case 'proyecto':

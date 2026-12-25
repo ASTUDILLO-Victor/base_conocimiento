@@ -27,6 +27,7 @@ import * as integration from './integration.ts';
 import * as accessReview from './access-review.ts';
 import * as expiry from './expiries.ts';
 import * as alerts from './usage-alerts.ts';
+import * as requests from './requests.ts';
 import * as timeline from './timeline.ts';
 import * as work from './work.ts';
 import * as indicators from './indicators.ts';
@@ -496,6 +497,31 @@ export class KnowledgeService {
   }
 
   /** Whether the accounts database answers (SC-2026-041), every minute by the server: `/healthz` says it. */
+  /** «Preguntar a la base» and the requests of knowledge (SC-2026-058). */
+  askKnowledge(actor: Actor, input: requests.AskInput) {
+    return requests.ask(this.ctx, actor, input);
+  }
+
+  requestKnowledge(actor: Actor, input: requests.RequestInput) {
+    return requests.requestKnowledge(this.ctx, actor, input);
+  }
+
+  listRequests(actor: Actor, input: requests.RequestsQuery) {
+    return requests.listRequests(this.ctx, actor, input);
+  }
+
+  takeRequest(actor: Actor, id: string) {
+    return requests.takeRequest(this.ctx, actor, id);
+  }
+
+  resolveRequest(actor: Actor, id: string, entrada: string) {
+    return requests.resolveRequest(this.ctx, actor, id, entrada);
+  }
+
+  discardRequest(actor: Actor, id: string, motivo: string) {
+    return requests.discardRequest(this.ctx, actor, id, motivo);
+  }
+
   /** The check of the alerts of unusual use (SC-2026-056): every hour, and when the server starts. */
   checkAlerts() {
     return alerts.checkAlerts(this.ctx);

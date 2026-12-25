@@ -151,8 +151,8 @@ test('un revisor por MCP no revisa ni verifica (eso lo hace una persona); un adm
   assert.deepEqual(adminTools.sort(), reviewerTools.sort(), 'un administrador tiene las mismas herramientas que un revisor');
   assert.equal(
     adminTools.length,
-    14,
-    'sin review_proposal, audit_vault ni restore_version; con request_upload, report_entry, my_notices (SC-2026-051) y get_my_work (SC-2026-045); las del grafo están en kb-grafos',
+    17,
+    'sin review_proposal, audit_vault ni restore_version; con request_upload, report_entry, my_notices (SC-2026-051), get_my_work (SC-2026-045) y las de las solicitudes (SC-2026-058); las del grafo están en kb-grafos',
   );
   const head = await fx.git.head();
   for (const [name, args] of [
@@ -430,7 +430,8 @@ test('un lector solo ve las herramientas de lectura y report_entry, que opina si
     [],
     'el grafo de código está en su propio servidor, kb-grafos',
   );
-  assert.equal(names.length, 10);
+  // Ten, and asking for a topic and listing the requests (SC-2026-058).
+  assert.equal(names.length, 12);
   assert.ok(names.includes('report_entry'), 'quien consume dice si le sirvió, sin poder editar');
   assert.ok(names.includes('my_notices'), 'y ve sus avisos (SC-2026-051)');
   assert.ok(names.includes('get_my_work'), 'y lo que tiene abierto en el ciclo (SC-2026-045)');

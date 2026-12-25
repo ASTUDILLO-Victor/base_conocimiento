@@ -23,6 +23,7 @@ import { workCounts } from './work.ts';
 import { dueReviews, lateReviews } from './access-review.ts';
 import { expiringThisMonth } from './expiries.ts';
 import { unseenAlerts } from './usage-alerts.ts';
+import { staleRequests } from './requests.ts';
 
 /** What the server is serving right now. */
 export interface VaultStatus {
@@ -100,6 +101,8 @@ export interface VaultReport extends VaultStatus {
   vencen_este_mes: number;
   /** The alerts of unusual use nobody has seen, for an administrator of the whole server (SC-2026-056). */
   alertas_sin_ver: number;
+  /** The requests of knowledge open longer than 14 days, of the actor's projects (SC-2026-058). */
+  solicitudes_viejas: number;
   vault_dir: string;
   /** When this server loaded the vault (ISO 8601). */
   iniciado?: string;
@@ -364,6 +367,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       accesos_por_revisar: (await dueReviews(ctx, actor)).length,
       vencen_este_mes: await expiringThisMonth(ctx, actor),
       alertas_sin_ver: await unseenAlerts(ctx, actor),
+      solicitudes_viejas: staleRequests(ctx, actor),
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
       ...(ctx.deps.code ? { codigo: ctx.deps.code } : {}),

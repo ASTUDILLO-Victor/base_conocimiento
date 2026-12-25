@@ -45,6 +45,7 @@ export function entryPath(entry) {
   if (entry.tipo === 'proyecto') return `/proyectos/${entry.proyecto ?? entry.id.replace(/^PRY-/, '')}`;
   if (entry.tipo === 'documento') return `/documentos/${entry.id}`;
   if (entry.tipo === 'propuesta') return `/propuestas/${entry.id}`;
+  if (entry.tipo === 'solicitud') return '/solicitudes';
   return `/entradas/${entry.id}`;
 }
 

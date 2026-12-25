@@ -6,6 +6,7 @@ import { SECTIONS } from '../knowledge/templates.ts';
 import { AGENT_CREATABLE_TYPES, ENTRY_TYPES } from '../knowledge/types.ts';
 import type { KnowledgeService } from '../service/knowledge-service.ts';
 import { REPORT_NOTE } from '../service/usage.ts';
+import { REQUEST_STATES } from '../service/requests.ts';
 import { REPORT_RESULTS } from '../usage/usage.ts';
 import { execute, READ } from './envelope.ts';
 import {
@@ -207,7 +208,49 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     async () => execute(service, actor, () => service.myWork(actor)),
   );
 
+  // The requests of knowledge (SC-2026-058): ask for a topic nobody documented, and see what others asked for.
+  server.registerTool(
+    'request_knowledge',
+    {
+      title: 'Pedir un tema',
+      description: [
+        'Pide que alguien del proyecto documente un tema que la base no tiene verificado: crea una solicitud SOL-… abierta, con su nombre.',
+        'Ofrézcala cuando search_knowledge no trae ninguna entrada verificada sobre lo que la persona necesita, y con su sí.',
+        'titulo es lo que la persona decide pedir (de 5 a 120 caracteres); detalle, para qué lo necesita. La búsqueda no se guarda.',
+      ].join(' '),
+      inputSchema: z.object({ proyecto: projectCode, titulo: z.string().min(5).max(120), detalle: z.string().max(4000).optional() }),
+      annotations: ADDITIVE,
+    },
+    async (input) => execute(service, actor, () => service.requestKnowledge(actor, input)),
+  );
+  server.registerTool(
+    'list_requests',
+    {
+      title: 'Ver las solicitudes',
+      description:
+        'Lista las solicitudes de conocimiento de sus proyectos: las abiertas y tomadas primero, con los días que llevan abiertas y quién las tiene. take_request toma una para documentarla.',
+      inputSchema: z.object({
+        proyecto: projectCode.optional(),
+        estado: z.enum(REQUEST_STATES).optional(),
+        limit: z.number().int().min(1).max(100).default(20),
+      }),
+      annotations: READ,
+    },
+    async (input) => execute(service, actor, () => service.listRequests(actor, input)),
+  );
+
   if (hasRole(actor.role, 'contribuidor')) {
+    server.registerTool(
+      'take_request',
+      {
+        title: 'Tomar una solicitud',
+        description:
+          'Toma una solicitud de conocimiento abierta para documentarla: queda a su nombre y quien la pidió recibe un aviso. Al registrar la entrada que la responde, resuélvala desde el panel (Solicitudes) indicando esa entrada.',
+        inputSchema: z.object({ id: entryId }),
+        annotations: ADDITIVE,
+      },
+      async (input) => execute(service, actor, () => service.takeRequest(actor, input.id)),
+    );
     server.registerTool(
       'create_entry',
       {

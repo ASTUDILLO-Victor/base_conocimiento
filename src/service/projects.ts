@@ -273,7 +273,7 @@ export function listModules(ctx: ServiceContext, actor: Actor, input: { project:
 }
 
 /** Notes that link an option without naming it as knowledge: the generated index and the proposals about it. */
-const NOT_NAMING = new Set(['indice', 'propuesta']);
+const NOT_NAMING = new Set(['indice', 'propuesta', 'solicitud']);
 
 /**
  * The options of a module (SC-2026-027), the list Obsidian shows as a view: each one with its state, its verdict and how
