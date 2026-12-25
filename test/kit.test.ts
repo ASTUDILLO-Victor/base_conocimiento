@@ -163,10 +163,14 @@ test('el kit 0.10.0 separa lo verificado de la hipótesis: /kb:contexto no usa l
 
 test('el hook de inicio corre el recordatorio del plugin: nombra todas las skills, avisa lo que falta y nunca falla', async () => {
   const hooks = JSON.parse(await readFile(new URL('hooks/hooks.json', PLUGIN), 'utf8')) as {
-    hooks?: Record<string, Array<{ hooks: Array<{ command: string }> }>>;
+    hooks?: Record<string, Array<{ hooks: Array<{ type: string; command?: string }> }>>;
   };
-  const commands = Object.values(hooks.hooks ?? {}).flatMap((groups) => groups.flatMap((group) => group.hooks.map((hook) => hook.command)));
-  assert.deepEqual(Object.keys(hooks.hooks ?? {}), ['SessionStart']);
+  // The commands of the plugin (the MCP tool hooks of SC-2026-046 have none).
+  const commands = Object.values(hooks.hooks ?? {}).flatMap((groups) =>
+    groups.flatMap((group) => group.hooks.filter((hook) => hook.type === 'command').map((hook) => hook.command!)),
+  );
+  assert.deepEqual(Object.keys(hooks.hooks ?? {}), ['SessionStart', 'UserPromptSubmit']);
+  assert.equal(commands.length, 1, 'el recordatorio, al arrancar');
   for (const command of commands) {
     const target = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/(.+)"$/.exec(command)?.[1];
     assert.ok(target, `${command}: node con la ruta del plugin entre comillas (Windows tiene espacios en las rutas)`);
@@ -375,5 +379,44 @@ test('el kit se descarga armado por el servidor con su carpeta kit/ y la direcci
       assert.doesNotMatch(text, shape, 'ningún token: cada persona pone el suyo');
   } finally {
     await fx.cleanup();
+  }
+});
+
+test('el kit 0.12.0: los agentes desarrollador y qa y el alias orquestador; los dos ganchos consultan get_my_work; ningún texto nombra lo que salió del MCP (SC-2026-046, criterio 1)', async () => {
+  const agents = (await readdir(new URL('agents/', PLUGIN))).filter((file) => file.endsWith('.md')).sort();
+  assert.deepEqual(agents, ['desarrollador.md', 'orquestador.md', 'qa.md']);
+  const developer = await readFile(new URL('agents/desarrollador.md', PLUGIN), 'utf8');
+  const alias = await readFile(new URL('agents/orquestador.md', PLUGIN), 'utf8');
+  const body = (text: string) => text.replace(/^---[\s\S]*?---\n/, '');
+  assert.ok(alias.includes(body(developer).trim()), 'el alias hace lo mismo que el desarrollador, sin cambios');
+  assert.match(alias, /pasó a llamarse `desarrollador`/, 'y avisa que cambió de nombre');
+
+  const hooks = JSON.parse(await readFile(new URL('hooks/hooks.json', PLUGIN), 'utf8')) as {
+    hooks: Record<string, Array<{ matcher?: string; hooks: Array<{ type: string; server?: string; tool?: string; onFailure?: string; command?: string }> }>>;
+  };
+  const tools = await toolNames();
+  const queries = (event: string) => hooks.hooks[event]!.flatMap((group) => group.hooks.filter((hook) => hook.type === 'mcp_tool'));
+  for (const event of ['SessionStart', 'UserPromptSubmit']) {
+    const found = queries(event);
+    assert.ok(found.length > 0, `${event} consulta el servidor`);
+    for (const hook of found) {
+      assert.deepEqual([hook.server, hook.tool, hook.onFailure], ['kb', 'get_my_work', 'continue'], `${event}: get_my_work del MCP kb, y si falla no frena`);
+      assert.ok(tools.has(hook.tool!));
+    }
+  }
+  // At launch the MCP is not connected yet and an MCP tool hook does not run: the reminder asks for it.
+  assert.ok(hooks.hooks['SessionStart']!.some((group) => group.matcher === 'startup' && group.hooks.some((hook) => hook.type === 'command')));
+  const { SKILLS } = (await import(new URL('hooks/recordatorio.mjs', PLUGIN).href)) as { SKILLS: string };
+  assert.match(SKILLS, /consulte get_my_work: si `frenado` es verdadero, no empiece trabajo nuevo/);
+  assert.match(SKILLS, /sin respuesta no se frena/);
+
+  const plugin = await manifest(new URL('.claude-plugin/plugin.json', PLUGIN));
+  assert.equal(plugin.version, '0.12.0');
+  assert.equal(KIT_VERSION, '0.12.0', 'el servidor anuncia la misma versión');
+
+  const everything = (await readdir(KIT, { recursive: true })).filter((name) => /\.(md|mjs|json|ps1|cmd)$/.test(name));
+  for (const name of everything) {
+    const text = await readFile(new URL(name.replaceAll('\\', '/'), KIT), 'utf8');
+    assert.doesNotMatch(text, /restore_version|audit_vault/, `${name}: nombra una herramienta que ya no está en el MCP`);
   }
 });

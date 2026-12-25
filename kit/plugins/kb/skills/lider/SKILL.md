@@ -37,6 +37,10 @@ vez qué proyecto.
      decide si se archiva lo estancado.
    - **Actividad de la semana**: quién registró qué, una línea por persona.
 
+   El detalle por persona (lo que espera a QA y desde cuándo, lo devuelto, lo verificado que no llegó a la
+   rama principal, y quién está frenada en el ciclo) está en el panel, en Revisión → Seguimiento: dígalo al
+   final del informe.
+
    Cierre con los días que le quedan al token si son 14 o menos (`aviso_token`).
 
 ## Reglas

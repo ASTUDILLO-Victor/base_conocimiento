@@ -256,3 +256,17 @@ test('el ciclo con compuerta está escrito: la integración, «mi trabajo», el 
   assert.ok(contracts.includes('`mi_trabajo`'), 'y mi_trabajo en get_project');
 });
 
+test('los agentes del kit dicen el freno, las tres cosas que siempre se pueden hacer y que el veredicto se da en el panel; la guía 2 los describe y dice lo que el kit no impide (SC-2026-046, criterio 2)', async () => {
+  const agent = async (name: string) => (await readFile(new URL(`kit/plugins/kb/agents/${name}.md`, REPO), 'utf8')).replace(/\s+/g, ' ');
+  const developer = await agent('desarrollador');
+  assert.ok(developer.includes('**no empiece la tarea nueva**'), 'el desarrollador frena');
+  for (const words of ['**corregir lo devuelto**', '**completar la evidencia**', '**integrar lo verificado**']) assert.ok(developer.includes(words), words);
+  assert.ok(developer.includes('sin respuesta no se frena'), 'sin servidor no frena');
+  assert.ok(developer.includes('Verificar y aprobar lo hace una persona en el panel'));
+  const qa = await agent('qa');
+  assert.ok(qa.includes('**No lo da usted.**') && qa.includes('Revisión → Verificación'), 'qa no da el veredicto y dice dónde darlo');
+  assert.ok(qa.includes('el motivo es lo primero que verá el desarrollador'));
+  const guide = (await readFile(new URL('docs/05-guias/02-configuracion-y-uso.md', REPO), 'utf8')).replace(/\s+/g, ' ');
+  for (const words of ['kb:desarrollador', 'kb:qa', 'Lo que el kit no puede impedir', 'política gestionada', 'ADR-026'])
+    assert.ok(guide.includes(words), words);
+});

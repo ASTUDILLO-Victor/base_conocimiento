@@ -250,7 +250,7 @@ rediseño agrega y el servidor todavía no guarda espera a SC-2026-049 (ver «Da
   una propuesta nueva o un cambio que quedó resuelto y espera verificación; al autor, la pregunta que alguien le hizo
   con «Preguntar al autor» (en «Más acciones» de la entrada). Nadie recibe aviso de lo que hizo y una cuenta de servicio
   no recibe ninguno. Abrir «Avisos» los marca leídos; se guardan 90 días en `avisos.json`, junto a la configuración. Por
-  MCP, `my_notices` da la misma bandeja, y `/kb:contexto` (kit 0.11.1) empieza el informe con los avisos sin leer. Una
+  MCP, `my_notices` da la misma bandeja, y `/kb:contexto` (desde el kit 0.11.1) empieza el informe con los avisos sin leer (desde el 0.12.0, después de «Frenado» si corresponde, SC-2026-046). Una
   vez al día, a la hora de `avisos.resumenHora` (08:00 por omisión), cada persona con avisos sin leer recibe un resumen;
   por correo solo si Sistema → Servidor tiene un servidor de correo (`avisos.smtp`, con la contraseña en
   `KB_SMTP_PASSWORD`): sin él, ningún correo sale del servidor. El correo nunca lleva enlaces ni contraseñas.

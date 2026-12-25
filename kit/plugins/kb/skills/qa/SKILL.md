@@ -26,7 +26,9 @@ proyectos a los que el usuario tiene acceso.
    `fecha_resolucion`, `incidencia`, `afecta` y `responsable`. Si la sección falta o está vacía,
    anótelo: QA no tiene cómo probarla. Los días esperando se cuentan desde `fecha_resolucion` (o desde
    `actualizado` si no la tiene), como en el panel.
-4. **Evidencia.** Marque «sin evidencia» la entrada que no tiene `commits`. Con `repositorio`, arme el
+4. **Evidencia.** Mire `evidencia` de cada entrada: si dice `no-encontrada`, sus commits no están en su
+   rama y no se verifica (se devuelve): póngalo primero en la alerta, para que nadie pierda tiempo
+   probándola. Marque «sin evidencia» la entrada que no tiene `commits`. Con `repositorio`, arme el
    enlace de cada commit en GitLab: la URL sin `.git` (una `git@host:grupo/repo.git` se escribe
    `https://host/grupo/repo`) seguida de `/-/commit/<sha>`; el panel muestra el mismo enlace en la
    ficha. Si trabaja en un repositorio del proyecto, compruebe cada commit con `git cat-file -e <sha>`:
@@ -41,7 +43,8 @@ proyectos a los que el usuario tiene acceso.
      elija «Verificada», «Devuelta al autor» o «No verificable» con una nota de lo que comprobó»;
    - lector o contribuidor: «Pásele esta lista a un revisor: usted no puede verificar».
 
-   Si el sobre trajo `aviso_token`, repítalo.
+   Si el sobre trajo `aviso_token`, repítalo. Para probar los cambios uno por uno y redactar la nota de cada
+   veredicto, use el agente `kb:qa`.
 
 ## Reglas
 

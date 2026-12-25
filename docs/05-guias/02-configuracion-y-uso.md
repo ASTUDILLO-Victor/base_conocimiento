@@ -201,7 +201,7 @@ Usar siempre el nombre, nunca la IP: el certificado HTTPS está hecho para el no
 
 ### Instalar el kit de Claude Code (recomendado)
 
-El kit configura la conexión y agrega a Claude Code los comandos `/kb:contexto`, `/kb:cerrar`, `/kb:doc`, `/kb:qa` y `/kb:lider`, el agente `kb:orquestador` y un recordatorio al abrir cada sesión. Se puede repetir sin romper nada.
+El kit configura la conexión y agrega a Claude Code los comandos `/kb:contexto`, `/kb:cerrar`, `/kb:doc`, `/kb:qa` y `/kb:lider`, los agentes `kb:desarrollador` y `kb:qa` (desde el kit 0.12), un recordatorio al abrir cada sesión y, antes de cada pedido, la consulta de lo que usted tiene abierto en el ciclo. Se puede repetir sin romper nada.
 
 1. **Extraer** el zip en `C:\`: clic derecho → «Extraer todo…» → destino `C:\` → Extraer. Queda `C:\kb-kit`. **No borrar esa carpeta**: Claude Code lee el kit desde ahí.
 2. **Instalar**: doble clic en `C:\kb-kit\instalar.cmd`. El instalador comprueba Node y Claude Code; guarda `KB_URL` como variable de usuario (la que trae `servidor.json` del zip descargado del panel, o `https://kb-murano.viamatica.com:8787`) y, si se entra con token, `KB_TOKEN` (lo pide una vez, sin mostrarlo, y comprueba su forma); dice si el servidor responde; agrega el MCP `kb` con la cabecera `X-KB-Kit` (la versión del kit, para que el administrador vea en Usuarios quién lo tiene al día) y, con token, el texto `${KB_TOKEN}`, nunca el token; agrega la carpeta como marketplace e instala o actualiza el plugin. Termina con **Listo.** en verde.
@@ -283,7 +283,7 @@ Dos ajustes que cada desarrollador hace a mano, con o sin kit:
 
 ### Murano V3
 
-En el workspace de Murano V3 (`AmbienteErpIA`), el kit propio del proyecto (mv3-kit 3.3.0 o superior) ya integra la base: su orquestador `mv3-orquestador` consulta y registra en la kb, y su instalador ejecuta `C:\kb-kit\instalar.ps1`. Allí no se usa el agente `kb:orquestador`; los comandos `/kb:…` sí.
+En el workspace de Murano V3 (`AmbienteErpIA`), el kit propio del proyecto (mv3-kit 3.3.0 o superior) ya integra la base: su orquestador `mv3-orquestador` consulta y registra en la kb, y su instalador ejecuta `C:\kb-kit\instalar.ps1`. Allí no se usa el agente `kb:desarrollador`; los comandos `/kb:…` sí.
 
 ## Parte B · Uso diario del desarrollador
 
@@ -296,7 +296,13 @@ En el workspace de Murano V3 (`AmbienteErpIA`), el kit propio del proyecto (mv3-
 
 Cuando Claude quiere escribir en la kb (`create_entry`, `update_entry`, `propose_change`), Claude Code pide permiso: responder **Sí**, no «no volver a preguntar», así se revisa cada escritura.
 
-En los proyectos sin orquestador propio (Murano V2 y los nuevos), el agente `kb:orquestador` lleva una tarea de punta a punta: `/kb:contexto`, plan corto, cambio y prueba, `/kb:cerrar`, como único escritor de la kb en la sesión.
+En los proyectos sin orquestador propio (Murano V2 y los nuevos), el agente `kb:desarrollador` (desde el kit 0.12; antes se llamaba `kb:orquestador`, nombre que todavía funciona y avisa el cambio) lleva una tarea de punta a punta: mira primero si usted está frenado, `/kb:contexto`, plan corto, cambio y prueba, `/kb:cerrar` y, ya verificado, la integración a la rama principal, como único escritor de la kb en la sesión.
+
+### El freno: no empezar lo nuevo con lo anterior abierto (kit 0.12)
+
+Un cambio termina cuando QA lo verificó y sus commits llegaron a la rama principal, no al registrarlo. Por eso, antes de cada pedido, el kit le pregunta al servidor qué tiene usted abierto (`get_my_work`) y se lo pone delante al agente. Usted está **frenado** si tiene algo devuelto por QA, algo resuelto sin sus commits en la rama, algo verificado hace más de 2 días que no llegó a la rama principal, o más de 3 cambios esperando a QA (el tope y los días los ajusta el administrador). Estando frenado, el agente no empieza la tarea nueva: dice por qué y ofrece lo único que siempre se puede hacer, **corregir lo devuelto**, **completar la evidencia** o **integrar lo verificado**. Si el servidor no responde, el kit lo dice y deja trabajar: sin respuesta no se frena. `/kb:contexto` empieza por «Frenado» cuando corresponde, y `/kb:cerrar` dice cuántos cambios suyos esperan a QA y cuántos faltan para el tope.
+
+**Lo que el kit no puede impedir**: que alguien escriba código sin el agente, o con el kit deshabilitado. Eso lo cierran el bloqueo del merge en GitLab hasta el «verificado» (diseñado y sin activar, ADR-026) o la política gestionada de Claude Code que un administrador instala en cada equipo (`C:\Program Files\ClaudeCode\managed-settings.json`), que impide deshabilitar el kit.
 
 ### Pedirlo con frases
 
@@ -534,6 +540,8 @@ Los dos comandos del kit son de **solo lectura** y los usa quien tenga el kit in
 | `/kb:lider [proyecto]` | El estado del proyecto: conteos por módulo, hasta 10 puntos de atención (resueltos sin evidencia, sin verificar hace más de 14 días, en análisis estancados hace más de 90 días), propuestas abiertas y la actividad de la semana, con quién resuelve cada cosa. |
 
 Flujo de QA: `/kb:qa` → probar → en el panel, Verificación → «Verificada» o «No verificable». Flujo del líder: `/kb:lider` cada semana → pedir evidencia o cierre a quien corresponde → revisar propuestas en el panel.
+
+Desde el kit 0.12, QA tiene además el agente `kb:qa`: toma la cola del que más espera al más nuevo, dice de cada cambio qué se cambió, en qué repositorio, rama y commits y cómo probarlo, avisa antes de probar si sus commits no están en su rama (así se devuelve, no se verifica), y ayuda a redactar la nota del veredicto con lo que la persona comprobó. **No da el veredicto**: termina diciendo dónde darlo en el panel (Revisión → Verificación, con el ID). El detalle por persona (lo que espera a QA, lo devuelto, lo verificado sin integrar, quién está frenado) está en el panel, en Revisión → Seguimiento.
 
 ## Reglas y buenas prácticas
 

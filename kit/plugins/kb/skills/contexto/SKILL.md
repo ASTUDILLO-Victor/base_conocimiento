@@ -22,8 +22,9 @@ consultas al grafo; el informe no pasa de unas 60 líneas.
    propuesta suya, lo que espera su revisión, una pregunta sobre su entrada). Al devolverlos quedan leídos.
 1. **Proyecto.** Ejecute `git remote get-url origin` en el repositorio en que trabaja y consulte
    `get_project` con esa URL. Tome el código del proyecto y, de la respuesta, `modulos`,
-   `modulos_del_repositorio`, `decisiones_vigentes`, `cambios_recientes`, `documentos`, `mapa_bd` y `devueltas`
-   (lo que un revisor le devolvió a usted, con su motivo); del sobre,
+   `modulos_del_repositorio`, `decisiones_vigentes`, `cambios_recientes`, `documentos`, `mapa_bd`, `devueltas`
+   (lo que un revisor le devolvió a usted, con su motivo) y `mi_trabajo` (si usted está frenado en el ciclo y
+   por qué); del sobre,
    `rol` y `aviso_token` si viene. Si la respuesta trae `otros_proyectos`, otra ficha también declara
    este repositorio: dígalo en Desconocidos. Si responde `NOT_FOUND` con `registrar_repositorio`, el repositorio no está en ninguna ficha:
    dígalo, siga solo con el código (pasos 4 a 7) y marque como Desconocido todo lo de la base.
@@ -85,7 +86,10 @@ consultas al grafo; el informe no pasa de unas 60 líneas.
    - una tabla o una columna que el código usa y el mapa de la base no tiene, o que el mapa tiene y el
      código ya no usa;
    - dos entradas que dicen cosas distintas sobre lo mismo.
-8. **Informe.** Si el paso 0 trajo `resumen`, empiece por **Sus avisos**: cada aviso en una línea, con el ID de
+8. **Informe.** Si `mi_trabajo` dice `frenado` verdadero, empiece por **Frenado**: cada motivo de `motivos` en
+   una línea, y que la tarea nueva espera hasta cerrarlo; para el detalle de cada entrada, consulte `get_my_work`.
+   Estando frenado, siempre se puede corregir lo devuelto, completar la evidencia o integrar lo verificado.
+   Si el paso 0 trajo `resumen`, siga con **Sus avisos**: cada aviso en una línea, con el ID de
    la entrada o de la propuesta. Si `devueltas` trae algo, siga con **Devuelto a usted**: cada entrada con su ID, su
    título, el motivo y quién la devolvió; se corrigen antes que lo nuevo. Después, responda con estas
    secciones, en este orden, cada una corta:

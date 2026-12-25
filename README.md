@@ -300,9 +300,13 @@ nuevo descomprimido en el mismo lugar y `instalar.cmd` otra vez.
 | `/kb:lider [proyecto]` | para el líder: pendientes de verificar por módulo, resueltos sin evidencia o que esperan más de 14 días, estancados de más de 90, propuestas abiertas y actividad de la semana, con quién resuelve cada cosa |
 | `/kb:doc <archivo>` | sube un documento con su resumen al proyecto y al módulo que corresponden (sección «Documentos») |
 
-El plugin trae además el agente `kb:orquestador`, que lleva una tarea de punta a punta (`/kb:contexto`
-al empezar, plan corto, cambio y prueba, `/kb:cerrar` al terminar) en los proyectos sin orquestador
-propio (Murano V2 y los nuevos; en Murano V3 se usa `mv3-orquestador`), y un recordatorio al abrir
+El plugin trae además el agente `kb:desarrollador` (desde el kit 0.12; `kb:orquestador` sigue como alias
+por una versión), que lleva una tarea de punta a punta (primero el freno: con algo devuelto, sin evidencia,
+sin integrar o más cambios esperando a QA que el tope, no empieza lo nuevo; después `/kb:contexto`, plan
+corto, cambio y prueba, `/kb:cerrar` y la integración a la rama principal) en los proyectos sin orquestador
+propio (Murano V2 y los nuevos; en Murano V3 se usa `mv3-orquestador`), el agente `kb:qa`, que acompaña la
+prueba de cada cambio de la cola y la nota del veredicto sin darlo, el gancho `UserPromptSubmit` que antes
+de cada pedido consulta `get_my_work` (si el servidor no responde, no frena), y un recordatorio al abrir
 Claude Code (hook `SessionStart`, `hooks/recordatorio.mjs`): nombra las skills y avisa si faltan
 `KB_TOKEN` o `KB_URL` (con `KB_AUTH=oauth` no hacen falta), sin usar la red. `kit/CLAUDE-bloque.md` es el bloque para el `CLAUDE.md` de cada
 repositorio: las reglas de arriba y la línea de las skills.

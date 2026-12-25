@@ -2,11 +2,11 @@
 id: SC-2026-046-kit-0-12-agentes-de-desarrollo-y-qa
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-21
-actualizada: 2026-12-21
+actualizada: 2026-12-25
 programa: Etapa 8 — pedido del 21/12
 paso: —
 horas: 12
@@ -120,3 +120,30 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   `analisis-pedido-2026-12-21.md`.
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: **implementada** en `etapa-7` (sesión autónoma); faltan los criterios 4, 5 y 6 manuales.
+  - **`kb:desarrollador`** (recomendación 1): el orquestador con otro nombre y con el freno. Antes de empezar consulta
+    `get_my_work`; frenado, no empieza la tarea nueva, dice por qué con cada entrada y ofrece las tres cosas que siempre
+    se pueden hacer (corregir lo devuelto, completar la evidencia, integrar lo verificado); sin respuesta del servidor,
+    lo dice y no frena. Después del veredicto acompaña la integración y la confirma con `integracion` de la entrada.
+    `kb:orquestador` queda como alias por esta versión: avisa el nombre nuevo y trae el mismo texto (una prueba lo
+    compara).
+  - **`kb:qa`** (nuevo): toma la cola, dice de cada cambio qué cambió, dónde y cómo probarlo, avisa antes de probar si
+    sus commits no están en su rama, ayuda con la nota y no da el veredicto: dice dónde darlo en el panel.
+  - **Los ganchos** (`hooks/hooks.json`). La documentación de Claude Code (consultada el 2026-12-25) confirma el gancho
+    `mcp_tool` (`server`, `tool`, `input`, `onFailure`) y que **no corre en el `SessionStart` del arranque**, porque el
+    MCP todavía no conectó. Por eso: al arrancar, el recordatorio (`recordatorio.mjs`) pide consultar `get_my_work`;
+    al retomar, limpiar o compactar, y antes de cada pedido (`UserPromptSubmit`, recomendación 2), el gancho llama a
+    `get_my_work` del MCP `kb` con `onFailure: continue`: si el servidor no responde, no frena.
+  - **Las skills**: `/kb:contexto` lee `mi_trabajo` de `get_project` y empieza por «Frenado»; `/kb:cerrar` dice cuántos
+    cambios propios esperan a QA y cuántos faltan para el tope; `/kb:lider` remite a Seguimiento; `/kb:qa` pone primero lo
+    que tiene los commits fuera de su rama y remite al agente `kb:qa`.
+  - **Versión 0.12.0** (`plugin.json`; el servidor la lee de ahí), el bloque para el `CLAUDE.md`, el README y la Guía 2
+    con su PDF (los dos agentes, el freno y lo que el kit no puede impedir: escribir código sin el agente o con el kit
+    deshabilitado, que cierran el bloqueo en GitLab del ADR-026 o la política gestionada de Claude Code).
+  - **Recomendación 3** (repartir primero el 0.11): queda para el administrador, que reparte el kit.
+  - **Pruebas**: `kit.test.ts` (criterio 1: los dos agentes y el alias, los ganchos que consultan `get_my_work` y no
+    frenan si falla, la versión en el kit y en el servidor, y que ningún texto del kit nombra `restore_version` ni
+    `audit_vault`) y `texts.test.ts` (criterio 2); se ajustó la prueba del gancho de inicio.
+  - **Mutaciones**: 13/13 detectadas (`herramientas/mutaciones-sc046.json`): los ganchos (la herramienta, no frenar
+    si falla, el tipo), la versión, el freno y las tres salidas del desarrollador, el veredicto que no da `kb:qa`, el
+    alias, el recordatorio y la guía.

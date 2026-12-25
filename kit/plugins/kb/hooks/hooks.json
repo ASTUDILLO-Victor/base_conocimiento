@@ -1,9 +1,19 @@
 {
+  "description": "La base de conocimiento: el recordatorio al abrir Claude Code y, antes de cada pedido, lo que la persona tiene abierto en el ciclo (get_my_work), para que el agente no empiece trabajo nuevo estando frenado. Si el servidor no responde, no frena.",
   "hooks": {
     "SessionStart": [
       {
         "matcher": "startup",
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/recordatorio.mjs\"" }]
+      },
+      {
+        "matcher": "resume|clear|compact",
+        "hooks": [{ "type": "mcp_tool", "server": "kb", "tool": "get_my_work", "input": {}, "onFailure": "continue", "timeout": 15 }]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [{ "type": "mcp_tool", "server": "kb", "tool": "get_my_work", "input": {}, "onFailure": "continue", "timeout": 15 }]
       }
     ]
   }

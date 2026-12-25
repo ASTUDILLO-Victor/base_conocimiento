@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Recordatorio al abrir Claude Code (hook SessionStart del plugin kb): lo que muestra se agrega al
-// contexto de la sesión. No usa la red ni falla nunca: una sesión no se frena por un recordatorio.
+// contexto de la sesión. No usa la red ni falla nunca: una sesión no se frena por un recordatorio. Al
+// arrancar, el MCP todavía no conectó y el gancho mcp_tool no corre: por eso el recordatorio pide
+// consultar get_my_work; antes de cada pedido lo consulta el gancho UserPromptSubmit (SC-2026-046).
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const SKILLS =
-  'Base de conocimiento del equipo (MCP kb): antes de investigar o cambiar código, use /kb:contexto con la tarea; al terminar, /kb:cerrar registra lo resuelto con su estado real. Documentos: /kb:doc. QA: /kb:qa. Líder: /kb:lider. Lo que un revisor le devolvió aparece en `devueltas` de get_project, y /kb:contexto lo muestra primero: se corrige antes que lo nuevo. Cada entrada trae su `confianza`: lo que no está verificado es una hipótesis que se comprueba en el código.';
+  'Base de conocimiento del equipo (MCP kb): antes de investigar o cambiar código, use /kb:contexto con la tarea; al terminar, /kb:cerrar registra lo resuelto con su estado real. Documentos: /kb:doc. QA: /kb:qa. Líder: /kb:lider. Antes de la primera tarea consulte get_my_work: si `frenado` es verdadero, no empiece trabajo nuevo; diga por qué y ofrezca corregir lo devuelto, completar la evidencia o integrar lo verificado, que siempre se puede hacer. Si el servidor no responde, dígalo y siga: sin respuesta no se frena. Lo que un revisor le devolvió aparece en `devueltas` de get_project, y /kb:contexto lo muestra primero: se corrige antes que lo nuevo. Cada entrada trae su `confianza`: lo que no está verificado es una hipótesis que se comprueba en el código.';
 
 /**
  * The lines to show for these environment variables: the skills, and what is missing to use them. With

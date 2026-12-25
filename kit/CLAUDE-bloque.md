@@ -3,3 +3,4 @@
 - Al cerrar una tarea, registre lo resuelto (fix, funcionalidad, decisión o conocimiento) con `create_entry` en ese proyecto, con la URL en `repositorio` y el estado real en `estado`, y enlace en `afecta` el módulo u opción. Un fix o una funcionalidad `resuelto` lleva en `campos` la rama en `rama` y los commits ya subidos en `commits`; sin commit subido o sin probar, va en-analisis. Si la entrada ya existe, complétela con `update_entry`.
 - Nunca guarde contraseñas, tokens ni datos personales.
 - Con el kit instalado: `/kb:contexto <tarea>` al empezar una tarea y `/kb:cerrar` al terminarla; los documentos se suben con `/kb:doc`.
+- Con el kit 0.12: antes de una tarea nueva, `get_my_work` dice si usted está frenado en el ciclo; estando frenado, corrija lo devuelto, complete la evidencia o integre lo verificado antes de empezar otra. Los agentes `kb:desarrollador` y `kb:qa` lo siguen solos.
