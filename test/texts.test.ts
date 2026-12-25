@@ -138,9 +138,14 @@ const REVIEWED = new Set([
   ...['cambiame', 'changeme'],
   // English in code and comments (PowerShell's [Runtime.InteropServices.Marshal] in the server guide); `scala`, a code
   // extension graphify reads (src/builder/preview.ts); `refname`, a field of git's formats (src/vault/git.ts).
+  // `became`, `notices`, `mime` and `servername`: the notices and the mail of SC-2026-051.
   ...[
     'scala',
     'surname',
+    'became',
+    'notices',
+    'mime',
+    'servername',
     'basename',
     'came',
     'datetime',

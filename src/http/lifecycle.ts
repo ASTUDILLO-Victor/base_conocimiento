@@ -120,6 +120,12 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   checkAccounts();
   const accountsWatch = setInterval(checkAccounts, ACCOUNTS_CHECK_MS);
   accountsWatch.unref();
+  // The daily summary of the notices unread (SC-2026-051): checked every minute, sent once a day at its hour.
+  const summaryWatch = setInterval(
+    () => void service.noticeSummaries().catch((error: unknown) => console.error('[kb] resumen de avisos:', error)),
+    BACKUP_TICK_MS,
+  );
+  summaryWatch.unref();
 
   const bound: KbConfig = {
     ...config,
@@ -139,6 +145,7 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
       clearInterval(anchorWatch);
       clearInterval(purgeWatch);
       clearInterval(accountsWatch);
+      clearInterval(summaryWatch);
       // First the builder, with git and graphify: nothing of it outlives the server.
       await service.stopManagedBuilder();
       await scheduler.stop();

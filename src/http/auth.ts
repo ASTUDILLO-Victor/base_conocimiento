@@ -202,6 +202,9 @@ const OWN_ACCOUNT_ROUTES: ReadonlySet<string> = new Set([
   'POST /me/sessions/close-others',
   'GET /me/propuestas',
   'GET /me/devueltas',
+  // Each person's notices (SC-2026-051).
+  'GET /me/avisos',
+  'POST /me/avisos/leidos',
 ]);
 
 /**

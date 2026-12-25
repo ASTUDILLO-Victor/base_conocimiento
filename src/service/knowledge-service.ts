@@ -2,9 +2,11 @@ import type { Actor } from '../access/roles.ts';
 import type { BuilderStatus } from '../graph/builder-state.ts';
 import * as accounts from './accounts.ts';
 import * as backups from './backups.ts';
+import * as notices from './notices.ts';
+import type { MailMessage } from './smtp.ts';
 import * as oauth from './oauth.ts';
 import * as auditTrail from './audit-trail.ts';
-import { createContext, now, type ServiceContext, type ServiceDeps } from './context.ts';
+import { createContext, now, type ServiceContext, type ServiceDeps, today } from './context.ts';
 import * as documents from './documents.ts';
 import * as repairs from './repairs.ts';
 import * as entries from './entries.ts';
@@ -225,12 +227,19 @@ export class KnowledgeService {
 
   // ---------------------------------------------------------------- entries: writes and proposals
 
-  create(actor: Actor, input: entries.CreateInput) {
-    return entries.createEntry(this.ctx, actor, input).then((created) => this.checkSoon(created));
+  async create(actor: Actor, input: entries.CreateInput) {
+    const created = await entries.createEntry(this.ctx, actor, input);
+    // A change born resolved waits for verification: its reviewers hear it (SC-2026-051).
+    await notices.afterEdit(this.ctx, actor, {}, this.ctx.deps.index.get(created.id));
+    return this.checkSoon(created);
   }
 
-  update(actor: Actor, input: entries.UpdateInput) {
-    return entries.updateEntry(this.ctx, actor, input).then((updated) => this.checkSoon(updated));
+  async update(actor: Actor, input: entries.UpdateInput) {
+    const before = notices.entryBefore(this.ctx.deps.index.get(input.id));
+    const updated = await entries.updateEntry(this.ctx, actor, input);
+    // A verdict tells the author; a change that became resolved, its reviewers (SC-2026-051).
+    await notices.afterEdit(this.ctx, actor, before, this.ctx.deps.index.get(updated.id));
+    return this.checkSoon(updated);
   }
 
   // ---------------------------------------------------------------- evidence checked in the mirror (SC-2026-020)
@@ -274,12 +283,47 @@ export class KnowledgeService {
     return entries.restoreVersion(this.ctx, actor, input);
   }
 
-  propose(actor: Actor, input: proposals.ProposeInput) {
-    return proposals.propose(this.ctx, actor, input);
+  async propose(actor: Actor, input: proposals.ProposeInput) {
+    const proposed = await proposals.propose(this.ctx, actor, input);
+    // The reviewers of its project hear that it waits for them (SC-2026-051).
+    await notices.afterProposal(this.ctx, actor, this.ctx.deps.index.get(proposed.id));
+    return proposed;
   }
 
-  review(actor: Actor, input: proposals.ReviewInput) {
-    return proposals.review(this.ctx, actor, input);
+  async review(actor: Actor, input: proposals.ReviewInput) {
+    const reviewed = await proposals.review(this.ctx, actor, input);
+    // Whoever asked hears how it ended (SC-2026-051).
+    await notices.afterReview(this.ctx, actor, this.ctx.deps.index.get(reviewed.id));
+    return reviewed;
+  }
+
+  // ---------------------------------------------------------------- each person's notices (SC-2026-051)
+
+  myNotices(actor: Actor, query: notices.NoticesQuery = {}) {
+    return notices.myNotices(this.ctx, actor, query);
+  }
+
+  markNoticesRead(actor: Actor, input: { ids?: string[]; todos?: boolean }) {
+    return notices.markNoticesRead(this.ctx, actor, input);
+  }
+
+  /** The same inbox by MCP: the unread it returns become read, and with `summary` a text that gathers them. */
+  noticesForAgent(actor: Actor, input: { unreadOnly: boolean; summary: boolean }) {
+    return notices.noticesForAgent(this.ctx, actor, input);
+  }
+
+  askAuthor(actor: Actor, input: { id: string; texto: string }) {
+    return notices.askAuthor(this.ctx, actor, input);
+  }
+
+  /** The daily summary of what is unread: `kb serve` calls it every minute and it runs once a day, at its hour. */
+  private summaryDay: string | undefined;
+
+  /** `force` runs it now, whatever the hour; `send` replaces the mail server (a test). */
+  async noticeSummaries(force = false, send?: (message: MailMessage) => Promise<void>): Promise<notices.SummaryResult[]> {
+    if (!force && !notices.summaryDue(this.ctx, this.summaryDay)) return [];
+    this.summaryDay = today(this.ctx);
+    return notices.dailySummaries(this.ctx, send);
   }
 
   listProposals(actor: Actor, input: proposals.ProposalQuery) {
@@ -438,8 +482,11 @@ export class KnowledgeService {
   // ---------------------------------------------------------------- usage and indicators (SC-2026-034)
 
   /** What someone who used an entry says of it: useful, wrong or old. */
-  reportEntry(actor: Actor, input: usage.ReportInput) {
-    return usage.reportEntry(this.ctx, actor, input);
+  async reportEntry(actor: Actor, input: usage.ReportInput) {
+    const reported = await usage.reportEntry(this.ctx, actor, input);
+    // A wrong or outdated entry: its author hears it (SC-2026-051).
+    await notices.afterReport(this.ctx, actor, this.ctx.deps.index.get(reported.id), input.resultado, input.nota?.trim() || undefined);
+    return reported;
   }
 
   /** Whether the base is used and whether what it gives serves, per week and as of today. */

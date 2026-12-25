@@ -192,3 +192,29 @@ test('al cambiar de página el foco pasa a su título, que el lector de pantalla
     'cada vez que cambia la página, no al cargar',
   );
 });
+
+test('la campana de la barra lleva a «Avisos» con los sin leer; la bandeja abre la entrada o la propuesta solo a quien alcanza esas páginas (SC-2026-051)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const shell = await readFile(new URL('components/templates/AppShell.js', WEB), 'utf8');
+  assert.match(shell, /onClick=\$\{linkTo\('\/avisos'\)\}/, 'la campana va a «Avisos»');
+  assert.match(shell, /aria-label=\$\{unread \? `Avisos: \$\{unread\} sin leer` : 'Avisos'\}/, 'y dice cuántos hay sin leer');
+  const { NoticeList } = await load<{ NoticeList(props: Record<string, unknown>): VNode }>('components/organisms/NoticeList.js');
+  const notices = [
+    { id: 'AV-000000000001', tipo: 'propuesta_nueva', texto: 'rita propuso renombrar', propuesta: 'PRP-ERP-20990101-AAAA', en: '2099-01-01T12:00:00.000Z' },
+    {
+      id: 'AV-000000000002',
+      tipo: 'devuelta',
+      texto: 'rita devolvió su entrada',
+      entrada: 'CON-ERP-20990101-BBBB',
+      en: '2099-01-01T11:00:00.000Z',
+      leido_en: '2099-01-01T11:30:00.000Z',
+    },
+  ];
+  const reviewer = nodesOf(NoticeList({ notices, links: true, unread: new Set(['AV-000000000001']) }));
+  const targets = reviewer.filter((node) => typeof node.props['to'] === 'string').map((node) => node.props['to']);
+  assert.deepEqual(targets, ['/propuestas/PRP-ERP-20990101-AAAA', '/entradas/CON-ERP-20990101-BBBB']);
+  assert.match(shownText(reviewer[0]), /Para revisar.*Nuevo.*rita propuso renombrar/s);
+  const reader = nodesOf(NoticeList({ notices, links: false, unread: new Set() }));
+  assert.equal(reader.filter((node) => typeof node.props['to'] === 'string').length, 0, 'un lector sigue sus avisos desde Claude Code');
+  assert.match(shownText(NoticeList({ notices: [], links: false, unread: new Set() })), /No tiene avisos/);
+});

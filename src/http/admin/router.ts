@@ -40,6 +40,9 @@ import {
   indicatorsQuery,
   monthReportQuery,
   moduleBody,
+  noticesQuery,
+  noticesReadBody,
+  questionBody,
   newUserBody,
   oauthClientBody,
   passwordAndCodeBody,
@@ -181,6 +184,15 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/me/devueltas',
     route((_req, actor) => service.returnedToMe(actor)),
+  );
+  // Each person's notices (SC-2026-051), for every role: the own ones only, and marking them read.
+  router.get(
+    '/me/avisos',
+    route((req, actor) => service.myNotices(actor, { unreadOnly: noticesQuery.parse(req.query).no_leidos === true })),
+  );
+  router.post(
+    '/me/avisos/leidos',
+    route((req, actor) => service.markNoticesRead(actor, noticesReadBody.parse(req.body ?? {}))),
   );
   // The kit of Claude Code, from «Mi cuenta» for every role (SC-2026-033).
   router.get(
@@ -718,6 +730,11 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.post(
     '/entries/:id/validate',
     route((req, actor) => service.validate(actor, { id: id(req) })),
+  );
+  // «Preguntar al autor» (SC-2026-051): a notice to whoever wrote the entry.
+  router.post(
+    '/entries/:id/pregunta',
+    route((req, actor) => service.askAuthor(actor, { id: id(req), texto: questionBody.parse(req.body ?? {}).texto }), 201),
   );
 
   // ---------------------------------------------------------------- proposals

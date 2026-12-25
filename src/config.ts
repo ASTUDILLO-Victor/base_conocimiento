@@ -82,6 +82,24 @@ export interface KbConfig {
    * accepts only these. Six by default, the ones of the redesign.
    */
   areas: string[];
+  /**
+   * Each person's notices (SC-2026-051): the hour of the daily summary of what is unread (`HH:MM`, the server's clock;
+   * none, no summary) and the mail server it goes through. Without `smtp`, the notices stay in the inbox and no mail
+   * leaves the server.
+   */
+  avisos: { resumenHora?: string; smtp?: SmtpConfig };
+}
+
+/**
+ * The mail server of the notices (SC-2026-051): its password only in `KB_SMTP_PASSWORD`. `security`: `tls` from the
+ * start (465), `starttls` (587), or `ninguna`, only towards this machine.
+ */
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  user?: string;
+  from: string;
+  security: 'tls' | 'starttls' | 'ninguna';
 }
 
 /** The areas when the configuration does not name them (SC-2026-049). */
@@ -123,6 +141,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   auth: {},
   graphs: { maxGraphBytes: 200 * 1024 * 1024, prepareMemoryMb: 4096, maxLoaded: 3, unloadAfterMinutes: 30, shrinkTolerance: 0.2, staleAfterDays: 7 },
   areas: [...DEFAULT_AREAS],
+  avisos: { resumenHora: '08:00' },
 };
 
 const text = z.string().min(1);
@@ -222,6 +241,22 @@ const fileSchema = z.strictObject({
       dir: text.optional(),
       time: clockTime.optional(),
       keep: z.number().int().min(1).max(365).optional(),
+    })
+    .optional(),
+  avisos: z
+    .strictObject({
+      resumenHora: clockTime.optional(),
+      smtp: z
+        .strictObject({
+          host: text,
+          port: port.optional(),
+          user: text.optional(),
+          from: z.string().regex(/^[^\s<>@]+@[^\s<>@]+$/, 'una dirección de correo'),
+          security: z.enum(['tls', 'starttls', 'ninguna']).optional(),
+        })
+        // A mail in clear could be read on the way: only towards this machine (the fake server of a test).
+        .refine((smtp) => smtp.security !== 'ninguna' || ['127.0.0.1', 'localhost', '::1'].includes(smtp.host), 'sin cifrar, solo hacia 127.0.0.1')
+        .optional(),
     })
     .optional(),
   areas: z
@@ -357,6 +392,12 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
   },
   { key: 'backup.time', applies: 'caliente', kind: 'texto', help: 'Hora del respaldo diario (HH:MM); sin ella, el servidor no respalda solo.' },
   { key: 'backup.keep', applies: 'caliente', kind: 'numero', help: 'Cuántos respaldos se conservan, de 1 a 365; los más viejos se borran.' },
+  { key: 'avisos.resumenHora', applies: 'caliente', kind: 'texto', help: 'Hora del resumen diario de los avisos sin leer (HH:MM); sin ella, no hay resumen.' },
+  { key: 'avisos.smtp.host', applies: 'caliente', kind: 'texto', help: 'Servidor de correo de los avisos; sin él, ningún correo sale del servidor.' },
+  { key: 'avisos.smtp.port', applies: 'caliente', kind: 'numero', help: 'Puerto de ese servidor: 587 con STARTTLS, 465 con TLS.' },
+  { key: 'avisos.smtp.user', applies: 'caliente', kind: 'texto', help: 'Usuario de ese servidor; su contraseña va en la variable KB_SMTP_PASSWORD.' },
+  { key: 'avisos.smtp.from', applies: 'caliente', kind: 'texto', help: 'Dirección desde la que salen los correos de los avisos.' },
+  { key: 'avisos.smtp.security', applies: 'caliente', kind: 'texto', help: 'Cifrado: starttls (por omisión), tls, o ninguna solo hacia 127.0.0.1.' },
   {
     key: 'areas',
     applies: 'caliente',
@@ -540,6 +581,25 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     admin: { ...DEFAULTS.admin, ...settings.admin },
     graphs: { ...DEFAULTS.graphs, ...settings.graphs },
     areas: settings.areas ? [...settings.areas] : [...DEFAULT_AREAS],
+    avisos: {
+      // An empty hour in the file is no summary; none, the one by default.
+      ...(settings.avisos && 'resumenHora' in settings.avisos
+        ? settings.avisos.resumenHora
+          ? { resumenHora: settings.avisos.resumenHora }
+          : {}
+        : DEFAULTS.avisos),
+      ...(settings.avisos?.smtp
+        ? {
+            smtp: {
+              host: settings.avisos.smtp.host,
+              port: settings.avisos.smtp.port ?? (settings.avisos.smtp.security === 'tls' ? 465 : 587),
+              ...(settings.avisos.smtp.user ? { user: settings.avisos.smtp.user } : {}),
+              from: settings.avisos.smtp.from,
+              security: settings.avisos.smtp.security ?? 'starttls',
+            },
+          }
+        : {}),
+    },
     backup: {
       dir: path.resolve(resolvedConfigDir, settings.backup?.dir ?? BACKUP_DIR),
       ...(settings.backup?.time ? { time: settings.backup.time } : {}),

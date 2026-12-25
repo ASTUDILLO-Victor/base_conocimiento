@@ -17,6 +17,9 @@ consultas al grafo; el informe no pasa de unas 60 líneas.
 
 ## Pasos
 
+0. **Avisos.** Consulte `my_notices` con `no_leidos` y `resumen` en true. Si trae `resumen`, guárdelo para el
+   informe: son los avisos que la persona tiene sin leer (una entrada suya devuelta o reportada, cómo terminó una
+   propuesta suya, lo que espera su revisión, una pregunta sobre su entrada). Al devolverlos quedan leídos.
 1. **Proyecto.** Ejecute `git remote get-url origin` en el repositorio en que trabaja y consulte
    `get_project` con esa URL. Tome el código del proyecto y, de la respuesta, `modulos`,
    `modulos_del_repositorio`, `decisiones_vigentes`, `cambios_recientes`, `documentos`, `mapa_bd` y `devueltas`
@@ -82,7 +85,8 @@ consultas al grafo; el informe no pasa de unas 60 líneas.
    - una tabla o una columna que el código usa y el mapa de la base no tiene, o que el mapa tiene y el
      código ya no usa;
    - dos entradas que dicen cosas distintas sobre lo mismo.
-8. **Informe.** Si `devueltas` trae algo, empiece por **Devuelto a usted**: cada entrada con su ID, su
+8. **Informe.** Si el paso 0 trajo `resumen`, empiece por **Sus avisos**: cada aviso en una línea, con el ID de
+   la entrada o de la propuesta. Si `devueltas` trae algo, siga con **Devuelto a usted**: cada entrada con su ID, su
    título, el motivo y quién la devolvió; se corrigen antes que lo nuevo. Después, responda con estas
    secciones, en este orden, cada una corta:
 

@@ -2,11 +2,11 @@
 id: SC-2026-051-avisos-a-cada-persona
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 24
@@ -107,3 +107,39 @@ correo.
   Revierte, si se firma, lo dicho en SC-2026-016, 019 y 034, y cambia la excepción OBS-006/007 de SC-2026-047.
 - 2026-12-24: firmada por el administrador con las tres recomendaciones; pasa de `base_conocimiento/specs-etapa-8/` a
   `kb-mcp/specs/`.
+- 2026-12-25: **implementada** en `etapa-7` (sesión autónoma); falta el criterio 6 manual.
+  - **La bandeja** es `src/service/notices.ts`, sobre `avisos.json` en la carpeta de configuración (el mismo patrón que
+    `avisos-seguridad.json`). Guarda los avisos 90 días.
+  - **Los avisos se dan desde la fachada** (`knowledge-service.ts`), después de cada escritura que los causa, así cubren
+    el panel y el MCP:
+    - `create` y `update`: un veredicto avisa al autor (devuelta, con su motivo, o verificada), y un cambio que quedó
+      resuelto avisa a los revisores del proyecto;
+    - `reportEntry`: un reporte de incorrecta o desactualizada avisa al autor, con la nota;
+    - `propose`: avisa a los revisores del proyecto;
+    - `review`: avisa al solicitante si quedó aprobada o rechazada.
+
+    Nadie recibe aviso de lo que hizo. Una cuenta de servicio o una cuenta revocada no reciben ninguno. Un aviso que no se
+    puede escribir no hace fallar la operación.
+  - **Rutas**: `GET /me/avisos` y `POST /me/avisos/leidos`, para todos los roles (`OWN_ACCOUNT_ROUTES`), y
+    `POST /entries/:id/pregunta` («Preguntar al autor»). Por MCP, `my_notices`, para todos los roles: los sin leer que
+    devuelve quedan leídos y, con `resumen`, trae el texto que los junta. El kit 0.11.1 lo pide en `/kb:contexto`.
+  - **El resumen diario** corre cada minuto desde `lifecycle.ts` y una vez al día a `avisos.resumenHora` (08:00 por
+    omisión). No se repite el mismo día: el día de cada persona queda en `avisos.json`.
+  - **El correo** lo manda un cliente SMTP mínimo y sin dependencias (`src/service/smtp.ts`): EHLO, TLS directo o
+    STARTTLS, AUTH PLAIN, MAIL, RCPT, DATA en base64 con su `Subject` en RFC 2047. Solo sale con `avisos.smtp`; sin
+    cifrar, solo hacia 127.0.0.1. La contraseña va en `KB_SMTP_PASSWORD`. Nunca lleva enlaces ni contraseñas
+    (recomendación 3).
+  - **El panel**: la campana de la barra superior con los sin leer, la página «Avisos» (todos los roles; abrirla los
+    marca leídos) y «Preguntar al autor» en «Más acciones» de una entrada.
+  - **Decisiones al implementar.**
+    - El revisor asignado es de SC-2026-052. Hasta entonces, una propuesta avisa a todos los revisores del proyecto.
+    - El resumen va solo por correo. En la bandeja no se agrega un aviso que repita los demás, y por MCP lo da
+      `my_notices`.
+    - Las 6 claves de los avisos son en caliente: un cambio del servidor de correo se aplica entero, nunca a medias.
+  - **Pruebas.** `test/notices.test.ts` cubre los criterios 1 a 5 y la pregunta al autor. El correo se prueba con un
+    servidor SMTP falso en 127.0.0.1. `test/web-shell.test.ts` cubre la campana y la bandeja. Se actualizaron las
+    cuentas de herramientas MCP (`test/http.test.ts`) y de claves de configuración (`test/server-config.test.ts`).
+  - Mutaciones (`herramientas/mutaciones-sc051.json`) 19/19. Tipos y lint en 0. La hoja de estilos pasó a 100.087
+    bytes (la campana), dentro del tope de 102.400.
+  - Revierte lo dicho en SC-2026-016, 019 y 034 sobre no avisar, y la excepción OBS-006 queda parcial en
+    `base_conocimiento\cumplimiento-WEB-ENG-STD-001.md`.

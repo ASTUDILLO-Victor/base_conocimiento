@@ -205,6 +205,21 @@ export function EntryDetailPage({ params }) {
   const [diff, setDiff] = useState(/** @type {{ sha: string, title: string, diff: Diff } | null} */ (null));
   const [validation, setValidation] = useState(/** @type {EntryValidation | null} */ (null));
   const [restoring, setRestoring] = useState(/** @type {CommitInfo | null} */ (null));
+  // «Preguntar al autor» (SC-2026-051): the question, and its problem.
+  const [asking, setAsking] = useState(false);
+  const [question, setQuestion] = useState('');
+  const [questionError, setQuestionError] = useState('');
+  const ask = useAction(async () => {
+    const text = question.trim();
+    if (text.length < 10 || text.length > 1000) {
+      setQuestionError('Escriba la pregunta, de 10 a 1000 caracteres.');
+      return;
+    }
+    const sent = /** @type {{ para: string }} */ (await api.post(`/entries/${id}/pregunta`, { texto: text }));
+    showToast({ kind: 'ok', title: 'Pregunta enviada', detail: `${sent.para} la ve en sus avisos.` });
+    setAsking(false);
+    setQuestion('');
+  });
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState('');
   // The last change sent: if the server asks for a proposal, the proposal starts from it.
@@ -647,11 +662,15 @@ export function EntryDetailPage({ params }) {
         validar: { key: 'validar', label: validate.busy ? 'Validando…' : 'Validar', onSelect: validate.run },
         auditoria: { key: 'auditoria', label: 'Ver en la auditoría', to: auditLink({ entrada: data.id }) },
         retirar: { key: 'retirar', label: 'Retirar esta entrada', danger: true, onSelect: () => openProposal(proposalStart('retirar', data.frontmatter)) },
+        preguntar: { key: 'preguntar', label: 'Preguntar al autor', onSelect: () => setAsking(true) },
       }
     : {};
+  // Whoever wrote the entry, when it is someone else: the one a question goes to (SC-2026-051).
+  const author = typeof data?.frontmatter['creado_por'] === 'string' ? (/^\[\[USR-([^\]|#]+)/.exec(data.frontmatter['creado_por'])?.[1] ?? '') : '';
+  const asks = Boolean(author && author !== session?.user.user);
   const actions =
     data && shown === 'view'
-      ? html`<${ActionMenu} id="entrada-mas" items=${plan.more.flatMap((key) => (menuItems[key] ? [menuItems[key]] : []))} />
+      ? html`<${ActionMenu} id="entrada-mas" items=${[...plan.more, ...(asks ? ['preguntar'] : [])].flatMap((key) => (menuItems[key] ? [menuItems[key]] : []))} />
           ${elsewhere ? html`<${Link} to=${elsewhere.to} variant="secondary">${elsewhere.label}<//>` : null}
           ${plan.beside.map((key) => button(key, 'secondary'))}
           ${plan.main ? button(plan.main, 'primary') : null}`
@@ -703,6 +722,32 @@ export function EntryDetailPage({ params }) {
           maxLength=${MAX_REASON}
           invalid=${Boolean(reasonError)}
           describedBy=${reasonError ? 'restaurar-motivo-error' : undefined}
+          required
+        />
+      <//>
+    <//>
+    <${ConfirmDialog}
+      id="preguntar"
+      open=${asking}
+      title="Preguntar al autor"
+      description=${`La pregunta le llega a ${author} en sus avisos, en el panel y en Claude Code.`}
+      confirmLabel="Enviar la pregunta"
+      busy=${ask.busy}
+      onConfirm=${() => ask.run()}
+      onCancel=${() => setAsking(false)}
+    >
+      <${Field} id="preguntar-texto" label="Pregunta" error=${questionError}>
+        <${Textarea}
+          id="preguntar-texto"
+          value=${question}
+          onInput=${(/** @type {string} */ value) => {
+            setQuestion(value);
+            setQuestionError('');
+          }}
+          rows=${4}
+          maxLength=${1000}
+          invalid=${Boolean(questionError)}
+          describedBy=${questionError ? 'preguntar-texto-error' : undefined}
           required
         />
       <//>

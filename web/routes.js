@@ -26,6 +26,7 @@ import { UserCreatePage } from './pages/UserCreatePage.js';
 import { UserDetailPage } from './pages/UserDetailPage.js';
 import { UsersPage } from './pages/UsersPage.js';
 import { VerificationPage } from './pages/VerificationPage.js';
+import { NoticesPage } from './pages/NoticesPage.js';
 
 /**
  * @typedef {(props: { params: Record<string, string> }) => any} Page
@@ -75,6 +76,8 @@ export const ROUTES = [
   { pattern: '/servidor', label: 'Servidor', group: 'Sistema', icon: 'servidor', page: ServerPage, role: 'admin', server: true },
   // Every role: a contributor or a reader reaches only their account, to download the kit (SC-2026-033).
   { pattern: '/cuenta', crumb: 'Mi cuenta', page: AccountPage, role: 'lector' },
+  // Each person's notices (SC-2026-051), every role, from the bell of the top bar.
+  { pattern: '/avisos', crumb: 'Avisos', page: NoticesPage, role: 'lector' },
 ];
 
 /**

@@ -249,11 +249,21 @@ function applyNow(running: KbConfig, next: KbConfig, keys: readonly string[]): s
     const steps = key.split('.');
     const last = steps.pop()!;
     // A key of the top level (`areas`, SC-2026-049) lives in the configuration itself.
-    const parent = (steps.length ? valueAt(running, steps.join('.')) : running) as Record<string, unknown>;
+    const parent = (steps.length ? valueAt(running, steps.join('.')) : running) as Record<string, unknown> | undefined;
+    // A part the running configuration does not have yet (the mail server, SC-2026-051) is set whole below.
+    if (!parent) {
+      applied.push(key);
+      continue;
+    }
     const value = valueAt(next, key);
     if (value === undefined) delete parent[last];
     else parent[last] = value;
     applied.push(key);
+  }
+  // The mail server of the notices (SC-2026-051) is one object or none: it goes whole, as the file left it, never half made.
+  if (applied.some((key) => key.startsWith('avisos.smtp.'))) {
+    if (next.avisos.smtp) running.avisos.smtp = { ...next.avisos.smtp };
+    else delete running.avisos.smtp;
   }
   return applied;
 }

@@ -32,6 +32,7 @@ guardan en la cuenta: quedan en la línea de auditoría de la creación (`crear_
 | Sesiones y tokens terminados | `token`, `autorizacion` | Saber quién entró y cerrar lo que quedó abierto | `auth.retentionDays`, 90 días por omisión |
 | Registro de auditoría: usuario, dirección y operación | `auditoria/*.jsonl` de la configuración | Saber quién hizo qué, con su cadena de hash | No se purga nunca: es la prueba de lo que pasó |
 | Uso por persona: búsquedas, lecturas y consultas a grafos por día | `uso/` de la configuración | Indicadores de adopción (nunca el texto de lo buscado) | 12 meses |
+| Avisos de cada persona: a quién, qué pasó, quién lo hizo y, en una pregunta, su texto | `avisos.json` de la configuración | Avisar a cada persona lo que le toca (SC-2026-051) | 90 días |
 | Kit instalado y última actividad por MCP | `actividad-kit.json` de la configuración | Saber quién no usa la base | Mientras exista la cuenta |
 
 ## Fuera del alcance

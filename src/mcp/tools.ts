@@ -175,6 +175,22 @@ export function buildMcpServer(service: KnowledgeService, actor: Actor): McpServ
     async (input) => execute(service, actor, () => service.reportEntry(actor, input)),
   );
 
+  // Each person's notices (SC-2026-051): what happened that concerns the one who asks, for every role.
+  server.registerTool(
+    'my_notices',
+    {
+      title: 'Mis avisos',
+      description: [
+        'Devuelve sus avisos de la base de conocimiento, del más nuevo al más viejo: una entrada suya devuelta, verificada o reportada, cómo terminó una propuesta suya, lo que espera su revisión y las preguntas sobre sus entradas.',
+        'Con no_leidos, solo los sin leer; con resumen, además un texto que los junta, para contarlos al empezar la sesión.',
+        'Los avisos sin leer que devuelve quedan leídos.',
+      ].join(' '),
+      inputSchema: z.object({ no_leidos: z.boolean().optional(), resumen: z.boolean().optional() }),
+      annotations: ADDITIVE,
+    },
+    async (input) => execute(service, actor, () => service.noticesForAgent(actor, { unreadOnly: input.no_leidos === true, summary: input.resumen === true })),
+  );
+
   if (hasRole(actor.role, 'contribuidor')) {
     server.registerTool(
       'create_entry',

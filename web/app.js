@@ -108,7 +108,12 @@ function App() {
   const queue = useApi(reviewer ? '/verification/queue?clase=conocimiento&limit=1' : null);
   /** @type {import('./hooks/useApi.js').ApiState<{ total: number, propuestas: Array<{ solicitante?: unknown }> }>} */
   const pending = useApi(reviewer ? '/proposals?estado=pendiente&limit=200' : null);
+  // Each person's notices unread (SC-2026-051), every role: the bell of the top bar.
+  const signedIn = Boolean(session && !session.mustChange && !session.mustEnroll);
+  /** @type {import('./hooks/useApi.js').ApiState<{ no_leidos: number }>} */
+  const inbox = useApi(signedIn ? '/me/avisos?no_leidos=true' : null);
   const refreshCounts = () => {
+    if (signedIn) inbox.reload();
     if (admin) status.reload();
     if (reviewer) {
       queue.reload();
@@ -116,7 +121,7 @@ function App() {
     }
   };
   useEffect(() => {
-    if (!admin && !reviewer) return undefined;
+    if (!signedIn) return undefined;
     const again = () => {
       if (document.visibilityState === 'visible') refreshCounts();
     };
@@ -126,7 +131,7 @@ function App() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', again);
     };
-  }, [admin, reviewer, status.reload, queue.reload, pending.reload]);
+  }, [signedIn, admin, reviewer, inbox.reload, status.reload, queue.reload, pending.reload]);
   // On going to another page the focus goes to its title, which a screen reader announces (SC-2026-043).
   const shownPath = useRef(path);
   useEffect(() => {
@@ -201,6 +206,7 @@ function App() {
       onTheme=${changeTheme}
       onSignOut=${leave}
       onAccount=${() => navigate('/cuenta')}
+      unread=${path === '/avisos' ? 0 : (inbox.data?.no_leidos ?? 0)}
     >
       <${Page} key=${path} params=${found?.params ?? {}} />
     <//>

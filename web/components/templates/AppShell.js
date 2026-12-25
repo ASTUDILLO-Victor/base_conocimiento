@@ -35,7 +35,7 @@ export function skipToContent(event) {
  *
  * The redesign (SC-2026-042) puts the trail in the top bar, «Crear» beside the search with the forms the role
  * reaches (`creates`), which the search also offers with the sections, folds the menu to its icons when the person
- * chose so, and gives the page the color of its section.
+ * chose so, and gives the page the color of its section. The bell (SC-2026-051) opens «Avisos», with how many are unread.
  * @param {{
  *   groups: Array<{ group?: string, items: import('../../routes.js').NavItem[] }>,
  *   crumbs?: Array<{ label: string, to?: string }>,
@@ -51,6 +51,7 @@ export function skipToContent(event) {
  *   onTheme: (choice: import('../../core/theme.js').ThemeChoice) => void,
  *   onSignOut: () => void,
  *   onAccount?: () => void,
+ *   unread?: number,
  *   children: import('preact').ComponentChildren,
  * }} props
  */
@@ -69,6 +70,7 @@ export function AppShell({
   onTheme,
   onSignOut,
   onAccount,
+  unread = 0,
   children,
 }) {
   const page = current.split('?')[0] ?? current;
@@ -154,6 +156,16 @@ export function AppShell({
         <${GlobalSearch} find=${search.find} onGo=${search.onGo} allPath=${search.allPath} shortcuts=${shortcuts} />
       </div>
       <${ActionMenu} id="menu-crear" label="Crear" icon="crear" items=${creates.map((one) => ({ key: one.path, label: one.label, to: one.path }))} />
+      <a
+        href=${PANEL_HREF}
+        onClick=${linkTo('/avisos')}
+        class="relative inline-flex items-center justify-center h-7.5 w-7.5 border border-transparent rounded-md bg-transparent text-tenue transition-colors hover:text-tinta shrink-0"
+        aria-label=${unread ? `Avisos: ${unread} sin leer` : 'Avisos'}
+        aria-current=${current === '/avisos' ? 'page' : undefined}
+      >
+        <${Icon} name="campana" size=${18} />
+        ${unread ? html`<span key=${unread} class="absolute -top-0.5 right-0 min-w-4 px-1 rounded-full bg-marca leading-4 text-[0.6875rem] font-semibold tabular-nums text-center text-marca-tinta animate-salta" aria-hidden="true">${unread > 99 ? '99+' : unread}</span>` : null}
+      </a>
       <${ThemeSwitch} value=${theme} onChange=${onTheme} />
     </header>
     ${

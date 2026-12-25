@@ -92,6 +92,16 @@ export const userPatchBody = z
 
 export const renewBody = z.object({ dias: days.default(180) });
 
+// ---------------------------------------------------------------- each person's notices (SC-2026-051)
+
+export const noticesQuery = z.object({ no_leidos: z.stringbool().optional() });
+
+/** The own notices read: those of `ids`, or all of them with `todos`. */
+export const noticesReadBody = z.object({ ids: z.array(z.string().max(20)).max(200).optional(), todos: z.boolean().optional() }).strict();
+
+/** «Preguntar al autor»: the question, which the service bounds. */
+export const questionBody = z.object({ texto: z.string().max(2000) }).strict();
+
 // ---------------------------------------------------------------- sessions and passwords (ADR-023)
 
 /** Bounded before any hashing: the policy says the rest, and a long body must not cost scrypt. */

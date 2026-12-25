@@ -39,6 +39,8 @@ const SHAPES = {
   alerta: () => html`<path d="M12 4l9 15.5H3zM12 10v4.5M12 17h.01" />`,
   gemelas: () => html`<rect x="4" y="4" width="11" height="13" rx="2" /><path d="M9 20h9a2 2 0 0 0 2-2V8" />`,
   ojo: () => html`<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" />`,
+  // The bell of the notices (SC-2026-051).
+  campana: () => html`<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />`,
   menu: () => html`<path d="M4 7h16M4 12h16M4 17h16" />`,
   cerrar: () => html`<path d="M6 6l12 12M18 6L6 18" />`,
   mas: () => html`<circle cx="5.5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="18.5" cy="12" r="1" />`,

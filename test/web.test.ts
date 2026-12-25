@@ -290,8 +290,8 @@ test('el revisor entra al panel y ve Entradas, Propuestas, Verificación y Grafo
   // A project's page too since SC-2026-030: the reviewer describes the tables of its map.
   assert.notEqual(resolveRoute('/proyectos/ERP', 'revisor'), undefined);
   assert.ok(
-    ROUTES.every((route) => route.role === 'admin' || route.role === 'revisor' || route.pattern === '/cuenta'),
-    'de las páginas del panel, un lector o un contribuidor alcanzan solo su cuenta (SC-2026-033)',
+    ROUTES.every((route) => route.role === 'admin' || route.role === 'revisor' || route.pattern === '/cuenta' || route.pattern === '/avisos'),
+    'de las páginas del panel, un lector o un contribuidor alcanzan solo su cuenta (SC-2026-033) y sus avisos (SC-2026-051)',
   );
 });
 
