@@ -336,3 +336,104 @@ export async function commitsOnBranch(dir: string, url: string, branch: string, 
   }
   return { estan, faltan };
 }
+
+/** A merge into the main branch (SC-2026-060): its source branch, its commits, who wrote them and the files it touched. */
+export interface MergeFound {
+  merge: string;
+  rama_origen: string;
+  commits: string[];
+  autor_correo: string;
+  titulo: string;
+  archivos: string[];
+  fecha: string;
+}
+
+/** The merges one question returns, at most: the next round goes on from the last one returned. */
+export const MAX_MERGES = 30;
+const MAX_MERGE_COMMITS = 200;
+const MAX_MERGE_FILES = 500;
+
+/**
+ * Where the builder keeps the history the merges are read from (SC-2026-060): apart from the one of the evidence, since
+ * this one has the trees (never the file contents), to tell the files a merge touched.
+ */
+export function mergesDir(root: string, url: string): string {
+  return path.join(root, '_integraciones', path.basename(historyDir(root, url)));
+}
+
+/** The branch a merge names in its subject: «Merge branch 'x' into 'y'» (GitLab and git), or GitHub's pull request. */
+export function sourceBranchOf(subject: string): string {
+  const named =
+    /^Merge branch '([^']+)'/.exec(subject) ??
+    /^Merge remote-tracking branch '(?:origin\/)?([^']+)'/.exec(subject) ??
+    /^Merge pull request #\d+ from [^/\s]+\/(\S+)/.exec(subject);
+  return named?.[1] ?? '';
+}
+
+/** The title of a merge: GitLab writes the request's title after a blank line; without it, the subject. */
+export function mergeTitleOf(subject: string, body: string): string {
+  const line = body
+    .split('\n')
+    .map((one) => one.trim())
+    .find((one) => one && !/^See merge request /i.test(one) && !/^(Closes|Fixes|Resolves|Related to) /i.test(one) && !/^\(cherry picked/i.test(one));
+  return (line ?? subject).slice(0, 200);
+}
+
+/**
+ * The merges into `main` after `since` (SC-2026-060), oldest first, from the first parent of the branch: each with its
+ * source branch, the commits it brought, the e-mail of who wrote the last of them, its title, its date and the files it
+ * touched against the main branch. Without a starting point it knows (the first round, or a history rewritten), it
+ * returns none and the head: nothing before the start counts. `cabeza` is where the next round goes on from.
+ */
+export async function mergesSince(dir: string, url: string, main: string, since?: string): Promise<{ cabeza: string; integraciones: MergeFound[] }> {
+  checked(url);
+  if (!BRANCH.test(main)) throw new MissingBranchError(`«${main}» no es una rama`);
+  if (!(await exists(dir))) {
+    await mkdir(dir, { recursive: true });
+    await git(['init', '--quiet', '--bare', dir], { timeoutMs: LOCAL_MS });
+  }
+  await git(['-C', dir, 'config', '--', 'remote.origin.url', url], { timeoutMs: LOCAL_MS });
+  const ref = `refs/heads/${main}`;
+  // The trees, never the files: what a merge touched is told by its trees.
+  await git(['-C', dir, 'fetch', '--quiet', '--no-tags', '--filter=blob:none', 'origin', `+${ref}:${ref}`], { timeoutMs: FETCH_MS, url });
+  const local = { timeoutMs: LOCAL_MS, env: { GIT_NO_LAZY_FETCH: '1' } };
+  const head = (await git(['-C', dir, 'rev-parse', ref], local)).trim();
+  const start =
+    since && COMMIT.test(since) ? (await git(['-C', dir, 'rev-parse', '--verify', '--quiet', `${since}^{commit}`], { ...local, okCodes: [1] })).trim() : '';
+  if (!start) return { cabeza: head, integraciones: [] };
+  const listed = (await git(['-C', dir, 'log', '--first-parent', '--merges', '--reverse', '--format=%H%x1f%P%x1f%cI%x1f%s', `${start}..${ref}`], local))
+    .trim()
+    .split('\n')
+    .filter(Boolean);
+  const taken = listed.slice(0, MAX_MERGES);
+  const integraciones: MergeFound[] = [];
+  for (const line of taken) {
+    const [merge = '', parents = '', fecha = '', subject = ''] = line.split('\x1f');
+    const [first, second] = parents.split(' ');
+    if (!first || !second) continue;
+    const body = await git(['-C', dir, 'log', '-1', '--format=%b', merge], local);
+    const commits = (await git(['-C', dir, 'rev-list', '--no-merges', `--max-count=${MAX_MERGE_COMMITS}`, `${first}..${second}`], local))
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .reverse();
+    const author = (await git(['-C', dir, 'log', '-1', '--format=%ae', second], local)).trim().toLowerCase();
+    const files = (await git(['-C', dir, 'diff-tree', '--no-commit-id', '--name-only', '-r', first, merge], local))
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .slice(0, MAX_MERGE_FILES);
+    integraciones.push({
+      merge,
+      rama_origen: sourceBranchOf(subject),
+      commits,
+      autor_correo: author,
+      titulo: mergeTitleOf(subject, body),
+      archivos: files,
+      fecha,
+    });
+  }
+  // With more merges than a round takes, the next one goes on from the last one taken.
+  const last = taken.at(-1)?.split('\x1f')[0];
+  return { cabeza: listed.length > MAX_MERGES && last ? last : head, integraciones };
+}

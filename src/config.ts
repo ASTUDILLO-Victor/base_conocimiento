@@ -140,6 +140,8 @@ export interface KbConfig {
   metas: string[];
   /** The map of a database imported longer ago than `staleDays` shows in Salud (SC-2026-067). */
   dbMap: { staleDays: number };
+  /** The branches whose merge becomes a draft (SC-2026-060), by their prefix. */
+  integraciones: { prefijosFix: string[]; prefijosFuncionalidad: string[] };
   /** The monthly report the server saves on the first day of each month, from its hour (SC-2026-059). */
   informeMensual: { activo: boolean; hora: string };
   /** The changes a proposal makes with two approvals of two people (SC-2026-063). */
@@ -227,6 +229,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   metas: [],
   informeMensual: { activo: true, hora: '07:00' },
   dbMap: { staleDays: 90 },
+  integraciones: { prefijosFix: ['fix/', 'bugfix/', 'hotfix/'], prefijosFuncionalidad: ['feature/'] },
   propuestas: { delicadas: [...DELICATE_CHANGES] },
 };
 
@@ -386,6 +389,12 @@ const fileSchema = z.strictObject({
     .optional(),
   informeMensual: z.strictObject({ activo: z.boolean().optional(), hora: clockTime.optional() }).optional(),
   dbMap: z.strictObject({ staleDays: z.number().int().min(7).max(3650).optional() }).optional(),
+  integraciones: z
+    .strictObject({
+      prefijosFix: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+      prefijosFuncionalidad: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+    })
+    .optional(),
   alerts: z
     .strictObject({
       downloadsPerHour: z.number().int().min(1).max(10_000).optional(),
@@ -652,6 +661,19 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
   { key: 'informeMensual.activo', applies: 'caliente', kind: 'booleano', help: 'Si el servidor guarda solo el informe del mes anterior el día 1 de cada mes.' },
   { key: 'informeMensual.hora', applies: 'caliente', kind: 'texto', help: 'A qué hora (HH:MM) del día 1 se guarda el informe del mes anterior.' },
   { key: 'dbMap.staleDays', applies: 'caliente', kind: 'numero', help: 'Días sin importar el mapa de una base antes de que aparezca en Salud como viejo.' },
+  // The drafts from GitLab (SC-2026-060).
+  {
+    key: 'integraciones.prefijosFix',
+    applies: 'caliente',
+    kind: 'lista',
+    help: 'Las ramas cuyo merge a la rama principal crea un borrador de fix, por su comienzo (fix/, bugfix/, hotfix/).',
+  },
+  {
+    key: 'integraciones.prefijosFuncionalidad',
+    applies: 'caliente',
+    kind: 'lista',
+    help: 'Las ramas cuyo merge a la rama principal crea un borrador de funcionalidad, por su comienzo (feature/).',
+  },
   // Alerts of unusual use (SC-2026-056).
   {
     key: 'alerts.downloadsPerHour',
@@ -867,6 +889,10 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     access: { ...DEFAULTS.access, ...settings.access },
     metas: settings.metas ?? [...DEFAULTS.metas],
     dbMap: { staleDays: settings.dbMap?.staleDays ?? DEFAULTS.dbMap.staleDays },
+    integraciones: {
+      prefijosFix: settings.integraciones?.prefijosFix ?? [...DEFAULTS.integraciones.prefijosFix],
+      prefijosFuncionalidad: settings.integraciones?.prefijosFuncionalidad ?? [...DEFAULTS.integraciones.prefijosFuncionalidad],
+    },
     informeMensual: {
       activo: settings.informeMensual?.activo ?? DEFAULTS.informeMensual.activo,
       hora: settings.informeMensual?.hora ?? DEFAULTS.informeMensual.hora,

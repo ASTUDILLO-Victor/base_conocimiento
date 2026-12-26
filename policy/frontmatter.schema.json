@@ -21,7 +21,7 @@
     "proyecto": { "$ref": "#/$defs/wikilink" },
     "modulo": { "$ref": "#/$defs/wikilink" },
     "estado": { "enum": ["borrador", "vigente", "obsoleto", "archivado"] },
-    "origen": { "enum": ["humano", "ia", "codigo", "migracion-engram", "migracion-docs"] },
+    "origen": { "enum": ["humano", "ia", "codigo", "migracion-engram", "migracion-docs", "integracion"] },
     "verificacion": { "enum": ["pendiente", "verificado", "devuelta", "no-verificable"] },
     "verificado_por": { "$ref": "#/$defs/wikilink" },
     "fecha_verificacion": { "$ref": "#/$defs/fecha" },
@@ -340,7 +340,7 @@
     },
     "cambioVinculado": {
       "description": "Todo cambio nuevo enlaza al menos un módulo u opción; los migrados pueden llegar sin vínculo y quedan en la cola de revisión.",
-      "if": { "properties": { "origen": { "not": { "enum": ["migracion-engram", "migracion-docs"] } } } },
+      "if": { "properties": { "origen": { "not": { "enum": ["migracion-engram", "migracion-docs", "integracion"] } } } },
       "then": { "properties": { "afecta": { "minItems": 1 } } },
       "properties": {
         "datos_personales": { "type": "boolean" },

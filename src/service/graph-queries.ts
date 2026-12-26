@@ -271,7 +271,7 @@ export const IMPACT_MAX_DEPTH = 3;
 export const IMPACT_BUDGET = 200;
 
 /** A file of the graph against the code paths of a module: `src/db.ts` is in `src/`. */
-function underPath(file: string, route: string): boolean {
+export function underPath(file: string, route: string): boolean {
   const normal = (text: string) =>
     text
       .replaceAll('\\', '/')

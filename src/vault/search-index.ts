@@ -2,7 +2,7 @@ import MiniSearch from 'minisearch';
 import { linkKey, linkTarget } from '../knowledge/note.ts';
 import { isDescribed } from '../knowledge/tables.ts';
 import { stripAccents } from '../knowledge/text.ts';
-import { INACTIVE_STATES, type Entry, type EntryType } from '../knowledge/types.ts';
+import { INACTIVE_STATES, isIntegrationDraft, type Entry, type EntryType } from '../knowledge/types.ts';
 import { confidenceOf, type Confidence } from '../knowledge/verification.ts';
 
 /**
@@ -293,7 +293,11 @@ export class KnowledgeIndex {
   private isActive(entry: Entry): boolean {
     const state = entry.frontmatter['estado'];
     const proposal = entry.frontmatter['estado_propuesta'];
-    return !(typeof state === 'string' && INACTIVE_STATES.has(state)) && !(typeof proposal === 'string' && RESOLVED_PROPOSALS.has(proposal));
+    return (
+      !(typeof state === 'string' && INACTIVE_STATES.has(state)) &&
+      !(typeof proposal === 'string' && RESOLVED_PROPOSALS.has(proposal)) &&
+      !isIntegrationDraft(entry.frontmatter)
+    );
   }
 
   matches(entry: Entry, filter: EntryFilter): boolean {

@@ -137,6 +137,22 @@ const CHECKS = [
     action: 'Ver las solicitudes',
   },
   {
+    key: 'borradores',
+    count: (status) => status?.borradores_por_completar,
+    task: (n) => `${plural(n, 'borrador suyo', 'borradores suyos')} desde GitLab para completar: escriba la causa y la solución`,
+    quiet: 'No tiene borradores para completar',
+    to: '/cuenta',
+    action: 'Completarlos',
+  },
+  {
+    key: 'integraciones',
+    count: (status) => status?.integraciones_sin_entrada,
+    task: (n) => `${plural(n, 'integración sin entrada', 'integraciones sin entrada')}: su autor no tiene cuenta`,
+    quiet: 'Toda integración tiene su entrada',
+    to: '/integraciones',
+    action: 'Asignar o descartar',
+  },
+  {
     key: 'mapas',
     count: (status) => status?.mapas_viejos,
     task: (n) => `${plural(n, 'mapa de la base sin importar', 'mapas de la base sin importar')} hace más de 90 días: puede que ya no diga cómo es la base`,

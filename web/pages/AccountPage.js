@@ -39,6 +39,8 @@ export function AccountPage() {
   // The routes of induction of the person's projects (SC-2026-061): what to read first.
   /** @type {import('../hooks/useApi.js').ApiState<{ rutas: Array<{ proyecto: string, titulo: string, ruta: import('../core/induction.js').RouteView[] }> }>} */
   const routes = useApi('/me/rutas');
+  /** @type {import('../hooks/useApi.js').ApiState<{ borradores: Array<{ id: string, titulo: string, tipo: string, proyecto: string, rama: string }> }>} */
+  const drafts = useApi('/me/borradores');
   const session = useSession();
   const [actual, setActual] = useState('');
   const [nueva, setNueva] = useState('');
@@ -185,6 +187,20 @@ export function AccountPage() {
   if (enrolling) return html`<${PageTemplate} title="Mi cuenta">${secondFactor}<//>`;
 
   return html`<${PageTemplate} title="Mi cuenta">
+    ${
+      drafts.data?.borradores.length
+        ? html`<section class="group/stack grid gap-3 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="borradores">
+            <h2 id="borradores" class="mt-0 mb-0 leading-6 font-titulo text-[1.0625rem]">Borradores para completar</h2>
+            <p class="m-0 text-nota text-suave">Integraciones suyas a la rama principal: complete la causa y la solución con /kb:cerrar o en la entrada.</p>
+            <ul class="m-0 grid gap-1.5 pl-5">
+              ${drafts.data.borradores.map(
+                (draft) =>
+                  html`<li key=${draft.id}><span class="font-semibold">${draft.id}</span> · ${draft.titulo}<span class="block text-nota text-suave">${draft.proyecto} · ${draft.rama || 'sin rama'}</span></li>`,
+              )}
+            </ul>
+          </section>`
+        : null
+    }
     ${
       routes.data?.rutas.length
         ? html`<section class="group/stack grid gap-3 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-labelledby="para-empezar">

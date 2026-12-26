@@ -93,6 +93,8 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
         .recheckEvidence()
         // Then whether the verified changes reached their main branch (SC-2026-045).
         .then(() => service.recheckIntegration())
+        // And the merges that became drafts (SC-2026-060).
+        .then(() => service.integrationRound())
         .catch((error: unknown) => console.error('[kb] comprobar la evidencia:', error)),
     EVIDENCE_RECHECK_MS,
   );

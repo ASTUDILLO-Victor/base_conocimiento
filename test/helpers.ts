@@ -60,6 +60,7 @@ export async function createFixture() {
     metas: [],
     informeMensual: { activo: true, hora: '07:00' },
     dbMap: { staleDays: 90 },
+    integraciones: { prefijosFix: ['fix/', 'bugfix/', 'hotfix/'], prefijosFuncionalidad: ['feature/'] },
     // Without delicate changes: the other tests approve a deletion once; the two approvals (SC-2026-063) are tested in
     // delicate-proposals.test.ts, which loads the list of the defaults.
     propuestas: { delicadas: [] },

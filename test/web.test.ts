@@ -5752,6 +5752,12 @@ test('Salud: cada comprobación con un hallazgo tiene qué hacer con él; en cer
     accesos_sin_revisar: ['ana'],
     ruta_con_elementos_no_vigentes: [{ proyecto: 'ERP', elementos: ['CON-ERP-20261101-AAAA'] }],
     mapa_viejo: [{ proyecto: 'ERP', importado_en: '2026-01-10', dias: 120 }],
+    integraciones_sin_entrada: [
+      { merge: 'a'.repeat(40), proyecto: 'ERP', rama_origen: 'fix/x', autor_correo: 'x@otra.com', titulo: 'Arreglo', fecha: '2026-12-20' },
+    ],
+    integraciones_sin_acceso: [
+      { repositorio: 'https://gitlab.viamatica.com/a/b.git', proyecto: 'ERP', motivo: 'el constructor está detenido', desde: '2026-12-20T10:00:00.000Z' },
+    ],
     servidor: {
       problemas: [
         { codigo: 'vault_bloqueado', texto: 'el vault no admite escrituras: lock' },
@@ -6384,4 +6390,32 @@ test('Documentos: «Solo los vencidos» va en la dirección, la tabla dice dónd
   assert.match(await source('components/organisms/DocumentTable.js'), /row\.coincide_en === 'archivo'/);
   assert.match(await source('pages/DocumentDetailPage.js'), /previewPath\(id\)/);
   assert.match(await source('pages/DocumentDetailPage.js'), /type: 'application\/pdf'/);
+});
+
+test('Integraciones: la página asigna o descarta cada una entre las personas del proyecto, Salud y Inicio llevan a ella y Mi cuenta muestra los borradores (SC-2026-060)', async () => {
+  const page = await webModule<{
+    integrationPath(merge: string, step: 'asignar' | 'descartar'): string;
+    ownersFor(accounts: Array<{ user: string; name: string; active: boolean; projects: string[] }>, project: string): Array<{ user: string }>;
+  }>('pages/IntegrationsPage.js');
+  const merge = 'a'.repeat(40);
+  assert.equal(page.integrationPath(merge, 'asignar'), `/integrations/${merge}/asignar`);
+  const accounts = [
+    { user: 'ana', name: 'Ana', active: true, projects: ['ERP'] },
+    { user: 'beto', name: 'Beto', active: false, projects: ['ERP'] },
+    { user: 'caro', name: 'Caro', active: true, projects: ['*'] },
+    { user: 'dani', name: 'Dani', active: true, projects: ['CRM'] },
+  ];
+  assert.deepEqual(
+    page.ownersFor(accounts, 'ERP').map((one) => one.user),
+    ['ana', 'caro'],
+    'activas y del proyecto',
+  );
+  const listed = await callApi('GET', '/integrations');
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  assert.deepEqual((listed.body.data as { sin_entrada: unknown[] }).sin_entrada, []);
+  assert.equal((await callApi('POST', page.integrationPath(merge, 'descartar'), {})).status, 404, 'lo que no espera dueño');
+  assert.match(await source('core/health.js'), /'integraciones_sin_entrada'/);
+  assert.match(await source('core/dashboard.js'), /status\?\.borradores_por_completar/);
+  assert.match(await source('pages/AccountPage.js'), /Borradores para completar/);
+  assert.match(await source('routes.js'), /pattern: '\/integraciones'/);
 });

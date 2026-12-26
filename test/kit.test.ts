@@ -411,8 +411,9 @@ test('el kit 0.12.0: los agentes desarrollador y qa y el alias orquestador; los 
   assert.match(SKILLS, /sin respuesta no se frena/);
 
   const plugin = await manifest(new URL('.claude-plugin/plugin.json', PLUGIN));
-  assert.equal(plugin.version, '0.12.0');
-  assert.equal(KIT_VERSION, '0.12.0', 'el servidor anuncia la misma versión');
+  // 0.12.1 (SC-2026-060): /kb:cerrar completes the draft from GitLab first.
+  assert.equal(plugin.version, '0.12.1');
+  assert.equal(KIT_VERSION, '0.12.1', 'el servidor anuncia la misma versión');
 
   const everything = (await readdir(KIT, { recursive: true })).filter((name) => /\.(md|mjs|json|ps1|cmd)$/.test(name));
   for (const name of everything) {

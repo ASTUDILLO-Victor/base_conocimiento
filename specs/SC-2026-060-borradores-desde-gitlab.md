@@ -2,11 +2,11 @@
 id: SC-2026-060-borradores-desde-gitlab
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-26
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 24
@@ -113,3 +113,66 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   SC-2026-051 (avisos).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+
+- **2026-12-25 · implementada en `etapa-7`** (sesión autónoma, con las 3 recomendaciones firmadas).
+  - **El constructor**: la pregunta nueva `integraciones` (`ipc.ts`, `preview.ts`) responde con `mergesSince`
+    (`src/builder/git.ts`).
+    - Trae la rama principal a una historia aparte, `_integraciones/`, con `--filter=blob:none`: árboles sí, archivos no.
+    - Lista los merges de primer padre desde el último visto. De cada uno da la rama (por el asunto que escriben GitLab,
+      git o GitHub), los commits de la rama, el correo de quien escribió el último, el título del pedido de GitLab, la
+      fecha y los archivos que tocó contra la rama principal.
+    - Sin un punto de partida conocido no devuelve ninguno: la primera vuelta solo marca dónde empieza, así que lo
+      anterior a la puesta en marcha no cuenta.
+    - Una vuelta toma como mucho 30 merges y la siguiente sigue desde el último.
+    - **Se aparta del contrato**: devuelve `{ cabeza, integraciones }` y no la lista sola, porque la cabeza hace falta
+      para avanzar aunque no haya merges.
+  - **La vuelta**: `src/service/integration-drafts.ts` (`integrationRound`), cada hora en `lifecycle.ts`, después de la
+    evidencia y de la integración de lo verificado.
+    - Recorre cada repositorio activo de los grafos de cada proyecto no retirado. La rama principal es la del repositorio
+      en los grafos o, si no tiene, la `rama_principal` del proyecto.
+    - El estado vive en `<configDir>/integraciones.json`: el último commit visto por repositorio, el error de la última
+      vuelta, los merges sin dueño y los descartados.
+  - **Qué se descarta** (recomendación 2): la rama que no empieza con un prefijo de cambio (`integraciones.prefijosFix`:
+    fix/, bugfix/, hotfix/; `integraciones.prefijosFuncionalidad`: feature/; calientes, con lo que las claves pasan a 83)
+    y el merge cuyos commits ya declara una entrada del proyecto, también un borrador.
+  - **El borrador** (recomendación 3):
+    - Es un `fix` o una `funcionalidad` con `estado: borrador`, `origen: integracion` (valor nuevo del esquema; un
+      borrador puede no tener `afecta`) y `estado_cambio: en-analisis`, nunca resuelto.
+    - Trae ya cargados el repositorio, la rama y los commits, los módulos cuyas `rutas_codigo` tocó (`underPath` de
+      graph-queries, que ahora se exporta) y como responsable la cuenta activa con el correo del autor (sin mirar
+      mayúsculas).
+    - El título es el del pedido de GitLab, y la lista de archivos va en «Archivos afectados» (o en «Diseño e
+      implementación» si es una funcionalidad).
+    - Se escribe a nombre de la persona y le llega el aviso nuevo `borrador_para_completar`.
+  - **Quién lo ve**:
+    - `isIntegrationDraft` deja los borradores fuera de lo vigente del índice: no salen en las búsquedas, en las colas
+      ni en las cuentas del proyecto.
+    - `seesDraft` (`src/service/drafts.ts`) los muestra solo a su responsable y a los revisores en `list_entries`, en
+      `search_knowledge` cuando se pide el estado y en `get_project` → `borradores`.
+    - El resumen de un borrador dice `borrador: true` con su rama y sus commits.
+    - `GET /me/borradores` alimenta Mi cuenta → «Borradores para completar», y `GET /entries?origen=integracion` los
+      filtra.
+  - **Sin dueño**: Salud → `integraciones_sin_entrada` lleva a la página nueva **Integraciones sin entrada**
+    (`/integraciones`; `GET /integrations`, `POST /integrations/:merge/asignar` y `/descartar`, del administrador de todo
+    el servidor). Asignar escribe el borrador a nombre de esa persona, que debe tener el proyecto. Lo descartado no
+    vuelve.
+  - **Sin GitLab**: la vuelta nunca falla. El error de cada repositorio (incluso «el constructor está detenido») queda en
+    Salud → `integraciones_sin_acceso`, y la vuelta siguiente sigue desde el último commit visto.
+  - **Inicio**: `/status` suma `borradores_por_completar` y `integraciones_sin_entrada`, con sus dos tareas.
+  - **El kit 0.12.1**: `/kb:cerrar` busca primero, con `list_entries` y el estado borrador, el borrador con la rama o los
+    commits de la tarea, y lo completa en vez de crear otra entrada.
+  - **Pruebas**:
+    - `test/integration-drafts.test.ts`: los 5 criterios mecánicos, con un GitLab en disco y el código del constructor
+      respondiendo, más la lectura de la rama y del título.
+    - `test/web.test.ts`: la prueba de la 060, y Salud con sus dos comprobaciones.
+    - `test/server-config.test.ts`: 83 claves.
+    - `test/kit.test.ts`: la versión 0.12.1.
+  - **Lo que no tiene prueba mecánica**:
+    - la vuelta de cada hora en `lifecycle.ts`;
+    - el tope de 30 merges por vuelta;
+    - la regla `GET /me/borradores` del lector y del contribuidor en el panel.
+  - **Mutaciones**: `herramientas/mutaciones-sc060.json` tiene 23. La corrida se detuvo el 2026-12-26, después de 11:
+    10 murieron y 1 sobrevivió (el filtro de la línea «See merge request»). Se agregó un pedido sin título propio y
+    murió, así que quedan 12 de 12 detectadas. **Las otras 11 no se corrieron**: la vuelta horaria de errores, el que
+    asigna y descarta, quién ve un borrador en cada listado, `get_project` y la página del panel. Quedan para la
+    batería final.

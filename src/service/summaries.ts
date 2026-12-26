@@ -1,6 +1,7 @@
 import { getSection, linkTarget } from '../knowledge/note.ts';
 import type { Entry } from '../knowledge/types.ts';
 import { confidenceOf } from '../knowledge/verification.ts';
+import { draftFields } from './drafts.ts';
 
 /** How much of a document's summary a listing shows. */
 const SUMMARY_CHARS = 300;
@@ -47,6 +48,8 @@ export function summary(entry: Entry) {
     verificacion: entry.frontmatter['verificacion'],
     confianza,
     ...(confianza === 'devuelta' ? { motivo_devolucion: entry.frontmatter['nota_verificacion'] } : {}),
+    // A draft from a merge (SC-2026-060) says so, with its branch and commits.
+    ...draftFields(entry),
     actualizado: entry.updated,
     version: entry.version,
   };

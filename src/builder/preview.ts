@@ -9,6 +9,8 @@ import {
   fileAt,
   historyDir,
   ignoredBy,
+  mergesDir,
+  mergesSince,
   MissingBranchError,
   MissingCredentialError,
   refusedByGitlab,
@@ -216,5 +218,7 @@ export function answerQuestion(root: string, question: BuilderQuestion): Promise
       return commitsOnBranch(historyDir(root, question.url), question.url, question.rama, question.commits);
     case 'integracion':
       return integratedCommits(historyDir(root, question.url), question.url, question.rama, question.origen, question.commits);
+    case 'integraciones':
+      return mergesSince(mergesDir(root, question.url), question.url, question.rama, question.desde);
   }
 }

@@ -15,6 +15,7 @@ import { tableChangeOf } from './db-map-imports.ts';
 import { ENTRY_ID_FORM } from '../knowledge/ids.ts';
 import { confidenceOf, needsReverification, resetVerification } from '../knowledge/verification.ts';
 import {
+  isIntegrationDraft,
   CHANGE_STATES,
   CHANGE_TYPES,
   CONTROL_ANSWER_TEXT,
@@ -83,6 +84,7 @@ import { similarByTitle, similarEntries, type SimilarEntry } from './similar.ts'
 import { authorOf, listingSummary, moduleSummary, paginate, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
 import { indexDocumentText } from './document-text.ts';
+import { seesDraft } from './drafts.ts';
 
 type FieldValue = string | number | boolean | string[] | null;
 
@@ -235,6 +237,8 @@ export interface ListInput {
   orden?: EntryOrder;
   /** Who wrote the entry first (SC-2026-050), the user of its `creado_por`. */
   autor?: string;
+  /** Where it came from (SC-2026-060): `integracion` for the drafts from GitLab. */
+  origen?: string;
   incluir_inactivas?: boolean;
   solo_verificadas?: boolean;
   limit: number;
@@ -369,10 +373,12 @@ export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: Search
     );
     // What is missing (SC-2026-059): a first page that finds nothing counts for its day and project.
     if (!hits.length && !input.cursor) await countZeroResult(ctx, actor, filter.project);
-    const { page, next_cursor } = paginate(hits, input.cursor, input.limit);
+    // A draft from a merge is seen by its responsible and the reviewers only (SC-2026-060).
+    const seen = hits.filter((hit) => seesDraft(actor, hit.entry));
+    const { page, next_cursor } = paginate(seen, input.cursor, input.limit);
     return {
       value: {
-        total,
+        total: total - (hits.length - seen.length),
         results: page.map((hit) => ({ ...withEvidence(ctx, hit.entry), ...retiredMark(ctx, hit.entry), score: hit.score, fragmento: hit.snippet })),
         next_cursor,
         ...unverifiedNotice(page.map((hit) => hit.entry)),
@@ -389,7 +395,12 @@ export function listEntries(ctx: ServiceContext, actor: Actor, input: ListInput,
     const selected =
       input.verificacion === 'pendiente' && pending ? await pending(filter) : ctx.deps.index.list({ ...filter, verification: input.verificacion });
     const entries = inOrder(
-      selected.filter((entry) => input.autor === undefined || authorOf(entry) === input.autor),
+      selected.filter(
+        (entry) =>
+          (input.autor === undefined || authorOf(entry) === input.autor) &&
+          (input.origen === undefined || entry.frontmatter['origen'] === input.origen) &&
+          seesDraft(actor, entry),
+      ),
       input.orden,
     );
     const { page, next_cursor } = paginate(entries, input.cursor, input.limit);
@@ -522,6 +533,12 @@ export function getProject(ctx: ServiceContext, actor: Actor, input: ProjectQuer
         devueltas: returnedTo(ctx, actor, code),
         // Whether the actor is stopped in the cycle and why (SC-2026-045): the agent does not take new work until it is not.
         mi_trabajo: myWorkSummary(ctx, actor),
+        // The drafts from GitLab (SC-2026-060), for their responsible and the reviewers.
+        borradores: ctx.deps.index
+          .list({ project: code, types: [...CHANGE_TYPES] })
+          .filter((entry) => isIntegrationDraft(entry.frontmatter) && seesDraft(actor, entry))
+          .slice(0, 20)
+          .map(summary),
       },
     };
   });

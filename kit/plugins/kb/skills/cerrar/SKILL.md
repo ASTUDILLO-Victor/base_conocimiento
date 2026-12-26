@@ -53,13 +53,21 @@ Se registra una sola vez por tarea: si en esta sesión ya lo registró un orques
 5. **Confirmación.** Antes de escribir, muestre en pocas líneas el tipo, el título, el estado con su
    razón, la rama, los commits (y si están subidos) y el módulo, y pregunte una sola vez si lo
    registra así. Sin el sí del usuario, no escriba nada.
-6. **Duplicados.** Busque con `search_knowledge` (el proyecto, el tipo y de 2 a 6 palabras clave, más
+6. **Borrador desde GitLab.** Antes de buscar duplicados, consulte `list_entries` con el proyecto y
+   `estado` ["borrador"]: el servidor crea un borrador (`borrador: true`) por cada integración de una rama
+   de cambio a la rama principal, con el repositorio, la rama y los commits ya cargados (SC-2026-060). Si
+   uno tiene la rama de esta tarea o alguno de sus commits, complete ese en lugar de crear otra entrada: lea
+   su `version` con `get_entry` y use `update_entry` con `replace_section` en «Causa raíz» y «Solución
+   aplicada» (o «Necesidad» y «Descripción funcional» en una funcionalidad), `set_field` en `estado`
+   (`vigente`), `estado_cambio` (el del paso 4) y `commits_en_rama`. Solo su responsable y los revisores
+   lo ven.
+7. **Duplicados.** Busque con `search_knowledge` (el proyecto, el tipo y de 2 a 6 palabras clave, más
    la incidencia si la hay). Si ya existe una entrada de esta misma tarea (por ejemplo, la que mostró
    `/kb:contexto`), complétela en lugar de crear otra: lea su `version` con `get_entry` y use
    `update_entry` con `set_field` en `estado_cambio` (o `estado_decision`), `repositorio`, `rama`,
    `commits` y `commits_en_rama`, `append_section` para lo nuevo y `add_relation` para los enlaces.
    Salir de `resuelto` o de `descartado`, o pasar a `descartado`, lleva `motivo` (por qué cambia).
-7. **Registro.** Si no existe, créela con `create_entry`:
+8. **Registro.** Si no existe, créela con `create_entry`:
    - `project` (el código), `repositorio` (la URL del remoto), `tipo` y `estado`;
    - `titulo` corto y fácil de buscar, con la incidencia al principio si la hay (por ejemplo «Rm-26489:
      Fecha de retención sin contar feriados»);
@@ -80,12 +88,12 @@ Se registra una sola vez por tarea: si en esta sesión ya lo registró un orques
 
    Escriba hechos concretos: rutas, funciones, tablas, cómo se reprodujo y cómo se probó. Nunca
    incluya contraseñas, tokens, cadenas de conexión ni datos de clientes o pacientes.
-8. **Resultado.** Informe el ID y el estado, y que queda con verificación pendiente hasta que una
+9. **Resultado.** Informe el ID y el estado, y que queda con verificación pendiente hasta que una
    persona lo revise en el panel. Después consulte `get_my_work` y diga cuántos cambios suyos esperan a
    QA (`esperando_qa`) y cuántos le faltan para el tope (`tope`): al pasarlo, el agente no empieza
    trabajo nuevo hasta que QA emita su veredicto. Si `frenado` es verdadero, repita sus `motivos`. Si el
    sobre trajo `aviso_token` o `aviso_kit`, repítalo.
-9. **Lo que se usó.** Si en esta tarea `/kb:contexto` trajo entradas de la base, muestre las que se
+10. **Lo que se usó.** Si en esta tarea `/kb:contexto` trajo entradas de la base, muestre las que se
    usaron (sus ID) y pregunte de cada una si sirvió. Con la respuesta, use `report_entry` con el
    `resultado`: `util`; `incorrecta` o `desactualizada` siempre con una `nota` de 20 caracteres o más
    que diga qué estaba mal o qué cambió. Una incorrecta o desactualizada vuelve a la cola de un revisor;

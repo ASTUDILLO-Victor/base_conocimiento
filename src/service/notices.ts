@@ -52,6 +52,8 @@ export const NOTICE_KINDS = [
   'solicitud_descartada',
   // SC-2026-059: the monthly report is saved.
   'informe_mensual',
+  // SC-2026-060: a merge became a draft of the person, to complete.
+  'borrador_para_completar',
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 

@@ -25,6 +25,7 @@ import * as graphs from './graphs.ts';
 import * as health from './health.ts';
 import * as evidence from './evidence-check.ts';
 import * as integration from './integration.ts';
+import * as integrationDrafts from './integration-drafts.ts';
 import * as accessReview from './access-review.ts';
 import * as expiry from './expiries.ts';
 import * as alerts from './usage-alerts.ts';
@@ -288,6 +289,27 @@ export class KnowledgeService {
 
   myRoutes(actor: Actor) {
     return induction.myRoutes(this.ctx, actor);
+  }
+
+  /** The drafts from GitLab (SC-2026-060): one round of the merges, every hour and at start. */
+  integrationRound() {
+    return integrationDrafts.integrationRound(this.ctx, this.ask);
+  }
+
+  listIntegrations(actor: Actor) {
+    return integrationDrafts.listIntegrations(this.ctx, actor);
+  }
+
+  assignIntegration(actor: Actor, merge: string, user: string) {
+    return integrationDrafts.assignIntegration(this.ctx, actor, merge, user);
+  }
+
+  discardIntegration(actor: Actor, merge: string) {
+    return integrationDrafts.discardIntegration(this.ctx, actor, merge);
+  }
+
+  myDrafts(actor: Actor) {
+    return integrationDrafts.myDrafts(this.ctx, actor);
   }
 
   related(actor: Actor, input: entries.RelatedInput) {

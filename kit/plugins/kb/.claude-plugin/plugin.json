@@ -1,6 +1,6 @@
 {
   "name": "kb",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "Base de conocimiento en Claude Code: contexto al empezar una tarea (con el grafo de código de kb-grafos), registro al cerrarla, documentos, cola de QA y resumen para líderes",
   "author": { "name": "Victor Astudillo" }
 }

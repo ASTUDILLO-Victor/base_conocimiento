@@ -274,6 +274,26 @@ export function healthChecks(report) {
       })),
     ),
     check(
+      'problem',
+      'integraciones_sin_entrada',
+      'Integraciones sin entrada',
+      'Integraciones de una rama de cambio a la rama principal cuyo autor no tiene cuenta (SC-2026-060): asígnelas a quien las hizo, que completa su borrador, o descártelas.',
+      (report.integraciones_sin_entrada ?? []).map((item) => ({
+        detail: `${item.proyecto}: ${item.titulo} (${item.rama_origen || 'sin rama'}, ${item.autor_correo || 'sin correo'})`,
+        actions: [{ kind: 'abrir', label: 'Asignar o descartar', to: '/integraciones' }],
+      })),
+    ),
+    check(
+      'warning',
+      'integraciones_sin_acceso',
+      'Integraciones sin revisar',
+      'Repositorios cuya última vuelta de integraciones no llegó a GitLab o encontró el constructor detenido: la próxima vuelta sigue desde donde quedó.',
+      (report.integraciones_sin_acceso ?? []).map((item) => ({
+        detail: `${item.proyecto}: ${item.repositorio} (${item.motivo})`,
+        actions: [{ kind: 'abrir', label: 'Ver los grafos del proyecto', to: `/proyectos/${encodeURIComponent(item.proyecto)}` }],
+      })),
+    ),
+    check(
       'warning',
       'grafos_desactualizados',
       'Grafos de código sin enviar',

@@ -81,6 +81,11 @@ export const SECTION_HELP = {
     'Lo vencido va arriba; cada fila dice cuántos días faltan y lleva a donde se resuelve.',
     'Se filtra por clase y por proyecto. El servidor prueba solo la restauración del respaldo el día del mes de backup.testDay.',
   ],
+  '/integraciones': [
+    'Cada hora el servidor mira las integraciones de una rama de cambio (fix/, feature/…) a la rama principal y crea un borrador para quien la hizo, que solo escribe la causa y la solución.',
+    'Aquí quedan las de un autor cuyo correo no es el de ninguna cuenta: asígnela a la persona que la hizo (su borrador se crea a su nombre) o descártela.',
+    'Lo descartado no vuelve en las vueltas siguientes. Los comienzos de rama se configuran en Servidor (integraciones.*).',
+  ],
   '/seguimiento': [
     'Una fila por persona con lo que tiene abierto en el ciclo: lo que espera a QA y desde cuándo, lo devuelto, lo verificado que no llegó a la rama principal y lo resuelto sin sus commits en la rama.',
     'Una persona frenada tiene algo devuelto, sin evidencia o sin integrar, o más cambios esperando a QA que el tope; su agente no toma trabajo nuevo hasta cerrarlo.',

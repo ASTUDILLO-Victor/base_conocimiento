@@ -384,6 +384,8 @@ export const entriesQuery = z.object({
   orden: z.enum(ENTRY_ORDERS).optional(),
   // Who wrote the entry first, its `creado_por` (SC-2026-050), as the verification queue filters it.
   autor: z.string().trim().min(1).max(100).optional(),
+  // SC-2026-060: the drafts from GitLab are `integracion`.
+  origen: z.enum(['humano', 'ia', 'codigo', 'migracion-engram', 'migracion-docs', 'integracion']).optional(),
   solo_verificadas: verifiedOnly,
   limit: limit(200, 50),
   cursor,
@@ -625,3 +627,11 @@ export const graphRemoveQuery = z.object({ project: projectCode, repositorio: z.
 
 /** The contracts' preview (SC-2026-006): the saved rules, or rules not saved yet. */
 export const contractsPreviewBody = z.strictObject({ project: projectCode, reglas: contractsConfig.optional() });
+
+// ---------------------------------------------------------------- the drafts from GitLab (SC-2026-060)
+export const integrationMerge = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[0-9a-f]{40}$/, 'el merge es un SHA de 40 caracteres');
+export const assignIntegrationBody = z.strictObject({ usuario: z.string().trim().min(1).max(100) });

@@ -193,6 +193,8 @@ const OWN_ACCOUNT_ROUTES: ReadonlySet<string> = new Set([
   'GET /me/kit',
   // The routes of induction of the person's projects (SC-2026-061).
   'GET /me/rutas',
+  // Their drafts from GitLab, to complete (SC-2026-060).
+  'GET /me/borradores',
   'GET /me/kit/info',
   'DELETE /session',
   'GET /me/cuenta',

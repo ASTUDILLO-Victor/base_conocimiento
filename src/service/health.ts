@@ -10,7 +10,7 @@ import * as z from 'zod/v4';
 import { JsonFile } from '../graph/json-file.ts';
 import { assignments, openKind, overdue } from './assignments.ts';
 import { EVIDENCED_TYPES, isResolvedChange, missingEvidence } from '../knowledge/evidence.ts';
-import { type Entry, INACTIVE_STATES, VERIFIABLE_TYPES } from '../knowledge/types.ts';
+import { type Entry, INACTIVE_STATES, VERIFIABLE_TYPES, isIntegrationDraft } from '../knowledge/types.ts';
 import type { LoadProblem } from '../vault/repository.ts';
 import { backupNotices } from './backups.ts';
 import { certificateNotice, runningCertificate } from './certificate.ts';
@@ -27,6 +27,7 @@ import { staleRequests } from './requests.ts';
 import { staleRouteItems } from './induction.ts';
 import { retiredProjects } from './project-lifecycle.ts';
 import { staleMaps } from './db-map-imports.ts';
+import { integrationFindings } from './integration-drafts.ts';
 
 /** What the server is serving right now. */
 export interface VaultStatus {
@@ -108,6 +109,9 @@ export interface VaultReport extends VaultStatus {
   solicitudes_viejas: number;
   /** The maps of a database not imported for longer than dbMap.staleDays, for an administrator of the whole server (SC-2026-067). */
   mapas_viejos: number;
+  /** The actor's drafts from GitLab to complete, and the merges without an owner for an administrator of the whole server (SC-2026-060). */
+  borradores_por_completar: number;
+  integraciones_sin_entrada: number;
   vault_dir: string;
   /** When this server loaded the vault (ISO 8601). */
   iniciado?: string;
@@ -379,6 +383,10 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       alertas_sin_ver: await unseenAlerts(ctx, actor),
       solicitudes_viejas: staleRequests(ctx, actor),
       mapas_viejos: actor.role === 'admin' && actor.projects === 'all' ? (await staleMaps(ctx)).length : 0,
+      borradores_por_completar: ctx.deps.index
+        .list({ projects: actor.projects, types: ['fix', 'funcionalidad'] })
+        .filter((entry) => isIntegrationDraft(entry.frontmatter) && linkTarget(entry.frontmatter['responsable']) === `USR-${actor.user}`).length,
+      integraciones_sin_entrada: actor.role === 'admin' && actor.projects === 'all' ? (await integrationFindings(ctx)).sin_entrada.length : 0,
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
       ...(ctx.deps.code ? { codigo: ctx.deps.code } : {}),
@@ -553,6 +561,7 @@ async function vaultAudit(ctx: ServiceContext) {
     if (sum === undefined) missing.push(document.id);
     else if (sum !== document.frontmatter['sha256']) modified.push(document.id);
   }
+  const integrations = await integrationFindings(ctx);
   return {
     entradas: entries.length,
     enlaces_rotos: entries.map((entry) => ({ id: entry.id, enlaces: ctx.deps.index.brokenLinks(entry.id) })).filter((item) => item.enlaces.length),
@@ -578,6 +587,9 @@ async function vaultAudit(ctx: ServiceContext) {
     ruta_con_elementos_no_vigentes: staleRouteItems(ctx, entries),
     // The maps of a database not imported for longer than dbMap.staleDays (SC-2026-067).
     mapa_viejo: await staleMaps(ctx),
+    // The merges without an owner, and the repositories the last round could not reach (SC-2026-060).
+    integraciones_sin_entrada: integrations.sin_entrada,
+    integraciones_sin_acceso: integrations.sin_acceso,
     // The code graphs whose builder went quiet (ADR-025); the list of graphs itself is `kb grafo listar`.
     grafos_desactualizados: staleGraphs(ctx, graphs).map(({ grafo }) => grafo),
   };

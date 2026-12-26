@@ -137,6 +137,14 @@ export type ChangeKind = (typeof CHANGE_KINDS)[number];
 /** States that take an entry out of the current reading: entering or leaving one is a retirement, as sensitive as a deletion. */
 export const INACTIVE_STATES: ReadonlySet<string> = new Set(['obsoleto', 'archivado']);
 
+/**
+ * A draft written from a merge in GitLab (SC-2026-060): its responsible completes it; until then it is not current, so
+ * no search of the agents nor any queue shows it.
+ */
+export function isIntegrationDraft(frontmatter: Record<string, unknown>): boolean {
+  return frontmatter['estado'] === 'borrador' && frontmatter['origen'] === 'integracion';
+}
+
 /** The frontmatter field that holds the state, for the types that have one. */
 export const STATE_FIELD: Partial<Record<EntryType, 'estado_cambio' | 'estado_decision'>> = {
   fix: 'estado_cambio',

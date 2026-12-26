@@ -13,6 +13,8 @@ import { apiNotFound } from '../errors.ts';
 import { panelGate, rateLimit, requestContext } from '../middleware.ts';
 import { apiLimited, fileOf, jsonRoute, rawFile } from '../respond.ts';
 import {
+  assignIntegrationBody,
+  integrationMerge,
   auditExportQuery,
   auditQuery,
   brokenNoteQuery,
@@ -234,6 +236,24 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/me/rutas',
     route((_req, actor) => service.myRoutes(actor)),
+  );
+  // The person's drafts from GitLab, to complete (SC-2026-060), for every role.
+  router.get(
+    '/me/borradores',
+    route((_req, actor) => service.myDrafts(actor)),
+  );
+  // The merges without an owner (SC-2026-060): the administrator of the whole server assigns or discards them.
+  router.get(
+    '/integrations',
+    route((_req, actor) => service.listIntegrations(actor)),
+  );
+  router.post(
+    '/integrations/:merge/asignar',
+    route((req, actor) => service.assignIntegration(actor, integrationMerge.parse(req.params['merge']), assignIntegrationBody.parse(req.body).usuario)),
+  );
+  router.post(
+    '/integrations/:merge/descartar',
+    route((req, actor) => service.discardIntegration(actor, integrationMerge.parse(req.params['merge']))),
   );
   router.get('/me/kit', async (_req, res) => {
     const kit = await service.downloadKit(res.locals['actor'] as Actor);
