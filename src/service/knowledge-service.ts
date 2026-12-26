@@ -1,4 +1,5 @@
 import type { Actor } from '../access/roles.ts';
+import { warmDocumentTexts } from './document-text.ts';
 import type { BuilderStatus } from '../graph/builder-state.ts';
 import * as accounts from './accounts.ts';
 import * as backups from './backups.ts';
@@ -230,6 +231,16 @@ export class KnowledgeService {
 
   project(actor: Actor, input: entries.ProjectQuery) {
     return entries.getProject(this.ctx, actor, input);
+  }
+
+  /** Makes the texts of the documents not kept yet, in the background at start (SC-2026-068). */
+  warmDocumentTexts() {
+    return warmDocumentTexts(this.ctx);
+  }
+
+  /** The preview of a PDF (SC-2026-068). */
+  previewDocument(actor: Actor, id: string) {
+    return documents.previewDocument(this.ctx, actor, id);
   }
 
   /** The saved views of Entradas and the changes in batch (SC-2026-066). */

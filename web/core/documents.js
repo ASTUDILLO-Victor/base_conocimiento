@@ -32,6 +32,11 @@ function fitsInQuery(text) {
 
 const TOO_MANY_SYMBOLS = 'Tiene demasiados símbolos o tildes para enviarlo con el archivo: acórtelo, o complételo después en la ficha.';
 
+/** Where the preview of a PDF is asked (SC-2026-068). @param {string} id */
+export function previewPath(id) {
+  return `/documents/${encodeURIComponent(id)}/vista`;
+}
+
 /** @param {string} fileName */
 export function extensionOf(fileName) {
   const dot = fileName.lastIndexOf('.');

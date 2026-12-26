@@ -23,6 +23,7 @@ export const SECTION_HELP = {
     'Filtre por proyecto y módulo, o busque por el título del documento.',
     'Abra un documento para leer su resumen, ver sus versiones y descargar el archivo.',
     '«Registrar documento» sube un archivo nuevo; una versión nueva se sube desde la página del documento.',
+    'La búsqueda mira también dentro del archivo y dice dónde coincidió; «Solo los vencidos» deja los que pasaron su día de revisión. Un PDF se abre con «Ver», sin descargarlo.',
   ],
   '/entradas': [
     'Escriba en el buscador para ordenar por relevancia, o filtre por proyecto, tipo y estado; «Más filtros» tiene el módulo, la familia, la verificación, la etiqueta, la fecha y el orden.',

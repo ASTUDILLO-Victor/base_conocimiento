@@ -302,6 +302,11 @@ export const documentsQuery = z.object({
   // SC-2026-029: words of the title, the file name or the summary, and the order by date.
   q: z.string().trim().max(200).optional(),
   orden: z.enum(['reciente', 'antiguo']).optional(),
+  // SC-2026-068: only those whose day to be reviewed again passed.
+  vencidos: z
+    .enum(['1', 'true'])
+    .transform(() => true)
+    .optional(),
   limit: limit(200, 50),
   cursor,
 });

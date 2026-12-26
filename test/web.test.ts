@@ -1915,7 +1915,7 @@ test('lo que la API rechazaría por la dirección se rechaza antes de subir el a
   assert.deepEqual(Object.keys(documents.validateVersion({ version: '', notas: '“'.repeat(2000) }, file, limits, '1')), ['notas']);
 });
 
-type DocumentFilters = { proyecto: string; modulo: string; q: string; orden: string };
+type DocumentFilters = { proyecto: string; modulo: string; q: string; orden: string; vencidos: string };
 type VersionItem = { commit: string; version: string; archivo: string };
 type TableColumn = { key: string; render(row: unknown): unknown };
 
@@ -1938,6 +1938,7 @@ test('Documentos pide el orden y la búsqueda, y la dirección lleva los filtros
     modulo: 'MOD-ERP-CXC',
     q: 'acta',
     orden: 'antiguo',
+    vencidos: '',
   });
   assert.equal(page.documentFiltersFrom({ proyecto: 'erp;x', modulo: 'MOD-ERP-CXC', orden: 'raro' }), undefined, 'lo que la API rechazaría no entra');
   assert.deepEqual(page.documentFiltersQuery({ ...none, proyecto: 'ERP', q: 'acta' }), { proyecto: 'ERP', q: 'acta' });
@@ -6364,4 +6365,23 @@ test('Base de datos: la simulación dice qué entradas tocan las tablas que camb
   assert.match(await source('pages/EntryDetailPage.js'), /Su tabla cambió el/);
   assert.match(await source('components/organisms/VerificationQueueTable.js'), /row\.tabla_cambiada/);
   assert.match(await source('core/dashboard.js'), /status\?\.mapas_viejos/);
+});
+
+test('Documentos: «Solo los vencidos» va en la dirección, la tabla dice dónde coincidió la búsqueda y un PDF se abre con «Ver» (SC-2026-068)', async () => {
+  const page = await webModule<{
+    documentsPath(filters: DocumentFilters, offset: number): string;
+    documentFiltersFrom(params: Record<string, string>): DocumentFilters | undefined;
+    NO_DOCUMENT_FILTERS: DocumentFilters;
+  }>('pages/DocumentsPage.js');
+  const none = page.NO_DOCUMENT_FILTERS;
+  assert.equal(page.documentsPath({ ...none, vencidos: '1' }, 0), '/documents?limit=50&orden=reciente&vencidos=1');
+  assert.deepEqual(page.documentFiltersFrom({ vencidos: '1' }), { ...none, vencidos: '1' }, 'una dirección copiada trae el filtro');
+  assert.equal(page.documentFiltersFrom({ vencidos: 'si' }), undefined, 'un valor que la API rechazaría no entra');
+  const listed = await callApi('GET', page.documentsPath({ ...none, vencidos: '1' }, 0));
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  const documents = await webModule<{ previewPath(id: string): string }>('core/documents.js');
+  assert.equal(documents.previewPath('DOC-ERP-0001'), '/documents/DOC-ERP-0001/vista');
+  assert.match(await source('components/organisms/DocumentTable.js'), /row\.coincide_en === 'archivo'/);
+  assert.match(await source('pages/DocumentDetailPage.js'), /previewPath\(id\)/);
+  assert.match(await source('pages/DocumentDetailPage.js'), /type: 'application\/pdf'/);
 });

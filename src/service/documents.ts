@@ -29,6 +29,7 @@ import { KbError } from './errors.ts';
 import { assertRepositoryOf } from './repositories.ts';
 import { documentSummary, paginate } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
+import { documentTextOf, indexDocumentText, MAX_EXTRACTIONS_PER_SEARCH, textHasWords, textMatch } from './document-text.ts';
 
 export interface DocumentInput {
   project: string;
@@ -147,6 +148,8 @@ export function registerDocument(ctx: ServiceContext, actor: Actor, input: Docum
       ];
       return writeAndCommit(ctx, actor, files, `kb(documento): ${id} ${title}`, 'registrar-documento');
     });
+    // Its text, for the search of Documentos (SC-2026-068).
+    await indexDocumentText(ctx, id);
     return { value: { id, ruta: notePath, archivo: filePath, sha256: inspection.sha256, commit }, ids: [id], commit };
   });
 }
@@ -199,6 +202,7 @@ export function updateDocument(ctx: ServiceContext, actor: Actor, input: Documen
       ];
       return writeAndCommit(ctx, actor, files, `kb(documento): ${entry.id} v${version}`, 'actualizar-documento');
     });
+    await indexDocumentText(ctx, entry.id);
     return { value: { id: entry.id, version, archivo: newPath, sha256: inspection.sha256, commit }, ids: [entry.id], commit };
   });
 }
@@ -211,6 +215,8 @@ export interface DocumentQuery {
   q?: string;
   /** `reciente` (the default): the last updated first; `antiguo`, the other way round. */
   orden?: 'reciente' | 'antiguo';
+  /** Only those whose day to be reviewed again passed (SC-2026-068, with SC-2026-049). */
+  vencidos?: boolean;
   limit: number;
   cursor?: string;
 }
@@ -239,12 +245,43 @@ export function listDocuments(ctx: ServiceContext, actor: Actor, input: Document
     const words = folded(input.q ?? '')
       .split(/\s+/)
       .filter(Boolean);
-    const documents = ctx.deps.index
+    const day = today(ctx);
+    const candidates = ctx.deps.index
       .list({ projects: actor.projects, project, types: ['documento'], moduleId: input.modulo })
-      .filter((entry) => matches(entry, words))
-      .sort(input.orden === 'antiguo' ? (a, b) => byRecent(b, a) : byRecent);
+      .filter((entry) => !input.vencidos || (typeof entry.frontmatter['revisar_el'] === 'string' && entry.frontmatter['revisar_el'] < day));
+    // Where each one matched (SC-2026-068): its card, or the text of its file. A search extracts at most a few texts
+    // not kept yet; the warm-up at start makes the rest, and meanwhile they match by their card.
+    const byFile = new Set<string>();
+    const budget = { left: MAX_EXTRACTIONS_PER_SEARCH };
+    const documents: Entry[] = [];
+    for (const entry of candidates) {
+      if (!words.length || matches(entry, words)) {
+        documents.push(entry);
+        continue;
+      }
+      if (!textHasWords((await documentTextOf(ctx, entry, budget)) ?? '', words)) continue;
+      documents.push(entry);
+      byFile.add(entry.id);
+    }
+    documents.sort(input.orden === 'antiguo' ? (a, b) => byRecent(b, a) : byRecent);
     const { page, next_cursor } = paginate(documents, input.cursor, input.limit);
-    return { value: { total: documents.length, documentos: page.map(documentSummary), next_cursor } };
+    // What a restricted document says in its file is read like its body: the audit trail keeps every one the words
+    // found, on this page or not, since the total tells it.
+    const restricted = documents.filter((entry) => byFile.has(entry.id) && entry.frontmatter['confidencialidad'] === 'restringida');
+    const shown = [];
+    for (const entry of page) {
+      const fragment = byFile.has(entry.id) ? textMatch((await documentTextOf(ctx, entry)) ?? '', words) : undefined;
+      shown.push({
+        ...documentSummary(entry),
+        ...(typeof entry.frontmatter['revisar_el'] === 'string' ? { revisar_el: entry.frontmatter['revisar_el'] } : {}),
+        ...(words.length ? { coincide_en: byFile.has(entry.id) ? ('archivo' as const) : ('ficha' as const) } : {}),
+        ...(fragment === undefined ? {} : { fragmento: fragment }),
+      });
+    }
+    return {
+      value: { total: documents.length, documentos: shown, next_cursor },
+      ...(restricted.length ? { restricted: true, ids: restricted.map((entry) => entry.id) } : {}),
+    };
   });
 }
 
@@ -261,6 +298,28 @@ async function noteAt(ctx: ServiceContext, entry: Entry, commit: string): Promis
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The preview of a PDF (SC-2026-068): the current file of a document, for whoever may download it, only when it is a
+ * PDF (the card says so and the bytes start as one); audited as a download. The route serves it inline and isolated.
+ */
+export function previewDocument(ctx: ServiceContext, actor: Actor, id: string) {
+  return trackOperation(ctx, actor, 'descargar_documento', 'audited', async () => {
+    requireRole(actor, 'lector');
+    const entry = documentOrThrow(ctx, actor, id);
+    if (String(entry.frontmatter['formato'] ?? '').toLowerCase() !== 'pdf') {
+      throw new KbError('UNSUPPORTED_MEDIA_TYPE', `${entry.id} no es un PDF: la vista previa es solo de PDF; descárguelo`);
+    }
+    if (!namesOwnAttachment(entry.frontmatter)) throw new KbError('INVALID_ARGUMENT', `La ficha de ${entry.id} nombra un archivo fuera de su carpeta doc/`);
+    const path = documentFilePath(entry);
+    const bytes = await ctx.deps.repo.readBytes(path);
+    if (!bytes) throw new KbError('NOT_FOUND', `El archivo de ${entry.id} no está en el vault`);
+    if (Buffer.from(bytes.subarray(0, 5)).toString('latin1') !== '%PDF-') {
+      throw new KbError('UNSUPPORTED_MEDIA_TYPE', `El archivo de ${entry.id} no es un PDF: descárguelo`);
+    }
+    return { value: { id: entry.id, archivo: path.split('/').pop()!, bytes }, ids: [entry.id] };
+  });
 }
 
 /**

@@ -17,7 +17,10 @@ const COLUMNS = [
   {
     key: 'documento',
     label: 'Documento',
-    render: (row) => html`<${RowTitle} mark=${html`<${TypeMark} type=${'documento'} />`} to=${`/documentos/${row.id}`} title=${row.titulo} id=${row.id} />`,
+    render: (row) =>
+      html`<${RowTitle} mark=${html`<${TypeMark} type=${'documento'} />`} to=${`/documentos/${row.id}`} title=${row.titulo} id=${row.id} />
+        ${row.coincide_en === 'archivo' ? html`<span class="block text-nota text-suave wrap-anywhere">Dentro del archivo: ${row.fragmento ?? ''}</span>` : null}
+        ${row.revisar_el ? html`<span class="block text-nota text-suave">Revisar el ${row.revisar_el}</span>` : null}`,
   },
   { key: 'proyecto', label: 'Proyecto', nowrap: true, render: (row) => row.proyecto ?? '—' },
   // A minimum width, as the reference of Auditoría: a short name no longer breaks in the middle of a word.

@@ -355,6 +355,8 @@ const NOT_TEXT =
 function pdfText(bytes: Buffer, budget: { left: number }): string {
   // The text of a PDF is never UTF-16 outside its strings: the single bytes are enough, and twice as fast.
   const lines = [visibleStrings(bytes, false)];
+  // The streams read, for the codes of their fonts once every ToUnicode is known (SC-2026-068).
+  const contents: string[] = [];
   const text = bytes.toString('latin1');
   for (const match of text.matchAll(/(?<!end)stream\r?\n/g)) {
     const start = (match.index ?? 0) + match[0].length;
@@ -375,17 +377,120 @@ function pdfText(bytes: Buffer, budget: { left: number }): string {
     }
     budget.left -= raw.length;
     const content = raw.toString('latin1');
+    contents.push(content);
     lines.push(shownStrings(content), visibleStrings(raw, false));
     if (budget.left <= 0) break;
   }
+  // A font that maps its own codes (Identity-H, as browsers and word processors print) says how in its ToUnicode.
+  const map = toUnicodeMap(contents.filter((content) => content.includes('begincmap')));
+  if (map.size) for (const content of contents) if (!content.includes('begincmap')) lines.push(mappedStrings(content, map));
   return lines.join('\n');
+}
+
+/** A hex string of a CMap as the text it stands for: UTF-16BE, four digits each. */
+function utf16Hex(hex: string): string {
+  const digits = hex.replace(/\s+/g, '');
+  let text = '';
+  for (let at = 0; at + 4 <= digits.length; at += 4) text += String.fromCharCode(Number.parseInt(digits.slice(at, at + 4), 16));
+  return text;
+}
+
+/** The codes a PDF's fonts may map, at most, all together: past it the rest are left out (SC-2026-068). */
+export const MAX_CMAP_CODES = 65_536;
+
+/**
+ * The text between each `open` and the next `close`, in one pass with indexOf: a block never closed ends the scan, so a
+ * file made to repeat `open` costs no more than its size.
+ */
+function blocksBetween(text: string, open: string, close: string): string[] {
+  const blocks: string[] = [];
+  let from = 0;
+  for (;;) {
+    const begin = text.indexOf(open, from);
+    if (begin < 0) break;
+    const finish = text.indexOf(close, begin + open.length);
+    if (finish < 0) break;
+    blocks.push(text.slice(begin + open.length, finish));
+    from = finish + close.length;
+  }
+  return blocks;
+}
+
+/** The text blocks (`BT … ET`) of a content stream, in one pass over its operators. */
+function textBlocks(content: string): string[] {
+  const blocks: string[] = [];
+  let open = -1;
+  for (const operator of content.matchAll(/\b(?:BT|ET)\b/g)) {
+    if (operator[0] === 'BT') open = operator.index + 2;
+    else if (open >= 0) {
+      blocks.push(content.slice(open, operator.index));
+      open = -1;
+    }
+  }
+  return blocks;
+}
+
+/**
+ * The codes the fonts of a PDF map to letters (SC-2026-068): the `bfchar` and `bfrange` of their ToUnicode CMaps, merged
+ * for the file, by the code in upper-case hex as the content stream writes it. Codes are of one or two bytes, a range
+ * changes only its last byte (as the PDF reference says), and the map stops at MAX_CMAP_CODES.
+ */
+export function toUnicodeMap(cmaps: readonly string[]): Map<string, string> {
+  const map = new Map<string, string>();
+  const full = () => map.size >= MAX_CMAP_CODES;
+  const codeWidth = (hex: string) => hex.length === 2 || hex.length === 4;
+  for (const cmap of cmaps) {
+    for (const block of blocksBetween(cmap, 'beginbfchar', 'endbfchar')) {
+      for (const pair of block.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
+        if (full()) return map;
+        if (codeWidth(pair[1]!)) map.set(pair[1]!.toUpperCase(), utf16Hex(pair[2]!));
+      }
+    }
+    for (const block of blocksBetween(cmap, 'beginbfrange', 'endbfrange')) {
+      for (const range of block.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(?:<([0-9A-Fa-f]+)>|\[([^\]]*)\])/g)) {
+        const width = range[1]!.length;
+        if (!codeWidth(range[1]!) || range[2]!.length !== width) continue;
+        const first = Number.parseInt(range[1]!, 16);
+        const last = Number.parseInt(range[2]!, 16);
+        if (!(last >= first) || last - first > 0xff) continue;
+        const code = (value: number) => value.toString(16).toUpperCase().padStart(width, '0');
+        if (range[3] !== undefined) {
+          const base = Number.parseInt(range[3], 16);
+          for (let value = first; value <= last && !full(); value++) map.set(code(value), String.fromCharCode(base + value - first));
+        } else {
+          let value = first;
+          for (const item of (range[4] ?? '').matchAll(/<([0-9A-Fa-f]+)>/g)) {
+            if (value > last || full()) break;
+            map.set(code(value++), utf16Hex(item[1]!));
+          }
+        }
+        if (full()) return map;
+      }
+    }
+  }
+  return map;
+}
+
+/** The hex strings a content stream shows inside each text block, through the codes of its fonts. */
+export function mappedStrings(content: string, map: ReadonlyMap<string, string>): string {
+  const width = map.keys().next().value?.length ?? 4;
+  const blocks: string[] = [];
+  for (const block of textBlocks(content)) {
+    let text = '';
+    for (const hex of block.matchAll(/<([0-9A-Fa-f\s]+)>/g)) {
+      const digits = hex[1]!.replace(/\s+/g, '').toUpperCase();
+      for (let at = 0; at + width <= digits.length; at += width) text += map.get(digits.slice(at, at + width)) ?? '';
+    }
+    if (text) blocks.push(text);
+  }
+  return blocks.join('\n');
 }
 
 /** The literal strings a content stream shows, joined inside each text block (`BT … ET`). */
 function shownStrings(content: string): string {
   const blocks: string[] = [];
-  for (const block of content.matchAll(/\bBT\b([\s\S]*?)\bET\b/g)) {
-    blocks.push([...(block[1] ?? '').matchAll(/\((?:\\[\s\S]|[^\\)])*\)/g)].map(([literal]) => unescapePdf(literal.slice(1, -1))).join(''));
+  for (const block of textBlocks(content)) {
+    blocks.push([...block.matchAll(/\((?:\\[\s\S]|[^\\)])*\)/g)].map(([literal]) => unescapePdf(literal.slice(1, -1))).join(''));
   }
   return blocks.join('\n');
 }

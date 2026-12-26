@@ -1,5 +1,6 @@
 // @ts-check
 import { Button } from '../components/atoms/Button.js';
+import { Checkbox } from '../components/atoms/Checkbox.js';
 import { Input } from '../components/atoms/Input.js';
 import { Link } from '../components/atoms/Link.js';
 import { Select } from '../components/atoms/Select.js';
@@ -24,7 +25,7 @@ import { ProjectSelect } from '../components/molecules/ProjectSelect.js';
  * @typedef {import('../core/types.js').DocumentList} DocumentList
  * @typedef {import('../core/types.js').ModuleSummary} ModuleSummary
  * @typedef {import('../core/types.js').ProjectSummary} ProjectSummary
- * @typedef {{ proyecto: string, modulo: string, q: string, orden: string }} DocumentFilters `orden` is `''` (the most
+ * @typedef {{ proyecto: string, modulo: string, q: string, orden: string, vencidos: string }} DocumentFilters `orden` is `''` (the most
  * recent first) or `'antiguo'`.
  */
 
@@ -33,8 +34,8 @@ const PAGE_SIZE = 50;
 export const MAX_DOCUMENT_QUERY = 200;
 
 /** @type {DocumentFilters} */
-export const NO_DOCUMENT_FILTERS = { proyecto: '', modulo: '', q: '', orden: '' };
-const KEYS = /** @type {const} */ (['proyecto', 'modulo', 'q', 'orden']);
+export const NO_DOCUMENT_FILTERS = { proyecto: '', modulo: '', q: '', orden: '', vencidos: '' };
+const KEYS = /** @type {const} */ (['proyecto', 'modulo', 'q', 'orden', 'vencidos']);
 
 export const DOCUMENT_ORDERS = [
   { value: '', label: 'Lo más reciente primero' },
@@ -52,6 +53,8 @@ export function documentsPath(filters, offset) {
   if (filters.proyecto) query.set('project', filters.proyecto);
   if (filters.modulo) query.set('modulo', filters.modulo);
   if (filters.q.trim()) query.set('q', filters.q.trim());
+  // Only those whose day to be reviewed again passed (SC-2026-068).
+  if (filters.vencidos === '1') query.set('vencidos', '1');
   return `/documents?${query}`;
 }
 
@@ -68,6 +71,8 @@ export function documentFiltersFrom(params) {
     modulo: proyecto && ENTRY_ID.test(params['modulo'] ?? '') ? (params['modulo'] ?? '') : '',
     q: (params['q'] ?? '').trim().slice(0, MAX_DOCUMENT_QUERY),
     orden: params['orden'] === 'antiguo' ? 'antiguo' : '',
+    // SC-2026-068: only those whose day to be reviewed again passed.
+    vencidos: params['vencidos'] === '1' ? '1' : '',
   };
   return KEYS.some((key) => filters[key]) ? filters : undefined;
 }
@@ -122,7 +127,7 @@ export function DocumentsPage({ params = {} }) {
   return html`<${PageTemplate}
     help=${helpFor('/documentos')} title="Documentos" actions=${register}>
     <form class="group/filters grid items-start gap-3 p-3.5 border rounded-xl border-linea/70 bg-superficie shadow-suave [grid-template-columns:repeat(auto-fill,_minmax(min(10.5rem,_100%),_1fr))] [&>button]:self-end [&>label]:self-end [&>button]:min-h-8.5 [&>label]:min-h-8.5 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" role="search" aria-label="Buscar documentos" onSubmit=${submit}>
-      <${Field} id="documentos-q" label="Buscar" hint="Palabras del título, del nombre del archivo o del resumen.">
+      <${Field} id="documentos-q" label="Buscar" hint="Palabras del título, del resumen o de dentro del archivo.">
         <${Input}
           id="documentos-q"
           type="search"
@@ -151,6 +156,7 @@ export function DocumentsPage({ params = {} }) {
           disabled=${!filters.proyecto || modules.loading}
         />
       <//>
+      <${Checkbox} id="documentos-vencidos" checked=${filters.vencidos === '1'} onChange=${(/** @type {boolean} */ on) => apply({ ...filters, vencidos: on ? '1' : '' })} label="Solo los vencidos" />
       <${Field} id="documentos-orden" label="Orden" wide>
         <${Select} id="documentos-orden" value=${filters.orden} onChange=${(/** @type {string} */ orden) => apply({ ...filters, orden })} options=${DOCUMENT_ORDERS} />
       <//>

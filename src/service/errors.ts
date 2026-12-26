@@ -69,7 +69,9 @@ export type KbErrorCode =
   /** A retired project takes no new entries (SC-2026-064): it is reopened with an approved proposal first. */
   | 'PROJECT_RETIRED'
   /** A project with open proposals or entries in verification is not closed (SC-2026-064): those are resolved first. */
-  | 'PROJECT_HAS_PENDING';
+  | 'PROJECT_HAS_PENDING'
+  /** The preview is only of a PDF (SC-2026-068): another file is downloaded. */
+  | 'UNSUPPORTED_MEDIA_TYPE';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

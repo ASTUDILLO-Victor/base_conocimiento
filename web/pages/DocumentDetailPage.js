@@ -1,5 +1,6 @@
 // @ts-check
 import { Button } from '../components/atoms/Button.js';
+import { previewPath } from '../core/documents.js';
 import { Heading } from '../components/atoms/Heading.js';
 import { Link } from '../components/atoms/Link.js';
 import { Spinner } from '../components/atoms/Spinner.js';
@@ -178,9 +179,17 @@ export function DocumentDetailPage({ params }) {
       </section>`;
   }
 
+  // The preview of a PDF (SC-2026-068): fetched with the session and opened in a new tab, as a PDF only.
+  const preview = useAction(async () => {
+    const file = await api.download(previewPath(id));
+    const url = URL.createObjectURL(new Blob([file.blob], { type: 'application/pdf' }));
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  });
   const actions =
     data && isDocument && mode === 'view'
       ? html`<${Button} busy=${download.busy && downloading === 'vigente'} onClick=${() => download.run(undefined)}>Descargar<//>
+          ${String(data.frontmatter['formato'] ?? '').toLowerCase() === 'pdf' ? html`<${Button} variant="secondary" busy=${preview.busy} onClick=${() => preview.run()}>Ver<//>` : null}
           ${
             admin
               ? html`<${Button} variant="secondary" onClick=${() => changeMode('version')}>Nueva versión<//>

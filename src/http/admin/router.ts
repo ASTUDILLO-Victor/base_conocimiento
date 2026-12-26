@@ -786,6 +786,18 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     '/documents/:id',
     route((req, actor) => service.get(actor, { id: id(req), limit: PANEL_READ_CHARS })),
   );
+  // The preview of a PDF (SC-2026-068): inline, isolated in a sandbox, never sniffed nor cached.
+  router.get('/documents/:id/vista', async (req, res) => {
+    const file = await service.previewDocument(res.locals['actor'] as Actor, id(req));
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.archivo)}`,
+      'Content-Security-Policy': 'sandbox',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    });
+    res.send(Buffer.from(file.bytes));
+  });
   router.get('/documents/:id/archivo', async (req, res) => {
     const file = await service.readDocument(res.locals['actor'] as Actor, { id: id(req), ...documentFileQuery.parse(req.query) });
     res.set({

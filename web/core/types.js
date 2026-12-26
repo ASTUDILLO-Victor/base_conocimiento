@@ -200,6 +200,9 @@
  *   version_documento?: string,
  *   tamano_bytes?: number,
  *   fecha_documento?: string,
+ *   revisar_el?: string,
+ *   coincide_en?: 'ficha' | 'archivo',
+ *   fragmento?: string,
  * }} DocumentSummary A document in a list; `version` stays the version of its note.
  * @typedef {{ total: number, documentos: DocumentSummary[], next_cursor?: string }} DocumentList
  * @typedef {{ id: string, ruta: string, archivo: string, sha256: string, commit: string }} RegisteredDocument

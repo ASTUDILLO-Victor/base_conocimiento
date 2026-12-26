@@ -136,6 +136,8 @@ export async function startServer(service: KnowledgeService, users: UserStore, c
   checkAlerts();
   const alertsWatch = setInterval(checkAlerts, ALERTS_CHECK_MS);
   alertsWatch.unref();
+  // The texts of the documents not kept yet (SC-2026-068), one by one in the background, so a search finds them all.
+  void service.warmDocumentTexts().catch((error: unknown) => console.error('[kb] textos de los documentos:', error));
   // The monthly report (SC-2026-059): at start, for a server that was off on the first day, and every minute.
   const monthReport = () => void service.tickMonthReport().catch((error: unknown) => console.error('[kb] informe del mes:', error));
   monthReport();

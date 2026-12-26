@@ -230,6 +230,8 @@ export const READER_ROUTES: readonly RegExp[] = [
   /^GET \/config$/,
   /^GET \/documents\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}$/,
   /^GET \/documents\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\/archivo$/,
+  // The preview of a PDF of its projects (SC-2026-068), audited as a download.
+  /^GET \/documents\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\/vista$/,
   // «Preguntar a la base» and the requests (SC-2026-058): every role asks and asks for a topic; the service lets a
   // contributor take and resolve one, and a reviewer discard it.
   /^GET \/ask$/,

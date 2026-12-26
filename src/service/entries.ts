@@ -82,6 +82,7 @@ import { assertRepositoriesFree, assertRepositoryOf, checkRepoUrl, isProjectCode
 import { similarByTitle, similarEntries, type SimilarEntry } from './similar.ts';
 import { authorOf, listingSummary, moduleSummary, paginate, summary } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
+import { indexDocumentText } from './document-text.ts';
 
 type FieldValue = string | number | boolean | string[] | null;
 
@@ -1499,6 +1500,8 @@ async function restoreLiveEntry(ctx: ServiceContext, actor: Actor, entry: Entry,
     const sha = await writeAndCommit(ctx, actor, files, `kb(restaurar): ${entry.id} desde ${commit.slice(0, 8)}`, 'restaurar', motivoTrailer(input.motivo));
     return { commit: sha, version: contentVersion(updated) };
   });
+  // A document back to a version has the text of that version's file (SC-2026-068).
+  if (entry.type === 'documento') await indexDocumentText(ctx, entry.id);
   return { value: { id: entry.id, ruta: entry.path, ...result }, ids: [entry.id], commit: result.commit };
 }
 

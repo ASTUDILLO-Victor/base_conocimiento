@@ -2,11 +2,11 @@
 id: SC-2026-068-documentos-busqueda-vista-previa-y-vigencia
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: alto
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 22
@@ -106,3 +106,65 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   SC-2026-029 (documentos), SC-2026-049 (`revisar_el`).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+
+- **2026-12-25 · implementada en `etapa-7`** (sesión autónoma, con las 4 recomendaciones firmadas).
+  - **Texto de los documentos**: `src/service/document-text.ts`. `documentTextOf` guarda el texto extraído en
+    `<configDir>/documentos-texto/<ID>.txt`, con la suma del archivo en la primera línea; si falta o la suma no coincide,
+    lo rehace. Nunca va al vault, a git ni a un respaldo (el respaldo copia una lista fija de archivos y esta carpeta no
+    está en ella).
+    - El texto se arma al subir un documento o una versión y al restaurar una versión (`indexDocumentText`).
+    - Al arrancar, `warmDocumentTexts` arma de a uno y en segundo plano los textos que falten (`lifecycle.ts`).
+    - Un ID que no es uno nunca nombra un archivo (`isValidId`).
+  - **Búsqueda**: `listDocuments` busca primero en la ficha y después en el texto del archivo. Cada resultado trae
+    `coincide_en: ficha | archivo`; cuando coincide en el archivo, trae además un `fragmento` de unos 160 caracteres,
+    calculado solo para los de la página.
+    - Una búsqueda extrae como mucho `MAX_EXTRACTIONS_PER_SEARCH` (10) textos que todavía no están guardados. El
+      precalentado arma el resto, y mientras tanto esos documentos coinciden solo por su ficha.
+    - Busca solo en los proyectos de quien pregunta. Si encuentra por su texto documentos restringidos, todos quedan en
+      la auditoría, estén o no en la página que se muestra.
+  - **PDF con ToUnicode**: `toUnicodeMap` y `mappedStrings`, en `office-text.ts`, leen los `bfchar` y `bfrange` de las
+    CMaps y las cadenas hexadecimales de los bloques `BT … ET`.
+    - Así se leen las fuentes Identity-H de los PDF impresos desde un navegador o un procesador de texto.
+    - Como usa la misma extracción, la búsqueda de secretos al subir un documento también lee ese texto.
+  - **Vista previa**: `GET /documents/:id/vista`, con `previewDocument`.
+    - Solo responde si la ficha dice `pdf` y los bytes empiezan con `%PDF-`; si no, devuelve 415
+      `UNSUPPORTED_MEDIA_TYPE`.
+    - Sirve el PDF en línea, con `Content-Security-Policy: sandbox`, `nosniff` y `no-store`, y queda auditada como
+      `descargar_documento`.
+    - El lector la ve por `READER_ROUTES`, porque la 053 le permite descargar.
+    - En el panel, el botón «Ver» la pide con la sesión y la abre en una pestaña nueva como blob de tipo
+      `application/pdf`.
+  - **Vencidos**: `vencidos=1` deja los documentos con `revisar_el` anterior a hoy. Es la casilla «Solo los vencidos»,
+    va en la dirección y la tabla muestra «Revisar el …».
+  - **Revisión de seguridad** (criterio 6, la parte de código, hecha por un revisor aparte):
+    - **S1, alta**: el parser de CMaps no tenía topes y usaba barridos perezosos de costo cuadrático. Ahora recorre de
+      forma lineal con `indexOf`, acepta códigos de 1 o 2 bytes, admite rangos que cambian solo su último byte (como
+      dice la referencia de PDF) y no pasa de `MAX_CMAP_CODES` (65.536). Esto alcanzó también a `shownStrings`, que ya
+      existía.
+    - **S2, media**: la búsqueda extraía todo de una vez. Se corrigió con un prefiltro sobre el texto plegado, el tope
+      de extracciones por búsqueda y el precalentado.
+    - **S3, baja**: el ID iba a la ruta del archivo sin validar. Ahora se comprueba con `isValidId`.
+    - **S5, baja**: el `total` revelaba coincidencias de documentos restringidos fuera de la página sin dejarlas en la
+      auditoría. Ahora se auditan todas.
+    - **S4, baja, aceptada**: el blob que abre el panel tiene el mismo origen y pierde el `sandbox` del servidor. El
+      tipo forzado a `application/pdf` impide que se muestre HTML, y lo que queda es el JavaScript que pueda traer un
+      PDF dentro del visor del navegador, que los navegadores actuales limitan. Servirlo en un iframe aislado queda como
+      mejora posible.
+  - **Límites conocidos**:
+    - Con varias fuentes que reutilizan los mismos códigos, el mapa fusionado del archivo puede mezclar letras en una
+      parte del texto.
+    - El fixture Identity-H del criterio 2 se arma en la prueba con la misma estructura que imprime Chrome (Type0,
+      Identity-H, ToUnicode `bfchar`, `<hex> Tj`). Probarlo con un PDF real impreso desde Chrome queda en el criterio 6.
+    - `search_knowledge` por MCP no busca en este texto (fuera de alcance).
+  - **Arreglo de paso**: dos pruebas de `test/documents.test.ts` todavía esperaban que un contribuidor no pudiera
+    descargar. La 053 lo cambió a propósito; las pruebas se ajustaron: la versión vigente sí se descarga, y una
+    anterior solo la descarga un revisor.
+  - **Pruebas**:
+    - `test/document-text.test.ts`: los 5 criterios mecánicos, el filtro de vencidos y 3 pruebas de la revisión de
+      seguridad.
+    - `test/web.test.ts`: la prueba de la 068.
+    - `docs/04`: fila «Documentos: texto, vencidos y vista previa (SC-2026-068)».
+  - **Mutaciones**: 20/20 detectadas (`herramientas/mutaciones-sc068.json`). Dos sobrevivieron la primera vez
+    (los topes del mapa dentro de un rango y en los códigos sueltos, porque la prueba caía justo en el borde) y se
+    agregaron tamaños que no calzan. Otras dos se sacaron por equivalentes: `nosniff` y `no-store` ya los pone el
+    middleware en todas las respuestas (`src/http/middleware.ts:155`), y la ruta los repite como defensa.

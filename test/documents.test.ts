@@ -218,7 +218,8 @@ test('un contribuidor registra y versiona documentos en sus proyectos, con su re
     { code: 'NOT_FOUND' },
   );
   await assert.rejects(fx.service.updateDocument(outsider, { id: result.id, fileName: 'Guia v3.pdf', bytes: other('v3') }), { code: 'NOT_FOUND' });
-  await assert.rejects(fx.service.readDocument(dev, { id: result.id }), { code: 'FORBIDDEN' });
+  // Whoever reads the base downloads the documents of its projects (SC-2026-053): the author too.
+  assert.equal((await fx.service.readDocument(dev, { id: result.id })).integro, true);
 });
 
 test('un CSV con fines de línea de Windows se guarda byte a byte', async () => {
@@ -347,7 +348,9 @@ test('volver a una versión de un documento trae su archivo en el mismo commit, 
   const reviewer = actor('revi', 'revisor');
   const old = await fx.service.readDocument(reviewer, { id: doc.id, commit: versions[1]!.commit });
   assert.deepEqual([old.archivo, Buffer.from(old.bytes).equals(v2), old.integro], ['Acta de inicio firmada.pdf', true, true]);
-  await assert.rejects(fx.service.readDocument(dev, { id: doc.id }), { code: 'FORBIDDEN' }, 'un contribuidor no descarga');
+  // The current one, for whoever reads the project (SC-2026-053); a version replaced, only for a reviewer.
+  assert.equal((await fx.service.readDocument(dev, { id: doc.id })).integro, true, 'un contribuidor descarga la vigente');
+  await assert.rejects(fx.service.readDocument(dev, { id: doc.id, commit: versions[1]!.commit }), { code: 'FORBIDDEN' }, 'pero no una anterior');
   await assert.rejects(
     fx.service.readDocument(actor('revi2', 'revisor', ['ASM']), { id: doc.id }),
     { code: 'NOT_FOUND' },
