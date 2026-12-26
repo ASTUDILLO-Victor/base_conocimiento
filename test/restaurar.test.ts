@@ -11,7 +11,7 @@ import { exportUsers, migrateUsers, openUserStore } from '../src/access/open-use
 import { UserStore } from '../src/access/users.ts';
 import { exists } from '../src/backup/archivos.ts';
 import { BackupCipher, ENCRYPTED_SUFFIX } from '../src/backup/cifrado.ts';
-import { BUNDLE_FILE, type BackupManifest, createBackup, MANIFEST_FILE } from '../src/backup/respaldo.ts';
+import { BUNDLE_FILE, type BackupManifest, createBackup, MANIFEST_FILE, STATE_FILES } from '../src/backup/respaldo.ts';
 import { RestoreError, restoreBackup } from '../src/backup/restaurar.ts';
 import { type DatabaseConfig, type KbConfig, loadConfig } from '../src/config.ts';
 import { KnowledgeService } from '../src/service/knowledge-service.ts';
@@ -457,6 +457,40 @@ test('una ruta del manifiesto que sale de la carpeta rechaza el respaldo antes d
       );
     }
     assert.equal((await restoreBackup({ source: made.folder, vaultDir: path.join(into, 'bueno'), passphrase: PASSPHRASE, tmpdir: tmp(fx) })).ok, true);
+  } finally {
+    await fx.cleanup();
+  }
+});
+
+test('el respaldo lleva el estado de la etapa 8 (avisos, asignaciones, alertas, vistas, mapas, integraciones…) y restaurar lo devuelve igual', async () => {
+  const fx = await fixtureWithContent();
+  try {
+    const written: Record<string, string> = {};
+    for (const name of STATE_FILES) {
+      written[name] = JSON.stringify({ version: 1, de: name, al: '2026-12-25' });
+      await writeFile(path.join(fx.config.configDir, name), written[name]!);
+    }
+    const { folder, manifest } = await createBackup({
+      config: fx.config,
+      destination: path.join(fx.root, 'respaldos'),
+      passphrase: PASSPHRASE,
+      tmpdir: tmp(fx),
+    });
+    for (const name of STATE_FILES)
+      assert.ok(
+        manifest.archivos.some((file) => file.ruta === `config/${name}`),
+        `${name} viaja en el respaldo`,
+      );
+    const config = path.join(fx.root, 'copia', 'config');
+    const result = await restoreBackup({
+      source: folder,
+      vaultDir: path.join(fx.root, 'copia', 'vault'),
+      configDir: config,
+      passphrase: PASSPHRASE,
+      tmpdir: tmp(fx),
+    });
+    assert.equal(result.ok, true);
+    for (const name of STATE_FILES) assert.equal(await readFile(path.join(config, name), 'utf8'), written[name], `${name} vuelve igual`);
   } finally {
     await fx.cleanup();
   }

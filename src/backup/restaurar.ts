@@ -18,6 +18,7 @@ import {
   countEntries,
   GRAPH_CONFIG_IN_CONFIG,
   MANIFEST_FILE,
+  STATE_FILES,
   clearCopyFolder,
   manifestText,
   removeClearCopy,
@@ -255,9 +256,14 @@ async function restoreConfig(
   }
   await mkdir(path.join(config, 'auditoria'));
   for (const ruta of files.filter((file) => file.startsWith('auditoria/'))) await copyFile(path.join(clear!, ruta), path.join(config, ruta));
-  // The usage of the base and who has which kit (SC-2026-033, SC-2026-034).
+  // The usage of the base and who has which kit (SC-2026-033, SC-2026-034), and the state of stage 8.
   for (const ruta of files.filter(
-    (file) => file.startsWith(`config/${USAGE_DIR}/`) || file.startsWith('config/informes/') || file === `config/${KIT_ACTIVITY_FILE}`,
+    (file) =>
+      file.startsWith(`config/${USAGE_DIR}/`) ||
+      file.startsWith('config/informes/') ||
+      file === `config/${KIT_ACTIVITY_FILE}` ||
+      // The state of stage 8: the notices, the assignments, the alerts, the views and the rest of STATE_FILES.
+      STATE_FILES.some((name) => file === `config/${name}`),
   )) {
     const target = path.join(config, ruta.slice('config/'.length));
     await mkdir(path.dirname(target), { recursive: true });

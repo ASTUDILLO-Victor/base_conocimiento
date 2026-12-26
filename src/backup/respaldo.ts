@@ -42,6 +42,22 @@ export const GRAPH_CONFIG_IN_CONFIG = `${GRAPHS_DIR}/${GRAPH_CONFIG_FILE}`;
  * database cannot be used on the restored server (ADR-023), which is why backups are encrypted.
  */
 export const CONFIG_FILES = ['kb.config.json', 'usuarios.json', KEY_FILE, GRAPH_CONFIG_IN_CONFIG];
+/**
+ * The state the server keeps beside its configuration that a restore must bring back: who was told what (SC-2026-051),
+ * who has what assigned (052), the weeks of Salud (052), the reviews of access (055), the alerts of use (056), the saved
+ * views (066), the days the maps were imported (067) and the merges waiting for an owner (060). What is derived (the
+ * evidence, the integration of what was verified, the text of the documents) is made again and does not travel.
+ */
+export const STATE_FILES = [
+  'avisos.json',
+  'asignaciones.json',
+  'salud-semanas.json',
+  'revisiones-de-acceso.json',
+  'alertas.json',
+  'vistas.json',
+  'mapas-bd.json',
+  'integraciones.json',
+] as const;
 /** The users inside a backup: `usuarios.json`, or the export of the accounts database in the same form. */
 export const USERS_IN_BACKUP = 'config/usuarios.json';
 const FOLDER_PREFIX = 'kb-respaldo-';
@@ -408,6 +424,8 @@ export async function createBackup({
       ...usage.map((file) => `${USAGE_DIR}/${file}`),
       ...reports.map((file) => `${REPORTS_DIR}/${file}`),
       ...((await exists(path.join(config.configDir, KIT_ACTIVITY_FILE))) ? [KIT_ACTIVITY_FILE] : []),
+      // The state of stage 8, each file that exists.
+      ...(await Promise.all(STATE_FILES.map(async (name) => ((await exists(path.join(config.configDir, name))) ? [name] : [])))).flat(),
     ]) {
       await mkdir(path.dirname(path.join(staging, 'config', name)), { recursive: true });
       await copyFile(path.join(config.configDir, name), path.join(staging, 'config', name));

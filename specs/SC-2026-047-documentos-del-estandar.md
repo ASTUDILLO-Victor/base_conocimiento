@@ -6,7 +6,7 @@ estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-21
-actualizada: 2026-12-21
+actualizada: 2026-12-26
 programa: Etapa 8 — pedido del 21/12 (auditoría contra WEB-ENG-STD-001)
 paso: —
 horas: 12
