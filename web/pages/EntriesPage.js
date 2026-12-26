@@ -1,5 +1,8 @@
 // @ts-check
 import { Button } from '../components/atoms/Button.js';
+import { BatchBar, SavedViews } from '../components/organisms/EntryViews.js';
+import { useSession } from '../hooks/useSession.js';
+import { hasRole } from '../core/roles.js';
 import { Checkbox } from '../components/atoms/Checkbox.js';
 import { Input } from '../components/atoms/Input.js';
 import { Link } from '../components/atoms/Link.js';
@@ -97,6 +100,10 @@ export function EntriesPage({ params = {} }) {
   /** @type {import('../hooks/useApi.js').ApiState<PanelConfig>} */
   const config = useApi('/config');
   const { filters } = view;
+  // The rows chosen for a change in batch (SC-2026-066): a reviewer's.
+  const session = useSession();
+  const reviewer = hasRole(session?.user.role ?? '', 'revisor');
+  const [chosen, setChosen] = useState(/** @type {string[]} */ ([]));
   /** @type {import('../hooks/useApi.js').ApiState<ModuleSummary[]>} */
   const modules = useApi(filters.proyecto ? `/projects/${filters.proyecto}/modules` : null);
   /** @type {import('../hooks/useApi.js').ApiState<EntryList & SearchResults>} */
@@ -278,6 +285,21 @@ export function EntriesPage({ params = {} }) {
     ${projects.error ? html`<${ErrorBanner} ...${projects.error} onRetry=${projects.reload} />` : null}
     ${config.error ? html`<${ErrorBanner} ...${config.error} onRetry=${config.reload} />` : null}
     ${list.error ? html`<${ErrorBanner} ...${list.error} onRetry=${list.reload} />` : null}
+    <${SavedViews} filters=${filters} onOpen=${(/** @type {EntryFilters} */ next) => apply({ ...NO_FILTERS, ...next })} />
+    ${
+      reviewer
+        ? html`<${BatchBar}
+            chosen=${chosen}
+            pageIds=${(list.data?.results ?? list.data?.entries ?? []).map((/** @type {{ id: string }} */ row) => row.id)}
+            modules=${modules.data ?? []}
+            onChoose=${setChosen}
+            onDone=${() => {
+              setChosen([]);
+              list.reload();
+            }}
+          />`
+        : null
+    }
     <${EntryResults}
       data=${list.data}
       loading=${list.loading}
@@ -285,6 +307,8 @@ export function EntriesPage({ params = {} }) {
       offset=${view.offset}
       limit=${PAGE_SIZE}
       onPage=${(/** @type {number} */ offset) => setView({ filters, offset })}
+      chosen=${reviewer ? chosen : undefined}
+      onChoose=${reviewer ? (/** @type {string} */ id, /** @type {boolean} */ on) => setChosen(on ? [...chosen, id] : chosen.filter((one) => one !== id)) : undefined}
     />
   <//>`;
 }

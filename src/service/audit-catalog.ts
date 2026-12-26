@@ -184,6 +184,11 @@ export const OPERATIONS: Readonly<Record<string, string>> = {
   madurez_proyecto: 'Vio la madurez de un proyecto',
   ver_cierre: 'Vio lo que haría cerrar un proyecto',
   cerrar_proyecto: 'Cerró un proyecto',
+  ver_vistas: 'Vio sus vistas guardadas',
+  guardar_vista: 'Guardó una vista',
+  cambiar_vista: 'Cambió una vista guardada',
+  borrar_vista: 'Borró una vista guardada',
+  cambio_en_lote: 'Cambió varias entradas en lote',
 };
 
 /** Each channel a request comes from (`client`), as the panel names it. */

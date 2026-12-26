@@ -31,6 +31,8 @@ import * as requests from './requests.ts';
 import * as monthReports from './month-reports.ts';
 import * as induction from './induction.ts';
 import * as lifecycle from './project-lifecycle.ts';
+import * as views from './saved-views.ts';
+import * as batch from './batch.ts';
 import * as timeline from './timeline.ts';
 import * as work from './work.ts';
 import * as indicators from './indicators.ts';
@@ -228,6 +230,27 @@ export class KnowledgeService {
 
   project(actor: Actor, input: entries.ProjectQuery) {
     return entries.getProject(this.ctx, actor, input);
+  }
+
+  /** The saved views of Entradas and the changes in batch (SC-2026-066). */
+  listViews(actor: Actor) {
+    return views.listViews(this.ctx, actor);
+  }
+
+  createView(actor: Actor, input: views.ViewInput) {
+    return views.createView(this.ctx, actor, input);
+  }
+
+  updateView(actor: Actor, id: string, input: Partial<views.ViewInput>) {
+    return views.updateView(this.ctx, actor, id, input);
+  }
+
+  deleteView(actor: Actor, id: string) {
+    return views.deleteView(this.ctx, actor, id);
+  }
+
+  batchUpdate(actor: Actor, input: batch.BatchInput) {
+    return batch.batchUpdate(this.ctx, actor, input);
   }
 
   /** The maturity and the closing of a project (SC-2026-064). */

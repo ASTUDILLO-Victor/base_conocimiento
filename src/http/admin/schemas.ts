@@ -164,6 +164,31 @@ export const reviewBody = z.strictObject({
 /** Revoking a person with a destination for what it had in charge (SC-2026-055). */
 export const revokeBody = z.strictObject({ destinos: destinations.default({}) });
 
+/** The saved views and the changes in batch (SC-2026-066). */
+export const viewBody = z.object({ nombre: z.string().max(80), filtros: z.record(z.string(), z.string().max(200)), publica: z.boolean().optional() });
+export const viewPatchBody = z.object({
+  nombre: z.string().max(80).optional(),
+  filtros: z.record(z.string(), z.string().max(200)).optional(),
+  publica: z.boolean().optional(),
+});
+const tag = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9/-]*$/, 'una etiqueta en minúsculas, números, guion o barra')
+  .max(60);
+export const batchBody = z.object({
+  ids: z.array(entryId).min(1).max(1000),
+  cambio: z
+    .object({
+      modulo: entryId.optional(),
+      tags_agregar: z.array(tag).max(20).optional(),
+      tags_quitar: z.array(tag).max(20).optional(),
+      responsable: z.string().trim().min(1).max(100).optional(),
+      estado: z.enum(['archivado']).optional(),
+    })
+    .strict(),
+  simular: z.boolean().optional(),
+});
+
 /** The closing of a project (SC-2026-064): its note. */
 export const closingBody = z.object({ nota: z.string().max(1000) });
 

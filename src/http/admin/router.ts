@@ -29,6 +29,9 @@ import {
   askQuery,
   routeBody,
   closingBody,
+  viewBody,
+  viewPatchBody,
+  batchBody,
   requestBody,
   requestsQuery,
   resolveRequestBody,
@@ -547,6 +550,27 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/projects/:codigo',
     route((req, actor) => service.project(actor, { project: String(req.params['codigo']) })),
+  );
+  // The saved views of Entradas and the changes in batch (SC-2026-066).
+  router.get(
+    '/views',
+    route((_req, actor) => service.listViews(actor)),
+  );
+  router.post(
+    '/views',
+    route((req, actor) => service.createView(actor, viewBody.parse(req.body)), 201),
+  );
+  router.patch(
+    '/views/:id',
+    route((req, actor) => service.updateView(actor, String(req.params['id']), viewPatchBody.parse(req.body))),
+  );
+  router.delete(
+    '/views/:id',
+    route((req, actor) => service.deleteView(actor, String(req.params['id']))),
+  );
+  router.post(
+    '/entries/batch',
+    route((req, actor) => service.batchUpdate(actor, batchBody.parse(req.body))),
   );
   // The maturity and the guided closing of a project (SC-2026-064).
   router.get(

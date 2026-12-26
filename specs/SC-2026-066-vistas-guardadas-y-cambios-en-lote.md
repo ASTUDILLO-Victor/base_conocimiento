@@ -2,11 +2,11 @@
 id: SC-2026-066-vistas-guardadas-y-cambios-en-lote
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 20
@@ -106,3 +106,21 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   «Verificar en masa» del 19/11 (`mejoras-pendientes.md` §7). Relacionadas: SC-2026-018, 019, 027, 043, 062.
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: implementada en `etapa-7` (sesión autónoma, con las 3 recomendaciones firmadas: no hay veredicto en lote
+  para el conocimiento, las vistas viven en el servidor y el tope del lote es 200).
+  - `src/service/saved-views.ts`: vistas en `<configDir>/vistas.json` (fuera del vault y de git), con los filtros de la
+    lista de Entradas que tienen valor; cada persona ve las suyas y las publicadas; solo un administrador publica; las
+    cambia o las borra su dueño o un administrador; hasta 50 por persona. Revisor o más (los que usan Entradas).
+  - `src/service/batch.ts`: `batchUpdate` (revisor o más; hasta 200 IDs): módulo, etiquetas que se agregan o se quitan,
+    responsable, o archivar. Revisa cada entrada con las mismas reglas que una edición a mano (`assertEditable`,
+    `assertNotSensitive`, `settleUpdate`); si una falla, no cambia ninguna y la respuesta dice cuál y por qué; si no, un
+    solo commit con la lista en la auditoría. `simular` revisa y no escribe.
+  - **Decisiones**: archivar en lote se rechaza por entrada con `proponer_archivar` (es el cambio sensible del criterio
+    3); el módulo cambia directo solo en los tipos de conocimiento, donde es un campo y no la carpeta (una opción o un
+    documento se mueven con su propuesta); el responsable tiene que ser una persona activa.
+  - Panel: Entradas tiene «Vistas guardadas» (abrir, «Guardar esta vista», «Para todo el equipo» para el administrador,
+    borrar) y, para el revisor, la columna «Elegir», «Elegir todas las de esta página», el cambio a aplicar, «Ver qué
+    cambia» y «Aplicar»; lo rechazado se lista con su motivo. La ayuda de Entradas lo explica.
+  - Pruebas: `test/saved-views.test.ts` (criterios 1–4) y `test/web.test.ts` (criterio 5).
+  - **Mutaciones**: 15/15 detectadas (`herramientas/mutaciones-sc066.json`; tres sobrevivieron la primera vez y se
+    agregaron un lote sobre un módulo, un módulo de otro proyecto y un responsable que es una cuenta de servicio).

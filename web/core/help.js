@@ -28,6 +28,8 @@ export const SECTION_HELP = {
     'Escriba en el buscador para ordenar por relevancia, o filtre por proyecto, tipo y estado; «Más filtros» tiene el módulo, la familia, la verificación, la etiqueta, la fecha y el orden.',
     'Abra una entrada para leerla, editar sus campos o sus secciones, o proponer un cambio sensible.',
     '«Nueva entrada» registra un fix, una funcionalidad, una decisión o un conocimiento; «Eliminadas» muestra la papelera.',
+    'Vistas guardadas: con los filtros puestos, «Guardar esta vista» les da un nombre; quedan en el servidor y las abre en cualquier navegador. Un administrador puede publicar una para todo el equipo.',
+    'Un revisor elige filas y cambia a todas el módulo, las etiquetas o el responsable en un solo commit; lo sensible, como archivar, se propone una por una.',
   ],
   '/propuestas': [
     'Abra una propuesta para ver qué cambia en la entrada: lo que se quita y lo que se agrega.',

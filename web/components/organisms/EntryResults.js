@@ -34,15 +34,17 @@ export function resultsCount(total, shown, searching) {
  *   offset: number,
  *   limit: number,
  *   onPage: (offset: number) => void,
+ *   chosen?: string[],
+ *   onChoose?: (id: string, on: boolean) => void,
  * }} props
  */
-export function EntryResults({ data, loading, searching, offset, limit, onPage }) {
+export function EntryResults({ data, loading, searching, offset, limit, onPage, chosen, onChoose }) {
   if (!data) return loading ? html`<${Spinner} label="Cargando las entradas" />` : null;
   const rows = data.results ?? data.entries ?? [];
   const count = resultsCount(data.total, rows.length, searching);
   return html`<div class="group/results group/stack grid gap-4 [:where(&>*)]:min-w-0 [:where(&>*)]:my-0" aria-busy=${loading ? 'true' : undefined}>
     <p class="text-suave group-[&]/palette:px-4 group-[&]/palette:py-2 group-[&]/palette:text-nota" aria-live="polite">${loading ? LOADING_ENTRIES : count}</p>
-    <${EntryTable} entries=${rows} confidence=${searching} />
+    <${EntryTable} entries=${rows} confidence=${searching} chosen=${chosen} onChoose=${onChoose} />
     ${data.total > limit ? html`<${Pagination} offset=${offset} limit=${limit} total=${data.total} busy=${loading} onChange=${onPage} />` : null}
   </div>`;
 }

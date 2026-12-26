@@ -6317,3 +6317,36 @@ test('Proyecto: la madurez en palabras, el cierre que no se confirma con pendien
   assert.match(await source('pages/ProjectDetailPage.js'), /Cerrar el proyecto/);
   assert.match(await source('pages/ConsultPage.js'), /De un proyecto retirado/);
 });
+
+test('Entradas: la ayuda explica las vistas guardadas y cómo publicar una, la vista guarda solo los filtros puestos y el lote arma su pedido (SC-2026-066, criterio 5)', async () => {
+  const help = await webModule<{ helpFor(path: string): string[] | undefined }>('core/help.js');
+  const steps = (help.helpFor('/entradas') ?? []).join(' ');
+  assert.match(steps, /Guardar esta vista/);
+  assert.match(steps, /publicar una para todo el equipo/);
+  assert.ok((help.helpFor('/entradas') ?? []).length <= 5);
+  const views = await webModule<{
+    viewFilters(filters: Record<string, string>): Record<string, string>;
+    batchRequest(ids: string[], change: { kind: string; value: string }, dryRun: boolean): Record<string, unknown>;
+    BATCH_MAX: number;
+  }>('core/entry-views.js');
+  assert.deepEqual(views.viewFilters({ proyecto: 'ERP', tipo: '', orden: 'antiguos', autor: ' ' }), { proyecto: 'ERP', orden: 'antiguos' });
+  assert.deepEqual(views.batchRequest(['A', 'B'], { kind: 'modulo', value: ' MOD-ERP-BAN ' }, true), {
+    ids: ['A', 'B'],
+    cambio: { modulo: 'MOD-ERP-BAN' },
+    simular: true,
+  });
+  assert.deepEqual(views.batchRequest(['A'], { kind: 'tags_quitar', value: 'cobranza' }, false), { ids: ['A'], cambio: { tags_quitar: ['cobranza'] } });
+  assert.deepEqual(views.batchRequest(['A'], { kind: 'archivar', value: '' }, false).cambio, { estado: 'archivado' });
+  assert.equal(
+    (
+      views.batchRequest(
+        Array.from({ length: 250 }, (_, index) => String(index)),
+        { kind: 'modulo', value: 'M' },
+        false,
+      ).ids as string[]
+    ).length,
+    views.BATCH_MAX,
+  );
+  assert.match(await source('pages/EntriesPage.js'), /<\$\{SavedViews\}/);
+  assert.match(await source('components/organisms/EntryViews.js'), /Elegir todas las de esta página/);
+});

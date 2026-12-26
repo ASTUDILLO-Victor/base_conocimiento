@@ -1,5 +1,6 @@
 // @ts-check
 import { TypeMark } from '../atoms/Avatar.js';
+import { Checkbox } from '../atoms/Checkbox.js';
 import { StatusBadge } from '../atoms/StatusBadge.js';
 import { ConfidenceBadge } from '../molecules/ConfidenceBadge.js';
 import { RowTitle } from '../molecules/RowTitle.js';
@@ -42,12 +43,33 @@ const CONFIDENCE = { key: 'confianza', label: 'Confianza', nowrap: true, render:
  *   verification?: boolean,
  *   confidence?: boolean,
  *   action?: { label: string, render: (row: EntryRow) => import('preact').ComponentChildren },
+ *   chosen?: string[],
+ *   onChoose?: (id: string, on: boolean) => void,
  * }} props
  */
-export function EntryTable({ entries, caption = 'Entradas', empty = 'No hay entradas con esos filtros.', verification = true, confidence = false, action }) {
+export function EntryTable({
+  entries,
+  caption = 'Entradas',
+  empty = 'No hay entradas con esos filtros.',
+  verification = true,
+  confidence = false,
+  action,
+  chosen,
+  onChoose,
+}) {
   const columns2 = COLUMNS.filter((column) => verification || column.key !== 'verificacion').map((column) =>
     confidence && column.key === 'verificacion' ? CONFIDENCE : column,
   );
+  // The column to choose rows for a change in batch (SC-2026-066).
+  if (chosen && onChoose) {
+    columns2.unshift({
+      key: 'elegir',
+      label: 'Elegir',
+      nowrap: true,
+      render: (/** @type {EntryRow} */ row) =>
+        html`<${Checkbox} id=${`elegir-${row.id}`} checked=${chosen.includes(row.id)} onChange=${(/** @type {boolean} */ on) => onChoose(row.id, on)} label=${`Elegir ${row.id}`} />`,
+    });
+  }
   if (action) columns2.push({ key: 'accion', label: action.label, nowrap: true, render: action.render });
   return html`<${DataTable} caption=${caption} columns=${columns2} rows=${entries} rowKey=${(/** @type {EntryRow} */ row) => row.id} empty=${empty} />`;
 }
