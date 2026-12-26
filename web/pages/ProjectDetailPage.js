@@ -1,5 +1,6 @@
 // @ts-check
 import { Monogram } from '../components/atoms/Avatar.js';
+import { ProjectClosingDialog, ProjectMaturity } from '../components/organisms/ProjectMaturity.js';
 import { InductionRoute } from '../components/organisms/InductionRoute.js';
 import { Button } from '../components/atoms/Button.js';
 import { Link } from '../components/atoms/Link.js';
@@ -61,6 +62,8 @@ export function ProjectDetailPage({ params }) {
   const known = PROJECT_CODE.test(code);
   const path = `/projects/${code}`;
   const [tab, setTab] = useState('ficha');
+  // The guided closing (SC-2026-064).
+  const [closing, setClosing] = useState(false);
   const session = useSession();
   const admin = hasRole(session?.user.role ?? '', 'admin');
   /** @type {import('../hooks/useApi.js').ApiState<ProjectOverview>} */
@@ -93,7 +96,10 @@ export function ProjectDetailPage({ params }) {
 
   const data = overview.data;
   let panel = null;
-  if (data && tab === 'ficha') panel = html`<${ProjectFacts} overview=${data} />`;
+  if (data && tab === 'ficha') {
+    // The maturity of the project (SC-2026-064), under its card.
+    panel = html`<${ProjectFacts} overview=${data} /><${ProjectMaturity} code=${code} />`;
+  }
   if (data && tab === 'ruta') {
     panel = html`<${InductionRoute} code=${code} route=${data.ruta_induccion ?? []} canEdit=${hasRole(session?.user.role ?? '', 'revisor')} onSaved=${overview.reload} />`;
   }
@@ -135,7 +141,12 @@ export function ProjectDetailPage({ params }) {
       )}`;
   }
 
-  const actions = data && admin ? html`<${Link} to=${`/entradas/${data.ficha.id}?editar=campos`} variant="secondary">Editar la ficha<//>` : null;
+  const retired = data?.ficha.frontmatter['estado_proyecto'] === 'retirado';
+  const actions =
+    data && admin
+      ? html`<${Link} to=${`/entradas/${data.ficha.id}?editar=campos`} variant="secondary">Editar la ficha<//>
+          ${retired ? null : html`<${Button} variant="secondary" onClick=${() => setClosing(true)}>Cerrar el proyecto<//>`}`
+      : null;
   return html`<${PageTemplate}
     title=${data ? `${data.ficha.titulo} (${code})` : code}
     badges=${data ? html`<${StatusBadge} value=${data.ficha.frontmatter['estado_proyecto']} />` : null}
@@ -150,5 +161,14 @@ export function ProjectDetailPage({ params }) {
           ? html`<${Spinner} label="Cargando el proyecto" />`
           : null
     }
+    <${ProjectClosingDialog}
+      code=${code}
+      open=${closing}
+      onDone=${() => {
+        setClosing(false);
+        overview.reload();
+      }}
+      onCancel=${() => setClosing(false)}
+    />
   <//>`;
 }

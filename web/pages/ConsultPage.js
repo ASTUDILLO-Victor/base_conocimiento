@@ -17,7 +17,7 @@ import { useRemembered } from '../hooks/useRemembered.js';
 import { ProjectSelect } from '../components/molecules/ProjectSelect.js';
 
 /**
- * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, confianza?: string, resumen?: string }} ConsultHit
+ * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, confianza?: string, resumen?: string , proyecto_retirado?: boolean }} ConsultHit
  */
 
 /** The types a person looks for when it consults: the knowledge and the changes, then the catalog and the documents. */
@@ -72,6 +72,7 @@ export function ConsultPage() {
                     <${ConfidenceBadge} value=${hit.confianza} />
                     <${Link} to=${`/consulta/${hit.id}`}>${hit.titulo}<//>
                     <span class="text-nota text-suave">${typeLabel(hit.tipo)}${hit.proyecto ? ` · ${hit.proyecto}` : ''} · <code>${hit.id}</code></span>
+                    ${hit.proyecto_retirado ? html`<span class="text-nota text-aviso">De un proyecto retirado</span>` : null}
                   </li>`,
                 )}
               </ul>`

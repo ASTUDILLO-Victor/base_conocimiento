@@ -10,6 +10,7 @@ import { allowedRepoHosts, hostAllowed } from './graph-credentials.ts';
 import { requireUploader } from './graphs.ts';
 import { normalizeRepoUrl, repositoryName, shownRepoUrl } from './repositories.ts';
 import { repositoriesOf } from './summaries.ts';
+import { isRetired } from './project-lifecycle.ts';
 import { trackOperation } from './tracking.ts';
 
 /**
@@ -104,7 +105,8 @@ export function graphPlan(ctx: ServiceContext, actor: Actor) {
     const proyectos: PlannedProject[] = [];
     for (const code of Object.keys(config.proyectos).sort()) {
       const project = ctx.deps.index.projectEntry(code);
-      if (!project || !canAccessProject(actor, code)) continue;
+      // A retired project leaves the builder (SC-2026-064): its graph is no longer rebuilt.
+      if (!project || !canAccessProject(actor, code) || isRetired(project)) continue;
       const settings = config.proyectos[code]!;
       const card = repositoriesOf(project);
       const asked = new Map(state.pedidos.filter((pedido) => pedido.proyecto === code).map((pedido) => [pedido.repo, pedido]));

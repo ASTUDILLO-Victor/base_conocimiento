@@ -285,6 +285,11 @@ function checkChange(ctx: ServiceContext, actor: Actor, entry: Entry, note: Pars
       if (input.reemplazada_por !== undefined) replacementOf(ctx, actor, entry, input.reemplazada_por);
       return;
     case 'reactivar':
+      // A retired project comes back with the same proposal (SC-2026-064).
+      if (entry.type === 'proyecto') {
+        if (entry.frontmatter['estado_proyecto'] !== 'retirado') throw new KbError('INVALID_ARGUMENT', 'El proyecto no está retirado');
+        return;
+      }
       if (!INACTIVE_STATES.has(state)) throw new KbError('INVALID_ARGUMENT', 'La entrada no está retirada ni archivada: ya es parte de la lectura actual');
       return;
     case 'marcar_restringida': {
@@ -561,6 +566,10 @@ async function approvedChanges(ctx: ServiceContext, actor: Actor, proposal: Pars
       const link = await replacementLink(ctx, actor, replacement.id, target.id, true);
       if (link) extra.push(link);
     }
+  } else if (kind === 'reactivar' && target.type === 'proyecto') {
+    // A retired project back to active (SC-2026-064): its closing note stays in its history.
+    next.frontmatter['estado_proyecto'] = 'activo';
+    delete next.frontmatter['cierre'];
   } else if (kind === 'reactivar') {
     // Back to the current reading: what replaced it no longer does, and stops saying so.
     next.frontmatter['estado'] = 'vigente';

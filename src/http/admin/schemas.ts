@@ -164,6 +164,9 @@ export const reviewBody = z.strictObject({
 /** Revoking a person with a destination for what it had in charge (SC-2026-055). */
 export const revokeBody = z.strictObject({ destinos: destinations.default({}) });
 
+/** The closing of a project (SC-2026-064): its note. */
+export const closingBody = z.object({ nota: z.string().max(1000) });
+
 /** The route of induction of a project (SC-2026-061): up to 15 items, the service checks each one. */
 export const routeBody = z.object({
   elementos: z.array(z.object({ entrada: z.string().trim().min(3).max(90), por_que: z.string().max(400).optional() })).max(50),

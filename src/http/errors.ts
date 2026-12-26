@@ -46,6 +46,8 @@ const STATUS: Record<KbErrorCode, number> = {
   GIT_RUNNING: 409,
   FINDING_GONE: 409,
   GIT_TIMEOUT: 503,
+  PROJECT_RETIRED: 409,
+  PROJECT_HAS_PENDING: 409,
 };
 
 export function statusOf(code: KbErrorCode): number {

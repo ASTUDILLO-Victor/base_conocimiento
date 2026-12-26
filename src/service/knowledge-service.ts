@@ -30,6 +30,7 @@ import * as alerts from './usage-alerts.ts';
 import * as requests from './requests.ts';
 import * as monthReports from './month-reports.ts';
 import * as induction from './induction.ts';
+import * as lifecycle from './project-lifecycle.ts';
 import * as timeline from './timeline.ts';
 import * as work from './work.ts';
 import * as indicators from './indicators.ts';
@@ -227,6 +228,19 @@ export class KnowledgeService {
 
   project(actor: Actor, input: entries.ProjectQuery) {
     return entries.getProject(this.ctx, actor, input);
+  }
+
+  /** The maturity and the closing of a project (SC-2026-064). */
+  projectMaturity(actor: Actor, project: string) {
+    return lifecycle.maturity(this.ctx, actor, project);
+  }
+
+  closingPlan(actor: Actor, project: string) {
+    return lifecycle.closingPlan(this.ctx, actor, project);
+  }
+
+  closeProject(actor: Actor, project: string, nota: string) {
+    return lifecycle.closeProject(this.ctx, actor, project, nota);
   }
 
   /** The route of induction of a project (SC-2026-061). */

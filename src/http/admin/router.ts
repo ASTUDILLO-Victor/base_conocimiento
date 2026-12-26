@@ -28,6 +28,7 @@ import {
   alertsQuery,
   askQuery,
   routeBody,
+  closingBody,
   requestBody,
   requestsQuery,
   resolveRequestBody,
@@ -546,6 +547,19 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
   router.get(
     '/projects/:codigo',
     route((req, actor) => service.project(actor, { project: String(req.params['codigo']) })),
+  );
+  // The maturity and the guided closing of a project (SC-2026-064).
+  router.get(
+    '/projects/:codigo/madurez',
+    route((req, actor) => service.projectMaturity(actor, String(req.params['codigo']))),
+  );
+  router.get(
+    '/projects/:codigo/cierre',
+    route((req, actor) => service.closingPlan(actor, String(req.params['codigo']))),
+  );
+  router.post(
+    '/projects/:codigo/cierre',
+    route((req, actor) => service.closeProject(actor, String(req.params['codigo']), closingBody.parse(req.body).nota)),
   );
   // The route of induction (SC-2026-061): an administrator or a reviewer of the project changes it, a suggestion helps.
   router.put(

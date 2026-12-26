@@ -25,6 +25,7 @@ import { expiringThisMonth } from './expiries.ts';
 import { unseenAlerts } from './usage-alerts.ts';
 import { staleRequests } from './requests.ts';
 import { staleRouteItems } from './induction.ts';
+import { retiredProjects } from './project-lifecycle.ts';
 
 /** What the server is serving right now. */
 export interface VaultStatus {
@@ -185,10 +186,15 @@ function staleOpenChanges(entries: Entry[], now: Date): string[] {
 
 /** The changes that wait for a person, by what they wait for: pending work, never a problem of the vault. */
 export function changeQueues(ctx: ServiceContext, entries: Entry[], now: Date) {
+  // A retired project no longer counts its pending work as stalled (SC-2026-064).
+  const retired = retiredProjects(ctx);
   return {
     resueltos_sin_evidencia: resolvedWithoutEvidence(entries),
     resueltos_sin_verificar: resolvedUnverified(ctx, now),
-    cambios_estancados: staleOpenChanges(entries, now),
+    cambios_estancados: staleOpenChanges(
+      entries.filter((entry) => !entry.projectCode || !retired.has(entry.projectCode)),
+      now,
+    ),
   };
 }
 

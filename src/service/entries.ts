@@ -10,6 +10,7 @@ import { buildBody } from '../knowledge/templates.ts';
 import { REVIEWED_TYPES } from '../knowledge/freshness.ts';
 import { entryReviewDate } from './review-period.ts';
 import { routeView } from './induction.ts';
+import { isRetired, retiredMark } from './project-lifecycle.ts';
 import { ENTRY_ID_FORM } from '../knowledge/ids.ts';
 import { confidenceOf, needsReverification, resetVerification } from '../knowledge/verification.ts';
 import {
@@ -370,7 +371,7 @@ export function searchKnowledge(ctx: ServiceContext, actor: Actor, input: Search
     return {
       value: {
         total,
-        results: page.map((hit) => ({ ...withEvidence(ctx, hit.entry), score: hit.score, fragmento: hit.snippet })),
+        results: page.map((hit) => ({ ...withEvidence(ctx, hit.entry), ...retiredMark(ctx, hit.entry), score: hit.score, fragmento: hit.snippet })),
         next_cursor,
         ...unverifiedNotice(page.map((hit) => hit.entry)),
       },
@@ -443,6 +444,8 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
         read,
         retiredNotice(ctx, entry),
         reviewNotice(ctx, entry),
+        // An entry of a retired project is still read, marked (SC-2026-064).
+        retiredMark(ctx, entry),
         // What a reviewer answers to verify it (SC-2026-062).
         hasRole(actor.role, 'revisor') && checklistOf(ctx.deps.config, entry.type).length ? { lista_control: checklistOf(ctx.deps.config, entry.type) } : {},
         { evidencia: evidenceOf(ctx, entry), integracion: integrationOf(ctx, entry) },
@@ -895,6 +898,15 @@ function assertBacked(frontmatter: Frontmatter): void {
 
 export function composeEntry(ctx: ServiceContext, actor: Actor, input: CreateInput, origin: string, author: Author = actor): ComposedEntry {
   const project = projectOrThrow(ctx, actor, input.project);
+  // A retired project takes no new entries (SC-2026-064): it is reopened with a proposal first.
+  if (isRetired(project)) {
+    throw new KbError(
+      'PROJECT_RETIRED',
+      `El proyecto ${project.projectCode} está retirado: no recibe entradas nuevas; pida reabrirlo`,
+      undefined,
+      'proponer_reactivar',
+    );
+  }
   const fields = { ...(input.campos ?? {}) };
   // The repository comes as a parameter from an agent, or among the fields from the panel; either way it must be one of the project's.
   const fieldRepository = typeof fields['repositorio'] === 'string' ? fields['repositorio'] : undefined;
@@ -1193,6 +1205,18 @@ export function applyOperations(ctx: ServiceContext, actor: Actor, note: ParsedN
           throw new KbError('SENSITIVE_CHANGE', 'Cambiar el título es un cambio sensible: necesita una propuesta de renombre', undefined, 'proponer_renombrar');
         if (campo === 'modulo')
           throw new KbError('SENSITIVE_CHANGE', 'Cambiar el módulo es un cambio sensible: necesita una propuesta de mover', undefined, 'proponer_mover');
+        // A project is retired with its guided closing, and comes back with a proposal (SC-2026-064).
+        if (campo === 'estado_proyecto' && valor === 'retirado' && frontmatter['estado_proyecto'] !== 'retirado') {
+          throw new KbError('SENSITIVE_CHANGE', 'Un proyecto se retira con «Cerrar el proyecto», que revisa lo pendiente y pide la nota de cierre');
+        }
+        if (campo === 'estado_proyecto' && frontmatter['estado_proyecto'] === 'retirado' && valor !== 'retirado') {
+          throw new KbError(
+            'SENSITIVE_CHANGE',
+            'Un proyecto retirado vuelve con una propuesta de reactivarlo, que aprueba otra persona',
+            undefined,
+            'proponer_reactivar',
+          );
+        }
         // A move to or from a retired state has a proposal of its own (SC-2026-022).
         if (campo === 'estado' && valor === 'archivado')
           throw new KbError(

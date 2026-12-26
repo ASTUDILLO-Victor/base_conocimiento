@@ -65,7 +65,11 @@ export type KbErrorCode =
   /** What a repair of Salud was asked for is no longer found (SC-2026-031): someone fixed it, or it changed. */
   | 'FINDING_GONE'
   /** A git of the vault did not answer in its time and was cut (SC-2026-041): nothing was applied, the lock is free; retry. */
-  | 'GIT_TIMEOUT';
+  | 'GIT_TIMEOUT'
+  /** A retired project takes no new entries (SC-2026-064): it is reopened with an approved proposal first. */
+  | 'PROJECT_RETIRED'
+  /** A project with open proposals or entries in verification is not closed (SC-2026-064): those are resolved first. */
+  | 'PROJECT_HAS_PENDING';
 
 /**
  * What the caller can do about an error, as data. The service states the fact in the message and never

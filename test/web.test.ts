@@ -6291,3 +6291,29 @@ test('Grafos → Impacto: la pestaña, el cuerpo del pedido, los niveles agrupad
   assert.match(await source('pages/EntryDetailPage.js'), /impactLink\(projectCode, moduleRoutes\[0\]\)/);
   assert.match(await source('pages/GraphsPage.js'), /tab === 'impacto'/);
 });
+
+test('Proyecto: la madurez en palabras, el cierre que no se confirma con pendientes ni sin nota, y la marca de un proyecto retirado en Consulta (SC-2026-064)', async () => {
+  const maturity = await webModule<{
+    MATURITY_LABELS: Record<string, string>;
+    pointValue(point: Record<string, unknown>): string;
+    closingProblem(plan: Record<string, unknown> | null | undefined, note: string): string | undefined;
+  }>('core/maturity.js');
+  assert.deepEqual(Object.keys(maturity.MATURITY_LABELS), [
+    'modulos_con_verificada',
+    'decisiones_vigentes',
+    'documentos',
+    'grafo',
+    'mapa_bd',
+    'sin_pendientes',
+  ]);
+  assert.equal(maturity.pointValue({ clave: 'modulos_con_verificada', valor: 3, total: 4 }), '3 de 4');
+  assert.equal(maturity.pointValue({ clave: 'sin_pendientes', valor: 0 }), 'ninguna');
+  assert.equal(maturity.pointValue({ clave: 'sin_pendientes', valor: 5 }), '5 pendiente(s)');
+  const note = 'Se reemplaza por el sistema nuevo de ventas.';
+  assert.match(maturity.closingProblem({ retirado: false, bloqueos: [{ id: 'X' }], pasos: [] }, note) ?? '', /pendiente/);
+  assert.match(maturity.closingProblem({ retirado: false, bloqueos: [], pasos: [] }, 'corta') ?? '', /20 caracteres/);
+  assert.match(maturity.closingProblem({ retirado: true, bloqueos: [], pasos: [] }, note) ?? '', /ya está retirado/);
+  assert.equal(maturity.closingProblem({ retirado: false, bloqueos: [], pasos: [] }, note), undefined);
+  assert.match(await source('pages/ProjectDetailPage.js'), /Cerrar el proyecto/);
+  assert.match(await source('pages/ConsultPage.js'), /De un proyecto retirado/);
+});

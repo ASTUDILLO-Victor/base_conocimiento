@@ -181,6 +181,9 @@ export const OPERATIONS: Readonly<Record<string, string>> = {
   sugerir_ruta: 'Pidió una ruta de inducción sugerida',
   mis_rutas: 'Vio las rutas de inducción de sus proyectos',
   graph_impact: 'Consultó el impacto de un nodo del grafo',
+  madurez_proyecto: 'Vio la madurez de un proyecto',
+  ver_cierre: 'Vio lo que haría cerrar un proyecto',
+  cerrar_proyecto: 'Cerró un proyecto',
 };
 
 /** Each channel a request comes from (`client`), as the panel names it. */

@@ -2,11 +2,11 @@
 id: SC-2026-064-madurez-y-cierre-de-proyecto
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 16
@@ -104,3 +104,23 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   SC-2026-049 (guarda la etapa), SC-2026-027 (archivar).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: implementada en `etapa-7` (sesión autónoma, con las 4 recomendaciones firmadas: los seis puntos fijos,
+  «mantenimiento» sin efecto, no se cierra con pendientes, y se reabre con una propuesta aprobada).
+  - `src/service/project-lifecycle.ts`: `maturity` (revisor; módulos con una entrada verificada, por `modulo` o por
+    `afecta`; decisiones aceptadas; documentos; grafos; tablas del mapa; nada pendiente de verificar), `closingPlan` y
+    `closeProject` (administrador; bloquean las propuestas pendientes y las entradas del proyecto en verificación, sin la
+    ficha misma; nota de 20 a 1000; la etapa y `cierre: { fecha, por, nota }` en un commit), `isRetired`,
+    `retiredProjects` y `retiredMark`.
+  - Efecto de «retirado»: `composeEntry` rechaza con `PROJECT_RETIRED` (409, sugerencia `proponer_reactivar`), lo que
+    cubre el panel, el MCP y la propuesta de crear; la entrada y la búsqueda llevan `proyecto_retirado: true`; Salud no
+    cuenta sus cambios estancados; `graphPlan` lo deja fuera del constructor.
+  - Reabrir: la propuesta `reactivar` acepta la ficha de un proyecto retirado y, aprobada, vuelve la etapa a `activo` y
+    quita `cierre` (queda en el historial). Cambiar `estado_proyecto` a mano hacia o desde `retirado` es
+    `SENSITIVE_CHANGE`: retirar es el cierre guiado, volver es la propuesta.
+  - Errores nuevos `PROJECT_RETIRED` y `PROJECT_HAS_PENDING` (409). El esquema de la ficha suma `cierre`.
+  - Panel: «Madurez: N de 6» en la ficha del proyecto, con cada punto y su enlace; «Cerrar el proyecto» (administrador)
+    con lo que lo impide, los pasos y la nota antes de confirmar; Consulta marca «De un proyecto retirado».
+  - Pruebas: `test/project-lifecycle.test.ts` (criterios 1–5) y `test/web.test.ts` (SC-2026-064).
+  - No probado mecánicamente: que Salud deje de contar como estancados los cambios de un proyecto retirado (pide un
+    cambio abierto de más de 14 días con el reloj de prueba); el código es un filtro de una línea en `changeQueues`.
+  - **Mutaciones**: 14/14 detectadas (`herramientas/mutaciones-sc064.json`).
