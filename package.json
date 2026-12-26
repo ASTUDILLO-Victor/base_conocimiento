@@ -1,6 +1,6 @@
 {
   "name": "kb-mcp",
-  "version": "2026.12.24",
+  "version": "2026.12.26",
   "private": true,
   "description": "Servidor MCP de la base de conocimiento central: vault Obsidian en servidor con historial git local",
   "type": "module",
