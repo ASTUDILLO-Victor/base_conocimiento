@@ -11,6 +11,7 @@ import { REVIEWED_TYPES } from '../knowledge/freshness.ts';
 import { entryReviewDate } from './review-period.ts';
 import { routeView } from './induction.ts';
 import { isRetired, retiredMark } from './project-lifecycle.ts';
+import { tableChangeOf } from './db-map-imports.ts';
 import { ENTRY_ID_FORM } from '../knowledge/ids.ts';
 import { confidenceOf, needsReverification, resetVerification } from '../knowledge/verification.ts';
 import {
@@ -446,6 +447,8 @@ export function getEntry(ctx: ServiceContext, actor: Actor, input: GetInput) {
         reviewNotice(ctx, entry),
         // An entry of a retired project is still read, marked (SC-2026-064).
         retiredMark(ctx, entry),
+        // A table it names changed in the last 30 days (SC-2026-067).
+        await tableChangeOf(ctx, entry),
         // What a reviewer answers to verify it (SC-2026-062).
         hasRole(actor.role, 'revisor') && checklistOf(ctx.deps.config, entry.type).length ? { lista_control: checklistOf(ctx.deps.config, entry.type) } : {},
         { evidencia: evidenceOf(ctx, entry), integracion: integrationOf(ctx, entry) },

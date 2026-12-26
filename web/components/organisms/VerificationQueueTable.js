@@ -14,7 +14,7 @@ import { html } from '../../core/html.js';
 
 /**
  * @typedef {{ resultado: string, nota?: string, por: string, en: string }} QueueReport
- * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, espera_desde?: string, dias_en_espera: number, version: string, reportada?: QueueReport[], evidencia?: import('./EvidenceBox.js').Evidence, propuesta_pendiente?: string, asignado?: string, vence_el?: string, vencido?: boolean, prioridad?: number, motivo?: string[] }} QueueRow
+ * @typedef {{ id: string, titulo: string, tipo: string, proyecto?: string, modulo?: string, autor: string, estado?: string, creado: string, espera_desde?: string, dias_en_espera: number, version: string, reportada?: QueueReport[], evidencia?: import('./EvidenceBox.js').Evidence, propuesta_pendiente?: string, asignado?: string, vence_el?: string, vencido?: boolean, prioridad?: number, motivo?: string[], tabla_cambiada?: { tabla: string, fecha: string } }} QueueRow
  * @typedef {import('./DataTable.js').Column<QueueRow>} QueueColumn
  */
 
@@ -45,6 +45,7 @@ const BASE_COLUMNS = [
     render: (
       row,
     ) => html`<${RowTitle} mark=${html`<${TypeMark} type=${row.tipo} />`} to=${`/entradas/${row.id}`} title=${row.titulo} id=${row.id} /> ${reportedMark(row.reportada)} ${evidenceBadge(row.evidencia)}
+        ${row.tabla_cambiada ? html`<${Badge} tone="warn" dot=${true}>Su tabla cambió el ${row.tabla_cambiada.fecha}<//>` : null}
         ${pendingProposalMark(row.propuesta_pendiente)}
         ${priorityReason(row) ? html`<span class="block text-nota text-suave" title="Por qué está arriba">${priorityReason(row)}</span>` : null}`,
   },

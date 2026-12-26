@@ -1,5 +1,6 @@
 // @ts-check
 import { Button } from '../components/atoms/Button.js';
+import { Link } from '../components/atoms/Link.js';
 import { Checkbox } from '../components/atoms/Checkbox.js';
 import { Heading } from '../components/atoms/Heading.js';
 import { Input } from '../components/atoms/Input.js';
@@ -12,7 +13,7 @@ import { KeyValueList } from '../components/molecules/KeyValueList.js';
 import { Pagination } from '../components/molecules/Pagination.js';
 import { UploadStatus } from '../components/molecules/UploadStatus.js';
 import { DatabaseTables } from '../components/organisms/DatabaseTables.js';
-import { importLines, importPath, NO_TABLE_FILTERS, TABLES_PAGE, tablesPath } from '../core/database.js';
+import { affectedTable, importLines, importPath, NO_TABLE_FILTERS, TABLES_PAGE, tablesPath } from '../core/database.js';
 import { formatDay, plural, shortSha } from '../core/format.js';
 import { html, useState } from '../core/html.js';
 import { shareLabel } from '../core/indicators.js';
@@ -130,6 +131,7 @@ export function MapSummary({ summary }) {
     <${KeyValueList}
       items=${[
         { label: 'Esquema de referencia', value: html`<code>${summary.esquema}</code>` },
+        { label: 'Última importación', value: formatDay(summary.importado_en ?? summary.generado_en ?? undefined) },
         { label: 'Última importación con cambios', value: formatDay(summary.generado_en ?? undefined) },
         { label: 'Tablas y vistas en uso', value: String(summary.tablas) },
         { label: 'Con descripción', value: shareLabel(summary.con_descripcion, summary.tablas) },
@@ -213,6 +215,19 @@ function SchemaImportForm({ code, current, onImported }) {
     <//>
     <${UploadStatus} id="bd-progreso" progress=${upload.progress} failure=${upload.failure} />
     ${preview ? html`<${KeyValueList} items=${importLines(preview)} />` : null}
+    ${
+      preview?.afectadas?.length
+        ? html`<div class="grid gap-1.5">
+            <p class="m-0 font-medium">Entradas que nombran tablas que cambian: revíselas después de importar</p>
+            ${preview.afectadas.map(
+              (item) => html`<div key=${item.tabla} class="grid gap-0.5">
+                <span class="text-nota">${affectedTable(item)}</span>
+                <ul class="grid gap-0.5 pl-5 m-0">${item.entradas.map((entry) => html`<li key=${entry.id}><${Link} to=${`/entradas/${entry.id}`}>${entry.titulo}<//> <span class="text-nota text-suave">${entry.confianza}</span></li>`)}</ul>
+              </div>`,
+            )}
+          </div>`
+        : null
+    }
     <div class="group/actions flex flex-wrap items-center gap-2 group-[&]/table:in-[td]:flex-nowrap group-[&]/table:in-[td]:gap-1 group-[&]/palette:px-3 group-[&]/palette:py-2 group-[&]/palette:border-t group-[&]/palette:border-linea group-[&]/filters:[div&]:[grid-column:1_/_-1]">
       <${Button} variant=${preview ? 'secondary' : 'primary'} busy=${upload.busy && !preview} disabled=${!file} onClick=${simulate}>Ver qué cambiaría<//>
       ${preview ? html`<${Button} busy=${upload.busy} onClick=${run}>Importar<//>` : null}

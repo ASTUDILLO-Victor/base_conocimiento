@@ -329,6 +329,7 @@ test('Proyecto → Base de datos (SC-2026-030): el resumen, las tablas nombradas
     proyecto: 'MAPA',
     esquema: null,
     generado_en: null,
+    importado_en: null,
     tablas: 0,
     con_descripcion: 0,
     nombradas: 0,
@@ -354,6 +355,8 @@ test('Proyecto → Base de datos (SC-2026-030): el resumen, las tablas nombradas
     proyecto: 'MAPA',
     esquema: 'maestra_empresa',
     generado_en: isoDate(new Date('2026-11-17T15:00:00.000Z')),
+    // The day of the import itself (SC-2026-067), as the server's clock says.
+    importado_en: isoDate(fx.service.now()),
     tablas: 4,
     con_descripcion: 1,
     nombradas: 1,

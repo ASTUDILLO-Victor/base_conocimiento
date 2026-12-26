@@ -12,6 +12,7 @@ import { KbError } from './errors.ts';
 import { requireConfirmation } from './high-risk.ts';
 import { paginate } from './summaries.ts';
 import { trackOperation } from './tracking.ts';
+import { columnChanges, entriesNaming, importedOn, recordImport } from './db-map-imports.ts';
 
 export interface ImportSchemaInput {
   project: string;
@@ -100,7 +101,20 @@ export function importSchema(ctx: ServiceContext, actor: Actor, input: ImportSch
         descripciones_conservadas: plan.changes.filter((change) => change.kind !== 'nueva' && isDescribed(change.note.body)).length,
         comentarios_omitidos: plan.omitted,
         simulacion: input.dryRun === true,
+        // SC-2026-067: for each table changed or retired, the active entries that name it and what changed.
+        afectadas: plan.changes
+          .filter((change) => change.kind !== 'nueva')
+          .map((change) => ({
+            tabla: change.id,
+            cambio: change.kind,
+            ...(change.kind === 'cambiada' ? { columnas: columnChanges(existing.get(change.id)?.note.body ?? '', change.note.body) } : {}),
+            entradas: entriesNaming(ctx, change.id),
+          }))
+          .filter((item) => item.entradas.length),
       };
+      // Every import keeps its day, with changes or without (SC-2026-067): a map that ages shows in Salud.
+      const changedTables = plan.changes.filter((change) => change.kind !== 'nueva').map((change) => change.id);
+      if (!input.dryRun && !plan.changes.length) await recordImport(ctx, code, today(ctx), []);
       if (input.dryRun || !plan.changes.length) return { value: { ...summary, commit: undefined as string | undefined }, counts };
       // Rewriting hundreds of notes in one commit is of high risk from the panel (SC-2026-030): a recent confirmation.
       const confirmed = requireConfirmation(ctx, actor);
@@ -112,6 +126,7 @@ export function importSchema(ctx: ServiceContext, actor: Actor, input: ImportSch
       });
       const message = `kb(bd): ${code} ${model.esquema}${replaces !== undefined ? ` (reemplaza ${replaces})` : ''} — nuevas ${counts.nuevas}, cambiadas ${counts.cambiadas}, obsoletas ${counts.obsoletas}`;
       const commit = await writeAndCommit(ctx, actor, files, message, 'importar-bd');
+      await recordImport(ctx, code, today(ctx), changedTables);
       return { value: { ...summary, commit }, ids: plan.changes.map((change) => change.id), commit, counts, ...(confirmed ? { confirmed } : {}) };
     });
   });
@@ -148,6 +163,8 @@ export function databaseSummary(ctx: ServiceContext, actor: Actor, input: { proj
         proyecto: code,
         esquema: tables.length ? String(tables[0]!.frontmatter['esquema']) : null,
         generado_en: days.at(-1) ?? null,
+        // The last import, with changes or without (SC-2026-067); for a map imported before, the day of its last change.
+        importado_en: (await importedOn(ctx, code)) ?? days.at(-1) ?? null,
         tablas: tables.length,
         con_descripcion: tables.filter((table) => isDescribed(table.body)).length,
         nombradas: tables.filter((table) => namedBy(ctx, table.id) > 0).length,

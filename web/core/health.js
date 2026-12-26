@@ -265,6 +265,16 @@ export function healthChecks(report) {
     ),
     check(
       'warning',
+      'mapa_viejo',
+      'Mapas de la base sin importar',
+      'Proyectos cuyo mapa de la base no se importa hace más de los días configurados (dbMap.staleDays, 90): se extrae con kb bd extraer y se importa en Proyecto → Base de datos (SC-2026-067).',
+      (report.mapa_viejo ?? []).map((item) => ({
+        detail: `${item.proyecto}: importado el ${item.importado_en}, hace ${item.dias} días`,
+        actions: [{ kind: 'abrir', label: 'Ir a la base de datos', to: `/proyectos/${encodeURIComponent(item.proyecto)}` }],
+      })),
+    ),
+    check(
+      'warning',
       'grafos_desactualizados',
       'Grafos de código sin enviar',
       'Grafos que su constructor no envía hace más de los días configurados (graphs.staleAfterDays): puede haberse detenido. Es un aviso y no cuenta como problema.',

@@ -42,6 +42,21 @@ export function importPath(code, { simular, reemplaza = '' }) {
 }
 
 /**
+ * The entries a change of the map touches (SC-2026-067), in words: «TBL-ERP-X (cambiada: agrega a, cambia b)».
+ * @param {{ tabla: string, cambio: string, columnas?: { agregadas: string[], cambiadas: string[], quitadas: string[] } }} item
+ */
+export function affectedTable(item) {
+  const parts = item.columnas
+    ? [
+        item.columnas.agregadas.length ? `agrega ${item.columnas.agregadas.join(', ')}` : '',
+        item.columnas.cambiadas.length ? `cambia ${item.columnas.cambiadas.join(', ')}` : '',
+        item.columnas.quitadas.length ? `quita ${item.columnas.quitadas.join(', ')}` : '',
+      ].filter(Boolean)
+    : [];
+  return `${item.tabla} (${item.cambio === 'obsoleta' ? 'queda obsoleta' : item.cambio}${parts.length ? `: ${parts.join('; ')}` : ''})`;
+}
+
+/**
  * What an import did or would do, in words: each kind of change with how many tables.
  * @param {SchemaImport} result
  * @returns {Array<{ label: string, value: string }>}

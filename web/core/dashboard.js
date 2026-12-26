@@ -137,6 +137,14 @@ const CHECKS = [
     action: 'Ver las solicitudes',
   },
   {
+    key: 'mapas',
+    count: (status) => status?.mapas_viejos,
+    task: (n) => `${plural(n, 'mapa de la base sin importar', 'mapas de la base sin importar')} hace más de 90 días: puede que ya no diga cómo es la base`,
+    quiet: 'Los mapas de la base están al día',
+    to: '/salud',
+    action: 'Ver cuáles',
+  },
+  {
     key: 'alertas',
     count: (status) => status?.alertas_sin_ver,
     task: (n) => `${plural(n, 'alerta de uso sin ver', 'alertas de uso sin ver')}: descargas o lecturas masivas, fuera de horario o fallos repetidos`,

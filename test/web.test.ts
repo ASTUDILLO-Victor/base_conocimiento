@@ -5750,6 +5750,7 @@ test('Salud: cada comprobación con un hallazgo tiene qué hacer con él; en cer
     grafos_desactualizados: ['ERP/muranov2_erp@master'],
     accesos_sin_revisar: ['ana'],
     ruta_con_elementos_no_vigentes: [{ proyecto: 'ERP', elementos: ['CON-ERP-20261101-AAAA'] }],
+    mapa_viejo: [{ proyecto: 'ERP', importado_en: '2026-01-10', dias: 120 }],
     servidor: {
       problemas: [
         { codigo: 'vault_bloqueado', texto: 'el vault no admite escrituras: lock' },
@@ -6349,4 +6350,18 @@ test('Entradas: la ayuda explica las vistas guardadas y cómo publicar una, la v
   );
   assert.match(await source('pages/EntriesPage.js'), /<\$\{SavedViews\}/);
   assert.match(await source('components/organisms/EntryViews.js'), /Elegir todas las de esta página/);
+});
+
+test('Base de datos: la simulación dice qué entradas tocan las tablas que cambian, el resumen trae la última importación, Salud el mapa viejo y la entrada su marca (SC-2026-067)', async () => {
+  const database = await webModule<{ affectedTable(item: Record<string, unknown>): string }>('core/database.js');
+  assert.equal(
+    database.affectedTable({ tabla: 'TBL-ERP-EMPRESAS', cambio: 'cambiada', columnas: { agregadas: ['ruc'], cambiadas: ['nombre'], quitadas: [] } }),
+    'TBL-ERP-EMPRESAS (cambiada: agrega ruc; cambia nombre)',
+  );
+  assert.equal(database.affectedTable({ tabla: 'TBL-ERP-VIEJA', cambio: 'obsoleta' }), 'TBL-ERP-VIEJA (queda obsoleta)');
+  assert.match(await source('pages/ProjectDatabaseTab.js'), /preview\?\.afectadas\?\.length/);
+  assert.match(await source('pages/ProjectDatabaseTab.js'), /Última importación'/);
+  assert.match(await source('pages/EntryDetailPage.js'), /Su tabla cambió el/);
+  assert.match(await source('components/organisms/VerificationQueueTable.js'), /row\.tabla_cambiada/);
+  assert.match(await source('core/dashboard.js'), /status\?\.mapas_viejos/);
 });

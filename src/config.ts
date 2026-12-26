@@ -138,6 +138,8 @@ export interface KbConfig {
    * kept as text, the way the panel edits a list.
    */
   metas: string[];
+  /** The map of a database imported longer ago than `staleDays` shows in Salud (SC-2026-067). */
+  dbMap: { staleDays: number };
   /** The monthly report the server saves on the first day of each month, from its hour (SC-2026-059). */
   informeMensual: { activo: boolean; hora: string };
   /** The changes a proposal makes with two approvals of two people (SC-2026-063). */
@@ -224,6 +226,7 @@ const DEFAULTS: Omit<KbConfig, 'vaultDir' | 'configDir' | 'backup'> = {
   alerts: { downloadsPerHour: 20, readsPerDay: 300, hours: { desde: '07:00', hasta: '20:00', dias: ['lun', 'mar', 'mie', 'jue', 'vie'] } },
   metas: [],
   informeMensual: { activo: true, hora: '07:00' },
+  dbMap: { staleDays: 90 },
   propuestas: { delicadas: [...DELICATE_CHANGES] },
 };
 
@@ -382,6 +385,7 @@ const fileSchema = z.strictObject({
     .max(5)
     .optional(),
   informeMensual: z.strictObject({ activo: z.boolean().optional(), hora: clockTime.optional() }).optional(),
+  dbMap: z.strictObject({ staleDays: z.number().int().min(7).max(3650).optional() }).optional(),
   alerts: z
     .strictObject({
       downloadsPerHour: z.number().int().min(1).max(10_000).optional(),
@@ -647,6 +651,7 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
   },
   { key: 'informeMensual.activo', applies: 'caliente', kind: 'booleano', help: 'Si el servidor guarda solo el informe del mes anterior el día 1 de cada mes.' },
   { key: 'informeMensual.hora', applies: 'caliente', kind: 'texto', help: 'A qué hora (HH:MM) del día 1 se guarda el informe del mes anterior.' },
+  { key: 'dbMap.staleDays', applies: 'caliente', kind: 'numero', help: 'Días sin importar el mapa de una base antes de que aparezca en Salud como viejo.' },
   // Alerts of unusual use (SC-2026-056).
   {
     key: 'alerts.downloadsPerHour',
@@ -861,6 +866,7 @@ export function resolveConfig(fileConfig: unknown, configDir: string): KbConfig 
     workflow: { ...DEFAULTS.workflow, ...settings.workflow },
     access: { ...DEFAULTS.access, ...settings.access },
     metas: settings.metas ?? [...DEFAULTS.metas],
+    dbMap: { staleDays: settings.dbMap?.staleDays ?? DEFAULTS.dbMap.staleDays },
     informeMensual: {
       activo: settings.informeMensual?.activo ?? DEFAULTS.informeMensual.activo,
       hora: settings.informeMensual?.hora ?? DEFAULTS.informeMensual.hora,

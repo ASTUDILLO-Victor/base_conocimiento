@@ -61,6 +61,7 @@
  *   vencen_este_mes?: number,
  *   alertas_sin_ver?: number,
  *   solicitudes_viejas?: number,
+ *   mapas_viejos?: number,
  *   sin_integrar?: number,
  *   vault_dir: string,
  *   iniciado?: string,
@@ -98,6 +99,7 @@
  *   grafos_desactualizados: string[],
  *   accesos_sin_revisar?: string[],
  *   ruta_con_elementos_no_vigentes?: Array<{ proyecto: string, elementos: string[] }>,
+ *   mapa_viejo?: Array<{ proyecto: string, importado_en: string, dias: number }>,
  *   entradas_parecidas?: LookAlike[],
  *   calculado_en?: string,
  *   commit?: string,
@@ -176,6 +178,7 @@
  *   revisar_en?: string,
  *   revision_vencida?: boolean,
  *   lista_control?: string[],
+ *   tabla_cambiada?: { tabla: string, fecha: string },
  * }} EntryDetail For a reviewer, also how much it is read and what its consumers reported (SC-2026-034); a change with
  * commits, what the server found of them (SC-2026-020); a project or a module, how many entries it holds (SC-2026-027);
  * verified knowledge, when it is reviewed again and whether that day came (SC-2026-035).
@@ -216,6 +219,7 @@
  *   proyecto: string,
  *   esquema: string | null,
  *   generado_en: string | null,
+ *   importado_en?: string | null,
  *   tablas: number,
  *   con_descripcion: number,
  *   nombradas: number,
@@ -244,6 +248,7 @@
  *   descripciones_conservadas: number,
  *   comentarios_omitidos: Array<{ tabla: string, columna?: string }>,
  *   simulacion: boolean,
+ *   afectadas?: Array<{ tabla: string, cambio: string, columnas?: { agregadas: string[], cambiadas: string[], quitadas: string[] }, entradas: Array<{ id: string, titulo: string, tipo: string, confianza: string }> }>,
  *   commit?: string,
  * }} SchemaImport What an import of the map did, or would do with `simulacion`.
  * @typedef {EntrySummary & { codigo_modulo?: string, repositorio?: string, rama_principal?: string }} ModuleCard A module as get_project lists it.

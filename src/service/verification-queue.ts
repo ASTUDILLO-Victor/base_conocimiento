@@ -26,6 +26,7 @@ import { evidenceOf } from './evidence-check.ts';
 import { assignments, assignmentView } from './assignments.ts';
 import { pendingProposalsByEntry } from './proposals.ts';
 import { openReportsByEntry } from './usage.ts';
+import { tableChangesByEntry } from './db-map-imports.ts';
 import { type Criticality, entryReviewDate, entryReviewDue, projectCriticality } from './review-period.ts';
 
 /**
@@ -299,7 +300,9 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
     const reported = await openReportsByEntry(ctx);
     const from = input.espera_desde ?? 'creacion';
     const day = today(ctx);
-    const selected = queueSelection(ctx, actor, { ...input, project }, reported, at);
+    // The verified knowledge whose table changed comes back to the queue for 30 days (SC-2026-067), like what was reported.
+    const tableChanges = input.clase === 'conocimiento' ? await tableChangesByEntry(ctx) : new Map<string, { tabla: string; fecha: string }>();
+    const selected = queueSelection(ctx, actor, { ...input, project }, new Map<string, unknown>([...reported, ...tableChanges]), at);
     // By priority (SC-2026-062): the same score, the oldest first; «Más antiguas primero» keeps the order of before.
     const reads = await ctx.usage.recentReads(day);
     const priorities = new Map(
@@ -327,6 +330,7 @@ export function verificationQueue(ctx: ServiceContext, actor: Actor, input: Queu
           const proposal = proposals.get(entry.id)?.[0];
           return {
             ...queueRow(entry, at, reported.get(entry.id), from),
+            ...(tableChanges.get(entry.id) ? { tabla_cambiada: tableChanges.get(entry.id) } : {}),
             ...priorities.get(entry.id),
             ...assignmentView(assigned[entry.id], day),
             ...(evidencia ? { evidencia } : {}),

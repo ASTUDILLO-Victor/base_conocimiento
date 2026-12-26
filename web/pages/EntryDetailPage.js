@@ -619,6 +619,11 @@ export function EntryDetailPage({ params }) {
         : null
     }
       ${reviewBanner(reviewNotice(data))}
+      ${
+        data.tabla_cambiada
+          ? html`<div class="group/banner-warn px-3.5 py-2.5 rounded-lg bg-aviso-tenue" role="status"><p class="font-semibold text-aviso">Su tabla cambió el ${data.tabla_cambiada.fecha}</p><p class="mt-0.5 text-nota">La importación del mapa cambió <code>${data.tabla_cambiada.tabla}</code>: confirme que la entrada sigue valiendo.</p></div>`
+          : null
+      }
       <${PendingProposals} ids=${pendingIds} />
       ${validation ? html`<${ValidationReport} result=${validation} />` : null}
       <div class="grid items-start gap-5 @min-[45rem]:[grid-template-columns:minmax(0,_1fr)_15.5rem] @min-[58rem]:[grid-template-columns:minmax(0,_1fr)_18.5rem]">

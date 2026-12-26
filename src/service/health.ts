@@ -26,6 +26,7 @@ import { unseenAlerts } from './usage-alerts.ts';
 import { staleRequests } from './requests.ts';
 import { staleRouteItems } from './induction.ts';
 import { retiredProjects } from './project-lifecycle.ts';
+import { staleMaps } from './db-map-imports.ts';
 
 /** What the server is serving right now. */
 export interface VaultStatus {
@@ -105,6 +106,8 @@ export interface VaultReport extends VaultStatus {
   alertas_sin_ver: number;
   /** The requests of knowledge open longer than 14 days, of the actor's projects (SC-2026-058). */
   solicitudes_viejas: number;
+  /** The maps of a database not imported for longer than dbMap.staleDays, for an administrator of the whole server (SC-2026-067). */
+  mapas_viejos: number;
   vault_dir: string;
   /** When this server loaded the vault (ISO 8601). */
   iniciado?: string;
@@ -375,6 +378,7 @@ export function vaultStatus(ctx: ServiceContext, actor: Actor) {
       vencen_este_mes: await expiringThisMonth(ctx, actor),
       alertas_sin_ver: await unseenAlerts(ctx, actor),
       solicitudes_viejas: staleRequests(ctx, actor),
+      mapas_viejos: actor.role === 'admin' && actor.projects === 'all' ? (await staleMaps(ctx)).length : 0,
       vault_dir: ctx.deps.config.vaultDir,
       ...(ctx.state.startedAt ? { iniciado: ctx.state.startedAt } : {}),
       ...(ctx.deps.code ? { codigo: ctx.deps.code } : {}),
@@ -572,6 +576,8 @@ async function vaultAudit(ctx: ServiceContext) {
     accesos_sin_revisar: await lateReviews(ctx),
     // The routes of induction with items no longer to be read (SC-2026-061).
     ruta_con_elementos_no_vigentes: staleRouteItems(ctx, entries),
+    // The maps of a database not imported for longer than dbMap.staleDays (SC-2026-067).
+    mapa_viejo: await staleMaps(ctx),
     // The code graphs whose builder went quiet (ADR-025); the list of graphs itself is `kb grafo listar`.
     grafos_desactualizados: staleGraphs(ctx, graphs).map(({ grafo }) => grafo),
   };

@@ -2,11 +2,11 @@
 id: SC-2026-067-base-de-datos-entradas-afectadas
 tipo: cambio
 clase: funcion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-24
-actualizada: 2026-12-24
+actualizada: 2026-12-25
 programa: Etapa 8 — auditoría del panel del 23/12
 paso: —
 horas: 10
@@ -93,3 +93,24 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   SC-2026-030 (mapa de la base), SC-2026-044 (Salud).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+- 2026-12-25: implementada en `etapa-7` (sesión autónoma, con las 3 recomendaciones firmadas: se mantiene la excepción
+  de SC-2026-030, sin importación programada desde el servidor; el umbral es 90 días, configurable; la marca dura 30
+  días o hasta un veredicto nuevo).
+  - `src/service/db-map-imports.ts`: `recordImport` guarda en `<configDir>/mapas-bd.json` el día de cada importación
+    (con cambios o sin ellos) y las tablas cambiadas u obsoletas, 30 días; `importedOn`, `staleMaps` (Salud, con
+    `dbMap.staleDays`; un mapa importado antes de esta versión usa el día de su último cambio), `tableChangesByEntry` y
+    `tableChangeOf` (la marca), `columnChanges` (columnas que se agregan, cambian o se quitan, comparando la sección
+    «Columnas» de la nota de antes y la nueva) y `entriesNaming` (las entradas activas que nombran la tabla en `tablas`).
+  - `importSchema`: la respuesta (también al simular) trae `afectadas`, solo las tablas que alguna entrada nombra; una
+    importación sin cambios guarda igual su día. El resumen de la base trae `importado_en`.
+  - La marca `tabla_cambiada` no se guarda en la ficha: se calcula; la entrada la muestra en su página y la cola de
+    conocimiento la suma como suma lo reportado (con el mismo mapa que `pendingOf` ya mira), con la marca en la fila.
+    Los números de Inicio y del menú siguen contando lo pendiente y lo reportado.
+  - Clave caliente `dbMap.staleDays` (90): 81 claves. `/status` suma `mapas_viejos`.
+  - Panel: Proyecto → Base de datos muestra «Última importación» y, en la simulación, las entradas que tocan las tablas
+    que cambian, con qué columnas cambian; la entrada muestra «Su tabla cambió el …»; la cola lo marca; Salud tiene «Mapas
+    de la base sin importar» e Inicio los cuenta.
+  - Pruebas: `test/db-map-imports.test.ts` (criterios 1–4) y `test/web.test.ts` (SC-2026-067).
+  - **Mutaciones**: 13/13 detectadas (`herramientas/mutaciones-sc067.json`; tres sobrevivieron la primera vez y se
+    agregaron una entrada que menciona la tabla en su texto sin nombrarla en `tablas` y un cambio en una tabla que
+    ninguna entrada nombra).
