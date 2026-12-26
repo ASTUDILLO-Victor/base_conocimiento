@@ -1,0 +1,10 @@
+#!/bin/sh
+# kb-mcp (SC-2026-047): main is not pushed without passing the types, the style and the dependencies.
+. "$(dirname "$0")/kb-comprobar.sh"
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ] && [ "$local_sha" != "$zero" ]; then
+    kb_comprobar "subir main" || exit 1
+  fi
+done
+exit 0

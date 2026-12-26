@@ -83,6 +83,8 @@ const REVIEWED = new Set([
   ...[
     'además',
     'ahí',
+    // «más allá» (SC-2026-047).
+    'allá',
     'allí',
     'aquí',
     'así',
@@ -271,4 +273,131 @@ test('los agentes del kit dicen el freno, las tres cosas que siempre se pueden h
   const guide = (await readFile(new URL('docs/05-guias/02-configuracion-y-uso.md', REPO), 'utf8')).replace(/\s+/g, ' ');
   for (const words of ['kb:desarrollador', 'kb:qa', 'Lo que el kit no puede impedir', 'política gestionada', 'ADR-026'])
     assert.ok(guide.includes(words), words);
+});
+
+// ---------------------------------------------------------------- the documents of the standard (SC-2026-047)
+
+const COMPLIANCE = new URL('../docs/07-cumplimiento/', import.meta.url);
+/** The six documents of WEB-ENG-STD-001, each with the sections it must have. */
+const COMPLIANCE_SECTIONS: Record<string, string[]> = {
+  'matriz.md': ['## Primera auditoría', '## Los hallazgos y su estado', '## Declaración'],
+  'excepciones.md': ['## EXC-01.'],
+  'inventario.md': [
+    '## Qué es y quién la usa',
+    '## Piezas y puertos',
+    '## Entornos',
+    '## Con qué se integra',
+    '## Cuántos datos maneja',
+    '## Las clases de los datos',
+    '## Cuánto se puede perder y en cuánto se vuelve (RPO y RTO)',
+  ],
+  'datos-personales.md': ['## Las cuentas', '## Lo que deja el uso', '## Cuando alguien pide ver o borrar lo suyo'],
+  'incidentes.md': [
+    '## Severidad',
+    '## 1. Detección y registro',
+    '## 2. Clasificación de severidad',
+    '## 3. Contención',
+    '## 4. Preservación de evidencia',
+    '## 5. Investigación y alcance',
+    '## 6. Erradicación y recuperación',
+    '## 7. Comunicación',
+    '## 8. Revisión posterior',
+  ],
+  'rendimiento.md': ['## Línea base', '## Presupuesto del panel', '## Capacidad esperada'],
+};
+/** The eight fields of the template 29.3 of the standard. */
+const EXCEPTION_FIELDS = ['Requisito', 'Motivo', 'Riesgo', 'Mitigación', 'Responsable', 'Aprobador', 'Fecha', 'Vencimiento'] as const;
+/** How many days before it expires an exception makes the test fail, so it is renewed or the requirement met. */
+const EXCEPTION_WARN_DAYS = 30;
+
+/** The exceptions of `excepciones.md`: each `## EXC-…` section with its fields `- **Campo**: valor`. */
+function exceptionsOf(text: string): Array<{ name: string; fields: Map<string, string> }> {
+  return text
+    .replaceAll('\r\n', '\n')
+    .split(/^## /m)
+    .slice(1)
+    .filter((section) => section.startsWith('EXC-'))
+    .map((section) => {
+      const name = section.split('\n', 1)[0]!.trim();
+      const fields = new Map<string, string>();
+      for (const match of section.matchAll(/^- \*\*([^*]+)\*\*: ([\s\S]*?)(?=\n- \*\*|\n*$)/gm)) fields.set(match[1]!, match[2]!.replace(/\s+/g, ' ').trim());
+      return { name, fields };
+    });
+}
+
+/** The exceptions that expire within `days` of `today` (or already did), by name. */
+function expiringExceptions(exceptions: ReturnType<typeof exceptionsOf>, today: Date, days: number): string[] {
+  // By days, not hours: the day of today plus `days`, as a date is written.
+  const limit = new Date(today.getTime() + days * 86_400_000).toISOString().slice(0, 10);
+  return exceptions
+    .filter(({ fields }) => {
+      const day = /^(\d{4}-\d{2}-\d{2})/.exec(fields.get('Vencimiento') ?? '')?.[1];
+      return day !== undefined && day <= limit;
+    })
+    .map(({ name, fields }) => `${name} (vence el ${fields.get('Vencimiento')})`);
+}
+
+test('docs/07-cumplimiento tiene los seis documentos del estándar, cada uno con sus secciones (SC-2026-047, criterio 1)', async () => {
+  for (const [name, sections] of Object.entries(COMPLIANCE_SECTIONS)) {
+    const text = await readFile(new URL(name, COMPLIANCE), 'utf8');
+    for (const section of sections) assert.ok(text.includes(section), `${name}: «${section}»`);
+  }
+});
+
+test('cada excepción tiene los ocho campos de la plantilla y una fecha de vencimiento; la alarma nombra la que vence en 30 días o menos (SC-2026-047, criterio 1)', async () => {
+  const exceptions = exceptionsOf(await readFile(new URL('excepciones.md', COMPLIANCE), 'utf8'));
+  assert.ok(exceptions.length >= 12, 'las nueve de la matriz y las tres que SC-2026-041 deja fuera');
+  for (const { name, fields } of exceptions) {
+    for (const field of EXCEPTION_FIELDS) assert.ok(fields.get(field), `${name}: le falta «${field}»`);
+    assert.match(fields.get('Vencimiento') ?? '', /^\d{4}-\d{2}-\d{2}\.?$/, `${name}: el vencimiento es una fecha`);
+  }
+  // The alarm itself, with fixed days: it names what expires within the 30 days, and nothing else.
+  const sample = exceptionsOf('## EXC-90. Una\n\n- **Vencimiento**: 2027-01-20.\n\n## EXC-91. Otra\n\n- **Vencimiento**: 2027-06-21.\n');
+  assert.deepEqual(expiringExceptions(sample, new Date('2026-12-21T12:00:00Z'), EXCEPTION_WARN_DAYS), ['EXC-90. Una (vence el 2027-01-20.)']);
+  assert.deepEqual(expiringExceptions(sample, new Date('2026-12-01T12:00:00Z'), EXCEPTION_WARN_DAYS), []);
+});
+
+test('ninguna excepción vence en 30 días o menos: renuévela con el administrador o cumpla el requisito (SC-2026-047, criterio 1)', async () => {
+  const exceptions = exceptionsOf(await readFile(new URL('excepciones.md', COMPLIANCE), 'utf8'));
+  const soon = expiringExceptions(exceptions, new Date(), EXCEPTION_WARN_DAYS);
+  assert.deepEqual(soon, [], `Vencen pronto: ${soon.join('; ')}. Apruebe una fecha nueva en docs/07-cumplimiento/excepciones.md o cumpla el requisito.`);
+});
+
+test('seguridad.md está vigente y nombra, para cada amenaza, una prueba que existe con el texto que cita (SC-2026-047, criterio 1)', async () => {
+  const text = (await readFile(new URL('docs/02-diseno/seguridad.md', REPO), 'utf8')).replaceAll('\r\n', '\n');
+  assert.match(text, /^estado: vigente$/m);
+  // The threats are the rows of the table of section 3; what covers each one, the rows of section 3.1.
+  const [table = '', coverage = ''] = text.split('## 3.1.');
+  const threats = new Set([...table.matchAll(/^\| ([A-Z]\d+) \|/gm)].map(([, id]) => id!));
+  const covered = new Map<string, string>();
+  for (const [, id, cell, quote] of coverage.matchAll(/^\| ([A-Z]\d+) \| (`test\/[^`]+`|No aplica) \| (.+) \|$/gm)) covered.set(id!, `${cell}|${quote}`);
+  assert.ok(threats.size >= 40, `las amenazas de la tabla: ${threats.size}`);
+  for (const id of threats) {
+    const row = covered.get(id);
+    assert.ok(row, `${id}: no nombra la prueba que la cubre`);
+    const [cell, quote] = row.split('|');
+    if (cell === 'No aplica') continue;
+    const file = new URL(cell!.slice(1, -1), REPO);
+    const source = await readFile(file, 'utf8').catch(() => '');
+    assert.ok(source, `${id}: ${cell} no existe`);
+    const cited = /^`(.+)`$/.exec(quote!.trim())?.[1] ?? '';
+    assert.ok(cited && source.includes(cited), `${id}: ${cell} no contiene «${cited}»`);
+  }
+});
+
+test('ninguna guía dice que el código se sube a GitLab, y package.json no nombra dist/ (SC-2026-047, criterio 2)', async () => {
+  const guides = new URL('docs/05-guias/', REPO);
+  for (const name of (await readdir(guides)).filter((file) => file.endsWith('.md'))) {
+    const lines = (await readFile(new URL(name, guides), 'utf8')).split('\n');
+    lines.forEach((line, index) => {
+      const where = `${name}:${index + 1}`;
+      assert.doesNotMatch(line, /kb-murano\/kb-mcp/, `${where}: el código de kb-mcp no está en GitLab`);
+      if (/nunca|no se sube nada/i.test(line)) return;
+      assert.doesNotMatch(line, /GitLab[^\n]*\bkb-mcp\b|\bkb-mcp\b[^\n]*GitLab/, `${where}: nombra GitLab junto al código de kb-mcp`);
+      assert.doesNotMatch(line, /(se sube|subir|publicar|git push)[^\n]{0,60}GitLab/i, `${where}: dice que algo se sube a GitLab`);
+    });
+  }
+  const pkg = await readFile(new URL('package.json', REPO), 'utf8');
+  assert.doesNotMatch(pkg, /dist\//, 'package.json no apunta a dist/');
+  assert.match(JSON.parse(pkg).version, /^20\d{2}\.\d{1,2}\.\d{1,2}$/, 'la versión es la fecha del último paso a main');
 });

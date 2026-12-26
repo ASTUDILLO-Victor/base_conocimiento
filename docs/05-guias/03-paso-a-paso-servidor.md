@@ -24,7 +24,7 @@ La preparación (sección 3) y lo que sigue después (sección 6) son iguales pa
 
 En la PC actual hay tres carpetas dentro de `C:\Users\vastudillo\Desktop\base_conocimiento`. Juntas son la base de conocimiento, pero cada una es algo distinto:
 
-- **`kb-mcp` es el programa**: el servidor MCP, el panel de administración y la CLI `kb`. Es lo único que está en GitLab.
+- **`kb-mcp` es el programa**: el servidor MCP, el panel de administración y la CLI `kb`. Es lo único que está en el repositorio del código.
 - **`BaseConocimiento` son los datos**: las notas de Obsidian, una por entrada, con los documentos adjuntos y un historial git propio adentro.
 - **`kb-servidor` es la configuración**: `kb.config.json`, `usuarios.json` (usuarios y huellas de los tokens), la auditoría y la carpeta `tls\` con el certificado y su clave privada.
 
@@ -32,7 +32,7 @@ Cada una viaja al servidor por un camino distinto:
 
 | Carpeta | En el servidor | Cómo llega |
 |---|---|---|
-| `kb-mcp` | `C:\kb\kb-mcp` | Con `git clone` desde GitLab (`https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git`), sección 3.2. |
+| `kb-mcp` | `C:\kb\kb-mcp` | Con `git clone` desde su repositorio (`https://github.com/ASTUDILLO-Victor/base_conocimiento.git`), sección 3.2. |
 | `BaseConocimiento` | `C:\kb\BaseConocimiento` | Dentro del **respaldo cifrado** (Camino A) o nace vacía con `kb init` (Camino B). Nunca por GitLab. |
 | `kb-servidor` | `C:\kb\config` | Dentro del respaldo cifrado, salvo `tls\`, que se copia a mano (paso 4.6). Nunca por GitLab. |
 
@@ -68,27 +68,27 @@ Todo lo de esta sección se hace **en el servidor**.
 
 **Qué tiene que verse**: `v24.` seguido de números en la primera línea y `git version 2.` en la segunda. Si `node` responde con una versión 22 o menor, el servidor no arranca: desinstale esa versión e instale la 24.
 
-### Traer el código desde GitLab
+### Traer el código desde su repositorio
 
 En la misma PowerShell:
 
 ```powershell
 New-Item -ItemType Directory -Force -Path C:\kb, C:\kb\logs | Out-Null
-git clone https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git C:\kb\kb-mcp
+git clone https://github.com/ASTUDILLO-Victor/base_conocimiento.git C:\kb\kb-mcp
 cd C:\kb\kb-mcp
 npm ci --omit=dev
 npm run audit
 node src\cli\kb.ts --help
 ```
 
-- `git clone` pide usuario y contraseña de GitLab la primera vez, en una ventana aparte.
+- El repositorio es público: `git clone` no pide credenciales.
 - `npm ci --omit=dev` tarda un par de minutos y termina sin errores; crea la carpeta `node_modules` solo con lo que el
   servidor usa.
 - `npm run audit` termina sin avisos altos ni críticos y con «verified registry signatures».
 
 **Qué tiene que verse**: la ayuda de la CLI `kb`, con la lista de comandos (`init`, `serve`, `usuarios`, `proyecto`, `respaldo`, `restaurar`…). Si aparece, el programa está listo.
 
-> Nota: si el servidor no llega a GitLab, el código se lleva como zip (Guía 1, sección 3) y se descomprime en `C:\kb\kb-mcp`; después se siguen los mismos `npm ci --omit=dev`, `npm run audit` y `--help`.
+> Nota: si el servidor no llega al repositorio, el código se lleva como zip (Guía 1, sección 3) y se descomprime en `C:\kb\kb-mcp`; después se siguen los mismos `npm ci --omit=dev`, `npm run audit` y `--help`.
 
 ### Hacer que el servidor reconozca su propio nombre
 
@@ -337,7 +337,7 @@ Cuando el servidor nuevo lleve unos días funcionando y los compañeros trabajen
 | Qué se ve | Qué significa | Qué hacer |
 |---|---|---|
 | `npm ci` falla con `engine-strict` o `EBADENGINE` | Node es anterior a 24 | Instalar Node 24 LTS y abrir una PowerShell nueva (3.1) |
-| `git clone` pide usuario y contraseña y falla | La cuenta no tiene acceso al grupo `kb-murano` en GitLab | Pedir acceso de lectura al proyecto `murano1/kb-murano/kb-mcp` |
+| `git clone` falla | El servidor no sale a internet o la dirección está mal escrita | Comprobar la dirección del repositorio; sin salida, llevar el código como zip (Guía 1, sección 3) |
 | `kb respaldo` termina en `El respaldo va siempre cifrado` | La ventana no tiene `KB_RESPALDO_CLAVE` | Abrir una PowerShell nueva y repetir (4.2) |
 | `kb respaldo` termina en `La clave del respaldo tiene menos de 20 caracteres` | Con una clave corta no se hacen respaldos nuevos | Cambiarla por una más larga y guardar la anterior, que abre los respaldos ya hechos |
 | `kb restaurar`: `La carpeta … no está vacía` | `C:\kb\BaseConocimiento` o `C:\kb\config` ya existen con contenido | Restaurar en carpetas nuevas o borrar las vacías creadas a mano |

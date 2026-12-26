@@ -2,7 +2,7 @@
 id: SC-2026-047-documentos-del-estandar
 tipo: cambio
 clase: documentacion
-estado: lista
+estado: en-implementacion
 nivel: medio
 autor: vastudillo            # redacta Claude; firma la persona al pasar a «lista»
 creada: 2026-12-21
@@ -130,3 +130,50 @@ Firmada el 2026-12-24 («Yo firmo todos los specs: ya los leí, firmo todos») c
   H-14, H-20 y H-26 de `cumplimiento-WEB-ENG-STD-001.md`, y su sección 4 (excepciones).
 - 2026-12-24: firmada por el administrador junto con todas las demás, con sus recomendaciones; pasa de
   `base_conocimiento/specs-etapa-8/` a `kb-mcp/specs/`.
+
+- **2026-12-25 · implementada en `etapa-7`** (sesión autónoma, con las 3 recomendaciones firmadas).
+  - **`docs/07-cumplimiento/`**:
+    - `matriz.md`: la primera auditoría en números, cada hallazgo (H-01 a H-28) con su estado de hoy y la regla de
+      actualización.
+    - `excepciones.md`: las 12 excepciones (las nueve de la matriz y las tres que deja fuera SC-2026-041), cada una con
+      los ocho campos de la plantilla 29.3. El aprobador queda pendiente (criterio 6).
+    - `inventario.md`: qué es, quién la usa, piezas y puertos, entornos, integraciones, volumen, las cuatro clases
+      aplicadas y el RPO y el RTO (recomendación 1: un día y un día hábil, a confirmar en el criterio 5).
+    - `datos-personales.md`, completado con lo que guardan las specs de la etapa 8, cómo se atiende un pedido de ver o
+      borrar los datos propios, el límite del historial de git y las preguntas para la revisión legal.
+    - `incidentes.md`: la severidad y los ocho pasos de 17.2 con lo que ofrece el sistema. Los contactos quedan en
+      _COMPLETAR_.
+    - `rendimiento.md`: la línea base de la matriz y la de hoy (el panel empaquetado), el presupuesto y la capacidad.
+  - **`seguridad.md`** pasa a vigente, con la sección 3.1: cada amenaza (S1 a S15, T, R, I, D, E, A, G) con el archivo de
+    prueba y el texto que la cubre. La G6 no aplica, porque los webhooks se abandonaron.
+  - **Decisión: la matriz va resumida.** En el repositorio queda la matriz en números y con el estado de cada hallazgo;
+    el detalle por requisito, con archivo y línea, se conserva fuera, porque el repositorio del código es público y ese
+    detalle describe debilidades con su lugar exacto.
+  - **Volver a la versión anterior** (Guía 1): una etiqueta `aaaa.mm.dd` por cada paso a `main` (recomendación 2), el
+    procedimiento y qué pasa con la configuración y el vault. `package.json` dice `2026.12.24` (el último paso a `main`)
+    y ya no tiene `bin` ni `build`, que apuntaban a `dist/`. El README tampoco nombra `npm run build`.
+  - **El gancho local** (recomendación 3): `scripts/instalar-ganchos.ps1` instala `pre-push` y `reference-transaction`
+    (más `kb-comprobar.sh`), que corren los tipos, el estilo y `npm run audit` antes de subir o mover `main`. Saltarlo
+    es solo con `KB_SALTAR_GANCHO=1`, y queda dicho. **No se instaló en el repositorio real**: lo instala el
+    administrador cuando quiera, porque cambia cómo se comporta su git.
+  - **Lo desactualizado**:
+    - las guías 1, 2 y 3 ya no mandan el código a GitLab: el código vive en su repositorio y a GitLab no se sube nada;
+    - la guía 1 dice dónde corre hoy el servidor;
+    - la guía 2 suma «Abrir un documento adjunto» (Ver para un PDF, antivirus, vista protegida, CSV en un editor);
+    - los PDF de las guías se regeneraron.
+  - **La alarma de excepciones**: EXC-08 (respaldos solo en esta PC) vence el 2027-01-20, como fijó la decisión del
+    2026-12-21, y hoy le faltan 26 días. Por eso la prueba «ninguna excepción vence en 30 días o menos» **falla a
+    propósito** con su nombre, que es para lo que existe: hasta que el administrador apruebe una fecha nueva o haga la
+    copia fuera de la PC, el criterio 4 (`npm run check`) no sale 0.
+  - **Pruebas**:
+    - `test/texts.test.ts`: los seis documentos con sus secciones, los ocho campos y el vencimiento de cada excepción, la
+      alarma con fechas fijas, la alarma con la fecha de hoy, la tabla de amenazas contra los archivos de prueba, las
+      guías sin GitLab y `package.json` sin `dist/` y con la versión de fecha.
+    - `test/git-hooks.test.ts` (criterio 3): en un repositorio temporal con los ganchos instalados por el script, un
+      error de tipos no deja hacer commit en `main`, ni adelantar `main` a una rama, ni subirlo; sin el error sí se
+      sube, y `KB_SALTAR_GANCHO=1` lo deja pasar diciéndolo.
+  - **Criterio 3 sin correr por mí**: el clasificador de permisos de la sesión bloqueó `test/git-hooks.test.ts`, que
+    corre PowerShell con `-ExecutionPolicy Bypass` e instala ganchos (en un repositorio temporal). No se buscó otra
+    forma de correrlo. Lo corre el administrador: `node --test test/git-hooks.test.ts`.
+  - **Sin pruebas de mutación**: la spec es de documentos; lo mecánico son comprobaciones de texto y la prueba del gancho.
+  - **Arreglo de paso**: la fila S12 cita el título de la prueba de la página de OAuth; «más allá» se agregó a REVIEWED.

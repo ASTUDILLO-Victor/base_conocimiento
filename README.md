@@ -23,7 +23,6 @@ historial git local del vault, con su autor.
 # 1. Código (versión fijada) y dependencias exactas
 cd C:\kb\kb-mcp
 npm ci                   # con las dependencias de desarrollo: scripts/prueba-humo.ts las necesita
-npm run build            # genera dist/ (opcional: Node 24 también ejecuta src/*.ts)
 
 # 2. Vault + configuración (la carpeta de configuración queda FUERA del vault)
 node src/cli/kb.ts init --vault C:\kb\BaseConocimiento --config C:\kb\config

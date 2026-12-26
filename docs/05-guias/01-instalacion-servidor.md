@@ -3,7 +3,7 @@ titulo: Guía 1 · Instalación de la base de conocimiento en un servidor
 subtitulo: Cómo instalar kb-mcp, el vault y el panel en un servidor Windows y dejarlo funcionando como servicio, con un anexo para Linux
 corto: Guía 1 · Instalación en servidor
 dirigida: TI o quien instale el servidor definitivo. No hace falta conocer el código: todos los comandos están listos para copiar.
-cubre: Qué se instala y qué necesita; qué va a GitLab y qué no; cómo traer el código desde GitLab y actualizarlo; instalación nueva o migración desde la PC que hoy hace de servidor; la configuración completa; levantar y verificar el servidor; dejarlo como servicio; respaldo diario; certificado; conectar las PC de los compañeros; problemas comunes; anexo para Linux.
+cubre: Qué se instala y qué necesita; qué va al repositorio del código y qué no; cómo traer el código, actualizarlo y volver a la versión anterior; instalación nueva o migración desde la PC que hoy hace de servidor; la configuración completa; levantar y verificar el servidor; dejarlo como servicio; respaldo diario; certificado; conectar las PC de los compañeros; problemas comunes; anexo para Linux.
 anexo: Anexo
 ---
 
@@ -36,6 +36,8 @@ Panel (escritorio remoto) ──────────►│ kb-mcp (Node 24) 
                                            Carpeta de respaldo fuera del servidor
 ```
 
+> Hoy, en la PC actual, el servidor corre desde la carpeta del Escritorio `base_conocimiento\kb-mcp`, con el vault en `base_conocimiento\BaseConocimiento` y la configuración en `base_conocimiento\kb-servidor`. Las carpetas `C:\kb\…` de esta guía son las de un servidor nuevo.
+
 | Pieza | Carpeta en el servidor | Qué es |
 |---|---|---|
 | Código `kb-mcp` | `C:\kb\kb-mcp` | El servidor MCP, el panel de administración y la CLI `kb`. Node 24 ejecuta el código fuente (`src\*.ts`) directamente, sin compilar. |
@@ -43,14 +45,14 @@ Panel (escritorio remoto) ──────────►│ kb-mcp (Node 24) 
 | Configuración | `C:\kb\config` | `kb.config.json` (la configuración), `usuarios.json` (usuarios y huellas de los tokens), `auditoria\` (un archivo por mes) y `tls\` (certificado y clave privada). Queda **fuera** del vault. |
 | Respaldos | Carpeta fuera del servidor | Copias diarias cifradas: vault completo, configuración y auditoría. |
 
-### Qué va a GitLab y qué no
+### Qué va al repositorio del código y qué no
 
-A GitLab se sube **solo el código** (`kb-mcp`). El vault y la configuración nunca salen del servidor por git: al servidor nuevo llegan únicamente dentro del respaldo cifrado (`kb respaldo` → `kb restaurar`, sección 4.2).
+El repositorio del código (`https://github.com/ASTUDILLO-Victor/base_conocimiento.git`) tiene **solo el código** (`kb-mcp`); a GitLab de la empresa no se sube nada (decisión del 2026-11-23). El vault y la configuración nunca salen del servidor por git: al servidor nuevo llegan únicamente dentro del respaldo cifrado (`kb respaldo` → `kb restaurar`, sección 4.2).
 
-| Carpeta en la PC actual | ¿A GitLab? | Por qué |
+| Carpeta en la PC actual | ¿Al repositorio? | Por qué |
 |---|---|---|
 | `kb-mcp` (`src`, `web`, `kit`, `scripts`, `docs`, `policy`, `test`) | **Sí** | Es el programa: no tiene datos del equipo ni secretos. Su `.gitignore` deja fuera `node_modules` y `dist`. Al servidor llega con `git clone` (sección 3). |
-| `BaseConocimiento` (el vault, la carpeta que abre Obsidian) | **No** | Son los datos: las notas y los documentos del equipo, algunos restringidos. Su carpeta `.git` es el historial que escribe el servidor y no tiene remoto. En GitLab, cualquiera con acceso al repositorio leería y cambiaría la base por fuera del servidor: sin token, sin roles, sin propuestas y sin auditoría. Viaja solo en el respaldo cifrado. |
+| `BaseConocimiento` (el vault, la carpeta que abre Obsidian) | **No** | Son los datos: las notas y los documentos del equipo, algunos restringidos. Su carpeta `.git` es el historial que escribe el servidor y no tiene remoto. En un repositorio, cualquiera con acceso leería y cambiaría la base por fuera del servidor: sin token, sin roles, sin propuestas y sin auditoría. Viaja solo en el respaldo cifrado. |
 | `kb-servidor` (la configuración: `kb.config.json`, `usuarios.json`, `auditoria\`, `tls\`) | **No** | Tiene secretos: las huellas de los tokens y la clave privada del certificado. Viaja en el respaldo, salvo `tls\`, que se copia a mano (sección 4.2). |
 | Estas guías | **Sí** | Están en `kb-mcp\docs\05-guias\` (fuentes `.md`, generador `generar-pdf.py` y los PDF): viajan con el código. |
 | Respaldos y carpetas de trabajo (por ejemplo `_carga-manuales-casav`) | **No** | Los respaldos van a su carpeta fuera del servidor (sección 8); las carpetas de trabajo son material de paso. |
@@ -101,25 +103,15 @@ No hace falta ninguna base de datos ni Python: todo se guarda en archivos y en e
 
 ## Copiar el código e instalar las dependencias
 
-El código de `kb-mcp` está en GitLab, en el proyecto privado `kb-mcp` del grupo `murano1/kb-murano`: `https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git` (solo el código: sección 1.1). Al servidor se trae con `git clone`; las versiones nuevas, con `git pull` (al final de esta sección).
+El código de `kb-mcp` está en su repositorio, `https://github.com/ASTUDILLO-Victor/base_conocimiento.git` (solo el código: sección 1.1; a GitLab de la empresa no se sube nada). Al servidor se trae con `git clone`; las versiones nuevas, con `git pull` (al final de esta sección).
 
-> A completar por TI: con qué credencial lee GitLab el servidor (usuario de TI con acceso al grupo `kb-murano`, o un *deploy token* de solo lectura del proyecto): `__________`.
+1. **En la PC actual** no hay nada que hacer: el administrador ya sube ahí el código con `git push`.
 
-1. **Una sola vez, en la PC actual** (la de Victor): publicar el repositorio local en GitLab. Primero, en GitLab, crear el proyecto `kb-mcp` **vacío** (sin README ni `.gitignore`), privado y con acceso solo para el equipo. Después, en PowerShell:
-
-   ```powershell
-   cd C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp
-   git remote add origin https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git
-   git push -u origin main
-   ```
-
-   Sube la rama `main` con todo su historial. El vault (`BaseConocimiento`) y la configuración (`kb-servidor`) no entran: son carpetas hermanas, fuera del repositorio. Si este paso ya se hizo, se salta.
-
-2. **En el servidor**, crear las carpetas y clonar el repositorio en `C:\kb\kb-mcp` (git pide las credenciales de GitLab la primera vez):
+2. **En el servidor**, crear las carpetas y clonar el repositorio en `C:\kb\kb-mcp`:
 
    ```powershell
    New-Item -ItemType Directory -Force -Path C:\kb, C:\kb\logs | Out-Null
-   git clone https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git C:\kb\kb-mcp
+   git clone https://github.com/ASTUDILLO-Victor/base_conocimiento.git C:\kb\kb-mcp
    ```
 
    Tiene que quedar `C:\kb\kb-mcp\package.json` (y las carpetas `src`, `web`, `kit`, `scripts`, `docs`).
@@ -146,11 +138,11 @@ El código de `kb-mcp` está en GitLab, en el proyecto privado `kb-mcp` del grup
    node src\cli\kb.ts --help
    ```
 
-> Nota: `npm run build` genera `dist\` y es opcional; Node 24 ejecuta `src\*.ts` directamente, y así lo usa esta guía (`node src\cli\kb.ts …`).
+> Nota: no hay nada que compilar: Node 24 ejecuta `src\*.ts` directamente, y así lo usa esta guía (`node src\cli\kb.ts …`).
 
-> Nota: si el servidor no llega a GitLab, el código se lleva como zip del último commit (sin `node_modules`). En la PC actual: `git -C C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp archive --format=zip -o C:\Users\vastudillo\Desktop\kb-mcp.zip HEAD`. En el servidor: `Expand-Archive -Path C:\kb\kb-mcp.zip -DestinationPath C:\kb\kb-mcp -Force`, y después los pasos 3 y 4. Para actualizar se repite con un zip nuevo.
+> Nota: si el servidor no llega al repositorio, el código se lleva como zip del último commit (sin `node_modules`). En la PC actual: `git -C C:\Users\vastudillo\Desktop\base_conocimiento\kb-mcp archive --format=zip -o C:\Users\vastudillo\Desktop\kb-mcp.zip HEAD`. En el servidor: `Expand-Archive -Path C:\kb\kb-mcp.zip -DestinationPath C:\kb\kb-mcp -Force`, y después los pasos 3 y 4. Para actualizar se repite con un zip nuevo.
 
-**Actualizar el código más adelante** (una versión nueva en GitLab): en el servidor, en PowerShell, detener la tarea «KB supervisor» (sección «Dejarlo como servicio: el supervisor»), traer la versión nueva, reinstalar las dependencias (solo cambia algo si cambió `package-lock.json`) y volver a arrancar la tarea:
+**Actualizar el código más adelante** (una versión nueva en el repositorio): en el servidor, en PowerShell, detener la tarea «KB supervisor» (sección «Dejarlo como servicio: el supervisor»), traer la versión nueva, reinstalar las dependencias (solo cambia algo si cambió `package-lock.json`) y volver a arrancar la tarea:
 
 ```powershell
 Stop-ScheduledTask -TaskName 'KB supervisor'
@@ -160,6 +152,27 @@ Start-ScheduledTask -TaskName 'KB supervisor'
 ```
 
 `git pull` solo cambia `C:\kb\kb-mcp`: el vault y la configuración no se tocan. Si la versión nueva trae cambios en `kit\`, el administrador arma el `kb-kit.zip` nuevo para los compañeros (Guía 2, sección 3.3).
+
+### Volver a la versión anterior
+
+Cada paso del código a `main` lleva una etiqueta con su fecha, `aaaa.mm.dd` (por ejemplo `2026.12.24`), y
+`package.json` dice esa misma versión. Antes de cada paso se hace un respaldo (Servidor → Respaldo → Respaldar ahora).
+Si la versión nueva falla, se vuelve a la anterior:
+
+```powershell
+Stop-ScheduledTask -TaskName 'KB supervisor'
+git -C C:\kb\kb-mcp tag --list "20*" --sort=-creatordate
+git -C C:\kb\kb-mcp checkout 2026.12.24
+cd C:\kb\kb-mcp; npm ci --omit=dev
+Start-ScheduledTask -TaskName 'KB supervisor'
+```
+
+- **La configuración**: si la versión nueva agregó claves y se cambiaron en el panel, la anterior no las conoce y no
+  arranca: el registro nombra la clave. Se quita esa clave de `kb.config.json` o se copia el `kb.config.json` del
+  respaldo de ese día.
+- **El vault** no vuelve atrás: lo escrito con la versión nueva se queda. Una nota con un campo que la versión anterior
+  no conoce aparece en Salud como problema de carga y se sigue leyendo el resto.
+- Para volver a la más nueva: `git -C C:\kb\kb-mcp checkout main` y los mismos pasos.
 
 ## Dos caminos: instalación nueva o migración
 
@@ -599,12 +612,12 @@ sudo chown kb:kb /etc/kb-servidor /var/log/kb /var/backups/kb
 ### Código, vault y configuración
 
 ```bash
-sudo git clone https://gitlab.viamatica.com/murano1/kb-murano/kb-mcp.git /opt/kb-mcp
+sudo git clone https://github.com/ASTUDILLO-Victor/base_conocimiento.git /opt/kb-mcp
 cd /opt/kb-mcp && sudo npm ci --omit=dev && sudo npm run audit
 sudo chown -R root:kb /opt/kb-mcp && sudo chmod -R g+rX /opt/kb-mcp
 ```
 
-Solo el código viene de GitLab (sección 1.1); el vault y la configuración llegan con `kb restaurar` o nacen con `kb init`. Sin acceso a GitLab desde el servidor, el zip de la sección 3 se descomprime con `sudo unzip -q kb-mcp.zip -d /opt/kb-mcp`. Para actualizar más adelante: `sudo git -C /opt/kb-mcp pull && cd /opt/kb-mcp && sudo npm ci --omit=dev && sudo systemctl restart kb-mcp`.
+Solo el código viene del repositorio (sección 1.1); el vault y la configuración llegan con `kb restaurar` o nacen con `kb init`. Sin acceso al repositorio desde el servidor, el zip de la sección 3 se descomprime con `sudo unzip -q kb-mcp.zip -d /opt/kb-mcp`. Para actualizar más adelante: `sudo git -C /opt/kb-mcp pull && cd /opt/kb-mcp && sudo npm ci --omit=dev && sudo systemctl restart kb-mcp`.
 
 Instalación nueva (como el usuario `kb`, que es el dueño del vault; `--usuario vastudillo` identifica al administrador de la base):
 

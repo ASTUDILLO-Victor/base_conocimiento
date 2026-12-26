@@ -20,14 +20,14 @@ La instalación del servidor está en la Guía 1. Esta guía da por hecho que el
 |---|---|---|
 | Vault `BaseConocimiento` | En el servidor | Las notas en Markdown, una por entrada, ordenadas por proyecto, con los documentos adjuntos. Se abre con Obsidian. |
 | Historial git | Dentro del vault (carpeta oculta `.git`) | Cada versión de cada nota: quién, cuándo y qué cambió. No tiene remoto: no está en GitLab ni sale del servidor. |
-| Servidor `kb-mcp` | En el servidor, puerto 8787 (HTTPS) | El único camino de los desarrolladores al vault. Verifica token, rol y reglas, escribe la nota y hace el commit. Su código es lo único de la kb que está en GitLab. |
+| Servidor `kb-mcp` | En el servidor, puerto 8787 (HTTPS) | El único camino de los desarrolladores al vault. Verifica token, rol y reglas, escribe la nota y hace el commit. Su código es lo único de la kb que está en un repositorio (nunca en GitLab de la empresa). |
 | Configuración | En el servidor, fuera del vault | Usuarios (el token se guarda solo como huella), auditoría, certificado y `kb.config.json`. |
 | Claude Code de cada desarrollador | En su PC | Se conecta a `https://kb-murano.viamatica.com:8787/mcp` con su token personal. Con el kit instalado tiene los comandos `/kb:…`. |
 | Panel de administración | `http://127.0.0.1:8788/admin/`, **en el servidor** (escritorio remoto); si el administrador lo abrió a la red interna (SC-2026-017), `https://kb-murano.viamatica.com:8788/admin/` desde la PC | Pantallas para usuarios, proyectos, documentos, entradas, propuestas, verificación, auditoría y salud. |
 | Obsidian | En el servidor | Para que el administrador lea, ordene y corrija el vault a mano. |
 | CLI `kb` | `node src\cli\kb.ts …`, desde la carpeta `kb-mcp` del servidor | Comandos del administrador: usuarios, proyectos, documentos, validar, respaldar, levantar el servidor. |
 
-> Importante: en GitLab está **solo el código** de `kb-mcp`. El vault (`BaseConocimiento`, la carpeta que abre Obsidian) y la configuración no se suben a ningún repositorio: nadie los clona ni hace `pull` o `push` sobre ellos; viven en el servidor y viajan solo en el respaldo cifrado. Los desarrolladores llegan a la base únicamente por MCP con su token. Cuando una entrada habla de «repositorio», se refiere al repositorio GitLab del **proyecto** (por ejemplo `muranov2_erp`), no a la kb.
+> Importante: en el repositorio del código está **solo el código** de `kb-mcp`; a GitLab de la empresa no se sube nada. El vault (`BaseConocimiento`, la carpeta que abre Obsidian) y la configuración no se suben a ningún repositorio: nadie los clona ni hace `pull` o `push` sobre ellos; viven en el servidor y viajan solo en el respaldo cifrado. Los desarrolladores llegan a la base únicamente por MCP con su token. Cuando una entrada habla de «repositorio», se refiere al repositorio GitLab del **proyecto** (por ejemplo `muranov2_erp`), no a la kb.
 
 Cada persona tiene un usuario con un **rol**, una lista de **proyectos** permitidos y un **token** personal que vence. Los roles son escalones: cada uno incluye al anterior.
 
@@ -219,7 +219,7 @@ Copy-Item kit $d -Recurse
 Compress-Archive $d "$env:USERPROFILE\Desktop\kb-kit.zip" -Force
 ```
 
-La carpeta `kit` es parte del repositorio `kb-mcp` de GitLab: el administrador arma el zip desde su copia del repositorio (la de su PC o la del servidor, `C:\kb\kb-mcp`). Los desarrolladores no clonan `kb-mcp`; con el zip alcanza.
+La carpeta `kit` es parte del repositorio del código de `kb-mcp`: el administrador arma el zip desde su copia del repositorio (la de su PC o la del servidor, `C:\kb\kb-mcp`). Los desarrolladores no clonan `kb-mcp`; con el zip alcanza.
 
 ### Conexión a mano (sin el kit)
 
@@ -496,6 +496,19 @@ Cuando algo falla, el panel muestra un título, el detalle y una «Referencia»:
 5. En un fix o una funcionalidad resueltos, la marca de **evidencia** dice si sus commits están en la rama que declara: el servidor lo comprueba solo (al registrarla, al cambiar sus commits y cada hora lo pendiente) con la historia que guarda el constructor de grafos. «Commits que no están en la rama» no se verifica: devuélvala a su autor para que corrija la rama o los commits. «Sin acceso» dice por qué (el repositorio no tiene grafo activo, o el constructor está detenido) y no impide verificar. En la página de la entrada, «Comprobar ahora» vuelve a preguntar.
 6. **Para revisar de nuevo**: el conocimiento, las decisiones y la arquitectura verificados vuelven a mirarse a los 180 días. Abrir cada uno y, si sigue vigente, verificarlo otra vez con lo que se comprobó (la fecha corre otros 180 días); si no, devolverlo a su autor o «Retirar esta entrada». Un fix o una funcionalidad no vencen.
 
+### Abrir un documento adjunto
+
+Un adjunto lo subió otra persona y puede traer contenido activo: un PDF con JavaScript, un Word con una plantilla
+remota, un CSV con fórmulas. El servidor nunca lo ejecuta, pero quien lo abre en su equipo sí (excepción EXC-12 en
+`docs/07-cumplimiento/excepciones.md`). Para abrirlo sin riesgo:
+
+1. Un PDF se lee con **Ver**, en la página del documento: se abre en el navegador, aislado y sin descargarlo.
+2. Lo demás se descarga y se deja que el **antivirus** lo revise antes de abrirlo.
+3. Un Word, un Excel o un PowerPoint se abren en la **Vista protegida** de Office, sin «Habilitar edición» ni
+   «Habilitar contenido» salvo que se confíe en quien lo subió.
+4. Un CSV se abre primero en un editor de texto: una celda que empieza con `=`, `+`, `-` o `@` es una fórmula.
+5. Si algo se ve raro, no se abre: se avisa al administrador, que lo revisa y puede quitarlo.
+
 ### Revisar las propuestas (revisor o admin)
 
 1. Panel → **Propuestas** → Pendientes. Abrir cada una.
@@ -590,7 +603,7 @@ Desde el kit 0.12, QA tiene además el agente `kb:qa`: toma la cola del que más
 |---|---|
 | kb | La base de conocimiento: el vault más el servidor `kb-mcp`. |
 | Vault | La carpeta de notas de Obsidian (`BaseConocimiento`). Vive solo en el servidor; no está en GitLab. |
-| GitLab | Donde están los repositorios de los proyectos (`muranov2_erp`, Murano V3…) y el código de `kb-mcp` (grupo privado `kb-murano`). El vault y la configuración no están ahí. |
+| GitLab | Donde están los repositorios de los proyectos (`muranov2_erp`, Murano V3…): el constructor los lee para los grafos. El código de `kb-mcp` nunca se sube ahí: vive en su propio repositorio. |
 | Entrada | Una nota con ID: un proyecto, un módulo, una opción, un fix, una decisión, un hallazgo, un documento. |
 | ID | El identificador único de una entrada, por ejemplo `MOD-ERP-CXC`. Nunca cambia. |
 | Frontmatter | Los datos al principio de cada nota: origen, verificación, estado, autor. |

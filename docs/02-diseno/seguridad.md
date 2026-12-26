@@ -2,7 +2,7 @@
 id: KB-DIS-004
 tipo: documento
 titulo: Política de seguridad, permisos y amenazas (v2, sin GitLab)
-estado: propuesta
+estado: vigente
 origen: ia
 verificacion: pendiente
 fecha: 2026-10-28
@@ -87,6 +87,57 @@ registrado).
 | G7 | Cuenta de servicio del constructor (`constructor-grafos`) usada para otra cosa | rol contribuidor como mucho y solo los proyectos que se grafican; sin contraseña ni panel (S14); su plan y su estado son telemetría y solo un rechazo va a la auditoría, pero cada grafo que sube queda auditado; se revoca o renueva como cualquier token. Con el constructor encendido desde el panel (SC-2026-010) no hay token: el servidor actúa como `constructor-grafos` solo para lo que llega por el canal de su proceso hijo, sobre los proyectos con repositorios activos, y lee solo los grafos de la carpeta de espejos; el hijo no recibe `KB_DB_PASSWORD`, `KB_RESPALDO_CLAVE`, `KB_TOKEN`, `KB_BD_PASSWORD`, `KB_GITLAB_TOKEN` ni `KB_GITLAB_USUARIO` (SC-2026-015), y un constructor aparte recibe 409 mientras tanto | medio (vive en la máquina del constructor, G4) |
 | G8 | Consultas al grafo que frenan la base | comparten proceso con la base: cada respuesta tiene un tope (`budget`) y la peor consulta medida tarda 1,04 s (CASAV); los mismos límites por dirección y por usuario que el resto del MCP (D1); si hiciera falta, las consultas pasan a un worker aparte, como la subida | bajo |
 | G9 | Una sesión de administrador hace que el servidor ejecute un programa elegido o borre fuera de los espejos (SC-2026-015) | la carpeta de espejos y el graphify del constructor no se cambian por ningún pedido (`PUT …/config/constructor` responde 400): los fija la instalación en `grafos/config.json` y el panel solo los muestra; al arrancar, el supervisor los comprueba y, si no cumplen, queda en `fallo` con el motivo sin ejecutar nada, ni `--version`: graphify es `graphify` del PATH, el que nombra `KB_GRAPHIFY` en el entorno del servidor (lo eligió quien lo arranca, como el PATH) o una ruta local absoluta a un `.exe` que existe, nunca un script; la carpeta de espejos es una ruta local que no está dentro del vault ni de la configuración ni los contiene; ninguno es una ruta de otra máquina. La dirección de un repositorio tiene una sola forma, `https://<servidor>/<ruta>` sin usuario, consulta ni fragmento, comprobada por la misma función en el alta y la edición de la ficha (también por MCP), la configuración de grafos, el asistente y el constructor, que la rechaza antes de llamar a git | bajo |
+
+## 3.1. Cada amenaza y la prueba que la cubre
+
+Qué prueba automática comprueba la mitigación de cada amenaza de la tabla anterior (SC-2026-047). `test/texts.test.ts`
+comprueba que cada amenaza tiene su fila, que el archivo existe y que contiene el texto citado. Una mitigación que es del
+proceso o de la instalación, y no del código, lo dice en vez de nombrar una prueba.
+
+| Amenaza | Prueba | Lo que comprueba (texto del archivo) |
+|---|---|---|
+| S1 | `test/http.test.ts` | `un token vencido recibe 401` |
+| S2 | `test/identity.test.ts` | `la CLI nunca adivina` |
+| S3 | `test/panel.test.ts` | `allowedOrigins` |
+| S4 | `test/passwords.test.ts` | `el bloqueo crece con los fallos seguidos del día` |
+| S5 | `test/accounts.test.ts` | `los fallos bloquean el nombre, exista o no` |
+| S6 | `test/accounts.test.ts` | `el segundo factor se configura con la clave` |
+| S7 | `test/accounts.test.ts` | `el administrador emite un enlace de un solo uso por 24 horas` |
+| S8 | `test/oauth-http.test.ts` | `cada servidor MCP es un recurso aparte (RFC 8707)` |
+| S9 | `test/oauth.test.ts` | `el código sirve una vez, por un minuto` |
+| S10 | `test/oauth.test.ts` | `la renovación rota` |
+| S11 | `test/oauth.test.ts` | `registro dinámico: solo clientes públicos` |
+| S12 | `test/oauth-http.test.ts` | `la página: lo que no se puede confiar se queda en el servidor` |
+| S13 | `test/uploads.test.ts` | `un contribuidor pide un ticket` |
+| S14 | `test/accounts.test.ts` | `una cuenta de servicio: solo con la base` |
+| S15 | `test/admin-api.test.ts` | `CONFIRMATION_REQUIRED` |
+| T1 | `test/delicate-proposals.test.ts` | `eliminar: la primera aprobación deja la propuesta pendiente` |
+| T2 | `test/audit.test.ts` | `verificar la cadena señala la primera línea alterada` |
+| T3 | `test/proposals.test.ts` | `VERSION_CONFLICT` |
+| R1 | `test/audit.test.ts` | `la línea de auditoría y el commit de una operación llevan el mismo request_id` |
+| I1 | `test/knowledge.test.ts` | `el escáner de secretos informa el patrón y la línea, nunca el valor` |
+| I2 | `test/mcp-tools.test.ts` | `un usuario de otro proyecto recibe, por cada herramienta y cada ruta por ID` |
+| I3 | `test/notices.test.ts` | `con avisos.smtp, el correo sale por esa conexión` |
+| I4 | `test/schema-map.test.ts` | `information_schema` |
+| D1 | `test/http.test.ts` | `el límite por usuario responde 429 con Retry-After` |
+| D2 | `test/passwords.test.ts` | `más verificaciones simultáneas que el límite se rechazan al instante` |
+| D3 | `test/session.test.ts` | `si la base de cuentas no responde al verificar la sesión` |
+| E1 | `test/http.test.ts` | `un administrador tampoco audita ni restaura por MCP` |
+| E2 | `test/panel.test.ts` | `fuera de loopback, el panel exige TLS` |
+| E3 | `test/session.test.ts` | `cada token en su canal` |
+| A1 | `test/http.test.ts` | `al conectarse, el agente recibe la versión de package.json y las reglas de la base` |
+| A2 | `test/service.test.ts` | `frontmatter['origen'], 'ia'` |
+| A3 | `test/similar.test.ts` | `un commit en común frena con el motivo «commits»` |
+| A4 | `test/web.test.ts` | `que la CSP bloquea` |
+| G1 | `test/graphs-api.test.ts` | `GRAPH_SHRUNK` |
+| G2 | `test/graphs-api.test.ts` | `TOO_LARGE` |
+| G3 | `test/graph.test.ts` | `una etiqueta, un id o un archivo que parece un secreto se reemplaza` |
+| G4 | `test/builder.test.ts` | `ni la credencial de GitLab ni un valor de .env aparecen en los registros ni en el estado` |
+| G5 | `test/builder.test.ts` | `un valor de .env` |
+| G6 | No aplica | Los webhooks de GitLab quedaron abandonados (SC-2026-005): la ruta no existe |
+| G7 | `test/git.test.ts` | `no heredan ninguna variable KB_*` |
+| G8 | `test/graph-query.test.ts` | `pasado el presupuesto se cortan nodos del final` |
+| G9 | `test/graph-config.test.ts` | `la carpeta de espejos y el graphify del constructor no cambian por pedido` |
 
 ## 4. Política de secretos
 

@@ -1,0 +1,16 @@
+#!/bin/sh
+# kb-mcp (SC-2026-047): main does not move here (a commit, a merge, a fast-forward) without passing the types, the style
+# and the dependencies. Git asks before it writes the change ("prepared"): a failure leaves main where it was.
+[ "$1" = "prepared" ] || exit 0
+. "$(dirname "$0")/kb-comprobar.sh"
+zero=0000000000000000000000000000000000000000
+moves=no
+while read -r old new ref; do
+  if [ "$ref" = "refs/heads/main" ] && [ "$new" != "$zero" ]; then
+    moves=yes
+  fi
+done
+if [ "$moves" = "yes" ]; then
+  kb_comprobar "mover main" || exit 1
+fi
+exit 0
