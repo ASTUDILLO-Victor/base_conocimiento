@@ -465,6 +465,92 @@ export function explainNode(loaded: LoadedGraph, name: string, options: { relati
   return cutLines([...lines, ...outgoing, ...incoming], options.budget, 'Filtre por relación (relation) o pregunte por otro nodo.');
 }
 
+/** A node that depends on the one asked about (SC-2026-065): who it is, where, and by which relation it depends. */
+export interface ImpactNode {
+  label: string;
+  id: string;
+  file: string;
+  /** The line of the edge (where the call or import is), or the node's own line without one. */
+  line: string;
+  relation: string;
+}
+
+export interface Impact {
+  nodo: { label: string; id: string; file: string; line: string; kind: string; community: string };
+  /** Level 1 are those that depend on the node directly; level 2, those that depend on them; up to 3. */
+  niveles: ImpactNode[][];
+  /** The walk stopped at the budget of nodes. */
+  recortado: boolean;
+}
+
+/**
+ * Who depends on a node (SC-2026-065): the incoming neighbors (`calls`, `imports_from`…) by level, up to `depth` hops,
+ * never the outgoing ones; each node once, at the first level it appears. The walk stops at `budget` nodes and says so.
+ */
+export function impactOf(loaded: LoadedGraph, name: string, options: { depth: number; budget: number }): Impact | { message: string } {
+  const resolved = resolveNode(loaded, name);
+  if ('message' in resolved) return resolved;
+  const { node } = resolved;
+  const { graph } = loaded;
+  const seen = new Set<number>([node]);
+  const niveles: ImpactNode[][] = [];
+  let frontier = [node];
+  let found = 0;
+  let recortado = false;
+  for (let level = 1; level <= options.depth && frontier.length && !recortado; level++) {
+    const next: number[] = [];
+    const items: ImpactNode[] = [];
+    for (const current of frontier) {
+      for (const edge of edgesOf(loaded, current)) {
+        const source = graph.edges.source[edge]!;
+        if (graph.edges.target[edge] !== current || source === current || seen.has(source)) continue;
+        if (found >= options.budget) {
+          recortado = true;
+          break;
+        }
+        seen.add(source);
+        next.push(source);
+        found++;
+        const edgeLine = clean(graph.edges.line[edge]!);
+        items.push({
+          label: labelOf(loaded, source),
+          id: clean(graph.nodes.id[source]!),
+          file: edgeLine ? clean(graph.files[graph.edges.file[edge]!] ?? '') || fileOf(loaded, source) : fileOf(loaded, source),
+          line: edgeLine || clean(graph.nodes.line[source]!),
+          relation: edgeKind(loaded, edge).relation,
+        });
+      }
+      if (recortado) break;
+    }
+    if (items.length) niveles.push(items);
+    frontier = next;
+  }
+  return {
+    nodo: {
+      label: labelOf(loaded, node),
+      id: clean(graph.nodes.id[node]!),
+      file: fileOf(loaded, node),
+      line: clean(graph.nodes.line[node]!),
+      kind: clean(graph.kinds[graph.nodes.kind[node]!] ?? ''),
+      community: communityOf(loaded, node),
+    },
+    niveles,
+    recortado,
+  };
+}
+
+/** The impact as text, for the agent: the node, then each level with its relation, file and line. */
+export function impactText(impact: Impact): string {
+  const lines = [`Nodo: ${impact.nodo.label}`, `  ID: ${impact.nodo.id}`, `  Archivo: ${impact.nodo.file} ${impact.nodo.line}`.trimEnd()];
+  if (!impact.niveles.length) lines.push('Nadie depende de este nodo en el grafo.');
+  impact.niveles.forEach((level, index) => {
+    lines.push(`Nivel ${index + 1} (${level.length}):`);
+    for (const item of level) lines.push(`  <-- ${item.label} [${item.relation}] ${item.file}:${item.line}`.trimEnd());
+  });
+  if (impact.recortado) lines.push('Recortado: se alcanzó el tope de nodos; suba budget o pregunte por un nodo más cercano.');
+  return lines.join('\n');
+}
+
 /** The endpoint a text names for a path: the node with that id, else the best match whose label has every word of the text, or simply the best. */
 function pathEnd(loaded: LoadedGraph, text: string): { node: number; warning?: string } | undefined {
   const byId = indexOf(loaded).ids.indexOf(text.trim().toLowerCase());

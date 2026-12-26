@@ -565,6 +565,21 @@ export const graphQueryBody = z.strictObject({
   budget: z.number().int().min(200).max(20000).optional(),
 });
 
+/** One node and its neighbors, and who depends on it (SC-2026-065). */
+export const graphExplainBody = z.strictObject({
+  project: projectCode,
+  node: z.string().min(1).max(300),
+  relation: z.string().max(60).optional(),
+  repositorio: z.string().min(1).max(300).optional(),
+});
+export const graphImpactBody = z.strictObject({
+  project: projectCode,
+  node: z.string().min(1).max(300),
+  depth: z.number().int().min(1).max(3).default(1),
+  budget: z.number().int().min(1).max(2000).optional(),
+  repositorio: z.string().min(1).max(300).optional(),
+});
+
 export const graphPathBody = z.strictObject({
   project: projectCode,
   source: z.string().min(1).max(300),

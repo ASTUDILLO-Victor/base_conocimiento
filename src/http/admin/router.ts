@@ -44,6 +44,8 @@ import {
   graphBuilderBody,
   graphNodesQuery,
   graphPathBody,
+  graphExplainBody,
+  graphImpactBody,
   graphQueryBody,
   graphRebuildBody,
   graphProjectBody,
@@ -694,6 +696,21 @@ export function createAdminRouter(service: KnowledgeService, verifier: OAuthToke
     route((req, actor) => {
       const { repositorio, budget, ...body } = graphQueryBody.parse(req.body);
       return service.graphQuery(actor, { ...body, ...(repositorio ? { repositorio } : {}), ...(budget ? { budget } : {}) });
+    }),
+  );
+  // A node with its neighbors (what graph_explain gives the agent) and who depends on it (SC-2026-065).
+  router.post(
+    '/graphs/explain',
+    route((req, actor) => {
+      const { repositorio, relation, ...body } = graphExplainBody.parse(req.body);
+      return service.graphExplain(actor, { ...body, ...(repositorio ? { repositorio } : {}), ...(relation ? { relation } : {}) });
+    }),
+  );
+  router.post(
+    '/graphs/impact',
+    route((req, actor) => {
+      const { repositorio, budget, ...body } = graphImpactBody.parse(req.body);
+      return service.graphImpact(actor, { ...body, ...(repositorio ? { repositorio } : {}), ...(budget ? { budget } : {}) });
     }),
   );
   router.post(

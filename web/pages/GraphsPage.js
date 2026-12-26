@@ -1,5 +1,6 @@
 // @ts-check
 import { Button } from '../components/atoms/Button.js';
+import { GraphImpact } from '../components/organisms/GraphImpact.js';
 import { Heading } from '../components/atoms/Heading.js';
 import { Spinner } from '../components/atoms/Spinner.js';
 import { ErrorBanner } from '../components/molecules/ErrorBanner.js';
@@ -148,6 +149,7 @@ export function GraphsPage({ params = {} }) {
     </section>`
         : null
     }
+    ${tab === 'impacto' ? html`<${GraphImpact} project=${params['proyecto'] ?? ''} node=${params['nodo'] ?? ''} />` : null}
     ${
       wholeServer && tab === 'credenciales'
         ? html`<section class="group/stack grid gap-2.5 p-4 border rounded-xl border-linea/70 bg-superficie shadow-suave [:where(&>*)]:min-w-0 [:where(&>*)]:my-0 group-[&]/detail-main:in-[[role=tabpanel]]:only:p-0 group-[&]/detail-rail:p-3.5 group-[&]/detail-main:in-[[role=tabpanel]]:rounded-lg group-[&]/detail-main:in-[[role=tabpanel]]:only:border-0 group-[&]/detail-main:in-[[role=tabpanel]]:shadow-none" aria-labelledby="grafos-credenciales">

@@ -6250,3 +6250,44 @@ test('Para empezar: la ruta se ordena y se valida antes de guardarla, el proyect
   assert.match(await source('pages/AccountPage.js'), /useApi\('\/me\/rutas'\)/);
   assert.match(await source('components/organisms/InductionRoute.js'), /Sugerir una ruta/);
 });
+
+test('Grafos → Impacto: la pestaña, el cuerpo del pedido, los niveles agrupados por relación y el enlace desde la ficha del módulo (SC-2026-065)', async () => {
+  const graphs = await webModule<{
+    graphTabs(wholeServer: boolean, requested?: string): { tabs: Array<{ key: string }>; opening: string };
+    impactBody(form: { project: string; node: string; depth: string }): Record<string, unknown>;
+    impactRows(
+      levels: Array<Array<{ label: string; id: string; file: string; line: string; relation: string }>>,
+    ): Array<{ nivel: number; cuantos: number; grupos: Array<{ relation: string; items: unknown[] }> }>;
+    impactLink(project: string, node: string): string;
+  }>('core/graphs.js');
+  assert.ok(
+    graphs.graphTabs(false).tabs.some((tab) => tab.key === 'impacto'),
+    'un revisor también',
+  );
+  assert.equal(graphs.graphTabs(false, 'impacto').opening, 'impacto');
+  assert.deepEqual(graphs.impactBody({ project: 'ERP', node: ' consultar() ', depth: '9' }), { project: 'ERP', node: 'consultar()', depth: 3 });
+  assert.deepEqual(graphs.impactBody({ project: 'ERP', node: 'x', depth: '' }).depth, 1);
+  const rows = graphs.impactRows([
+    [
+      { label: 'a', id: 'a', file: 'f', line: 'L1', relation: 'calls' },
+      { label: 'b', id: 'b', file: 'f', line: 'L2', relation: 'imports_from' },
+      { label: 'c', id: 'c', file: 'f', line: 'L3', relation: 'calls' },
+    ],
+  ]);
+  assert.deepEqual(
+    rows.map((row) => [row.nivel, row.cuantos, row.grupos.map((group) => [group.relation, group.items.length])]),
+    [
+      [
+        1,
+        3,
+        [
+          ['calls', 2],
+          ['imports_from', 1],
+        ],
+      ],
+    ],
+  );
+  assert.equal(graphs.impactLink('ERP', 'src/db.ts'), '/grafos?pestana=impacto&proyecto=ERP&nodo=src%2Fdb.ts');
+  assert.match(await source('pages/EntryDetailPage.js'), /impactLink\(projectCode, moduleRoutes\[0\]\)/);
+  assert.match(await source('pages/GraphsPage.js'), /tab === 'impacto'/);
+});

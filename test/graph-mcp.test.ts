@@ -9,13 +9,13 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { UserStore } from '../src/access/users.ts';
 import { createHttpApp } from '../src/http/app.ts';
 import { MINI_COMMIT, miniGraph } from './graph-fixtures.ts';
-import { ADMIN, createFixture, type Fixture } from './helpers.ts';
+import { ADMIN, actor, createFixture, type Fixture } from './helpers.ts';
 
 /** The code graphs on an MCP server of their own, `kb-grafos` (SC-2026-001): the same token and rules as the base's, apart from it. */
 
 const GATEWAY = 'https://gitlab.viamatica.com/murano1/muranov3-ia/backend/gateway.git';
 const DAY_MS = 86_400_000;
-const GRAPH_TOOLS = ['graph_list', 'graph_query', 'graph_explain', 'graph_path', 'graph_summary'];
+const GRAPH_TOOLS = ['graph_list', 'graph_query', 'graph_explain', 'graph_impact', 'graph_path', 'graph_summary'];
 
 type Envelope = { ok: boolean; rol?: string; data?: Record<string, unknown>; error?: { code: string; sugerencia?: string; pista?: string } };
 
@@ -70,7 +70,7 @@ after(async () => {
   await fx.cleanup();
 });
 
-test('kb-grafos: un lector tiene las 5 herramientas del grafo, con el mismo token que la base; la base ya no las tiene', async () => {
+test('kb-grafos: un lector tiene las 6 herramientas del grafo, con el mismo token que la base; la base ya no las tiene', async () => {
   const graphs = await connect(tokens['lee']!, '/grafos/mcp');
   assert.equal(graphs.getServerVersion()?.name, 'kb-grafos');
   assert.match(graphs.getInstructions() ?? '', /graph_list/);
@@ -139,4 +139,15 @@ test('kb-grafos: sin token, 401; quien no ve el proyecto no consulta su grafo ni
     GRAPH_TOOLS,
     'el administrador no tiene más herramientas aquí: el grafo se administra desde el panel y la API',
   );
+});
+
+test('graph_impact por MCP devuelve lo mismo que la API del panel (SC-2026-065, criterio 5)', async () => {
+  const graphs = await connect(tokens['lee']!, '/grafos/mcp');
+  const viaMcp = await call(graphs, 'graph_impact', { project: 'MV3', repositorio: 'gateway', node: 'consultar()', depth: 2 });
+  assert.equal(viaMcp.ok, true, JSON.stringify(viaMcp.error));
+  const viaPanel = await fx.service.graphImpact(actor('lee', 'lector', ['MV3']), { project: 'MV3', repositorio: 'gateway', node: 'consultar()', depth: 2 });
+  const { dias_desde_commit: _mcpAge, ...mcp } = viaMcp.data as Record<string, unknown>;
+  const { dias_desde_commit: _panelAge, ...panel } = viaPanel as Record<string, unknown>;
+  assert.deepEqual(mcp, panel);
+  assert.match(String(mcp['texto']), /Nivel 2 \(2\):/);
 });

@@ -49,6 +49,7 @@ import { viewPath } from '../core/note-views.js';
 import { PROJECT_CODE } from '../core/projects.js';
 import { allowedKinds, isSensitiveNote, kindFor, proposalBody, proposalFromChange, proposalStart, retireInFavourOf } from '../core/proposals.js';
 import { hasRole } from '../core/roles.js';
+import { impactLink } from '../core/graphs.js';
 import { currentPath, navigateFrom, setLeaveGuard } from '../core/router.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
@@ -693,10 +694,18 @@ export function EntryDetailPage({ params }) {
   // Whoever wrote the entry, when it is someone else: the one a question goes to (SC-2026-051).
   const author = typeof data?.frontmatter['creado_por'] === 'string' ? (/^\[\[USR-([^\]|#]+)/.exec(data.frontmatter['creado_por'])?.[1] ?? '') : '';
   const asks = Boolean(author && author !== session?.user.user);
+  // A module opens «Impacto» with its first code path (SC-2026-065), for whoever sees Grafos.
+  const moduleRoutes =
+    data && type === 'modulo' && Array.isArray(data.frontmatter['rutas_codigo']) ? /** @type {unknown[]} */ (data.frontmatter['rutas_codigo']) : [];
+  const moduleImpact =
+    moduleRoutes.length && typeof moduleRoutes[0] === 'string' && projectCode && hasRole(session?.user.role ?? '', 'revisor')
+      ? impactLink(projectCode, moduleRoutes[0])
+      : undefined;
   const actions =
     data && shown === 'view'
       ? html`<${ActionMenu} id="entrada-mas" items=${[...plan.more, ...(asks ? ['preguntar'] : [])].flatMap((key) => (menuItems[key] ? [menuItems[key]] : []))} />
           ${elsewhere ? html`<${Link} to=${elsewhere.to} variant="secondary">${elsewhere.label}<//>` : null}
+          ${moduleImpact ? html`<${Link} to=${moduleImpact} variant="secondary">Impacto<//>` : null}
           ${plan.beside.map((key) => button(key, 'secondary'))}
           ${plan.main ? button(plan.main, 'primary') : null}`
       : null;

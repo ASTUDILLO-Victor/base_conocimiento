@@ -273,10 +273,35 @@ export function graphTiles(overview, builder, now = Date.now()) {
 export function graphTabs(wholeServer, requested = '') {
   const tabs = [
     { key: 'grafos', label: 'Grafos' },
+    // Who depends on a node (SC-2026-065).
+    { key: 'impacto', label: 'Impacto' },
     { key: 'constructor', label: 'Constructor' },
     ...(wholeServer ? [{ key: 'credenciales', label: 'Credenciales' }] : []),
   ];
   return { tabs, opening: tabs.some((tab) => tab.key === requested) ? requested : 'grafos' };
+}
+
+/** The body of `POST /graphs/impact` (SC-2026-065). @param {{ project: string, node: string, depth: string }} form */
+export function impactBody(form) {
+  return { project: form.project, node: form.node.trim(), depth: Math.min(Math.max(Number(form.depth) || 1, 1), 3) };
+}
+
+/**
+ * The levels of an impact grouped by relation, to read: «Nivel 1 (3)», then «calls» and its nodes.
+ * @param {Array<Array<{ label: string, id: string, file: string, line: string, relation: string }>>} levels
+ */
+export function impactRows(levels) {
+  return levels.map((items, index) => {
+    /** @type {Map<string, typeof items>} */
+    const groups = new Map();
+    for (const item of items) groups.set(item.relation, [...(groups.get(item.relation) ?? []), item]);
+    return { nivel: index + 1, cuantos: items.length, grupos: [...groups].map(([relation, grouped]) => ({ relation, items: grouped })) };
+  });
+}
+
+/** Where «Impacto» opens with a module's first code path loaded. @param {string} project @param {string} node */
+export function impactLink(project, node) {
+  return `/grafos?${new URLSearchParams({ pestana: 'impacto', proyecto: project, nodo: node })}`;
 }
 
 /** What GitLab did with a credential of the panel in the last cycle that used it (SC-2026-011). */

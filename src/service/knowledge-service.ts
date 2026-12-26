@@ -735,6 +735,11 @@ export class KnowledgeService {
     return graphQueries.graphExplain(this.ctx, actor, input);
   }
 
+  /** Who depends on a node (SC-2026-065). */
+  graphImpact(actor: Actor, input: graphQueries.GraphImpactInput) {
+    return graphQueries.graphImpact(this.ctx, actor, input);
+  }
+
   graphPath(actor: Actor, input: graphQueries.GraphPathInput) {
     return graphQueries.graphPath(this.ctx, actor, input);
   }

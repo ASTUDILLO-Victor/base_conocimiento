@@ -78,6 +78,23 @@ export function buildGraphsMcpServer(service: KnowledgeService, actor: Actor): M
     async (input) => execute(service, actor, () => service.graphExplain(actor, input)),
   );
 
+  // Who depends on a node, before changing it (SC-2026-065): the same walk and answer as the panel's «Impacto».
+  server.registerTool(
+    'graph_impact',
+    {
+      title: 'Impacto de cambiar un nodo',
+      description: `Quién depende de un nodo del grafo (por su nombre, la ruta de su archivo o su id): los que lo llaman o lo importan, por nivel hasta 3 saltos (depth), sin los vecinos salientes, con archivo y línea, y las entradas de la base sobre los módulos de esos archivos. Úselo antes de cambiar una función o un archivo.${GRAPH_NOTE}${UNTRUSTED}`,
+      inputSchema: z.object({
+        ...graphTarget,
+        node: z.string().min(1).max(300),
+        depth: z.number().int().min(1).max(3).default(1).describe('Saltos hacia atrás: 1, los que dependen directo; hasta 3'),
+        budget: z.number().int().min(1).max(2000).optional().describe('Tope de nodos; al alcanzarlo, la respuesta dice recortado'),
+      }),
+      annotations: READ,
+    },
+    async (input) => execute(service, actor, () => service.graphImpact(actor, input)),
+  );
+
   server.registerTool(
     'graph_path',
     {

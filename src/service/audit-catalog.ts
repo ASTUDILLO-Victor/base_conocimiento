@@ -180,6 +180,7 @@ export const OPERATIONS: Readonly<Record<string, string>> = {
   cambiar_ruta: 'Cambió la ruta de inducción de un proyecto',
   sugerir_ruta: 'Pidió una ruta de inducción sugerida',
   mis_rutas: 'Vio las rutas de inducción de sus proyectos',
+  graph_impact: 'Consultó el impacto de un nodo del grafo',
 };
 
 /** Each channel a request comes from (`client`), as the panel names it. */

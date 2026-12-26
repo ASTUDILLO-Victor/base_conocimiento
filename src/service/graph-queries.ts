@@ -2,7 +2,9 @@ import { canAccessProject, type Actor } from '../access/roles.ts';
 import type { Entry } from '../knowledge/types.ts';
 import type { LoadedGraph } from '../graph/loaded.ts';
 import { type GraphManifest, OVERLAY_REPO } from '../graph/manifest.ts';
-import { communityMembers, explainNode, findPath, queryGraph, type WalkMode } from '../graph/query.ts';
+import { communityMembers, explainNode, findPath, type Impact, impactOf, impactText, queryGraph, type WalkMode } from '../graph/query.ts';
+import { linkTarget } from '../knowledge/note.ts';
+import { confidenceOf } from '../knowledge/verification.ts';
 import { type GraphStats, graphStats } from '../graph/stats.ts';
 import { now, projectOrThrow, type ServiceContext } from './context.ts';
 import { KbError } from './errors.ts';
@@ -39,6 +41,12 @@ export interface GraphQueryInput extends GraphTarget {
 export interface GraphExplainInput extends GraphTarget {
   node: string;
   relation?: string;
+  budget?: number;
+}
+
+export interface GraphImpactInput extends GraphTarget {
+  node: string;
+  depth?: number;
   budget?: number;
 }
 
@@ -219,6 +227,83 @@ export function graphExplain(ctx: ServiceContext, actor: Actor, input: GraphExpl
     const texto = explainNode(target.graph, input.node, { ...(input.relation ? { relation: input.relation } : {}), budget: input.budget ?? 2000 });
     return { value: { ...target.about, texto } };
   });
+}
+
+/**
+ * Who depends on a node (SC-2026-065), by level up to three hops, and the entries of the base that affect the modules of
+ * the files reached (fixes, decisions…), with their confidence. The panel and `graph_impact` answer the same.
+ */
+export function graphImpact(ctx: ServiceContext, actor: Actor, input: GraphImpactInput) {
+  return trackOperation(ctx, actor, 'graph_impact', 'read', async () => {
+    const target = await loadTarget(ctx, actor, input);
+    const depth = Math.min(Math.max(input.depth ?? 1, 1), IMPACT_MAX_DEPTH);
+    const impact = impactOf(target.graph, input.node, { depth, budget: input.budget ?? IMPACT_BUDGET });
+    // Not found or ambiguous: the message says which, and the rest is empty.
+    let answer: ImpactAnswer = { texto: '', niveles: [], recortado: false, entradas: [] };
+    if ('message' in impact) answer = { ...answer, mensaje: impact.message, texto: impact.message };
+    else {
+      const files = new Set([impact.nodo.file, ...impact.niveles.flat().map((item) => item.file)].filter(Boolean));
+      const entradas = entriesOfFiles(ctx, actor, input.project, files);
+      const texto = [
+        impactText(impact),
+        ...(entradas.length
+          ? ['Entradas de la base sobre esos módulos:', ...entradas.map((entry) => `  ${entry.id} [${entry.confianza}] ${entry.titulo}`)]
+          : []),
+      ].join('\n');
+      answer = { ...impact, entradas, texto };
+    }
+    return { value: { ...target.about, ...answer } };
+  });
+}
+
+/** What the impact of a node answers: the node and its levels, or the message of why not. */
+interface ImpactAnswer {
+  texto: string;
+  mensaje?: string;
+  nodo?: Impact['nodo'];
+  niveles: Impact['niveles'];
+  recortado: boolean;
+  entradas: Array<{ id: string; titulo: string; tipo: string; confianza: string }>;
+}
+
+/** How deep the impact goes, at most (SC-2026-065, recommendation 1), and how many nodes it shows by default. */
+export const IMPACT_MAX_DEPTH = 3;
+export const IMPACT_BUDGET = 200;
+
+/** A file of the graph against the code paths of a module: `src/db.ts` is in `src/`. */
+function underPath(file: string, route: string): boolean {
+  const normal = (text: string) =>
+    text
+      .replaceAll('\\', '/')
+      .replace(/^\.?\//, '')
+      .toLowerCase();
+  const base = normal(route).replace(/\/+$/, '');
+  const name = normal(file);
+  return base.length > 0 && (name === base || name.startsWith(`${base}/`));
+}
+
+/** The entries of the project that affect the modules whose code paths hold any of the files, with their confidence. */
+function entriesOfFiles(ctx: ServiceContext, actor: Actor, project: string, files: ReadonlySet<string>) {
+  const code = project.toUpperCase();
+  if (!canAccessProject(actor, code)) return [];
+  const modules = ctx.deps.index
+    .list({ project: code, types: ['modulo'], activeOnly: true })
+    .filter((module) => {
+      const routes = Array.isArray(module.frontmatter['rutas_codigo'])
+        ? (module.frontmatter['rutas_codigo'] as unknown[]).filter((one): one is string => typeof one === 'string')
+        : [];
+      return routes.some((route) => [...files].some((file) => underPath(file, route)));
+    })
+    .map((module) => module.id);
+  if (!modules.length) return [];
+  const affects = (entry: Entry) =>
+    (entry.moduleId !== undefined && modules.includes(entry.moduleId)) ||
+    (Array.isArray(entry.frontmatter['afecta']) && (entry.frontmatter['afecta'] as unknown[]).some((link) => modules.includes(linkTarget(link) ?? '')));
+  return ctx.deps.index
+    .list({ project: code, activeOnly: true })
+    .filter((entry) => entry.type !== 'modulo' && affects(entry))
+    .slice(0, 30)
+    .map((entry) => ({ id: entry.id, titulo: entry.title, tipo: entry.type, confianza: confidenceOf(entry) }));
 }
 
 /** The shortest way between two symbols, following who calls or imports whom; across repositories, through the contracts. */
