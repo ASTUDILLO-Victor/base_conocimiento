@@ -98,7 +98,7 @@ export function RevokeDialog({ user, viaReview = false, onDone, onCancel }) {
     ${charge.data && !groups.length ? html`<p class="text-suave">No tiene nada a cargo.</p>` : null}
     ${
       charge.data?.fuera_de_su_alcance
-        ? html`<p class="text-nota font-medium text-error" role="note">Tiene a cargo ${charge.data.fuera_de_su_alcance} cosa(s) de proyectos que usted no administra: la revoca un administrador de todos los proyectos.</p>`
+        ? html`<p id="revocar-fuera-de-alcance" class="text-nota font-medium text-error" role="note">Tiene a cargo ${charge.data.fuera_de_su_alcance} cosa(s) de proyectos que usted no administra: la revoca un administrador de todos los proyectos.</p>`
         : null
     }
     ${groups.map(

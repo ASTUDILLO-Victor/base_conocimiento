@@ -162,8 +162,13 @@ test('las rutas que auth.ts abre a lector y contribuidor son de lectura, salvo r
   const writes = READER_ROUTES.filter((pattern) => !pattern.source.startsWith('^GET '));
   assert.deepEqual(
     writes.map((pattern) => pattern.source),
-    ['^POST \\/entries\\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\\/report$'],
-    'la única escritura es «Me sirvió / Está mal / Ya no vale»',
+    [
+      '^POST \\/entries\\/[A-Z]{3}-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\\/report$',
+      // SC-2026-058: every role asks for a topic; taking or resolving one, the service leaves to a contributor.
+      '^POST \\/requests$',
+      '^POST \\/requests\\/SOL-[A-Za-z0-9][A-Za-z0-9._-]{1,86}\\/(?:tomar|resolver)$',
+    ],
+    'las escrituras son «Me sirvió / Está mal / Ya no vale» y las solicitudes de conocimiento',
   );
   for (const [method, path] of [
     ['GET', '/entries/search'],

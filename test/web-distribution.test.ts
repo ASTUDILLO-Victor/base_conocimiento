@@ -99,8 +99,9 @@ test('Grafos va en pestañas como Servidor: el revisor ve los grafos y el constr
     'core/graphs.js',
   );
   const keys = (wholeServer: boolean) => graphTabs(wholeServer).tabs.map((tab) => tab.key);
-  assert.deepEqual(keys(false), ['grafos', 'constructor']);
-  assert.deepEqual(keys(true), ['grafos', 'constructor', 'credenciales']);
+  // SC-2026-065 adds «Impacto», between the graphs and the builder.
+  assert.deepEqual(keys(false), ['grafos', 'impacto', 'constructor']);
+  assert.deepEqual(keys(true), ['grafos', 'impacto', 'constructor', 'credenciales']);
   assert.equal(graphTabs(true).opening, 'grafos');
   assert.equal(graphTabs(true, 'credenciales').opening, 'credenciales');
   assert.equal(graphTabs(false, 'credenciales').opening, 'grafos', 'una pestaña que no tiene abre los grafos');
@@ -127,7 +128,8 @@ test('Entradas filtra desde una barra; lo demás espera cerrado en «Más filtro
   const queue = verification.slice(verification.indexOf('Filtrar el conocimiento'), verification.indexOf('<summary>Más filtros'));
   assert.deepEqual(
     [...queue.matchAll(/<\$\{Field\} id="verificacion-(\w+)"/g)].map((m) => m[1]),
-    ['proyecto', 'tipo', 'estado'],
+    // SC-2026-062: the order of the queue (by priority or the oldest first) is a control of the queue itself.
+    ['proyecto', 'tipo', 'orden', 'estado'],
   );
 });
 

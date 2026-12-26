@@ -12,6 +12,10 @@ import { ConfidenceBadge } from '../molecules/ConfidenceBadge.js';
 import { Field } from '../molecules/Field.js';
 import { ProjectSelect } from '../molecules/ProjectSelect.js';
 
+/** Where a node is: its file and its line. @param {{ file?: string, line?: number | string }} item */
+function placeOf(item) {
+  return [item.file, item.line].filter((part) => part !== undefined && part !== '').join(':');
+}
 /**
  * @typedef {{ label: string, id: string, file: string, line: string, relation: string }} ImpactNode
  * @typedef {{ mensaje?: string, nodo?: { label: string, id: string, file: string, line: string, kind: string, community: string }, niveles: ImpactNode[][], recortado: boolean, entradas: Array<{ id: string, titulo: string, tipo: string, confianza: string }> }} ImpactAnswer
@@ -76,7 +80,7 @@ export function GraphImpact({ project = '', node = '' }) {
                     (group) => html`<div key=${group.relation} class="grid gap-0.5">
                       <span class="text-nota text-suave">${group.relation}</span>
                       <ul class="grid gap-0.5 p-0 m-0 list-none">
-                        ${group.items.map((item) => html`<li key=${item.id}><code>${item.label}</code> <span class="text-nota text-suave">${item.file}:${item.line}</span></li>`)}
+                        ${group.items.map((item) => html`<li key=${item.id}><code>${item.label}</code> <span class="text-nota text-suave">${placeOf(item)}</span></li>`)}
                       </ul>
                     </div>`,
                   )}

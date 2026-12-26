@@ -1,5 +1,4 @@
 // @ts-check
-import { useState } from 'preact/hooks';
 import { Button } from '../components/atoms/Button.js';
 import { Select } from '../components/atoms/Select.js';
 import { Spinner } from '../components/atoms/Spinner.js';
@@ -9,8 +8,7 @@ import { DataTable } from '../components/organisms/DataTable.js';
 import { PageTemplate } from '../components/templates/PageTemplate.js';
 import { api } from '../core/api.js';
 import { formatDay } from '../core/format.js';
-import { helpFor } from '../core/help.js';
-import { html } from '../core/html.js';
+import { html, useState } from '../core/html.js';
 import { useAction } from '../hooks/useAction.js';
 import { useApi } from '../hooks/useApi.js';
 import { showToast } from '../hooks/useToast.js';
@@ -78,7 +76,6 @@ export function IntegrationsPage() {
     },
   ];
   return html`<${PageTemplate}
-    help=${helpFor('/integraciones')}
     title="Integraciones sin entrada"
     description="Integraciones de una rama de cambio cuyo autor no tiene cuenta: asígnelas a quien las hizo o descártelas."
   >

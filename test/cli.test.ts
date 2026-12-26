@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { codeRepository } from './code-fixtures.ts';
 import { miniGraph } from './graph-fixtures.ts';
 import { sampleModel } from './schema-models.ts';
+import { STATE_FILES } from '../src/backup/respaldo.ts';
 
 /**
  * The CLI as an administrator runs it: a separate process, configured only through its arguments and
@@ -373,7 +374,9 @@ test('respaldo copia el vault, el código del servidor, la configuración y la a
   const manifest = JSON.parse(await readFile(path.join(folder, 'manifiesto.json'), 'utf8')) as Record<string, unknown>;
   assert.deepEqual([manifest['version'], manifest['cifrado'], typeof manifest['firma']], [2, true, 'object']);
   assert.deepEqual((await readdir(folder)).sort(), ['auditoria', 'codigo.bundle.enc', 'config', 'descifrar.mjs', 'manifiesto.json', 'vault.bundle.enc']);
-  assert.deepEqual((await readdir(path.join(folder, 'config'))).sort(), ['kb.config.json.enc', 'usuarios.json.enc']);
+  // The configuration, the users and the state of stage 8 that exists (the notices, the weeks of Salud…).
+  const state = (await readdir(configDir)).filter((name) => (STATE_FILES as readonly string[]).includes(name)).map((name) => `${name}.enc`);
+  assert.deepEqual((await readdir(path.join(folder, 'config'))).sort(), ['kb.config.json.enc', 'usuarios.json.enc', ...state].sort());
   assert.equal(manifest['commit'], await git('rev-parse', 'HEAD'));
   assert.equal(manifest['pendientes_sin_confirmar'], 1, 'la edición manual de PRY-ERP.md de la prueba anterior sigue sin commit');
   assert.match(made.stderr, /1 archivo\(s\) editados a mano sin confirmar/);

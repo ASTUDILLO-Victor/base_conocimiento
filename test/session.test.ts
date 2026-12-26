@@ -242,7 +242,7 @@ test('un lector y un contribuidor entran al panel solo a su cuenta: la ven, camb
     assert.equal(kit.headers.get('content-disposition'), `attachment; filename="${info.body.data.archivo}"`);
 
     const refused: Array<[string, string]> = [
-      ['GET', '/api/admin/config'],
+      // GET /config is open to them since SC-2026-053: the constants of the panel for the filters of «Consulta».
       ['GET', '/api/admin/entries'],
       ['GET', '/api/admin/proposals'],
       ['GET', '/api/admin/verification/queue'],

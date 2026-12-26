@@ -97,7 +97,8 @@ test('el administrador descarga el original de un documento, auditado; si el arc
   await writeFile(file, pdf('alterado'));
   assert.equal((await fx.service.readDocument(ADMIN, { id: ids['plan']! })).integro, false);
 
-  await assert.rejects(fx.service.readDocument(dev, { id: ids['manual']! }), { code: 'FORBIDDEN' });
+  // Whoever reads the project downloads its documents (SC-2026-053).
+  assert.equal((await fx.service.readDocument(dev, { id: ids['manual']! })).integro, true);
   await assert.rejects(fx.service.readDocument(ADMIN, { id: ids['module']! }), { code: 'INVALID_ARGUMENT' });
 });
 
